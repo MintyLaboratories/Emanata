@@ -83,9 +83,9 @@ class ReaderAiTest {
     /** What runs shader chains for every reader [reader] makes. */
     private var shaders: ShaderRuntime = FakeShaders()
 
-    private fun reader(): ReaderAi = ReaderAi(
+    private fun reader(held: HeldModels? = null): ReaderAi = ReaderAi(
         prefs, { own[it] }, models, store, runtime,
-        { stop }, { downloads += it.id }, threads = 2, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi }
+        { stop }, { downloads += it.id }, threads = 2, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi }, held = held
     )
 
     /** Installs [m] with each file a synthetic upscaler at the size the catalog says. */
@@ -550,6 +550,128 @@ class ReaderAiTest {
         assertTrue(first.closed)
         assertTrue(ai.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
         assertTrue("opened again", runtime.opened.size > opens)
+    }
+
+    /** Tasks the [HeldModels] of [heldModels] asked to run later, with when they are due on [now]. */
+    private val due = ArrayList<Pair<Long, Runnable>>()
+
+    /** Models let go by readers made with it, held on [now]; closed on the calling thread. */
+    private fun heldModels() = HeldModels(Executor { it.run() }, { ms, task -> due += (now + ms) to task }, { now })
+
+    /** Moves [now] on by [ms], running the tasks due by then in order. */
+    private fun pass(ms: Long) {
+        now += ms
+        while (true) {
+            val next = due.filter { it.first <= now }.minByOrNull { it.first } ?: return
+            due.remove(next)
+            next.second.run()
+        }
+    }
+
+    /** A reader made with [held] that has made a page of [b], its model open; the model. */
+    private fun readerWithModel(held: HeldModels, b: PageSource): Pair<ReaderAi, FakeModel> {
+        val r = reader(held)
+        r.closeModels(keep = setOf(upscale.id))
+        assertTrue(r.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        return r to runtime.opened.last() as FakeModel
+    }
+
+    @Test
+    fun aClosedReadersModelsServeTheNextReaderWithinTheHold() {
+        install(upscale)
+        val held = heldModels()
+        val b = bookOf()
+        val (first, model) = readerWithModel(held, b)
+        first.close()
+        drain("the models let go")
+        pass(HeldModels.HOLD_MS - 1)
+        assertFalse(model.closed)
+        val next = reader(held)
+        try {
+            next.closeModels(keep = setOf(upscale.id))
+            val opens = runtime.opened.size
+            assertTrue(next.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
+            assertEquals("no setup", opens, runtime.opened.size)
+            pass(HeldModels.HOLD_MS)
+            assertFalse("the next reader's own now", model.closed)
+            next.closeModels()
+            drain("the close")
+            assertTrue(model.closed)
+        } finally {
+            next.close()
+        }
+    }
+
+    @Test
+    fun modelsLetGoCloseAfterTheHoldAndTheNextReaderOpensThemAgain() {
+        install(upscale)
+        val held = heldModels()
+        val b = bookOf()
+        val (first, model) = readerWithModel(held, b)
+        first.close()
+        drain("the models let go")
+        pass(HeldModels.HOLD_MS)
+        assertTrue(model.closed)
+        val next = reader(held)
+        try {
+            next.closeModels(keep = setOf(upscale.id))
+            val opens = runtime.opened.size
+            assertTrue(next.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
+            assertTrue("opened again", runtime.opened.size > opens)
+        } finally {
+            next.close()
+        }
+    }
+
+    @Test
+    fun aHiddenReaderTakesItsModelsBackOnItsReturn() {
+        install(upscale)
+        val held = heldModels()
+        val b = bookOf()
+        val (r, model) = readerWithModel(held, b)
+        try {
+            r.releaseModels()
+            drain("the models let go")
+            assertFalse(model.closed)
+            val opens = runtime.opened.size
+            assertTrue(r.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
+            assertEquals("no setup", opens, runtime.opened.size)
+            pass(HeldModels.HOLD_MS)
+            assertFalse(model.closed)
+        } finally {
+            r.close()
+        }
+    }
+
+    @Test
+    fun modelsHeldWaitForTheNextReadersBookThenCloseUnlessItRunsThem() {
+        install(upscale)
+        val held = heldModels()
+        val b = bookOf()
+        val (first, model) = readerWithModel(held, b)
+        first.close()
+        drain("the models let go")
+        val loading = reader(held)
+        try {
+            pass(10 * HeldModels.HOLD_MS)
+            assertFalse("its book still loading", model.closed)
+            loading.closeModels(keep = setOf(upscale.id))
+            assertFalse("its book runs it", model.closed)
+            val opens = runtime.opened.size
+            assertTrue(loading.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
+            assertEquals("no setup", opens, runtime.opened.size)
+        } finally {
+            loading.close()
+        }
+        drain("the models let go")
+        val plain = reader(held)
+        try {
+            pass(HeldModels.HOLD_MS - 1)
+            plain.closeModels(keep = emptySet())
+            assertTrue("its book runs none", model.closed)
+        } finally {
+            plain.close()
+        }
     }
 
     @Test

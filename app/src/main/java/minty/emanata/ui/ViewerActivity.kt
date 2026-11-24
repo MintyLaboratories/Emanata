@@ -928,13 +928,15 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
      * Gives up the zoom's full-detail pages, the largest memory the reader holds, once the
      * UI hides, and before API 34 also once memory runs low. From API 34 only the UI-hidden
      * and background levels arrive, so in the foreground the detail budget alone bounds them.
-     * Hidden, the AI models close too, freeing their native and GPU memory.
+     * Hidden, the AI models are let go: held a while for a return ([ReaderAi.releaseModels]),
+     * and on the background list closed, freeing their native and GPU memory.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) adapter?.trimMemory()
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) readerAi.closeModels()
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) readerAi.closeModels()
+        else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) readerAi.releaseModels()
     }
 
     override fun onDestroy() {

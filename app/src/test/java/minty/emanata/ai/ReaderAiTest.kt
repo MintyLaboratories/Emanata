@@ -675,6 +675,38 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aReaderClosedBeforeItsBookLoadsEndsItsWait() {
+        install(upscale)
+        val held = heldModels()
+        val (first, model) = readerWithModel(held, bookOf())
+        first.close()
+        drain("the models let go")
+        val loading = reader(held)
+        loading.close()
+        pass(HeldModels.HOLD_MS)
+        assertTrue(model.closed)
+    }
+
+    @Test
+    fun aHeldModelTheOpenBookRunsButDoesNotTakeClosesAfterTheHold() {
+        install(upscale)
+        val held = heldModels()
+        val (first, model) = readerWithModel(held, bookOf())
+        first.close()
+        drain("the models let go")
+        val next = reader(held)
+        try {
+            next.closeModels(keep = setOf(upscale.id))
+            pass(HeldModels.HOLD_MS - 1)
+            assertFalse(model.closed)
+            pass(1)
+            assertTrue(model.closed)
+        } finally {
+            next.close()
+        }
+    }
+
+    @Test
     fun aBookWhoseKeyHoldsNoIdFollowsItsOwnPicksOnceItsIdIsKnown() {
         install(upscale)
         val b = Book(30, 45, "/books/a.cbz|100|5")

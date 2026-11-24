@@ -596,6 +596,16 @@ class ReaderAi internal constructor(
         }
     }
 
+    /**
+     * The reader's share of a memory trim: on the background list or above its models close
+     * ([closeModels]), those held for the next reader too; once the UI hides they are let go
+     * ([releaseModels]), held a while for a return.
+     */
+    fun onTrimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) closeModels()
+        else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) releaseModels()
+    }
+
     /** Lets the models go for good ([releaseModels]), after any page in progress, also one opening now; none opens after. */
     override fun close() {
         closed = true

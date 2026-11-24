@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.os.PowerManager
 import androidx.preference.PreferenceManager
@@ -703,6 +704,42 @@ class ReaderAiTest {
             assertTrue(model.closed)
         } finally {
             next.close()
+        }
+    }
+
+    @Test
+    fun aReaderWhoseUiHidesHoldsItsModelsForItsReturn() {
+        install(upscale)
+        val held = heldModels()
+        val b = bookOf()
+        val (r, model) = readerWithModel(held, b)
+        try {
+            r.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            drain("the models let go")
+            pass(HeldModels.HOLD_MS - 1)
+            assertFalse("held", model.closed)
+            val opens = runtime.opened.size
+            assertTrue(r.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
+            assertEquals("no setup", opens, runtime.opened.size)
+        } finally {
+            r.close()
+        }
+    }
+
+    @Test
+    fun aReaderOnTheBackgroundListClosesItsModelsAndThoseHeldAtOnce() {
+        install(upscale)
+        val held = heldModels()
+        val (r, model) = readerWithModel(held, bookOf())
+        val other = FakeModel()
+        held.hold(upscale, Any(), Session(other, Geometry(2, 0, 3), 48))
+        try {
+            r.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+            drain("the close")
+            assertTrue("its own", model.closed)
+            assertTrue("held for another", other.closed)
+        } finally {
+            r.close()
         }
     }
 

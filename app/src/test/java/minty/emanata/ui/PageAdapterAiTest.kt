@@ -53,11 +53,15 @@ class PageAdapterAiTest {
         /** Pages whose loads wait until their latch opens. */
         val held = ConcurrentHashMap<Int, CountDownLatch>()
 
+        /** Pages whose loads without a crop box (a paired page's auto-crop measure) wait until their latch opens. */
+        val measureHeld = ConcurrentHashMap<Int, CountDownLatch>()
+
         /** Pages whose next load fails with a read error, one that may pass on a later try. */
         val failing: MutableSet<Int> = ConcurrentHashMap.newKeySet()
 
         override fun loadPage(index: Int, target: Target): Bitmap {
             held[index]?.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            if (target.box == null) measureHeld[index]?.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
             if (failing.remove(index)) throw IOException("read error")
             val plan = target.plan(1000.0, 1500.0)
             return Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
@@ -328,6 +332,135 @@ class PageAdapterAiTest {
             going.countDown()
             idleUntil("page 1 processed") { adapter.processedOf(adapter.decoded(source)).size == 2 }
             assertEquals(listOf(0, 1), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+            going.countDown()
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun theNextPageWaitsWhileAPageReadAheadIsMeasured() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.measureHeld[2] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val adapter = PageAdapter(
+                source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false,
+                twoPage = true, autoCrop = true, preload = 3, enhancer = enhancer, onLoaded = { loaded += it },
+                pageLayout = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1), intArrayOf(2, 3)), spread = true, rtl = false, joined = emptySet())
+            )
+            val rv = RecyclerView(context).apply {
+                layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+                this.adapter = adapter
+                layOut(600, 900)
+            }
+            // Page 1 read ahead; pair 2-3 measured for its crop, page 2's measure held.
+            idleUntil("page 1 read ahead, only page 2's measure left") { 1 in loaded && adapter.measures == 1 }
+            adapter.reading(0)
+            idleUntil("page 0 shown processed") { colorAt(rv, 0) == processed }
+            // Where the next page would start: once the page read is done.
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("no decode under way", 0, adapter.running)
+            assertEquals("page 1 waits while page 2 is measured", listOf(0), enhancer.asked.toList())
+            // The measure's end asks for the pair's decodes; their ends let page 1 go on.
+            held.countDown()
+            idleUntil("page 1 processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            assertTrue("the pair decoded", 2 in loaded && 3 in loaded)
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    /**
+     * Turns 3, 3 and 6 s apart with nothing to process, then makes [enhancer]'s pages take 5 s:
+     * a pace of 3 s, the last turn too slow for a hold ([AiHold]), so on the next turn AI work
+     * skips two items ahead ([AiLead]).
+     */
+    private fun turnFast(adapter: PageAdapter, enhancer: Enhancer) {
+        enhancer.on = false
+        turns(adapter, 0 to 3_000L, 1 to 3_000L, 2 to 6_000L)
+        enhancer.on = true
+        enhancer.ms = 5_000
+        assertEquals("no hold at this pace", 0L, AiHold.of(5_000, listOf(3_000L, 3_000L, 6_000L), 0))
+        assertEquals("the skip-ahead's lead at this pace", 2, AiLead.of(5_000, 3_000, 0))
+    }
+
+    @Test
+    fun turningFastTheItemsSkippedToWaitWhileThePagesReadAheadDecode() {
+        val source = Source(9, plain)
+        val held = CountDownLatch(1).also { source.held[8] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val adapter = PageAdapter(
+                source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 8, enhancer = enhancer,
+                onLoaded = { loaded += it }
+            )
+            RecyclerView(context).apply {
+                layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+                this.adapter = adapter
+                layOut(600, 900)
+            }
+            // Pages 1 to 7 read ahead; page 8 still decoding.
+            idleUntil("pages 0 to 7 decoded") { (0..7).all { it in loaded } }
+            turnFast(adapter, enhancer)
+            enhancer.kept += 4
+            adapter.reading(3)
+            // Page 4 is kept on disk: read back at once; the work skips to pages 5 and 6.
+            idleUntil("page 4 read back") { enhancer.asked.isNotEmpty() }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("pages 5 and 6 wait while page 8 decodes", listOf(4), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("pages 5 and 6 processed") { enhancer.asked.size >= 3 }
+            settled(adapter)
+            assertEquals(listOf(4, 5, 6), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun turningFastAPageSkippedToUnderWayGoesOnWhileAPageReadAheadDecodesAgain() {
+        val worker = Executors.newSingleThreadExecutor()
+        val held = CountDownLatch(1)
+        val going = CountDownLatch(1)
+        try {
+            val enhancer = Enhancer(processed, worker.asCoroutineDispatcher())
+            enhancer.onEnhance = { if (it == 5) going.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS) }
+            val source = Source(9, plain)
+            source.failing += listOf(7, 8)
+            val loaded = ArrayList<Int>()
+            val adapter = PageAdapter(
+                source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 8, enhancer = enhancer,
+                onLoaded = { loaded += it }
+            )
+            val rv = RecyclerView(context).apply {
+                layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+                this.adapter = adapter
+                layOut(600, 900)
+            }
+            idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+            // Pages 7 and 8 fail to read: nothing read ahead decodes.
+            settled(adapter)
+            turnFast(adapter, enhancer)
+            enhancer.kept += 4
+            adapter.reading(3)
+            idleUntil("page 5 under way") { enhancer.asked.toList() == listOf(4, 5) }
+            // Read ahead again: page 7 decodes, page 8 is still decoding as page 7's end is handled.
+            source.held[8] = held
+            loaded.clear()
+            adapter.onBindViewHolder(adapter.onCreateViewHolder(rv, 0), 0)
+            idleUntil("page 7 decoded") { 7 in loaded }
+            assertFalse("the page under way goes on", enhancer.canceled.getValue(5)())
+            held.countDown()
+            going.countDown()
+            idleUntil("pages 4 to 6 processed") { adapter.processedOf(adapter.decoded(source)).size == 3 }
+            assertEquals(listOf(4, 5, 6), enhancer.asked.toList())
             adapter.release()
         } finally {
             held.countDown()

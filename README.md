@@ -925,7 +925,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   saver pauses AI processing unless **Pause AI processing** is off; pages
   processed before still show. In the reader a page shows at once, then its
   processed version takes its place at the same size when ready: the page
-  read first, then the next screen's, one at a time; turning pages faster
+  read first, then the next screen's once the pages read ahead have
+  decoded, one at a time; turning pages faster
   than they are processed, the work skips ahead to pages it can finish in
   time, and after two such turns in a row it waits until a page has stayed
   up a little longer than the last turn (at most 1.5 s). A book read right

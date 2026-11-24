@@ -627,18 +627,26 @@ class ReaderAi internal constructor(
 
         private val WORKER: CoroutineDispatcher by lazy { EXECUTOR.asCoroutineDispatcher() }
 
-        private val heldModels = lazy {
-            val main = Handler(Looper.getMainLooper())
-            HeldModels(EXECUTOR, { ms, task -> main.postDelayed(task, ms) }, SystemClock::elapsedRealtime)
+        /** Models every reader lets go, held for the next ([HeldModels]); made with the first reader ([held]), set by tests. */
+        @Volatile
+        internal var shared: HeldModels? = null
+
+        private fun held(): HeldModels = shared ?: synchronized(this) {
+            shared ?: run {
+                val main = Handler(Looper.getMainLooper())
+                HeldModels(EXECUTOR, { ms, task -> main.postDelayed(task, ms) }, SystemClock::elapsedRealtime).also { shared = it }
+            }
         }
 
-        /** Models every reader lets go, held for the next ([HeldModels]). */
-        private val HELD: HeldModels by heldModels
-
-        /** Closes the models held for the next reader once the app is on the background list or memory runs out. */
+        /** Closes the models held for the next reader when [closesHeld] says so. */
         fun onTrimMemory(level: Int) {
+            if (closesHeld(level)) shared?.closeAll()
+        }
+
+        /** True when a memory trim at [level] closes the models held: the app is on the background list, or memory runs out. */
+        internal fun closesHeld(level: Int): Boolean {
             @Suppress("DEPRECATION")
-            if (heldModels.isInitialized() && (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)) HELD.closeAll()
+            return level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
         }
 
         /** Megapixels of the page [AiModel.pageMs] is timed on ([AiModel.pageMs]): 1000 x 1500. */
@@ -753,7 +761,7 @@ class ReaderAi internal constructor(
                 tiles = TileChoices(TileChoices.dirIn(app)),
                 times = PageTimes.of(app),
                 ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
-                held = HELD
+                held = held()
             )
         }
     }

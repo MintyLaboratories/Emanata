@@ -1545,20 +1545,13 @@ class PageAdapter(
     private fun prefetchAfter(position: Int) {
         prefetchFrom = position
         fitCache()
-        var ahead = if (mode == Mode.CONTINUOUS) minOf(preload, MAX_STRIP_PRELOAD) else preload
-        var item = position + 1
-        while (ahead > 0 && item < itemCount) {
-            for (part in strip.parts(item)) {
-                if (part == null || ahead <= 0) continue
-                ahead--
-                val key = keyFor(part)
-                if (key == null) {
-                    measureItem(part)
-                    continue
-                }
-                prefetch(key)
+        for (part in partsAhead(position)) {
+            val key = keyFor(part)
+            if (key == null) {
+                measureItem(part)
+                continue
             }
-            item++
+            prefetch(key)
         }
         if (behindFits && position > 0) {
             for (part in strip.parts(position - 1)) {
@@ -1567,6 +1560,18 @@ class PageAdapter(
                 keyFor(part)?.let { prefetch(it) }
             }
         }
+    }
+
+    /** The [preload] parts on the items after [position], in reading order. */
+    private fun partsAhead(position: Int): List<PageLayout.Part> {
+        val parts = ArrayList<PageLayout.Part>()
+        val ahead = if (mode == Mode.CONTINUOUS) minOf(preload, MAX_STRIP_PRELOAD) else preload
+        var item = position + 1
+        while (parts.size < ahead && item < itemCount) {
+            for (part in strip.parts(item)) if (part != null && parts.size < ahead) parts += part
+            item++
+        }
+        return parts
     }
 
     /** Decodes [key] into the cache unless it is there, on its way, or known to fail. */

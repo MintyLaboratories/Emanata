@@ -928,7 +928,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   read first, then the next screen's, one at a time; turning pages faster
   than they are processed, the work skips ahead to pages it can finish in
   time, and after two such turns in a row it waits until a page has stayed
-  up a little longer than the last turn (at most 1.5 s). A book read right
+  up a little longer than the last turn (at most a page's processing time),
+  so flipping steadily faster than that starts no new page. A book read right
   to left runs the Manga chain, others Everything else, unless Reader
   settings → AI processing → **Default chain** picks one
   for its whole folder (**Same for the whole folder**, on by default) or for
@@ -1264,8 +1265,11 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   turn, pages kept on disk are read back first, and the page under way goes on
   while the reader has not passed it. After the last two turns each came
   sooner than a page takes (`AiHold`), no new page starts until the item read
-  has stayed up for the last turn's interval plus a fifth, at most 1.5 s; only
-  pages kept on disk of it and the next item are read back meanwhile. A page
+  has stayed up for the last turn's interval plus a fifth, at most the chain's
+  page time (as measured on this device, else from the catalog), so at a
+  steady pace faster than a page each turn comes while held; only pages kept
+  on disk of it and the next item are read back meanwhile, and the page under
+  way goes on while the reader has not passed it. A page
   is decoded again at full detail (up to 8 MP), run through the models its
   display size calls for, in turn
   (`AiPages.steps`, `AiPages.chain`), and resampled to exactly the

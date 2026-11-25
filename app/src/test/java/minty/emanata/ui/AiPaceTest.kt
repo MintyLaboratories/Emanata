@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The reader's pace of turns, how far ahead AI work starts to keep up with it, and when it holds off. */
@@ -88,10 +89,21 @@ class AiPaceTest {
     }
 
     @Test
-    fun theHoldIsAtMostAMaximum() {
-        assertEquals(AiHold.MAX_MS, AiHold.of(5_000, listOf(3_000, 3_000), 0))
-        assertEquals(AiHold.MAX_MS - 1_000, AiHold.of(5_000, listOf(3_000, 3_000), 1_000))
+    fun theHoldIsAtMostAPagesTime() {
+        assertEquals(3_600L, AiHold.of(5_000, listOf(3_000, 3_000), 0))
+        assertEquals("a page's time", 3_400L, AiHold.of(3_400, listOf(3_000, 3_000), 0))
+        assertEquals(2_400L, AiHold.of(3_400, listOf(3_000, 3_000), 1_000))
+        assertEquals(20_000L, AiHold.of(20_000, listOf(18_000, 18_000), 0))
         assertEquals(1_440L, AiHold.of(5_000, listOf(3_000, 1_200), 0))
+    }
+
+    @Test
+    fun atASteadyPaceFasterThanAPageTheNextTurnComesWhileHeld() {
+        for (pageMs in listOf(600L, 5_000L, 30_000L)) {
+            for (gap in listOf(100L, pageMs / 2, pageMs * 9 / 10, pageMs - 1)) {
+                assertTrue("$gap ms turns, $pageMs ms a page", AiHold.of(pageMs, listOf(gap, gap), 0) > gap)
+            }
+        }
     }
 
     @Test

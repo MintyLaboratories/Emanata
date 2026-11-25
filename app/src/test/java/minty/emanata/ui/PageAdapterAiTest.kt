@@ -405,23 +405,68 @@ class PageAdapterAiTest {
     }
 
     @Test
-    fun afterAHoldOfAtMostTheMaximumTheWorkSkipsAhead() {
+    fun afterAHoldTheWorkSkipsAhead() {
+        val (adapter, rv) = reader(preload = 7, pages = 8)
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        enhancer.on = false
+        turns(adapter, 0 to 3_000L, 1 to 3_000L, 2 to 1_000L)
+        enhancer.on = true
+        enhancer.ms = 5_000
+        adapter.reading(3)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_199))
+        settled(adapter)
+        assertTrue("held: the last turn's 1 s plus a fifth", enhancer.asked.isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        idleUntil("two pages processed") { enhancer.asked.size >= 2 }
+        settled(adapter)
+        // 1.2 s into page 3 at a pace of 3 s and 5 s a page: the next item would be done after the reader left it.
+        assertEquals(listOf(5, 6), enhancer.asked.toList())
+        adapter.release()
+    }
+
+    @Test
+    fun aHoldIsAtMostAPagesTime() {
         val (adapter, rv) = reader(preload = 7, pages = 8)
         idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
         settled(adapter)
         enhancer.on = false
         turns(adapter, 0 to 3_000L, 1 to 3_000L, 2 to 3_000L)
         enhancer.on = true
-        enhancer.ms = 5_000
+        enhancer.ms = 3_400
         adapter.reading(3)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(AiHold.MAX_MS - 1))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(3_399))
         settled(adapter)
-        assertTrue("held: 3 s plus a fifth is past the maximum", enhancer.asked.isEmpty())
+        assertTrue("held: 3 s plus a fifth is past a page's 3.4 s", enhancer.asked.isEmpty())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
         idleUntil("two pages processed") { enhancer.asked.size >= 2 }
         settled(adapter)
-        // 1.5 s into page 3 at 3 s a page and 5 s a page: the next item would be done after the reader left it.
-        assertEquals(listOf(5, 6), enhancer.asked.toList())
+        // Past the pace on page 3: the page read, then the next.
+        assertEquals(listOf(3, 4), enhancer.asked.toList())
+        adapter.release()
+    }
+
+    @Test
+    fun flippingSteadilyFasterThanAPageProcessesNothingUntilAPageIsDweltOn() {
+        val (adapter, rv) = reader(preload = 9, pages = 10)
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        enhancer.on = false
+        turns(adapter, 0 to 3_000L, 1 to 3_000L, 2 to 3_000L)
+        enhancer.on = true
+        enhancer.ms = 5_000
+        // A turn every 3 s at 5 s a page: each hold, 3.6 s, outlasts the turn.
+        turns(adapter, 3 to 3_000L, 4 to 3_000L, 5 to 3_000L)
+        settled(adapter)
+        assertTrue("nothing processed while flipping", enhancer.asked.isEmpty())
+        adapter.reading(6)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(3_599))
+        settled(adapter)
+        assertTrue("held until page 6 has stayed up 3.6 s", enhancer.asked.isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        idleUntil("two pages processed") { enhancer.asked.size >= 2 }
+        settled(adapter)
+        assertEquals("the page dwelt on, then the next", listOf(6, 7), enhancer.asked.toList())
         adapter.release()
     }
 

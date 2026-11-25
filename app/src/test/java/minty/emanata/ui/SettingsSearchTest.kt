@@ -171,6 +171,26 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun aSettingInAFoldedGeneralIsFoundAndOpened() {
+        val (controller, fragment) = open()
+        (fragment.pref("section_general") as CollapsibleCategory).performClick()
+        idle()
+        assertFalse(fragment.pref("pref_locale").isVisible)
+        search(controller.get(), "language")
+        val found = fragment.shownResults().first()
+        assertEquals("pref_locale", found.key)
+        assertEquals(context.getString(R.string.pref_cat_general), found.place)
+        fragment.reveal(found.key)
+        idle()
+        assertFalse((fragment.pref("section_general") as CollapsibleCategory).collapsed)
+        assertFalse("section_general" in Prefs(context).collapsedSettings)
+        assertTrue(fragment.pref("pref_locale").isVisible)
+        assertTrue(fragment.pref("pref_theme").isVisible)
+        assertEquals("pref_locale", fragment.flashing)
+        controller.pause()
+    }
+
+    @Test
     fun openingASettingNearTheEndScrollsToIt() {
         val (_, fragment) = open()
         (fragment.pref("section_cache") as CollapsibleCategory).performClick()
@@ -235,8 +255,9 @@ class SettingsSearchTest {
         assertEquals(sections.map { it.key }.toSet(), Prefs(context).collapsedSettings)
         assertFalse(fragment.pref("pref_fullscreen").isVisible)
         assertFalse(fragment.pref("pref_similar_shares").isVisible)
-        // General does not fold.
-        assertTrue(fragment.pref("pref_theme").isVisible)
+        // General folds too.
+        assertTrue("section_general" in Prefs(context).collapsedSettings)
+        assertFalse(fragment.pref("pref_theme").isVisible)
         assertEquals(context.getString(R.string.settings_expand_all), activity.item(R.id.settings_fold_all).title.toString())
 
         // Expanding one by hand makes it Collapse all again.

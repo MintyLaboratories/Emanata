@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
 import minty.emanata.ai.RatingCategory
@@ -51,18 +52,6 @@ data class PickerRow(
 
 /** The rows of AI steps' pickers: short names, and a family's levels on one row. */
 object PickerRows {
-    /** Short names of the catalog's single models, without the step and the version picked for the app. */
-    private val SHORT: Map<String, String> = buildMap {
-        put("opencomic-ai-artifact-removal-compact-v2", "OpenComic")
-        put("opencomic-ai-descreen-hard-compact-v2", "OpenComic v2")
-        put("opencomic-ai-descreen-hard-fast-v3-256", "OpenComic v3")
-        put("waifu2x-upconv7-2x", "waifu2x 2×")
-        for (n in 0..3) put("waifu2x-upconv7-2x-denoise$n", "waifu2x denoise $n 2×")
-        for (x in 2..4) put("opencomic-ai-upscale-${x}x-compact-v2", "OpenComic $x×")
-        for (x in 2..4) put("realesr-animevideov3-x$x", "Real-ESRGAN $x×")
-        put("4x-lsdir-compact-c3", "LSDIR 4×")
-    }
-
     /** Models in strengths of one kind, picked on one row: [ids], weakest first, named [names]. */
     private class Strengths(val id: String, val name: String, val ids: List<String>, val names: List<String>)
 
@@ -72,19 +61,16 @@ object PickerRows {
 
     private fun strengthsOf(m: AiModel): Strengths? = STRENGTHS.firstOrNull { m.id in it.ids }
 
-    /** [m]'s short name: the catalog's, else its family's with its level, else its own (an imported model's, as the user named it). */
-    fun shortName(m: AiModel): String = SHORT[m.id] ?: m.level?.let { "${it.familyName}, ${it.name}" } ?: m.name
-
     /** No model: [name]. */
     fun none(name: String) = PickerRow(name, emptyList())
 
     /**
-     * [step]'s rows: none (named [noneName]), then the models it offers ([Models.offered]) in
-     * order, each family on one row where its first offered level is.
+     * [step]'s rows: none (named [noneName]), then the models it offers ([Models.offered]),
+     * fastest first by [pageMs], each family on one row where its fastest offered level is.
      */
-    fun of(step: AiStep, keepSimple: Boolean, current: String?, noneName: String): List<PickerRow> {
+    fun of(step: AiStep, keepSimple: Boolean, current: String?, noneName: String, pageMs: (AiModel) -> Long = AiModel::pageMs): List<PickerRow> {
         val groups = LinkedHashMap<String, MutableList<AiModel>>()
-        for (m in Models.offered(step, keepSimple, current)) {
+        for (m in Models.offered(step, keepSimple, current, pageMs)) {
             val key = m.level?.let { "size:${it.family}" } ?: strengthsOf(m)?.let { "strength:${it.id}" } ?: "model:${m.id}"
             groups.getOrPut(key) { ArrayList() } += m
         }
@@ -93,7 +79,7 @@ object PickerRows {
 
     private fun row(group: String, models: List<AiModel>): PickerRow {
         val m = models[0]
-        if (models.size == 1) return PickerRow(shortName(m), models, group = group)
+        if (models.size == 1) return PickerRow(ModelNames.short(m), models, group = group)
         m.level?.let { l ->
             val sorted = models.sortedBy { it.level!!.index }
             return PickerRow(l.familyName, sorted, sorted.map { it.level!!.name }, sizes = true, group = group)

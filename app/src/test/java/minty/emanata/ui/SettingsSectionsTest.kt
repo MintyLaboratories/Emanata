@@ -25,7 +25,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 
-/** Keep it simple hides advanced settings; sections other than General fold, and stay folded. */
+/** Keep it simple hides advanced settings; every section, General too, folds and stays folded. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsSectionsTest {
@@ -81,10 +81,14 @@ class SettingsSectionsTest {
     }
 
     @Test
-    fun keepItSimpleComesFirstAndHidesAdvancedSettings() {
+    fun keepItSimpleSitsInGeneralUnderLanguageAndHidesAdvancedSettings() {
         val (_, fragment) = open()
-        assertEquals("pref_keep_simple", fragment.preferenceScreen.getPreference(0).key)
+        val general = fragment.pref("section_general") as CollapsibleCategory
+        assertEquals("section_general", fragment.preferenceScreen.getPreference(0).key)
+        val keys = (0 until general.preferenceCount).map { general.getPreference(it).key }
+        assertEquals(keys.indexOf("pref_locale") + 1, keys.indexOf("pref_keep_simple"))
         assertTrue((fragment.pref("pref_keep_simple") as TwoStatePreference).isChecked)
+        assertTrue(fragment.pref("pref_keep_simple").isVisible)
         for (key in advanced) assertFalse(key, fragment.pref(key).isVisible)
         assertTrue(fragment.pref("pref_theme").isVisible)
         assertTrue(fragment.pref("pref_linear_light").isVisible)
@@ -124,7 +128,6 @@ class SettingsSectionsTest {
     @Test
     fun sectionsFoldAndStayFolded() {
         val (controller, fragment) = open()
-        assertFalse(fragment.pref("section_general") is CollapsibleCategory)
         val reader = fragment.pref("section_reader") as CollapsibleCategory
         assertFalse(reader.collapsed)
         reader.performClick()
@@ -142,6 +145,32 @@ class SettingsSectionsTest {
         folded.performClick()
         assertTrue(again.pref("pref_fullscreen").isVisible)
         assertFalse(again.pref("pref_scale_pages").isVisible)
+        assertEquals(emptySet<String>(), Prefs(context).collapsedSettings)
+    }
+
+    @Test
+    fun generalStartsExpandedFoldsAndStaysFolded() {
+        val (controller, fragment) = open()
+        val general = fragment.pref("section_general") as CollapsibleCategory
+        assertFalse(general.collapsed)
+        assertTrue(fragment.pref("pref_theme").isVisible)
+        general.performClick()
+        assertTrue(general.collapsed)
+        assertFalse(fragment.pref("pref_theme").isVisible)
+        assertFalse(fragment.pref("pref_locale").isVisible)
+        assertFalse(fragment.pref("pref_keep_simple").isVisible)
+        assertTrue(fragment.pref("pref_fullscreen").isVisible)
+        assertEquals(setOf("section_general"), Prefs(context).collapsedSettings)
+        controller.pause().stop().destroy()
+
+        val (_, again) = open()
+        val folded = again.pref("section_general") as CollapsibleCategory
+        assertTrue(folded.collapsed)
+        assertFalse(again.pref("pref_theme").isVisible)
+        folded.performClick()
+        assertTrue(again.pref("pref_theme").isVisible)
+        // Unfolded, its advanced setting stays hidden while Keep it simple is on.
+        assertFalse(again.pref("pref_name_charset").isVisible)
         assertEquals(emptySet<String>(), Prefs(context).collapsedSettings)
     }
 }

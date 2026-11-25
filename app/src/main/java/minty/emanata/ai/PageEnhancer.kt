@@ -358,7 +358,7 @@ class ReaderAi internal constructor(
         if (chain.isEmpty()) return null
         val sizes = judged.sizes
         val ran = judged.steps?.mapTo(HashSet()) { it.index }
-        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran }.map { it.name }
+        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran }.map(ModelNames::short)
         return AiNote(sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why)
     }
 

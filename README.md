@@ -813,6 +813,10 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   spacing, direction and toggles **persist across chapters and app restarts**.
 
 ### Settings
+- **Sections**, General included, fold under their headers: a tap on a header
+  folds or unfolds it, and folded sections stay folded. They start unfolded.
+- **Keep it simple** (General, under Language; on by default) hides advanced
+  settings; off, they show tagged Advanced.
 - **Search** (toolbar) finds settings by title, description or any of a list's
   options, ignoring case and accents, title matches first; each result shows
   its section (an AI step
@@ -873,7 +877,10 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   or heavy. Upscaling also offers Anime4K's GPU
   shaders (modes A, B and C, Upscale, Upscale + Denoise) in every size from
   S to UL, CuNNy DS in seven sizes (faster, fast, 4x12, 4x16, 4x24, 4x32,
-  8x32) and ArtCNN DS in two (C4F16, C4F32). A step's picker shows each choice by a short name (without the
+  8x32) and ArtCNN DS in two (C4F16, C4F32). A step's picker lists its
+  choices fastest first by the page times the load estimate uses (equal
+  times in the catalog's order, imported models among them by their own
+  time; a family where its fastest level falls), each by a short name (without the
   step's own words, e.g. OpenComic 2×), its speed in stars (five up to 1 s
   a page, or up to the fastest model's time when that is longer; one for
   slow models; linear in page time on the reference tablet in between; none
@@ -892,8 +899,10 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   step while another row is picked (shown only: it picks and downloads
   nothing until moved or tapped). A step's picker, in Settings or the
   reader's sheet, opens where it was last left while the app runs, scrolled
-  only as far as needed to show the picked row whole. Settings' summaries and
-  the reader sheet's step buttons name models by these short names too. Models that take 10 s or more for a 1000×1500
+  only as far as needed to show the picked row whole. Every other place names
+  models by these short names too (Settings' summaries, the reader sheet's
+  step buttons and notes, Page info, Models); only a picker's info, a
+  Models row opened and About's model notices give the full name. Models that take 10 s or more for a 1000×1500
   page on the reference tablet are marked slow with their time, and are
   offered only with Keep it simple off (or once chosen), in Settings, the
   reader's sheet and Models alike. Artifact removal and descreen are advanced settings;
@@ -904,8 +913,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   over on the way stops what the pages shown fetched for it, deleted as the
   picker closes unless it was there or on its way before), and one cut
   short with the app resumes as Settings open
-  (Models shows each with what it does and its progress, its size, license
-  and source once its row is tapped, and deletes them; models an update drops
+  (Models shows each with what it does and its progress, its full name, size,
+  license and source once its row is tapped, and deletes them; models an update drops
   are deleted at the next start). **Import a model…**
   in Models takes your own ncnn model (a `.param` and its `.bin`, converted
   on a computer, e.g. with pnnx; nothing is converted on the device): the

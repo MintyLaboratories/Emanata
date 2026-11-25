@@ -135,11 +135,18 @@ object Models {
     fun forStep(step: AiStep): List<AiModel> = ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) + UserModels.all.filter { it.step == step }
 
     /**
-     * [step]'s models a picker offers: the catalog's ([ModelCatalog.offered]) and its shader
-     * chains, every level, the slow ones last, then every imported one: the user took it in
-     * themselves, slow or not.
+     * [step]'s models a picker offers, fastest first by [pageMs] ([bySpeed]): the catalog's
+     * ([ModelCatalog.offered]), its shader chains, every level, and every imported one (the user
+     * took it in themselves, slow or not).
      */
-    fun offered(step: AiStep, keepSimple: Boolean, current: String?): List<AiModel> =
-        (ModelCatalog.offered(step, keepSimple, current) + ShaderCatalog.forStep(step)).sortedBy { it.slow } +
-            UserModels.all.filter { it.step == step }
+    fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> =
+        bySpeed(ModelCatalog.offered(step, keepSimple, current) + ShaderCatalog.forStep(step) + UserModels.all.filter { it.step == step }, pageMs)
+
+    /**
+     * [models] fastest first by their page times [pageMs] (pickers pass this device's,
+     * [PageTimes.estimate]); equal times keep their order in [models], and models of unknown
+     * time (0 or less) go last, in their order.
+     */
+    fun bySpeed(models: List<AiModel>, pageMs: (AiModel) -> Long): List<AiModel> =
+        models.map { it to pageMs(it) }.sortedBy { (_, ms) -> if (ms > 0) ms else Long.MAX_VALUE }.map { it.first }
 }

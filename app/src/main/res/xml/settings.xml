@@ -2,13 +2,7 @@
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <SwitchPreferenceCompat
-        app:defaultValue="true"
-        app:key="pref_keep_simple"
-        app:summary="@string/pref_keep_simple_desc"
-        app:title="@string/pref_keep_simple" />
-
-    <minty.emanata.ui.SectionCategory
+    <minty.emanata.ui.CollapsibleCategory
         app:key="section_general"
         app:title="@string/pref_cat_general">
         <ListPreference
@@ -25,6 +19,11 @@
             app:key="pref_locale"
             app:title="@string/pref_language"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="pref_keep_simple"
+            app:summary="@string/pref_keep_simple_desc"
+            app:title="@string/pref_keep_simple" />
         <ListPreference
             app:defaultValue="auto"
             app:entries="@array/charset_entries"
@@ -36,7 +35,7 @@
                 android:name="advanced"
                 android:value="true" />
         </ListPreference>
-    </minty.emanata.ui.SectionCategory>
+    </minty.emanata.ui.CollapsibleCategory>
 
     <minty.emanata.ui.CollapsibleCategory
         app:key="section_appearance"

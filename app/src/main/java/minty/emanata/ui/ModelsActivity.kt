@@ -49,11 +49,13 @@ import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelCheck
 import minty.emanata.ai.ModelDownloads
 import minty.emanata.ai.ModelImports
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelSource
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.PreviewPicture
 import minty.emanata.ai.Models
+import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.ShaderModel
 import minty.emanata.ai.UserModel
@@ -92,6 +94,9 @@ object ModelText {
         is ShaderModel -> attribution(context, m, m.source)
         is UserModel -> imported(context, m)
     }
+
+    /** What a model manager's row of [m] shows once tapped: its full name where its row shows a shorter one, then everything known of it ([info]). */
+    fun opened(context: Context, m: AiModel): String = if (m.name == ModelNames.short(m)) info(context, m) else m.name + "\n" + info(context, m)
 
     /**
      * What [m] does ([CatalogModel.blurb], [ShaderModel.blurb]), marked when it is the default,
@@ -133,11 +138,12 @@ object ModelText {
 
     /**
      * A picker's choices for [step]: none, then the models it offers ([Models.offered]), every
-     * level of a family, with short names ([PickerRows.shortName]) and their ids (none's [Prefs.AI_NONE]).
+     * level of a family, fastest first on this device ([PageTimes.estimate]), with short names
+     * ([ModelNames.short]) and their ids (none's [Prefs.AI_NONE]).
      */
     fun choices(context: Context, step: AiStep, keepSimple: Boolean, current: String?): Pair<List<CharSequence>, List<String>> {
-        val models = Models.offered(step, keepSimple, current)
-        return (listOf<CharSequence>(context.getString(R.string.ai_none)) + models.map { PickerRows.shortName(it) }) to
+        val models = Models.offered(step, keepSimple, current, PageTimes.of(context)::estimate)
+        return (listOf<CharSequence>(context.getString(R.string.ai_none)) + models.map { ModelNames.short(it) }) to
             (listOf(Prefs.AI_NONE) + models.map { it.id })
     }
 
@@ -151,9 +157,9 @@ object ModelText {
         }
     )
 
-    /** A step's choice [m] (null: none) by its short name ([PickerRows.shortName]), [installed] or in download [state]. */
+    /** A step's choice [m] (null: none) by its short name ([ModelNames.short]), [installed] or in download [state]. */
     fun choice(context: Context, m: AiModel?, installed: Boolean, state: DownloadState?): String {
-        val name = m?.let(PickerRows::shortName) ?: return context.getString(R.string.ai_none)
+        val name = m?.let(ModelNames::short) ?: return context.getString(R.string.ai_none)
         return when {
             installed -> name
             state is DownloadState.Running -> context.getString(R.string.ai_model_downloading, name, state.percent)
@@ -163,13 +169,18 @@ object ModelText {
         }
     }
 
+    /** Why the reader could not open [m] ([why]), naming it by its short name ([ModelNames.short]). */
+    fun refused(context: Context, m: AiModel, why: ModelRefusal): String = context.getString(
+        if (why == ModelRefusal.MEMORY) R.string.ai_model_short_of_memory else R.string.ai_model_does_not_open, ModelNames.short(m)
+    )
+
     /** The name of [kind]'s default chain. */
     fun kind(context: Context, kind: ChainKind): String =
         context.getString(if (kind == ChainKind.MANGA) R.string.ai_chain_manga else R.string.ai_chain_other)
 
     /**
      * AI processing's description, then the models each default chain of [chains] runs, in
-     * order, by short name ([PickerRows.shortName]), and [slowNote] when one is heavy ([AiChain.slow]) by its [loads] (its load bar's
+     * order, by short name ([ModelNames.short]), and [slowNote] when one is heavy ([AiChain.slow]) by its [loads] (its load bar's
      * page time; else its catalog times), with battery saver named when it [saverPausesAi].
      */
     fun chains(
@@ -179,7 +190,7 @@ object ModelText {
         saverPausesAi: Boolean = true
     ): String {
         val lines = listOf(context.getString(R.string.pref_ai_desc)) + chains.map { (kind, chain) ->
-            val names = if (chain.isEmpty()) context.getString(R.string.ai_none) else chain.joinToString(" → ", transform = PickerRows::shortName)
+            val names = if (chain.isEmpty()) context.getString(R.string.ai_none) else chain.joinToString(" → ", transform = ModelNames::short)
             context.getString(R.string.ai_chain_of, kind(context, kind), names)
         }
         return (if (loads.values.any(AiChain::slow)) lines + slowNote(context, saverPausesAi) else lines).joinToString("\n")
@@ -316,8 +327,9 @@ object ImportPreviewZoom {
  * checked with progress, then shown before and after on test pictures, then named and given a
  * step, or refused with the reason; a slow model goes on only once the user picks "Import
  * anyway" (Cancel, or Back, drops it). A
- * tap on a model's row shows what is known of it under it (its size, license and source), as
- * a picker's info button does ([ModelPicker]); another tap hides it.
+ * tap on a model's row (named by its short name, [ModelNames.short]) shows what is known of it
+ * under it (its full name where shortened, size, license and source), as a picker's info button does
+ * ([ModelPicker]); another tap hides it.
  */
 class ModelsActivity : AppCompatActivity() {
     private lateinit var store: ModelStore
@@ -412,13 +424,14 @@ class ModelsActivity : AppCompatActivity() {
             val rowsBox = card.findViewById<LinearLayout>(R.id.card_rows)
             for (m in models) {
                 val row = layoutInflater.inflate(R.layout.item_model, rowsBox, false)
-                row.findViewById<TextView>(R.id.title).text = m.name
+                val name = ModelNames.short(m)
+                row.findViewById<TextView>(R.id.title).text = name
                 row.findViewById<TextView>(R.id.blurb).apply {
                     text = ModelText.blurb(this@ModelsActivity, m)
                     isVisible = text.isNotEmpty()
                 }
                 row.findViewById<TextView>(R.id.subtitle).text = ModelText.scale(this, m)
-                row.findViewById<TextView>(R.id.model_info_text).text = ModelText.info(this, m)
+                row.findViewById<TextView>(R.id.model_info_text).text = ModelText.opened(this, m)
                 row.findViewById<MaterialButton>(R.id.model_info_link).apply {
                     val source = (m as? CatalogModel)?.source ?: (m as? ShaderModel)?.source
                     isVisible = source != null
@@ -428,9 +441,9 @@ class ModelsActivity : AppCompatActivity() {
                 row.isVisible = m is UserModel || !m.slow
                 row.setOnClickListener {
                     if (!opened.remove(m.id)) opened += m.id
-                    bindInfo(row, m.id, m.name)
+                    bindInfo(row, m.id, name)
                 }
-                bindInfo(row, m.id, m.name)
+                bindInfo(row, m.id, name)
                 rowsBox.addView(row)
                 rows[m.id] = row
             }

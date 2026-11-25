@@ -196,6 +196,6 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fac
 /**
  * What AI last did with a page, for its Page info: it was read at [percent] of its input's side
  * (null: unknown), at its printed size as a [pageClass] page when [printed]; [small] names the
- * models of its chain not run at that size; [why] it kept its plain rendering (null: processed).
+ * models of its chain not run at that size, by their short names ([ModelNames.short]); [why] it kept its plain rendering (null: processed).
  */
 data class AiNote(val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<String>, val why: Fallback?)

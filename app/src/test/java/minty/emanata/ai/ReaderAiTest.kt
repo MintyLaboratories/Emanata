@@ -374,7 +374,8 @@ class ReaderAiTest {
         assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Skipped).why)
         val plain = ai.note(b, 0)!!
         assertEquals(400.0 / 6, plain.percent!!, 1e-9)
-        assertEquals(AiNote(plain.percent, false, null, listOf(upscale.name), Fallback.UNNEEDED), plain)
+        // Named as everywhere outside a model's details: by its short name.
+        assertEquals(AiNote(plain.percent, false, null, listOf("waifu2x 2×"), Fallback.UNNEEDED), plain)
         ai.close()
         ppi = 254.0
         ai = reader()

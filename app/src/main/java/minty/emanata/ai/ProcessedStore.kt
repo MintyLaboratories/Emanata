@@ -55,7 +55,13 @@ object JxlPageCodec : PageCodec {
     /** True when libjxl loads as the release our binding was built against, and the reader decodes JPEG XL natively. */
     val available: Boolean by lazy { runCatching { LibJxl.available && JxlPages.enabled }.getOrDefault(false) }
 
-    override fun encode(page: Bitmap): ByteArray? = LibJxl.encode(rgbOf(page), page.width, page.height, 3, 8, null, EFFORT)
+    /** Null too while the Java heap has no room for [page]'s RGB copy ([roomFor]): a large zoom detail is not kept rather than risking the app. */
+    override fun encode(page: Bitmap): ByteArray? =
+        if (!roomFor(page.width.toLong() * page.height * 3)) null else LibJxl.encode(rgbOf(page), page.width, page.height, 3, 8, null, EFFORT)
+
+    /** True when [bytes] take at most half of what the Java heap of [runtime] can still grow by. */
+    internal fun roomFor(bytes: Long, runtime: Runtime = Runtime.getRuntime()): Boolean =
+        bytes <= (runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())) / 2
 
     /** Rows of [page] read at a time by [rgbOf]. */
     private const val ROWS = 64

@@ -223,6 +223,12 @@ class ProcessedStoreTest {
     }
 
     @Test
+    fun aJxlWriteNeedsRoomOnTheJavaHeapForItsRgbCopy() {
+        assertTrue(JxlPageCodec.roomFor(1))
+        assertFalse(JxlPageCodec.roomFor(Runtime.getRuntime().maxMemory()))
+    }
+
+    @Test
     fun aDetailWriteHoldsItsBitmapUntilWrittenAndWritesWaitingAreCapped() {
         val writer = Queued()
         val store = ProcessedStore(tmp.root, PngPageCodec, writer)

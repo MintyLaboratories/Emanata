@@ -85,6 +85,9 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     private var bounds = RingGeometry.Box(0f, 0f, 0f, 0f)
     private val buttons = LinkedHashMap<RingOption, Pair<FloatingActionButton, TextView>>()
 
+    /** The labels' text size before [shrunk] made it smaller. */
+    private var textBase = 0f
+
     /** The views hidden from accessibility while the ring shows, and how they were. */
     private val hidden = ArrayList<Pair<View, Int>>()
 
@@ -189,9 +192,11 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         }
         this.items = items
         for (item in items) buttons[item.option]?.let { (button, label) -> bind(button, label, item) }
-        // The buttons stay; a label whose text grew may take another side or a shorter form, every label's sides searched together where need be.
+        // The buttons stay; a label whose text grew may take another side or a shorter form, every label's sides searched together where need be,
+        // and where even that overlaps, all labels' text shrinks as in lay().
         val angles = angles()
-        val placed = fitLabels(all = true) { RingGeometry.place(angles, cx, cy, bounds, buttonSize().toFloat(), radius, reach(), pad(), it, exhaustive = true) }
+        val place = { fitLabels(all = true) { RingGeometry.place(angles, cx, cy, bounds, buttonSize().toFloat(), radius, reach(), pad(), it, exhaustive = true) } }
+        val placed = place().let { now -> now.takeIf { it.overlap == 0f } ?: shrunk(textLeast(), place) ?: now }
         for ((i, pair) in buttons.values.withIndex()) placeLabel(pair.second, placed.boxes[i])
     }
 
@@ -442,9 +447,10 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
      * other ([RingGeometry.arrange]), each the fullest form that lets them. Only where even
      * the shortest forms overlap does the ring grow: to the smallest radius up to [GROW] times
      * that clears those, where labels then take the fullest forms that still fit. Where none
-     * does, the ring stays no larger than asked and its label text shrinks just enough ([shrunk]);
-     * where even the floor size does not clear them, every label's sides are searched together
-     * (exhaustive [RingGeometry.place]), else the labels at that size overlap least.
+     * does, the ring stays no larger than asked and its label text shrinks just enough ([shrunk]),
+     * down to [textFloor]; where even that does not clear them, every label's sides are searched
+     * together (exhaustive [RingGeometry.place]); where that fails too, the text shrinks on, the
+     * same search at each size, down to [textLeast], where the labels then overlap least.
      */
     private fun lay(items: List<Item>) {
         val root = root ?: return
@@ -479,10 +485,11 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         fun arrange(grow: Float, shortest: Boolean = false, exhaustive: Boolean = false) =
             fitLabels(all = true, shortest) { RingGeometry.arrange(angles, cx, cy, bounds, size.toFloat(), want, spacing, reach(), pad(), it, grow, exhaustive) }
         fun refit(radius: Float) = fitLabels(all = true) { RingGeometry.place(angles, cx, cy, bounds, size.toFloat(), radius, reach(), pad(), it) }
+        textBase = buttons.values.firstOrNull()?.second?.textSize ?: 0f
         val placed = arrange(1f).takeIf { it.overlap == 0f }
             ?: arrange(GROW, shortest = true).takeIf { it.overlap == 0f }?.let { refit(it.radius) }
-            ?: shrunk { arrange(1f) }
-            ?: arrange(1f, exhaustive = true)
+            ?: shrunk(textFloor()) { arrange(1f) }?.takeIf { it.overlap == 0f }
+            ?: arrange(1f, exhaustive = true).let { floor -> floor.takeIf { it.overlap == 0f } ?: shrunk(textLeast()) { arrange(1f, exhaustive = true) } ?: floor }
         radius = placed.radius
         for ((i, pair) in buttons.values.withIndex()) {
             val (button, label) = pair
@@ -495,31 +502,38 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     }
 
     /**
-     * The labels' text made smaller in [TEXT_STEP]s, the last step exactly [textFloor], until
-     * [arrange] lays them out clear; that placement, or null with the text at the floor when
-     * none does (or as it was when it is already at or below the floor).
+     * The labels' text made smaller than it is, in [TEXT_STEP]s of [textBase], the last step
+     * exactly [least], until [arrange] lays them out clear: that placement, else the one with
+     * the text at [least]; null, the text unchanged, when it is already at or below [least].
      */
-    private fun shrunk(arrange: () -> RingGeometry.Placement): RingGeometry.Placement? {
+    private fun shrunk(least: Float, arrange: () -> RingGeometry.Placement): RingGeometry.Placement? {
         val labels = buttons.values.map { it.second }
-        val base = labels.firstOrNull()?.textSize ?: return null
-        val floor = textFloor()
-        if (floor >= base) return null
+        val now = labels.firstOrNull()?.textSize ?: return null
+        if (least >= now) return null
         var step = 1
         while (true) {
-            val text = maxOf(base * (1f - step * TEXT_STEP), floor)
-            for (label in labels) label.setTextSize(TypedValue.COMPLEX_UNIT_PX, text)
-            arrange().takeIf { it.overlap == 0f }?.let { return it }
-            if (text == floor) return null
+            val text = maxOf(textBase * (1f - step * TEXT_STEP), least)
             step++
+            // Sizes down to half a step under the current one add nothing.
+            if (text != least && text > now - textBase * TEXT_STEP / 2) continue
+            for (label in labels) label.setTextSize(TypedValue.COMPLEX_UNIT_PX, text)
+            val placed = arrange()
+            if (placed.overlap == 0f || text == least) return placed
         }
     }
 
+    /** A ring label's text size in pixels at font scale [TEXT_FLOOR_SCALE]: the least it shrinks to where that clears the labels. */
+    internal fun textFloor() = textAt(TEXT_FLOOR_SCALE)
+
+    /** A ring label's text size in pixels at font scale 1: the least it shrinks to where even [textFloor] cannot clear the labels. */
+    internal fun textLeast() = textAt(1f)
+
     /**
-     * A ring label's text size in pixels at font scale [TEXT_FLOOR_SCALE]: a plain text view
-     * under the activity's theme, measured with that font scale (nonlinear from Android 14).
+     * A ring label's text size in pixels at font [scale]: a plain text view under the
+     * activity's theme, measured with that font scale (nonlinear from Android 14).
      */
-    internal fun textFloor(): Float {
-        val config = Configuration(activity.resources.configuration).apply { fontScale = TEXT_FLOOR_SCALE }
+    private fun textAt(scale: Float): Float {
+        val config = Configuration(activity.resources.configuration).apply { fontScale = scale }
         @Suppress("DEPRECATION") // Its flags-object replacement needs Android 13.
         val theme = activity.packageManager.getActivityInfo(activity.componentName, 0).themeResource
         return TextView(ContextThemeWrapper(activity.createConfigurationContext(config), theme)).textSize
@@ -639,7 +653,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         /** How much smaller, as a share of its size, a label's text gets per step where even a grown ring's labels overlap. */
         const val TEXT_STEP = 0.05f
 
-        /** The font scale below whose label size the text never shrinks; at or under it, the text keeps its size. */
+        /** The font scale below whose label size the text shrinks only where labels overlap even at that size. */
         const val TEXT_FLOOR_SCALE = 1.3f
         const val LABEL_GAP_DP = 8f
         const val LABEL_MAX_DP = 320f

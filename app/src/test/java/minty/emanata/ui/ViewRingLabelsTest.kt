@@ -22,7 +22,6 @@ import minty.emanata.data.TitleDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.Ignore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,7 +38,7 @@ import java.time.Duration
  * The view ring's longest labels, measured with real text: whole (no "…"), the value on at
  * most two lines, clear of every button, the hub, each other and (stood-in) system bars, at font
  * scales 1.0, 1.3 and 2.0 on a phone and a tablet, for both hands; the phone at 2.0 also at
- * common narrower widths and with Android 14's nonlinear font scaling.
+ * common narrower widths, down to 310 dp, and with Android 14's nonlinear font scaling.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
@@ -148,14 +147,32 @@ class ViewRingLabelsTest {
         for (width in listOf(360, 384, 393, 411)) for (left in listOf(false, true)) check("w${width}dp-h800dp-xxhdpi", 2.0f, left)
     }
 
+    /** Below about 348 dp the 130% floor cannot clear them: the text goes below it there. */
     @Test
-    @Ignore("F243 gap: below about 348 dp at font scale 2.0, a label at the 130% text floor reaches over a button")
     fun theNarrowestWindowsSixLongestLabelsFitAtTwiceTheFontSize() {
-        for (width in listOf(320, 340)) for (left in listOf(false, true)) check("w${width}dp-h800dp-xxhdpi", 2.0f, left)
+        for (width in listOf(310, 320, 340)) for (left in listOf(false, true)) check("w${width}dp-h800dp-xxhdpi", 2.0f, left)
     }
 
-    /** Opens the ring on a screen of [qualifiers] at [scale] and returns a plain label's text size, the ring's text floor and each ring label's size. */
-    private fun textSizes(scale: Float, qualifiers: String = PHONE): Triple<Float, Float, List<Float>> {
+    @Test
+    fun labelTextGoesBelowTheFloorOnlyWhereTheFloorCannotClearTheLabels() {
+        // Just below the floor: one step at 340 dp, more at 320 dp, never below the size at font scale 1.0.
+        val (plain10, _, _) = textSizes(1.0f)
+        val (_, floor, at340, least) = textSizes(2.0f, "w340dp-h800dp-xxhdpi")
+        assertEquals(plain10, least, 0f)
+        assertTrue("least $least, floor $floor", least < floor - 1f)
+        for (size in at340) assertTrue("340 dp: $size, floor $floor, least $least", size < floor && size > least + 0.5f)
+        val (_, _, at320) = textSizes(2.0f, "w320dp-h800dp-xxhdpi")
+        for (size in at320) assertTrue("320 dp: $size, 340 dp ${at340[0]}, least $least", size < at340[0] && size >= least)
+        // Where not even that clears them, the text stops at the size at font scale 1.0.
+        val (_, _, at300) = textSizes(2.0f, "w300dp-h800dp-xxhdpi")
+        for (size in at300) assertEquals("300 dp", least, size, 0f)
+    }
+
+    /** A plain label's text size, the ring's text [floor], each ring label's size and the ring's [least] text size. */
+    private data class Sizes(val plain: Float, val floor: Float, val labels: List<Float>, val least: Float)
+
+    /** Opens the ring on a screen of [qualifiers] at [scale] and returns its [Sizes]. */
+    private fun textSizes(scale: Float, qualifiers: String = PHONE): Sizes {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(scale)
         val list = Robolectric.buildActivity(ListActivity::class.java).setup().get()
@@ -165,8 +182,9 @@ class ViewRingLabelsTest {
         settle()
         val sizes = ViewRing.options(Prefs.TAB_BROWSE, prefs.ringOptions).map { list.viewRing.label(it)!!.textSize }
         val floor = list.viewRing.textFloor()
+        val least = list.viewRing.textLeast()
         list.viewRing.close(animate = false)
-        return Triple(TextView(list).textSize, floor, sizes)
+        return Sizes(TextView(list).textSize, floor, sizes, least)
     }
 
     @Test
@@ -205,6 +223,7 @@ class ViewRingLabelsTest {
         for (size in six) assertTrue("$size of $plain, floor $plain13", size < plain && size >= plain13)
         for (left in listOf(false, true)) check(PHONE, 2.0f, left)
         for (left in listOf(false, true)) check(NARROW, 2.0f, left)
+        for (left in listOf(false, true)) check("w320dp-h800dp-xxhdpi", 2.0f, left)
     }
 
     @Test

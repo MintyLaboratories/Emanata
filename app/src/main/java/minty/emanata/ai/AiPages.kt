@@ -293,16 +293,20 @@ internal object AiPages {
      * resamples without sharpening ([linear]: in linear light), and [full] recycled.
      */
     fun reduced(full: Bitmap, maxBytes: Long, linear: Boolean = false, scaling: Scaling = Scaling.DEFAULT): Bitmap {
-        val bytes = full.byteCount.toLong()
-        if (bytes <= maxBytes) return full
+        if (full.byteCount.toLong() <= maxBytes) return full
         try {
-            val f = sqrt(maxBytes.toDouble() / bytes)
-            val w = (full.width * f).toInt().coerceAtLeast(1)
-            val h = (full.height * f).toInt().coerceAtLeast(1)
+            val (w, h) = reducedSize(full.width, full.height, maxBytes, full.byteCount.toLong())
             return BitmapUtils.resample(full, Plan(w, h, 0.0, 0.0, full.width.toDouble(), full.height.toDouble()), linear, scaling.unsharpened)
         } finally {
             full.recycle()
         }
+    }
+
+    /** The size [reduced] makes of a [width] x [height] page holding [bytes] (ARGB by default) to fit [maxBytes]: its own when it fits. */
+    fun reducedSize(width: Int, height: Int, maxBytes: Long, bytes: Long = width.toLong() * height * 4): IntArray {
+        if (bytes <= maxBytes) return intArrayOf(width, height)
+        val f = sqrt(maxBytes.toDouble() / bytes)
+        return intArrayOf((width * f).toInt().coerceAtLeast(1), (height * f).toInt().coerceAtLeast(1))
     }
 
     /**

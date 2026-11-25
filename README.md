@@ -814,6 +814,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
 ### Settings
 - **Sections**, General included, fold under their headers: a tap on a header
   folds or unfolds it, and folded sections stay folded. They start unfolded.
+- **Keep it simple** (General, under Language; on by default) hides advanced
+  settings; off, they show tagged Advanced.
 - **Search** (toolbar) finds settings by title, description or any of a list's
   options, ignoring case and accents, title matches first; each result shows
   its section (an AI step

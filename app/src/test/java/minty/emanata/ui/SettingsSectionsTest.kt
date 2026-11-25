@@ -81,10 +81,14 @@ class SettingsSectionsTest {
     }
 
     @Test
-    fun keepItSimpleComesFirstAndHidesAdvancedSettings() {
+    fun keepItSimpleSitsInGeneralUnderLanguageAndHidesAdvancedSettings() {
         val (_, fragment) = open()
-        assertEquals("pref_keep_simple", fragment.preferenceScreen.getPreference(0).key)
+        val general = fragment.pref("section_general") as CollapsibleCategory
+        assertEquals("section_general", fragment.preferenceScreen.getPreference(0).key)
+        val keys = (0 until general.preferenceCount).map { general.getPreference(it).key }
+        assertEquals(keys.indexOf("pref_locale") + 1, keys.indexOf("pref_keep_simple"))
         assertTrue((fragment.pref("pref_keep_simple") as TwoStatePreference).isChecked)
+        assertTrue(fragment.pref("pref_keep_simple").isVisible)
         for (key in advanced) assertFalse(key, fragment.pref(key).isVisible)
         assertTrue(fragment.pref("pref_theme").isVisible)
         assertTrue(fragment.pref("pref_linear_light").isVisible)
@@ -154,6 +158,7 @@ class SettingsSectionsTest {
         assertTrue(general.collapsed)
         assertFalse(fragment.pref("pref_theme").isVisible)
         assertFalse(fragment.pref("pref_locale").isVisible)
+        assertFalse(fragment.pref("pref_keep_simple").isVisible)
         assertTrue(fragment.pref("pref_fullscreen").isVisible)
         assertEquals(setOf("section_general"), Prefs(context).collapsedSettings)
         controller.pause().stop().destroy()

@@ -58,6 +58,13 @@ class NoticesTest {
 
     private val assetDir = File("src/main/assets/${Notices.ASSET_DIR}")
 
+    /** Every Markdown document of the repository's top level and of the manual in docs/, joined. */
+    private val docs by lazy {
+        val files = File("..").listFiles { f -> f.name.endsWith(".md") }!! + File("../docs").listFiles { f -> f.name.endsWith(".md") }.orEmpty()
+        assertTrue(files.any { it.name == "README.md" })
+        files.sortedBy { it.path }.joinToString("\n") { it.readText() }
+    }
+
     @Test
     fun everyNoticeShipsExistingTexts() {
         for (n in Notices.all) {
@@ -143,12 +150,12 @@ class NoticesTest {
         assertTrue(File("../README.md").readText().lines().single { it.contains("PP-OCRv5 mobile text detector") }.contains("]($repository)"))
         // Wraparound covers download it, whatever the crop anchor.
         assertTrue(paddle.note!!.contains("the first time a cover needs it (telling a wraparound cover's front or reading direction)"))
-        val flat = File("../README.md").readText().replace(Regex("\\s+"), " ")
-        assertTrue(flat.contains("the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction)"))
+        val privacy = File("../PRIVACY.md").readText().replace(Regex("\\s+"), " ")
+        assertTrue(privacy.contains("the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction)"))
         // Neither names a Smart crop anchor.
         val smart = Regex("\\bSmart (crop|anchor|\\(experimental\\))")
         assertFalse(smart.containsMatchIn(paddle.note!!))
-        assertFalse(smart.containsMatchIn(flat))
+        assertFalse(smart.containsMatchIn(docs.replace(Regex("\\s+"), " ")))
     }
 
     @Test

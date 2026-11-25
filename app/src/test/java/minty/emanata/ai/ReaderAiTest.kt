@@ -153,7 +153,7 @@ class ReaderAiTest {
     }
 
     @Test
-    fun aPageMadeKeepsTheModelsFullSizeOutputAsItsDetailAndAPageReadBackNone() {
+    fun aPageMadeKeepsTheModelsFullSizeOutputAsItsDetailAndAPageReadBackTheOneKeptOnDisk() {
         install(upscale)
         val b = bookOf()
         val s = upscale.scale
@@ -168,16 +168,29 @@ class ReaderAiTest {
         val sharp = detail.render(whole, 70, 105, false, Scaling(sharpen = 100))
         val unsharp = detail.render(whole, 70, 105, false, Scaling.DEFAULT)
         assertTrue(pixelsOf(sharp).contentEquals(pixelsOf(unsharp)))
+        val output = pixelsOf(detail.render(whole, 30 * s, 45 * s, false))
         detail.release()
 
         val back = ai.enhance(other, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
         assertTrue(back.stored)
-        assertNull(back.detail)
+        assertEquals("read back, not decoded", 1, other.loads.get())
+        val kept = back.detail!!
+        assertTrue(kept is ProcessedDetail)
+        assertEquals(30L * s * 45 * s * 4, kept.byteCount)
+        assertTrue("the model's output exactly", output.contentEquals(pixelsOf(kept.render(whole, 30 * s, 45 * s, false))))
+        assertTrue(pixelsOf(kept.render(whole, 70, 105, false, Scaling(sharpen = 100))).contentEquals(pixelsOf(unsharp)))
+        kept.release()
+        // Within a smaller share: reduced evenly.
+        val small = (ai.enhance(other, 0, target, 40, 60, detailBytes = 30L * 45 * 4) { false } as AiOutcome.Done).detail!!
+        assertTrue(small.byteCount in 1..30L * 45 * 4)
+        assertTrue(small.byteCount >= 25L * 40 * 4)
+        small.release()
+        assertNull("none unless asked for", (ai.enhance(other, 0, target, 40, 60) { false } as AiOutcome.Done).detail)
         assertEquals(1, other.loads.get())
     }
 
     @Test
-    fun aRemakeMakesAPageKeptOnDiskAgainForItsDetail() {
+    fun aRemakeMakesAPageKeptOnDiskWithoutItsDetailAgainAndKeepsItsDetailThen() {
         install(upscale)
         val b = bookOf()
         assertFalse((ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).stored)
@@ -187,6 +200,28 @@ class ReaderAiTest {
         assertEquals(30L * upscale.scale * 45 * upscale.scale * 4, again.detail!!.byteCount)
         again.detail!!.release()
         assertTrue("still kept on disk", (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).stored)
+        // Its detail kept now: a remake reads both back.
+        val third = ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done
+        assertTrue(third.stored)
+        assertEquals("read back, not made", 2, b.loads.get())
+        assertEquals(30L * upscale.scale * 45 * upscale.scale * 4, third.detail!!.byteCount)
+        third.detail!!.release()
+    }
+
+    @Test
+    fun aDetailThatDoesNotReadIsMadeAgainAtTheNextRemake() {
+        install(upscale)
+        val b = bookOf()
+        (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail!!.release()
+        val back = (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail!!
+        val file = store.dir.listFiles()!!.single { it.name.contains(ProcessedStore.DETAIL_MARK + ".") }
+        file.writeBytes(file.readBytes().copyOf(40))
+        assertTrue(runCatching { back.render(Region(0.0, 0.0, 1.0, 1.0), 10, 15, false) }.isFailure)
+        back.release()
+        val again = ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done
+        assertFalse(again.stored)
+        assertEquals("made again", 2, b.loads.get())
+        again.detail!!.release()
     }
 
     private fun pixelsOf(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }

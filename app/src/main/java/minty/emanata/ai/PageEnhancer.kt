@@ -15,9 +15,9 @@ import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
-import minty.emanata.reader.BitmapDetail
 import minty.emanata.reader.Cancellation
 import minty.emanata.reader.HiddenPages
+import minty.emanata.reader.LeasedDetail
 import minty.emanata.reader.NativeResampler
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Plan
@@ -51,8 +51,9 @@ interface PageEnhancer {
      * models start on the page (opening or running), at most once; never for a page read back,
      * put off before its models open, or needing none. With [detailBytes] above 0, a page made
      * keeps the models' output at full size, within [detailBytes], as its
-     * [AiOutcome.Done.detail]; a page read back has none. [remake] makes the page even when it
-     * is kept on disk, for its detail.
+     * [AiOutcome.Done.detail], also on disk; a page read back brings the detail kept with it, if
+     * any. [remake] makes the page even when it is kept on disk, for its detail, unless that
+     * detail is kept too.
      */
     fun enhance(
         source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean = { false }, models: () -> Unit = {},
@@ -65,7 +66,8 @@ interface PageEnhancer {
  * default chain of its [ChainKind]), models opened once as [Session]s and kept until closed ([closeModels]), pages kept on disk
  * ([ProcessedStore]). A page is processed from its full-detail decode (at most
  * [MAX_INPUT_PIXELS]) and resampled to exactly the plain page's size, so it swaps in without
- * a jump; the models' output at full size is handed on as the page's detail for zooms. Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
+ * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
+ * on disk beside the page ([ProcessedStore.putDetail]). Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
  * model is still downloading ([download] starts one missing, unless its download failed: a pick
  * or Settings starts that again); skips pages of vector books,
  * pages drawn in bands, and pages read at a size where no model of the chain runs
@@ -384,7 +386,14 @@ class ReaderAi internal constructor(
         val runKey = planned?.let { p -> AiPages.runKey(p.map { it.index }) } ?: AiPages.handles(chainModels, thresholds, read)
         val key = keyOf(source, index, target, width, height, chain, runKey)
         // Kept pages show even while paused, as those processed in memory do: a read costs about a plain decode, no GPU.
-        if (!remake) key?.let { store.get(it, width, height) }?.let { return AiOutcome.Done(it, stored = true, ms = clock() - t0) }
+        // One kept with its zoom detail, read at its first zoom, serves a remake too.
+        if (key != null) {
+            val kept = if (detailBytes > 0) store.detail(key, detailBytes) else null
+            if (!remake || kept != null) {
+                store.get(key, width, height)?.let { return AiOutcome.Done(it, stored = true, ms = clock() - t0, detail = kept?.let(::ProcessedDetail)) }
+            }
+            kept?.release()
+        }
         if (gate() != null) return AiOutcome.Later
         for (m in chain) {
             if (!models.installed(m)) {
@@ -434,12 +443,14 @@ class ReaderAi internal constructor(
                 val shown = immutable(out)
                 // A page made again for its detail is on disk already, unless it was let go of since.
                 key?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
+                val detail = run.detail?.let(::LeasedDetail)
+                if (key != null && detail != null) store.putDetail(key, detail)
                 val ms = clock() - t0
                 val signature = AiChain.signature(chain)
                 val ran = AiPages.runKey(steps.map { it.index })
                 pageTimes.merge("$signature|$ran", ms) { old, now -> (old + now) / 2 }
                 lastRuns[signature] = ran
-                return AiOutcome.Done(shown, ms = run.ms, detail = run.detail?.let { ProcessedDetail(BitmapDetail(it)) })
+                return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let(::ProcessedDetail))
             } finally {
                 if (readable !== input) readable.recycle()
             }

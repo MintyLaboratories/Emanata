@@ -972,8 +972,8 @@ class PageAdapter(
     /**
      * Has [key]'s processed detail made again, the zoom falling back to the plain page's
      * meanwhile, when its page shows processed but its processed detail was let go of (or it
-     * was read back from disk, which keeps none); once per page until it is made or leaves AI
-     * work's reach.
+     * was read back from disk without one); read back from disk when kept there, else made by
+     * the models; once per page until it comes or the page leaves AI work's reach.
      */
     private fun wantDetail(key: PageKey) {
         if (enhancer == null || released || key !in processed || details.made(detailKey(key)) || !remakes.add(key)) return

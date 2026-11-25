@@ -3,12 +3,14 @@ package minty.emanata.ai
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
+import android.os.Looper
 import android.os.PowerManager
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import minty.emanata.App
 import minty.emanata.data.BookId
 import minty.emanata.data.Prefs
 import minty.emanata.reader.PageSource
@@ -33,6 +35,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.RandomAccessFile
+import java.time.Duration
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
@@ -99,11 +102,11 @@ class ReaderAiTest {
         }
     }
 
-    private fun install(m: CatalogModel) {
+    private fun install(m: CatalogModel, into: ModelStore = models) {
         for (f in m.files) {
-            models.dir(m).mkdirs()
-            RandomAccessFile(File(models.dir(m), f.name), "rw").use { it.setLength(f.bytes) }
-            File(models.dir(m), f.name + ModelStore.STAMP).writeText(f.sha256)
+            into.dir(m).mkdirs()
+            RandomAccessFile(File(into.dir(m), f.name), "rw").use { it.setLength(f.bytes) }
+            File(into.dir(m), f.name + ModelStore.STAMP).writeText(f.sha256)
         }
     }
 
@@ -741,6 +744,80 @@ class ReaderAiTest {
         } finally {
             r.close()
         }
+    }
+
+    /** Moves the main looper's clock, which the app's readers hold models on, by [ms], then waits for the closes it queued. */
+    private fun idle(ms: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        drain("the closes due")
+    }
+
+    /** Every reader [appReader] made, closed after the test with the models they hold. */
+    private val appReaders = ArrayList<ReaderAi>()
+
+    @After
+    fun closeAppReaders() {
+        for (r in appReaders) r.close()
+        ReaderAi.shared?.closeAll()
+        drain("the app readers' closes")
+        ReaderAi.shared = null
+    }
+
+    /** A reader made as the app makes them ([ReaderAi.of]). */
+    private fun appReader(): ReaderAi = ReaderAi.of(context).also { appReaders += it }
+
+    /**
+     * The app's first reader, with a model left open by a reader before it in the holder the
+     * app's readers share, held as the native runtime's ([LibNcnn]): no native model opens in tests.
+     */
+    private fun appReaderWithHeldModel(): Pair<ReaderAi, FakeModel> {
+        ReaderAi.shared = null
+        install(upscale, ModelStore.of(context))
+        val r = appReader()
+        val model = FakeModel()
+        checkNotNull(ReaderAi.shared) { "the app's readers hold no models" }.hold(upscale, LibNcnn, Session(model, Geometry(2, 0, 3), 48))
+        return r to model
+    }
+
+    /** A book with no key: nothing is written to the app's page store. */
+    private fun keylessBook() = Book(30, 45, null)
+
+    @Test
+    fun theAppsReadersHandTheirModelsToTheNextReader() {
+        val (first, model) = appReaderWithHeldModel()
+        val b = keylessBook()
+        first.closeModels(keep = setOf(upscale.id))
+        assertTrue("taken from the reader before", first.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        first.close()
+        drain("the models let go")
+        idle(HeldModels.HOLD_MS - 1)
+        assertFalse("held", model.closed)
+        val next = appReader()
+        next.closeModels(keep = setOf(upscale.id))
+        val runs = model.runs.get()
+        assertTrue("taken from the first reader", next.enhance(b, 1, target, 40, 60) { false } is AiOutcome.Done)
+        assertTrue("the same model ran", model.runs.get() > runs)
+        next.close()
+        drain("the models let go")
+        idle(HeldModels.HOLD_MS - 1)
+        assertFalse("held again", model.closed)
+        idle(1)
+        assertTrue("closed after the hold", model.closed)
+    }
+
+    @Test
+    fun theAppsReadersModelsHeldCloseOnceTheAppIsOnTheBackgroundList() {
+        val (r, model) = appReaderWithHeldModel()
+        r.closeModels(keep = setOf(upscale.id))
+        assertTrue(r.enhance(keylessBook(), 0, target, 40, 60) { false } is AiOutcome.Done)
+        r.close()
+        drain("the models let go")
+        App().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        drain("the trim")
+        assertFalse("held", model.closed)
+        App().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+        drain("the trim")
+        assertTrue(model.closed)
     }
 
     @Test

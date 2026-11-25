@@ -64,6 +64,7 @@ without `--tests` run the bench one.
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
+The app id is `minty.emanata`, so it installs beside ComicReader rather than over it.
 The debug build installs beside the release build (`minty.emanata.debug`).
 
 ## Benchmarks

@@ -2,36 +2,81 @@
 
 # Emanata Comic Reader
 
-An ad-free, offline comic & PDF reader for Android, focused on image quality,
-features and customizability.
-
-- **Formats:** CBZ / CBR / CB7 / CBT / PDF, folders of images; WebP, JPEG XL,
-  AVIF, TIFF and more.
-- **Rendering:** Lanczos3 scaling everywhere, including GPU Lanczos3 while
-  zooming (Android 13+).
-- **Private:** see [PRIVACY.md](PRIVACY.md).
-
-Based on [ComicReader by infinity6901](https://github.com/infinity6901/ComicReader), which is MIT-licensed.
+Emanata is a comic and PDF reader for Android.
+It has no ads and works offline.
+It is made for sharp pages, with many features and lots of settings.
 
 ## Download
 
-No APK is published yet: build the app from source (see [BUILDING.md](BUILDING.md)).
+No APK is published yet.
+For now, the only way to get the app is to build it yourself: see [BUILDING.md](BUILDING.md).
 
-The app id is `minty.emanata` (debug: `minty.emanata.debug`), so it installs
-beside ComicReader rather than over it. To bring your library across, back it up
-in ComicReader (Settings → Your data) and restore the file in Emanata.
+## Moving from ComicReader
 
-## Features
+Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) by infinity6901.
+It installs next to ComicReader, not over it.
+To bring your library across:
 
-See the [reference manual](docs/README.md).
+1. In ComicReader, open Settings → Your data and back up your library.
+2. In Emanata, open Settings → Your data and restore that file.
 
-## Architecture
+## A short tour
 
-See [ARCHITECTURE.md](ARCHITECTURE.md).
+### Your library
 
-## Building
+<!-- Screenshot: docs/img/library-grid.png: the Browse tab as a grid of covers. -->
 
-See [BUILDING.md](BUILDING.md).
+- Browse your folders as a list or as a grid of covers.
+- Four tabs: Browse, Favorites, History and Bookmarks.
+- Sort and filter each tab.
+- Spread two fingers on a comic to peek at its pages.
+
+<!-- Screenshot: docs/img/peek.png: a grid of pages growing out of a comic. -->
+
+### Reading
+
+<!-- Screenshot: docs/img/reader-spread.png: two facing pages side by side. -->
+
+- Opens CBZ, CBR, CB7, CBT and PDF files, and folders of images.
+- Reads WebP, JPEG XL, AVIF, TIFF and more.
+- Left to right, right to left or top to bottom; page by page or as one long strip.
+- Two pages side by side, if you want.
+- Pages are scaled with care, so they stay sharp when you zoom.
+- Every reading option is in one sheet.
+
+<!-- Screenshot: docs/img/reader-settings.png: the reader settings sheet. -->
+
+### Network shares
+
+<!-- Screenshot: docs/img/network-share.png: a folder on a network share. -->
+
+- Read straight from SMB or WebDAV shares on your network.
+
+### Tidy up your books
+
+<!-- Screenshot: docs/img/file-tools.png: the Convert actions for a selected book. -->
+
+- Make books smaller without changing a pixel (Compact).
+- Convert books so every reader opens them (Make compatible).
+- Turn folders of images into CBZ books (Pack).
+- Find duplicate books.
+- Back up your library and settings to a file.
+
+### AI page processing
+
+<!-- Screenshot: docs/img/ai-settings.png: Settings → AI processing with its two chains. -->
+
+- Off until you turn it on.
+- Upscales pages, removes dot patterns and cleans up compression artifacts.
+- Runs on your device. The models are not in the app: they download when needed.
+
+Every feature in detail: the [reference manual](docs/README.md).
+For developers: [BUILDING.md](BUILDING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+
+## Privacy
+
+Emanata has no ads, no analytics and no tracking.
+It goes online only to read the network shares you add and to download the AI models you choose and a small cover text detector; details in [PRIVACY.md](PRIVACY.md).
 
 ## License
 

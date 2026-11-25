@@ -72,7 +72,6 @@ import minty.emanata.ai.DownloadState
 import minty.emanata.ai.Downloads
 import minty.emanata.ai.FileSet
 import minty.emanata.ai.ModelDownloads
-import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
 import minty.emanata.ai.PageClass
@@ -4240,12 +4239,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     }
 
     /** A line for each of [models] the reader's AI could not open, saying why. */
-    private fun refused(models: List<AiModel>): List<String> = models.mapNotNull { m ->
-        when (readerAi.refusal(m.id) ?: return@mapNotNull null) {
-            ModelRefusal.MEMORY -> getString(R.string.ai_model_short_of_memory, m.name)
-            else -> getString(R.string.ai_model_does_not_open, m.name)
-        }
-    }
+    private fun refused(models: List<AiModel>): List<String> =
+        models.mapNotNull { m -> readerAi.refusal(m.id)?.let { ModelText.refused(this, m, it) } }
 
     /** The label above each advanced step's picker. */
     private val aiLabels = mapOf(AiStep.ARTIFACTS to R.id.sheet_ai_artifacts_label, AiStep.DESCREEN to R.id.sheet_ai_descreen_label)

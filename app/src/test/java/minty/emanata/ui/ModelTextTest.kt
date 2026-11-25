@@ -6,6 +6,7 @@ import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelSource
 import minty.emanata.ai.Models
 import minty.emanata.ai.ShaderCatalog
@@ -43,6 +44,15 @@ class ModelTextTest {
         assertEquals("For soft or lightly compressed pages, cleaner than ArtCNN; less faithful than waifu2x", blurb("cunny-8x32-ds-rp"))
         assertEquals("For soft or lightly compressed pages, sharper than CuNNy; less faithful than waifu2x", blurb("artcnn-c4f32-ds"))
         assertEquals("Best for restoring heavily artifacted or blurry art; slow, may reimagine detail\nSlow (~14 s per page)", blurb("4x-lsdir-compact-c3"))
+    }
+
+    @Test
+    fun aModelTheReaderCannotOpenIsNamedByItsShortName() {
+        val lsdir = ModelCatalog.byId("4x-lsdir-compact-c3")!!
+        assertEquals("LSDIR 4× doesn't run on this device, so pages show without it", ModelText.refused(context, lsdir, ModelRefusal.RUNTIME))
+        assertTrue(ModelText.refused(context, lsdir, ModelRefusal.MEMORY).startsWith("LSDIR 4× couldn't open: not enough memory"))
+        val cunny = ModelCatalog.byId("cunny-4x16-ds-rp")!!
+        assertTrue(ModelText.refused(context, cunny, ModelRefusal.RUNTIME).startsWith("CuNNy 2×, 4x16 doesn't run"))
     }
 
     @Test

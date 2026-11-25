@@ -24,6 +24,7 @@ import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelDownloads
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
 import minty.emanata.ai.OfflineDownloads
@@ -390,7 +391,7 @@ class SettingsAiTest {
             assertEquals(listOf(Prefs.AI_NONE) + offered.map { it.id }, pref.entryValues.map { it.toString() })
             assertEquals(context.getString(R.string.ai_none), pref.entries[0].toString())
             // Each by its short name.
-            for ((i, m) in offered.withIndex()) assertEquals(PickerRows.shortName(m), pref.entries[i + 1].toString())
+            for ((i, m) in offered.withIndex()) assertEquals(ModelNames.short(m), pref.entries[i + 1].toString())
             assertFalse("needs AI processing on", pref.isEnabled)
         }
         fragment.findPreference<Preference>(Prefs.KEY_AI)!!.performClick()
@@ -423,9 +424,9 @@ class SettingsAiTest {
         val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
         if (pref.callChangeListener(upscalers[0].id)) pref.value = upscalers[0].id
         // By short name, as the picker's rows.
-        awaitSummary(pref, PickerRows.shortName(upscalers[0]))
+        awaitSummary(pref, ModelNames.short(upscalers[0]))
         if (pref.callChangeListener(upscalers[1].id)) pref.value = upscalers[1].id
-        awaitSummary(pref, context.getString(R.string.ai_model_missing, PickerRows.shortName(upscalers[1])))
+        awaitSummary(pref, context.getString(R.string.ai_model_missing, ModelNames.short(upscalers[1])))
         assertEquals(upscalers[1].id, Prefs(context).aiModel(AiStep.UPSCALE))
         if (pref.callChangeListener(Prefs.AI_NONE)) pref.value = Prefs.AI_NONE
         awaitSummary(pref, context.getString(R.string.ai_none))
@@ -471,7 +472,7 @@ class SettingsAiTest {
         var ai = settings().findPreference<Preference>(Prefs.KEY_AI)!!
         awaitSummary(ai, ModelText.chains(context, mapOf(ChainKind.MANGA to listOf(upscale), ChainKind.OTHER to slowest)))
         // By short names, as the pickers' rows.
-        assertTrue(ai.summary.toString().contains("Everything else: " + slowest.joinToString(" → ", transform = PickerRows::shortName)))
+        assertTrue(ai.summary.toString().contains("Everything else: " + slowest.joinToString(" → ", transform = ModelNames::short)))
         assertTrue(ai.summary.toString().contains("Manga: waifu2x 2×"))
         assertFalse(ai.summary.toString().contains(upscale.name))
         assertTrue(ai.summary.toString().endsWith(context.getString(R.string.ai_chain_slow)))

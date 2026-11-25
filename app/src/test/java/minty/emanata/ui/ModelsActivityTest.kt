@@ -14,6 +14,7 @@ import minty.emanata.R
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelImports
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
 import minty.emanata.ai.ShaderCatalog
@@ -105,7 +106,7 @@ class ModelsActivityTest {
         assertEquals(ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
         for ((m, row) in all.zip(rows)) {
             assertEquals(View.VISIBLE, row.visibility)
-            assertEquals(m.name, row.findViewById<TextView>(R.id.title).text.toString())
+            assertEquals(ModelNames.short(m), row.findViewById<TextView>(R.id.title).text.toString())
             // Scale only: size and license show once the row is tapped.
             assertEquals("${m.scale}×", row.findViewById<TextView>(R.id.subtitle).text.toString())
             assertEquals(View.GONE, row.findViewById<View>(R.id.model_info).visibility)
@@ -151,7 +152,7 @@ class ModelsActivityTest {
     }
 
     @Test
-    fun aTapShowsSizeLicenseAndSourceUnderTheRowAnotherHidesThem() {
+    fun aTapShowsFullNameSizeLicenseAndSourceUnderTheRowAnotherHidesThem() {
         val activity = open()
         val m = ModelCatalog.all.last()
         val row = rows(activity)[ModelCatalog.all.size - 1]
@@ -161,7 +162,9 @@ class ModelsActivityTest {
         assertEquals(View.VISIBLE, info.visibility)
         assertTrue("no dialog", ShadowDialog.getLatestDialog() == null)
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
-        assertTrue(text, text.startsWith(ModelText.details(activity, m)))
+        // The full name heads it: the row shows the short one.
+        assertEquals("LSDIR 4×", row.findViewById<TextView>(R.id.title).text.toString())
+        assertTrue(text, text.startsWith("LSDIR Compact C3 4×\n" + ModelText.details(activity, m)))
         assertTrue(text, text.contains(ModelText.size(activity, m.bytes)) && text.contains(m.source.license))
         assertTrue(text, text.contains(m.source.author) && text.contains(m.source.url) && text.contains(ModelCatalog.REPOSITORY))
         assertEquals(View.VISIBLE, row.findViewById<View>(R.id.model_info_link).visibility)
@@ -181,9 +184,9 @@ class ModelsActivityTest {
         val row = rows(activity).first()
         fun label(): String? = AccessibilityNodeInfoCompat.wrap(row.createAccessibilityNodeInfo()).actionList
             .firstOrNull { it.id == AccessibilityNodeInfoCompat.ACTION_CLICK }?.label?.toString()
-        assertEquals(activity.getString(R.string.ai_model_more_info, m.name), label())
+        assertEquals(activity.getString(R.string.ai_model_more_info, ModelNames.short(m)), label())
         row.performClick()
-        assertEquals(activity.getString(R.string.ai_model_less_info, m.name), label())
+        assertEquals(activity.getString(R.string.ai_model_less_info, ModelNames.short(m)), label())
     }
 
     @Test

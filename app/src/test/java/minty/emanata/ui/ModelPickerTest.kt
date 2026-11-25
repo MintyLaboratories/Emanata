@@ -21,6 +21,7 @@ import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
 import minty.emanata.ai.RatingCategory
@@ -78,8 +79,8 @@ class ModelPickerTest {
         // Every catalog model has a short name of its own, unique in its step.
         for (step in AiStep.entries) {
             val single = ModelCatalog.forStep(step).filter { it.level == null }
-            for (m in single) assertTrue(m.id, PickerRows.shortName(m) != m.name)
-            assertEquals(single.size, single.map(PickerRows::shortName).distinct().size)
+            for (m in single) assertTrue(m.id, ModelNames.short(m) != m.name)
+            assertEquals(single.size, single.map(ModelNames::short).distinct().size)
         }
     }
 
@@ -96,7 +97,7 @@ class ModelPickerTest {
         val artcnn = rows.first { it.name == "ArtCNN 2×" }
         assertEquals(listOf("C4F16", "C4F32"), artcnn.levelNames)
         assertEquals(listOf("artcnn-c4f16-ds", "artcnn-c4f32-ds"), artcnn.models.map { it.id })
-        assertEquals("CuNNy 2×, 4x16", PickerRows.shortName(ModelCatalog.byId("cunny-4x16-ds-rp")!!))
+        assertEquals("CuNNy 2×, 4x16", ModelNames.short(ModelCatalog.byId("cunny-4x16-ds-rp")!!))
         val a = rows.first { it.models.firstOrNull()?.id == "anime4k-a-s" }
         assertEquals(listOf("S", "M", "L", "VL", "UL"), a.levelNames)
         assertTrue(a.sizes)

@@ -895,8 +895,10 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   step while another row is picked (shown only: it picks and downloads
   nothing until moved or tapped). A step's picker, in Settings or the
   reader's sheet, opens where it was last left while the app runs, scrolled
-  only as far as needed to show the picked row whole. Settings' summaries and
-  the reader sheet's step buttons name models by these short names too. Models that take 10 s or more for a 1000×1500
+  only as far as needed to show the picked row whole. Every other place names
+  models by these short names too (Settings' summaries, the reader sheet's
+  step buttons and notes, Page info, Models); only a picker's info, a
+  Models row opened and About's model notices give the full name. Models that take 10 s or more for a 1000×1500
   page on the reference tablet are marked slow with their time, and are
   offered only with Keep it simple off (or once chosen), in Settings, the
   reader's sheet and Models alike. Artifact removal and descreen are advanced settings;
@@ -907,8 +909,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   over on the way stops what the pages shown fetched for it, deleted as the
   picker closes unless it was there or on its way before), and one cut
   short with the app resumes as Settings open
-  (Models shows each with what it does and its progress, its size, license
-  and source once its row is tapped, and deletes them; models an update drops
+  (Models shows each with what it does and its progress, its full name, size,
+  license and source once its row is tapped, and deletes them; models an update drops
   are deleted at the next start). **Import a model…**
   in Models takes your own ncnn model (a `.param` and its `.bin`, converted
   on a computer, e.g. with pnnx; nothing is converted on the device): the

@@ -53,6 +53,33 @@ class BitmapDetail(val bitmap: Bitmap) : PageDetail {
     override fun release() = bitmap.recycle()
 }
 
+/**
+ * [BitmapDetail] of [bitmap] that others may hold too ([lease]), as a write to disk does: the
+ * bitmap is freed once its holder and every lease taken have each called [release].
+ */
+class LeasedDetail(bitmap: Bitmap) : PageDetail {
+    private val inner = BitmapDetail(bitmap)
+    private var holders = 1
+
+    val bitmap: Bitmap get() = inner.bitmap
+
+    override val byteCount: Long get() = inner.byteCount
+
+    /** Takes a hold on the bitmap, given back with [release]; false once it is freed. */
+    fun lease(): Boolean = synchronized(this) {
+        if (holders == 0) return false
+        holders++
+        true
+    }
+
+    override fun render(region: Region, width: Int, height: Int, linear: Boolean, scaling: Scaling): Bitmap =
+        inner.render(region, width, height, linear, scaling)
+
+    override fun release() {
+        if (synchronized(this) { holders > 0 && --holders == 0 }) inner.release()
+    }
+}
+
 /** Detail a model made, [inner]: never sharpened, whatever scaling a render asks for. */
 class ProcessedDetail(private val inner: PageDetail) : PageDetail by inner {
     override fun render(region: Region, width: Int, height: Int, linear: Boolean, scaling: Scaling): Bitmap =

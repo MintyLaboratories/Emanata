@@ -8,7 +8,7 @@
         app:summary="@string/pref_keep_simple_desc"
         app:title="@string/pref_keep_simple" />
 
-    <minty.emanata.ui.SectionCategory
+    <minty.emanata.ui.CollapsibleCategory
         app:key="section_general"
         app:title="@string/pref_cat_general">
         <ListPreference
@@ -36,7 +36,7 @@
                 android:name="advanced"
                 android:value="true" />
         </ListPreference>
-    </minty.emanata.ui.SectionCategory>
+    </minty.emanata.ui.CollapsibleCategory>
 
     <minty.emanata.ui.CollapsibleCategory
         app:key="section_appearance"

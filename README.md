@@ -812,6 +812,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   spacing, direction and toggles **persist across chapters and app restarts**.
 
 ### Settings
+- **Sections**, General included, fold under their headers: a tap on a header
+  folds or unfolds it, and folded sections stay folded. They start unfolded.
 - **Search** (toolbar) finds settings by title, description or any of a list's
   options, ignoring case and accents, title matches first; each result shows
   its section (an AI step

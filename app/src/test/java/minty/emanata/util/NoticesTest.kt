@@ -58,6 +58,15 @@ class NoticesTest {
 
     private val assetDir = File("src/main/assets/${Notices.ASSET_DIR}")
 
+    /** Every Markdown document of the repository's top level and of the manual in docs/, joined. */
+    private val docs by lazy {
+        val files = File("..").listFiles { f -> f.name.endsWith(".md") }!! + File("../docs").listFiles { f -> f.name.endsWith(".md") }.orEmpty()
+        assertTrue(files.any { it.name == "README.md" })
+        files.sortedBy { it.path }.joinToString("\n") { it.readText() }
+    }
+
+    private val thirdParty by lazy { File("../THIRD-PARTY-NOTICES.md").readText() }
+
     @Test
     fun everyNoticeShipsExistingTexts() {
         for (n in Notices.all) {
@@ -89,17 +98,15 @@ class NoticesTest {
     fun noUnrarCodeShipsOrIsNamed() {
         assertTrue(shippedArtifacts().none { it.startsWith("com.github.junrar:") })
         assertTrue(Notices.all.none { it.license.contains("UnRAR") || it.note.orEmpty().contains("UnRAR") })
-        val readme = File("../README.md").readText()
-        assertFalse(readme.contains("junrar"))
-        assertFalse(readme.contains("UnRAR License"))
+        assertFalse(docs.contains("junrar"))
+        assertFalse(docs.contains("UnRAR License"))
     }
 
     @Test
-    fun codeBuiltFromSourceIsInTheReadmesLicenseTable() {
-        val readme = File("../README.md").readText()
+    fun codeBuiltFromSourceIsInTheThirdPartyTable() {
         val built = Notices.all.filter { it.note?.startsWith("Built from source") == true }
         assertEquals(setOf("libavif", "dav1d", "xxHash", "libarchive", "ncnn", "glslang"), built.map { it.name }.toSet())
-        for (n in built) assertTrue("${n.name} not in README", readme.contains("| [${n.name}]("))
+        for (n in built) assertTrue("${n.name} not in THIRD-PARTY-NOTICES.md", thirdParty.contains("| [${n.name}]("))
     }
 
     @Test
@@ -110,7 +117,7 @@ class NoticesTest {
         assertTrue(pin.contains("${Notices.LIBARCHIVE_FORK_URL}/archive/"))
         val notice = Notices.all.single { it.name == "libarchive" }
         assertTrue(notice.note!!.contains("commit ${Notices.LIBARCHIVE_COMMIT} "))
-        assertTrue(File("../README.md").readText().lines().single { it.startsWith("| [libarchive](") }.contains("commit `${Notices.LIBARCHIVE_COMMIT}`"))
+        assertTrue(thirdParty.lines().single { it.startsWith("| [libarchive](") }.contains("commit `${Notices.LIBARCHIVE_COMMIT}`"))
         val text = File(assetDir, "libarchive.txt").readText()
         assertTrue(text.contains(Notices.LIBARCHIVE_FORK_URL))
         assertTrue(text.contains("UNICODE LICENSE V3"))
@@ -123,7 +130,7 @@ class NoticesTest {
         assertTrue(text.contains("Copyright (c) 2024 kernelbin"))
         assertTrue(text.contains("Permission is hereby granted, free of charge"))
         assertTrue(Notices.all.single { it.name == "ncnn" }.note!!.contains("ruapu"))
-        assertTrue(File("../README.md").readText().contains("and ruapu (MIT)"))
+        assertTrue(thirdParty.contains("and ruapu (MIT)"))
     }
 
     @Test
@@ -131,31 +138,31 @@ class NoticesTest {
         val google = listOf("com.google.android.gms:", "com.google.mlkit:", "com.google.firebase:", "com.google.android.datatransport:", "com.google.android.odml:")
         val shipped = shippedArtifacts().filter { a -> google.any { a.startsWith(it) } }
         assertTrue("shipped: $shipped", shipped.isEmpty())
-        assertFalse(File("../README.md").readText().contains("ML Kit"))
+        assertFalse(docs.contains("ML Kit"))
     }
 
     @Test
-    fun theDownloadedTextDetectorsSourceIsStatedInAboutAndReadme() {
+    fun theDownloadedTextDetectorsSourceIsStatedInAboutAndTheDocs() {
         val repository = minty.emanata.ai.ModelCatalog.DETECTOR_REPOSITORY
         val paddle = Notices.all.single { it.name == "PaddleOCR text detector" }
         assertTrue(paddle.note!!.contains(repository))
         assertTrue(paddle.note!!.contains("third party"))
-        assertTrue(File("../README.md").readText().lines().single { it.contains("PP-OCRv5 mobile text detector") }.contains("]($repository)"))
+        assertTrue(thirdParty.lines().single { it.contains("PP-OCRv5 mobile text detector") }.contains("]($repository)"))
         // Wraparound covers download it, whatever the crop anchor.
         assertTrue(paddle.note!!.contains("the first time a cover needs it (telling a wraparound cover's front or reading direction)"))
-        val flat = File("../README.md").readText().replace(Regex("\\s+"), " ")
-        assertTrue(flat.contains("the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction)"))
+        val privacy = File("../PRIVACY.md").readText().replace(Regex("\\s+"), " ")
+        assertTrue(privacy.contains("the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction)"))
         // Neither names a Smart crop anchor.
         val smart = Regex("\\bSmart (crop|anchor|\\(experimental\\))")
         assertFalse(smart.containsMatchIn(paddle.note!!))
-        assertFalse(smart.containsMatchIn(flat))
+        assertFalse(smart.containsMatchIn(docs.replace(Regex("\\s+"), " ")))
     }
 
     @Test
-    fun theImportsTestPicturesAreAttributedInAboutAndReadme() {
+    fun theImportsTestPicturesAreAttributedInAboutAndTheNotices() {
         val shipped = File("src/main/assets/import-preview").list()!!.map { "import-preview/$it" }.toSet()
         assertEquals(PreviewPicture.entries.map { it.asset }.toSet(), shipped)
-        val readme = File("../README.md").readText()
+        val readme = thirdParty
         val revoy = Notices.all.single { it.name == "Pepper&Carrot artwork" }
         assertEquals("CC BY 4.0", revoy.license)
         assertTrue(revoy.note!!.contains("By David Revoy") && revoy.note.contains("JPEG-compressed"))
@@ -213,12 +220,19 @@ class NoticesTest {
     }
 
     @Test
-    fun theReadmesLicenseSectionCarriesTheNotice() {
-        val section = File("../README.md").readText().substringAfter("\n## License\n").substringBefore("\nThird-party components")
-        val readme = flat(section)
-        for (p in Notices.reflow(notice).split("\n\n")) assertTrue(p, readme.contains(flat(p).removeSuffix(".")))
+    fun theNoticesCarryTheAppsNotice() {
+        val section = thirdParty.substringAfter("\n## Emanata Comic Reader\n").substringBefore("\n## Third-party components\n")
+        val text = flat(section)
+        for (p in Notices.reflow(notice).split("\n\n")) assertTrue(p, text.contains(flat(p).removeSuffix(".")))
         assertTrue(section.contains("(see [LICENSE-MIT-upstream](LICENSE-MIT-upstream))"))
-        assertFalse(readme.contains("released under the MIT License"))
+        assertFalse(text.contains("released under the MIT License"))
+    }
+
+    @Test
+    fun theReadmesLicenseSectionLinksTheLicensesAndNotices() {
+        val section = File("../README.md").readText().substringAfter("\n## License\n")
+        for (link in listOf("](LICENSE)", "](LICENSE-MIT-upstream)", "](THIRD-PARTY-NOTICES.md)")) assertTrue(link, section.contains(link))
+        assertTrue(flat(section).contains("GNU GPL, version 3 or later"))
     }
 
     @Test
@@ -253,8 +267,8 @@ class NoticesTest {
     fun theTextDetectorsOriginIsTheArchiveItsRepositoryNames() {
         // The repository's manifest names the v0.3.0 archive; v0.3.1 came out after the repository took its copy.
         val paddle = Notices.all.single { it.name == "PaddleOCR text detector" }.note!!
-        val readme = File("../README.md").readText().lines().single { it.contains("PP-OCRv5 mobile text detector") }
-        for (text in listOf(paddle, readme)) {
+        val row = thirdParty.lines().single { it.contains("PP-OCRv5 mobile text detector") }
+        for (text in listOf(paddle, row)) {
             assertTrue(text, text.contains("v0.3.0 release archive") && text.contains("manifest"))
             assertFalse(text, text.contains("v0.3.1") || text.contains("byte-identical"))
         }

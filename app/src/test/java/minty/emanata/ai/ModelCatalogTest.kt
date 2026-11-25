@@ -193,9 +193,9 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun theReadmeListsEveryModelSource() {
-        val readme = File("../README.md").readText()
-        for (s in ModelSource.entries) assertTrue("${s.title} not in README", readme.contains("| [${s.title}](${s.url}) |"))
+    fun theNoticesListEveryModelSource() {
+        val notices = File("../THIRD-PARTY-NOTICES.md").readText()
+        for (s in ModelSource.entries) assertTrue("${s.title} not in THIRD-PARTY-NOTICES.md", notices.contains("| [${s.title}](${s.url}) |"))
     }
 
     @Test

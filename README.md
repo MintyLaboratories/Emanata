@@ -691,7 +691,9 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   A page processed by AI zooms from the models' own output at full
   size, not the plain page; that output is kept for the item read, the one
   before it and up to five after it. All of it shares one memory budget and
-  is freed when the reader is hidden.
+  is freed when the reader is hidden. The output is also kept on disk with
+  the processed page, so a page read back from disk (a book opened again)
+  zooms from it with no model run.
 - **Fit modes:** fit screen, fit width, fit height, stretch. Each page is
   scaled with Lanczos3 to the exact size it fills on screen (a spread half, or
   the whole row for a lone page) and drawn pixel for pixel, unfiltered. A new
@@ -937,8 +939,9 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   follows Settings, and a change there changes that default chain. The sheet
   shows the load estimate of the chain the book runs under its pickers, with
   the same note when it is red. Processed pages are
-  kept on disk (up to 1 GB and a tenth of the free space, cleared by Clear
-  cache).
+  kept on disk with the models' full-size output for zooms (up to 1 GB and a
+  tenth of the free space, the zoom outputs at most half of it, cleared by
+  Clear cache).
 - **Models by reading size** (Settings → AI processing, advanced): one slider
   with two handles on a page's reading size, as a share of its pixel size
   (its side, after the 8 MP reduction). The reading size is the size a page
@@ -1313,11 +1316,17 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   spread), and zooms render from it with the same resampler, never
   sharpened. Such details are kept for the item read, the one before it and
   up to five items after it, the farthest let go of first while the
-  details held exceed the budget, and none further. A processed page whose
-  detail was let go of, or that was read back from disk (which keeps only its
-  display size), zooms from the plain page while its detail is made again in
-  the background; the zoom redraws from it once made. At a new fit or
-  rotation a page whose detail is held is drawn from it, with no model run.
+  details held exceed the budget, and none further. Each detail is also
+  written to disk beside its processed page, as reduced (at most two writes
+  waiting, each holding its bitmap; one past that, or one that fails, is not
+  kept). A page read back from disk brings its detail along, read from disk
+  at its first zoom (reduced again if its share is smaller now) and counted
+  in the budget from the start. A processed page whose detail was let go of
+  reads it back from disk the same way; one with none on disk zooms from the
+  plain page while its detail is made again in the background; the zoom
+  redraws from it once made. A detail on disk that no longer reads is
+  deleted and made again at the next zoom. At a new fit or rotation a page
+  whose detail is held is drawn from it, with no model run.
   The queue pauses while the reader is out of sight; models close when its UI
   hides and when no open book runs them. Processed pages are kept in
   `cache/ai-pages` (`ProcessedStore`) as lossless JPEG XL at effort 1 (PNG
@@ -1326,8 +1335,9 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   size before its decode, so thresholds that run the same models share a
   page; where the size is not known before, the handles, book class and ppi
   instead), trimmed least recently read first to 1 GB and a tenth of the free
-  space; they show even while AI is paused. When the thresholds move, the
-  reader shows its pages again through the models their sizes call for.
+  space; zoom details first to half of that, and with their page. They show
+  even while AI is paused. When the thresholds move, the reader shows its
+  pages again through the models their sizes call for.
 - AI models are downloaded on demand, never bundled, all fetched unchanged
   at a pinned revision. `ModelCatalog` lists ncnn files: OpenComic AI's
   (CC BY 4.0) and others under MIT, BSD, CC BY or LGPL licenses, from

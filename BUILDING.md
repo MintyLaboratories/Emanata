@@ -2,8 +2,11 @@
 
 Requirements: JDK 17+ (JDK 21 verified) and the Android SDK (platform 34, build-tools 34),
 with NDK 30.0.16248370 and CMake 4.1.2. The first build downloads the pinned
-libavif, dav1d, xxHash and ncnn (with glslang) sources and libjxl's headers (checked
-against their SHA-256). ncnn adds 9.3 MB to the APK for arm64-v8a and 7.9 MB for
+libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked
+against their SHA-256). libarchive comes from branch `emanata` of the fork
+[MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4,
+at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests
+below build the same commit. ncnn adds 9.3 MB to the APK for arm64-v8a and 7.9 MB for
 x86_64 (native libraries are stored uncompressed).
 
 ```bash

@@ -925,7 +925,8 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   saver pauses AI processing unless **Pause AI processing** is off; pages
   processed before still show. In the reader a page shows at once, then its
   processed version takes its place at the same size when ready: the page
-  read first, then the next screen's, one at a time; turning pages faster
+  read first, then the next screen's once the pages read ahead have
+  decoded, one at a time; turning pages faster
   than they are processed, the work skips ahead to pages it can finish in
   time, and after two such turns in a row it waits until a page has stayed
   up a little longer than the last turn (at most a page's processing time),
@@ -1258,7 +1259,11 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
 - AI in the reader (`ReaderAi`, `AiQueue`): once a page of a book with a chain
   (its own picks in the library, else the global ones) shows plain, it is
   queued; the queue works on the item being read, then the next one, one page
-  at a time on one background thread, and stops a page no longer wanted. When
+  at a time on one background thread, and stops a page no longer wanted. Work
+  past the item read waits while a page read ahead is being decoded or
+  measured for its crop (`PageAdapter.aiAhead`); the page under way goes on,
+  and so do the read-backs from disk of the items a skip-ahead passes and of
+  a hold (below). When
   the reader turns faster than a page takes (`TurnPace`, `AiLead`: the median
   of the last three turns against the chain's measured page time), the work
   starts at the first page the reader will see processed for at least half a

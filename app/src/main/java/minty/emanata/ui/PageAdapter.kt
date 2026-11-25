@@ -92,13 +92,13 @@ import java.util.concurrent.atomic.AtomicInteger
  * is instant too.
  *
  * With an [enhancer], pages of a book with an AI chain go through it ([AiQueue]) once their
- * plain page shows: those of the item being read ([reading]), then the next item's, one at a
- * time; each processed page takes the plain one's place in the cache and in its image, at the
- * same size, so it swaps in without a jump ([ZoomImageView.swapBitmap]), and its zooms draw from
- * the model's full-size output ([DetailStore.offer]), made again for a zoom once let go of
- * ([wantDetail]). Turning pages faster than they are processed, the work skips ahead to pages
- * the reader reaches once they are done ([AiLead]), and holds off until a page is dwelt on
- * ([AiHold]).
+ * plain page shows: those of the item being read ([reading]), then, once the pages read ahead
+ * have decoded, the next item's, one at a time; each processed page takes the plain one's
+ * place in the cache and in its image, at the same size, so it swaps in without a jump
+ * ([ZoomImageView.swapBitmap]), and its zooms draw from the model's full-size output
+ * ([DetailStore.offer]), made again for a zoom once let go of ([wantDetail]). Turning pages
+ * faster than they are processed, the work skips ahead to pages the reader reaches once they
+ * are done ([AiLead]), and holds off until a page is dwelt on ([AiHold]).
  *
  * A [RecyclerView.Adapter] has a fixed item view type, so callers build a fresh
  * instance whenever the mode, spread, reading direction, [autoCrop], [linear]
@@ -1316,6 +1316,8 @@ class PageAdapter(
         if (entry.waiters <= 0 && !entry.prefetch && entry.deferred.isActive) {
             entry.deferred.cancel()
             if (pending[entry.key] === entry) pending.remove(entry.key)
+            // A page read ahead holds AI work ahead back only while it decodes; asked outside any layout pass.
+            scope.launch(AppDispatchers.mainQueued) { wantAi() }
         }
     }
 
@@ -1545,20 +1547,13 @@ class PageAdapter(
     private fun prefetchAfter(position: Int) {
         prefetchFrom = position
         fitCache()
-        var ahead = if (mode == Mode.CONTINUOUS) minOf(preload, MAX_STRIP_PRELOAD) else preload
-        var item = position + 1
-        while (ahead > 0 && item < itemCount) {
-            for (part in strip.parts(item)) {
-                if (part == null || ahead <= 0) continue
-                ahead--
-                val key = keyFor(part)
-                if (key == null) {
-                    measureItem(part)
-                    continue
-                }
-                prefetch(key)
+        for (part in partsAhead(position)) {
+            val key = keyFor(part)
+            if (key == null) {
+                measureItem(part)
+                continue
             }
-            item++
+            prefetch(key)
         }
         if (behindFits && position > 0) {
             for (part in strip.parts(position - 1)) {
@@ -1567,6 +1562,23 @@ class PageAdapter(
                 keyFor(part)?.let { prefetch(it) }
             }
         }
+    }
+
+    /** The [preload] parts on the items after [position], in reading order. */
+    private fun partsAhead(position: Int): List<PageLayout.Part> {
+        val parts = ArrayList<PageLayout.Part>()
+        val ahead = if (mode == Mode.CONTINUOUS) minOf(preload, MAX_STRIP_PRELOAD) else preload
+        var item = position + 1
+        while (parts.size < ahead && item < itemCount) {
+            for (part in strip.parts(item)) if (part != null && parts.size < ahead) parts += part
+            item++
+        }
+        return parts
+    }
+
+    /** True while a page read ahead of [position] is being measured or decoded. */
+    private fun decodingAhead(position: Int): Boolean = partsAhead(position).any { part ->
+        part.page in measuring || keyFor(part)?.let { pending[it]?.deferred?.isActive } == true
     }
 
     /** Decodes [key] into the cache unless it is there, on its way, or known to fail. */
@@ -1721,6 +1733,7 @@ class PageAdapter(
      * (at once), and the page under way goes on. After two such turns in a row nothing new is
      * worked on until the item read has stayed up a while ([AiHold]) but pages kept on disk of
      * it and the next item, and the page under way while the reader has not passed it.
+     * Otherwise pages past the item read wait while the pages read ahead decode ([aiAhead]).
      */
     private fun wantAi() {
         val e = enhancer ?: return
@@ -1743,14 +1756,14 @@ class PageAdapter(
                 mainHandler.postDelayed(rethinkAi, hold)
             } else if (lead == 0) {
                 keys += read
-                keys += aiCandidates(e, readingAt + 1).orEmpty()
+                keys += aiAhead(e, readingAt + 1..readingAt + 1)
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }
                 for (key in passed) {
                     val p = aiPages[key] ?: continue
                     if (e.stored(p.source, p.index, key.target, p.width, p.height)) keys += key
                 }
-                for (item in readingAt + lead..readingAt + lead + 1) keys += aiCandidates(e, item).orEmpty()
+                keys += aiAhead(e, readingAt + lead..readingAt + lead + 1)
                 // The page under way is not wasted while the reader may still see it.
                 ai?.current?.let { if (it in passed && it !in keys) keys += it }
                 pace.paceMs?.let { mainHandler.postDelayed(rethinkAi, (it - pace.dwellMs).coerceAtLeast(0) + RETHINK_MS) }
@@ -1764,6 +1777,17 @@ class PageAdapter(
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }
         if (keys.isNotEmpty() || ai != null) queueOf(e).want(keys)
+    }
+
+    /**
+     * The pages of [items], past the item read, to process: none while a page read ahead of it
+     * decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page under way
+     * goes on.
+     */
+    private fun aiAhead(e: PageEnhancer, items: IntRange): List<PageKey> {
+        val keys = items.flatMap { aiCandidates(e, it).orEmpty() }
+        if (!decodingAhead(readingAt)) return keys
+        return listOfNotNull(ai?.current?.takeIf { it in keys })
     }
 
     /** The source of the item read. */

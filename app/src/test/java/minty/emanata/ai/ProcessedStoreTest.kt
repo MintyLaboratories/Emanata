@@ -293,6 +293,30 @@ class ProcessedStoreTest {
     }
 
     @Test
+    fun everyZoomDetailWrittenTrimsTheStore() {
+        val probe = tmp.newFolder("probe")
+        ProcessedStore(probe, PngPageCodec, now).apply {
+            put(key(), page(40, 60))
+            putDetail(key(), LeasedDetail(page(80, 120)))
+        }
+        val oneDetail = CacheFiles.onDisk(detailFiles(probe).single())
+        // Details may take half: one and a half of them. Pages never trim the store.
+        val maxBytes = 3 * oneDetail
+        val half = (maxBytes * ProcessedStore.DETAIL_SHARE).toLong()
+        val dir = tmp.newFolder("pages")
+        val store = ProcessedStore(dir, PngPageCodec, now, maxBytes = maxBytes, trimEvery = Int.MAX_VALUE)
+        for (i in 0 until 3) {
+            // Files written before are older than the one written next.
+            dir.listFiles()!!.forEach { it.setLastModified(1_000_000L + i * 1000) }
+            store.put(key(index = i), page(40, 60, seed = i))
+            store.putDetail(key(index = i), LeasedDetail(page(80, 120, seed = i)))
+            assertTrue("details within their share after write $i", detailFiles(dir).sumOf { CacheFiles.onDisk(it) } <= half)
+        }
+        assertTrue("the detail written last stays", store.hasDetail(key(index = 2)))
+        assertTrue("pages stay", (0 until 3).all { store.has(key(index = it)) })
+    }
+
+    @Test
     fun bothCodecsTellAPagesSizeFromItsFirstBytes() {
         assertArrayEquals(intArrayOf(70, 130), PngPageCodec.size(PngPageCodec.encode(page(70, 130))!!.copyOf(64)))
         // A JPEG XL codestream of 37 x 23.

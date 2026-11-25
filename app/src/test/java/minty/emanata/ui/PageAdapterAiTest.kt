@@ -470,6 +470,46 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun flippingFastTheNextPageKeptOnDiskIsReadBackWhileThePagesReadAheadDecode() {
+        val source = Source(8, plain)
+        val held = CountDownLatch(1).also { source.held[7] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val adapter = PageAdapter(
+                source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 7, enhancer = enhancer,
+                onLoaded = { loaded += it }
+            )
+            RecyclerView(context).apply {
+                layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+                this.adapter = adapter
+                layOut(600, 900)
+            }
+            // Pages 1 to 6 read ahead; page 7 still decoding.
+            idleUntil("pages 0 to 6 decoded") { (0..6).all { it in loaded } }
+            // Turns 1 s apart with nothing to process, then pages taking 5 s: the next turn holds AI for 1.2 s.
+            enhancer.on = false
+            turns(adapter, 0 to 1_000L, 1 to 1_000L, 2 to 1_000L)
+            enhancer.on = true
+            enhancer.ms = 5_000
+            enhancer.kept += listOf(4, 5)
+            adapter.reading(3)
+            idleUntil("the next item's kept page read back") { enhancer.asked.isNotEmpty() }
+            assertFalse("page 7 still decoding as page 4 is read back", 7 in loaded)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("nothing else while held", listOf(4), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("page 7 decoded") { 7 in loaded }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_200))
+            idleUntil("the page read processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertEquals("the page dwelt on goes next", listOf(4, 3), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
     fun aProcessedPageShowsAtOnceWhenBoundAgain() {
         val (adapter, rv) = reader()
         idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }

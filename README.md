@@ -1327,8 +1327,12 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   display size), zooms from the plain page while its detail is made again in
   the background; the zoom redraws from it once made. At a new fit or
   rotation a page whose detail is held is drawn from it, with no model run.
-  The queue pauses while the reader is out of sight; models close when its UI
-  hides and when no open book runs them. Processed pages are kept in
+  The queue pauses while the reader is out of sight; models close when no open
+  book runs them. Models of a reader that hides or closes stay open 15 s
+  (`HeldModels`), longer while the next reader's book loads, so coming back or
+  opening the next book with the same models skips their setup; once that book
+  is open, those it does not run close, as do all once the app is on the
+  background list. Processed pages are kept in
   `cache/ai-pages` (`ProcessedStore`) as lossless JPEG XL at effort 1 (PNG
   where libjxl is missing), keyed by Book ID, page, size, crop, the chain with
   its models' checksums and which of its models ran (decided from the page's

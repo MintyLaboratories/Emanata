@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
+import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.UserModels
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
@@ -98,13 +99,14 @@ class App : Application() {
     /**
      * Share reads keep only their latest run once memory runs low, or the app is in the
      * background list; the GPU resampler frees its buffers then and once the UI hides (from
-     * API 34 on, only UI_HIDDEN and BACKGROUND arrive).
+     * API 34 on, only UI_HIDDEN and BACKGROUND arrive); AI models held for the next reader close.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) RemoteChannel.trim()
         NativeResampler.onTrimMemory(level)
+        ReaderAi.onTrimMemory(level)
     }
 
     /**

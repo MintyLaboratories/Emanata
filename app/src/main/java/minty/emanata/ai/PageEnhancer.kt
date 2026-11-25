@@ -1,8 +1,11 @@
 package minty.emanata.ai
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.SystemClock
 import android.util.Log
@@ -24,6 +27,7 @@ import minty.emanata.reader.Urgency
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /** AI processing of the reader's pages, as [minty.emanata.ui.PageAdapter] asks for it through an [AiQueue]. */
@@ -93,7 +97,9 @@ class ReaderAi internal constructor(
     /** Where the page times measured here are kept for the AI settings' load estimate ([AiLoad]); null: nowhere. */
     private val times: PageTimes? = null,
     /** The screen's physical pixels per inch ([ReadSize.ppiOf]); 0 or less: unknown, pages judged at the size they show at. */
-    private val ppi: () -> Double = { 0.0 }
+    private val ppi: () -> Double = { 0.0 },
+    /** Where the models this reader lets go are held a while for the next reader ([releaseModels]); null: closed at once. */
+    private val held: HeldModels? = null
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -105,6 +111,13 @@ class ReaderAi internal constructor(
     /** True once a model was asked for: [closeModels] has something to close, or soon may. */
     @Volatile
     private var used = false
+
+    /** True until this reader first tells the models its books keep ([closeModels]) or lets them go: models [held] wait for it. */
+    private val waiting = AtomicBoolean(held != null)
+
+    init {
+        held?.waitFor()
+    }
 
     /** A book's [chain], read in [generation] for its [kind] and [id]: stale once any of them moved. */
     private class Cached(val generation: Int, val kind: ChainKind, val id: BookId?, val chain: List<AiModel>)
@@ -133,6 +146,9 @@ class ReaderAi internal constructor(
 
     /** Models opened so far by model id; a model that would not open maps to none. Worker thread only. */
     private val sessions = HashMap<String, Session?>()
+
+    /** The model each of [sessions] opened, by model id. Worker thread only. */
+    private val openedAs = HashMap<String, AiModel>()
 
     /** Why each model that did not open last time did not, by model id; gone once it opens. */
     private val refusals = ConcurrentHashMap<String, ModelRefusal>()
@@ -481,11 +497,16 @@ class ReaderAi internal constructor(
      * it is tried once more with them no sooner than [AiQueue.BACKOFF_MS] later ([MEMORY_TRIES]
      * tries in a row in all), then left out until [closeModels] closes it. Timing its tile sizes
      * waits while [held] ([Sessions.attempt], [ShaderSessions.attempt]). Calls [opening] before it opens.
+     * One still open from a reader before ([HeldModels]) is taken as it is.
      */
     private fun session(m: AiModel, canceled: () -> Boolean, held: () -> Boolean, opening: () -> Unit): Session? {
         used = true
         if (closed) return null
         if (m.id in sessions) return sessions[m.id]
+        this.held?.take(m, ownerOf(m))?.let { s ->
+            Log.d(TAG, "${m.id}: still open")
+            return opened(m, s)
+        }
         // Put off again, untried, until the back-off since its last refusal has passed: a page turn or wake-up skips the queue's.
         shortOfMemoryAt[m.id]?.let { if (clock() - it < AiQueue.BACKOFF_MS) return null }
         opening()
@@ -496,13 +517,7 @@ class ReaderAi internal constructor(
             else -> models.files(m)?.let { files -> Sessions.attempt(runtime, files, threads, memoryBytes = memory(), canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held) }
         } ?: Opening.refused(ModelRefusal.NOT_LOADED)
         val s = o.session
-        if (s != null) {
-            refusals.remove(m.id)
-            shortOfMemory.remove(m.id)
-            shortOfMemoryAt.remove(m.id)
-            sessions[m.id] = s
-            return s
-        }
+        if (s != null) return opened(m, s)
         val why = o.refusal ?: ModelRefusal.NOT_LOADED
         refusals[m.id] = why
         if (why == ModelRefusal.MEMORY) shortOfMemoryAt[m.id] = clock()
@@ -515,6 +530,19 @@ class ReaderAi internal constructor(
         }
         return null
     }
+
+    /** Keeps [s] as [m]'s session, any refusal of it gone. */
+    private fun opened(m: AiModel, s: Session): Session {
+        refusals.remove(m.id)
+        shortOfMemory.remove(m.id)
+        shortOfMemoryAt.remove(m.id)
+        sessions[m.id] = s
+        openedAs[m.id] = m
+        return s
+    }
+
+    /** What opens [m]: shader chains and other models open on separate runtimes. */
+    private fun ownerOf(m: AiModel): Any = if (m is ShaderModel) shaders else runtime
 
     /**
      * What this device learns of [m], kept by its files: its tile sizes to choose among (a
@@ -531,9 +559,12 @@ class ReaderAi internal constructor(
     /**
      * Closes the models open but those of [keep] (model ids), after any page in progress,
      * freeing their native and GPU memory; they open again when next needed, those that
-     * would not open tried afresh.
+     * would not open tried afresh; so do those [held] from a reader before ([HeldModels.keepOnly]).
+     * The first call ends this reader's wait for its book ([HeldModels.done]).
      */
     fun closeModels(keep: Set<String> = emptySet()) {
+        held?.keepOnly(keep)
+        if (waiting.getAndSet(false)) held?.done()
         // No model was ever asked for: nothing is open, and no thread need start.
         if (!used) return
         EXECUTOR.execute {
@@ -544,10 +575,41 @@ class ReaderAi internal constructor(
         }
     }
 
-    /** Closes the models for good, after any page in progress, also one opening now. */
+    /**
+     * Lets the models open go, after any page in progress: [held] a while for this reader's
+     * return or the next reader ([HeldModels]), else closed; they open again when next needed,
+     * those that would not open tried afresh.
+     */
+    fun releaseModels() {
+        if (waiting.getAndSet(false)) held?.done()
+        if (!used) return
+        EXECUTOR.execute {
+            for ((id, s) in sessions) {
+                if (s == null) continue
+                val m = openedAs[id]
+                if (held != null && m != null) held.hold(m, ownerOf(m), s) else s.close()
+            }
+            sessions.clear()
+            openedAs.clear()
+            shortOfMemory.clear()
+            shortOfMemoryAt.clear()
+        }
+    }
+
+    /**
+     * The reader's share of a memory trim: on the background list or above its models close
+     * ([closeModels]), those held for the next reader too; once the UI hides they are let go
+     * ([releaseModels]), held a while for a return.
+     */
+    fun onTrimMemory(level: Int) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) closeModels()
+        else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) releaseModels()
+    }
+
+    /** Lets the models go for good ([releaseModels]), after any page in progress, also one opening now; none opens after. */
     override fun close() {
         closed = true
-        closeModels()
+        releaseModels()
     }
 
     companion object {
@@ -564,6 +626,28 @@ class ReaderAi internal constructor(
         }
 
         private val WORKER: CoroutineDispatcher by lazy { EXECUTOR.asCoroutineDispatcher() }
+
+        /** Models every reader lets go, held for the next ([HeldModels]); made with the first reader ([held]), set by tests. */
+        @Volatile
+        internal var shared: HeldModels? = null
+
+        private fun held(): HeldModels = shared ?: synchronized(this) {
+            shared ?: run {
+                val main = Handler(Looper.getMainLooper())
+                HeldModels(EXECUTOR, { ms, task -> main.postDelayed(task, ms) }, SystemClock::elapsedRealtime).also { shared = it }
+            }
+        }
+
+        /** Closes the models held for the next reader when [closesHeld] says so. */
+        fun onTrimMemory(level: Int) {
+            if (closesHeld(level)) shared?.closeAll()
+        }
+
+        /** True when a memory trim at [level] closes the models held: the app is on the background list, or memory runs out. */
+        internal fun closesHeld(level: Int): Boolean {
+            @Suppress("DEPRECATION")
+            return level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        }
 
         /** Megapixels of the page [AiModel.pageMs] is timed on ([AiModel.pageMs]): 1000 x 1500. */
         const val REFERENCE_MP = 1.5
@@ -676,7 +760,8 @@ class ReaderAi internal constructor(
                 programs = programsIn(app),
                 tiles = TileChoices(TileChoices.dirIn(app)),
                 times = PageTimes.of(app),
-                ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } }
+                ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
+                held = held()
             )
         }
     }

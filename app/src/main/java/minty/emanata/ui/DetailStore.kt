@@ -28,7 +28,7 @@ import java.util.concurrent.CancellationException
  *   the farthest let go of first, those of the item zoomed last ([trim]).
  * - A page's detail loads once and serves every render until it is dropped; a page
  *   dropped mid-render is freed once that render is done. A failed load is forgotten,
- *   so the next render tries again.
+ *   so the next render tries again; so is a made detail whose render fails.
  * - Loads and renders run one at a time on [io], since each holds a full page or
  *   uses every core already.
  *
@@ -120,6 +120,8 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
                 throw e
             } catch (t: Throwable) {
                 Log.w(TAG, "Detail render failed", t)
+                // A made detail that does not render (one kept on disk that no longer reads) is let go of: the next render loads the page.
+                if (entry.made && entries[key] === entry) drop(key)
                 Result.failure(t)
             } finally {
                 entry.users--

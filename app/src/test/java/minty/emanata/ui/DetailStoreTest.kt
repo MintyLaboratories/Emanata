@@ -244,6 +244,24 @@ class DetailStoreTest {
     }
 
     @Test
+    fun aMadeDetailThatFailsToRenderIsLetGoOfAndTheNextRenderLoadsThePage() {
+        ranks["a"] = 0
+        val s = madeStore(1_000)
+        val broken = FakeDetail("model")
+        s.offer("a", broken)
+        var failed = 0
+        s.render("a", listOf("a"), loader("a"), { d -> if (d === broken) throw IllegalStateException("synthetic") else (d as FakeDetail).name }, failed = { failed++ }) { }
+        idleUntil("the made detail's render failed") { failed == 1 }
+        assertFalse(s.made("a"))
+        assertTrue("freed once its render ended", broken.released)
+        var got: String? = null
+        s.render("a", listOf("a"), loader("a"), { (it as FakeDetail).name }) { got = it }
+        idleUntil("a rendered from its page") { got != null }
+        assertEquals("a", got)
+        assertEquals(1, loads.get())
+    }
+
+    @Test
     fun aMadeDetailTakesTheLoadedOnesPlaceAndFreesIt() {
         ranks["a"] = 0
         val s = madeStore(1_000)

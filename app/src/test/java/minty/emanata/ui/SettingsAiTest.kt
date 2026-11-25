@@ -34,6 +34,7 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.data.Thrift
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -72,7 +73,12 @@ class SettingsAiTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         store = ModelStore.of(context)
         store.root.deleteRecursively()
+        // Pickers list models fastest first by this device's page times: none learned.
+        PageTimes.of(context).clear()
     }
+
+    @After
+    fun tearDown() = PageTimes.of(context).clear()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -166,9 +172,8 @@ class SettingsAiTest {
         val dialog = openUpscalePicker(fragment)
         val rows = ModelPickerTest.rows(dialog)
         val expected = PickerRows.of(AiStep.UPSCALE, keepSimple = true, current = pref.value, noneName = context.getString(R.string.ai_none))
-        assertEquals(expected.size, rows.size)
-        assertEquals("waifu2x 2× (default)", ModelPickerTest.name(rows[1]))
-        assertTrue(ModelPickerTest.checked(rows[1]))
+        assertEquals(expected.map { it.name }, rows.map(ModelPickerTest::name).map { it.removeSuffix(" (default)") })
+        assertTrue(ModelPickerTest.checked(waifu2x(dialog)))
         // A tap picks, closes and stores.
         val at = expected.indexOfFirst { it.models.singleOrNull()?.id == "opencomic-ai-upscale-2x-compact-v2" }
         ModelPickerTest.tap(rows[at])
@@ -176,6 +181,18 @@ class SettingsAiTest {
         assertFalse(dialog.isShowing)
         assertEquals("opencomic-ai-upscale-2x-compact-v2", pref.value)
         assertEquals("opencomic-ai-upscale-2x-compact-v2", PreferenceManager.getDefaultSharedPreferences(context).getString(Prefs.aiKey(AiStep.UPSCALE), null))
+    }
+
+    @Test
+    fun aStepsPickerAndChoicesListTheFastestHereFirst() {
+        // Learned here: OpenComic 4x far faster than its catalog time, CuNNy's lightest far slower.
+        PageTimes.of(context).keep(ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!, 100)
+        PageTimes.of(context).keep(ModelCatalog.byId("cunny-faster-ds-rp")!!, 8_400)
+        Prefs(context).aiEnabled = true
+        val fragment = settings()
+        val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
+        assertEquals("opencomic-ai-upscale-4x-compact-v2", pref.entryValues[1].toString())
+        assertEquals("OpenComic 4×", ModelPickerTest.name(ModelPickerTest.rows(openUpscalePicker(fragment))[1]))
     }
 
     @Test
@@ -196,7 +213,7 @@ class SettingsAiTest {
         assertEquals("anime4k-a-m", pref.value)
         assertEquals("anime4k-a-m", PreferenceManager.getDefaultSharedPreferences(context).getString(Prefs.aiKey(AiStep.UPSCALE), null))
         assertTrue(ModelPickerTest.checked(family))
-        assertFalse(ModelPickerTest.checked(ModelPickerTest.rows(dialog)[1]))
+        assertFalse(ModelPickerTest.checked(waifu2x(dialog)))
         dialog.dismiss()
         idle()
         // Opened again, the slider is where it was left.
@@ -271,7 +288,7 @@ class SettingsAiTest {
         idle()
         assertEquals("anime4k-a-m", Prefs(context).aiModel(AiStep.UPSCALE))
         // Then waifu2x: picked, closed, downloading.
-        ModelPickerTest.tap(ModelPickerTest.rows(dialog)[1])
+        ModelPickerTest.tap(waifu2x(dialog))
         idle()
         assertFalse(dialog.isShowing)
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, Prefs(context).aiModel(AiStep.UPSCALE))
@@ -280,7 +297,7 @@ class SettingsAiTest {
         dialog = openUpscalePicker(fragment)
         assertEquals(1f, ModelPickerTest.slider(family(dialog)).value)
         assertFalse(ModelPickerTest.checked(family(dialog)))
-        assertTrue(ModelPickerTest.checked(ModelPickerTest.rows(dialog)[1]))
+        assertTrue(ModelPickerTest.checked(waifu2x(dialog)))
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         idle()
         // Closed without a pick: M neither picked nor downloading.
@@ -298,6 +315,9 @@ class SettingsAiTest {
         assertFalse(asked("anime4k-a-m"))
     }
 
+    /** The default upscaler's row in [dialog]'s picker. */
+    private fun waifu2x(dialog: android.app.Dialog) = ModelPickerTest.rows(dialog).first { ModelPickerTest.name(it) == "waifu2x 2× (default)" }
+
     private fun scrollOf(dialog: android.app.Dialog) = dialog.findViewById<View>(R.id.ai_model_list)!!.parent as androidx.core.widget.NestedScrollView
 
     private fun screenY(v: View): Int = IntArray(2).also(v::getLocationOnScreen)[1]
@@ -308,10 +328,13 @@ class SettingsAiTest {
     @Test
     fun aTappedRowSitsWhereItWasTappedWhenThePickerOpensAgain() {
         Prefs(context).aiEnabled = true
+        // The fastest picked: its row is the first.
+        val fastest = PickerRows.of(AiStep.UPSCALE, keepSimple = true, current = null, noneName = context.getString(R.string.ai_none))[1]
+        Prefs(context).setAiModel(AiStep.UPSCALE, fastest.models.first().id)
         val fragment = settings()
         var dialog = openUpscalePicker(fragment)
         val scroll = scrollOf(dialog)
-        // Longer than the window, opened at the top: the default shows there.
+        // Longer than the window, opened at the top: the row picked shows there.
         assertTrue(scroll.canScrollVertically(1))
         assertEquals(0, scroll.scrollY)
         val rows = ModelPickerTest.rows(dialog)
@@ -346,13 +369,14 @@ class SettingsAiTest {
         assertTrue(ModelPickerTest.checked(row))
         assertTrue(scroll.scrollY > 0)
         assertEquals(scroll.scrollY + shown(scroll), list.top + row.bottom)
-        // Left at the very bottom, then waifu2x picked elsewhere: scrolled up just enough to show it, at the top.
+        // Left at the very bottom, then the first row's model picked elsewhere: scrolled up just enough to show it, at the top.
         scroll.scrollTo(0, list.height)
         idle()
         assertFalse(scroll.canScrollVertically(1))
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         idle()
-        if (pref.callChangeListener(ModelCatalog.DEFAULT_UPSCALE)) pref.value = ModelCatalog.DEFAULT_UPSCALE
+        val first = PickerRows.of(AiStep.UPSCALE, keepSimple = true, current = null, noneName = context.getString(R.string.ai_none))[1].models.first().id
+        if (pref.callChangeListener(first)) pref.value = first
         dialog = openUpscalePicker(fragment)
         scroll = scrollOf(dialog)
         list = dialog.findViewById(R.id.ai_model_list)!!

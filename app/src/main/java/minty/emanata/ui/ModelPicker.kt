@@ -24,6 +24,7 @@ import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelRatings
+import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import java.text.NumberFormat
 import java.util.EnumMap
@@ -343,11 +344,17 @@ class ModelPicker(
             else -> y
         }
 
-        /** The picker of [step]'s models, [current] picked (null: none); [openKeys] and [startY] as [ModelPicker] takes them. */
+        /**
+         * The picker of [step]'s models, fastest first on this device ([PageTimes.estimate]),
+         * [current] picked (null: none); [openKeys] and [startY] as [ModelPicker] takes them.
+         */
         fun of(
             context: Context, step: AiStep, keepSimple: Boolean, current: String?,
             openKeys: Collection<String> = emptySet(), startY: Int? = null,
             onPick: (id: String?, done: Boolean) -> Unit
-        ) = ModelPicker(context, step, PickerRows.of(step, keepSimple, current, context.getString(R.string.ai_none)), current, openKeys, startY, onPick)
+        ) = ModelPicker(
+            context, step, PickerRows.of(step, keepSimple, current, context.getString(R.string.ai_none), PageTimes.of(context)::estimate),
+            current, openKeys, startY, onPick
+        )
     }
 }

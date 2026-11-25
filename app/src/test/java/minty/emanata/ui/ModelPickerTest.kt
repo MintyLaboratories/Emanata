@@ -24,13 +24,16 @@ import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
+import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import minty.emanata.ai.ShaderCatalog
 import minty.emanata.ai.UserModel
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -48,6 +51,13 @@ class ModelPickerTest {
     private val context = ContextThemeWrapper(app, R.style.Theme_Emanata)
 
     private val picks = ArrayList<Pair<String?, Boolean>>()
+
+    /** Pickers list models fastest first by this device's page times: none learned before or after a test. */
+    @Before
+    fun setUp() = PageTimes.of(app).clear()
+
+    @After
+    fun tearDown() = PageTimes.of(app).clear()
 
     private fun picker(step: AiStep, keepSimple: Boolean = true, current: String? = null, ctx: android.content.Context = context) =
         ModelPicker.of(ctx, step, keepSimple, current) { id, done -> picks += id to done }
@@ -68,7 +78,14 @@ class ModelPickerTest {
     @Test
     fun rowsHaveShortNamesWithoutTheStep() {
         val upscale = rows(picker(AiStep.UPSCALE)).map(::name)
-        assertEquals(listOf("None", "waifu2x 2× (default)", "waifu2x denoise 2×", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×", "ArtCNN 2×", "CuNNy 2×"), upscale.take(8))
+        // Fastest first, a family where its fastest level is.
+        assertEquals(
+            listOf(
+                "None", "Anime4K Upscale 2×", "Anime4K Upscale + Denoise 2×", "Anime4K C (balanced) 2×", "Anime4K A (sharp) 2×", "Anime4K B (clean) 2×",
+                "CuNNy 2×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×"
+            ),
+            upscale
+        )
         assertTrue(upscale.none { it.contains(" AI ") || it.contains("AI Upscale") || it.contains("Fast v2") || it.contains("UpConv7") })
         val all = rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name)
         assertTrue(all.containsAll(listOf("Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×")))
@@ -82,6 +99,22 @@ class ModelPickerTest {
             for (m in single) assertTrue(m.id, ModelNames.short(m) != m.name)
             assertEquals(single.size, single.map(ModelNames::short).distinct().size)
         }
+    }
+
+    @Test
+    fun aTimeLearnedOnThisDeviceMovesAModelsRow() {
+        val oc4 = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
+        val cunny = ModelCatalog.byId("cunny-faster-ds-rp")!!
+        // Learned here: OpenComic 4x far faster than its catalog time, CuNNy's lightest far slower, so other times scale by about 8.6 (their ratios' median).
+        PageTimes.of(app).keep(oc4, 100)
+        PageTimes.of(app).keep(cunny, 8_400)
+        val upscale = rows(picker(AiStep.UPSCALE)).map(::name)
+        assertEquals(listOf("None", "OpenComic 4×"), upscale.take(2))
+        // Each row where its fastest level is by this device's times: learned, else catalog times scaled as the learned ones ran.
+        val rows = PickerRows.of(AiStep.UPSCALE, true, null, "None", PageTimes.of(app)::estimate)
+        assertEquals(rows.map { it.name }, upscale.map { it.removeSuffix(" (default)") })
+        val times = rows.drop(1).map { r -> r.models.minOf(PageTimes.of(app)::estimate) }
+        assertEquals(times.sorted(), times)
     }
 
     @Test

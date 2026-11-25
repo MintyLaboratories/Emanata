@@ -876,7 +876,10 @@ in ComicReader (Settings → Your data) and restore the file in Emanata.
   or heavy. Upscaling also offers Anime4K's GPU
   shaders (modes A, B and C, Upscale, Upscale + Denoise) in every size from
   S to UL, CuNNy DS in seven sizes (faster, fast, 4x12, 4x16, 4x24, 4x32,
-  8x32) and ArtCNN DS in two (C4F16, C4F32). A step's picker shows each choice by a short name (without the
+  8x32) and ArtCNN DS in two (C4F16, C4F32). A step's picker lists its
+  choices fastest first by the page times the load estimate uses (equal
+  times in the catalog's order, imported models among them by their own
+  time; a family where its fastest level falls), each by a short name (without the
   step's own words, e.g. OpenComic 2×), its speed in stars (five up to 1 s
   a page, or up to the fastest model's time when that is longer; one for
   slow models; linear in page time on the reference tablet in between; none

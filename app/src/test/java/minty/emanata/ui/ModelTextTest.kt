@@ -9,10 +9,13 @@ import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelSource
 import minty.emanata.ai.Models
+import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ShaderCatalog
 import minty.emanata.data.Prefs
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -24,6 +27,13 @@ import org.robolectric.annotation.Config
 class ModelTextTest {
 
     private val context = ApplicationProvider.getApplicationContext<Application>().apply { setTheme(R.style.Theme_Emanata) }
+
+    /** Choices list models fastest first by this device's page times: none learned before or after a test. */
+    @Before
+    fun setUp() = PageTimes.of(context).clear()
+
+    @After
+    fun tearDown() = PageTimes.of(context).clear()
 
     private fun blurb(id: String) = ModelText.blurb(context, ModelCatalog.byId(id)!!)
 
@@ -96,13 +106,23 @@ class ModelTextTest {
         assertEquals(context.getString(R.string.ai_none), simple[0].toString())
         assertEquals(Prefs.AI_NONE, simpleIds[0])
         assertEquals(listOf(Prefs.AI_NONE) + Models.offered(AiStep.UPSCALE, true, null).map { it.id }, simpleIds)
-        // Short names.
-        assertEquals("waifu2x 2×", simple[1].toString())
+        // Short names, fastest first.
+        assertEquals("Anime4K Upscale 2×, S", simple[1].toString())
+        assertEquals("waifu2x 2×", simple[simpleIds.indexOf(ModelCatalog.DEFAULT_UPSCALE)].toString())
         val (all, allIds) = ModelText.choices(context, AiStep.UPSCALE, keepSimple = false, current = null)
         assertEquals(Models.forStep(AiStep.UPSCALE).size + 1, allIds.size)
         assertTrue(all.any { it.toString() == "Real-ESRGAN 2×" })
         // A slow model chosen stays listed.
         assertTrue("realesr-animevideov3-x3" in ModelText.choices(context, AiStep.UPSCALE, true, "realesr-animevideov3-x3").second)
+    }
+
+    @Test
+    fun choicesFollowTheTimesLearnedOnThisDevice() {
+        PageTimes.of(context).keep(ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!, 100)
+        PageTimes.of(context).keep(ModelCatalog.byId("cunny-faster-ds-rp")!!, 8_400)
+        val (names, ids) = ModelText.choices(context, AiStep.UPSCALE, keepSimple = true, current = null)
+        assertEquals(listOf(Prefs.AI_NONE) + Models.offered(AiStep.UPSCALE, true, null, PageTimes.of(context)::estimate).map { it.id }, ids)
+        assertEquals("OpenComic 4×", names[1].toString())
     }
 
     @Test

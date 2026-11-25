@@ -143,9 +143,9 @@ data class ToolModel(override val id: String, val name: String, val param: Model
  * background priority, a page may take [ReaderAi.WARM] times as long), under licenses
  * that let a free app download and run them (with attribution in About). All are fetched unchanged from
  * a pinned revision ([ModelSource.repository]): OpenComic AI's model repository, or, for
- * conversions made for the app, [HOSTED_REPOSITORY]; so their checksums hold. Each step lists
- * its models as pickers show them: the default first, the faithful before the enhancing, the
- * slow ([CatalogModel.slow]) last.
+ * conversions made for the app, [HOSTED_REPOSITORY]; so their checksums hold. Pickers list
+ * models fastest first ([Models.bySpeed]); models of equal time keep this order: the default
+ * first, the faithful before the enhancing, the slow ([CatalogModel.slow]) last.
  */
 object ModelCatalog {
     /** The repository the files come from, and the commit they are fetched at. */

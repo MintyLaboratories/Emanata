@@ -55,6 +55,7 @@ import minty.emanata.ai.ModelSource
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.PreviewPicture
 import minty.emanata.ai.Models
+import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.ShaderModel
 import minty.emanata.ai.UserModel
@@ -137,10 +138,11 @@ object ModelText {
 
     /**
      * A picker's choices for [step]: none, then the models it offers ([Models.offered]), every
-     * level of a family, with short names ([ModelNames.short]) and their ids (none's [Prefs.AI_NONE]).
+     * level of a family, fastest first on this device ([PageTimes.estimate]), with short names
+     * ([ModelNames.short]) and their ids (none's [Prefs.AI_NONE]).
      */
     fun choices(context: Context, step: AiStep, keepSimple: Boolean, current: String?): Pair<List<CharSequence>, List<String>> {
-        val models = Models.offered(step, keepSimple, current)
+        val models = Models.offered(step, keepSimple, current, PageTimes.of(context)::estimate)
         return (listOf<CharSequence>(context.getString(R.string.ai_none)) + models.map { ModelNames.short(it) }) to
             (listOf(Prefs.AI_NONE) + models.map { it.id })
     }

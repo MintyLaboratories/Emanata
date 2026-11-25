@@ -65,12 +65,12 @@ object PickerRows {
     fun none(name: String) = PickerRow(name, emptyList())
 
     /**
-     * [step]'s rows: none (named [noneName]), then the models it offers ([Models.offered]) in
-     * order, each family on one row where its first offered level is.
+     * [step]'s rows: none (named [noneName]), then the models it offers ([Models.offered]),
+     * fastest first by [pageMs], each family on one row where its fastest offered level is.
      */
-    fun of(step: AiStep, keepSimple: Boolean, current: String?, noneName: String): List<PickerRow> {
+    fun of(step: AiStep, keepSimple: Boolean, current: String?, noneName: String, pageMs: (AiModel) -> Long = AiModel::pageMs): List<PickerRow> {
         val groups = LinkedHashMap<String, MutableList<AiModel>>()
-        for (m in Models.offered(step, keepSimple, current)) {
+        for (m in Models.offered(step, keepSimple, current, pageMs)) {
             val key = m.level?.let { "size:${it.family}" } ?: strengthsOf(m)?.let { "strength:${it.id}" } ?: "model:${m.id}"
             groups.getOrPut(key) { ArrayList() } += m
         }

@@ -91,9 +91,9 @@ class ShaderCatalogTest {
         assertEquals(25, ShaderCatalog.forStep(AiStep.UPSCALE).size)
         assertTrue(ShaderCatalog.forStep(AiStep.ARTIFACTS).isEmpty())
         for (simple in listOf(true, false)) {
-            // Beside the ncnn upscalers, before the slow ones.
+            // Among the ncnn upscalers by speed, before the slow ones.
             val offered = Models.offered(AiStep.UPSCALE, keepSimple = simple, current = null)
-            assertEquals(ModelCatalog.DEFAULT_UPSCALE, offered.first().id)
+            assertEquals("anime4k-upscale-s", offered.first().id)
             val slow = offered.map { it.slow }
             assertEquals(slow.sorted(), slow)
             assertTrue("kept simple: $simple", offered.containsAll(ShaderCatalog.all))

@@ -32,6 +32,7 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -72,7 +73,12 @@ class ViewerActivityAiChoicesTest {
         prefs = Prefs(context)
         prefs.resumeMode = ResumeMode.NO
         ModelStore.of(context).root.deleteRecursively()
+        // Pickers list models fastest first by this device's page times: none learned.
+        PageTimes.of(context).clear()
     }
+
+    @After
+    fun tearDown() = PageTimes.of(context).clear()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
@@ -110,9 +116,8 @@ class ViewerActivityAiChoicesTest {
         val (dialog, rows) = upscaleChoices(open())
         val none = context.getString(R.string.ai_none)
         assertEquals(PickerRows.of(AiStep.UPSCALE, keepSimple = true, current = null, noneName = none).map { it.name }, rows.map(ModelPickerTest::name).map { it.removeSuffix(" (default)") })
-        assertEquals("waifu2x 2× (default)", ModelPickerTest.name(rows[1]))
         // The default runs, so it is checked.
-        assertTrue(ModelPickerTest.checked(rows[1]))
+        assertTrue(ModelPickerTest.checked(rows.first { ModelPickerTest.name(it) == "waifu2x 2× (default)" }))
         assertEquals(1, rows.count(ModelPickerTest::checked))
         dialog.dismiss()
 
@@ -120,6 +125,15 @@ class ViewerActivityAiChoicesTest {
         val (_, all) = upscaleChoices(open())
         assertEquals(PickerRows.of(AiStep.UPSCALE, keepSimple = false, current = null, noneName = none).size, all.size)
         assertTrue(all.any { ModelPickerTest.name(it) == "Real-ESRGAN 2×" })
+    }
+
+    @Test
+    fun theFastestHereComesFirst() {
+        // Learned here: OpenComic 4x far faster than its catalog time, CuNNy's lightest far slower.
+        PageTimes.of(context).keep(ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!, 100)
+        PageTimes.of(context).keep(ModelCatalog.byId("cunny-faster-ds-rp")!!, 8_400)
+        val (_, rows) = upscaleChoices(open())
+        assertEquals("OpenComic 4×", ModelPickerTest.name(rows[1]))
     }
 
     @Test

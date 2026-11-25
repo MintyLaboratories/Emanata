@@ -191,6 +191,20 @@ class ProcessedStoreTest {
     }
 
     @Test
+    fun renderingAReadBackZoomDetailMakesItTheMostRecentlyRead() {
+        val store = ProcessedStore(tmp.root, PngPageCodec, now)
+        store.put(key(), page(40, 60))
+        store.putDetail(key(), LeasedDetail(page(80, 120)))
+        val file = detailFiles(tmp.root).single()
+        file.setLastModified(1_000_000L)
+        val back = store.detail(key(), Long.MAX_VALUE)!!
+        assertEquals("reading its size alone does not count", 1_000_000L, file.lastModified())
+        back.render(whole, 80, 120, false)
+        assertTrue(file.lastModified() > 1_000_000L)
+        back.release()
+    }
+
+    @Test
     fun aZoomDetailReadsLazilyAndOneThatDoesNotReadIsDropped() {
         val store = ProcessedStore(tmp.root, PngPageCodec, now)
         store.put(key(), page(40, 60))

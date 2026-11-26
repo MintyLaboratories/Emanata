@@ -86,11 +86,12 @@ A page's source is gray when every pixel's red, green and blue are within a code
 - Pages kept on disk are read back first.
 - The page under way goes on while the reader has not passed it.
 
-After the last two turns each came sooner than a page takes, the queue holds (`AiHold`):
+While the reader flips through pages, the queue holds (`AiHold`). Flipping means the last two turns each came sooner than 1.5 s and than the chain's page time (as measured on this device, else from the catalog):
 
 - No new page starts until the item read has stayed up for the last turn's interval plus a fifth.
-- That wait is at most the chain's page time, as measured on this device, else from the catalog.
-- So at a steady pace faster than a page, each turn comes while held.
+- That wait is at most 1.5 s, or the chain's page time if shorter.
+- So while flipping steadily, each turn comes while held.
+- Reading slower than that is never held, however slow the chain; the skip-ahead above decides alone.
 - Meanwhile only pages kept on disk of the item read and the next item are read back.
 - The page under way goes on while the reader has not passed it.
 

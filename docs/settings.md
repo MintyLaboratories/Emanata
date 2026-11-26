@@ -222,7 +222,7 @@ A page shows at once, then its processed version takes its place at the same siz
 - The page read is processed first.
 - The next screen's pages follow once the pages read ahead have decoded, one at a time.
 - When pages are turned faster than they are processed, the work skips ahead to pages it can finish in time.
-- After two such turns in a row it waits until a page has stayed up a little longer than the last turn (at most a page's processing time). Flipping steadily faster than that starts no new page.
+- While you flip through pages (two turns in a row under 1.5 s each) it waits until a page has stayed up a little longer than the last turn, at most 1.5 s. Flipping steadily starts no new page.
 
 ### Which chain a book runs
 

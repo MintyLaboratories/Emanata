@@ -1730,8 +1730,8 @@ class PageAdapter(
      * read goes first and AI work never competes with its decode. While the reader turns
      * faster than a page is processed ([AiLead]), the work starts at the first item it reaches
      * once a page is done instead; of the items before, only pages kept on disk are read back
-     * (at once), and the page under way goes on. After two such turns in a row nothing new is
-     * worked on until the item read has stayed up a while ([AiHold]) but pages kept on disk of
+     * (at once), and the page under way goes on. While the reader flips through pages nothing new
+     * is worked on until the item read has stayed up a while ([AiHold]) but pages kept on disk of
      * it and the next item, and the page under way while the reader has not passed it.
      * Otherwise pages past the item read wait while the pages read ahead decode ([aiAhead]).
      */

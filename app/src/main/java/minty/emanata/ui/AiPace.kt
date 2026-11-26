@@ -66,19 +66,23 @@ internal object AiLead {
     }
 }
 
-/** How long AI work holds off while the reader flips faster than pages are processed. */
+/** How long AI work holds off while the reader flips through pages. */
 internal object AiHold {
+    /** Turns sooner than this are flipping, whatever a page takes; also the longest hold. */
+    const val FLIP_MS = 1_500L
+
     /**
      * Milliseconds AI work still holds off on the item read, [dwellMs] into it; 0 when not held.
-     * Held after the last two turns in a row ([gapsMs], oldest first) each came sooner than a
-     * page takes ([pageMs]), until the item has stayed up for the last turn's interval plus a
-     * fifth, at most a page's time. Either outlasts the last turn's interval, so at a steady
-     * pace faster than a page the next turn always comes while held.
+     * Held after the last two turns in a row ([gapsMs], oldest first) each came sooner than
+     * [FLIP_MS] and than a page takes ([pageMs]), until the item has stayed up for the last
+     * turn's interval plus a fifth, at most the lesser of the two. That outlasts the last
+     * turn's interval, so while flipping steadily the next turn always comes while held.
      */
     fun of(pageMs: Long, gapsMs: List<Long>, dwellMs: Long): Long {
         if (pageMs <= 0 || gapsMs.size < 2) return 0
+        val flip = minOf(pageMs, FLIP_MS)
         val last = gapsMs[gapsMs.size - 1]
-        if (last >= pageMs || gapsMs[gapsMs.size - 2] >= pageMs) return 0
-        return (minOf(last + last / 5, pageMs) - dwellMs).coerceAtLeast(0)
+        if (last >= flip || gapsMs[gapsMs.size - 2] >= flip) return 0
+        return (minOf(last + last / 5, flip) - dwellMs).coerceAtLeast(0)
     }
 }

@@ -89,18 +89,27 @@ class AiPaceTest {
     }
 
     @Test
-    fun theHoldIsAtMostAPagesTime() {
-        assertEquals(3_600L, AiHold.of(5_000, listOf(3_000, 3_000), 0))
-        assertEquals("a page's time", 3_400L, AiHold.of(3_400, listOf(3_000, 3_000), 0))
-        assertEquals(2_400L, AiHold.of(3_400, listOf(3_000, 3_000), 1_000))
-        assertEquals(20_000L, AiHold.of(20_000, listOf(18_000, 18_000), 0))
-        assertEquals(1_440L, AiHold.of(5_000, listOf(3_000, 1_200), 0))
+    fun theHoldIsAtMostTheFlippingPaceOrAPagesTime() {
+        assertEquals(1_500L, AiHold.of(5_000, listOf(1_400, 1_400), 0))
+        assertEquals("however slow the chain", 1_500L, AiHold.of(30_000, listOf(1_400, 1_400), 0))
+        assertEquals(500L, AiHold.of(5_000, listOf(1_400, 1_400), 1_000))
+        assertEquals("a page's time", 1_100L, AiHold.of(1_100, listOf(1_000, 1_000), 0))
     }
 
     @Test
-    fun atASteadyPaceFasterThanAPageTheNextTurnComesWhileHeld() {
+    fun readingSlowerThanFlippingIsNeverHeld() {
+        assertEquals(0L, AiHold.of(5_000, listOf(3_000, 3_000), 0))
+        assertEquals("a chain slower than the reading pace", 0L, AiHold.of(27_000, listOf(20_000, 20_000), 0))
+        assertEquals("at the flipping pace", 0L, AiHold.of(5_000, listOf(1_500, 1_500), 0))
+        assertEquals("the last turn alone a flip", 0L, AiHold.of(5_000, listOf(3_000, 1_000), 0))
+        assertEquals("the one before alone a flip", 0L, AiHold.of(5_000, listOf(1_000, 3_000), 0))
+    }
+
+    @Test
+    fun flippingSteadilyTheNextTurnComesWhileHeld() {
         for (pageMs in listOf(600L, 5_000L, 30_000L)) {
-            for (gap in listOf(100L, pageMs / 2, pageMs * 9 / 10, pageMs - 1)) {
+            val flip = minOf(pageMs, AiHold.FLIP_MS)
+            for (gap in listOf(100L, flip / 2, flip * 9 / 10, flip - 1)) {
                 assertTrue("$gap ms turns, $pageMs ms a page", AiHold.of(pageMs, listOf(gap, gap), 0) > gap)
             }
         }

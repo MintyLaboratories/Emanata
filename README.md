@@ -9,7 +9,7 @@ It is made for sharp pages, with many features and lots of settings.
 ## Download
 
 No APK is published yet.
-For now, the only way to get the app is to build it yourself: see [BUILDING.md](BUILDING.md).
+For now, the only way to get the app is to build it yourself: see [Building](docs/development.md#building).
 
 ## Moving from ComicReader
 
@@ -76,7 +76,7 @@ To bring your library across:
 - "Keep it simple" hides the advanced ones.
 
 Each heading above links to its page of the reference manual in [docs/](docs).
-For developers: [BUILDING.md](BUILDING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
+For developers: [Development](docs/development.md).
 
 ## Privacy
 

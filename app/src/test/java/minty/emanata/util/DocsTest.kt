@@ -23,7 +23,7 @@ class DocsTest {
 
     @Test
     fun everyLocalLinkInTheDocsReachesAFile() {
-        assertTrue(docs.map { it.name }.containsAll(listOf("README.md", "ARCHITECTURE.md", "BUILDING.md", "PRIVACY.md", "THIRD-PARTY-NOTICES.md")))
+        assertTrue(docs.map { it.name }.containsAll(listOf("README.md", "PRIVACY.md", "THIRD-PARTY-NOTICES.md", "development.md")))
         val broken = docs.flatMap { doc ->
             localTargets(doc.readText()).filterNot { File(doc.parentFile, it.substringBefore('#')).exists() }.map { "${doc.name}: $it" }
         }
@@ -33,7 +33,7 @@ class DocsTest {
     @Test
     fun theReadmeLinksEveryDocumentAndEveryManualPage() {
         val readme = localTargets(File("../README.md").readText())
-        for (doc in listOf("BUILDING.md", "ARCHITECTURE.md", "PRIVACY.md", "THIRD-PARTY-NOTICES.md")) assertTrue(doc, doc in readme)
+        for (doc in listOf("PRIVACY.md", "THIRD-PARTY-NOTICES.md")) assertTrue(doc, doc in readme)
         for (page in File("../docs").list { _, n -> n.endsWith(".md") }!!) assertTrue(page, "docs/$page" in readme)
     }
 }

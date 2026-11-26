@@ -80,7 +80,7 @@ Three engines do the scaling:
 
 - The native code uses NEON on arm64 and reads and writes the bitmaps' own pixels. It runs on one thread per large core, pinned to those cores. `CpuCores` finds the large cores from the cores' capacities at runtime.
 - `Resampler` also models the native code for JVM tests.
-- The GPU engine uses OpenGL ES 3.1 compute shaders. It does not take over on the reference tablet, where it ties the chosen CPU setup; see [Benchmarks](../BUILDING.md#benchmarks).
+- The GPU engine uses OpenGL ES 3.1 compute shaders. It does not take over on the reference tablet, where it ties the chosen CPU setup; see [Benchmarks](development.md#benchmarks).
 - All three filter in fp32 and agree within one code.
 
 The [GPU path](#gpu-path) and [per-device calibration](#per-device-calibration) are described below.

@@ -15,9 +15,7 @@ Contributions are accepted under the same license ([CONTRIBUTING.md](CONTRIBUTIN
 
 ## Third-party components
 
-Third-party components, bundled or downloaded, keep their own licenses. The
-app shows each license and NOTICE text under Settings → About (files in
-`app/src/main/assets/licenses/`).
+Third-party components, bundled or downloaded, keep their own licenses. The app shows each license and NOTICE text under Settings → About (files in `app/src/main/assets/licenses/`).
 
 | Component | License |
 |---|---|
@@ -56,13 +54,7 @@ app shows each license and NOTICE text under Settings → About (files in
 
 Dual-licensed components are used under Apache-2.0.
 
-AI models for pages are not bundled: the app downloads the ones you choose, unchanged,
-from [OpenComic AI's model repository](https://github.com/ollm/opencomic-ai-models)
-(ncnn models), from [Anime4K's repository](https://github.com/bloc97/Anime4K) at its
-v4.0.1 release (GLSL shaders) or, for the ncnn conversions made for this app, from the
-[Emanata model repository](https://huggingface.co/MadameMinty/Emanata) (which also
-holds their originals and the conversion scripts, the Corresponding Source for
-CuNNy), and lists their authors and licenses under Settings → About.
+AI models for pages are not bundled: the app downloads the ones you choose, unchanged, from [OpenComic AI's model repository](https://github.com/ollm/opencomic-ai-models) (ncnn models), from [Anime4K's repository](https://github.com/bloc97/Anime4K) at its v4.0.1 release (GLSL shaders) or, for the ncnn conversions made for this app, from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) (which also holds their originals and the conversion scripts, the Corresponding Source for CuNNy), and lists their authors and licenses under Settings → About.
 
 | Models | Author | License |
 |---|---|---|

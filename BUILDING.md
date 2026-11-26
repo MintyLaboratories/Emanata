@@ -1,26 +1,15 @@
 # Building
 
-Requirements: JDK 17+ (JDK 21 verified) and the Android SDK (platform 34, build-tools 34),
-with NDK 30.0.16248370 and CMake 4.1.2. The first build downloads the pinned
-libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked
-against their SHA-256). libarchive comes from branch `emanata` of the fork
-[MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4,
-at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests
-below build the same commit. ncnn adds 9.3 MB to the APK for arm64-v8a and 7.9 MB for
-x86_64 (native libraries are stored uncompressed).
+Requirements: JDK 17+ (JDK 21 verified) and the Android SDK (platform 34, build-tools 34), with NDK 30.0.16248370 and CMake 4.1.2. The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256). libarchive comes from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4, at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests below build the same commit. ncnn adds 9.3 MB to the APK for arm64-v8a and 7.9 MB for x86_64 (native libraries are stored uncompressed).
 
 ```bash
 ./gradlew assembleDebug
 ./gradlew assembleRelease   # signed + R8-minified
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the
-release APK to `app/build/outputs/apk/release/app-release.apk`.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the release APK to `app/build/outputs/apk/release/app-release.apk`.
 
-Tests: `./gradlew testDebugUnitTest` (JVM, Robolectric). Native logic that needs no
-Android (the JPEG XL thread pool, the GPU resampler's chunk order, RCAS's plain C path,
-libarchive's RAR readers on the CC0 RAR test files) has host tests in
-`app/src/test/cpp`, built with CMake and a C compiler on Linux or WSL:
+Tests: `./gradlew testDebugUnitTest` (JVM, Robolectric). Native logic that needs no Android (the JPEG XL thread pool, the GPU resampler's chunk order, RCAS's plain C path, libarchive's RAR readers on the CC0 RAR test files) has host tests in `app/src/test/cpp`, built with CMake and a C compiler on Linux or WSL:
 
 ```bash
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -36,27 +25,11 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 ## Release signing
 
-`app/build.gradle.kts` reads `keystore.properties` from the project root and, if
-present, signs the release build with `keystore/release.jks`. Both files are
-listed in `.gitignore` and **must not be committed**. If `keystore.properties` is
-absent the release build still compiles, just unsigned.
+`app/build.gradle.kts` reads `keystore.properties` from the project root and, if present, signs the release build with `keystore/release.jks`. Both files are listed in `.gitignore` and **must not be committed**. If `keystore.properties` is absent the release build still compiles, just unsigned.
 
-Release uses `isMinifyEnabled = true` + `isShrinkResources = true` (R8). The
-proguard rules keep commons-compress whole so the reflection paths in the
-archive backends survive minification, and the classes native code calls back
-by name (libarchive's `LibArchive$Source`, among others). Release builds carry
-no trace sections: `BuildConfig.TRACES` is off there and `proguard-release.pro`
-drops the libraries' `android.os.Trace` calls; `assembleRelease` fails if one is
-left (`checkReleaseTraceSections`). Debug and bench builds keep them for Perfetto.
+Release uses `isMinifyEnabled = true` + `isShrinkResources = true` (R8). The proguard rules keep commons-compress whole so the reflection paths in the archive backends survive minification, and the classes native code calls back by name (libarchive's `LibArchive$Source`, among others). Release builds carry no trace sections: `BuildConfig.TRACES` is off there and `proguard-release.pro` drops the libraries' `android.os.Trace` calls; `assembleRelease` fails if one is left (`checkReleaseTraceSections`). Debug and bench builds keep them for Perfetto.
 
-Unit tests and the debug build run unminified code, so they never see what R8 removes
-or renames. `checkBenchMinified` and `checkReleaseMinified` read R8's mapping and dex
-files and the classes R8 read, and fail when R8 removed or renamed an entry of
-`app/r8-survivors.txt` (what code reaches by name, by reflection or from native code),
-renamed a native method or its class, or removed a field of the app holding a
-SharedPreferences change listener (SharedPreferences holds those only weakly).
-`assembleBench` and `assembleRelease` run their own; `check` and `testDebugUnitTest`
-without `--tests` run the bench one.
+Unit tests and the debug build run unminified code, so they never see what R8 removes or renames. `checkBenchMinified` and `checkReleaseMinified` read R8's mapping and dex files and the classes R8 read, and fail when R8 removed or renamed an entry of `app/r8-survivors.txt` (what code reaches by name, by reflection or from native code), renamed a native method or its class, or removed a field of the app holding a SharedPreferences change listener (SharedPreferences holds those only weakly). `assembleBench` and `assembleRelease` run their own; `check` and `testDebugUnitTest` without `--tests` run the bench one.
 
 ## Install on a connected device
 
@@ -64,36 +37,15 @@ without `--tests` run the bench one.
 adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
-The app id is `minty.emanata`, so it installs beside ComicReader rather than over it.
-The debug build installs beside the release build (`minty.emanata.debug`).
+The app id is `minty.emanata`, so it installs beside ComicReader rather than over it. The debug build installs beside the release build (`minty.emanata.debug`).
 
 ## Benchmarks
 
-`./gradlew assembleBench` builds release code (R8, not debuggable) with the debug
-build's checks and benchmarks, signed with the debug key: it installs over the debug
-build and keeps its data. Time with it, not the debug build, which is debuggable and
-runs the app's own code several times slower.
+`./gradlew assembleBench` builds release code (R8, not debuggable) with the debug build's checks and benchmarks, signed with the debug key: it installs over the debug build and keeps its data. Time with it, not the debug build, which is debuggable and runs the app's own code several times slower.
 
-`tools/bench/bench.py` (Python 3, standard library) makes synthetic books, pushes
-them, runs scripted reading sessions and library grids on the device through the
-debug-only `BenchActivity`, and tabulates the results: open and page turn to the
-completed frame showing the page visible and sharp, CPU time per session (until the
-reader's background scans and decodes end after the last turn) and per decoded page,
-decodes besides the reader's own (seam sides, quick previews), memory, jank, thermal
-headroom, battery level and current, and optionally a Perfetto trace and the battery
-statistics' estimate per session. Each session starts with a warm-up that reports leave
-out; `ab` compares two builds installed in turn (A B B A); no session starts below 20%
-battery (`--min-battery 0` overrides). `tools/bench/plans` holds plans for the synthetic
-books, read fast and slowly. See its `--help`; its tests run with
-`py -m unittest discover tools/bench`.
+`tools/bench/bench.py` (Python 3, standard library) makes synthetic books, pushes them, runs scripted reading sessions and library grids on the device through the debug-only `BenchActivity`, and tabulates the results: open and page turn to the completed frame showing the page visible and sharp, CPU time per session (until the reader's background scans and decodes end after the last turn) and per decoded page, decodes besides the reader's own (seam sides, quick previews), memory, jank, thermal headroom, battery level and current, and optionally a Perfetto trace and the battery statistics' estimate per session. Each session starts with a warm-up that reports leave out; `ab` compares two builds installed in turn (A B B A); no session starts below 20% battery (`--min-battery 0` overrides). `tools/bench/plans` holds plans for the synthetic books, read fast and slowly. See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 
-`ResampleCheckService` (debug and bench builds, shell only) checks the native and
-GPU resamplers against the Kotlin model and times setups on synthetic pages; with
-`--ez trace true` each GPU job logs its steps under `ResampleGpu`. See its KDoc.
-On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, bench build in the foreground,
-plugged in, thermal status 0), shrinking synthetic pages to the service's default
-output size with Lanczos3 took (wall / process CPU ms, medians of 7 runs of 15
-pages, each run alternating the two setups):
+`ResampleCheckService` (debug and bench builds, shell only) checks the native and GPU resamplers against the Kotlin model and times setups on synthetic pages; with `--ez trace true` each GPU job logs its steps under `ResampleGpu`. See its KDoc. On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, bench build in the foreground, plugged in, thermal status 0), shrinking synthetic pages to the service's default output size with Lanczos3 took (wall / process CPU ms, medians of 7 runs of 15 pages, each run alternating the two setups):
 
 | Page, anti-ringing | GPU | Native CPU, 4 threads on the large cores |
 |---|---|---|
@@ -102,46 +54,13 @@ pages, each run alternating the two setups):
 | 4000x6000, 0 | 63.0 / 43 | 55.6 / 167 |
 | 4000x6000, 50 | 74.6 / 49 | 74.3 / 231 |
 
-That GPU path is about 3x faster than its previous design. Calibration on that
-tablet still picks the CPU path, 4 threads pinned to the large cores: its
-2000x3000 page took the GPU 27.8 to 28.3 ms (15 to 16 ms of CPU), those 4
-threads 28.8 to 29.3 ms
-(96 to 99 ms of CPU) and 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of
-CPU), three calibrations. The GPU ties the chosen setup within the runs' spread
-and is not 20% faster than the fastest one. Whether its lower CPU time saves
-energy is not measured yet. Behind the calibration screen, its page moving or
-still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations)
-than in those three, started from the debug calibration activity; resizing on the
-CPU and JPEG took the same, JPEG XL 2 to 3% longer. The cause (the page, the
-screen's other UI or composition) is not known. As the reader also draws while it
-resamples, whether calibration should time the GPU setups with the screen's page
-hidden is open. That tablet's verdict holds behind either screen: even from the
-debug activity the GPU (27.8 to 28.3 ms) is slower than 8 unpinned threads (24.5
-to 26.6 ms).
+That GPU path is about 3x faster than its previous design. Calibration on that tablet still picks the CPU path, 4 threads pinned to the large cores: its 2000x3000 page took the GPU 27.8 to 28.3 ms (15 to 16 ms of CPU), those 4 threads 28.8 to 29.3 ms (96 to 99 ms of CPU) and 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of CPU), three calibrations. The GPU ties the chosen setup within the runs' spread and is not 20% faster than the fastest one. Whether its lower CPU time saves energy is not measured yet. Behind the calibration screen, its page moving or still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations) than in those three, started from the debug calibration activity; resizing on the CPU and JPEG took the same, JPEG XL 2 to 3% longer. The cause (the page, the screen's other UI or composition) is not known. As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open. That tablet's verdict holds behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) is slower than 8 unpinned threads (24.5 to 26.6 ms).
 
-The `sustain` modes of `ResampleCheckService`, `DecodeCheckService` and
-`AiCheckService` measure energy per page on battery alone: an idle baseline, then
-pages back to back, with the battery current and voltage sampled together every
-100 ms. A charger (the battery's status other than discharging, or its plug), the
-screen turning off or a failed sampler refuses the estimate; each setup's energy per
-page is reported across its valid rounds with their spread. Unplug the cable, use adb
-over Wi-Fi and keep the screen on: under `dumpsys battery unplug` a charger still
-supplies power.
+The `sustain` modes of `ResampleCheckService`, `DecodeCheckService` and `AiCheckService` measure energy per page on battery alone: an idle baseline, then pages back to back, with the battery current and voltage sampled together every 100 ms. A charger (the battery's status other than discharging, or its plug), the screen turning off or a failed sampler refuses the estimate; each setup's energy per page is reported across its valid rounds with their spread. Unplug the cable, use adb over Wi-Fi and keep the screen on: under `dumpsys battery unplug` a charger still supplies power.
 
 `ArchiveCheckService` (debug and bench builds, shell only) times the app's archive readers on real archives (RAR through libarchive): opening and listing, the first page, pages in a fixed pseudo-random order, every entry in order, CPU time, and peak native and Java heap. It also checks that a reader returns the same bytes from the file and through a channel, in archive order, backward and shuffled (for RAR both are one route, a `FileChannel`; the share's own channel is not exercised), and finds RAR 4, RAR 5 and solid test archives in a folder. See its KDoc.
 
-`AiCheckService` (debug and bench builds, shell only) runs an ncnn model end to end
-on synthetic pages: how it opens (measuring, checks, tile size, precision), seams
-against one tile covering a whole page on the CPU in fp32, GPU against CPU, time per
-tile and page with memory and thermal state, the timeout and cancel paths, and pages
-back to back until the heat gate stops them. See its KDoc for the extras. Each
-line it writes carries the cpuset of the thread running the model and the GPU and
-CPU clocks where the system shows them. `--es do a3` times one model or shader
-chain closely (memory sampled through every page, the median of several cancels)
-and `--es do a3psnr` compares a shader chain with its ncnn twin. On a
-Snapdragon 8 Gen 1 (Adreno 730, Android 16, debug build in the foreground, plugged
-in but not charging), a 2x compact upscaler (OpenComic AI upscale 2x compact v2)
-took a synthetic 1000x1500 page to 2000x3000 (medians of 5 pages):
+`AiCheckService` (debug and bench builds, shell only) runs an ncnn model end to end on synthetic pages: how it opens (measuring, checks, tile size, precision), seams against one tile covering a whole page on the CPU in fp32, GPU against CPU, time per tile and page with memory and thermal state, the timeout and cancel paths, and pages back to back until the heat gate stops them. See its KDoc for the extras. Each line it writes carries the cpuset of the thread running the model and the GPU and CPU clocks where the system shows them. `--es do a3` times one model or shader chain closely (memory sampled through every page, the median of several cancels) and `--es do a3psnr` compares a shader chain with its ncnn twin. On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, debug build in the foreground, plugged in but not charging), a 2x compact upscaler (OpenComic AI upscale 2x compact v2) took a synthetic 1000x1500 page to 2000x3000 (medians of 5 pages):
 
 | Setup | Margin | Tiles | Per tile | Per page | Memory during the page |
 |---|---|---|---|---|---|
@@ -152,33 +71,9 @@ took a synthetic 1000x1500 page to 2000x3000 (medians of 5 pages):
 | GPU fp32, 192 px tiles | 12 px | 54 | 196 ms | 10.7 s | +90 MB graphics |
 | CPU fp32, 4 large cores, 192 px tiles | 12 px | 54 | 249 ms | 13.5 s | +88 MB resident |
 
-The measured margin (12 px, in fp32) left fp16 seams of up to 4 codes, so the GPU
-widened it to 20 px (2 codes at most). Run alternately (A B B A, 3 pages each),
-fp16 took 105 and 77 ms per tile against fp32's 201 and 151 ms: 1.9 to 2 times
-faster per tile, 30% more tiles for its wider margin, 1.5 times faster per page
-(7.4 and 5.4 s against 10.9 and 8.1 s). Speeds drift between runs by up to a third,
-so compare only runs made together. fp16 differs from the CPU's fp32 by up to 6
-codes (mean 0.26) at every tile size: rounding, not seams. A waifu2x upconv_7 2x
-model also passed in fp16 once its margin was widened from 7 to 15 px (seams 3
-codes, then 0); in fp32 one 434 px tile came out wrong (its 182 MB widest feature
-map is past the GPU's 128 MB buffer range), which tiles are now kept under. A page
-given 40% of its time fell back to the Lanczos3 page after 2 of 70 tiles, in 0.3 s
-(CPU: 2 of 54, 0.5 s); a canceled page stopped within 2 ms. Opening (CPU
-measuring, Vulkan start, shader compilation, two checks) took 2.3 to 2.8 s on the
-GPU, 0.15 s on the CPU. Back to back, pages took 6.1 to 7.1 s each until the
-forecast headroom reached 0.9 after 17 pages (112 s); the thermal status stayed
-none throughout.
+The measured margin (12 px, in fp32) left fp16 seams of up to 4 codes, so the GPU widened it to 20 px (2 codes at most). Run alternately (A B B A, 3 pages each), fp16 took 105 and 77 ms per tile against fp32's 201 and 151 ms: 1.9 to 2 times faster per tile, 30% more tiles for its wider margin, 1.5 times faster per page (7.4 and 5.4 s against 10.9 and 8.1 s). Speeds drift between runs by up to a third, so compare only runs made together. fp16 differs from the CPU's fp32 by up to 6 codes (mean 0.26) at every tile size: rounding, not seams. A waifu2x upconv_7 2x model also passed in fp16 once its margin was widened from 7 to 15 px (seams 3 codes, then 0); in fp32 one 434 px tile came out wrong (its 182 MB widest feature map is past the GPU's 128 MB buffer range), which tiles are now kept under. A page given 40% of its time fell back to the Lanczos3 page after 2 of 70 tiles, in 0.3 s (CPU: 2 of 54, 0.5 s); a canceled page stopped within 2 ms. Opening (CPU measuring, Vulkan start, shader compilation, two checks) took 2.3 to 2.8 s on the GPU, 0.15 s on the CPU. Back to back, pages took 6.1 to 7.1 s each until the forecast headroom reached 0.9 after 17 pages (112 s); the thermal status stayed none throughout.
 
-`--es do survey` opens every model in a folder and runs one page through it,
-and `--es do download` fetches catalog models through the app's own downloader
-(stopping once partway, then resuming), checks their SHA-256, opens them and
-runs a page; `--ef cool 0.7` has a timing run first wait for the thermal
-headroom to fall below 0.7. The catalog keeps the models that run and, started
-cool, take a synthetic 1000x1500 page through in at most two thirds of the 30 s
-page time (`CatalogModel.pageMs`). Medians of 3 pages after a warm-up on the
-same tablet, each model started cool (the slower of two runs where two were
-made); Warm is the same model in an earlier run of all of them one after
-another, as the headroom rose from 0.79 to 0.93:
+`--es do survey` opens every model in a folder and runs one page through it, and `--es do download` fetches catalog models through the app's own downloader (stopping once partway, then resuming), checks their SHA-256, opens them and runs a page; `--ef cool 0.7` has a timing run first wait for the thermal headroom to fall below 0.7. The catalog keeps the models that run and, started cool, take a synthetic 1000x1500 page through in at most two thirds of the 30 s page time (`CatalogModel.pageMs`). Medians of 3 pages after a warm-up on the same tablet, each model started cool (the slower of two runs where two were made); Warm is the same model in an earlier run of all of them one after another, as the headroom rose from 0.79 to 0.93:
 
 | Model | Step | Setup | Margin | Tiles | Cool | Warm | Peak resident |
 |---|---|---|---|---|---|---|---|
@@ -196,34 +91,11 @@ another, as the headroom rose from 0.79 to 0.93:
 | waifu2x UpConv7 2x, denoise 0 and 1 | upscale | GPU fp16, 192 px | 15 px | 70 | 3.4 s | 4.0 s | 324 MB |
 | waifu2x UpConv7 2x, denoise 2 and 3 | upscale | GPU fp16, 192 px | 7 px | 54 | 2.7 s | 3.1 s | 322 MB |
 
-ArtCNN C4F32 DS 2x and CuNNy 8x32 DS 2x (GPU fp16) took 2.0 s (8 px margin,
-54 tiles) and 2.9 s (17 px margin, 70 tiles) in 192 px tiles, and 1.53 s and
-1.45 s in the 512 px and 384 px tiles the tablet picks for them; their catalog
-times are the latter. Their lighter sizes are estimated until measured, from
-those tile times, a tile's fixed cost of about 25 ms and their work per pixel:
-CuNNy faster to 4x32 0.49 to 0.98 s, ArtCNN C4F16 0.73 s. Anime4K's times
-(`ShaderCatalog`) are warm upper bounds, from one run of all 25 chains back to
-back.
+ArtCNN C4F32 DS 2x and CuNNy 8x32 DS 2x (GPU fp16) took 2.0 s (8 px margin, 54 tiles) and 2.9 s (17 px margin, 70 tiles) in 192 px tiles, and 1.53 s and 1.45 s in the 512 px and 384 px tiles the tablet picks for them; their catalog times are the latter. Their lighter sizes are estimated until measured, from those tile times, a tile's fixed cost of about 25 ms and their work per pixel: CuNNy faster to 4x32 0.49 to 0.98 s, ArtCNN C4F16 0.73 s. Anime4K's times (`ShaderCatalog`) are warm upper bounds, from one run of all 25 chains back to back.
 
-Warm, models took up to 1.5 times as long as cool (single pages of the
-download check reached 21.4 s), still within the page time; the AI gate stops
-runs once the forecast headroom reaches 0.9. Real-ESRGAN AnimeVideo v3 and
-LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16
-(more than rounding), so they run in fp32. 3x and 4x models run at their own
-scale and the page is then reduced to its shown size, so their time and memory
-are those of a 3000x4500 or 4000x6000 output whatever size the page is shown
-at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and outputs
-past 32 MP fall back to Lanczos3. Chosen
-models add up: Settings show the chain and warn when the catalog times of its
-models together pass the same two thirds of the page time (Artifact Removal
-Fast v2, Descreen Hard Fast v3 and LSDIR Compact C3 4x: 34.5 s). All 15
-downloaded from the repository, stopped after 0.5 MB and resumed, matched their
-SHA-256 and finished a page within the page time. Under battery saver a page
-pauses at once; with Pause AI processing off it runs, at about half speed.
+Warm, models took up to 1.5 times as long as cool (single pages of the download check reached 21.4 s), still within the page time; the AI gate stops runs once the forecast headroom reaches 0.9. Real-ESRGAN AnimeVideo v3 and LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16 (more than rounding), so they run in fp32. 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and outputs past 32 MP fall back to Lanczos3. Chosen models add up: Settings show the chain and warn when the catalog times of its models together pass the same two thirds of the page time (Artifact Removal Fast v2, Descreen Hard Fast v3 and LSDIR Compact C3 4x: 34.5 s). All 15 downloaded from the repository, stopped after 0.5 MB and resumed, matched their SHA-256 and finished a page within the page time. Under battery saver a page pauses at once; with Pause AI processing off it runs, at about half speed.
 
-The survey covered every model OpenComic AI's desktop app offers from its model
-repository, run where its license allows (times are single survey pages, or
-estimated from the tiles run in 60 or 120 s):
+The survey covered every model OpenComic AI's desktop app offers from its model repository, run where its license allows (times are single survey pages, or estimated from the tiles run in 60 or 120 s):
 
 | Models | License | Source | Result |
 |---|---|---|---|

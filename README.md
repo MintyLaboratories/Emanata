@@ -22,7 +22,7 @@ To bring your library across:
 
 ## A short tour
 
-### Your library
+### [Your library](docs/library.md)
 
 <!-- Screenshot: docs/img/library-grid.png: the Browse tab as a grid of covers. -->
 
@@ -33,12 +33,12 @@ To bring your library across:
 
 <!-- Screenshot: docs/img/peek.png: a grid of pages growing out of a comic. -->
 
-### Reading
+### [Reading](docs/reader.md)
 
 <!-- Screenshot: docs/img/reader-spread.png: two facing pages side by side. -->
 
 - Opens CBZ, CBR, CB7, CBT and PDF files, and folders of images.
-- Reads WebP, JPEG XL, AVIF, TIFF and more.
+- Reads WebP, JPEG XL, AVIF, TIFF and more: [formats and rendering](docs/formats.md).
 - Left to right, right to left or top to bottom; page by page or as one long strip.
 - Two pages side by side, if you want.
 - Pages are scaled with care, so they stay sharp when you zoom.
@@ -46,13 +46,13 @@ To bring your library across:
 
 <!-- Screenshot: docs/img/reader-settings.png: the reader settings sheet. -->
 
-### Network shares
+### [Network shares](docs/locations.md)
 
 <!-- Screenshot: docs/img/network-share.png: a folder on a network share. -->
 
 - Read straight from SMB or WebDAV shares on your network.
 
-### Tidy up your books
+### [Tidy up your books](docs/file-operations.md)
 
 <!-- Screenshot: docs/img/file-tools.png: the Convert actions for a selected book. -->
 
@@ -62,7 +62,7 @@ To bring your library across:
 - Find duplicate books.
 - Back up your library and settings to a file.
 
-### AI page processing
+### [AI page processing](docs/ai-engine.md)
 
 <!-- Screenshot: docs/img/ai-settings.png: Settings → AI processing with its two chains. -->
 
@@ -70,7 +70,12 @@ To bring your library across:
 - Upscales pages, removes dot patterns and cleans up compression artifacts.
 - Runs on your device. The models are not in the app: they download when needed.
 
-Every feature in detail: the [reference manual](docs/README.md).
+### [Settings](docs/settings.md)
+
+- Search every setting by name.
+- "Keep it simple" hides the advanced ones.
+
+Each heading above links to its page of the reference manual in [docs/](docs).
 For developers: [BUILDING.md](BUILDING.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Privacy

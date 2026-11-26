@@ -1,6 +1,6 @@
-<img src="tools/icon/icon.png" alt="Emanata Comic Reader" width="96" align="right" />
+<img src="tools/icon/icon.png" alt="Emanata" width="96" align="right" />
 
-# Emanata Comic Reader
+# Emanata
 
 Emanata is a comic and PDF reader for Android.
 It has no ads and works offline.

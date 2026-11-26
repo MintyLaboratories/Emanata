@@ -61,7 +61,7 @@ class AboutActivityTest {
         shadowOf(about.mainLooper).idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         val message = dialog.findViewById<TextView>(android.R.id.message)!!.text.toString()
-        assertTrue(message.startsWith("Emanata Comic Reader\nCopyright (C) 2026 Emanata Comic Reader contributors"))
+        assertTrue(message.startsWith("Emanata\nCopyright (C) 2026 Emanata contributors"))
         val order = listOf(
             "either version 3 of the License, or (at your option) any later version.",
             "TERMS AND CONDITIONS",

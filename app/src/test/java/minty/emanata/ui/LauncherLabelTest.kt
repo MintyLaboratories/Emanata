@@ -37,8 +37,8 @@ class LauncherLabelTest {
     }
 
     @Test
-    fun releaseAppNameIsFull() {
-        assertEquals("Emanata Comic Reader", releaseStrings["app_name"])
+    fun releaseAppNameIsTheSame() {
+        assertEquals("Emanata", releaseStrings["app_name"])
     }
 
     @Test

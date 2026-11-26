@@ -210,7 +210,7 @@ class NoticesTest {
 
     @Test
     fun theNoticeStatesGplVersion3OrLaterAndUpstreamsMit() {
-        assertTrue(notice.startsWith("Emanata Comic Reader\nCopyright (C) 2026 Emanata Comic Reader contributors\n\n"))
+        assertTrue(notice.startsWith("Emanata\nCopyright (C) 2026 Emanata contributors\n\n"))
         assertTrue(notice.contains("either version 3 of the License, or (at your option) any later version."))
         assertTrue(notice.contains("WITHOUT ANY WARRANTY"))
         assertTrue(notice.trimEnd().endsWith(
@@ -221,7 +221,7 @@ class NoticesTest {
 
     @Test
     fun theNoticesCarryTheAppsNotice() {
-        val section = thirdParty.substringAfter("\n## Emanata Comic Reader\n").substringBefore("\n## Third-party components\n")
+        val section = thirdParty.substringAfter("\n## Emanata\n").substringBefore("\n## Third-party components\n")
         val text = flat(section)
         for (p in Notices.reflow(notice).split("\n\n")) assertTrue(p, text.contains(flat(p).removeSuffix(".")))
         assertTrue(section.contains("(see [LICENSE-MIT-upstream](LICENSE-MIT-upstream))"))
@@ -239,7 +239,7 @@ class NoticesTest {
     fun theAppsLicenseIsTheNoticeThenTheGplThenUpstreamsMit() {
         val text = Notices.appLicense(notice) { File(assetDir, it).readText() }
         val order = listOf(
-            "Copyright (C) 2026 Emanata Comic Reader contributors",
+            "Copyright (C) 2026 Emanata contributors",
             "GNU GENERAL PUBLIC LICENSE Version 3, 29 June 2007",
             "END OF TERMS AND CONDITIONS",
             "MIT License\n\nCopyright (c) 2026 ComicReader contributors\n\nPermission is hereby granted"

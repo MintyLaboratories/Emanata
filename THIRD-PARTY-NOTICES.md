@@ -1,9 +1,9 @@
 # Licenses and third-party notices
 
-## Emanata Comic Reader
+## Emanata
 
-Emanata Comic Reader\
-Copyright (C) 2026 Emanata Comic Reader contributors
+Emanata\
+Copyright (C) 2026 Emanata contributors
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
 

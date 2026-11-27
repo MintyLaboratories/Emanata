@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.meta.EmanataData
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
@@ -26,7 +27,9 @@ data class ComicInfo(
     val pageCount: Int = 0,
     val pages: List<Page> = emptyList(),
     /** Every field of the root with a value, named as in the file, in file order. */
-    val fields: List<Pair<String, String>> = emptyList()
+    val fields: List<Pair<String, String>> = emptyList(),
+    /** Emanata's own data ([EmanataData]): the first such element read to its end, found by its namespace; null without one. */
+    val emanata: EmanataData? = null
 ) {
     /** The `<Manga>` value, written as [xml]: whether the book is manga, and whether it reads right to left. */
     enum class Manga(val xml: String) { UNKNOWN("Unknown"), NO("No"), YES("Yes"), YES_RTL("YesAndRightToLeft") }
@@ -149,6 +152,11 @@ data class ComicInfo(
         }
     }
 
+    /**
+     * Collects fields and pages. The parse is not namespace-aware, so a document whose prefixes
+     * are not declared still reads; namespaces are resolved here, only to find Emanata's element
+     * by its URI ([EmanataData.NAMESPACE]) whatever its prefix or place.
+     */
     private class Handler : DefaultHandler() {
         private val text = StringBuilder()
         private val values = HashMap<String, String>()
@@ -156,19 +164,54 @@ data class ComicInfo(
         private val pages = ArrayList<Page>()
         private var depth = 0
 
+        /** The namespaces each open element declares (prefix, "" for the default, to URI); null where it declares none. */
+        private val scopes = ArrayList<Map<String, String>?>()
+
+        /** Emanata's element being read, and its depth; then what it held once closed. */
+        private var emanata: EmanataData.Builder? = null
+        private var emanataDepth = 0
+        private var emanataRead: EmanataData? = null
+
         override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes) {
             depth++
             text.setLength(0)
-            val name = (localName?.takeIf { it.isNotEmpty() } ?: qName ?: "").lowercase(Locale.ROOT)
-            if (name == "page") {
-                val all = (0 until attributes.length).map { i ->
-                    (attributes.getQName(i)?.takeIf { it.isNotEmpty() } ?: attributes.getLocalName(i).orEmpty()) to attributes.getValue(i)
-                }
-                Page.of(all)?.let { pages += it }
+            val qualified = qName?.takeIf { it.isNotEmpty() } ?: localName.orEmpty()
+            val all = (0 until attributes.length).map { i ->
+                (attributes.getQName(i)?.takeIf { it.isNotEmpty() } ?: attributes.getLocalName(i).orEmpty()) to attributes.getValue(i)
             }
+            scopes += all.filter { (k, _) -> k == "xmlns" || k.startsWith("xmlns:") }
+                .takeIf { it.isNotEmpty() }?.associate { (k, v) -> k.substringAfter(':', "") to v }
+            val local = qualified.substringAfter(':')
+            val inOurs = emanata != null || emanataRead != null
+            if (!inOurs && local == EmanataData.ELEMENT && namespaceOf(qualified) == EmanataData.NAMESPACE) {
+                emanata = EmanataData.Builder(all.filter { ':' !in it.first }.toMap())
+                emanataDepth = depth
+                return
+            }
+            val reading = emanata
+            if (reading != null) {
+                if (depth == emanataDepth + 1 && namespaceOf(qualified) == EmanataData.NAMESPACE) {
+                    reading.record(local, all.filter { ':' !in it.first }.toMap())
+                }
+                return
+            }
+            val name = (localName?.takeIf { it.isNotEmpty() } ?: qName ?: "").lowercase(Locale.ROOT)
+            if (name == "page") Page.of(all)?.let { pages += it }
+        }
+
+        /** The URI prefix of [qualified] stands for, by the declarations in scope; null when none declares it. */
+        private fun namespaceOf(qualified: String): String? {
+            val prefix = if (':' in qualified) qualified.substringBefore(':') else ""
+            for (i in scopes.indices.reversed()) scopes[i]?.get(prefix)?.let { return it }
+            return null
         }
 
         override fun endElement(uri: String?, localName: String?, qName: String?) {
+            val reading = emanata
+            if (reading != null && depth == emanataDepth) {
+                emanataRead = reading.result()
+                emanata = null
+            }
             // Only the root's own children are fields.
             if (depth == 2) {
                 val named = localName?.takeIf { it.isNotEmpty() } ?: qName ?: ""
@@ -176,6 +219,7 @@ data class ComicInfo(
                 if (value.isNotEmpty() && values.putIfAbsent(named.lowercase(Locale.ROOT), value) == null) fields += named to value
             }
             text.setLength(0)
+            scopes.removeAt(scopes.size - 1)
             depth--
         }
 
@@ -191,7 +235,8 @@ data class ComicInfo(
             manga = mangaOf(values["manga"]),
             pageCount = values["pagecount"]?.toIntOrNull()?.takeIf { it > 0 } ?: 0,
             pages = pages,
-            fields = fields
+            fields = fields,
+            emanata = emanataRead
         )
     }
 }

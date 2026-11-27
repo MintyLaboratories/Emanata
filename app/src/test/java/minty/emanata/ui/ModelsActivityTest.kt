@@ -17,6 +17,7 @@ import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
+import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ShaderCatalog
 import minty.emanata.ai.UserModel
 import minty.emanata.ai.UserModels
@@ -54,12 +55,15 @@ class ModelsActivityTest {
         store = ModelStore.of(context)
         store.root.deleteRecursively()
         UserModels.load(store)
+        // Rows state this device's page times: none learned before or after a test.
+        PageTimes.of(context).clear()
     }
 
     @After
     fun tearDown() {
         store.root.deleteRecursively()
         UserModels.load(store)
+        PageTimes.of(context).clear()
     }
 
     /** An imported model named [name] at [step], taken in. */
@@ -236,6 +240,29 @@ class ModelsActivityTest {
         val row = rows(activity).single { it.findViewById<TextView>(R.id.title).text == "Cleaner" }
         row.performClick()
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
-        assertTrue(text, text.contains("no source or license is known") && text.contains("12 s per page"))
+        assertTrue(text, text.contains("no source or license is known") && text.contains("12 s per page on this device when imported"))
+    }
+
+    @Test
+    fun rowsStateThePageTimeLearnedOnThisDevice() {
+        Prefs(context).keepSimple = false
+        // LSDIR ran here at 25 s against its catalog's 14 s; Real-ESRGAN 2× never ran: its 10.8 s scales as LSDIR ran, to ~19 s.
+        PageTimes.of(context).keep(ModelCatalog.byId("4x-lsdir-compact-c3")!!, 25_000)
+        val rows = rows(open())
+        fun blurb(title: String) = rows.single { it.findViewById<TextView>(R.id.title).text == title }.findViewById<TextView>(R.id.blurb).text.toString()
+        assertTrue(blurb("LSDIR 4×"), blurb("LSDIR 4×").endsWith("\nSlow (~25 s per page)"))
+        assertTrue(blurb("Real-ESRGAN 2×"), blurb("Real-ESRGAN 2×").endsWith("\nSlow (~19 s per page)"))
+    }
+
+    @Test
+    fun anImportedModelStatesItsTimeLearnedHere() {
+        val mine = imported("user-1", "My upscaler", AiStep.UPSCALE)
+        // Timed at 12 s when imported; the reader has since run it at 20 s a page.
+        PageTimes.of(context).keep(mine, 20_000)
+        val row = rows(open()).last()
+        assertEquals("Slow (~20 s per page)", row.findViewById<TextView>(R.id.blurb).text.toString())
+        row.performClick()
+        val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
+        assertTrue(text, text.endsWith("About 20 s per page on this device."))
     }
 }

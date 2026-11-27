@@ -147,12 +147,43 @@ class ModelPickerTest {
     }
 
     @Test
-    fun anImportedModelHasNoSpeedStars() {
-        // Its time was measured on this device, not on the reference tablet the stars are scaled to.
-        val mine = UserModel("u1", "Mine", AiStep.UPSCALE, 2, 1_500, 100, 1_000, "a".repeat(64), "b".repeat(64))
-        assertNull(PickerRow("Mine", listOf(mine)).speed(0))
+    fun anImportedModelsStarsFollowItsTimeHere() {
+        // Its time was measured on this device, the basis every other star is on.
+        val mine = UserModel("u1", "Mine", AiStep.UPSCALE, 2, 4_500, 100, 1_000, "a".repeat(64), "b".repeat(64))
+        assertEquals(ModelRatings.speed(4_500), PickerRow("Mine", listOf(mine)).speed(0))
         val default = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
         assertEquals(ModelRatings.speed(default.pageMs), PickerRow("waifu2x", listOf(default)).speed(0))
+        // A row's stars are of the time it is given.
+        assertEquals(ModelRatings.SLOW_SPEED, PickerRow("waifu2x", listOf(default)).speed(0, pageMs = { 25_000 }))
+    }
+
+    @Test
+    fun starsAndTheSlowLineStateThisDevicesTimes() {
+        val times = PageTimes.of(app)
+        val lsdir = ModelCatalog.byId("4x-lsdir-compact-c3")!!
+        val waifu2x = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        // LSDIR ran here at 25 s against its catalog's 14 s: models not run here scale as it ran.
+        times.keep(lsdir, 25_000)
+        val p = picker(AiStep.UPSCALE, keepSimple = false)
+        val row = rowOf(p, "LSDIR 4×")
+        info(row).performClick()
+        assertEquals(
+            "Best for restoring heavily artifacted or blurry art; slow, may reimagine detail\nSlow (~25 s per page)",
+            row.findViewById<TextView>(R.id.ai_model_description).text.toString()
+        )
+        assertEquals(ModelRatings.SLOW_SPEED, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        val halves = ModelRatings.speed(times.estimate(waifu2x), ModelRatings.fastestMs(times::estimate))!!
+        assertTrue(halves < ModelRatings.speed(waifu2x.pageMs)!!)
+        assertEquals(halves, rowOf(p, "waifu2x 2× (default)").findViewById<StarsView>(R.id.ai_model_speed).halves)
+    }
+
+    @Test
+    fun aCatalogSlowModelFastHereIsNotCalledSlow() {
+        PageTimes.of(app).keep(ModelCatalog.byId("realesr-animevideov3-x2")!!, 4_000)
+        val row = rowOf(picker(AiStep.UPSCALE, keepSimple = false), "Real-ESRGAN 2×")
+        info(row).performClick()
+        assertFalse(row.findViewById<TextView>(R.id.ai_model_description).text.contains("Slow"))
+        assertEquals(ModelRatings.speed(4_000), row.findViewById<StarsView>(R.id.ai_model_speed).halves)
     }
 
     @Test

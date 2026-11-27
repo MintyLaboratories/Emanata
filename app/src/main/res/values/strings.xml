@@ -1254,6 +1254,7 @@
     <string name="ai_model_details_imported">%1$d× · %2$s · imported</string>
     <string name="ai_model_scale_imported">%1$d× · imported</string>
     <string name="ai_model_info_imported">%1$s\n\nImported by you; no source or license is known. About %2$d s per page on this device when imported.</string>
+    <string name="ai_model_info_imported_learned">%1$s\n\nImported by you; no source or license is known. About %2$d s per page on this device.</string>
     <string name="ai_model_delete_imported">Delete %1$s? To use it again, import its files again.</string>
     <string name="pref_page_spacing">Page gap</string>
     <string name="pref_auto_next">Auto next chapter</string>

@@ -6,7 +6,6 @@ import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
 import minty.emanata.ai.RatingCategory
-import minty.emanata.ai.UserModel
 
 /**
  * A row of an AI step's picker ([ModelPicker]): none ([models] empty), one model, or a
@@ -42,12 +41,12 @@ data class PickerRow(
     fun ratings(level: Int): Map<RatingCategory, Int> = ModelRatings.of(rated(level))
 
     /**
-     * Speed in half stars at [level], from its own page time ([ModelRatings.speed]); none for an
-     * imported model, whose time was measured on this device, not on the reference tablet the
-     * stars are scaled to.
+     * Speed in half stars at [level], from its page time as [pageMs] gives it (pickers pass this
+     * device's, [minty.emanata.ai.PageTimes.estimate]), against the fastest one's [fastestMs]
+     * ([ModelRatings.speed]); an imported model's too, its time being this device's.
      */
-    fun speed(level: Int, fastestMs: Long = ModelRatings.fastestMs()): Int? =
-        models[level].takeIf { it !is UserModel }?.let { ModelRatings.speed(it.pageMs, fastestMs) }
+    fun speed(level: Int, fastestMs: Long = ModelRatings.fastestMs(), pageMs: (AiModel) -> Long = AiModel::pageMs): Int? =
+        ModelRatings.speed(pageMs(models[level]), fastestMs)
 }
 
 /** The rows of AI steps' pickers: short names, and a family's levels on one row. */

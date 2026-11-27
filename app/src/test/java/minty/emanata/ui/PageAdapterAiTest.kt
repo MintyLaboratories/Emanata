@@ -19,6 +19,7 @@ import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
 import minty.emanata.testing.Waits
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -266,6 +267,30 @@ class PageAdapterAiTest {
             // Page 2 decodes beside page 1, its end asking for AI work too.
             idleUntil("pages 0 and 2 decoded") { 0 in loaded && 2 in loaded }
             shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("page 1 still decoding", 1 in loaded)
+            assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("pages 0 and 1 processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun atOpeningThePageReadCachedBeforeItsDecodeEndIsHandledWaitsForTheNextScreen() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[1] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, _) = loadingReader(source, preload = 2, loaded = loaded)
+            // Page 0 in the cache, the main thread not yet told: reading ahead is not asked for yet.
+            awaitUntil("page 0 cached") { adapter.decoded(source).keys.any { it.page == 0 } }
+            adapter.reading(0)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("page 0's decode handled", 0 in loaded)
             assertFalse("page 1 still decoding", 1 in loaded)
             assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
             held.countDown()

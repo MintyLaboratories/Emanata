@@ -1902,10 +1902,11 @@ class PageAdapter(
     /**
      * The pages [read] of the item read to process: those kept on disk at once, the others once
      * the next screen has decoded ([decodingNext]), so its decode goes before the item read's
-     * models; the page under way goes on.
+     * models; the page under way goes on. A page of [read] cached but whose decode's end is not
+     * handled yet waits too: that end asks for reading ahead, then for AI work again.
      */
     private fun aiRead(e: PageEnhancer, read: List<PageKey>): List<PageKey> {
-        if (!decodingNext(readingAt)) return read
+        if (read.none { it in pending } && !decodingNext(readingAt)) return read
         return read.filter { key ->
             key == ai?.current || aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
         }

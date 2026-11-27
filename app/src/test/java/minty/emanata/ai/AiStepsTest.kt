@@ -99,9 +99,9 @@ class AiStepsTest {
     @Test
     fun theFallbackKeyHoldsOnlyTheHandlesThatDecideTheChain() {
         val t = AiThresholds(upscalePct = 80, cleanupPct = AiThresholds.ALWAYS)
-        assertEquals("u80c0", AiPages.handles(listOf(clean, descreen, up), t))
-        assertEquals("u80", AiPages.handles(listOf(up), t))
-        assertEquals("c0", AiPages.handles(listOf(clean), t))
+        assertEquals("u80c0@own", AiPages.handles(listOf(clean, descreen, up), t))
+        assertEquals("u80@own", AiPages.handles(listOf(up), t))
+        assertEquals("c0@own", AiPages.handles(listOf(clean), t))
         assertEquals("", AiPages.handles(listOf(descreen), t))
         assertTrue(AiPages.handles(listOf(up), t) != AiPages.handles(listOf(up), AiThresholds(upscalePct = 81)))
     }

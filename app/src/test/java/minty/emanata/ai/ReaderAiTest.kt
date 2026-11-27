@@ -409,6 +409,25 @@ class ReaderAiTest {
         assertEquals("the cleanup too, at the 50 % handle", listOf(cleanup, upscale).map(ModelNames::short), note.small)
     }
 
+    @Test
+    fun aPageKeptByHandlesJudgedAgainstTheReducedCopyIsNotReadBack() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        install(cleanup)
+        install(upscale)
+        val b = Book(3800, 6000, "id:${book.hex}", planned = true)
+        val cropped = tablet.copy(autoCrop = true)
+        // Cleaned up when judged at 82 % of its 8 MP copy, kept by the handles alone: its crop was not known before the decode.
+        val signature = AiChain.signature(ai.chainFor(b.bookKey))
+        val old = ProcessedStore.keyOf(b.bookKey!!, 0, b.pageName(0), cropped, 1848, 2918, signature, "u100c50")
+        store.put(old, Bitmap.createBitmap(1848, 2918, Bitmap.Config.ARGB_8888))
+        assertTrue(store.has(old))
+        assertFalse(ai.stored(b, 0, cropped, 1848, 2918))
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, cropped, 1848, 2918) { false } as AiOutcome.Skipped).why)
+        assertEquals("decoded and judged again", 1, b.loads.get())
+    }
+
     /** True when [upscales] run on a [size] page of [shape] fit to [screen] at [ppi]. */
     private fun upscalesOn(shape: BookShape, size: IntArray, screen: Target, ppi: Double, read: Boolean = true): Boolean {
         val shown = screen.plan(size[0].toDouble(), size[1].toDouble())

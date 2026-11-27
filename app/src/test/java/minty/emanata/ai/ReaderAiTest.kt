@@ -22,6 +22,8 @@ import minty.emanata.testing.awaitJob
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -87,9 +89,13 @@ class ReaderAiTest {
     /** What runs shader chains for every reader [reader] makes. */
     private var shaders: ShaderRuntime = FakeShaders()
 
+    /** Whether battery saver holds AI back, as a reader made by [reader] reads it beside [stop]. */
+    private var saving = false
+
     private fun reader(held: HeldModels? = null): ReaderAi = ReaderAi(
         prefs, { own[it] }, models, store, runtime,
-        { stop }, { downloads += it.id }, threads = 2, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi }, held = held
+        { stop }, { downloads += it.id }, threads = 2, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi }, held = held,
+        saving = { saving }
     )
 
     /** Installs [m] with each file a synthetic upscaler at the size the catalog says. */
@@ -255,6 +261,56 @@ class ReaderAiTest {
         stop = Fallback.PAUSED
         assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Later)
         assertEquals(0, b.loads.get())
+    }
+
+    @Test
+    fun aPagePutOffForADownloadOrBatterySaverIsHeldBackButNotOneForHeat() {
+        val b = bookOf()
+        assertFalse(ai.heldBack())
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Later)
+        assertTrue("a model downloading", ai.heldBack())
+        install(upscale)
+        stop = Fallback.PAUSED
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Later)
+        assertFalse("heat: the chain's speed", ai.heldBack())
+        saving = true
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Later)
+        assertTrue("battery saver", ai.heldBack())
+        stop = null
+        saving = false
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        assertFalse("models ran", ai.heldBack())
+    }
+
+    @Test
+    fun runsSaysWhetherModelsRunOnAPageOnceItsSizeIsKnown() {
+        install(upscale)
+        val small = bookOf()
+        assertNull("size not read yet", ai.runs(small, 0, target, 40, 60))
+        val made = ai.enhance(small, 0, target, 40, 60) { false } as AiOutcome.Done
+        made.detail?.release()
+        assertEquals("kept on disk", false, ai.runs(small, 0, target, 40, 60))
+        // Put off for heat once its size is read: models will run on it.
+        stop = Fallback.PAUSED
+        assertTrue(ai.enhance(small, 1, target, 40, 60) { false } is AiOutcome.Later)
+        assertEquals(true, ai.runs(small, 1, target, 40, 60))
+        stop = null
+        val large = bookOf(80, 120, BookId(0xbb))
+        assertTrue(ai.enhance(large, 0, target, 40, 60) { false } is AiOutcome.Skipped)
+        assertEquals("no model at its size", false, ai.runs(large, 0, target, 40, 60))
+    }
+
+    @Test
+    fun aChainKeyNamesTheChainABookRuns() {
+        val b = bookOf()
+        val key = ai.chainKey(b)
+        assertNotNull(key)
+        assertEquals("the same chain", key, ai.chainKey(bookOf(id = BookId(0xbb))))
+        assertNull("a vector book runs none", ai.chainKey(Book(30, 45, "id:${book.hex}", isVector = true)))
+        val other = ModelCatalog.forStep(AiStep.UPSCALE).first { it.id != upscale.id }
+        prefs.setAiModel(AiStep.UPSCALE, other.id)
+        ai.refresh()
+        assertNotEquals("another model", key, ai.chainKey(b))
     }
 
     @Test

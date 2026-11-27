@@ -63,6 +63,13 @@ object AiConditions {
         return { stop(Thrift.of(pm.isPowerSaveMode, prefs).pausedAi, heat.status(), heat.headroom()) }
     }
 
+    /** Whether battery saver holds AI back now ([Thrift.pausedAi]), read from [context]'s power state and the Battery settings at each call. */
+    fun saving(context: Context): () -> Boolean {
+        val pm = context.getSystemService(PowerManager::class.java) ?: return { false }
+        val prefs = Prefs(context)
+        return { Thrift.of(pm.isPowerSaveMode, prefs).pausedAi }
+    }
+
     /** Battery temperature in tenths of a degree C from the last battery broadcast; null when there is none. */
     private fun batteryTenthsC(context: Context): Int? =
         context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

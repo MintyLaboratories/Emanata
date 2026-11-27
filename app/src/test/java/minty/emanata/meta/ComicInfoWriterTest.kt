@@ -86,6 +86,19 @@ class ComicInfoWriterTest {
         assertEquals(Manga.NO, parse(ComicInfoWriter.create(BookMetadata(Direction(ReadingDirection.LTR, From.FOLDER)), listOf(OutputPage("1.png", 1)))).manga)
     }
 
+    @Test
+    fun givenFieldsNeverReplaceWhatEmanataOwns() {
+        val given = listOf("pagecount" to "99", "MANGA" to "No", "Manga" to "Yes", "PageCount" to "7", "Series" to "S")
+        val page = listOf(OutputPage("1.png", 1))
+        val vetted = parse(ComicInfoWriter.create(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK)), page, given))
+        assertEquals(listOf("Series" to "S", "PageCount" to "1", "Manga" to "YesAndRightToLeft"), vetted.fields)
+        // Unvetted: no Manga at all, not the given one.
+        val unvetted = parse(ComicInfoWriter.create(BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED)), page, given))
+        assertEquals(listOf("Series" to "S", "PageCount" to "1"), unvetted.fields)
+        assertEquals(Manga.UNKNOWN, unvetted.manga)
+        assertEquals(1, unvetted.pageCount)
+    }
+
     /** A ComicInfo.xml as another tool leaves it: keys, a bookmark, attributes outside the schema. */
     private val tagged = ComicInfo.parse(
         """

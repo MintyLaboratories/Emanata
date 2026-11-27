@@ -68,6 +68,8 @@ class CrumbBar @JvmOverloads constructor(
         addView(locationsButton, LayoutParams(dp(MIN_TOUCH_DP), dp(MIN_TOUCH_DP)))
         scroll.isHorizontalScrollBarEnabled = false
         scroll.isFillViewport = false
+        // Only the crumbs take focus: a focused scroll view with nothing to scroll spends every key, back too, on moving focus.
+        scroll.isFocusable = false
         row.orientation = HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         scroll.addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))

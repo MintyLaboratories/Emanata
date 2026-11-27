@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row of the folder picker: a folder, or `..` to its parent. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center_vertical"
+    android:minHeight="56dp"
+    android:orientation="horizontal"
+    android:paddingHorizontal="?attr/dialogPreferredPadding">
+
+    <ImageView
+        android:id="@+id/picker_row_icon"
+        android:layout_width="32dp"
+        android:layout_height="32dp"
+        android:layout_marginEnd="@dimen/space_4"
+        android:importantForAccessibility="no"
+        tools:src="@drawable/ic_folder" />
+
+    <TextView
+        android:id="@+id/picker_row_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="middle"
+        android:maxLines="1"
+        android:textAppearance="@style/TextAppearance.Emanata.ItemTitle"
+        tools:text="Comics" />
+</LinearLayout>

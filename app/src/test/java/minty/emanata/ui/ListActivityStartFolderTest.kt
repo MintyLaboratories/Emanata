@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.ViewModelProvider
@@ -231,11 +232,14 @@ class ListActivityStartFolderTest {
         val menu = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(activity.getString(R.string.location_start_folder), menu.listView.adapter.getItem(0).toString())
         shadowOf(menu.listView).performItemClick(0)
-        // The folders of the device's top; into Comics, then Choose.
-        val top = dialogAfter("the device's folders", menu)
-        val names = (0 until top.listView.adapter.count).map { top.listView.adapter.getItem(it).toString() }
-        shadowOf(top.listView).performItemClick(names.indexOf("Comics"))
-        dialogAfter("the folders in Comics", top).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        // The folders of the device's top; into Comics, then OK.
+        val picker = dialogAfter("the device's folders", menu)
+        val list = picker.findViewById<ListView>(R.id.picker_list)!!
+        val names = (0 until list.adapter.count).map { (list.adapter.getItem(it) as FolderBrowser.Row).dir.name }
+        shadowOf(list).performItemClick(names.indexOf("Comics"))
+        val crumbs = picker.findViewById<CrumbBar>(R.id.picker_crumbs)!!
+        idleUntil("the folders in Comics") { crumbs.crumbs.map { it.label } == listOf("Storage", "Comics") }
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         assertEquals(comics.absolutePath, prefs.locationStart(device.absolutePath))
     }
@@ -250,10 +254,16 @@ class ListActivityStartFolderTest {
         val menu = ShadowDialog.getLatestDialog() as AlertDialog
         ShadowToast.reset()
         shadowOf(menu.listView).performItemClick(1)
-        // Said once its listing failed, which also ends the picking.
-        idleUntil("the share's failure said") { ShadowToast.getTextOfLatestToast() != null }
-        assertEquals(activity.getString(R.string.share_unreachable_named, "Share A"), ShadowToast.getTextOfLatestToast())
-        assertEquals("no folders offered", menu, ShadowDialog.getLatestDialog())
+        // The picker shows the start folder empty, saying why; Cancel keeps it.
+        val picker = dialogAfter("the share's start folder", menu)
+        val empty = picker.findViewById<TextView>(R.id.picker_empty)!!
+        assertEquals(activity.getString(R.string.share_unreachable_named, "Share A"), empty.text.toString())
+        assertEquals(View.VISIBLE, empty.visibility)
+        val list = picker.findViewById<ListView>(R.id.picker_list)!!
+        assertEquals("only the way up", 1, list.adapter.count)
+        assertTrue((list.adapter.getItem(0) as FolderBrowser.Row).isUp)
+        picker.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
         assertEquals("/net/s1/Series", prefs.locationStart("/net/s1"))
     }
 

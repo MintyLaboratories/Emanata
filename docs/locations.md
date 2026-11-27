@@ -34,6 +34,17 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 
 Long-press the device or a share in the Locations sheet to pick the folder it opens at. The default is its top. Picking that location then opens there.
 
+### Folder picker
+
+Picking a folder (a start folder, or Startup location's "Other folder…") opens one dialog that changes in place as you move:
+
+- On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
+- Below, `..` to the parent folder (not at a root), then the folders inside, in natural order. Files and dot-folders are not listed.
+- Tap a folder, `..` or a crumb to move. Back goes up like `..`; at a root it closes the picker.
+- **OK** picks the folder shown; **Cancel** closes.
+- A folder slow to read keeps the current list until it arrives, with a thin bar after 0.3 s. A newer tap wins over a slower earlier one.
+- A share that cannot be read shows its folder empty, saying why.
+
 ### Starting on a share
 
 A startup folder on a share is waited for up to the **Network timeout**.

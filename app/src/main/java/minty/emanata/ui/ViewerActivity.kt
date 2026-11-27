@@ -55,6 +55,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -3950,13 +3951,15 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     /**
      * The reader settings sheet: Apply to, then Layout, Color and Behavior. It opens over
      * half the screen, so the page shows each change behind it, and stays in step with the
-     * reader ([syncSheet]) while it is open. With [section], scrolled to that section's heading.
+     * reader ([syncSheet]) while it is open. With [section], it opens at full height instead,
+     * scrolled to that section's heading, so the heading shows wherever it falls in the sheet.
      */
     private fun showReaderSheet(section: Int? = null) {
         val view = layoutInflater.inflate(R.layout.sheet_reader, null)
         val dialog = BottomSheetDialog(this)
         dialog.setContentView(view)
         dialog.behavior.peekHeight = sheetPeek()
+        if (section != null) dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         // No scrim: the page behind is what the sheet's colors and layout are judged on.
         dialog.window?.setDimAmount(0f)
         SheetExit.passTouchesWhileLeaving(dialog)

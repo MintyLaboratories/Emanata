@@ -10,7 +10,9 @@ import androidx.core.widget.NestedScrollView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
+import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import minty.emanata.R
@@ -152,14 +154,44 @@ class ViewerActivityAiPaceTest {
         assertEquals(viewer.getString(R.string.ai_pace_note, 10, 10), note.view.findViewById<android.widget.TextView>(com.google.android.material.R.id.snackbar_text).text.toString())
         assertEquals(ViewerActivity.AI_PACE_NOTE_MS, note.duration)
 
+        val sheet = openSheetFrom(viewer, note)
+        val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
+        val scroll = heading.parent.parent as NestedScrollView
+        assertEquals(heading.top, scroll.scrollY)
+        assertHeadingShown(sheet)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h2000dp")
+    fun onATallScreenTheActionShowsTheAiHeadingAtFullHeight() {
+        // At half height the sheet would end its scroll with the heading below the half shown.
+        val viewer = open(book("Sample v01.cbz")).get()
+        read(viewer, 0..11)
+        val sheet = openSheetFrom(viewer, shownNote(viewer)!!)
+        assertEquals(BottomSheetBehavior.STATE_EXPANDED, sheet.behavior.state)
+        assertHeadingShown(sheet)
+    }
+
+    /** Taps [note]'s action: the reader settings sheet it opens, laid out and scrolled. */
+    private fun openSheetFrom(viewer: ViewerActivity, note: Snackbar): BottomSheetDialog {
         note.view.findViewById<Button>(com.google.android.material.R.id.snackbar_action).performClick()
         idle()
         val sheet = ShadowDialog.getShownDialogs().filterIsInstance<BottomSheetDialog>().last { it.shownBy(viewer) }
         assertTrue(sheet.isShowing)
         val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
         val scroll = heading.parent.parent as NestedScrollView
-        idleUntil("the sheet scrolled to AI processing") { heading.top > 0 && scroll.scrollY > 0 }
-        assertEquals(heading.top, scroll.scrollY)
+        idleUntil("the sheet scrolled to AI processing") { heading.top > 0 && scroll.scrollY > 0 && sheet.behavior.state != BottomSheetBehavior.STATE_SETTLING }
+        return sheet
+    }
+
+    /** The AI processing heading lies within the part of [sheet] on screen. */
+    private fun assertHeadingShown(sheet: BottomSheetDialog) {
+        val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
+        val scroll = heading.parent.parent as NestedScrollView
+        val panel = sheet.findViewById<View>(com.google.android.material.R.id.design_bottom_sheet)!!
+        val ground = panel.parent as View
+        val top = panel.top + scroll.top + heading.top - scroll.scrollY
+        assertTrue("heading at $top..${top + heading.height}, sheet shows ${panel.top}..${ground.height}", top >= panel.top && top + heading.height <= ground.height)
     }
 
     @Test

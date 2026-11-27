@@ -90,6 +90,9 @@ class PageAdapterAiPaceTest {
     /** Each sample heard: its chain, and whether it finished. */
     private val samples = ArrayList<Pair<String, Boolean>>()
 
+    /** The list the last [reader] shows its pages in. */
+    private lateinit var list: RecyclerView
+
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
@@ -101,14 +104,18 @@ class PageAdapterAiPaceTest {
         )
         adapter.onAiSample = { chain, finished -> samples += chain to finished }
         before(adapter)
-        RecyclerView(context).apply {
+        list = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
             this.adapter = adapter
-            measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY))
-            layout(0, 0, 600, 900)
+            layOut(600, 900)
         }
         idleUntil("every page read ahead") { !adapter.decoding && adapter.decoded(source).size == pages }
         return adapter
+    }
+
+    private fun RecyclerView.layOut(w: Int, h: Int) {
+        measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        layout(0, 0, w, h)
     }
 
     /** Reads each item for its milliseconds, in turn, on the looper's clock. */
@@ -236,6 +243,55 @@ class PageAdapterAiPaceTest {
         turns(adapter, 3 to 2_000L, 4 to 0L)
         // Item 1, then item 3; item 2 was up as the chain changed.
         assertEquals(listOf("chain-a" to false, "chain-b" to false), samples)
+        adapter.release()
+    }
+
+    @Test
+    fun anItemUpAsThePagesAreResizedIsNoSample() {
+        enhancer.late += 0 until 14
+        val adapter = reader()
+        var width = 600
+        /** Shows item [item] in the list, as the reader does, and reads it for [ms]. */
+        fun show(item: Int, ms: Long) {
+            list.scrollToPosition(item)
+            list.layOut(width, 900)
+            adapter.reading(item)
+            // Runs the resize a new size posts, then lays out again to rebind the items at it.
+            idle()
+            list.layOut(width, 900)
+            idleUntil("item $item decoded at its size") { !adapter.decoding }
+            idleFor(ms)
+        }
+        show(0, 2_000L)
+        show(1, 2_000L)
+        show(2, 500L)
+        // The items change size: the pages are decoded again at the new one, item 2's too.
+        width = 700
+        show(2, 2_000L)
+        show(3, 2_000L)
+        show(4, 0L)
+        // Items 1 and 3; item 2 was up through the resize.
+        assertEquals(unfinished(2), samples)
+        adapter.release()
+    }
+
+    @Test
+    fun anItemWhosePagesAreRedoneForMovedThresholdsIsNoSample() {
+        val source = Source(14)
+        val adapter = reader(source = source)
+        turns(adapter, 0 to 2_000L)
+        list.scrollToPosition(1)
+        list.layOut(600, 900)
+        adapter.reading(1)
+        idleFor(500)
+        // The thresholds moved: page 1, shown processed, is decoded and processed again.
+        adapter.aiReplanned { _, index, _, _, _ -> index == 1 }
+        list.layOut(600, 900)
+        idleUntil("page 1 processed again") { !adapter.decoding && adapter.processedOf(adapter.decoded(source)).any { it.page == 1 } }
+        idleFor(4_000)
+        turns(adapter, 2 to 2_000L, 3 to 0L)
+        // Item 2 only, done before it came up.
+        assertEquals(listOf("chain-a" to true), samples)
         adapter.release()
     }
 

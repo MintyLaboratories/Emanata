@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.data.ComicFolders
 import minty.emanata.data.Crumb
 import minty.emanata.data.Crumbs
 import minty.emanata.data.MissingFolder
@@ -43,7 +44,7 @@ import java.io.File
 /**
  * The folder picker's one dialog: the folder shown as crumbs ("Storage" for the
  * phone storage root) with a house button to that root, then `..` and the folders
- * in it. Tapping a folder, `..` or a crumb, the house
+ * in it, suggested ones highlighted. Tapping a folder, `..` or a crumb, the house
  * or the back key (as `..`) changes the dialog in place; OK picks the folder shown,
  * New makes a folder in it and moves there. `..` at a device volume's root leads to
  * the volume list (phone storage, SD cards, USB drives), where OK and New are off;
@@ -97,6 +98,14 @@ class FolderBrowser(
     var reading: Job? = null
         private set
 
+    /** Looks for books in the folders shown ([ComicFolders]). */
+    @VisibleForTesting
+    var suggesting: Job? = null
+        private set
+
+    /** Paths of the folders shown that are suggested. */
+    private val suggested = HashSet<String>()
+
     private var dialog: AlertDialog? = null
 
     private val back = object : OnBackPressedCallback(false) {
@@ -119,9 +128,10 @@ class FolderBrowser(
         }
     }
 
-    /** Drops the read under way. */
+    /** Drops the read and the search under way. */
     private fun stop() {
         reading?.cancel()
+        suggesting?.cancel()
         handler.removeCallbacks(showProgress)
     }
 
@@ -184,6 +194,7 @@ class FolderBrowser(
         home.visibility = if (path == storage) View.GONE else View.VISIBLE
         if (dialog == null) dialog = create().also { it.show() }
         updateButtons()
+        suggest(dir, folders)
     }
 
     /** Shows the volume list in place of a folder. */
@@ -194,6 +205,7 @@ class FolderBrowser(
         atVolumes = true
         up = null
         back.isEnabled = false
+        suggested.clear()
         rows.items = volumes.map { Row.Volume(it) }
         list.setSelection(0)
         empty.visibility = View.GONE
@@ -219,6 +231,48 @@ class FolderBrowser(
             ?: new.textColors.also { new.setTag(R.id.picker_plain_color, it) }
         val warn = forLocation && dir != null && atVolumeRoot(dir)
         new.setTextColor(if (warn) ColorStateList.valueOf(MaterialColors.getColor(new, com.google.android.material.R.attr.colorTertiary)) else normal)
+    }
+
+    /**
+     * Highlights the suggested folders among [folders] of [dir]: those named like comics
+     * at once, then those holding books, looked for breadth first (every folder's own
+     * files before any folder below), on device storage only.
+     */
+    private fun suggest(dir: File, folders: List<File>) {
+        suggested.clear()
+        if (dir is RemoteFile) return
+        folders.filter { ComicFolders.namedLikeComics(it.name) }.mapTo(suggested) { it.absolutePath }
+        if (suggested.isNotEmpty()) rows.notifyDataSetChanged()
+        val rest = folders.filter { it.absolutePath !in suggested }
+        if (rest.isEmpty()) return
+        suggesting = scope.launch {
+            val budget = ComicFolders.Budget()
+            val below = ArrayList<Pair<File, List<File>>>()
+            for (f in rest) {
+                val look = withContext(AppDispatchers.io) { budget.look(f) }
+                if (look == null) {
+                    if (budget.spent) break else continue
+                }
+                if (look.hasBooks) mark(f) else below.add(f to look.folders)
+            }
+            for ((f, subs) in below) {
+                for (sub in subs) {
+                    val look = withContext(AppDispatchers.io) { budget.look(sub) }
+                    if (look == null) {
+                        if (budget.spent) return@launch else continue
+                    }
+                    if (look.hasBooks) {
+                        mark(f)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mark(folder: File) {
+        suggested.add(folder.absolutePath)
+        rows.notifyDataSetChanged()
     }
 
     /** Asks for a name and makes that folder in the folder shown; the name reads "Emanata" at a volume's root. */
@@ -317,6 +371,9 @@ class FolderBrowser(
             val row = convertView ?: LayoutInflater.from(parent.context).inflate(R.layout.item_picker_folder, parent, false)
             val icon = row.findViewById<ImageView>(R.id.picker_row_icon)
             val name = row.findViewById<TextView>(R.id.picker_row_name)
+            val plain = name.getTag(R.id.picker_plain_color) as? ColorStateList
+                ?: name.textColors.also { name.setTag(R.id.picker_plain_color, it) }
+            var highlight = false
             when (val item = items[position]) {
                 is Row.Up -> {
                     icon.setImageResource(R.drawable.ic_parent_folder)
@@ -326,7 +383,8 @@ class FolderBrowser(
                 is Row.Folder -> {
                     icon.setImageResource(R.drawable.ic_folder)
                     name.text = item.dir.name
-                    row.contentDescription = null
+                    highlight = item.dir.absolutePath in suggested
+                    row.contentDescription = if (highlight) context.getString(R.string.picker_suggested, item.dir.name) else null
                 }
                 is Row.Volume -> {
                     icon.setImageResource(LocationSheet.iconOf(item.root.kind))
@@ -334,6 +392,10 @@ class FolderBrowser(
                     row.contentDescription = null
                 }
             }
+            val primary = MaterialColors.getColor(row, androidx.appcompat.R.attr.colorPrimary)
+            val iconColor = if (highlight) primary else MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            icon.imageTintList = ColorStateList.valueOf(iconColor)
+            name.setTextColor(if (highlight) ColorStateList.valueOf(primary) else plain)
             return row
         }
     }

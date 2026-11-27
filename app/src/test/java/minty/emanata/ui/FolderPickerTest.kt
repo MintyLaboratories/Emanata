@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.toggleFavorite
@@ -22,6 +23,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
+import minty.emanata.data.ComicFolders
 import minty.emanata.data.Library
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
@@ -50,6 +52,8 @@ import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +81,8 @@ class FolderPickerTest {
         Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
         Metered.forget()
         Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        ComicFolders.maxListings = ComicFolders.MAX_LISTINGS
+        ComicFolders.beforeLook = null
     }
 
     /** Waits until a dialog other than [shown] opens: each list of folders is read on the IO pool. Returns it. */
@@ -424,6 +430,16 @@ class FolderPickerTest {
         else -> null
     }
 
+    /** The rows marked suggested, by name. */
+    private fun AlertDialog.suggestedRows(): List<String> {
+        val list = list()
+        return (0 until list.adapter.count).mapNotNull {
+            val row = list.adapter.getView(it, null, list)
+            val name = row.findViewById<TextView>(R.id.picker_row_name).text.toString()
+            name.takeIf { row.contentDescription == "$name, suggested" }
+        }
+    }
+
     @Test
     fun parentAtStorageLeadsToTheVolumeListWhileADriveIsMounted() {
         File(root, "Alpha").mkdirs()
@@ -571,5 +587,110 @@ class FolderPickerTest {
         dialog.home().performClick()
         waitFor(dialog, "Storage")
         assertEquals(warn, dialog.new().currentTextColor)
+    }
+
+    @Test
+    fun suggestsFoldersNamedLikeComicsOrHoldingBooksOneLevelDown() {
+        val top = File(root, "top")
+        File(top, "My Comics").mkdirs()
+        File(top, "Stuff").mkdirs()
+        File(top, "Stuff/a.cbz").createNewFile()
+        File(top, "Deep/x").mkdirs()
+        File(top, "Deep/x/b.CBR").createNewFile()
+        File(top, "Deeper/x/y").mkdirs()
+        File(top, "Deeper/x/y/c.cbz").createNewFile()
+        File(top, "Plain").mkdirs()
+        File(top, "Plain/d.pdf").createNewFile()
+        File(top, "Hidden/.x").mkdirs()
+        File(top, "Hidden/.x/e.cbz").createNewFile()
+        File(top, "Odd/f.cbz").mkdirs()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        idleUntil("the search over") { picker.browser!!.suggesting?.isCompleted == true }
+        assertEquals(listOf("Deep", "My Comics", "Stuff"), dialog.suggestedRows())
+
+        val list = dialog.list()
+        val nameAt = { name: String -> list.adapter.getView(dialog.rows().indexOf(name), null, list).findViewById<TextView>(R.id.picker_row_name) }
+        val primary = color(list, androidx.appcompat.R.attr.colorPrimary)
+        assertEquals(primary, nameAt("Stuff").currentTextColor)
+        assertFalse(primary == nameAt("Plain").currentTextColor)
+    }
+
+    @Test
+    fun theSearchLooksAtEveryFolderBeforeGoingDeeper() {
+        val top = File(root, "top")
+        File(top, "A/x").mkdirs()
+        File(top, "A/x/a.cbz").createNewFile()
+        File(top, "B").mkdirs()
+        File(top, "B/b.cbz").createNewFile()
+        File(top, "C").mkdirs()
+        File(top, "C/c.cbz").createNewFile()
+        ComicFolders.maxListings = 3
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        idleUntil("the search over") { picker.browser!!.suggesting?.isCompleted == true }
+        assertEquals("three listings: A, B and C, none below A", listOf("B", "C"), dialog.suggestedRows())
+    }
+
+    @Test
+    fun aShareIsNotSearched() {
+        val (fake, share) = share()
+        File(tmp.root, "share/Comics").mkdirs()
+        File(tmp.root, "share/Series/a.cbz").createNewFile()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(share.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A")
+        val listed = fake.lists
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Comics", "Series"), dialog.rows())
+        assertEquals(emptyList<String>(), dialog.suggestedRows())
+        assertNull(picker.browser!!.suggesting)
+        assertEquals(listed, fake.lists)
+    }
+
+    @Test
+    fun aMoveOrClosingDropsTheSearch() {
+        val top = File(root, "top")
+        File(top, "A").mkdirs()
+        File(top, "A/a.cbz").createNewFile()
+        // A book in top itself, so the search from Storage stops at top and never lists A.
+        File(top, "z.cbz").createNewFile()
+        val gate = CountDownLatch(1)
+        val held = AtomicInteger()
+        ComicFolders.beforeLook = { dir ->
+            if (dir.parentFile == top) {
+                held.incrementAndGet()
+                gate.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            }
+        }
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        awaitUntil("the search at A") { held.get() == 1 }
+        val search = picker.browser!!.suggesting!!
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        assertTrue("a move drops the search", search.isCancelled)
+
+        dialog.tapRow("top")
+        waitFor(dialog, "Storage", "top")
+        awaitUntil("the search at A again") { held.get() == 2 }
+        val again = picker.browser!!.suggesting!!
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("closing drops the search", again.isCancelled)
+        gate.countDown()
+        idleUntil("both searches over") { search.isCompleted && again.isCompleted }
+        assertEquals("nothing marked after the drop", emptyList<String>(), dialog.suggestedRows())
     }
 }

@@ -267,6 +267,13 @@ class ComicInfoWriterTest {
     }
 
     @Test
+    fun aFieldRepeatedInAnotherCaseIsWrittenOnce() {
+        val text = ComicInfoWriter.document(listOf("Series" to "a", "series" to "b", "SERIES" to "c"), emptyList())
+        assertEquals(1, Regex("<Series>", RegexOption.IGNORE_CASE).findAll(text).count())
+        assertEquals(listOf("Series" to "a"), ComicInfo.parse(text).fields)
+    }
+
+    @Test
     fun pagesFitTheIndentationTheyGoInto() {
         val pages = ComicInfoWriter.pages(listOf(OutputPage("1.png", 1)))
         assertEquals("<Pages>\r\n\t\t<Page Image=\"0\" ImageSize=\"1\" Key=\"1.png\" />\r\n\t</Pages>", ComicInfoWriter.pagesXml(pages, "\t", "\t", "\r\n"))

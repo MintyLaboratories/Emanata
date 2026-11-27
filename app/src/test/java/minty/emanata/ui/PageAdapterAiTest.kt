@@ -242,11 +242,12 @@ class PageAdapterAiTest {
 
     /** A paged reader of [source] laid out at 600x900, adding each page whose decode ended to [loaded]. */
     private fun loadingReader(
-        source: Source, preload: Int, loaded: MutableList<Int>, enhancer: Enhancer = this.enhancer, pageLayout: PageLayout? = null
+        source: Source, preload: Int, loaded: MutableList<Int>, enhancer: Enhancer = this.enhancer, pageLayout: PageLayout? = null,
+        autoCrop: Boolean = false
     ): Pair<PageAdapter, RecyclerView> {
         val adapter = PageAdapter(
             source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, twoPage = pageLayout != null,
-            preload = preload, enhancer = enhancer, onLoaded = { loaded += it }, pageLayout = pageLayout
+            autoCrop = autoCrop, preload = preload, enhancer = enhancer, onLoaded = { loaded += it }, pageLayout = pageLayout
         )
         val rv = RecyclerView(context).apply {
             layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
@@ -342,6 +343,34 @@ class PageAdapterAiTest {
             idleUntil("the spread processed") { enhancer.asked.size >= 3 }
             settled(adapter)
             assertEquals(listOf(0, 1, 2), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun thePageReadWaitsWhileANextSpreadIsMeasuredForItsCrop() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.measureHeld[1] = it }
+        val loaded = ArrayList<Int>()
+        var pairDecodedFirst = false
+        enhancer.onEnhance = { if (it == 0) pairDecodedFirst = 1 in loaded && 2 in loaded }
+        try {
+            val layout = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 2), intArrayOf(3)), spread = true, rtl = false, joined = emptySet())
+            val (adapter, _) = loadingReader(source, preload = 2, loaded = loaded, pageLayout = layout, autoCrop = true)
+            // Page 0 decoded; the pair after it has no key until measured, page 1's measure held.
+            idleUntil("page 0 decoded, only page 1's measure left") { 0 in loaded && adapter.measures == 1 }
+            adapter.reading(0)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("no decode under way", 0, adapter.running)
+            assertEquals("page 0 waits while the next spread is measured", emptyList<Int>(), enhancer.asked.toList())
+            // The measure's end asks for the pair's decodes; their ends let page 0 go on.
+            held.countDown()
+            idleUntil("the spread processed") { enhancer.asked.size >= 3 }
+            settled(adapter)
+            assertEquals(listOf(0, 1, 2), enhancer.asked.toList())
+            assertTrue("page 0 processed once the pair decoded", pairDecodedFirst)
             adapter.release()
         } finally {
             held.countDown()

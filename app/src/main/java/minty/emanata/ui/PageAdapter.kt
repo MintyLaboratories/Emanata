@@ -1946,8 +1946,11 @@ class PageAdapter(
         }
         val bitmap = frozen(done.bitmap)
         cache.put(key, bitmap)
+        // A page shown processed before (made again for a zoom) keeps how and when it first showed.
+        if (key !in processed) {
+            if (done.stored) made -= key else made[key] = SystemClock.uptimeMillis()
+        }
         processed += key
-        if (done.stored) made -= key else made[key] = SystemClock.uptimeMillis()
         remakes -= key
         done.detail?.let {
             val detailKey = detailKey(key)

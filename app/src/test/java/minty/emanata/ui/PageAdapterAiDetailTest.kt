@@ -100,6 +100,8 @@ class PageAdapterAiDetailTest {
 
         override fun enhances(source: PageSource): Boolean = true
 
+        override fun chainKey(source: PageSource): String = "chain"
+
         override fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = index in kept
 
         override fun enhance(
@@ -307,6 +309,49 @@ class PageAdapterAiDetailTest {
         val asks = enhancer.asked.size
         assertTrue(near(tileColor(image), processed))
         assertEquals(asks, enhancer.asked.size)
+        adapter.release()
+    }
+
+    @Test
+    fun aPageMadeAgainForAZoomCountsAsShownSinceItFirstShowedForTheAiPace() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed)
+        val (adapter, rv) = reader(source, enhancer)
+        val finished = ArrayList<Boolean>()
+        adapter.onAiSample = { _, done -> finished += done }
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        turnTo(adapter, rv, 1)
+        pass(4_000)
+        adapter.trimMemory()
+        val image = image(rv, 1)!!
+        image.zoomTo(3f, 300f, 450f)
+        idleUntil("page 1 made again for the zoom", step = { pass(50) }) { enhancer.outputs.count { it.page == 1 } == 2 }
+        // Left right after the remake: page 1 still showed processed for over 3 s.
+        turnTo(adapter, rv, 2)
+        assertEquals(listOf(true), finished)
+        adapter.release()
+    }
+
+    @Test
+    fun aPageReadBackFromDiskAndMadeAgainForAZoomIsNoSampleForTheAiPace() {
+        val source = Source(4)
+        val enhancer = Enhancer(processed)
+        enhancer.kept += 1
+        val (adapter, rv) = reader(source, enhancer)
+        val finished = ArrayList<Boolean>()
+        adapter.onAiSample = { _, done -> finished += done }
+        idleUntil("page 0 shown plain") { shownColor(rv, 0) == plain }
+        adapter.reading(0)
+        idleUntil("page 0 shown processed") { shownColor(rv, 0)?.let { near(it, processed) } == true }
+        turnTo(adapter, rv, 1)
+        pass(2_000)
+        val image = image(rv, 1)!!
+        image.zoomTo(3f, 300f, 450f)
+        idleUntil("page 1 made for the zoom", step = { pass(50) }) { enhancer.outputs.any { it.page == 1 } }
+        turnTo(adapter, rv, 2)
+        assertEquals("page 1 needed no run to show", emptyList<Boolean>(), finished)
         adapter.release()
     }
 

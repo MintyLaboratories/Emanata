@@ -20,14 +20,15 @@ import java.io.File
 /**
  * Picks a folder: the favorite folders first (labeled as in the Favorites tab),
  * then the storage roots, then "Other folder…" to browse for one in one dialog
- * ([FolderBrowser]). Folders are read in [scope] off the main thread.
+ * ([FolderBrowser]) from the phone storage root. Folders are read in [scope] off the
+ * main thread.
  */
 class FolderPicker(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val roots: List<StorageRoot> = StorageRoots.list(context),
     private val onPick: (String) -> Unit
 ) {
-    private val roots: List<StorageRoot> = StorageRoots.list(context)
 
     fun show() {
         scope.launch {

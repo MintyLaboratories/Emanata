@@ -12,6 +12,7 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -386,5 +387,78 @@ class FolderPickerTest {
         library.toggleFavorite(stacks)
         assertEquals("stacks/Comics", FolderPicker.describe(context, stacks.absolutePath).toString())
         assertEquals("Device / Other", FolderPicker.describe(context, File(root, "Other").absolutePath).toString())
+    }
+    /** A drive in the temporary folder holding [folders], as a root of [kind] named [label]. */
+    private fun drive(name: String, label: String, kind: StorageRoot.Kind, vararg folders: String): StorageRoot {
+        val dir = tmp.newFolder(name)
+        folders.forEach { File(dir, it).mkdirs() }
+        return StorageRoot(dir.absolutePath, label, kind)
+    }
+
+    private fun AlertDialog.ok(): Button = getButton(DialogInterface.BUTTON_POSITIVE)
+
+    @Test
+    fun parentAtStorageLeadsToTheVolumeListWhileADriveIsMounted() {
+        File(root, "Alpha").mkdirs()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "Scans")
+        val card = drive("5E6F-7A8B", "SD card", StorageRoot.Kind.REMOVABLE)
+        val roots = StorageRoots.ordered(StorageRoots.list(context) + usb + card)
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope, roots = roots) { picked = it }
+        picker.browseFrom(root.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage")
+        assertEquals(listOf("..", "Alpha"), dialog.rows())
+        assertTrue(dialog.ok().isEnabled)
+
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage devices")
+        assertEquals(listOf("Storage", "SD card", "Drive A"), dialog.rows())
+        assertTrue(picker.browser!!.atVolumes)
+        assertFalse("OK is off on the volume list", dialog.ok().isEnabled)
+        assertEquals(View.VISIBLE, dialog.home().visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.picker_empty)!!.visibility)
+
+        dialog.tapRow("Drive A")
+        waitFor(dialog, "Drive A")
+        assertEquals("the parent row at a drive's root leads back to the list", listOf("..", "Scans"), dialog.rows())
+        assertTrue(dialog.ok().isEnabled)
+        dialog.pressBack()
+        waitFor(dialog, "Storage devices")
+        dialog.tapRow("Storage")
+        waitFor(dialog, "Storage")
+        dialog.pressBack()
+        waitFor(dialog, "Storage devices")
+        assertTrue(dialog.isShowing)
+        dialog.pressBack()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("back on the volume list closes the picker", dialog.isShowing)
+        assertNull(picked)
+    }
+
+    @Test
+    fun theVolumeListLeavesSharesOutAndOkPicksAVolume() {
+        val (_, share) = share()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB)
+        val roots = StorageRoots.ordered(StorageRoots.list(context) + usb)
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope, roots = roots) { picked = it }
+        picker.browseFrom(share.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A")
+        assertEquals("no parent row at a share's root", listOf("Series"), dialog.rows())
+
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage devices")
+        assertEquals(listOf("Storage", "Drive A"), dialog.rows())
+        dialog.tapRow("Drive A")
+        waitFor(dialog, "Drive A")
+        dialog.ok().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(usb.path, picked)
     }
 }

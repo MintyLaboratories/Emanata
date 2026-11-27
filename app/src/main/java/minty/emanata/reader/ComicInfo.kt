@@ -28,11 +28,34 @@ data class ComicInfo(
     /** Every field of the root with a value, named as in the file, in file order. */
     val fields: List<Pair<String, String>> = emptyList()
 ) {
-    /** The `<Manga>` value: whether the book is manga, and whether it reads right to left. */
-    enum class Manga { UNKNOWN, NO, YES, YES_RTL }
+    /** The `<Manga>` value, written as [xml]: whether the book is manga, and whether it reads right to left. */
+    enum class Manga(val xml: String) { UNKNOWN("Unknown"), NO("No"), YES("Yes"), YES_RTL("YesAndRightToLeft") }
 
-    /** One `<Page>`: the [image] index it describes, its `Type` and whether it is a two-page spread. */
-    data class Page(val image: Int, val type: String?, val doublePage: Boolean)
+    /**
+     * One `<Page>`: the [image] index it describes, its `Type` and whether it is a two-page
+     * spread; [attributes] holds every attribute as named in the file, in file order.
+     */
+    data class Page(val image: Int, val type: String?, val doublePage: Boolean, val attributes: List<Pair<String, String>> = emptyList()) {
+        /** The value of attribute [name], matched without regard to case; null when absent. */
+        fun attribute(name: String): String? = attributes.firstOrNull { it.first.equals(name, ignoreCase = true) }?.second
+
+        /** The entry name `Key` gives; null when absent or empty. */
+        val key: String? get() = attribute("Key")?.takeIf { it.isNotEmpty() }
+
+        /** `ImageWidth`, `ImageHeight` and `ImageSize`; -1 when absent or not a number. */
+        val width: Int get() = attribute("ImageWidth")?.trim()?.toIntOrNull() ?: -1
+        val height: Int get() = attribute("ImageHeight")?.trim()?.toIntOrNull() ?: -1
+        val size: Long get() = attribute("ImageSize")?.trim()?.toLongOrNull() ?: -1
+
+        companion object {
+            /** The page [attributes] describe; null without a number `Image`. */
+            fun of(attributes: List<Pair<String, String>>): Page? {
+                fun attr(key: String) = attributes.firstOrNull { it.first.equals(key, ignoreCase = true) }?.second
+                val image = attr("Image")?.trim()?.toIntOrNull() ?: return null
+                return Page(image, attr("Type")?.trim()?.takeIf { it.isNotEmpty() }, attr("DoublePage")?.trim().equals("true", ignoreCase = true), attributes)
+            }
+        }
+    }
 
     companion object {
         const val FILE_NAME = "ComicInfo.xml"
@@ -138,11 +161,10 @@ data class ComicInfo(
             text.setLength(0)
             val name = (localName?.takeIf { it.isNotEmpty() } ?: qName ?: "").lowercase(Locale.ROOT)
             if (name == "page") {
-                fun attr(key: String): String? =
-                    (0 until attributes.length).firstOrNull { attributes.getQName(it).equals(key, ignoreCase = true) || attributes.getLocalName(it).equals(key, ignoreCase = true) }
-                        ?.let { attributes.getValue(it) }
-                val image = attr("Image")?.trim()?.toIntOrNull() ?: return
-                pages += Page(image, attr("Type")?.trim()?.takeIf { it.isNotEmpty() }, attr("DoublePage")?.trim().equals("true", ignoreCase = true))
+                val all = (0 until attributes.length).map { i ->
+                    (attributes.getQName(i)?.takeIf { it.isNotEmpty() } ?: attributes.getLocalName(i).orEmpty()) to attributes.getValue(i)
+                }
+                Page.of(all)?.let { pages += it }
             }
         }
 

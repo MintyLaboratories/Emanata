@@ -16,6 +16,7 @@ import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Cancellation
+import minty.emanata.reader.Decoders
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.LeasedDetail
 import minty.emanata.reader.NativeResampler
@@ -407,7 +408,15 @@ class ReaderAi internal constructor(
             session(m, canceled, held, onModels) ?: return if (!closed && m.id !in sessions) AiOutcome.Later else AiOutcome.Skipped(Fallback.UNOPENED)
         }
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
-        val input = Urgency.later { Cancellation.during(canceled) { source.loadPage(index, target.detail(size, MAX_INPUT_PIXELS * 4)) } }
+        // An auto-crop found here gives the input's source: the crop in the page's own pixels.
+        var crop: IntArray? = null
+        val input = Urgency.later {
+            Cancellation.during(canceled) {
+                Decoders.measuring({ box, w, h -> crop = target.copy(box = box).area(w, h) }) {
+                    source.loadPage(index, target.detail(size, MAX_INPUT_PIXELS * 4))
+                }
+            }
+        }
         try {
             val plan = target.plan(input.width.toDouble(), input.height.toDouble())
             if (target.banded && Target.bands(plan)) return AiOutcome.Skipped(Fallback.TOO_LARGE)
@@ -415,7 +424,7 @@ class ReaderAi internal constructor(
             try {
                 val shownPlan = plan.copy(width = width, height = height)
                 val steps = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height) }
-                    ?: decoded(readable.width, readable.height, shownPlan, inputScale(target, size), read).let { j ->
+                    ?: decoded(readable.width, readable.height, shownPlan, sourceOf(target, size, crop, readable.width, readable.height), read).let { j ->
                         judged.sizes = j
                         j.steps(chainModels, thresholds)
                     }
@@ -705,16 +714,29 @@ class ReaderAi internal constructor(
 
         /**
          * [judge] for a page decoded to a [w] x [h] input shown as [shown] (in its pixels), its
-         * size not known before: [scale] is the input's pixels per source pixel ([inputScale]).
+         * size not known before: [source] is the input's source width and height ([sourceOf]).
          */
-        internal fun decoded(w: Int, h: Int, shown: Plan, scale: Double, read: ReadSize?): Judged =
-            Judged.of(w, h, shown, w / scale, h / scale, read)
+        internal fun decoded(w: Int, h: Int, shown: Plan, source: DoubleArray, read: ReadSize?): Judged =
+            Judged.of(w, h, shown, source[0], source[1], read)
+
+        /**
+         * The source width and height, in the page's own pixels, of a [w] x [h] input decoded
+         * for [target] from a [size] page: the [crop] its auto-crop found (`[left, top, right,
+         * bottom]`, [Target.area]) when known, else the input over [inputScale].
+         */
+        internal fun sourceOf(target: Target, size: IntArray?, crop: IntArray?, w: Int, h: Int): DoubleArray {
+            if (crop != null && crop[2] > crop[0] && crop[3] > crop[1]) {
+                return doubleArrayOf((crop[2] - crop[0]).toDouble(), (crop[3] - crop[1]).toDouble())
+            }
+            val scale = inputScale(target, size)
+            return doubleArrayOf(w / scale, h / scale)
+        }
 
         /**
          * The input's pixels per source pixel of a [size] page decoded for [target] at full
          * detail ([Target.detail]): its even reduction to [MAX_INPUT_PIXELS], 1 when unknown.
-         * A crop shrinks less, so this may be below the real scale: the source then seems
-         * larger and the page reads smaller than it is.
+         * A crop shrinks less, so with one this is below the real scale and the source seems
+         * as large as the whole page: [sourceOf] uses the crop where the decode tells it.
          */
         internal fun inputScale(target: Target, size: IntArray?): Double {
             if (size == null || size[0] <= 0) return 1.0

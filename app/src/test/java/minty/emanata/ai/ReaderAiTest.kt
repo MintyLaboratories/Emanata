@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import minty.emanata.App
 import minty.emanata.data.BookId
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.ProcessedDetail
 import minty.emanata.reader.Region
@@ -113,11 +114,12 @@ class ReaderAiTest {
     /**
      * A book of [count] pages of [w] x [h], counting full loads, each calling [onLoad] with its
      * index. Pages load at their own size, or with [planned] at the size the target plans (no
-     * margins for an auto-crop to find).
+     * margins for an auto-crop to find), or with a white [margin] (a share of each side) as a
+     * decoder loads them: sampled to a quarter each way, then cropped and fit to the target.
      */
     private class Book(
         val w: Int, val h: Int, override val bookKey: String?, override val isVector: Boolean = false,
-        val planned: Boolean = false, val onLoad: (Int) -> Unit = {}
+        val planned: Boolean = false, val margin: Double = 0.0, val onLoad: (Int) -> Unit = {}
     ) : PageSource {
         val loads = AtomicInteger()
         override val pageCount = 3
@@ -129,6 +131,15 @@ class ReaderAiTest {
         override fun loadPage(index: Int, target: Target): Bitmap {
             loads.incrementAndGet()
             onLoad(index)
+            if (margin > 0) {
+                val sw = this.w / 4
+                val sh = this.h / 4
+                val l = (sw * margin).toInt()
+                val t = (sh * margin).toInt()
+                val px = IntArray(sw * sh) { i -> if (i % sw in l until sw - l && i / sw in t until sh - t) 0xFF000000.toInt() else -1 }
+                val sampled = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, sw, 0, 0, sw, sh) }
+                return Decoders.fit(sampled, target, source = intArrayOf(this.w, this.h))
+            }
             val plan = if (planned) target.plan(this.w.toDouble(), this.h.toDouble()) else null
             val w = plan?.width ?: this.w
             val h = plan?.height ?: this.h
@@ -407,6 +418,39 @@ class ReaderAiTest {
         val note = ai.note(b, 0)!!
         assertEquals(48.6, note.percent!!, 0.05)
         assertEquals("the cleanup too, at the 50 % handle", listOf(cleanup, upscale).map(ModelNames::short), note.small)
+    }
+
+    @Test
+    fun aPageWhoseMarginsAreCroppedAtItsDecodeIsJudgedAgainstItsCrop() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        install(cleanup)
+        install(upscale)
+        // 5 % margins: the crop is about 3450 x 5430 of the page's 3800 x 6000, shown 1848 wide: 54 %, not the whole page's 49 %.
+        val b = Book(3800, 6000, "id:${book.hex}", margin = 0.05)
+        assertTrue(ai.enhance(b, 0, tablet.copy(autoCrop = true), 1848, 2918) { false } is AiOutcome.Done)
+        assertEquals("judged once decoded", 1, b.loads.get())
+        val note = ai.note(b, 0)!!
+        assertEquals(53.8, note.percent!!, 0.5)
+        assertEquals("the cleanup runs at the 50 % handle", listOf(upscale).map(ModelNames::short), note.small)
+    }
+
+    @Test
+    fun aCropFoundAtTheDecodeReadsAsTheCropKnownBefore() {
+        // 3800 x 6000 with 5 % margins: 3420 x 5400, decoded reduced to fit 8 MP.
+        val size = intArrayOf(3800, 6000)
+        val box = minty.emanata.reader.Box(0.05, 0.05, 0.95, 0.95)
+        val known = ReaderAi.judge(Target(1848, 2960, box = box), size, 1848, 2960)!!
+        val cropped = Target(1848, 2960, autoCrop = true)
+        val input = cropped.detail(size, ReaderAi.MAX_INPUT_PIXELS * 4).plan(3420.0, 5400.0)
+        val shown = cropped.plan(input.width.toDouble(), input.height.toDouble()).copy(width = 1848, height = 2960)
+        val crop = cropped.copy(box = box).area(size[0], size[1])
+        val found = ReaderAi.decoded(input.width, input.height, shown, ReaderAi.sourceOf(cropped, size, crop, input.width, input.height), null)
+        assertEquals(54.8, known.percent, 0.05)
+        assertEquals(known.percent, found.percent, 0.05)
+        val unknown = ReaderAi.decoded(input.width, input.height, shown, ReaderAi.sourceOf(cropped, size, null, input.width, input.height), null)
+        assertEquals("the whole page's side when the crop is not told", 49.3, unknown.percent, 0.05)
     }
 
     @Test

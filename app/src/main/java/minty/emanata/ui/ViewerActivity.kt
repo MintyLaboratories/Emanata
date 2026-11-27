@@ -107,6 +107,7 @@ import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.NetWork
@@ -126,7 +127,6 @@ import minty.emanata.reader.BookFactsReader
 import minty.emanata.reader.Calibrator
 import minty.emanata.reader.Chapter
 import minty.emanata.reader.Chapters
-import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.DirectionDetection

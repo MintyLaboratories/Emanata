@@ -249,6 +249,9 @@ fun traceCheck(variant: ApplicationVariant, traced: Boolean) {
 
 tasks.withType<Test>().matching { it.name.endsWith("UnitTest") }.configureEach {
     inputs.files(releaseModules)
+    // DocsTest and NoticesTest read the root Markdown, docs/ and LICENSE files: a doc-only change reruns them.
+    inputs.files(rootProject.fileTree(rootDir) { include("*.md", "docs/**/*.md", "LICENSE*") })
+        .withPropertyName("docs").withPathSensitivity(PathSensitivity.RELATIVE)
     // NoticesTest reads the Java resources the release APK packs, under this build directory.
     dependsOn("mergeReleaseJavaResource")
     systemProperty("emanata.buildDir", layout.buildDirectory.get().asFile.absolutePath)

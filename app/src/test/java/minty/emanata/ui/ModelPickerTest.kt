@@ -174,7 +174,11 @@ class ModelPickerTest {
         assertEquals(ModelRatings.SLOW_SPEED, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
         val halves = ModelRatings.speed(times.estimate(waifu2x), ModelRatings.fastestMs(times::estimate))!!
         assertTrue(halves < ModelRatings.speed(waifu2x.pageMs)!!)
-        assertEquals(halves, rowOf(p, "waifu2x 2× (default)").findViewById<StarsView>(R.id.ai_model_speed).halves)
+        val waifu2xRow = rowOf(p, "waifu2x 2× (default)")
+        assertEquals(halves, waifu2xRow.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        // The info table's Speed row states the same time.
+        info(waifu2xRow).performClick()
+        assertEquals(halves, ratings(waifu2xRow).first { it.first == "Speed" }.second)
     }
 
     @Test
@@ -184,6 +188,9 @@ class ModelPickerTest {
         info(row).performClick()
         assertFalse(row.findViewById<TextView>(R.id.ai_model_description).text.contains("Slow"))
         assertEquals(ModelRatings.speed(4_000), row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        // The info table's Speed row states the same time, not the catalog's slow one.
+        assertEquals(ModelRatings.speed(4_000), ratings(row).first { it.first == "Speed" }.second)
+        assertTrue(ModelRatings.speed(4_000)!! > ModelRatings.SLOW_SPEED)
     }
 
     @Test

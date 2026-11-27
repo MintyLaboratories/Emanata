@@ -288,7 +288,7 @@ A spread prints at the height of the book's pages.
 
 - The note is a bar at the bottom of the reader for 8 s: "AI can't keep up with your reading pace (4 of the last 10 pages)." Its **AI settings** button opens the reader settings sheet at AI processing.
 - It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
-- At most once an hour, across books and app restarts. A change of the models that run (other models picked, or a book or folder with models of its own, Manga or Everything else) starts the count and the hour over.
+- At most once an hour, across books and app restarts. A change of the models that run (other models picked, or a book opened whose models differ: its own or its folder's, Manga or Everything else) starts the count and the hour over.
 
 ## Optimizing for this device
 

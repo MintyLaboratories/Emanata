@@ -1683,6 +1683,9 @@ class PageAdapter(
     /** Hears each item read that tells whether AI keeps up with the reader ([AiSample]): its chain ([PageEnhancer.chainKey]) and whether it finished. */
     var onAiSample: ((chain: String, finished: Boolean) -> Unit)? = null
 
+    /** Hears the chain ([PageEnhancer.chainKey]) of each item read whose book runs one, sample or not. */
+    var onAiChain: ((chain: String) -> Unit)? = null
+
     /** The item read as a sample of whether AI keeps up, while it may be one: item [sampleItem], whose first page is [sampleFirst]. */
     private var sample: AiSample? = null
     private var sampleItem = NO_PAGE
@@ -1705,13 +1708,16 @@ class PageAdapter(
     private fun firstPageOf(item: Int): Int? =
         if (item < 0 || item >= itemCount) null else strip.parts(item).firstOrNull { it != null && it.page < end }?.page
 
-    /** Takes item [item], read from now, as a sample of whether AI keeps up ([onAiSample]), unless it made one before or its book runs no chain. */
+    /**
+     * Tells [onAiChain] the chain of item [item], read from now, and takes the item as a sample of
+     * whether AI keeps up ([onAiSample]), unless it made one before or its book runs no chain.
+     */
     private fun startSample(item: Int) {
         val e = enhancer ?: return
-        if (onAiSample == null) return
         val first = firstPageOf(item) ?: return
-        if (first in sampled) return
         val chain = e.chainKey(strip.chapterOf(first).value.source) ?: return
+        onAiChain?.invoke(chain)
+        if (onAiSample == null || first in sampled) return
         sample = AiSample(chain, SystemClock.uptimeMillis(), pace.follows).also { it.excluded = aiPaused }
         sampleItem = item
         sampleFirst = first

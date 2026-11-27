@@ -108,7 +108,7 @@ The item finished when the processed version of each page that needed a run show
 
 - Once 10 samples are in, fewer than 7 finished brings the note (Settings → AI processing → **Warn when AI can't keep up**). The window then starts over.
 - The last note's chain and time are kept (`Prefs.aiPaceAlert`, not backed up). No other note comes within the hour while that chain is read, across books and app restarts.
-- A sample of another chain, or a change of the book's chain in settings, starts the window and the hour over: one chain at a time is remembered.
+- An item of another chain read, sample or not (a book opened or reached that runs other models), or a change of the book's chain in settings, starts the window and the hour over: one chain at a time is remembered. A book with AI off changes nothing.
 - A note due while a sheet, dialog or menu is open is dropped: the window starts over and the hour is not spent.
 
 ### Time limits

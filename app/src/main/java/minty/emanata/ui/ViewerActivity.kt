@@ -2718,6 +2718,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
         a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
+        // Opening or reaching a book of another chain starts the window and the hour over.
+        a.onAiChain = { keepUpOf(this).reading(it) }
         a.adopt(decoded, processed, made)
         if (!started) a.pauseAi()
         adapter = a

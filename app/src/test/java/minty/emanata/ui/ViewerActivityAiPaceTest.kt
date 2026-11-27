@@ -238,6 +238,40 @@ class ViewerActivityAiPaceTest {
     }
 
     @Test
+    fun openingABookOfAnotherChainLiftsTheHourWithoutASample() {
+        val first = open(book("Sample v01.cbz"))
+        read(first.get(), 0..11)
+        assertNotNull(shownNote(first.get()))
+        first.pause().stop().destroy()
+        // A book with its own chain, its first item read only: no sample.
+        val own = open(book("Other v01.cbz", prefix = "b"))
+        read(own.get(), 0..0)
+        own.pause().stop().destroy()
+
+        val back = open(book("Sample v02.cbz")).get()
+        read(back, 0..11)
+        assertNotNull("told again within the hour", shownNote(back))
+    }
+
+    @Test
+    fun openingABookOfAnotherChainStartsTheWindowOverWithoutASample() {
+        val first = open(book("Sample v01.cbz"))
+        // Five samples: items 1 to 5.
+        read(first.get(), 0..6)
+        first.pause().stop().destroy()
+        val own = open(book("Other v01.cbz", prefix = "b"))
+        read(own.get(), 0..0)
+        own.pause().stop().destroy()
+
+        // Five more would make ten: the window started over at the other book.
+        val back = open(book("Sample v02.cbz")).get()
+        read(back, 0..10)
+        assertNull(shownNote(back))
+        read(back, 11..11, ms = 0)
+        assertNotNull("ten since", shownNote(back))
+    }
+
+    @Test
     fun aChainChangedInSettingsLiftsTheHour() {
         val viewer = open(book("Sample v01.cbz")).get()
         read(viewer, 0..11)

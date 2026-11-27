@@ -110,6 +110,39 @@ class AiKeepUpTest {
     }
 
     @Test
+    fun anotherChainReadWithoutASampleStartsTheWindowAndTheHourOver() {
+        assertEquals(0, take("a", false, 10))
+        keepUp.shown("a")
+        take("a", false, 9)
+        keepUp.reading("b")
+        assertNull("the hour started over", alert)
+        keepUp.reading("a")
+        assertNull("the window started over", take("a", false, 9))
+        assertEquals(0, keepUp.sample("a", false))
+    }
+
+    @Test
+    fun theSameChainReadAgainKeepsTheWindowAndTheHour() {
+        assertEquals(0, take("a", false, 10))
+        keepUp.shown("a")
+        now += AiKeepUp.QUIET_MS
+        take("a", false, 9)
+        keepUp.reading("a")
+        assertEquals(AiAlert("a", 0), alert)
+        assertEquals(0, keepUp.sample("a", false))
+    }
+
+    @Test
+    fun aRestartReadingAnotherChainStartsTheHourOverButNotTheAlertsOwn() {
+        assertEquals(0, take("a", false, 10))
+        keepUp.shown("a")
+        keepUp().reading("a")
+        assertEquals(AiAlert("a", 0), alert)
+        keepUp().reading("b")
+        assertNull(alert)
+    }
+
+    @Test
     fun aDueAlertNotShownSpendsNoHour() {
         assertEquals(0, take("a", false, 10))
         assertEquals("dropped, so not quieted", 0, take("a", false, 10))

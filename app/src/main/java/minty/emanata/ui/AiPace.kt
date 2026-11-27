@@ -127,8 +127,8 @@ internal data class AiAlert(val chain: String, val at: Long)
  * Whether AI keeps up with the reader, over the last [WINDOW] samples ([AiSample]) of the chain
  * read: fewer than [MIN_FINISHED] finished calls for an alert, unless the last one ([lastAlert],
  * kept by [keep]) was less than [QUIET_MS] ago on [clock]. An alert due starts the window over.
- * A sample of another chain than the one before, or than the last alert's, or a [reset], starts
- * both the window and the hour over. Main thread only.
+ * An item read ([reading]) or sampled of another chain than the one before, or than the last
+ * alert's, or a [reset], starts both the window and the hour over. Main thread only.
  */
 internal class AiKeepUp(
     private val lastAlert: () -> AiAlert?,
@@ -138,15 +138,22 @@ internal class AiKeepUp(
     private var chain: String? = null
     private val window = ArrayDeque<Boolean>()
 
+    /**
+     * Notes that an item of [chain] is read, sample or not: a chain other than the one read before
+     * starts the window and the hour over. The first chain read (as after a restart) keeps the hour
+     * of an alert for its own chain.
+     */
+    fun reading(chain: String) {
+        if (chain == this.chain) return
+        val first = this.chain == null
+        window.clear()
+        this.chain = chain
+        if (!first || lastAlert()?.chain != chain) keep(null)
+    }
+
     /** Takes a sample of [chain], [finished] or not; the number finished in the window when an alert is due, else null. */
     fun sample(chain: String, finished: Boolean): Int? {
-        if (chain != this.chain) {
-            val first = this.chain == null
-            window.clear()
-            this.chain = chain
-            // The first sample (as after a restart) keeps the hour of an alert for its own chain.
-            if (!first || lastAlert()?.chain != chain) keep(null)
-        }
+        reading(chain)
         window.addLast(finished)
         if (window.size > WINDOW) window.removeFirst()
         if (window.size < WINDOW) return null

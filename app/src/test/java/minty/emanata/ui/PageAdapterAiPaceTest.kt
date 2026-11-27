@@ -296,6 +296,20 @@ class PageAdapterAiPaceTest {
     }
 
     @Test
+    fun theChainOfEachItemReadIsToldSampleOrNot() {
+        val chains = ArrayList<String>()
+        val adapter = reader { it.onAiChain = { chain -> chains += chain } }
+        turns(adapter, 0 to 0L)
+        assertEquals("the item opened at, no sample", listOf("chain-a"), chains)
+        enhancer.chain = "chain-b"
+        turns(adapter, 1 to 0L)
+        enhancer.chain = null
+        turns(adapter, 2 to 0L)
+        assertEquals("a book running no chain tells none", listOf("chain-a", "chain-b"), chains)
+        adapter.release()
+    }
+
+    @Test
     fun pagesMadeAheadStayMadeInAnAdapterThatTakesThem() {
         val source = Source(8)
         val first = reader(8, source)

@@ -239,6 +239,194 @@ class PageAdapterAiTest {
         adapter.release()
     }
 
+    /** A paged reader of [source] laid out at 600x900, adding each page whose decode ended to [loaded]. */
+    private fun loadingReader(
+        source: Source, preload: Int, loaded: MutableList<Int>, enhancer: Enhancer = this.enhancer, pageLayout: PageLayout? = null
+    ): Pair<PageAdapter, RecyclerView> {
+        val adapter = PageAdapter(
+            source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, twoPage = pageLayout != null,
+            preload = preload, enhancer = enhancer, onLoaded = { loaded += it }, pageLayout = pageLayout
+        )
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+            this.adapter = adapter
+            layOut(600, 900)
+        }
+        return adapter to rv
+    }
+
+    @Test
+    fun atOpeningThePageReadWaitsForTheNextScreensDecode() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[1] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, _) = loadingReader(source, preload = 2, loaded = loaded)
+            adapter.reading(0)
+            // Page 2 decodes beside page 1, its end asking for AI work too.
+            idleUntil("pages 0 and 2 decoded") { 0 in loaded && 2 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("page 1 still decoding", 1 in loaded)
+            assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("pages 0 and 1 processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun thePageReadWaitsForNoPageReadAheadPastTheNextScreen() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[2] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, _) = loadingReader(source, preload = 2, loaded = loaded)
+            adapter.reading(0)
+            idleUntil("pages 0 and 1 decoded") { 0 in loaded && 1 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("page 2 still decoding", 2 in loaded)
+            assertEquals("page 0 goes on while page 2 decodes, page 1 waits", listOf(0), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("page 1 processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun thePageReadWaitsForBothPagesOfANextSpread() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[2] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val layout = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 2), intArrayOf(3)), spread = true, rtl = false, joined = emptySet())
+            val (adapter, _) = loadingReader(source, preload = 2, loaded = loaded, pageLayout = layout)
+            adapter.reading(0)
+            idleUntil("pages 0 and 1 decoded") { 0 in loaded && 1 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("page 2 still decoding", 2 in loaded)
+            assertEquals("page 0 waits while the spread's second page decodes", emptyList<Int>(), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("the spread processed") { enhancer.asked.size >= 3 }
+            settled(adapter)
+            assertEquals(listOf(0, 1, 2), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun aNextScreenFailingToDecodeLetsThePageReadGoOn() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[1] = it }
+        source.failing += 1
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, _) = loadingReader(source, preload = 1, loaded = loaded)
+            adapter.reading(0)
+            idleUntil("page 0 decoded") { 0 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("page 1's failed decode handled") { 1 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(0), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun aNextScreenDecodeStoppedLetsThePageReadGoOn() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[1] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, rv) = loadingReader(source, preload = 0, loaded = loaded)
+            // Page 1 asked for by an image showing it, so dropping the image stops its decode.
+            val next = adapter.onCreateViewHolder(rv, 0)
+            adapter.onBindViewHolder(next, 1)
+            adapter.reading(0)
+            idleUntil("page 0 decoded") { 0 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("page 0 waits while page 1 decodes", emptyList<Int>(), enhancer.asked.toList())
+            // Stopped, page 1's decode no longer holds page 0 back, though its load has not ended.
+            adapter.onViewRecycled(next)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(listOf(0), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun thePageReadKeptOnDiskIsReadBackWhileTheNextScreenDecodes() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[1] = it }
+        enhancer.kept += 0
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, _) = loadingReader(source, preload = 1, loaded = loaded)
+            adapter.reading(0)
+            idleUntil("page 0 decoded") { 0 in loaded }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("page 1 still decoding", 1 in loaded)
+            assertEquals("page 0 read back at once", listOf(0), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("page 1 processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
+    fun thePageReadUnderWayGoesOnWhileTheNextScreenDecodesAgain() {
+        val worker = Executors.newSingleThreadExecutor()
+        val held = CountDownLatch(1)
+        val going = CountDownLatch(1)
+        try {
+            val enhancer = Enhancer(processed, worker.asCoroutineDispatcher())
+            enhancer.onEnhance = { if (it == 0) going.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS) }
+            val source = Source(4, plain)
+            source.failing += listOf(1, 2)
+            val loaded = ArrayList<Int>()
+            val (adapter, rv) = loadingReader(source, preload = 2, loaded = loaded, enhancer = enhancer)
+            adapter.reading(0)
+            // Pages 1 and 2 fail to read: once page 1's decode ends, page 0 goes to its models.
+            idleUntil("page 0 under way") { enhancer.canceled.containsKey(0) }
+            settled(adapter)
+            // Read ahead again: page 2 decodes, page 1 is still decoding as page 2's end is handled.
+            source.held[1] = held
+            loaded.clear()
+            adapter.onBindViewHolder(adapter.onCreateViewHolder(rv, 0), 0)
+            idleUntil("page 2 decoded") { 2 in loaded }
+            assertFalse("page 1 still decoding", 1 in loaded)
+            assertFalse("the page under way goes on", enhancer.canceled.getValue(0)())
+            held.countDown()
+            going.countDown()
+            idleUntil("pages 0 and 1 processed") { adapter.processedOf(adapter.decoded(source)).size == 2 }
+            assertEquals(listOf(0, 1), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+            going.countDown()
+            worker.shutdownNow()
+        }
+    }
+
     @Test
     fun theNextPageWaitsWhileThePagesReadAheadDecode() {
         val source = Source(4, plain)

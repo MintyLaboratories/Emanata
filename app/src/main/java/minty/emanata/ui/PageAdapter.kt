@@ -1507,13 +1507,14 @@ class PageAdapter(
                     made -= key
                     skips -= key
                     ai?.forget(key)
-                    wantAi()
                 }
                 if (error == null && entry.waiters > 0) shownOnce = true
                 if (preloadWaits && !released && pending.values.none { it.waiters > 0 && it.deferred.isActive } && !firstMeasuring()) {
                     preloadWaits = false
                     prefetchAfter(prefetchFrom)
                 }
+                // After reading ahead is asked for: the page read's models wait for the next screen's decode.
+                if (error == null) wantAi()
             }
         }
         return entry
@@ -1589,9 +1590,15 @@ class PageAdapter(
     }
 
     /** True while a page read ahead of [position] is being measured or decoded. */
-    private fun decodingAhead(position: Int): Boolean = partsAhead(position).any { part ->
+    private fun decodingAhead(position: Int): Boolean = partsAhead(position).any(::decoding)
+
+    /** True while the item after [position], the next screen, has a page being measured or decoded. */
+    private fun decodingNext(position: Int): Boolean =
+        position + 1 < itemCount && strip.parts(position + 1).any { it != null && it.page < end && decoding(it) }
+
+    /** True while [part] is being measured for its crop or decoded. */
+    private fun decoding(part: PageLayout.Part): Boolean =
         part.page in measuring || keyFor(part)?.let { pending[it]?.deferred?.isActive } == true
-    }
 
     /** Decodes [key] into the cache unless it is there, on its way, or known to fail. */
     private fun prefetch(key: PageKey) {
@@ -1845,7 +1852,8 @@ class PageAdapter(
      * (at once), and the page under way goes on. While the reader flips through pages nothing new
      * is worked on until the item read has stayed up a while ([AiHold]) but pages kept on disk of
      * it and the next item, and the page under way while the reader has not passed it.
-     * Otherwise pages past the item read wait while the pages read ahead decode ([aiAhead]).
+     * Otherwise the item read's pages wait while the next screen decodes ([aiRead]), and pages
+     * past it while the pages read ahead decode ([aiAhead]).
      */
     private fun wantAi() {
         val e = enhancer ?: return
@@ -1867,7 +1875,7 @@ class PageAdapter(
                 ai?.current?.let { if (it in ahead && it !in keys) keys += it }
                 mainHandler.postDelayed(rethinkAi, hold)
             } else if (lead == 0) {
-                keys += read
+                keys += aiRead(e, read)
                 keys += aiAhead(e, readingAt + 1..readingAt + 1)
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }
@@ -1889,6 +1897,18 @@ class PageAdapter(
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }
         if (keys.isNotEmpty() || ai != null) queueOf(e).want(keys)
+    }
+
+    /**
+     * The pages [read] of the item read to process: those kept on disk at once, the others once
+     * the next screen has decoded ([decodingNext]), so its decode goes before the item read's
+     * models; the page under way goes on.
+     */
+    private fun aiRead(e: PageEnhancer, read: List<PageKey>): List<PageKey> {
+        if (!decodingNext(readingAt)) return read
+        return read.filter { key ->
+            key == ai?.current || aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
+        }
     }
 
     /**

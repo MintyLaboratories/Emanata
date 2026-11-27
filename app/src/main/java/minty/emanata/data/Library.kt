@@ -671,11 +671,17 @@ class Library(context: Context) {
 
     // ---------------- embedded data ----------------
     /** True once book [id]'s embedded Emanata data was read into the library ([setEmbedSeeded]): it is not read in again. */
-    fun embedSeeded(id: BookId): Boolean = readObject(KEY_EMBEDDED).has(id.hex)
+    fun embedSeeded(id: BookId): Boolean = embeddedRow(id) != null
 
     /** The direction book [id]'s embedded data gave it as its own when read in; null when it gave none. */
-    fun embeddedDirection(id: BookId): ReadingDirection? =
-        ReadingDirection.of(readObject(KEY_EMBEDDED).optJSONObject(id.hex)?.optString(DIR))
+    fun embeddedDirection(id: BookId): ReadingDirection? = ReadingDirection.of(embeddedRow(id)?.optString(DIR))
+
+    /** Book [id]'s row in [KEY_EMBEDDED]; the document, one row per book opened, is parsed only when it names [id]. */
+    private fun embeddedRow(id: BookId): JSONObject? {
+        val raw = sp.getString(KEY_EMBEDDED, null) ?: return null
+        if (!raw.contains("\"${id.hex}\"")) return null
+        return parse(raw).optJSONObject(id.hex)
+    }
 
     /** Marks [book]'s embedded data read in, with the [direction] it gave the book as its own, if any. */
     fun setEmbedSeeded(book: BookRef, direction: ReadingDirection?) {

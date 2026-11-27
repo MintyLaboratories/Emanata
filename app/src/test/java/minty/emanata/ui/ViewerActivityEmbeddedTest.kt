@@ -11,6 +11,7 @@ import minty.emanata.R
 import minty.emanata.data.BookRef
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
+import minty.emanata.data.LibraryData
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.data.ResumeMode
@@ -29,6 +30,7 @@ import minty.emanata.testing.Xxh3Port
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -185,5 +187,23 @@ class ViewerActivityEmbeddedTest {
         assertEquals("Right-to-left (set for this book)", open(own).dirHint())
         library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("rtl"))
         assertEquals("Right-to-left (set for this book)", open(own).dirHint())
+    }
+
+    @Test
+    fun forgettingOrClearingTheBookReadsItsDataInAgain() {
+        val book = book("Series A 001.cbz", data(vettedRtl))
+        val id = bookId(book)
+        open(book)
+        assertEquals(FolderLayout.Direction("rtl"), library.bookLayout(id))
+        LibraryData.forget(context, library, setOf(id))
+        assertFalse(library.embedSeeded(id))
+        open(book)
+        assertEquals(FolderLayout.Direction("rtl"), library.bookLayout(id))
+        assertEquals(ReadingDirection.RTL, library.embeddedDirection(id))
+        LibraryData.clear(context, library)
+        assertFalse(library.embedSeeded(id))
+        open(book)
+        assertEquals(FolderLayout.Direction("rtl"), library.bookLayout(id))
+        assertEquals(2, library.coverPage(id))
     }
 }

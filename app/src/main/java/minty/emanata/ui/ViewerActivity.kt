@@ -126,6 +126,7 @@ import minty.emanata.reader.BookFactsReader
 import minty.emanata.reader.Calibrator
 import minty.emanata.reader.Chapter
 import minty.emanata.reader.Chapters
+import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.DirectionDetection
@@ -1446,8 +1447,10 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 found = Traces.section("open: book id") { BookIds.find(target) }
                 // As PageSources.open picks it.
                 readIn = NameCharset.forBook(target, charset)
+                var whole: PageSource? = null
                 val s = runCatching {
                     val raw = PageSources.open(target, charset, cacheDir, canceled = { !job.isActive }, fetch = fetch)
+                    whole = raw
                     hiding((found ?: BookIds.known(target)).also { found = it }, raw)
                 }
                 landing = carried?.let { c -> s.getOrNull()?.let { src -> carriedPage(c, target, readIn, src) } }
@@ -1456,6 +1459,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 val id = found
                 try {
                     ensureActive()
+                    val raw = whole
+                    if (id != null && raw != null && s.isSuccess) Traces.section("open: embedded data") { seedEmbedded(target, id, raw) }
                     val siblings = siblingChapters(target)
                     // A book or folder with its own direction keeps it: nothing to detect. The book's own layout, known by its ID, decides over its folder's.
                     val own = if (perFolder) id?.let { library.bookLayout(it) } else null
@@ -2072,6 +2077,22 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         val seen: BitSet
     ) {
         val names: List<String?> get() = store.names
+    }
+
+    /**
+     * Reads [book]'s embedded Emanata data into the library once per Book ID ([EmbeddedSeed]):
+     * it fills only what [id] keeps nothing for. Through [raw], the book with no page hidden; a
+     * ComicInfo.xml stored after the pages of a solid archive is left for a later open. Blocking.
+     */
+    private fun seedEmbedded(book: File, id: BookId, raw: PageSource) {
+        if (library.embedSeeded(id)) return
+        val entries = runCatching { raw.archiveEntries() }.getOrNull() ?: return
+        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly()) return
+        val info = runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull() ?: return
+        val names = List(raw.pageCount) { runCatching { raw.pageName(it) }.getOrNull() }
+        val seed = EmbeddedSeed.of(info, names, entries, BookIds.xxh3) ?: EmbeddedSeed()
+        val store = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), raw)
+        seed.apply(library, BookRef(id, keptPath(id, book)), raw.pageCount, store)
     }
 
     /** [src], book [id] opened, without the pages hidden in it. */

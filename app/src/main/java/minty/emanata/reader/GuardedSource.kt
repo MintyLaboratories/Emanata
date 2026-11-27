@@ -149,6 +149,15 @@ class GuardedSource(private val inner: PageSource) : PageSource {
         }
     }
 
+    override fun archiveEntries(): List<ArchiveEntry>? {
+        if (!enter()) return null
+        try {
+            return inner.archiveEntries()
+        } finally {
+            exit()
+        }
+    }
+
     override val nameCharset: Charset? get() = inner.nameCharset
 
     override fun close() {

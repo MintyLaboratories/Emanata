@@ -110,6 +110,8 @@ class HidingSource(val inner: PageSource, private val shown: IntArray) : PageSou
 
     override fun comicInfoCostly(): Boolean = inner.comicInfoCostly()
 
+    override fun archiveEntries(): List<ArchiveEntry>? = inner.archiveEntries()
+
     override val nameCharset: Charset? get() = inner.nameCharset
 
     override fun close() = inner.close()

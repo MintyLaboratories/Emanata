@@ -266,6 +266,8 @@ class ArchiveSource(
 
     override val nameCharset: Charset? = slots[0].reader?.nameCharset
 
+    override fun archiveEntries(): List<ArchiveEntry> = withRoot { it.entries }
+
     override fun comicInfoCostly(): Boolean = withRoot { reader ->
         val entry = ComicInfo.entryOf(reader)
         entry != null && entry.index >= cheapBefore(reader)

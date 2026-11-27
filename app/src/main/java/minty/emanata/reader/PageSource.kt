@@ -98,6 +98,9 @@ interface PageSource : Closeable {
     /** True when the book has a ComicInfo.xml that [comicInfo] with `cheapOnly` skips. */
     fun comicInfoCostly(): Boolean = false
 
+    /** Every file of the book's own archive (inner archives not opened); null for a book that is no archive. */
+    fun archiveEntries(): List<ArchiveEntry>? = null
+
     /** The charset the book's file names were read in ([ArchiveReader.nameCharset]); null where none applies. */
     val nameCharset: Charset? get() = null
 }

@@ -38,10 +38,21 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 
 - The choices are left-to-right, right-to-left and top-to-bottom.
 - In right-to-left, the left/right tap zones follow unless mirroring is turned off.
-- Choosing a direction keeps it for the book's folder, and only the direction.
+- Choosing a direction keeps it for the book's folder, and only the direction. A book with a direction of its own (packed from a folder, or from Emanata data in it) keeps the choice for itself.
 - A folder's direction always wins over detection. A folder read top to bottom still shows slices in one column.
 - **Auto** hands the direction back to detection and the default.
 - "Apply to: This folder" keeps its layout as it is.
+
+### Emanata data in a book
+
+A book's ComicInfo.xml may hold Emanata's own data (an `em:Emanata` element). It is read in the first time the book is opened:
+
+- A direction you set or confirmed becomes the book's own, so it wins over the folder's.
+- The cover and the spread choices (Show alone, Pair with next) fill in only where the book has none.
+- Page sizes and seams found before are kept, so they are not checked again.
+- Only pages whose name and size still match keep their data, and pairs and seams only while their pages stay next to each other. When the pages are exactly those it was written for, all of it holds.
+- Nothing is read in twice: a choice changed or cleared later stays as you left it.
+- A direction nobody confirmed (one that was detected) is not kept. Detection reads it from the book each time: below ComicInfo's `Manga`, above the cover and the publisher.
 
 ### Detect reading direction
 
@@ -376,7 +387,7 @@ The reader also has orientation lock, rotate, keep-screen-on, immersive fullscre
 - format, from the file's leading bytes, e.g. "CBZ (ZIP)", or "CBR (actually ZIP)" for a misnamed one
 - size
 - pages, and how many are hidden
-- the reading direction, with where it comes from
+- the reading direction, with where it comes from: the book, its embedded data, its folder, detection or the default; and the folder's direction when the book's own overrides it
 - every ComicInfo field
 
 ### What is kept

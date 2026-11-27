@@ -8,6 +8,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import android.view.Choreographer
@@ -98,7 +99,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * ([ZoomImageView.swapBitmap]), and its zooms draw from the model's full-size output
  * ([DetailStore.offer]), made again for a zoom once let go of ([wantDetail]). Turning pages
  * faster than they are processed, the work skips ahead to pages the reader reaches once they
- * are done ([AiLead]), and holds off until a page is dwelt on ([AiHold]).
+ * are done ([AiLead]), and holds off until a page is dwelt on ([AiHold]). Each item read tells
+ * [onAiSample] whether AI kept up with it ([AiSample]).
  *
  * A [RecyclerView.Adapter] has a fixed item view type, so callers build a fresh
  * instance whenever the mode, spread, reading direction, [autoCrop], [linear]
@@ -324,6 +326,8 @@ class PageAdapter(
      * shrunk bilinear, which aliases less than the shader at source size. Timed by [timing].
      */
     private fun resize() {
+        // The pages read are made again at their new size: nothing to judge AI by.
+        sample?.excluded = true
         timing.begin()
         // Runs once the frame showing the stand-ins is drawn.
         Choreographer.getInstance().postFrameCallback { mainHandler.post { if (!released) timing.drawn() } }
@@ -470,16 +474,22 @@ class PageAdapter(
     /** The pages of [decoded] whose bitmap is processed by AI, for one that replaces this adapter ([adopt]). */
     internal fun processedOf(decoded: Map<PageKey, Bitmap>): Set<PageKey> = processed.filterTo(HashSet()) { it in decoded }
 
+    /** The pages of [decoded] whose processed bitmap a model made, and when each arrived ([made]), for one that replaces this adapter ([adopt]). */
+    internal fun madeOf(decoded: Map<PageKey, Bitmap>): Map<PageKey, Long> = made.filterKeys { it in decoded }
+
     /**
      * Takes the [pages] an adapter of the same pages decoded, so those it showed show at once
      * here; those [processed] by AI count as such, so they are not processed again and go
-     * back to plain should the AI chain change.
+     * back to plain should the AI chain change; those a model [made], as such.
      */
-    internal fun adopt(pages: Map<PageKey, Bitmap>, processed: Set<PageKey> = emptySet()) {
+    internal fun adopt(pages: Map<PageKey, Bitmap>, processed: Set<PageKey> = emptySet(), made: Map<PageKey, Long> = emptyMap()) {
         for ((key, bitmap) in pages) {
             if (bitmap.isRecycled) continue
             cache.put(key, bitmap)
-            if (key in processed) this.processed += key
+            if (key in processed) {
+                this.processed += key
+                made[key]?.let { this.made[key] = it }
+            }
         }
     }
 
@@ -1494,6 +1504,8 @@ class PageAdapter(
                     ReadProbes.current?.decoded(pageIndex)
                     // A page decoded afresh shows plain: it is processed again.
                     processed -= key
+                    made -= key
+                    skips -= key
                     ai?.forget(key)
                     wantAi()
                 }
@@ -1616,7 +1628,10 @@ class PageAdapter(
             p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = models, detailBytes = p.detailBytes,
             remake = key in remakes, canceled = canceled
         )
-    }, ::enhanced, busy = { onAiBusy?.invoke(it) }).also {
+    }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why -> skips[key] = why }, later = {
+        // Put off for battery saver or a download, not for the chain's speed: the item read tells nothing.
+        if (e.heldBack()) sample?.excluded = true
+    }).also {
         ai = it
         if (aiPaused) it.pause()
     }
@@ -1637,6 +1652,7 @@ class PageAdapter(
     /** Stops AI work, the page under way dropped, while the reader is out of sight. */
     fun pauseAi() {
         aiPaused = true
+        sample?.excluded = true
         ai?.pause()
     }
 
@@ -1658,12 +1674,100 @@ class PageAdapter(
     /** Where each processed detail held came from, by [detailKey], judged by [aiReplanned]. Main thread only. */
     private val madeFrom = HashMap<PageKey, Made>()
 
+    /** Pages shown processed whose bitmap a model made, not read back from disk, and when each arrived ([SystemClock.uptimeMillis]). Main thread only. */
+    private val made = HashMap<PageKey, Long>()
+
+    /** Why AI skipped each page it skipped ([AiOutcome.Skipped]). Main thread only. */
+    private val skips = HashMap<PageKey, Fallback>()
+
+    /** Hears each item read that tells whether AI keeps up with the reader ([AiSample]): its chain ([PageEnhancer.chainKey]) and whether it finished. */
+    var onAiSample: ((chain: String, finished: Boolean) -> Unit)? = null
+
+    /** Hears the chain ([PageEnhancer.chainKey]) of each item read whose book runs one, sample or not. */
+    var onAiChain: ((chain: String) -> Unit)? = null
+
+    /** The item read as a sample of whether AI keeps up, while it may be one: item [sampleItem], whose first page is [sampleFirst]. */
+    private var sample: AiSample? = null
+    private var sampleItem = NO_PAGE
+    private var sampleFirst = NO_PAGE
+
+    /** The first pages of the items that made a sample: an item read again tells nothing new. */
+    private val sampled = HashSet<Int>()
+
     /** Processes item [position]'s pages, then the next item's, as each shows plain ([enhancer]). Call as the reader moves. */
     fun reading(position: Int) {
         if (readingAt == position) return
+        endSample()
         readingAt = position
         pace.turned(position)
+        startSample(position)
         wantAi()
+    }
+
+    /** The first page of item [item]; null for none. */
+    private fun firstPageOf(item: Int): Int? =
+        if (item < 0 || item >= itemCount) null else strip.parts(item).firstOrNull { it != null && it.page < end }?.page
+
+    /**
+     * Tells [onAiChain] the chain of item [item], read from now, and takes the item as a sample of
+     * whether AI keeps up ([onAiSample]), unless it made one before or its book runs no chain.
+     */
+    private fun startSample(item: Int) {
+        val e = enhancer ?: return
+        val first = firstPageOf(item) ?: return
+        val chain = e.chainKey(strip.chapterOf(first).value.source) ?: return
+        onAiChain?.invoke(chain)
+        if (onAiSample == null || first in sampled) return
+        sample = AiSample(chain, SystemClock.uptimeMillis(), pace.follows).also { it.excluded = aiPaused }
+        sampleItem = item
+        sampleFirst = first
+    }
+
+    /** Judges the item [sample] is of as the reader leaves it ([AiSample.end]) and tells [onAiSample]. */
+    private fun endSample() {
+        val s = sample ?: return
+        sample = null
+        val e = enhancer ?: return
+        // The strip trimmed meanwhile: its items moved.
+        if (firstPageOf(sampleItem) != sampleFirst) return
+        // Still put off for battery saver or a download, as when the queue waits out a back-off begun before the item.
+        if (aiPaused || e.heldBack()) s.excluded = true
+        val shownAt = runsShownAt(e, sampleItem) ?: return
+        val finished = s.end(SystemClock.uptimeMillis(), shownAt) ?: return
+        sampled += sampleFirst
+        onAiSample?.invoke(s.chain, finished)
+    }
+
+    /**
+     * For each page of item [item] that needed a model run, when its processed version showed (null:
+     * not yet); null while a page of it is not decoded. Needing none: a page its chain does not
+     * process, read back from disk, kept on disk, skipped (but for its time), or no model runs at its size.
+     */
+    private fun runsShownAt(e: PageEnhancer, item: Int): List<Long?>? {
+        val shown = ArrayList<Long?>()
+        for (part in strip.parts(item)) {
+            if (part == null || part.page >= end) continue
+            val chapter = strip.chapterOf(part.page)
+            val source = chapter.value.source
+            if (!e.enhances(source)) continue
+            val key = keyFor(part) ?: return null
+            val at = made[key]
+            if (at != null) {
+                shown += at
+                continue
+            }
+            if (key in processed) continue
+            val bitmap = cache.get(key) ?: return null
+            // A stand-in for a page drawn in bands is never processed.
+            if (key.target.bandsAt(bitmap.width.toDouble(), bitmap.height.toDouble())) continue
+            when (skips[key]) {
+                null -> if (e.runs(source, key.page - chapter.first, key.target, bitmap.width, bitmap.height) == false) continue
+                Fallback.TIMEOUT -> Unit
+                else -> continue
+            }
+            shown += null
+        }
+        return shown
     }
 
     /**
@@ -1674,6 +1778,11 @@ class PageAdapter(
         if (enhancer == null || released) return
         for (key in processed) cache.remove(key)
         processed.clear()
+        made.clear()
+        skips.clear()
+        // Items read before go through the new chain: read again, they are samples of it.
+        sample?.excluded = true
+        sampled.clear()
         remakes.clear()
         details.dropMade()
         madeFrom.clear()
@@ -1707,8 +1816,11 @@ class PageAdapter(
         val dropped = processed.filter(::picked)
         // Asked while the processed bitmaps are still cached, as their pages were judged by their size.
         ai?.again(::picked)
+        skips.keys.removeAll(::picked)
         for (key in dropped) cache.remove(key)
         processed -= dropped.toSet()
+        made -= dropped.toSet()
+        if (dropped.isNotEmpty()) sample?.excluded = true
         // Their processed details came from the models read before, as did those made from a page now
         // read otherwise: a page read back from disk brings none to replace them. The others stay.
         val stale = details.keys.filter { k ->
@@ -1834,6 +1946,10 @@ class PageAdapter(
         }
         val bitmap = frozen(done.bitmap)
         cache.put(key, bitmap)
+        // A page shown processed before (made again for a zoom) keeps how and when it first showed.
+        if (key !in processed) {
+            if (done.stored) made -= key else made[key] = SystemClock.uptimeMillis()
+        }
         processed += key
         remakes -= key
         done.detail?.let {
@@ -1906,6 +2022,7 @@ class PageAdapter(
         released = true
         mainHandler.removeCallbacks(rethinkAi)
         ai?.release()
+        sample = null
         aiPages.clear()
         madeFrom.clear()
         details.clear()

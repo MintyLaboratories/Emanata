@@ -71,8 +71,14 @@ class AiQueueTest {
             return outcomes[key]?.invoke() ?: AiOutcome.Done(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888))
         }
 
+        /** What the queue's skipped callback heard, in order. */
+        val skipped = ArrayList<Pair<String, Fallback>>()
+
+        /** What the queue's later callback heard, in order. */
+        val later = ArrayList<String>()
+
         fun queue(backoffMs: Long = 50, maxBackoffMs: Long = 200, worker: CoroutineDispatcher = executor.asCoroutineDispatcher()) =
-            AiQueue<String>(scope, worker, ::run, { k, _ -> delivered += k }, backoffMs, maxBackoffMs, { busy += it })
+            AiQueue<String>(scope, worker, ::run, { k, _ -> delivered += k }, backoffMs, maxBackoffMs, { busy += it }, { k, why -> skipped += k to why }, { later += it })
     }
 
     /** Runs each block on the worker thread to its end before the caller goes on: work that ends before the caller suspends. */
@@ -99,6 +105,19 @@ class AiQueueTest {
         assertEquals(listOf("a", "b", "c"), w.started)
         assertEquals(listOf("a", "b", "c"), w.delivered)
         assertNull(q.current)
+    }
+
+    @Test
+    fun eachPageSkippedOrPutOffIsHeardWithWhy() {
+        val w = Work()
+        w.outcomes["b"] = { AiOutcome.Skipped(Fallback.TOO_LARGE) }
+        w.outcomes["c"] = { AiOutcome.Later }
+        val q = w.queue(backoffMs = 60_000, maxBackoffMs = 60_000)
+        q.want(listOf("a", "b", "c"))
+        idleUntil("c put off") { w.later.isNotEmpty() }
+        assertEquals(listOf("b" to Fallback.TOO_LARGE), w.skipped)
+        assertEquals(listOf("c"), w.later)
+        assertEquals(listOf("a"), w.delivered)
     }
 
     @Test

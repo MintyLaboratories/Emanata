@@ -49,7 +49,11 @@ internal class AiQueue<K : Any>(
     private val deliver: (K, AiOutcome.Done) -> Unit,
     private val backoffMs: Long = BACKOFF_MS,
     private val maxBackoffMs: Long = MAX_BACKOFF_MS,
-    private val busy: (Boolean) -> Unit = {}
+    private val busy: (Boolean) -> Unit = {},
+    /** Hears each page skipped ([AiOutcome.Skipped]) and why. */
+    private val skipped: (K, Fallback) -> Unit = { _, _ -> },
+    /** Hears each page put off ([AiOutcome.Later]). */
+    private val later: (K) -> Unit = {}
 ) {
     private var wanted: List<K> = emptyList()
     private val finished = HashSet<K>()
@@ -244,9 +248,11 @@ internal class AiQueue<K : Any>(
                 is AiOutcome.Skipped -> {
                     finished += key
                     if (outcome.why == Fallback.UNOPENED) unopened += key
+                    skipped(key, outcome.why)
                 }
                 AiOutcome.Later -> {
                     putOff = key
+                    later(key)
                     val ms = (backoffMs shl backoffs.coerceAtMost(MAX_DOUBLINGS)).coerceAtMost(maxBackoffMs)
                     backoffs++
                     wait = scope.launch {

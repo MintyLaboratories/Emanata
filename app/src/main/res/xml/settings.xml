@@ -426,6 +426,12 @@
                 android:name="advanced"
                 android:value="true" />
         </minty.emanata.ui.AiSizePreference>
+        <!-- No dependency on pref_ai: a book's own picks run with AI processing off. -->
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:key="pref_ai_pace_warn"
+            app:summary="@string/pref_ai_pace_warn_desc"
+            app:title="@string/pref_ai_pace_warn" />
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_ai_dot"

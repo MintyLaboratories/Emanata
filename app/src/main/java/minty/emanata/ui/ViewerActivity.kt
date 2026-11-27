@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
@@ -45,6 +46,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
+import androidx.core.view.doOnLayout
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -52,6 +55,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.button.MaterialButtonToggleGroup
@@ -60,6 +64,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.sidesheet.SideSheetDialog
 import com.google.android.material.slider.Slider
+import com.google.android.material.snackbar.Snackbar
 import minty.emanata.R
 import minty.emanata.ai.AiChain
 import minty.emanata.ai.AiLoad
@@ -2659,6 +2664,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         layoutStale = false
         val decoded = adapter?.decoded(src).orEmpty()
         val processed = adapter?.processedOf(decoded).orEmpty()
+        val made = adapter?.madeOf(decoded).orEmpty()
         pager.adapter = null
         vertical.adapter = null
         // The new adapter reads the same chapters: they must stay open.
@@ -2712,7 +2718,10 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         a.adjustments = adjustments
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
-        a.adopt(decoded, processed)
+        a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
+        // Opening or reaching a book of another chain starts the window and the hour over.
+        a.onAiChain = { keepUpOf(this).reading(it) }
+        a.adopt(decoded, processed, made)
         if (!started) a.pauseAi()
         adapter = a
 
@@ -3942,13 +3951,15 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     /**
      * The reader settings sheet: Apply to, then Layout, Color and Behavior. It opens over
      * half the screen, so the page shows each change behind it, and stays in step with the
-     * reader ([syncSheet]) while it is open.
+     * reader ([syncSheet]) while it is open. With [section], it opens at full height instead,
+     * scrolled to that section's heading, so the heading shows wherever it falls in the sheet.
      */
-    private fun showReaderSheet() {
+    private fun showReaderSheet(section: Int? = null) {
         val view = layoutInflater.inflate(R.layout.sheet_reader, null)
         val dialog = BottomSheetDialog(this)
         dialog.setContentView(view)
         dialog.behavior.peekHeight = sheetPeek()
+        if (section != null) dialog.behavior.state = BottomSheetBehavior.STATE_EXPANDED
         // No scrim: the page behind is what the sheet's colors and layout are judged on.
         dialog.window?.setDimAmount(0f)
         SheetExit.passTouchesWhileLeaving(dialog)
@@ -3971,6 +3982,11 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         syncSheet()
         followDownloads.run()
         Immersive.follow(dialog).show()
+        if (section != null) {
+            val heading = view.findViewById<View>(section)
+            // Once laid out, where the heading's place is known.
+            view.doOnLayout { (view as NestedScrollView).scrollTo(0, heading.top) }
+        }
     }
 
     /** The sheet opens over half the screen, in either orientation. */
@@ -4367,9 +4383,39 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         aiKinds()
         val reshaped = aiShapes()
         val moved = readerAi.thresholdsMoved()
-        if (books.map { readerAi.chainFor(it) } != before || moved) adapter?.aiChanged() else replan(reshaped)
+        val after = books.map { readerAi.chainFor(it) }
+        val changed = after != before
+        // The chain read changed, if only for a moment: whether AI keeps up is judged afresh, the hour too.
+        if (after.firstOrNull() != before.firstOrNull()) keepUpOf(this).reset()
+        if (changed || moved) adapter?.aiChanged() else replan(reshaped)
         aiBooks()
         syncSheet()
+    }
+
+    /** The bar saying AI can't keep up with the reading pace ([aiSampled]), while it may show; for tests. */
+    internal var aiPaceNote: Snackbar? = null
+        private set
+
+    /**
+     * Takes an item read as a sample of whether AI keeps up with [chain] ([AiKeepUp]); with an
+     * alert due, says so in a bar whose action opens the sheet at AI processing. Nothing while the
+     * switch is off ([Prefs.aiPaceWarn]). An alert due while a sheet, dialog or menu is open is
+     * dropped: the window starts over, the hour is not spent.
+     */
+    private fun aiSampled(chain: String, finished: Boolean) {
+        val keepUp = keepUpOf(this)
+        if (!prefs.aiPaceWarn) {
+            keepUp.clear()
+            return
+        }
+        val done = keepUp.sample(chain, finished) ?: return
+        if (sheetDialog != null || !hasWindowFocus() || isFinishing) return
+        keepUp.shown(chain)
+        val note = Snackbar.make(findViewById(R.id.viewer_root), getString(R.string.ai_pace_note, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
+            .setAction(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }
+        if (bottomBar.visibility == View.VISIBLE) note.anchorView = bottomBar
+        aiPaceNote = note
+        note.show()
     }
 
     /**
@@ -5297,6 +5343,35 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         /** What processes the reader's pages, given its AI: that AI; tests put work they control in its place. */
         @VisibleForTesting
         internal var enhancerOf: (ReaderAi) -> PageEnhancer = { it }
+
+        /** How long the bar saying AI can't keep up shows ([aiSampled]). */
+        const val AI_PACE_NOTE_MS = 8_000
+
+        /** Whether AI keeps up with the books read ([aiSampled]): one window for every reader of the application object; tests start a fresh one per case. */
+        @Volatile
+        private var keepUp: Pair<Context, AiKeepUp>? = null
+
+        /** The wall clock the last alert's hour is judged on ([AiKeepUp]). */
+        @VisibleForTesting
+        internal var keepUpClock: () -> Long = System::currentTimeMillis
+
+        /** The window of [keepUp] for [context]'s application, the last alert kept in [Prefs.aiPaceAlert] on [keepUpClock]. */
+        internal fun keepUpOf(context: Context): AiKeepUp {
+            val app = context.applicationContext
+            keepUp?.takeIf { it.first === app }?.let { return it.second }
+            val prefs = Prefs(app)
+            return AiKeepUp(
+                lastAlert = { prefs.aiPaceAlert?.let { (chain, at) -> AiAlert(chain, at) } },
+                keep = { prefs.aiPaceAlert = it?.let { a -> a.chain to a.at } },
+                clock = { keepUpClock() }
+            ).also { keepUp = app to it }
+        }
+
+        /** Forgets the window of [keepUp], as an app restart does; the last alert stays in [Prefs]. */
+        @VisibleForTesting
+        internal fun forgetKeepUp() {
+            keepUp = null
+        }
 
         /** How long [learnSize] gathers sizes before laying the book out again. */
         private const val LEARN_DELAY_MS = 300L

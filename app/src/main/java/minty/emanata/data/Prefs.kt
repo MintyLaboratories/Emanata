@@ -556,6 +556,24 @@ class Prefs(context: Context) {
         get() = bool(KEY_AI_DOT, false)
         set(v) = put(KEY_AI_DOT, v)
 
+    /** The reader says when AI can't keep up with the reading pace ([minty.emanata.ui.AiKeepUp]); on by default. */
+    var aiPaceWarn: Boolean
+        get() = bool(KEY_AI_PACE_WARN, true)
+        set(v) = put(KEY_AI_PACE_WARN, v)
+
+    /**
+     * The reader's last alert that AI could not keep up ([minty.emanata.ui.AiKeepUp]): the chain it
+     * was for ([minty.emanata.ai.AiChain.signature]) and when, in ms of the wall clock; null for none.
+     * Kept with [ui], out of backups.
+     */
+    var aiPaceAlert: Pair<String, Long>?
+        get() = ui.getString(KEY_PACE_ALERT_CHAIN, null)?.let { it to ui.getLong(KEY_PACE_ALERT_AT, 0) }
+        set(v) {
+            val e = ui.edit()
+            if (v == null) e.remove(KEY_PACE_ALERT_CHAIN).remove(KEY_PACE_ALERT_AT) else e.putString(KEY_PACE_ALERT_CHAIN, v.first).putLong(KEY_PACE_ALERT_AT, v.second)
+            e.apply()
+        }
+
     /**
      * The id of [step]'s model ([minty.emanata.ai.Models]) in [kind]'s default chain; null for none. Only a
      * choice is stored: Upscale without one runs [ModelCatalog.DEFAULT_UPSCALE], the others none, in either chain.
@@ -809,6 +827,9 @@ class Prefs(context: Context) {
         private const val KEY_SAVER_AI = "pref_saver_ai"
         const val KEY_AI = "pref_ai"
         private const val KEY_AI_DOT = "pref_ai_dot"
+        private const val KEY_AI_PACE_WARN = "pref_ai_pace_warn"
+        private const val KEY_PACE_ALERT_CHAIN = "ai_pace_alert_chain"
+        private const val KEY_PACE_ALERT_AT = "ai_pace_alert_at"
         const val KEY_AI_UPSCALE_ABOVE = "pref_ai_upscale_above"
         const val KEY_AI_CLEANUP_ABOVE = "pref_ai_cleanup_above"
 
@@ -830,7 +851,7 @@ class Prefs(context: Context) {
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS,
-            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_AI, KEY_AI_DOT,
+            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
 

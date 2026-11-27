@@ -12,11 +12,16 @@ internal class TurnPace(private val clock: () -> Long = SystemClock::uptimeMilli
     private var at = NO_ITEM
     private var since = 0L
 
+    /** True when the item read came right after the one read before; false after opening, a jump or a turn back. */
+    var follows = false
+        private set
+
     /** Notes that item [item] is read from now. */
     fun turned(item: Int) {
         if (item == at) return
         val now = clock()
-        if (at != NO_ITEM && item == at + 1) {
+        follows = at != NO_ITEM && item == at + 1
+        if (follows) {
             gaps.addLast(now - since)
             if (gaps.size > SAMPLES) gaps.removeFirst()
         } else {
@@ -84,5 +89,103 @@ internal object AiHold {
         val last = gapsMs[gapsMs.size - 1]
         if (last >= flip || gapsMs[gapsMs.size - 2] >= flip) return 0
         return (minOf(last + last / 5, flip) - dwellMs).coerceAtLeast(0)
+    }
+}
+
+/**
+ * An item read, as a sample of whether AI keeps up with the reader ([AiKeepUp]): of [chain], up
+ * from [since]. It counts only when it [follows] the item read before (not opened, jumped to or
+ * turned back to: nothing could be made ahead for it), stays up at least [AiHold.FLIP_MS], nothing
+ * else held AI back meanwhile ([excluded]), and a page of it needed a model run.
+ */
+internal class AiSample(val chain: String, private val since: Long, private val follows: Boolean) {
+    /** True once something other than the chain's speed held AI back while the item was up: the reader hidden, battery saver, pages redone. */
+    var excluded = false
+
+    /**
+     * Judges the item as the reader leaves it at [now], given for each of its pages that needed a
+     * model run when its processed version showed (null: never). Null when it is no sample; else
+     * whether it finished: each such page showed processed for more than [SEEN_MS], or all
+     * already showed processed when it came up.
+     */
+    fun end(now: Long, shownAt: List<Long?>): Boolean? {
+        if (!follows || excluded || now - since < AiHold.FLIP_MS || shownAt.isEmpty()) return null
+        if (shownAt.all { it != null && it <= since }) return true
+        return shownAt.all { it != null && now - maxOf(it, since) > SEEN_MS }
+    }
+
+    companion object {
+        /** How long a processed page must show to count as looked at. */
+        const val SEEN_MS = 3_000L
+    }
+}
+
+/** The last alert that AI can't keep up ([AiKeepUp]): the chain it was for, and when, on [AiKeepUp]'s clock. */
+internal data class AiAlert(val chain: String, val at: Long)
+
+/**
+ * Whether AI keeps up with the reader, over the last [WINDOW] samples ([AiSample]) of the chain
+ * read: fewer than [MIN_FINISHED] finished calls for an alert, unless the last one ([lastAlert],
+ * kept by [keep]) was less than [QUIET_MS] ago on [clock]. An alert due starts the window over.
+ * An item read ([reading]) or sampled of another chain than the one before, or than the last
+ * alert's, or a [reset], starts both the window and the hour over. Main thread only.
+ */
+internal class AiKeepUp(
+    private val lastAlert: () -> AiAlert?,
+    private val keep: (AiAlert?) -> Unit,
+    private val clock: () -> Long
+) {
+    private var chain: String? = null
+    private val window = ArrayDeque<Boolean>()
+
+    /**
+     * Notes that an item of [chain] is read, sample or not: a chain other than the one read before
+     * starts the window and the hour over. The first chain read (as after a restart) keeps the hour
+     * of an alert for its own chain.
+     */
+    fun reading(chain: String) {
+        if (chain == this.chain) return
+        val first = this.chain == null
+        window.clear()
+        this.chain = chain
+        if (!first || lastAlert()?.chain != chain) keep(null)
+    }
+
+    /** Takes a sample of [chain], [finished] or not; the number finished in the window when an alert is due, else null. */
+    fun sample(chain: String, finished: Boolean): Int? {
+        reading(chain)
+        window.addLast(finished)
+        if (window.size > WINDOW) window.removeFirst()
+        if (window.size < WINDOW) return null
+        val done = window.count { it }
+        if (done >= MIN_FINISHED) return null
+        val last = lastAlert()
+        if (last != null && clock() - last.at in 0 until QUIET_MS) return null
+        window.clear()
+        return done
+    }
+
+    /** Notes that the alert due for [chain] showed: none again within [QUIET_MS] while [chain] is read. */
+    fun shown(chain: String) = keep(AiAlert(chain, clock()))
+
+    /** Starts the window over, the hour left as it is: while alerts are switched off. */
+    fun clear() = window.clear()
+
+    /** Starts the window and the hour over: the chain read changed. */
+    fun reset() {
+        window.clear()
+        chain = null
+        keep(null)
+    }
+
+    companion object {
+        /** Samples judged together. */
+        const val WINDOW = 10
+
+        /** The fewest finished in a full window that keep quiet. */
+        const val MIN_FINISHED = 7
+
+        /** The least time between two alerts while one chain is read. */
+        const val QUIET_MS = 60 * 60 * 1000L
     }
 }

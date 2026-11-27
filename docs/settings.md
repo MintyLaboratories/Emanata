@@ -285,6 +285,14 @@ A spread prints at the height of the book's pages.
 - It stays inside the screen's insets and rounded corner, clear of the bars.
 - On a page drawn turned (*Rotate image*) it moves to the corner that is the page's bottom right as it is read: the screen's bottom left, or its top right when left-handed.
 
+### Warn when AI can't keep up
+
+**Warn when AI can't keep up** (Settings → AI processing; on by default) lets the reader say when pages are turned before AI has finished them. Off, it never does.
+
+- The note is a bar at the bottom of the reader for 8 s: "AI can't keep up with your reading pace (4 of the last 10 pages)." Its **AI settings** button opens the reader settings sheet at full height, scrolled to AI processing.
+- It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
+- At most once an hour, across books and app restarts. A change of the models that run (other models picked, or a book opened whose models differ: its own or its folder's, Manga or Everything else) starts the count and the hour over.
+
 ## Optimizing for this device
 
 At first launch, once the library shows, a full-screen calibration times how fast the device decodes and resizes pages. It keeps the setup that is fast without wasting battery.

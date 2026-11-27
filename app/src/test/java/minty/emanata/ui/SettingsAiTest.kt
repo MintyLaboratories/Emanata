@@ -114,6 +114,7 @@ class SettingsAiTest {
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE))
         assertTrue(prefs.saverAi)
         assertFalse(prefs.aiDot)
+        assertTrue(prefs.aiPaceWarn)
         // The settings screen writes the same defaults.
         PreferenceManager.setDefaultValues(context, R.xml.settings, true)
         val written = Prefs(context)
@@ -123,6 +124,7 @@ class SettingsAiTest {
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, written.aiModel(AiStep.UPSCALE))
         assertTrue(written.saverAi)
         assertFalse(written.aiDot)
+        assertTrue(written.aiPaceWarn)
     }
 
     @Test

@@ -44,6 +44,23 @@ interface PageEnhancer {
     /** True when page [index] of [source], as [enhance] would make it, is kept on disk: read back at once. Cheap. */
     fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = false
 
+    /** The chain the pages of [source] go through, as a key that changes with any of its models; null for none. Cheap; main thread. */
+    fun chainKey(source: PageSource): String? = null
+
+    /**
+     * Whether models run on page [index] of [source] shown as [target] at [width] x [height]: false
+     * when it is kept on disk ([stored]) or no model of its chain runs at that size; null while
+     * unknown. Cheap; main thread; reads no page.
+     */
+    fun runs(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean? = null
+
+    /**
+     * True while the last page put off ([AiOutcome.Later]) was put off for something other than its
+     * chain's speed: battery saver, a model not downloaded yet or short of memory; false once a
+     * page's models run, or a page is put off for heat. Cheap; any thread.
+     */
+    fun heldBack(): Boolean = false
+
     /**
      * Page [index] of [source], shown as [target] lays it out at [width] x [height], processed:
      * read back from disk, or made from the page at full detail and stored. Blocking; stops
@@ -101,7 +118,9 @@ class ReaderAi internal constructor(
     /** The screen's physical pixels per inch ([ReadSize.ppiOf]); 0 or less: unknown, pages judged at the size they show at. */
     private val ppi: () -> Double = { 0.0 },
     /** Where the models this reader lets go are held a while for the next reader ([releaseModels]); null: closed at once. */
-    private val held: HeldModels? = null
+    private val held: HeldModels? = null,
+    /** True while battery saver holds AI back, as [gate] reads it; false: [gate] stops for heat alone. */
+    private val saving: () -> Boolean = { false }
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -262,6 +281,23 @@ class ReaderAi internal constructor(
 
     override fun enhances(source: PageSource): Boolean = !source.isVector && chainFor(source.bookKey).isNotEmpty()
 
+    override fun chainKey(source: PageSource): String? =
+        if (source.isVector) null else chainFor(source.bookKey).takeIf { it.isNotEmpty() }?.let(AiChain::signature)
+
+    override fun runs(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean? {
+        val chain = chainFor(source.bookKey)
+        if (chain.isEmpty() || source.isVector || stored(source, index, target, width, height)) return false
+        // Called on the main thread: a page size not read yet is not read here.
+        val size = sizes[placeOf(source, index)] ?: return null
+        return planned(chain, target.copy(scaling = target.scaling.unsharpened), size, width, height, thresholds(), readSize(source.bookKey))?.isNotEmpty()
+    }
+
+    /** What [heldBack] says. */
+    @Volatile
+    private var putOffAside = false
+
+    override fun heldBack(): Boolean = putOffAside
+
     /** The time of a page that runs the models its chain ran on its last page made: pages shown alike run alike. */
     override fun pageMs(source: PageSource): Long {
         val chain = chainFor(source.bookKey)
@@ -394,18 +430,28 @@ class ReaderAi internal constructor(
             }
             kept?.release()
         }
-        if (gate() != null) return AiOutcome.Later
+        if (gate() != null) {
+            putOffAside = saving()
+            return AiOutcome.Later
+        }
         for (m in chain) {
             if (!models.installed(m)) {
                 download(m)
+                putOffAside = true
                 return AiOutcome.Later
             }
         }
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
         val opened = chain.map { m ->
-            session(m, canceled, held, onModels) ?: return if (!closed && m.id !in sessions) AiOutcome.Later else AiOutcome.Skipped(Fallback.UNOPENED)
+            session(m, canceled, held, onModels) ?: return if (!closed && m.id !in sessions) {
+                putOffAside = true
+                AiOutcome.Later
+            } else {
+                AiOutcome.Skipped(Fallback.UNOPENED)
+            }
         }
+        putOffAside = false
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
         val input = Urgency.later { Cancellation.during(canceled) { source.loadPage(index, target.detail(size, MAX_INPUT_PIXELS * 4)) } }
         try {
@@ -433,7 +479,10 @@ class ReaderAi internal constructor(
                     )
                 }
                 val out = run.bitmap ?: return when (run.fallback) {
-                    Fallback.PAUSED -> AiOutcome.Later
+                    Fallback.PAUSED -> {
+                        putOffAside = saving()
+                        AiOutcome.Later
+                    }
                     else -> {
                         if (run.early) forgetSome(chain)
                         if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { shrink(chain[it.index], opened[it.index]) }
@@ -772,7 +821,8 @@ class ReaderAi internal constructor(
                 tiles = TileChoices(TileChoices.dirIn(app)),
                 times = PageTimes.of(app),
                 ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
-                held = held()
+                held = held(),
+                saving = AiConditions.saving(app)
             )
         }
     }

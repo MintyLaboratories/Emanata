@@ -315,7 +315,7 @@ internal object AiPages {
      * their input ([AiThresholds.shownPercent]), the models before them having enlarged it.
      * [width] x [height] is the chain's input: the page after its reduction to
      * [ReaderAi.MAX_INPUT_PIXELS], as [plan] is in its pixels. [read] scales the shown size to
-     * the size the page is read at ([ReadSize.factor]).
+     * the size the page is read at, against the page's own pixels ([Judged.steps]).
      */
     fun steps(
         models: List<ChainModel>, width: Int, height: Int, plan: Plan, thresholds: AiThresholds = AiThresholds(), read: Double = 1.0

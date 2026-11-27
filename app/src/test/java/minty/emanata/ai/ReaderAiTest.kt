@@ -358,11 +358,31 @@ class ReaderAiTest {
     }
 
     @Test
-    fun unneededMeasuresAgainstThePageReducedToTheChainsInput() {
+    fun unneededMeasuresAgainstThePagesOwnPixelsNotTheReducedInput() {
         // 4000 x 6000 (24 MP) is read reduced to fit 8 MP: 2309 x 3464.
         val size = intArrayOf(4000, 6000)
-        assertFalse("75 % of the source, 130 % of the input", ReaderAi.unneeded(upscales, Target(3000, 4500), size, 3000, 4500))
+        assertTrue("75 % of the source, 130 % of the input", ReaderAi.unneeded(upscales, Target(3000, 4500), size, 3000, 4500))
         assertTrue("55 % of the source, 95 % of the input", ReaderAi.unneeded(upscales, Target(2200, 3300), size, 2200, 3300))
+        assertFalse("110 % of the source", ReaderAi.unneeded(upscales, Target(4400, 6600), size, 4400, 6600))
+        assertTrue(
+            "at 50 %: 49 % of the source, 82 % of the input",
+            ReaderAi.unneeded(upscales, tablet, intArrayOf(3800, 6000), 1848, 2918, AiThresholds(upscalePct = 50))
+        )
+    }
+
+    @Test
+    fun pageInfoGivesALargePagesReadingSizeInItsOwnPixels() {
+        install(upscale)
+        ppi = 240.0
+        ai.close()
+        ai = reader()
+        val b = bookOf(3800, 6000)
+        // A US page on a 240 ppi tablet: 16.8 cm is 1587 px, smaller than the fit, so read as it fits.
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, tablet, 1848, 2918) { false } as AiOutcome.Skipped).why)
+        val note = ai.note(b, 0)!!
+        assertEquals(48.6, note.percent!!, 0.05)
+        assertFalse(note.printed)
+        assertEquals("judged from its size, never decoded", 0, b.loads.get())
     }
 
     /** True when [upscales] run on a [size] page of [shape] fit to [screen] at [ppi]. */

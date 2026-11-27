@@ -132,15 +132,34 @@ class ReadSizeTest {
         // A 1000 x 1500 input from a 2000 x 3000 page, shown at 400 x 600: 40 % of the input, 20 % of the page.
         val shown = Plan(400, 600, 0.0, 0.0, 1000.0, 1500.0)
         val j = Judged.of(1000, 1500, shown, 2000.0, 3000.0, read)
-        // Printed 1680 px wide: 4.2x the fit size, 168 % of the input.
+        // Printed 1680 px wide: 4.2x the fit size, 84 % of the page (168 % of the input).
         assertEquals(4.2, j.factor, 1e-9)
-        assertEquals(168.0, j.percent, 1e-9)
+        assertEquals(84.0, j.percent, 1e-9)
         assertEquals(true, j.printed)
         val up = ChainModel(AiStep.UPSCALE, 2)
-        assertEquals(listOf(ChainStep(0, 1_500_000L)), j.steps(listOf(up), AiThresholds()))
+        assertEquals(emptyList<ChainStep>(), j.steps(listOf(up), AiThresholds()))
+        assertEquals(listOf(ChainStep(0, 1_500_000L)), j.steps(listOf(up), AiThresholds(upscalePct = 80)))
         val asShown = Judged.of(1000, 1500, shown, 2000.0, 3000.0, null)
-        assertEquals(40.0, asShown.percent, 1e-9)
+        assertEquals(20.0, asShown.percent, 1e-9)
         assertEquals(emptyList<ChainStep>(), asShown.steps(listOf(up), AiThresholds()))
+    }
+
+    @Test
+    fun aReducedPageIsJudgedAgainstItsOwnPixels() {
+        // A 3800 x 6000 page read reduced to 2250 x 3553 (8 MP), fit to a 1848 x 2960 screen.
+        val shown = Plan(1848, 2918, 0.0, 0.0, 2250.0, 3553.0)
+        val j = Judged.of(2250, 3553, shown, 3800.0, 6000.0, null)
+        assertEquals(48.6, j.percent, 0.05)
+        val up = ChainModel(AiStep.UPSCALE, 2)
+        val clean = ChainModel(AiStep.ARTIFACTS, 1)
+        assertEquals("49 % of the page, 82 % of the input", emptyList<ChainStep>(), j.steps(listOf(up), AiThresholds(upscalePct = 50)))
+        assertEquals(listOf(0), j.steps(listOf(clean), AiThresholds(cleanupPct = 45)).map { it.index })
+        assertEquals(emptyList<ChainStep>(), j.steps(listOf(clean), AiThresholds(cleanupPct = 50)))
+        // A model after a 2x one sees the page at half its read size: 75 % of a 2000 x 3000 page, then 37.5 %.
+        val big = Plan(1500, 2250, 0.0, 0.0, 1000.0, 1500.0)
+        val chained = Judged.of(1000, 1500, big, 2000.0, 3000.0, null)
+        assertEquals(listOf(0), chained.steps(listOf(up, clean), AiThresholds(upscalePct = 50, cleanupPct = 50)).map { it.index })
+        assertEquals(listOf(0, 1), chained.steps(listOf(up, clean), AiThresholds(upscalePct = 50, cleanupPct = 35)).map { it.index })
     }
 
     @Test

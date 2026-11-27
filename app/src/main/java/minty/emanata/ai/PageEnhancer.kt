@@ -689,8 +689,8 @@ class ReaderAi internal constructor(
          * The sizes the thresholds judge a [size] page shown as [target] lays it out at [width] x
          * [height] by, read as [read] says (null: as it shows); null when unknown: before an
          * auto-crop finds its box (the crop changes the size), or for a size that tells nothing.
-         * Measured against the chain's input, the page reduced to [MAX_INPUT_PIXELS] as
-         * [enhance] decodes it.
+         * Measured against the page's own pixels ([Judged.percent]); its steps count the pixels
+         * of the chain's input, the page reduced to [MAX_INPUT_PIXELS] as [enhance] decodes it.
          */
         internal fun judge(target: Target, size: IntArray, width: Int, height: Int, read: ReadSize? = null): Judged? {
             if ((target.autoCrop && target.box == null) || size[0] <= 0 || size[1] <= 0 || width <= 0 || height <= 0) return null
@@ -714,7 +714,7 @@ class ReaderAi internal constructor(
          * The input's pixels per source pixel of a [size] page decoded for [target] at full
          * detail ([Target.detail]): its even reduction to [MAX_INPUT_PIXELS], 1 when unknown.
          * A crop shrinks less, so this may be below the real scale: the source then seems
-         * larger, which only ever reads a page larger.
+         * larger and the page reads smaller than it is.
          */
         internal fun inputScale(target: Target, size: IntArray?): Double {
             if (size == null || size[0] <= 0) return 1.0

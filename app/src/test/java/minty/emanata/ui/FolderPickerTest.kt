@@ -292,6 +292,39 @@ class FolderPickerTest {
     }
 
     @Test
+    fun closingThePickerDuringAReadDropsTheRead() {
+        val (fake, share) = share()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(share.path + "/Series")
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A", "Series")
+        val progress = dialog.findViewById<View>(R.id.picker_progress)!!
+
+        val gate = CountDownLatch(1)
+        fake.slow = gate
+        dialog.tapRow("Inner")
+        awaitUntil("the share asked for Inner") { fake.held.get() == 1 }
+        val held = picker.browser!!.reading!!
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog.isShowing)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FolderBrowser.PROGRESS_DELAY_MS))
+        assertEquals("no bar on a closed picker", View.INVISIBLE, progress.visibility)
+
+        File(tmp.root, "share/Series/Inner").delete()
+        ShadowToast.reset()
+        val listed = fake.lists
+        fake.slow = null
+        gate.countDown()
+        idleUntil("the read of Inner over") { held.isCompleted }
+        assertEquals("only the held listing ran", listed + 1, fake.lists)
+        assertSame("no read after the picker closed", held, picker.browser!!.reading)
+        assertNull("no gone note after the picker closed", ShadowToast.getTextOfLatestToast())
+        assertEquals(listOf("Share A", "Series"), dialog.crumbs())
+    }
+
+    @Test
     fun aShareFolderGoneAfterItWasListedListsItsParentAgain() {
         val (_, share) = share()
         val activity = activity()

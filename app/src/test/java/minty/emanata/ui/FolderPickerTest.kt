@@ -280,6 +280,8 @@ class FolderPickerTest {
         dialog.home().performClick()
         waitFor(dialog, "Storage")
         assertEquals(View.INVISIBLE, progress.visibility)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FolderBrowser.PROGRESS_DELAY_MS))
+        assertEquals("no bar after a read faster than the delay", View.INVISIBLE, progress.visibility)
         fake.slow = null
         gate.countDown()
         idleUntil("the read of Inner over") { stale.isCompleted }

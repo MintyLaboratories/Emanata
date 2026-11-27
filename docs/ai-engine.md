@@ -95,6 +95,22 @@ While the reader flips through pages, the queue holds (`AiHold`). Flipping means
 - Meanwhile only pages kept on disk of the item read and the next item are read back.
 - The page under way goes on while the reader has not passed it.
 
+### When AI can't keep up
+
+Each item read (a page or a spread) can be a sample (`AiSample`, `PageAdapter`) of whether AI keeps up with the reader (`AiKeepUp`). It is a sample when:
+
+- at least one of its pages needs a model run under the chain read now: not read back from the processed-page cache, and not skipped as needing no model at its size, too large, translucent or failed (a page that ran out of time does count);
+- it stayed up at least 1.5 s;
+- it came by a turn to the next item: not the first after opening the book, a jump or a turn back, and not a sample already since the book was laid out or its chain changed;
+- nothing else held AI back while it was up: battery saver, a model downloading or short of memory, the reader hidden, pages made again after a relayout or a chain change. Heat does not: it counts as slowness.
+
+The item finished when the processed version of each page that needed a run showed for more than 3 s before the reader turned away. An item whose pages were all processed when it came up finished however briefly it stayed.
+
+- Once 10 samples are in, fewer than 7 finished brings the note (Settings → AI processing → **Warn when AI can't keep up**). The window then starts over.
+- The last note's chain and time are kept (`Prefs.aiPaceAlert`, not backed up). No other note comes within the hour while that chain is read, across books and app restarts.
+- A sample of another chain, or a change of the book's chain in settings, starts the window and the hour over: one chain at a time is remembered.
+- A note due while a sheet, dialog or menu is open is dropped: the window starts over and the hour is not spent.
+
 ### Time limits
 
 A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the AI thread.

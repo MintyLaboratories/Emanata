@@ -69,6 +69,7 @@ To bring your library across:
 - Off until you turn it on.
 - Upscales pages, removes dot patterns and cleans up compression artifacts.
 - Runs on your device. The models are not in the app: they download when needed.
+- Tells you when it can't keep up with your reading pace.
 
 ### [Settings](docs/settings.md)
 

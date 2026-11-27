@@ -86,6 +86,16 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun findsTheAiPaceAlertSwitchInAiProcessingNotAdvanced() {
+        val (controller, fragment) = open()
+        assertTrue("shown under Keep it simple", fragment.pref("pref_ai_pace_warn").isVisible)
+        search(controller.get(), "keep up")
+        val found = fragment.shownResults().single { it.key == "pref_ai_pace_warn" }
+        assertEquals(context.getString(R.string.pref_cat_ai), found.place)
+        assertFalse(found.advanced)
+    }
+
+    @Test
     fun findsASummary() {
         val (controller, fragment) = open()
         search(controller.get(), "gliding")

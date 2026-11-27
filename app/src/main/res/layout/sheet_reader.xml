@@ -311,6 +311,7 @@
           the book or its whole folder
         -->
         <TextView
+            android:id="@+id/sheet_ai_section"
             style="@style/Widget.Emanata.SheetSection"
             android:text="@string/sheet_ai" />
 

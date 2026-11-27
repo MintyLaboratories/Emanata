@@ -9,6 +9,7 @@ import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Environment
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ListView
@@ -120,6 +121,13 @@ class FolderPickerTest {
 
     private fun AlertDialog.home(): View = findViewById(R.id.picker_home)!!
 
+    /** Presses and releases the back key on the dialog's window, where the system delivers it. */
+    private fun AlertDialog.pressBack() {
+        val decor = window!!.decorView
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        decor.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+    }
+
     private fun activity() = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
 
     @Test
@@ -179,10 +187,10 @@ class FolderPickerTest {
 
         dialog.tapRow("a")
         waitFor(dialog, "Storage", "a")
-        dialog.onBackPressedDispatcher.onBackPressed()
+        dialog.pressBack()
         waitFor(dialog, "Storage")
         assertTrue("back goes up while there is an up", dialog.isShowing)
-        dialog.onBackPressedDispatcher.onBackPressed()
+        dialog.pressBack()
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse("back at a root closes the picker", dialog.isShowing)
         assertNull(picked)

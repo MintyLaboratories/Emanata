@@ -82,6 +82,16 @@ class EmanataDataTest {
     }
 
     @Test
+    fun aDeclarationHoldsOnlyInsideItsElement() {
+        fun undeclared(d: EmanataData) = d.xml().replace(" xmlns:em=\"urn:emanata:meta\"", "")
+        // Declared on a sibling already closed: the prefix is unbound after it.
+        assertNull(ComicInfo.parse("<ComicInfo><a xmlns:em=\"urn:emanata:meta\" />${undeclared(data)}</ComicInfo>").emanata)
+        // Shadowed inside another element, then bound again by the root's once that closes.
+        val shadowed = "<w xmlns:em=\"urn:someone:else\">${undeclared(data.copy(cover = "009.jpg"))}</w>"
+        assertEquals(data, ComicInfo.parse("<ComicInfo xmlns:em=\"urn:emanata:meta\">$shadowed${undeclared(data)}</ComicInfo>").emanata)
+    }
+
+    @Test
     fun recordsOfAnotherNamespaceInsideAreNotOurs() {
         val xml = "<ComicInfo><em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\">" +
             "<x:Book xmlns:x=\"urn:someone:else\" dir=\"ltr\" vetted=\"true\" /><Alone k=\"a.jpg\" />" +

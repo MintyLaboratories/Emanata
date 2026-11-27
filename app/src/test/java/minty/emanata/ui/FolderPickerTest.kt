@@ -284,6 +284,22 @@ class FolderPickerTest {
     }
 
     @Test
+    fun aShareFolderGoneAfterItWasListedListsItsParentAgain() {
+        val (_, share) = share()
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope) {}.browseFrom(share.path + "/Series")
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A", "Series")
+        assertEquals(listOf("..", "Inner"), dialog.rows())
+
+        File(tmp.root, "share/Series/Inner").delete()
+        dialog.tapRow("Inner")
+        idleUntil("the gone note") { ShadowToast.getTextOfLatestToast() == "That folder no longer exists" }
+        idleUntil("Series read again without Inner") { dialog.rows() == listOf("..") }
+        assertEquals(listOf("Share A", "Series"), dialog.crumbs())
+    }
+
+    @Test
     fun thePickerTakesAllTheHeightOfferedUpToItsCap() {
         val activity = activity()
         val layout = android.view.LayoutInflater.from(activity).inflate(R.layout.dialog_folder_picker, null) as FillHeightLayout

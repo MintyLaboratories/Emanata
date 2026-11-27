@@ -195,8 +195,10 @@ class FolderBrowser(
                 try {
                     dir.entries()
                 } catch (e: RemoteException) {
-                    if (e.reason == RemoteException.Reason.MISSING) return null
-                    throw e
+                    if (e.reason != RemoteException.Reason.MISSING) throw e
+                    // The stat kept from its parent's listing would still call it a folder.
+                    Remotes.forgetStat(dir.absolutePath)
+                    return null
                 }
             } else {
                 if (!dir.isDirectory) return null

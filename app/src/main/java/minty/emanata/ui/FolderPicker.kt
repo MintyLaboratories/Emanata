@@ -21,11 +21,12 @@ import java.io.File
  * Picks a folder: the favorite folders first (labeled as in the Favorites tab),
  * then the storage roots, then "Other folder…" to browse for one in one dialog
  * ([FolderBrowser]) from the phone storage root. Folders are read in [scope] off the
- * main thread.
+ * main thread. [forLocation] marks picking a library's location ([FolderBrowser]).
  */
 class FolderPicker(
     private val context: Context,
     private val scope: CoroutineScope,
+    private val forLocation: Boolean = false,
     private val roots: List<StorageRoot> = StorageRoots.list(context),
     private val onPick: (String) -> Unit
 ) {
@@ -64,7 +65,7 @@ class FolderPicker(
         private set
 
     private fun browse(dir: File) {
-        browser = FolderBrowser(context, scope, roots, onPick).also { it.open(dir) }
+        browser = FolderBrowser(context, scope, roots, forLocation, onPick).also { it.open(dir) }
     }
 
     companion object {

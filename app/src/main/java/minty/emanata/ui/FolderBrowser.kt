@@ -2,20 +2,25 @@ package minty.emanata.ui
 
 import android.content.Context
 import android.content.DialogInterface
+import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -25,28 +30,34 @@ import minty.emanata.data.Crumb
 import minty.emanata.data.Crumbs
 import minty.emanata.data.MissingFolder
 import minty.emanata.data.StorageRoot
+import minty.emanata.files.FileSpaces
+import minty.emanata.files.Transfer
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.FileUtils
 import minty.emanata.util.NaturalOrder
 import java.io.File
 
 /**
  * The folder picker's one dialog: the folder shown as crumbs ("Storage" for the
  * phone storage root) with a house button to that root, then `..` and the folders
- * in it. Tapping a folder, `..` or a crumb, the house or the back key (as `..`)
- * changes the dialog in place; OK picks the folder shown. `..` at a device volume's
- * root leads to the volume list (phone storage, SD cards, USB drives), where OK is
- * off; at the phone storage root only while another volume is mounted. Folders are
- * read in [scope] off the main thread; the dialog shows once the first folder is
- * read, and each later one replaces the list when it is read, a newer move winning
- * over an older one still reading.
+ * in it. Tapping a folder, `..` or a crumb, the house
+ * or the back key (as `..`) changes the dialog in place; OK picks the folder shown,
+ * New makes a folder in it and moves there. `..` at a device volume's root leads to
+ * the volume list (phone storage, SD cards, USB drives), where OK and New are off;
+ * at the phone storage root only while another volume is mounted. Folders are read
+ * in [scope] off the main thread; the dialog shows once the first folder is read,
+ * and each later one replaces the list when it is read, a newer move winning over
+ * an older one still reading. [forLocation] marks picking a library's location:
+ * New then takes a warning color at a volume's root.
  */
 class FolderBrowser(
     private val context: Context,
     private val scope: CoroutineScope,
     private val roots: List<StorageRoot>,
+    private val forLocation: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
     private val view: View = LayoutInflater.from(context).inflate(R.layout.dialog_folder_picker, null)
@@ -81,7 +92,7 @@ class FolderBrowser(
     /** Where `..` and the back key lead from what is shown; null at the top. */
     private var up: (() -> Unit)? = null
 
-    /** Reads the folder moved to last. */
+    /** Reads the folder moved to last, or makes the new folder. */
     @VisibleForTesting
     var reading: Job? = null
         private set
@@ -191,10 +202,80 @@ class FolderBrowser(
         updateButtons()
     }
 
-    /** OK works on a folder only. */
+    /** True when [dir] is the root of a device volume (phone storage, an SD card, a USB drive). */
+    private fun atVolumeRoot(dir: File): Boolean {
+        val root = StorageRoot.bound(dir.absolutePath, roots) ?: return false
+        return root.kind != StorageRoot.Kind.SHARE && dir.absolutePath == root.path
+    }
+
+    /** OK and New work on a folder only; New warns at a volume's root when picking a library's location. */
     private fun updateButtons() {
         val d = dialog ?: return
-        d.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = shown != null
+        val dir = shown
+        d.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = dir != null
+        val new = d.getButton(DialogInterface.BUTTON_NEUTRAL) ?: return
+        new.isEnabled = dir != null
+        val normal = new.getTag(R.id.picker_plain_color) as? ColorStateList
+            ?: new.textColors.also { new.setTag(R.id.picker_plain_color, it) }
+        val warn = forLocation && dir != null && atVolumeRoot(dir)
+        new.setTextColor(if (warn) ColorStateList.valueOf(MaterialColors.getColor(new, com.google.android.material.R.attr.colorTertiary)) else normal)
+    }
+
+    /** Asks for a name and makes that folder in the folder shown; the name reads "Emanata" at a volume's root. */
+    private fun askNewFolder() {
+        val dir = shown ?: return
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = context.getString(R.string.new_folder_hint)
+            if (atVolumeRoot(dir)) {
+                setText(NEW_AT_ROOT)
+                selectAll()
+            }
+        }
+        val pad = context.resources.getDimensionPixelSize(R.dimen.space_5)
+        val container = LinearLayout(context).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val ask = AlertDialog.Builder(context)
+            .setTitle(R.string.menu_new_folder)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        newFolderDialog = ask
+        Immersive.follow(ask).show()
+    }
+
+    /** The name dialog last opened by New. */
+    @VisibleForTesting
+    var newFolderDialog: AlertDialog? = null
+        private set
+
+    /** Makes folder [name] in [dir] and moves into it; a newer move wins over it. */
+    private fun makeFolder(dir: File, name: String) {
+        if (name.isEmpty()) return
+        if (!FileUtils.isSafeName(name)) {
+            Toast.makeText(context, R.string.invalid_name, Toast.LENGTH_SHORT).show()
+            return
+        }
+        stop()
+        val path = Transfer.child(dir.absolutePath, name)
+        reading = scope.launch {
+            val failure = withContext(AppDispatchers.io) {
+                val space = FileSpaces.of(path)
+                when {
+                    runCatching { space.stat(path) }.getOrNull() != null -> R.string.file_exists
+                    runCatching { space.mkdir(path) }.isFailure -> R.string.op_failed
+                    else -> null
+                }
+            }
+            if (failure != null) {
+                Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            open(Remotes.file(path))
+        }
     }
 
     private fun create(): AlertDialog {
@@ -202,8 +283,14 @@ class FolderBrowser(
             .setView(view)
             .setPositiveButton(android.R.string.ok) { _, _ -> shown?.let { onPick(it.absolutePath) } }
             .setNegativeButton(R.string.cancel, null)
+            .setNeutralButton(R.string.picker_new, null)
             .create()
         d.onBackPressedDispatcher.addCallback(back)
+        d.setOnShowListener {
+            // Set here, so New opens its question without closing the picker.
+            d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { askNewFolder() }
+            updateButtons()
+        }
         d.setOnDismissListener { stop() }
         return Immersive.follow(d)
     }
@@ -254,6 +341,9 @@ class FolderBrowser(
     companion object {
         /** How long a folder may take to read before the dialog shows it is reading. */
         const val PROGRESS_DELAY_MS = 300L
+
+        /** The name New offers at a volume's root. */
+        const val NEW_AT_ROOT = "Emanata"
 
         /** The folders in [dir] by name, dot-folders left out; null when [dir] is gone. Throws when its share fails. Blocking. */
         fun foldersIn(dir: File): List<File>? {

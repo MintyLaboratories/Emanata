@@ -13,12 +13,14 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.Library
 import minty.emanata.data.StorageRoot
@@ -397,6 +399,31 @@ class FolderPickerTest {
 
     private fun AlertDialog.ok(): Button = getButton(DialogInterface.BUTTON_POSITIVE)
 
+    private fun AlertDialog.new(): Button = getButton(DialogInterface.BUTTON_NEUTRAL)
+
+    private fun color(view: View, attr: Int) = MaterialColors.getColor(view, attr)
+
+    /** Presses New and answers its question with [name] (or what it offers when null); returns what it offered. */
+    private fun AlertDialog.makeFolder(picker: FolderPicker, name: String?): String {
+        new().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("New keeps the picker open", isShowing)
+        val ask = picker.browser!!.newFolderDialog!!
+        assertTrue(ask.isShowing)
+        val input = findEdit(ask.window!!.decorView)!!
+        val offered = input.text.toString()
+        if (name != null) input.setText(name)
+        ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        return offered
+    }
+
+    private fun findEdit(view: View): EditText? = when (view) {
+        is EditText -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findEdit(view.getChildAt(it)) }
+        else -> null
+    }
+
     @Test
     fun parentAtStorageLeadsToTheVolumeListWhileADriveIsMounted() {
         File(root, "Alpha").mkdirs()
@@ -417,6 +444,7 @@ class FolderPickerTest {
         assertEquals(listOf("Storage", "SD card", "Drive A"), dialog.rows())
         assertTrue(picker.browser!!.atVolumes)
         assertFalse("OK is off on the volume list", dialog.ok().isEnabled)
+        assertFalse("New is off on the volume list", dialog.new().isEnabled)
         assertEquals(View.VISIBLE, dialog.home().visibility)
         assertEquals(View.GONE, dialog.findViewById<View>(R.id.picker_empty)!!.visibility)
 
@@ -424,6 +452,7 @@ class FolderPickerTest {
         waitFor(dialog, "Drive A")
         assertEquals("the parent row at a drive's root leads back to the list", listOf("..", "Scans"), dialog.rows())
         assertTrue(dialog.ok().isEnabled)
+        assertTrue(dialog.new().isEnabled)
         dialog.pressBack()
         waitFor(dialog, "Storage devices")
         dialog.tapRow("Storage")
@@ -460,5 +489,87 @@ class FolderPickerTest {
         dialog.ok().performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(usb.path, picked)
+    }
+
+    @Test
+    fun newMakesAFolderInTheFolderShownAndMovesIntoIt() {
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope) { picked = it }
+        picker.show()
+        val first = dialogAfter("the picker", null)
+        first.listView.performItemClick(null, 1, 1)
+        val dialog = dialogAfter("the device's folders", first)
+        waitFor(dialog, "Storage")
+        assertEquals("New", dialog.new().text.toString())
+        assertEquals("no warning outside a library's location", color(dialog.new(), androidx.appcompat.R.attr.colorPrimary), dialog.new().currentTextColor)
+
+        assertEquals("Emanata", dialog.makeFolder(picker, null))
+        waitFor(dialog, "Storage", "Emanata")
+        assertTrue(File(root, "Emanata").isDirectory)
+
+        assertEquals("only a root offers a name", "", dialog.makeFolder(picker, "Vol 2"))
+        waitFor(dialog, "Storage", "Emanata", "Vol 2")
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage", "Emanata")
+
+        ShadowToast.reset()
+        dialog.makeFolder(picker, "Vol 2")
+        idleUntil("the taken note") { ShadowToast.getTextOfLatestToast() == "That name is already taken" }
+        assertEquals(listOf("Storage", "Emanata"), dialog.crumbs())
+        dialog.makeFolder(picker, "a/b")
+        assertEquals("That name is not allowed", ShadowToast.getTextOfLatestToast())
+        assertFalse(File(root, "Emanata/a").exists())
+
+        dialog.tapRow("Vol 2")
+        waitFor(dialog, "Storage", "Emanata", "Vol 2")
+        dialog.ok().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(File(root, "Emanata/Vol 2").absolutePath, picked)
+    }
+
+    @Test
+    fun newOnAShareMakesTheFolderThereOrSaysItFailed() {
+        val (fake, share) = share()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true) {}
+        picker.browseFrom(share.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A")
+        assertEquals("a share's root is no volume root", color(dialog.new(), androidx.appcompat.R.attr.colorPrimary), dialog.new().currentTextColor)
+        dialog.tapRow("Series")
+        waitFor(dialog, "Share A", "Series")
+
+        dialog.makeFolder(picker, "Fresh")
+        waitFor(dialog, "Share A", "Series", "Fresh")
+        assertTrue(File(tmp.root, "share/Series/Fresh").isDirectory)
+
+        fake.readOnly = true
+        ShadowToast.reset()
+        dialog.makeFolder(picker, "Other")
+        idleUntil("the failure note") { ShadowToast.getTextOfLatestToast() == "Operation failed" }
+        assertEquals(listOf("Share A", "Series", "Fresh"), dialog.crumbs())
+    }
+
+    @Test
+    fun newWarnsAtAVolumeRootWhenPickingALibrarysLocation() {
+        File(root, "a").mkdirs()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "b")
+        val roots = StorageRoots.ordered(StorageRoots.list(context) + usb)
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true, roots = roots) {}
+        picker.browseFrom(usb.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Drive A")
+        val warn = color(dialog.new(), com.google.android.material.R.attr.colorTertiary)
+        val plain = color(dialog.new(), androidx.appcompat.R.attr.colorPrimary)
+        assertEquals(warn, dialog.new().currentTextColor)
+        assertEquals("Emanata", dialog.makeFolder(picker, ""))
+        dialog.tapRow("b")
+        waitFor(dialog, "Drive A", "b")
+        assertEquals(plain, dialog.new().currentTextColor)
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        assertEquals(warn, dialog.new().currentTextColor)
     }
 }

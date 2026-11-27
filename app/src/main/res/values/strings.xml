@@ -1357,6 +1357,7 @@
     <string name="picker_parent_description">Parent folder</string>
     <string name="picker_empty">No folders here</string>
     <string name="picker_volumes">Storage devices</string>
+    <string name="picker_new">New</string>
     <string name="pref_group_favorites">Group favorites</string>
     <string name="pref_group_favorites_desc">Show favorites under Libraries, Sets and Comics</string>
     <string name="section_libraries">Libraries</string>

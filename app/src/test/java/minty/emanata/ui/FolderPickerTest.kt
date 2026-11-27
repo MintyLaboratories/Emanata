@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.toggleFavorite
 import android.Manifest
@@ -8,25 +9,51 @@ import android.app.Dialog
 import android.content.DialogInterface
 import android.os.Environment
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ListView
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
 import minty.emanata.data.Library
+import minty.emanata.data.StorageRoot
+import minty.emanata.data.StorageRoots
+import minty.emanata.net.AesGcmBox
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Metered
+import minty.emanata.net.Remotes
+import minty.emanata.net.ShareStore
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class FolderPickerTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     private lateinit var context: Application
     private lateinit var root: File
@@ -36,12 +63,19 @@ class FolderPickerTest {
         context = ApplicationProvider.getApplicationContext()
         shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        for (name in listOf("ui", "library", "favorite_kinds")) context.getSharedPreferences(name, 0).edit().clear().commit()
+        for (name in listOf("ui", "library", "favorite_kinds", "shares")) context.getSharedPreferences(name, 0).edit().clear().commit()
         root = Environment.getExternalStorageDirectory()
         root.mkdirs()
     }
 
-    /** Waits until a dialog other than [shown] opens: each list of folders does once read on the IO pool. Returns it. */
+    @After
+    fun tearDown() {
+        Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
+        Metered.forget()
+        Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+    }
+
+    /** Waits until a dialog other than [shown] opens: each list of folders is read on the IO pool. Returns it. */
     private fun dialogAfter(what: String, shown: Dialog?): AlertDialog {
         idleUntil(what) { ShadowDialog.getLatestDialog()?.let { it !== shown && it.isShowing } == true }
         return ShadowDialog.getLatestDialog() as AlertDialog
@@ -50,27 +84,216 @@ class FolderPickerTest {
     private fun AlertDialog.items(): List<String> =
         (0 until listView.adapter.count).map { listView.adapter.getItem(it).toString() }
 
+    private fun AlertDialog.list(): ListView = findViewById(R.id.picker_list)!!
+
+    /** The rows as they read: `..` and the folder names. */
+    private fun AlertDialog.rows(): List<String> {
+        val list = list()
+        return (0 until list.adapter.count).map {
+            list.adapter.getView(it, null, list).findViewById<TextView>(R.id.picker_row_name).text.toString()
+        }
+    }
+
+    private fun AlertDialog.crumbs(): List<String> = findViewById<CrumbBar>(R.id.picker_crumbs)!!.crumbs.map { it.label }
+
+    private fun AlertDialog.tapRow(name: String) {
+        val at = rows().indexOf(name)
+        assertTrue("no row $name in ${rows()}", at >= 0)
+        list().performItemClick(list().adapter.getView(at, null, list()), at, at.toLong())
+    }
+
+    /** Taps the crumb reading [label], as a finger would. */
+    private fun AlertDialog.tapCrumb(label: String) {
+        val view = findText(findViewById<CrumbBar>(R.id.picker_crumbs)!!, label)
+        assertTrue("crumb $label not tappable", view!!.performClick())
+    }
+
+    private fun findText(view: View, text: String): TextView? = when (view) {
+        is TextView -> view.takeIf { it.text.toString() == text }
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findText(view.getChildAt(it), text) }
+        else -> null
+    }
+
+    /** Waits until [dialog] shows the folder with [crumbs]. */
+    private fun waitFor(dialog: AlertDialog, vararg crumbs: String) =
+        idleUntil("the picker at ${crumbs.joinToString(" / ")}") { dialog.crumbs() == crumbs.toList() }
+
+    private fun AlertDialog.home(): View = findViewById(R.id.picker_home)!!
+
+    private fun activity() = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+
     @Test
-    fun listsFavoriteFoldersFirstThenRootsThenBrowsing() {
+    fun listsFavoriteFoldersFirstThenRootsThenBrowsingInOneDialog() {
         val library = Library(context)
         val alpha = File(root, "Alpha").apply { mkdirs() }
         val beta = File(root, "Beta").apply { mkdirs() }
         val book = File(root, "a.cbz").apply { createNewFile() }
         listOf(beta, book, alpha).forEach { library.toggleFavorite(it) }
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        val activity = activity()
         var picked: String? = null
         FolderPicker(activity, activity.lifecycleScope) { picked = it }.show()
         val first = dialogAfter("the picker", null)
         assertEquals(listOf("Alpha", "Beta", "Device", "Other folder…"), first.items())
 
         first.listView.performItemClick(null, 3, 3)
-        val top = dialogAfter("the device's folders", first)
-        assertEquals(listOf("Alpha", "Beta"), top.items().filter { it == "Alpha" || it == "Beta" })
-        val alphaAt = top.items().indexOf("Alpha")
-        top.listView.performItemClick(null, alphaAt, alphaAt.toLong())
-        dialogAfter("the folders in Alpha", top).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val browser = dialogAfter("the device's folders", first)
+        waitFor(browser, "Storage")
+        assertEquals(listOf("Alpha", "Beta"), browser.rows())
+        assertEquals(View.GONE, browser.home().visibility)
+
+        browser.tapRow("Alpha")
+        waitFor(browser, "Storage", "Alpha")
+        assertSame("the same dialog shows the next folder", browser, ShadowDialog.getLatestDialog())
+        assertTrue(browser.isShowing)
+        assertEquals(listOf(".."), browser.rows())
+        assertEquals(View.VISIBLE, browser.home().visibility)
+        assertEquals(View.VISIBLE, browser.findViewById<View>(R.id.picker_empty)!!.visibility)
+        assertEquals("No folders here", browser.findViewById<TextView>(R.id.picker_empty)!!.text.toString())
+
+        browser.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals(alpha.absolutePath, picked)
+    }
+
+    @Test
+    fun parentRowCrumbsHouseAndBackMoveInPlace() {
+        val deep = File(root, "a/b/c").apply { mkdirs() }
+        File(root, "a/b/c2").mkdirs()
+        val activity = activity()
+        var picked: String? = null
+        FolderPicker(activity, activity.lifecycleScope) { picked = it }.browseFrom(deep.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "a", "b", "c")
+
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage", "a", "b")
+        assertEquals(listOf("..", "c", "c2"), dialog.rows())
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.picker_empty)!!.visibility)
+
+        dialog.tapCrumb("a")
+        waitFor(dialog, "Storage", "a")
+
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        assertFalse("no .. at a root", ".." in dialog.rows())
+
+        dialog.tapRow("a")
+        waitFor(dialog, "Storage", "a")
+        dialog.onBackPressedDispatcher.onBackPressed()
+        waitFor(dialog, "Storage")
+        assertTrue("back goes up while there is an up", dialog.isShowing)
+        dialog.onBackPressedDispatcher.onBackPressed()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("back at a root closes the picker", dialog.isShowing)
+        assertNull(picked)
+        assertSame(dialog, ShadowDialog.getLatestDialog())
+    }
+
+    @Test
+    fun listsOnlyFoldersInNaturalOrderWithoutDotFolders() {
+        val top = File(root, "top")
+        listOf("10", "9", ".hidden", "Comics").forEach { File(top, it).mkdirs() }
+        File(top, "book.cbz").createNewFile()
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope) {}.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        assertEquals(listOf("..", "9", "10", "Comics"), dialog.rows())
+    }
+
+    @Test
+    fun aFolderGoneByThenListsItsNearestParentSayingSo() {
+        val a = File(root, "a").apply { mkdirs() }
+        val doomed = File(a, "doomed").apply { mkdirs() }
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope) {}.browseFrom(File(a, "missing/deeper").absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "a")
+        assertEquals("That folder no longer exists", ShadowToast.getTextOfLatestToast())
+
+        ShadowToast.reset()
+        doomed.delete()
+        dialog.tapRow("doomed")
+        idleUntil("the gone note") { ShadowToast.getTextOfLatestToast() == "That folder no longer exists" }
+        idleUntil("a read again without doomed") { dialog.rows() == listOf("..") }
+        assertEquals(listOf("Storage", "a"), dialog.crumbs())
+        assertSame(dialog, ShadowDialog.getLatestDialog())
+    }
+
+    /** A share served from a local folder holding `Series/Inner`, its root among the storage roots. */
+    private fun share(): Pair<FakeRemoteFs, StorageRoot> {
+        val dir = tmp.newFolder("share")
+        File(dir, "Series/Inner").mkdirs()
+        val fake = FakeRemoteFs(dir)
+        ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        ShareStore(context).put(FakeRemoteFs.share())
+        Remotes.init(context)
+        Remotes.connector = { fake }
+        return fake to StorageRoots.list(context).first { it.kind == StorageRoot.Kind.SHARE }
+    }
+
+    @Test
+    fun aShareThatFailsShowsTheFolderEmptyWithTheReason() {
+        val (fake, share) = share()
+        fake.offline = true
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope) {}.browseFrom(share.path + "/Series")
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A", "Series")
+        assertEquals(listOf(".."), dialog.rows())
+        assertEquals("Share A is not reachable", dialog.findViewById<TextView>(R.id.picker_empty)!!.text.toString())
+        assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.picker_empty)!!.visibility)
+    }
+
+    @Test
+    fun aSlowFolderShowsReadingAndANewerMoveWins() {
+        val (fake, share) = share()
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope) { picked = it }
+        picker.browseFrom(share.path + "/Series")
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A", "Series")
+        assertEquals(listOf("..", "Inner"), dialog.rows())
+        val progress = dialog.findViewById<View>(R.id.picker_progress)!!
+
+        val gate = CountDownLatch(1)
+        fake.slow = gate
+        val listed = fake.lists
+        dialog.tapRow("Inner")
+        awaitUntil("the share asked for Inner") { fake.held.get() == 1 }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FolderBrowser.PROGRESS_DELAY_MS - 1))
+        assertEquals(View.INVISIBLE, progress.visibility)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        assertEquals(View.VISIBLE, progress.visibility)
+        assertEquals("the folder shown stays until the next one is read", listOf("Share A", "Series"), dialog.crumbs())
+
+        val stale = picker.browser!!.reading!!
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        assertEquals(View.INVISIBLE, progress.visibility)
+        fake.slow = null
+        gate.countDown()
+        idleUntil("the read of Inner over") { stale.isCompleted }
+        assertTrue(fake.lists > listed)
+        assertEquals(listOf("Storage"), dialog.crumbs())
+
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(root.absolutePath, picked)
+    }
+
+    @Test
+    fun thePickerTakesAllTheHeightOfferedUpToItsCap() {
+        val activity = activity()
+        val layout = android.view.LayoutInflater.from(activity).inflate(R.layout.dialog_folder_picker, null) as FillHeightLayout
+        val width = View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY)
+        layout.measure(width, View.MeasureSpec.makeMeasureSpec(layout.maxHeight / 2, View.MeasureSpec.AT_MOST))
+        assertEquals("an empty picker still fills what is offered", layout.maxHeight / 2, layout.measuredHeight)
+        layout.measure(width, View.MeasureSpec.makeMeasureSpec(layout.maxHeight * 2, View.MeasureSpec.AT_MOST))
+        assertEquals(layout.maxHeight, layout.measuredHeight)
+        layout.measure(width, View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        assertEquals(layout.maxHeight, layout.measuredHeight)
     }
 
     @Test

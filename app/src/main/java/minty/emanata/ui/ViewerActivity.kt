@@ -1315,13 +1315,26 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         DirectionDetection.Source.PUBLISHER -> getString(R.string.direction_from_publisher, found.detail.orEmpty())
         DirectionDetection.Source.SHAPE -> getString(R.string.direction_from_shape)
         DirectionDetection.Source.SEAMS -> getString(R.string.direction_from_seams)
+        DirectionDetection.Source.EMBEDDED, DirectionDetection.Source.EMBEDDED_UNVETTED -> getString(R.string.direction_from_embedded)
     }
 
-    /** The direction on screen and where it comes from: the folder, the book's contents, or the default. */
+    /**
+     * The direction on screen and where it comes from: the book's own (set for it, or from its
+     * embedded data), with the folder's when that differs, which it overrides; the folder; the
+     * book's contents; or the default.
+     */
     private fun directionInfo(): String {
         val found = found()
         val name = directionName(readingDir)
         return when {
+            folderDirection() && layoutOwn -> {
+                val id = bookId
+                val embedded = id != null && library.embeddedDirection(id)?.key == readingDir
+                val source = getString(if (embedded) R.string.direction_source_embedded else R.string.direction_source_book)
+                val folder = layoutFolder()?.let { library.folderLayout(it) }?.takeIf { it.dirChosen }?.dir
+                if (folder != null && folder != readingDir) getString(R.string.direction_info_over, name, source, directionName(folder))
+                else getString(R.string.direction_info, name, source)
+            }
             folderDirection() -> getString(R.string.direction_info, name, getString(R.string.direction_source_folder))
             detectedActive && found != null -> getString(R.string.direction_detected, name, detectedFrom(found))
             else -> getString(R.string.direction_info, name, getString(R.string.direction_source_default))

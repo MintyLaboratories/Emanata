@@ -5,10 +5,12 @@ import java.util.Locale
 
 /**
  * Works out a book's reading direction from what it carries, strongest signal first:
- *  1. ComicInfo `Manga=YesAndRightToLeft`;
- *  2. a wraparound cover whose barcode and tallest text name the same front half
+ *  1. a vetted direction in Emanata's embedded data ([minty.emanata.meta.EmanataData]);
+ *  2. ComicInfo `Manga=YesAndRightToLeft`;
+ *  3. an unvetted direction in Emanata's embedded data (detected, or not reviewed);
+ *  4. a wraparound cover whose barcode and tallest text name the same front half
  *     ([Wraparound.Fronts.agreed]): on the left it reads right to left, on the right left to right;
- *  3. a manga publisher, from ComicInfo `Publisher` or a bracketed tag in the file or page names.
+ *  5. a manga publisher, from ComicInfo `Publisher` or a bracketed tag in the file or page names.
  * Null when nothing tells. Manga-style page names (`c001 (v01) - p000`) never decide
  * alone: western scans use them too. Free of Android types.
  */
@@ -17,9 +19,10 @@ object DirectionDetection {
     /**
      * Which signal decided, [key] stored. [SHAPE] and [SEAMS] find top-to-bottom slices
      * ([Slices]): their shape alone, or their shape and seams that run on from one slice
-     * to the next.
+     * to the next. [EMBEDDED] is a vetted direction in Emanata's embedded data, [EMBEDDED_UNVETTED]
+     * an unvetted one.
      */
-    enum class Source(val key: Int) { COMIC_INFO(0), COVER(1), PUBLISHER(2), SHAPE(3), SEAMS(4) }
+    enum class Source(val key: Int) { COMIC_INFO(0), COVER(1), PUBLISHER(2), SHAPE(3), SEAMS(4), EMBEDDED(5), EMBEDDED_UNVETTED(6) }
 
     /** A detected [direction], from [source]; [detail] names the publisher when that decided. */
     data class Detected(val direction: ReadingDirection, val source: Source, val detail: String? = null) {
@@ -67,14 +70,17 @@ object DirectionDetection {
 
     /** What the book's ComicInfo and names alone tell: every signal but the cover. */
     fun fromContents(info: ComicInfo?, fileName: String, pageNames: List<String>): Detected? {
+        val embedded = info?.emanata?.direction
+        if (embedded != null && embedded.vetted) return Detected(embedded.dir, Source.EMBEDDED)
         if (info?.manga == ComicInfo.Manga.YES_RTL) return Detected(ReadingDirection.RTL, Source.COMIC_INFO)
+        if (embedded != null) return Detected(embedded.dir, Source.EMBEDDED_UNVETTED)
         val publisher = MangaPublishers.match(info?.publisher)
             ?: (sequenceOf(fileName) + pageNames.asSequence()).flatMap { bracketTags(it) }.firstNotNullOfOrNull { MangaPublishers.match(it) }
         return publisher?.let { Detected(ReadingDirection.RTL, Source.PUBLISHER, it) }
     }
 
     /** True when [contents] already decides, so the cover need not be looked at. */
-    fun outranksCover(contents: Detected?): Boolean = contents?.source == Source.COMIC_INFO
+    fun outranksCover(contents: Detected?): Boolean = contents?.source.let { it == Source.COMIC_INFO || it == Source.EMBEDDED || it == Source.EMBEDDED_UNVETTED }
 
     /** [contents] with the wraparound cover's agreed [front] half ([Wraparound.Fronts.agreed]) in its place among the signals. */
     fun withCover(contents: Detected?, front: Wraparound.Half?): Detected? = when {

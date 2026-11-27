@@ -21,13 +21,16 @@ import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelNames
+import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import minty.emanata.ai.ShaderCatalog
 import minty.emanata.ai.UserModel
+import minty.emanata.ai.UserModels
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,6 +194,31 @@ class ModelPickerTest {
         // The info table's Speed row states the same time, not the catalog's slow one.
         assertEquals(ModelRatings.speed(4_000), ratings(row).first { it.first == "Speed" }.second)
         assertTrue(ModelRatings.speed(4_000)!! > ModelRatings.SLOW_SPEED)
+    }
+
+    @Test
+    fun anImportedModelsStarsInAPickerFollowItsTimeLearnedHere() {
+        // The app's start tidies the store on the imports' thread: done before this test writes it.
+        ModelImports.settle()
+        val store = ModelStore.of(app)
+        store.root.deleteRecursively()
+        try {
+            val files = store.userFiles(store.staging("user-1").apply { mkdirs() })
+            files.param.writeText("7767517")
+            files.bin.writeBytes(ByteArray(2048))
+            val mine = UserModel("user-1", "Mine", AiStep.UPSCALE, 2, 12_000, files.param.length(), 2048, "a".repeat(64), "b".repeat(64))
+            store.saveUser(mine)
+            UserModels.load(store)
+            // Timed at 12 s when imported; the reader has since run it at 4 s a page.
+            PageTimes.of(app).keep(mine, 4_000)
+            val row = rowOf(picker(AiStep.UPSCALE), "Mine")
+            assertEquals(7, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+            info(row).performClick()
+            assertEquals(7, ratings(row).first { it.first == "Speed" }.second)
+        } finally {
+            store.root.deleteRecursively()
+            UserModels.load(store)
+        }
     }
 
     @Test

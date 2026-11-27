@@ -135,24 +135,27 @@ object ComicInfoWriter {
     /**
      * A ComicInfo.xml document of [fields] and [pages]: schema fields under their schema names in
      * schema order, then other fields in the order given; `<Pages>` in its place when there are
-     * pages. A field whose name is not a plain XML name, a repeated one and a `Pages` one are left out.
+     * pages. A field whose name is not a plain XML name, a repeated one and a `Pages` one are left out,
+     * as is a page attribute whose name is not a plain XML name (a prefixed one: the document declares
+     * no namespaces).
      */
     fun document(fields: List<Pair<String, String>>, pages: List<ComicInfo.Page>): String {
+        val plainPages = pages.map { p -> if (p.attributes.all { isName(it.first) }) p else p.copy(attributes = p.attributes.filter { isName(it.first) }) }
         val seen = HashSet<String>()
         val kept = fields.filter { (name, _) -> isName(name) && !name.equals("Pages", true) && seen.add(name.lowercase()) }
             .sortedBy { rank(it.first) }
         val out = StringBuilder("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo>\n")
-        var pagesDone = pages.isEmpty()
+        var pagesDone = plainPages.isEmpty()
         for ((name, value) in kept) {
             val rank = rank(name)
             if (!pagesDone && rank > PAGES_RANK) {
-                out.append("  ").append(pagesXml(pages)).append('\n')
+                out.append("  ").append(pagesXml(plainPages)).append('\n')
                 pagesDone = true
             }
             val element = ORDER.getOrNull(rank) ?: name
             out.append("  <").append(element).append('>').append(escape(value, attribute = false)).append("</").append(element).append(">\n")
         }
-        if (!pagesDone) out.append("  ").append(pagesXml(pages)).append('\n')
+        if (!pagesDone) out.append("  ").append(pagesXml(plainPages)).append('\n')
         return out.append("</ComicInfo>\n").toString()
     }
 
@@ -171,7 +174,7 @@ object ComicInfoWriter {
         return out.append(newline).append(indent).append("</Pages>").toString()
     }
 
-    /** True for a name without a prefix that XML accepts as an element name. */
+    /** True for a name without a prefix that XML accepts as an element or attribute name. */
     private fun isName(name: String): Boolean =
         name.isNotEmpty() && (name[0].isLetter() || name[0] == '_') && name.all { it.isLetterOrDigit() || it == '_' || it == '-' || it == '.' } &&
             !name.startsWith("xml", ignoreCase = true)

@@ -11,6 +11,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.xml.sax.Attributes
+import org.xml.sax.InputSource
+import org.xml.sax.helpers.DefaultHandler
+import java.io.StringReader
+import javax.xml.parsers.SAXParserFactory
 
 class ComicInfoWriterTest {
 
@@ -222,6 +227,32 @@ class ComicInfoWriterTest {
         val again = ComicInfo.parse(ComicInfoWriter.document(source.fields, tagged.pages))
         assertEquals(source.fields, again.fields)
         assertEquals(tagged.pages, again.pages)
+    }
+
+    @Test
+    fun prefixedPageAttributesAreLeftOutOfANewDocument() {
+        val source = ComicInfo.parse(
+            """
+            <ComicInfo xmlns:x="urn:x">
+              <Pages>
+                <Page Image="0" Key="a.jpg" x:Mine="1" Odd="2" />
+                <Page Image="1" Key="b.jpg" xmlns:y="urn:y" y:Two="3" />
+              </Pages>
+            </ComicInfo>
+            """.trimIndent()
+        )
+        assertEquals("1", source.pages[0].attribute("x:Mine"))
+        val out = listOf(OutputPage("a.jpg", 1, source = "a.jpg", sourceIndex = 0), OutputPage("b.jpg", 1, source = "b.jpg", sourceIndex = 1))
+        val text = ComicInfoWriter.document(source.fields, ComicInfoWriter.pages(out, source.pages))
+        // A namespace-aware reader, as other tools use, accepts it.
+        val seen = ArrayList<List<String>>()
+        val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = true }
+        factory.newSAXParser().parse(InputSource(StringReader(text)), object : DefaultHandler() {
+            override fun startElement(uri: String, localName: String, qName: String, attributes: Attributes) {
+                if (localName == "Page") seen += (0 until attributes.length).map { attributes.getQName(it) }
+            }
+        })
+        assertEquals(listOf(listOf("Image", "ImageSize", "Key", "Odd"), listOf("Image", "ImageSize", "Key")), seen)
     }
 
     @Test

@@ -43,7 +43,7 @@ Classes: `ReaderAi`, `AiQueue`.
 The display size is the side of the reading size over the side of the page, times the scale of the models before it (`Judged`).
 
 - The reading size (`ReadSize`) is the shown size, or the printed size of the book's `PageClass` past a 1.15x zoom.
-- The page's side is its own, after any crop, not the 8 MP input the models get: the plain page shows every source pixel, so a reduced page is not upscaled where its source already has the pixels.
+- The page's side is its own, after any crop, not the 8 MP input the models get: the plain page is drawn from every source pixel (up to 50 MP), so a reduced page is not upscaled where its source already has the pixels.
 - The size is decided for each render at its size.
 
 The reader tells each open book's class (`BookShape`) as its direction, ComicInfo and page sizes become known. When the class changes:

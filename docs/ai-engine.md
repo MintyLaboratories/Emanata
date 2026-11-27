@@ -40,10 +40,10 @@ Classes: `ReaderAi`, `AiQueue`.
 | Artifact removal | Above the cleanup threshold: 50 % by default, or always |
 | Descreen | At every size |
 
-The display size is the side of the reading size over the side of the model's input.
+The display size is the side of the reading size over the side of the page, times the scale of the models before it (`Judged`).
 
 - The reading size (`ReadSize`) is the shown size, or the printed size of the book's `PageClass` past a 1.15x zoom.
-- The model's input is the page after the 8 MP reduction and any model before it.
+- The page's side is its own, after any crop, not the 8 MP input the models get: the plain page shows every source pixel, so a reduced page is not upscaled where its source already has the pixels.
 - The size is decided for each render at its size.
 
 The reader tells each open book's class (`BookShape`) as its direction, ComicInfo and page sizes become known. When the class changes:

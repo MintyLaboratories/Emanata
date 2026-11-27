@@ -51,7 +51,7 @@ A book's ComicInfo.xml may hold Emanata's own data (an `em:Emanata` element). It
 - The cover and the spread choices (Show alone, Pair with next) fill in only where the book has none.
 - Page sizes and seams found before are kept, so they are not checked again.
 - Only pages whose name and size still match keep their data, and pairs and seams only while their pages stay next to each other. When the pages are exactly those it was written for, all of it holds.
-- Nothing is read in twice: a choice changed or cleared later stays as you left it.
+- Nothing is read in twice: a choice changed or cleared later stays as you left it. A backup keeps this, and a copy that takes the book's data over keeps it too. Forgetting the book or Clear library data reads it in again on the next open.
 - A direction nobody confirmed (one that was detected) is not kept. Detection reads it from the book each time: below ComicInfo's `Manga`, above the cover and the publisher.
 
 ### Detect reading direction

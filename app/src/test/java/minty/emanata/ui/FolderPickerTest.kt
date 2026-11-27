@@ -341,6 +341,29 @@ class FolderPickerTest {
     }
 
     @Test
+    fun aFolderGoneWithItsWholeRootKeepsTheFolderShown() {
+        File(root, "a/b").mkdirs()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(File(root, "a").absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "a")
+        val progress = dialog.findViewById<View>(R.id.picker_progress)!!
+
+        assertTrue(root.deleteRecursively())
+        dialog.tapRow("b")
+        val read = picker.browser!!.reading!!
+        idleUntil("the gone note") { ShadowToast.getTextOfLatestToast() == "That folder no longer exists" }
+        idleUntil("the read over") { read.isCompleted }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FolderBrowser.PROGRESS_DELAY_MS))
+        assertEquals("no bar once nothing is left to read", View.INVISIBLE, progress.visibility)
+        assertSame("nowhere else to read", read, picker.browser!!.reading)
+        assertEquals(listOf("Storage", "a"), dialog.crumbs())
+        assertEquals(listOf("..", "b"), dialog.rows())
+        assertTrue(dialog.isShowing)
+    }
+
+    @Test
     fun thePickerTakesAllTheHeightOfferedUpToItsCap() {
         val activity = activity()
         val layout = android.view.LayoutInflater.from(activity).inflate(R.layout.dialog_folder_picker, null) as FillHeightLayout

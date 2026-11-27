@@ -21,7 +21,7 @@ import java.util.Locale
  * pages, the left pages' parity comes from the seams between them when they tell
  * ([Options.seams]: the picture runs on from one page into the next, so those two share
  * a screen; one match alone tells only near the reader), else from what spreads say (a spread starts on a left page), else the run's
- * first page is a left page; [Options.shift] flips it. In one-page reading, two pages
+ * first page is a left page. In one-page reading, two pages
  * whose seam matches show as one ([merge]). The reader's own choices come first: a page
  * shown alone ([Options.alone]) breaks a run like a wide one; a page paired with the next
  * ([Options.paired]) shares a screen with it, whatever its kind, and the run after them
@@ -110,7 +110,7 @@ object Spreads {
     }
 
     /**
-     * Pairing choices: the [coverAlone] option, the book's manual [shift] by one page and
+     * Pairing choices: the [coverAlone] option and
      * the [seams] found so far, by page: the seam between that page and the next in
      * reading order, null where not checked. [visited]
      * holds the pages the reader has had on screen: a lone seam match settles a run only
@@ -120,7 +120,6 @@ object Spreads {
      */
     data class Options(
         val coverAlone: Boolean = true,
-        val shift: Boolean = false,
         val seams: List<SpreadSeams.Verdict?> = emptyList(),
         val visited: Set<Int> = emptySet(),
         val alone: Set<Int> = emptySet(),
@@ -410,23 +409,31 @@ object Spreads {
             val pairs = if (seg.numbered) {
                 val soft = seg.soft && seg.group == previousGroup
                 val bySeams = if (!anchored) seamSide(numberedSeams(seg, pages, options)) else null
-                var parity = if (anchored) Math.floorMod(pages[seg.pages.first()].number, 2L).toInt()
+                val parity = if (anchored) Math.floorMod(pages[seg.pages.first()].number, 2L).toInt()
                 else bySeams ?: parityOf(seg, pages, votes[seg.group], if (soft) previousParity else -1)
-                val flip = options.shift && !anchored
-                if (flip) parity = 1 - parity
-                previousParity = if (flip) 1 - parity else parity
+                previousParity = parity
                 previousGroup = seg.group
                 pairNumbered(seg.pages, pages, parity)
             } else {
                 previousGroup = -2
                 val offset = (if (!anchored) seamSide(positionalSeams(seg, options)) else null) ?: 0
-                pairPositional(seg.pages, if (options.shift && !anchored) 1 - offset else offset)
+                pairPositional(seg.pages, offset)
             }
             out += pairs
             at = seg.pages.last() + 1
         }
         fill(pages.size)
         return out
+    }
+
+    /**
+     * The pages of the book's first run that [pair] pairs: the first run of two or more pages
+     * that may share a screen, in order. Null in a landscape book, or without such a run.
+     */
+    fun firstRun(analysis: Analysis, options: Options = Options()): List<Int>? {
+        if (analysis.landscape) return null
+        val pages = analysis.pages
+        return segments(pages, pairable(pages, options, forcedPairs(pages.size, options))).firstOrNull { it.pages.size >= 2 }?.pages
     }
 
     /**

@@ -393,10 +393,15 @@ class SpreadsTest {
     }
 
     @Test
-    fun shiftMovesPairingByOnePage() {
+    fun theFirstRunIsTheFirstTwoOrMorePagesThatMayShareAScreen() {
         val paths = book(run("page", 1..7, pad = 2))
-        assertEquals("[01][02][03|04][05|06][07]", screens(paths, "page", options = Spreads.Options(shift = true)))
-        assertEquals("[000][001][002|003][004|005][006]", screens(gate.take(7), "Iron Gate 001-", options = Spreads.Options(shift = true)))
+        assertEquals((1..6).toList(), Spreads.firstRun(Spreads.classify(paths)))
+        assertEquals((0..6).toList(), Spreads.firstRun(Spreads.classify(paths), Spreads.Options(coverAlone = false)))
+        assertEquals((2..6).toList(), Spreads.firstRun(Spreads.classify(paths), Spreads.Options(alone = setOf(1))))
+        // A page alone between the cover and a wide page is no run.
+        assertEquals((3..6).toList(), Spreads.firstRun(Spreads.classify(paths, sizes(paths, setOf("page03")))))
+        assertEquals(null, Spreads.firstRun(Spreads.classify(paths, paths.map { wide })))
+        assertEquals(null, Spreads.firstRun(Spreads.classify(paths.take(2))))
     }
 
     @Test
@@ -460,10 +465,10 @@ class SpreadsTest {
     fun aPagePairedWithTheNextSharesItsScreenAndTheRunAfterStartsOnTheLeft() {
         val paths = book(run("page", 1..9, pad = 2))
         assertEquals("[01][02][03|04][05|06][07|08][09]", screens(paths, "page", options = Spreads.Options(paired = setOf(2))))
-        // Whatever Shift or seams say of the run after it.
+        // Whatever seams say of the run after it.
         val match = SpreadSeams.Verdict(SpreadSeams.Seam.MATCH, 0.9)
         val seams = List(paths.size) { if (it == 5) match else null }
-        val options = Spreads.Options(shift = true, seams = seams, visited = setOf(5), paired = setOf(2))
+        val options = Spreads.Options(seams = seams, visited = setOf(5), paired = setOf(2))
         assertEquals("[01][02][03|04][05|06][07|08][09]", screens(paths, "page", options = options))
         // A cover shown alone by default pairs when asked; pairs that overlap keep the first.
         assertEquals("[01|02][03|04][05|06][07|08][09]", screens(paths, "page", options = Spreads.Options(paired = setOf(0))))
@@ -578,13 +583,6 @@ class SpreadsTest {
     }
 
     @Test
-    fun theManualShiftStillFlipsASeamCorrection() {
-        val paths = book(run("page", 1..9, pad = 2))
-        val options = Spreads.Options(shift = true, seams = seams(paths.size, mapOf(2 to match)), visited = setOf(0))
-        assertEquals("[01][02|03][04|05][06|07][08|09]", screens(paths, "page", options = options))
-    }
-
-    @Test
     fun seamsOutrankSpreadVotesFromElsewhere() {
         // The spread votes odd left pages; after it, page 026 runs on into 027.
         val at = harbor.indexOfFirst { Spreads.stemOf(it) == "Pale Harbor 018-026" }
@@ -599,7 +597,6 @@ class SpreadsTest {
         assertEquals("[alpha][bravo|charlie][delta|echo][foxtrot]", screens(paths, ""))
         val options = Spreads.Options(seams = seams(paths.size, mapOf(2 to match)), visited = setOf(0))
         assertEquals("[alpha][bravo][charlie|delta][echo|foxtrot]", screens(paths, "", options = options))
-        assertEquals("[alpha][bravo|charlie][delta|echo][foxtrot]", screens(paths, "", options = options.copy(shift = true)))
     }
 
     @Test

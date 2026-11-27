@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.ref
 import android.app.Application
 import android.content.Context
 import android.content.Intent
@@ -22,8 +23,10 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.SpreadDisplay
+import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.TwoPage
 import minty.emanata.data.WidePages
+import minty.emanata.meta.EmbedChoices
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import org.junit.Assert.assertEquals
@@ -218,10 +221,63 @@ class ViewerActivitySpreadsTest {
         assertTrue(sheet.view<MaterialSwitch>(R.id.sheet_shift).isEnabled)
         sheet.tap(R.id.sheet_shift)
         assertEquals(5, viewer.items())
-        assertTrue(Library(context).isShifted(bookId(book)))
+        // Kept as the book's choice to show page 02 alone, embedded like any other.
+        assertEquals(SpreadOverrides(alone = setOf(1)), Library(context).spreadOverrides(bookId(book)))
+        val names = (1..7).map { "Tale %02d.png".format(it) }
+        assertEquals(setOf("Tale 02.png"), EmbedChoices.of(Library(context), bookId(book), null, names).alone)
+        assertTrue(sheet.view<MaterialSwitch>(R.id.sheet_shift).isChecked)
         sheet.tap(R.id.sheet_shift)
         assertEquals(4, viewer.items())
+        assertEquals(SpreadOverrides(), Library(context).spreadOverrides(bookId(book)))
+        assertFalse(sheet.view<MaterialSwitch>(R.id.sheet_shift).isChecked)
         assertFalse(Library(context).isShifted(bookId(book)))
+    }
+
+    @Test
+    fun aShiftKeptAsItsOwnValueBecomesTheBooksSpreadChoiceWhenItOpens() {
+        prefs.twoPage = TwoPage.ON
+        val book = book((1..7).map { "Tale %02d".format(it) })
+        Library(context).setShifted(ref(book), true)
+        val viewer = launch(book)
+        assertEquals(5, viewer.items())
+        val library = Library(context)
+        assertEquals(SpreadOverrides(alone = setOf(1)), library.spreadOverrides(bookId(book)))
+        assertFalse(library.isShifted(bookId(book)))
+        assertTrue(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_shift).isChecked)
+    }
+
+    @Test
+    fun theFirstPageOfTheRunShownAloneShowsAsShifted() {
+        prefs.twoPage = TwoPage.ON
+        val book = book((1..7).map { "Tale %02d".format(it) })
+        Library(context).setSpreadOverrides(ref(book), SpreadOverrides(alone = setOf(1)))
+        val viewer = launch(book)
+        val sheet = ReaderSheet(viewer)
+        assertTrue(sheet.view<MaterialSwitch>(R.id.sheet_shift).isChecked)
+        sheet.tap(R.id.sheet_shift)
+        assertEquals(4, viewer.items())
+        assertEquals(SpreadOverrides(), Library(context).spreadOverrides(bookId(book)))
+    }
+
+    @Test
+    fun shiftingABookWithAHiddenPageKeepsTheChoiceByBookPage() {
+        prefs.twoPage = TwoPage.ON
+        val book = book((1..8).map { "Tale %02d".format(it) })
+        Library(context).setHiddenPages(ref(book), setOf(1), 8)
+        val viewer = launch(book)
+        // [01] [03|04] [05|06] [07|08], then shifted [01] [03] [04|05] [06|07] [08].
+        assertEquals(4, viewer.items())
+        ReaderSheet(viewer).tap(R.id.sheet_shift)
+        assertEquals(5, viewer.items())
+        assertEquals(SpreadOverrides(alone = setOf(2)), Library(context).spreadOverrides(bookId(book)))
+    }
+
+    @Test
+    fun shiftIsOffWhereNoPagesPair() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = launch(book((1..6).map { "Tale %02d".format(it) }, (1..6).map { "Tale %02d".format(it) }.toSet()))
+        viewer.sizesRead()
+        assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_shift).isEnabled)
     }
 
     @Test

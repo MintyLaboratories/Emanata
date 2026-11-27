@@ -110,9 +110,14 @@ class ReaderAiTest {
         }
     }
 
-    /** A book of [count] pages of [w] x [h], counting full loads, each calling [onLoad] with its index. */
+    /**
+     * A book of [count] pages of [w] x [h], counting full loads, each calling [onLoad] with its
+     * index. Pages load at their own size, or with [planned] at the size the target plans (no
+     * margins for an auto-crop to find).
+     */
     private class Book(
-        val w: Int, val h: Int, override val bookKey: String?, override val isVector: Boolean = false, val onLoad: (Int) -> Unit = {}
+        val w: Int, val h: Int, override val bookKey: String?, override val isVector: Boolean = false,
+        val planned: Boolean = false, val onLoad: (Int) -> Unit = {}
     ) : PageSource {
         val loads = AtomicInteger()
         override val pageCount = 3
@@ -124,6 +129,9 @@ class ReaderAiTest {
         override fun loadPage(index: Int, target: Target): Bitmap {
             loads.incrementAndGet()
             onLoad(index)
+            val plan = if (planned) target.plan(this.w.toDouble(), this.h.toDouble()) else null
+            val w = plan?.width ?: this.w
+            val h = plan?.height ?: this.h
             val r = Random(index)
             val px = IntArray(w * h) { 0xFF000000.toInt() or r.nextInt(1 shl 24) }
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, w, 0, 0, w, h) }
@@ -383,6 +391,22 @@ class ReaderAiTest {
         assertEquals(48.6, note.percent!!, 0.05)
         assertFalse(note.printed)
         assertEquals("judged from its size, never decoded", 0, b.loads.get())
+    }
+
+    @Test
+    fun aLargePageWhoseCropIsFoundAtItsDecodeIsJudgedAgainstItsOwnPixels() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        install(cleanup)
+        install(upscale)
+        // Decoded reduced to 8 MP (2250 x 3554) before its crop is known: 49 % of its own side, 82 % of the copy.
+        val b = Book(3800, 6000, "id:${book.hex}", planned = true)
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, tablet.copy(autoCrop = true), 1848, 2918) { false } as AiOutcome.Skipped).why)
+        assertEquals("judged once decoded", 1, b.loads.get())
+        val note = ai.note(b, 0)!!
+        assertEquals(48.6, note.percent!!, 0.05)
+        assertEquals("the cleanup too, at the 50 % handle", listOf(cleanup, upscale).map(ModelNames::short), note.small)
     }
 
     /** True when [upscales] run on a [size] page of [shape] fit to [screen] at [ppi]. */
@@ -1105,7 +1129,7 @@ class ReaderAiTest {
         install(cleanup)
         install(upscale)
         // Pages 0 and 2 shown enlarged run both models in 1 s; page 1 shown at 67 % runs the cleanup alone in 0.1 s.
-        val b = Book(30, 45, "id:${book.hex}") { now += if (it == 1) 100 else 1_000 }
+        val b = Book(30, 45, "id:${book.hex}", onLoad = { now += if (it == 1) 100 else 1_000 })
         assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
         assertEquals(1_000, ai.pageMs(b))
         assertTrue(ai.enhance(b, 1, Target(20, 30), 20, 30) { false } is AiOutcome.Done)

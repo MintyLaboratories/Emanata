@@ -45,12 +45,14 @@ import kotlin.math.roundToInt
  * [expandedKeys] and [scrollY] left them, across a rebuilt dialog). Else it opens where
  * [step]'s picker was left while the app runs, in Settings or the reader alike, so a row sits
  * where it sat when last tapped; scrolled the least that shows the picked row whole, when
- * that row is not ([inSight]).
+ * that row is not ([inSight]). Stars and the slow line state each model's page time as
+ * [pageMs] gives it (this device's, [ModelText.pageMs]).
  */
 class ModelPicker(
     private val context: Context,
     private val step: AiStep,
     rows: List<PickerRow>,
+    private val pageMs: (AiModel) -> Long,
     current: String?,
     openKeys: Collection<String> = emptySet(),
     startY: Int? = null,
@@ -60,7 +62,7 @@ class ModelPicker(
     var picked: String? = current
         private set
 
-    private val fastest = ModelRatings.fastestMs()
+    private val fastest = ModelRatings.fastestMs(pageMs)
     private val levels = PickerLevels(context)
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
@@ -231,7 +233,7 @@ class ModelPicker(
 
         /** The level's name, speed and details, and what a screen reader says of the row. */
         private fun bindLevel() {
-            val halves = if (row.models.isEmpty()) null else row.speed(level, fastest)
+            val halves = if (row.models.isEmpty()) null else row.speed(level, fastest, pageMs)
             speed.halves = halves ?: 0
             if (row.models.isNotEmpty()) speedLine.visibility = if (halves == null) View.GONE else View.VISIBLE
             if (row.family) levelName.text = row.levelNames[level]
@@ -252,7 +254,7 @@ class ModelPicker(
             fullName.text = context.getString(R.string.ai_model_entry, m.name, ModelText.size(context, m.bytes))
             ratings.removeAllViews()
             // The level's own speed, then what the family offers at its largest level, or the model's ratings.
-            row.speed(level, fastest)?.let { ratings.addView(ratingRow(context.getString(R.string.ai_rating_speed), null, it)) }
+            row.speed(level, fastest, pageMs)?.let { ratings.addView(ratingRow(context.getString(R.string.ai_rating_speed), null, it)) }
             val rated = row.ratings(level)
             if (row.sizes && rated.isNotEmpty()) {
                 ratings.addView(TextView(context).apply {
@@ -264,7 +266,7 @@ class ModelPicker(
             for ((category, halves) in rated) ratings.addView(ratingRow(category, halves))
             description.text = listOfNotNull(
                 ModelText.description(context, m),
-                context.getString(R.string.ai_model_slow, m.pageSeconds).takeIf { m.slow }
+                ModelText.slow(context, pageMs(m))
             ).joinToString("\n")
             description.visibility = if (description.text.isEmpty()) View.GONE else View.VISIBLE
         }
@@ -352,9 +354,12 @@ class ModelPicker(
             context: Context, step: AiStep, keepSimple: Boolean, current: String?,
             openKeys: Collection<String> = emptySet(), startY: Int? = null,
             onPick: (id: String?, done: Boolean) -> Unit
-        ) = ModelPicker(
-            context, step, PickerRows.of(step, keepSimple, current, context.getString(R.string.ai_none), PageTimes.of(context)::estimate),
-            current, openKeys, startY, onPick
-        )
+        ): ModelPicker {
+            val pageMs = PageTimes.of(context)::estimate
+            return ModelPicker(
+                context, step, PickerRows.of(step, keepSimple, current, context.getString(R.string.ai_none), pageMs),
+                pageMs, current, openKeys, startY, onPick
+            )
+        }
     }
 }

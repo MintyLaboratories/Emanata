@@ -14,6 +14,8 @@ import minty.emanata.ai.ShaderCatalog
 import minty.emanata.data.Prefs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -132,5 +134,22 @@ class ModelTextTest {
         val lines = ModelText.chains(context, mapOf(ChainKind.MANGA to manga, ChainKind.OTHER to other)).lines()
         assertEquals(listOf(context.getString(R.string.pref_ai_desc), "Manga: waifu2x 2×", "Everything else: OpenComic → OpenComic v2 → CuNNy 2×, 4x16"), lines)
         assertEquals("Manga: None", ModelText.chains(context, mapOf(ChainKind.MANGA to emptyList())).lines()[1])
+    }
+
+    @Test
+    fun slowLinesAndChainNotesStateThisDevicesTimes() {
+        val waifu2x = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        val note = ModelText.slowNote(context, saverPausesAi = true)
+        assertFalse(ModelText.blurb(context, waifu2x).contains("Slow"))
+        assertFalse(ModelText.chains(context, mapOf(ChainKind.MANGA to listOf(waifu2x))).contains(note))
+        // The default upscaler ran here at 24 s a page against its catalog's 3.4 s.
+        PageTimes.of(context).keep(waifu2x, 24_000)
+        assertEquals(24_000L, ModelText.pageMs(context, waifu2x))
+        assertTrue(ModelText.blurb(context, waifu2x).endsWith("\nSlow (~24 s per page)"))
+        assertTrue(ModelText.chains(context, mapOf(ChainKind.MANGA to listOf(waifu2x))).endsWith("\n$note"))
+        // Slow from 10 s, rounded to the second.
+        assertNull(ModelText.slow(context, 9_999))
+        assertEquals("Slow (~10 s per page)", ModelText.slow(context, 10_000))
+        assertEquals("Slow (~26 s per page)", ModelText.slow(context, 25_500))
     }
 }

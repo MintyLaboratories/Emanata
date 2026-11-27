@@ -58,8 +58,9 @@ object ModelRatings {
     /** [m]'s ratings, in [RatingCategory] order; empty when it was never rated. */
     fun of(m: AiModel): Map<RatingCategory, Int> = RATED[m.id].orEmpty()
 
-    /** The shortest page time of the catalog's models and shader chains; 0 when none is known. */
-    fun fastestMs(): Long = (ModelCatalog.all + ShaderCatalog.all).map { it.pageMs }.filter { it > 0 }.minOrNull() ?: 0
+    /** The shortest page time of the catalog's models and shader chains, as [pageMs] gives each; 0 when none is known. */
+    fun fastestMs(pageMs: (AiModel) -> Long = AiModel::pageMs): Long =
+        (ModelCatalog.all + ShaderCatalog.all).map(pageMs).filter { it > 0 }.minOrNull() ?: 0
 
     /** The page time goal: at or under it, a model is as fast as can be told apart. */
     const val SPEED_GOAL_MS = 1_000L

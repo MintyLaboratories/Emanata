@@ -124,7 +124,9 @@ Where a model's page time comes from:
 
 - **A model the reader has run:** this device's time as the reader measured it. Each page moves the model's time a quarter of the way.
 - **A model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's, corrected for the shader times being warm upper bounds.
-- **An imported model:** its own time, measured on this device.
+- **An imported model not run yet:** its own time, measured on this device at import.
+
+Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary.
 
 ### Picking a model
 
@@ -141,9 +143,8 @@ A tap on a row picks it and closes the picker.
 - **A short name**, without the step's own words, e.g. OpenComic 2×.
 - **Its speed in stars.**
   - Five stars up to 1 s a page, or up to the fastest model's time when that is longer.
-  - One star for slow models.
-  - In between, linear in page time on the reference tablet.
-  - None for imported models, which are timed on this device.
+  - One star from 10 s a page.
+  - In between, linear in page time on this device.
 - **An info button** that shows, and on a second tap hides:
   - its full name and size
   - its star ratings by eye: Crisp (makes blurry or artifacted art crisp), Color, Detail, Desharp, Lines
@@ -173,7 +174,9 @@ Every other place names models by these short names too: Settings' summaries, th
 
 #### Slow models
 
-Models that take 10 s or more for a 1000×1500 page on the reference tablet are marked slow with their time. They are offered only with Keep it simple off (or once chosen), in Settings, the reader's sheet and Models alike.
+Models that take 10 s or more for a 1000×1500 page on this device are marked slow with that time, e.g. "Slow (~25 s per page)".
+
+Models that take 10 s or more on the reference tablet are offered only with Keep it simple off (or once chosen), in Settings, the reader's sheet and Models alike. This list does not change with this device's times.
 
 ### Downloads and the Models list
 

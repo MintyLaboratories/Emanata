@@ -98,16 +98,23 @@ object ModelText {
     /** What a model manager's row of [m] shows once tapped: its full name where its row shows a shorter one, then everything known of it ([info]). */
     fun opened(context: Context, m: AiModel): String = if (m.name == ModelNames.short(m)) info(context, m) else m.name + "\n" + info(context, m)
 
+    /** [m]'s page time on this device ([PageTimes.estimate]): the one every place that states a model's time shows. */
+    fun pageMs(context: Context, m: AiModel): Long = PageTimes.of(context).estimate(m)
+
+    /** "Slow (~N s per page)" for a page time [pageMs] of [ModelCatalog.SLOW_PAGE_MS] or more; null below it. */
+    fun slow(context: Context, pageMs: Long): String? =
+        context.getString(R.string.ai_model_slow, (pageMs + 500) / 1000).takeIf { pageMs >= ModelCatalog.SLOW_PAGE_MS }
+
     /**
      * What [m] does ([CatalogModel.blurb], [ShaderModel.blurb]), marked when it is the default,
-     * then a line saying how slow it is when it is ([AiModel.slow]); empty for neither.
+     * then a line saying how slow it is when its page time [pageMs] is slow ([slow]); empty for neither.
      */
-    fun blurb(context: Context, m: AiModel): String {
+    fun blurb(context: Context, m: AiModel, pageMs: Long = pageMs(context, m)): String {
         val lines = ArrayList<String>(2)
         description(context, m)?.let { text ->
             lines += if (m.id == ModelCatalog.DEFAULT_UPSCALE) context.getString(R.string.ai_model_default, text) else text
         }
-        if (m.slow) lines += context.getString(R.string.ai_model_slow, m.pageSeconds)
+        slow(context, pageMs)?.let { lines += it }
         return lines.joinToString("\n")
     }
 
@@ -181,12 +188,12 @@ object ModelText {
     /**
      * AI processing's description, then the models each default chain of [chains] runs, in
      * order, by short name ([ModelNames.short]), and [slowNote] when one is heavy ([AiChain.slow]) by its [loads] (its load bar's
-     * page time; else its catalog times), with battery saver named when it [saverPausesAi].
+     * page time, by default its models' on this device), with battery saver named when it [saverPausesAi].
      */
     fun chains(
         context: Context,
         chains: Map<ChainKind, List<AiModel>>,
-        loads: Map<ChainKind, Long> = chains.mapValues { AiLoad.pageMs(it.value) },
+        loads: Map<ChainKind, Long> = chains.mapValues { AiLoad.pageMs(it.value, PageTimes.of(context)::estimate) },
         saverPausesAi: Boolean = true
     ): String {
         val lines = listOf(context.getString(R.string.pref_ai_desc)) + chains.map { (kind, chain) ->
@@ -211,9 +218,12 @@ object ModelText {
         return source.conversion?.let { "$info\n\n$it" } ?: info
     }
 
-    /** What is known of imported model [m]: its details, that it is the user's, and its time here. */
-    fun imported(context: Context, m: UserModel): String =
-        context.getString(R.string.ai_model_info_imported, details(context, m), m.pageSeconds)
+    /** What is known of imported model [m]: its details, that it is the user's, and its time here: as the reader learned it ([PageTimes.pageMs]), else as timed at import. */
+    fun imported(context: Context, m: UserModel): String {
+        val learned = PageTimes.of(context).pageMs(m)
+        return if (learned != null) context.getString(R.string.ai_model_info_imported_learned, details(context, m), (learned + 500) / 1000)
+        else context.getString(R.string.ai_model_info_imported, details(context, m), m.pageSeconds)
+    }
 
     /**
      * The model manager's row of the cover text detector: its name, what it is, whether and why it

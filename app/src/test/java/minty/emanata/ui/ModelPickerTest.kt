@@ -21,13 +21,16 @@ import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelNames
+import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.Models
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import minty.emanata.ai.ShaderCatalog
 import minty.emanata.ai.UserModel
+import minty.emanata.ai.UserModels
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -147,12 +150,91 @@ class ModelPickerTest {
     }
 
     @Test
-    fun anImportedModelHasNoSpeedStars() {
-        // Its time was measured on this device, not on the reference tablet the stars are scaled to.
-        val mine = UserModel("u1", "Mine", AiStep.UPSCALE, 2, 1_500, 100, 1_000, "a".repeat(64), "b".repeat(64))
-        assertNull(PickerRow("Mine", listOf(mine)).speed(0))
+    fun anImportedModelsStarsFollowItsTimeHere() {
+        // Its time was measured on this device, the basis every other star is on.
+        val mine = UserModel("u1", "Mine", AiStep.UPSCALE, 2, 4_500, 100, 1_000, "a".repeat(64), "b".repeat(64))
+        assertEquals(ModelRatings.speed(4_500), PickerRow("Mine", listOf(mine)).speed(0))
         val default = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
         assertEquals(ModelRatings.speed(default.pageMs), PickerRow("waifu2x", listOf(default)).speed(0))
+        // A row's stars are of the time it is given.
+        assertEquals(ModelRatings.SLOW_SPEED, PickerRow("waifu2x", listOf(default)).speed(0, pageMs = { 25_000 }))
+    }
+
+    @Test
+    fun starsAndTheSlowLineStateThisDevicesTimes() {
+        val times = PageTimes.of(app)
+        val lsdir = ModelCatalog.byId("4x-lsdir-compact-c3")!!
+        val waifu2x = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        // LSDIR ran here at 25 s against its catalog's 14 s: models not run here scale as it ran.
+        times.keep(lsdir, 25_000)
+        val p = picker(AiStep.UPSCALE, keepSimple = false)
+        val row = rowOf(p, "LSDIR 4×")
+        info(row).performClick()
+        assertEquals(
+            "Best for restoring heavily artifacted or blurry art; slow, may reimagine detail\nSlow (~25 s per page)",
+            row.findViewById<TextView>(R.id.ai_model_description).text.toString()
+        )
+        assertEquals(ModelRatings.SLOW_SPEED, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        val halves = ModelRatings.speed(times.estimate(waifu2x), ModelRatings.fastestMs(times::estimate))!!
+        assertTrue(halves < ModelRatings.speed(waifu2x.pageMs)!!)
+        val waifu2xRow = rowOf(p, "waifu2x 2× (default)")
+        assertEquals(halves, waifu2xRow.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        // The info table's Speed row states the same time.
+        info(waifu2xRow).performClick()
+        assertEquals(halves, ratings(waifu2xRow).first { it.first == "Speed" }.second)
+    }
+
+    @Test
+    fun aCatalogSlowModelFastHereIsNotCalledSlow() {
+        PageTimes.of(app).keep(ModelCatalog.byId("realesr-animevideov3-x2")!!, 4_000)
+        val row = rowOf(picker(AiStep.UPSCALE, keepSimple = false), "Real-ESRGAN 2×")
+        info(row).performClick()
+        assertFalse(row.findViewById<TextView>(R.id.ai_model_description).text.contains("Slow"))
+        assertEquals(ModelRatings.speed(4_000), row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        // The info table's Speed row states the same time, not the catalog's slow one.
+        assertEquals(ModelRatings.speed(4_000), ratings(row).first { it.first == "Speed" }.second)
+        assertTrue(ModelRatings.speed(4_000)!! > ModelRatings.SLOW_SPEED)
+    }
+
+    @Test
+    fun anImportedModelsStarsInAPickerFollowItsTimeLearnedHere() {
+        // The app's start tidies the store on the imports' thread: done before this test writes it.
+        ModelImports.settle()
+        val store = ModelStore.of(app)
+        store.root.deleteRecursively()
+        try {
+            val files = store.userFiles(store.staging("user-1").apply { mkdirs() })
+            files.param.writeText("7767517")
+            files.bin.writeBytes(ByteArray(2048))
+            val mine = UserModel("user-1", "Mine", AiStep.UPSCALE, 2, 12_000, files.param.length(), 2048, "a".repeat(64), "b".repeat(64))
+            store.saveUser(mine)
+            UserModels.load(store)
+            // Timed at 12 s when imported; the reader has since run it at 4 s a page.
+            PageTimes.of(app).keep(mine, 4_000)
+            val row = rowOf(picker(AiStep.UPSCALE), "Mine")
+            assertEquals(7, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+            info(row).performClick()
+            assertEquals(7, ratings(row).first { it.first == "Speed" }.second)
+        } finally {
+            store.root.deleteRecursively()
+            UserModels.load(store)
+        }
+    }
+
+    @Test
+    fun starsScaleToTheFastestTimeHere() {
+        val times = PageTimes.of(app)
+        // The lightest chain ran here at 3 s against its catalog's 140 ms: every model is slower here, the fastest at 3 s.
+        times.keep(ShaderCatalog.byId("anime4k-upscale-s")!!, 3_000)
+        assertEquals(3_000, ModelRatings.fastestMs(times::estimate))
+        val a = ShaderCatalog.byId("anime4k-a-s")!!
+        assertEquals(3_857, times.estimate(a))
+        // Full stars up to 3 s here: 9. Scaled to the catalog's fastest, full stars up to the 1 s goal: 7.
+        assertEquals(7, ModelRatings.speed(times.estimate(a), ModelRatings.fastestMs()))
+        val row = rowOf(picker(AiStep.UPSCALE, keepSimple = false, current = a.id), "Anime4K A (sharp) 2×")
+        assertEquals(9, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        info(row).performClick()
+        assertEquals(9, ratings(row).first { it.first == "Speed" }.second)
     }
 
     @Test

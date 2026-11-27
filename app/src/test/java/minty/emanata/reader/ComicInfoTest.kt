@@ -36,12 +36,14 @@ class ComicInfoTest {
         assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
         assertEquals(
             listOf(
-                ComicInfo.Page(0, "FrontCover", false),
-                ComicInfo.Page(1, null, true),
-                ComicInfo.Page(2, "BackCover", false)
+                ComicInfo.Page(0, "FrontCover", false, listOf("Image" to "0", "Type" to "FrontCover", "ImageWidth" to "1000")),
+                ComicInfo.Page(1, null, true, listOf("Image" to "1", "DoublePage" to "True")),
+                ComicInfo.Page(2, "BackCover", false, listOf("Image" to "2", "Type" to "BackCover", "DoublePage" to "false"))
             ),
             info.pages
         )
+        assertEquals(1000, info.pages[0].width)
+        assertEquals(-1, info.pages[0].height)
         // Every field with a value, for Book info: named as written, in file order, Pages left out.
         assertEquals(
             listOf("Title" to "Chapter One", "Series" to "Series & Sons", "Number" to "12.5", "Year" to "2014", "Publisher" to "Publisher A", "PageCount" to "3", "Manga" to "YesAndRightToLeft"),
@@ -124,6 +126,22 @@ class ComicInfoTest {
         val info = ComicInfo.parse(xml)
         assertEquals(2003, info.year)
         assertFalse(info.series.orEmpty().length > 1)
+    }
+
+    @Test
+    fun keepsEveryPageAttributeInFileOrder() {
+        val info = ComicInfo.parse(
+            """<ComicInfo xmlns:x="urn:x"><Pages><Page Bookmark="Ch 1" Image=" 3 " Key="a b/003.jpg" ImageSize="512" ImageHeight="20" PagePosition="Near" x:Mine="1"/><Page Key="no image"/></Pages></ComicInfo>"""
+        )
+        val page = info.pages.single()
+        assertEquals(listOf("Bookmark" to "Ch 1", "Image" to " 3 ", "Key" to "a b/003.jpg", "ImageSize" to "512", "ImageHeight" to "20", "PagePosition" to "Near", "x:Mine" to "1"), page.attributes)
+        assertEquals(3, page.image)
+        assertEquals("a b/003.jpg", page.key)
+        assertEquals(512L, page.size)
+        assertEquals(20, page.height)
+        assertEquals(-1, page.width)
+        assertEquals("Near", page.attribute("pageposition"))
+        assertNull(ComicInfo.Page.of(listOf("Image" to "0", "Key" to ""))!!.key)
     }
 
     @Test

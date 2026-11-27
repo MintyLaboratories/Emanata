@@ -229,7 +229,13 @@ class CompactorTest {
         )
         val parsed = ArchiveReader.open(result.file, "UTF-8")!!.use { ComicInfo.read(it) }!!
         assertEquals(2, parsed.pageCount)
-        assertEquals(listOf(ComicInfo.Page(0, "FrontCover", false), ComicInfo.Page(1, null, false)), parsed.pages)
+        assertEquals(
+            listOf(
+                ComicInfo.Page(0, "FrontCover", false, listOf("Image" to "0", "Type" to "FrontCover", "ImageSize" to "200")),
+                ComicInfo.Page(1, null, false, listOf("Image" to "1", "ImageSize" to "200"))
+            ),
+            parsed.pages
+        )
         assertEquals(ComicInfo.parse(out[1].second), parsed)
         assertEquals("Emanata", OutputMarks.verified(result.file, Xxh3Port).compactedBy)
     }

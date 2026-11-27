@@ -1,0 +1,95 @@
+package minty.emanata.meta
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.Bookmark
+import minty.emanata.data.FolderLayout
+import minty.emanata.data.Library
+import minty.emanata.data.ReaderLayout
+import minty.emanata.data.ReadingDirection
+import minty.emanata.data.SpreadOverrides
+import minty.emanata.meta.BookMetadata.Direction
+import minty.emanata.meta.BookMetadata.From
+import minty.emanata.meta.ComicInfoWriter.OutputPage
+import minty.emanata.reader.Adjustments
+import minty.emanata.reader.ComicInfo
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The library's choices for a book that are embedded, and those that never are. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class EmbedChoicesTest {
+
+    private lateinit var library: Library
+    private val folder = "/books/Series"
+    private val book = BookRef(BookId(0x51), "$folder/Book 1.cbz")
+    private val names = listOf("001.jpg", "002.jpg", "003.jpg", "004.jpg", "005.jpg")
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        library = Library(context)
+    }
+
+    private fun choices(folder: String? = this.folder, pageNames: List<String> = names) = EmbedChoices.of(library, book.id, folder, pageNames)
+
+    @Test
+    fun directionCoverAndSpreadsAreTakenByPageName() {
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        library.setBookLayout(book, FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_RTL)))
+        library.setCoverPage(book, 2)
+        library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(0), paired = setOf(3)))
+        assertEquals(
+            BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("001.jpg"), pairedWithNext = setOf("004.jpg")),
+            choices()
+        )
+        assertEquals(true, choices().direction?.vetted)
+        // Pages the list lacks drop.
+        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), alone = setOf("001.jpg")), choices(pageNames = names.take(2)))
+    }
+
+    @Test
+    fun theDirectionIsTheOneTheReaderApplies() {
+        assertNull(choices().direction)
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_TTB))
+        assertEquals(Direction(ReadingDirection.TTB, From.FOLDER), choices().direction)
+        // Folders keeping no layouts: neither the folder's nor the book's own applies.
+        library.setBookLayout(book, FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_RTL)))
+        assertNull(choices(folder = null).direction)
+        // The book's own layout without a chosen direction leaves it to detection, not to the folder.
+        library.setBookLayout(book, FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_RTL), dirChosen = false))
+        assertNull(choices().direction)
+        library.setFolderLayout(folder, FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_RTL), dirChosen = false))
+        library.setBookLayout(book, null)
+        assertNull(choices().direction)
+    }
+
+    @Test
+    fun personalDataIsNeverEmbedded() {
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_RTL))
+        library.addBookmark(Bookmark(book.path, "Book 1.cbz", 1, "private note", 1L, book.id))
+        library.setHiddenPages(book, setOf(4), names.size)
+        library.setAdjustments(book, Adjustments(10, 20, 30))
+        val metadata = choices()
+        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.FOLDER)), metadata)
+        val pages = names.mapIndexed { i, n -> OutputPage(n, 100L + i, source = n, sourceIndex = i, same = true) }
+        val bytes = ComicInfoWriter.create(metadata, pages)
+        val text = String(bytes, Charsets.UTF_8)
+        for (absent in listOf("private note", "Bookmark", "Deleted", "Type=")) assertFalse(absent, text.contains(absent))
+        val info = ComicInfo.parse(bytes)
+        assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
+        assertEquals(5, info.pageCount)
+        assertEquals(names, info.pages.map { it.key })
+    }
+}

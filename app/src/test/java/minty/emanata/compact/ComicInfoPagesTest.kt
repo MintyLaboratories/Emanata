@@ -39,7 +39,14 @@ class ComicInfoPagesTest {
         )
         val info = ComicInfo.parse(out)
         assertEquals(3, info.pageCount)
-        assertEquals(listOf(ComicInfo.Page(0, null, false), ComicInfo.Page(1, null, true), ComicInfo.Page(2, null, false)), info.pages)
+        assertEquals(
+            listOf(
+                ComicInfo.Page(0, null, false, listOf("Image" to "0", "ImageSize" to "1001")),
+                ComicInfo.Page(1, null, true, listOf("Image" to "1", "DoublePage" to "True", "ImageSize" to "1002")),
+                ComicInfo.Page(2, null, false, listOf("Image" to "2", "ImageSize" to "1003"))
+            ),
+            info.pages
+        )
     }
 
     @Test

@@ -40,6 +40,15 @@ class PageSeamsTest {
     }
 
     @Test
+    fun aLaterWriteReplacesTheSeamsStored() {
+        val store = PageSeams(tmp.newFolder("seams"))
+        store.write("book|1|2", names, PageSeams.Found(names.size))
+        val found = PageSeams.Found(names.size).apply { set(1, Verdict(Seam.MATCH, 1.0), Verdict.UNKNOWN) }
+        store.write("book|1|2", names, found)
+        assertTrue(store.read("book|1|2", names)!!.checked(1))
+    }
+
+    @Test
     fun pagesSeenComeBackBesideTheSeams() {
         val dir = tmp.newFolder("seams")
         val store = PageSeams(dir)

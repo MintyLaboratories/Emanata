@@ -7,6 +7,8 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -51,7 +53,7 @@ class PageSizes(val dir: File) {
                     out.writeInt(s?.getOrNull(1) ?: 0)
                 }
             }
-            if (!part.renameTo(file)) throw IOException("Could not store ${file.name}")
+            Files.move(part.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: IOException) {
             part.delete()
         }

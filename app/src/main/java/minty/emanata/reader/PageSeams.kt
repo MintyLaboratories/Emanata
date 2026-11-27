@@ -88,7 +88,7 @@ class PageSeams(val dir: File) {
                     write(out, rtl[i])
                 }
             }
-            if (!part.renameTo(file)) throw IOException("Could not store ${file.name}")
+            Files.move(part.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } catch (e: IOException) {
             part.delete()
         }

@@ -100,6 +100,19 @@ class EmanataDataTest {
     }
 
     @Test
+    fun onlyDirectChildrenAreRecords() {
+        val xml = "<ComicInfo><em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\">" +
+            "<x:W xmlns:x=\"urn:x\"><em:Pair a=\"001.jpg\" b=\"002.jpg\" /><em:Alone k=\"009.jpg\" /></x:W>" +
+            "<em:Book from=\"book\"><em:Book dir=\"rtl\" from=\"book\" vetted=\"true\" /></em:Book>" +
+            "<em:Pair a=\"003.jpg\" b=\"004.jpg\" />" +
+            "</em:Emanata></ComicInfo>"
+        val read = ComicInfo.parse(xml).emanata!!
+        assertEquals(listOf("003.jpg" to "004.jpg"), read.pairs)
+        assertTrue(read.alone.isEmpty())
+        assertNull(read.direction)
+    }
+
+    @Test
     fun aCutOffElementIsIgnoredAndTheRestStillReads() {
         // The read cap cuts from the end, where the element sits.
         val xml = inComicInfo(data.xml())

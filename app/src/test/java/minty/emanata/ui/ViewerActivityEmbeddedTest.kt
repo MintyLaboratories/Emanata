@@ -171,4 +171,19 @@ class ViewerActivityEmbeddedTest {
         assertNull(library.coverPage(id))
         assertTrue(library.spreadOverrides(id).isEmpty)
     }
+
+    @Test
+    fun theBooksOwnDirectionNamesNoFolderWithoutOneOrWithTheSame() {
+        val embedded = book("Series A 001.cbz", data(vettedRtl))
+        assertEquals("Right-to-left (embedded in the book)", open(embedded).dirHint())
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("rtl"))
+        assertEquals("Right-to-left (embedded in the book)", open(embedded).dirHint())
+
+        library.setFolderLayout(dir.absolutePath, null)
+        val own = book("Series A 002.cbz", null)
+        library.setBookLayout(BookRef(bookId(own), own.absolutePath), FolderLayout.Direction("rtl"))
+        assertEquals("Right-to-left (set for this book)", open(own).dirHint())
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("rtl"))
+        assertEquals("Right-to-left (set for this book)", open(own).dirHint())
+    }
 }

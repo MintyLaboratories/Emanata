@@ -75,7 +75,7 @@ A page's source is gray when every pixel's red, green and blue are within a code
 - It runs one page at a time on one background thread and stops a page no longer wanted.
 - The item read's models wait while the next screen (both pages of a spread) is being decoded or measured for its crop (`PageAdapter.aiRead`). So at opening, after a jump, or when turns outrun the read-ahead, the order is: decode the item read, decode the next screen, then process the item read. The rest of the read-ahead decodes beside that work. In steady reading the next screen is decoded already and nothing waits.
 - That wait ends when the next screen's decode ends, fails, or is stopped. Pages kept on disk of the item read are read back without it.
-- Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`).
+- Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`), and while a page of the item read waits.
 - During these waits the page under way goes on. So do the read-backs from disk of the items a skip-ahead passes and of a hold (both below).
 - Tiles wait while the reader is touched or scrolling, so the GPU leaves its frames alone.
 - The queue pauses while the reader is out of sight.

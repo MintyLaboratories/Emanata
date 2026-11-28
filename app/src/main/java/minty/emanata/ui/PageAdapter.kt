@@ -1875,8 +1875,10 @@ class PageAdapter(
                 ai?.current?.let { if (it in ahead && it !in keys) keys += it }
                 mainHandler.postDelayed(rethinkAi, hold)
             } else if (lead == 0) {
-                keys += aiRead(e, read)
-                keys += aiAhead(e, readingAt + 1..readingAt + 1)
+                val first = aiRead(e, read)
+                keys += first
+                // Never before a page of the item read that waits: a decode can end between the two checks.
+                keys += aiAhead(e, readingAt + 1..readingAt + 1, wait = first.size < read.size)
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }
                 for (key in passed) {
@@ -1913,13 +1915,13 @@ class PageAdapter(
     }
 
     /**
-     * The pages of [items], past the item read, to process: none while a page read ahead of it
-     * decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page under way
-     * goes on.
+     * The pages of [items], past the item read, to process: none with [wait] or while a page read
+     * ahead of it decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page
+     * under way goes on.
      */
-    private fun aiAhead(e: PageEnhancer, items: IntRange): List<PageKey> {
+    private fun aiAhead(e: PageEnhancer, items: IntRange, wait: Boolean = false): List<PageKey> {
         val keys = items.flatMap { aiCandidates(e, it).orEmpty() }
-        if (!decodingAhead(readingAt)) return keys
+        if (!wait && !decodingAhead(readingAt)) return keys
         return listOfNotNull(ai?.current?.takeIf { it in keys })
     }
 

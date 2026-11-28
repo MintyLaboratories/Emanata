@@ -378,6 +378,31 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun aNextSpreadPartlyReadAheadGoesNoSoonerThanThePageRead() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[2] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val layout = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 2), intArrayOf(3)), spread = true, rtl = false, joined = emptySet())
+            val (adapter, rv) = loadingReader(source, preload = 1, loaded = loaded, pageLayout = layout)
+            idleUntil("page 1 read ahead") { 0 in loaded && 1 in loaded }
+            // The spread shown too: its second page, past the read-ahead, decodes.
+            adapter.onBindViewHolder(adapter.onCreateViewHolder(rv, adapter.getItemViewType(1)), 1)
+            adapter.reading(0)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertFalse("page 2 still decoding", 2 in loaded)
+            assertEquals("page 1 waits with page 0", emptyList<Int>(), enhancer.asked.toList())
+            held.countDown()
+            idleUntil("the spread processed") { enhancer.asked.size >= 3 }
+            settled(adapter)
+            assertEquals(listOf(0, 1, 2), enhancer.asked.toList())
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
     fun aNextScreenFailingToDecodeLetsThePageReadGoOn() {
         val source = Source(4, plain)
         val held = CountDownLatch(1).also { source.held[1] = it }

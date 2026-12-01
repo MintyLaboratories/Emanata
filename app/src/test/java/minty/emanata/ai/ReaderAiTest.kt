@@ -238,6 +238,28 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aPageKeptWithItsDetailIsReadBackWithNoModelAndOneKeptWithoutItIsNot() {
+        install(upscale)
+        val b = bookOf()
+        assertFalse("nothing kept yet", ai.keepsDetail(b, 0, target, 40, 60))
+        assertNull(ai.readBack(b, 0, target, 40, 60, Long.MAX_VALUE))
+        ai.enhance(b, 0, target, 40, 60) { false }
+        assertFalse("kept without its detail", ai.keepsDetail(b, 0, target, 40, 60))
+        assertNull(ai.readBack(b, 0, target, 40, 60, Long.MAX_VALUE))
+        (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done).detail!!.release()
+        assertTrue(ai.keepsDetail(b, 0, target, 40, 60))
+        val back = ai.readBack(b, 0, target, 40, 60, Long.MAX_VALUE)!!
+        assertTrue(back.stored)
+        assertEquals(40, back.bitmap.width)
+        assertEquals("read back, not decoded", 2, b.loads.get())
+        val detail = back.detail!!
+        assertTrue(detail is ProcessedDetail)
+        assertEquals(30L * upscale.scale * 45 * upscale.scale * 4, detail.byteCount)
+        detail.render(Region(0.0, 0.0, 1.0, 1.0), 10, 15, false)
+        detail.release()
+    }
+
+    @Test
     fun aDetailThatDoesNotReadIsMadeAgainAtTheNextRemake() {
         install(upscale)
         val b = bookOf()

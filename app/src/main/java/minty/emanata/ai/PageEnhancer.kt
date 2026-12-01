@@ -45,6 +45,16 @@ interface PageEnhancer {
     /** True when page [index] of [source], as [enhance] would make it, is kept on disk: read back at once. Cheap. */
     fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = false
 
+    /** True when page [index] of [source], as [enhance] would make it, is kept on disk with its zoom detail: [readBack] reads both. Cheap. */
+    fun keepsDetail(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean = false
+
+    /**
+     * Page [index] of [source] with its zoom detail (within [detailBytes]), both read back from
+     * disk, no model run: [enhance]'s outcome for a page kept with its detail; null when either
+     * is not kept. Blocking; any thread but [worker], so it never waits on a page under way.
+     */
+    fun readBack(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): AiOutcome.Done? = null
+
     /** The chain the pages of [source] go through, as a key that changes with any of its models; null for none. Cheap; main thread. */
     fun chainKey(source: PageSource): String? = null
 
@@ -321,21 +331,60 @@ class ReaderAi internal constructor(
     /** [m]'s milliseconds per megapixel: as measured here, else from its page time ([AiModel.pageMs]). */
     internal fun rateOf(m: AiModel): Double = rates[m.id] ?: priorRate(m)
 
-    override fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean {
+    override fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean =
+        kept(source, index, target, width, height, store::has)
+
+    override fun keepsDetail(source: PageSource, index: Int, target: Target, width: Int, height: Int): Boolean =
+        kept(source, index, target, width, height, store::hasDetail)
+
+    /** True when [has] says the store keeps page [index] of [source] under a key its chain may have made it with. */
+    private fun kept(source: PageSource, index: Int, target: Target, width: Int, height: Int, has: (String) -> Boolean): Boolean {
         val chain = chainFor(source.bookKey)
         if (chain.isEmpty() || source.isVector || source.bookKey == null) return false
         val thresholds = thresholds()
         val read = readSize(source.bookKey)
+        fun keeps(run: String) = keyOf(source, index, target, width, height, chain, run)?.let(has) == true
         // Called on the main thread: a page size not read yet is not read here.
         val size = sizes[placeOf(source, index)]
-        if (size != null) return runKeyOf(chain, target, size, width, height, thresholds, read)?.let { stored(source, index, target, width, height, chain, it) } == true
+        if (size != null) return runKeyOf(chain, target, size, width, height, thresholds, read)?.let(::keeps) == true
         // Any copy the chain's models may have made: the run is not known without the page's size.
-        return runKeys(chain.size).any { stored(source, index, target, width, height, chain, it) } ||
-            stored(source, index, target, width, height, chain, AiPages.handles(chain.map(ChainModel::of), thresholds, read))
+        return runKeys(chain.size).any(::keeps) || keeps(AiPages.handles(chain.map(ChainModel::of), thresholds, read))
     }
 
-    private fun stored(source: PageSource, index: Int, target: Target, width: Int, height: Int, chain: List<AiModel>, run: String): Boolean =
-        keyOf(source, index, target, width, height, chain, run)?.let(store::has) == true
+    override fun readBack(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): AiOutcome.Done? {
+        val chain = chainFor(source.bookKey)
+        if (chain.isEmpty() || source.isVector || detailBytes <= 0) return null
+        val t0 = clock()
+        val plain = target.copy(scaling = target.scaling.unsharpened)
+        val keyed = keyed(source, index, plain, width, height, chain, chain.map(ChainModel::of), thresholds(), readSize(source.bookKey))
+        val key = keyed.key ?: return null
+        if (keyed.planned?.isEmpty() == true) return null
+        val detail = store.detail(key, detailBytes) ?: return null
+        val page = store.get(key, width, height)
+        if (page == null) {
+            detail.release()
+            return null
+        }
+        val ms = clock() - t0
+        Log.d(TAG, "page $index: read back with its detail in $ms ms")
+        return AiOutcome.Done(page, stored = true, ms = ms, detail = ProcessedDetail(detail))
+    }
+
+    /** Page [index] as [enhanceNow] keys it before any decode: its [size], judged as [sizes], the models [planned] to run (null while its size is unknown) and its store [key]. */
+    private class Keyed(val size: IntArray?, val sizes: Judged?, val planned: List<ChainStep>?, val key: String?)
+
+    /** [Keyed] for page [index] of [source] shown as [target] (unsharpened) at [width] x [height], [chain] running at [thresholds]. */
+    private fun keyed(
+        source: PageSource, index: Int, target: Target, width: Int, height: Int, chain: List<AiModel>, chainModels: List<ChainModel>,
+        thresholds: AiThresholds, read: ReadSize?
+    ): Keyed {
+        val size = sizeOf(source, index)
+        // Decided before the decode, from the page's size, so the key names the models that run: thresholds that run the same ones share it.
+        val sizes = size?.let { judge(target, it, width, height, read) }
+        val planned = sizes?.steps(chainModels, thresholds)
+        val runKey = planned?.let { p -> AiPages.runKey(p.map { it.index }) } ?: AiPages.handles(chainModels, thresholds, read)
+        return Keyed(size, sizes, planned, keyOf(source, index, target, width, height, chain, runKey))
+    }
 
     /**
      * The key [store] keeps page [index] of [source] by, made by [chain] for [target] at
@@ -414,14 +463,13 @@ class ReaderAi internal constructor(
         val thresholds = thresholds()
         val read = readSize(source.bookKey)
         val chainModels = chain.map(ChainModel::of)
-        val size = sizeOf(source, index)
-        // Decided before the decode, from the page's size, so the key names the models that run: thresholds that run the same ones share it.
-        judged.sizes = size?.let { judge(target, it, width, height, read) }
-        val planned = judged.sizes?.steps(chainModels, thresholds)
+        val keyed = keyed(source, index, target, width, height, chain, chainModels, thresholds, read)
+        val size = keyed.size
+        judged.sizes = keyed.sizes
+        val planned = keyed.planned
         judged.steps = planned
         if (planned != null && planned.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
-        val runKey = planned?.let { p -> AiPages.runKey(p.map { it.index }) } ?: AiPages.handles(chainModels, thresholds, read)
-        val key = keyOf(source, index, target, width, height, chain, runKey)
+        val key = keyed.key
         // Kept pages show even while paused, as those processed in memory do: a read costs about a plain decode, no GPU.
         // One kept with its zoom detail, read at its first zoom, serves a remake too.
         if (key != null) {

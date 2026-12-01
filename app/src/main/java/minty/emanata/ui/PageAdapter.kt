@@ -980,16 +980,54 @@ class PageAdapter(
     /** Pages shown processed whose processed detail is being made again for a zoom ([wantDetail]); read on the AI thread. */
     private val remakes: MutableSet<PageKey> = ConcurrentHashMap.newKeySet()
 
+    /** Pages whose processed detail is being read back from disk for a zoom ([wantDetail]), off the AI thread. Main thread only. */
+    private val readBacks = HashMap<PageKey, Job>()
+
     /**
-     * Has [key]'s processed detail made again, the zoom falling back to the plain page's
-     * meanwhile, when its page shows processed but its processed detail was let go of (or it
-     * was read back from disk without one); read back from disk when kept there, else made by
-     * the models; once per page until it comes or the page leaves AI work's reach.
+     * Gets [key]'s processed detail again, the zoom falling back to the plain page's meanwhile,
+     * when its page shows processed but its processed detail was let go of (or it was read back
+     * from disk without one): read back from disk at once when kept there, off the AI thread,
+     * else made again by the models ahead of the pages read ahead ([wantAi]); once per page
+     * until it comes or the page leaves AI work's reach.
      */
     private fun wantDetail(key: PageKey) {
-        if (enhancer == null || released || key !in processed || details.made(detailKey(key)) || !remakes.add(key)) return
+        val e = enhancer ?: return
+        if (released || key !in processed || details.made(detailKey(key)) || key in remakes || key in readBacks) return
+        val page = aiPageOf(key)
+        if (page != null && e.keepsDetail(page.source, page.index, key.target, page.width, page.height)) {
+            readBack(e, key, page)
+            return
+        }
+        remake(key)
+    }
+
+    /** Has the models make [key]'s processed detail again ([wantDetail]). */
+    private fun remake(key: PageKey) {
+        remakes += key
         ai?.forget(key)
         wantAi()
+    }
+
+    /** Reads [key]'s page and processed detail back from disk off the AI thread, so no page under way delays it; made again when that fails. */
+    private fun readBack(e: PageEnhancer, key: PageKey, page: AiPage) {
+        readBacks[key] = scope.launch {
+            val self = coroutineContext.job
+            val done = withContext(AppDispatchers.io) {
+                runCatching { e.readBack(page.source, page.index, key.target, page.width, page.height, page.detailBytes) }.getOrNull()
+            }
+            if (readBacks[key] !== self) {
+                done?.detail?.release()
+                return@launch
+            }
+            readBacks -= key
+            if (done != null) enhanced(key, done, page) else remake(key)
+        }
+    }
+
+    /** Stops reading processed details back ([readBack]), as when what made them changed: a zoom asks again. */
+    private fun stopReadBacks() {
+        readBacks.values.forEach { it.cancel() }
+        readBacks.clear()
     }
 
     /** The pages [holder] shows at full detail, or could, by [detailKey]. */
@@ -1035,7 +1073,9 @@ class PageAdapter(
 
         override fun render(region: Region, width: Int, height: Int, done: (Bitmap) -> Unit): () -> Unit {
             if (released) return {}
-            val job = details.render(detailKey, keptKeys(holder), loader(), { frozen(it.render(region, width, height, linear, zoomScaling)) }, done = done)
+            val job = details.render(
+                detailKey, keptKeys(holder), loader(), { frozen(it.render(region, width, height, linear, zoomScaling)) }, zoom = true, done = done
+            )
             wantDetail(key)
             return { job.cancel() }
         }
@@ -1637,7 +1677,11 @@ class PageAdapter(
             p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = models, detailBytes = p.detailBytes,
             remake = key in remakes, canceled = canceled
         )
-    }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why -> skips[key] = why }, later = {
+    }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why ->
+        skips[key] = why
+        // A skipped remake no longer goes first: the page read ahead it stopped runs again.
+        if (key in remakes) wantAi()
+    }, later = {
         // Put off for battery saver or a download, not for the chain's speed: the item read tells nothing.
         if (e.heldBack()) sample?.excluded = true
     }).also {
@@ -1795,6 +1839,7 @@ class PageAdapter(
         sample?.excluded = true
         sampled.clear()
         remakes.clear()
+        stopReadBacks()
         details.dropMade()
         madeFrom.clear()
         ai?.reset()
@@ -1838,6 +1883,8 @@ class PageAdapter(
             details.made(k) && madeFrom[k]?.let { replanned(it.page.source, it.page.index, it.key.target, it.page.width, it.page.height) } != false
         }
         details.dropMade(dropped.map(::detailKey) + stale)
+        // A detail on its way from disk may be one of those.
+        stopReadBacks()
         if (dropped.isNotEmpty()) notifyItemRangeChanged(0, itemCount, RESIZE)
         wantAi()
     }
@@ -1894,6 +1941,16 @@ class PageAdapter(
                 // The page under way is not wasted while the reader may still see it.
                 ai?.current?.let { if (it in passed && it !in keys) keys += it }
                 pace.paceMs?.let { mainHandler.postDelayed(rethinkAi, (it - pace.dwellMs).coerceAtLeast(0) + RETHINK_MS) }
+            }
+        }
+        // A zoomed page's processed detail made again goes first; the page read ahead under way stops for it, to run again after.
+        // A remake skipped waits like any skipped page (AiQueue.tried), the zoom keeping the plain detail.
+        if (read != null && remakes.isNotEmpty()) {
+            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && ai?.tried(it) != true }
+            if (urgent.isNotEmpty()) {
+                keys.removeAll(urgent.toSet())
+                ai?.current?.let { if (it !in urgent && layout.itemOf(it.part) != readingAt) keys.remove(it) }
+                keys.addAll(0, urgent)
             }
         }
         // Before want: a page done at once is delivered within it, and the wantAi it calls keeps its own pages.
@@ -1989,18 +2046,29 @@ class PageAdapter(
             }
             // A stand-in for a page drawn in bands is never processed.
             if (key.target.bandsAt(bitmap.width.toDouble(), bitmap.height.toDouble())) continue
-            val share = detailBudget / strip.parts(item).count { it != null && it.page < end }.coerceAtLeast(1)
-            aiPages.putIfAbsent(key, AiPage(source, key.page - chapter.first, bitmap.width, bitmap.height, share))
+            aiPages.putIfAbsent(key, AiPage(source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(item)))
             keys += key
         }
         return keys
+    }
+
+    /** The memory a processed detail of a page of item [item] may take: the item's share of [detailBudget]. */
+    private fun detailShare(item: Int): Long = detailBudget / strip.parts(item).count { it != null && it.page < end }.coerceAtLeast(1)
+
+    /** What AI work is given for [key]'s page ([aiCandidates]), from its bitmap cached when not noted; null when it is not cached. */
+    private fun aiPageOf(key: PageKey): AiPage? {
+        aiPages[key]?.let { return it }
+        val bitmap = cache.get(key) ?: return null
+        val chapter = strip.chapterOf(key.page)
+        if (key.page < chapter.first) return null
+        return AiPage(chapter.value.source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(layout.itemOf(key.part)))
     }
 
     /**
      * Shows [done]'s page in place of [key]'s plain one, in the cache and wherever it shows at
      * that size; its processed detail serves zooms from now on, kept while near ([detailRank]).
      */
-    private fun enhanced(key: PageKey, done: AiOutcome.Done) {
+    private fun enhanced(key: PageKey, done: AiOutcome.Done, page: AiPage? = aiPages[key]) {
         if (released || key != keyFor(key.part)) {
             done.detail?.release()
             return
@@ -2016,7 +2084,6 @@ class PageAdapter(
         done.detail?.let {
             val detailKey = detailKey(key)
             details.offer(detailKey, it)
-            val page = aiPages[key]
             if (page != null) madeFrom[detailKey] = Made(key, page) else madeFrom -= detailKey
         }
         ReadProbes.current?.enhanced(key.page, done.ms, done.stored)

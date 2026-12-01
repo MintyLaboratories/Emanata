@@ -50,6 +50,9 @@ object ModelDownloads {
     /** Failures that only held a download back on a metered connection. */
     private val HELD = setOf(DownloadFailure.METERED, DownloadFailure.BLOCKED, DownloadFailure.LARGE)
 
+    /** Failures that held a download the user asked for ([NetPolicy.start]). */
+    private val ASKED = setOf(DownloadFailure.BLOCKED, DownloadFailure.LARGE)
+
     private val _state = MutableStateFlow(Downloads())
     val state: StateFlow<Downloads> = _state
 
@@ -71,13 +74,20 @@ object ModelDownloads {
      * connection when the user skips downloads there ([NetPolicy]): it shows as failed for that
      * ([DownloadFailure.METERED]) instead. One asked for follows [NetPolicy.start] there: blocked
      * ([DownloadFailure.BLOCKED]), or held when larger than the large-book size
-     * ([DownloadFailure.LARGE]) until asked for again. Returns the download's job, the one on its
+     * ([DownloadFailure.LARGE]) until asked for again; the app does not start one held so while
+     * it would still be held. Returns the download's job, the one on its
      * way included; null when none runs.
      */
     fun start(store: ModelStore, model: FileSet, client: OkHttpClient = this.client(), optional: Boolean = false): Job? {
         if (store.installed(model)) return null
         synchronized(jobs) {
             jobs[model.id]?.takeIf { it.isActive }?.let { return it }
+            // One the user's ask held stays held, so that asked for again it downloads.
+            if (optional && _state.value.states[model.id].let { it is DownloadState.Failed && it.failure in ASKED } &&
+                NetPolicy.startNow(model.bytes - store.bytesHeld(model)) != NetPolicy.Start.RUN
+            ) {
+                return null
+            }
             if (optional && !NetPolicy.may(NetWork.DOWNLOAD)) {
                 set(model.id, DownloadState.Failed(DownloadFailure.METERED))
                 return null

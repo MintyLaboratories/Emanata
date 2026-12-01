@@ -214,6 +214,37 @@ class ModelDownloadsTest {
         assertInstalls(blocked, ModelDownloads.start(store, blocked))
     }
 
+    /** What the reader and Settings do for a chosen model: start it by themselves when the state lets them. */
+    private fun bySelf(m: CatalogModel): Job? =
+        if (ModelDownloads.mayStartBySelf(ModelDownloads.state.value, m.id)) ModelDownloads.start(store, m, optional = true) else null
+
+    @Test
+    fun aDownloadHeldByAnAskIsNotStartedByTheAppAndDownloadsWhenAskedAgain() {
+        metered(true)
+        // Limited: the app's own start would be skipped as metered.
+        NetPolicy.rules = NetRules(started = MeteredStart.ASK, largeMb = 0)
+        val limited = model("dl-held-limited")
+        assertNull(ModelDownloads.start(store, limited))
+        assertNull(bySelf(limited))
+        assertEquals(DownloadFailure.LARGE, failure(limited))
+        assertInstalls(limited, ModelDownloads.start(store, limited))
+        // Full: the app's own start would run unasked.
+        NetPolicy.rules = NetRules(metered = emptySet(), started = MeteredStart.ASK, largeMb = 0)
+        val full = model("dl-held-full")
+        assertNull(ModelDownloads.start(store, full))
+        assertNull(bySelf(full))
+        assertEquals(DownloadFailure.LARGE, failure(full))
+        assertInstalls(full, ModelDownloads.start(store, full))
+        // Blocked: stays blocked; off a metered connection the app starts it.
+        NetPolicy.rules = NetRules(metered = emptySet(), started = MeteredStart.BLOCK)
+        val blocked = model("dl-held-blocked")
+        assertNull(ModelDownloads.start(store, blocked))
+        assertNull(bySelf(blocked))
+        assertEquals(DownloadFailure.BLOCKED, failure(blocked))
+        metered(false)
+        assertInstalls(blocked, bySelf(blocked))
+    }
+
     @Test
     fun noneStopsARunningDownloadOnceTheConnectionTurnsMetered() {
         NetPolicy.rules = NetRules(meteredNone = true)

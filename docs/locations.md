@@ -198,7 +198,7 @@ What opening a book on a share, Download and Compare do on a metered connection:
 - **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
 
-Browsing and searching shares run under Limited and Full.
+Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.
 
 **Large book size** (100 MB by default) sits next to it; only Ask uses it.
 

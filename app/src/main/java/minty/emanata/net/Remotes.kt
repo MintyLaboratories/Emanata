@@ -189,6 +189,14 @@ object Remotes {
 
     fun share(id: String): Share? = shares().firstOrNull { it.id == id }
 
+    /**
+     * True for a path on a share the app reaches over the network itself: not one in a folder
+     * another app serves ([ShareKind.DOCUMENTS]), whose network use is left to that app.
+     */
+    fun overNetwork(path: String): Boolean = idOf(path)?.let(::overNetworkId) ?: false
+
+    private fun overNetworkId(id: String): Boolean = share(id)?.kind != ShareKind.DOCUMENTS
+
     /** False for a path on a share set not to load thumbnails ([Share.thumbnails]). */
     fun thumbnails(path: String): Boolean = idOf(path)?.let { share(it)?.thumbnails } ?: true
 
@@ -589,7 +597,7 @@ object Remotes {
      * apps serve are left to their app, which may serve them from the device.
      */
     private fun blockIfMetered(id: String) {
-        if (NetPolicy.blocksAll() && share(id)?.kind != ShareKind.DOCUMENTS) throw RemoteException(RemoteException.Reason.METERED)
+        if (NetPolicy.blocksAll() && overNetworkId(id)) throw RemoteException(RemoteException.Reason.METERED)
     }
 
     @Synchronized

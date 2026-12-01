@@ -18,6 +18,7 @@ import minty.emanata.net.MeteredStart
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
 import java.io.File
 import java.util.Collections
@@ -26,8 +27,8 @@ import java.util.WeakHashMap
 /**
  * Opening a book on a share on a metered connection, as "Actions I start on metered connections"
  * says ([NetPolicy.start]): Block does not open it, Ask asks first (Open anyway / Cancel) for one
- * larger than "Large book size", Allow opens it. Books on the device, and any book while the
- * connection is not metered, open at once.
+ * larger than "Large book size", Allow opens it. Books on the device or in a folder another app
+ * serves (that app decides), and any book while the connection is not metered, open at once.
  */
 object LargeBookWarning {
     /** An activity that opens books, told which one to open once the check passes. */
@@ -47,7 +48,7 @@ object LargeBookWarning {
      */
     fun <A> check(activity: A, book: File, page: Int) where A : FragmentActivity, A : Host {
         val rules = Prefs(activity).netRules
-        if (book !is RemoteFile || Metered.now() != Metered.Verdict.METERED || rules.started == MeteredStart.ALLOW && !rules.meteredNone) {
+        if (book !is RemoteFile || !meteredShare(book) || rules.started == MeteredStart.ALLOW && !rules.meteredNone) {
             activity.openConfirmed(book.absolutePath, page)
             return
         }
@@ -73,6 +74,9 @@ object LargeBookWarning {
         }
     }
 
+    /** True when [book] is on a share reached over the network ([Remotes.overNetwork]) and the connection is metered. */
+    private fun meteredShare(book: RemoteFile): Boolean = Remotes.overNetwork(book.absolutePath) && Metered.now() == Metered.Verdict.METERED
+
     /** [book]'s size, asked of its share when not known; 0 when that fails. Off the main thread. */
     private fun sizeOf(book: RemoteFile): Long =
         book.length().takeIf { it > 0 } ?: runCatching { book.fresh()?.takeIf { !it.isDirectory }?.size ?: 0L }.getOrDefault(0L)
@@ -83,7 +87,7 @@ object LargeBookWarning {
      */
     fun wouldHold(prefs: Prefs, book: File): Boolean {
         val rules = prefs.netRules
-        if (book !is RemoteFile || Metered.now() != Metered.Verdict.METERED) return false
+        if (book !is RemoteFile || !meteredShare(book)) return false
         return when (NetPolicy.start(metered = true, bytes = 0, rules = rules)) {
             NetPolicy.Start.BLOCK -> true
             else -> rules.started == MeteredStart.ASK && NetPolicy.start(metered = true, bytes = sizeOf(book), rules = rules) == NetPolicy.Start.ASK

@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
@@ -242,6 +243,26 @@ class LargeBookWarningTest {
         prefs.meteredStart = MeteredStart.ASK
         metered(false)
         assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Large.cbz")))
+    }
+
+    @Test
+    fun aBookInAFolderAnotherAppServesOpensUnderNoneAndBlockAndNeverAsks() {
+        val docs = FakeRemoteFs.share().copy(id = "d1", path = DocTree("content://provider/tree/books"))
+        val fake = FakeRemoteFs(File(tmp.root, "share"))
+        Remotes.serve(listOf(FakeRemoteFs.share(), docs)) { fake }
+        val prefs = Prefs(context)
+        prefs.meteredUse = MeteredUse.NONE
+        check("/net/d1/Small.cbz")
+        assertEquals(listOf("/net/d1/Small.cbz" to 3), HostActivity.opens)
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/d1/Small.cbz")))
+        prefs.meteredUse = MeteredUse.LIMITED
+        prefs.meteredStart = MeteredStart.BLOCK
+        check("/net/d1/Small.cbz")
+        assertEquals(2, opened)
+        prefs.meteredStart = MeteredStart.ASK
+        check("/net/d1/Large.cbz")
+        assertEquals(3, opened)
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/d1/Large.cbz")))
     }
 
     @Test

@@ -28,7 +28,7 @@ Classes: `ReaderAi`, `AiQueue`.
 - A page none of whose models would run is skipped before it is decoded.
 - Vector books and pages drawn in bands are not processed. A zoom renders their detail from the plain page.
 - Pages must be readable `ARGB_8888` and opaque. The pixels are read when the bitmap says it has alpha.
-- Output is capped at 32 MP.
+- Output is capped at 32 MP. See [Output over 32 MP](#output-over-32-mp).
 
 ### Which models run at which size
 
@@ -37,8 +37,7 @@ Classes: `ReaderAi`, `AiQueue`.
 | Step | Runs |
 | --- | --- |
 | Upscale | Above the upscale threshold: 100 % by default, never below 50 % |
-| Artifact removal | Above the cleanup threshold: 50 % by default, or always |
-| Descreen | At every size |
+| Artifact removal, descreen | Above the cleanup threshold: 50 % by default, or always |
 
 The display size is the side of the reading size over the side of the model's input.
 
@@ -52,6 +51,19 @@ The reader tells each open book's class (`BookShape`) as its direction, ComicInf
 - The page under way goes on unless it is one of them.
 
 When the thresholds move, the reader shows its pages again through the models their sizes call for.
+
+### Output over 32 MP
+
+A model whose output of the page would pass 32 MP (`AiPages.steps`, `PageLimits.maxOutputPixels`) still runs:
+
+| Model | Runs |
+| --- | --- |
+| 3x or 4x with a 2x of the same network (OpenComic Upscale Fast v2, Real-ESRGAN AnimeVideo v3) | That 2x model in its place, downloaded when first needed (`ModelCatalog.twoX`) |
+| Any other (LSDIR 4x, an imported model) | On its input reduced evenly until its output fits (`AiPages.fitted`) |
+
+- With the 8 MP input, a 4x model passes 32 MP on pages over about 2.1 MP, a 3x one over about 3.7 MP.
+- The page waits while the 2x model downloads, as for any model of its chain. It stays open beside the chain's models.
+- Page info names the models run either way (`AiNote.half`, `AiNote.reduced`).
 
 ### How a page is processed
 
@@ -115,7 +127,7 @@ The item finished when the processed version of each page that needed a run show
 
 ### Time limits
 
-A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the AI thread.
+A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the AI thread. Every step shares this time, descreen included.
 
 - Each model keeps back what the models after it are expected to take.
 - A chain expected to run past its time at the rates measured on the device falls back before any model runs.

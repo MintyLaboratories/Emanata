@@ -249,10 +249,11 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 | Handle | What it gates | Default | Range |
 |---|---|---|---|
 | Upscale | Upscaling models run on pages read above it | 100% | Never below 50%, where an upscale is always resampled away |
-| Cleanup | Artifact removal runs above it | 50% | Down to Always |
+| Cleanup | Artifact removal and descreen run above it | 50% | Down to Always |
 
 - The handles may cross. A sentence under the slider says what they do.
-- Descreen, when chosen, runs at every size.
+- Descreen follows the cleanup handle, like artifact removal.
+- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when it has one, else on the page reduced to fit (see [How AI processing runs](ai-engine.md#output-over-32-mp)).
 - With Keep it simple on, sizes set away from the defaults show in the AI processing switch's summary.
 
 #### Reading size

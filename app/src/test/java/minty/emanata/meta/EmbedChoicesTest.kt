@@ -16,6 +16,7 @@ import minty.emanata.meta.BookMetadata.From
 import minty.emanata.meta.ComicInfoWriter.OutputPage
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.ComicInfo
+import minty.emanata.reader.DirectionDetection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -91,5 +92,30 @@ class EmbedChoicesTest {
         assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
         assertEquals(5, info.pageCount)
         assertEquals(names, info.pages.map { it.key })
+    }
+
+    @Test
+    fun unreviewedADetectedDirectionGoesInUnvettedOnlyWithoutAChosenOne() {
+        val cover = DirectionDetection.Detected(ReadingDirection.RTL, DirectionDetection.Source.COVER)
+        fun best(detected: DirectionDetection.Detected?) = EmbedChoices.best(library, book.id, folder, names, detected)
+        assertEquals(Direction(ReadingDirection.RTL, From.DETECTED, vetted = false), best(cover).direction)
+        // Read from vetted embedded data: still vetted.
+        assertEquals(true, best(DirectionDetection.Detected(ReadingDirection.LTR, DirectionDetection.Source.EMBEDDED)).direction?.vetted)
+        assertNull(best(null).direction)
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        assertEquals(Direction(ReadingDirection.LTR, From.FOLDER), best(cover).direction)
+        // A book never seen has no choices: only what was detected.
+        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED, vetted = false)), EmbedChoices.best(library, null, folder, names, cover))
+    }
+
+    @Test
+    fun aPackedFolderEmbedsItsOwnDirectionElseItsParents() {
+        val loose = "$folder/Loose"
+        assertNull(EmbedChoices.ofFolder(library, loose, folder).direction)
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_RTL))
+        assertEquals(Direction(ReadingDirection.RTL, From.FOLDER), EmbedChoices.ofFolder(library, loose, folder).direction)
+        assertNull(EmbedChoices.ofFolder(library, loose, null).direction)
+        library.setFolderLayout(loose, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        assertEquals(Direction(ReadingDirection.LTR, From.BOOK), EmbedChoices.ofFolder(library, loose, folder).direction)
     }
 }

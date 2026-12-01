@@ -1,6 +1,6 @@
 package minty.emanata.net
 
-/** Where a network share lives: an SMB [SharePath] or a WebDAV [DavUrl]. */
+/** Where a share lives: an SMB [SharePath], a WebDAV [DavUrl], or a [DocTree] another app serves. */
 sealed interface ShareAddress {
     val host: String
     val port: Int
@@ -9,5 +9,5 @@ sealed interface ShareAddress {
     val dir: String
 }
 
-/** How a share is reached. */
-enum class ShareKind { SMB, WEBDAV }
+/** How a share is reached; [DOCUMENTS] through another app ([DocTree]). */
+enum class ShareKind { SMB, WEBDAV, DOCUMENTS }

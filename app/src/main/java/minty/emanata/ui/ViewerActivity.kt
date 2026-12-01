@@ -1963,14 +1963,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             getString(R.string.open_location_failed)
         } else {
             val name = StorageRoot.of(book.absolutePath, bookRoots)?.name.orEmpty()
-            getString(
-                when (error.reason) {
-                    RemoteException.Reason.DENIED -> R.string.share_denied_named
-                    RemoteException.Reason.NO_SHARE -> R.string.share_missing_named
-                    else -> R.string.share_unreachable_named
-                },
-                name
-            )
+            getString(LocationSheet.failureTextNamed(error, LocationSheet.kindAt(book.absolutePath)), name)
         }
         else -> getString(R.string.error_open)
     }

@@ -8,7 +8,7 @@ import org.json.JSONObject
 import java.util.UUID
 
 /**
- * The network shares the user added, in the order added, kept in their own
+ * The network shares and folders from other apps the user added, in the order added, kept in their own
  * preferences file; passwords are sealed by [box] (the Android Keystore) and never
  * stored in the clear. Each change tells [Remotes], which drops what it held.
  */
@@ -26,11 +26,13 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
             val id = o.optString("id").takeIf { it.isNotEmpty() } ?: continue
-            val path = if (o.optString(KEY_KIND) == KIND_WEBDAV) {
-                val secure = o.optBoolean(KEY_SECURE, true)
-                DavUrl(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), o.optString("dir"))
-            } else {
-                SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
+            val path = when (o.optString(KEY_KIND)) {
+                KIND_WEBDAV -> {
+                    val secure = o.optBoolean(KEY_SECURE, true)
+                    DavUrl(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), o.optString("dir"))
+                }
+                KIND_DOCUMENTS -> DocTree(o.optString(KEY_URI).takeIf { it.isNotEmpty() } ?: continue)
+                else -> SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
             }
             val password = unseal(o.optString("secret"))
             val lost = password == null || o.optBoolean(KEY_LOST)
@@ -73,6 +75,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                         when (val p = s.path) {
                             is SharePath -> put("share", p.share)
                             is DavUrl -> put(KEY_KIND, KIND_WEBDAV).put(KEY_SECURE, p.secure)
+                            is DocTree -> put(KEY_KIND, KIND_DOCUMENTS).put(KEY_URI, p.uri)
                         }
                     }
                     .put("user", s.user).put("secret", seal(s.password))
@@ -98,9 +101,13 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         private const val KEY_THUMBNAILS = "thumbnails"
         private const val KEY_SPEED = "speed"
 
-        /** How a share is reached: [KIND_WEBDAV], or absent for SMB. */
+        /** How a share is reached: [KIND_WEBDAV], [KIND_DOCUMENTS], or absent for SMB. */
         private const val KEY_KIND = "kind"
         private const val KIND_WEBDAV = "webdav"
+        private const val KIND_DOCUMENTS = "documents"
+
+        /** The tree a [DocTree] share reads. */
+        private const val KEY_URI = "uri"
         private const val KEY_SECURE = "secure"
         private val LOCK = Any()
 

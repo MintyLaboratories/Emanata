@@ -51,6 +51,7 @@ To bring your library across:
 <!-- Screenshot: docs/img/network-share.png: a folder on a network share. -->
 
 - Read straight from SMB or WebDAV shares on your network.
+- Add a folder another app serves (a cloud drive, a file manager) through Android's folder picker.
 
 ### [Tidy up your books](docs/file-operations.md)
 

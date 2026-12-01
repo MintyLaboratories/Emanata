@@ -41,7 +41,8 @@ import kotlinx.coroutines.withContext
  * private address with a warning), user and password (an edit can clear a stored one),
  * whether covers of its books are made, and its speed (Auto, measured from its reads; Fast;
  * Slow), with what the chosen one does and, editing, what the share measured; everything
- * else defaulted. Saving checks
+ * else defaulted. A folder from another app ([ShareKind.DOCUMENTS]) edits only its name,
+ * covers and speed: its folder is changed by picking it again. Saving checks
  * the path, stores the share (its password sealed) off the main thread and tells the [LocationSheet.Host];
  * a bad path, or a password the keystore could not seal, keeps the form open, saying
  * what is wrong. It comes back after a rotation with what was typed.
@@ -52,12 +53,21 @@ class ShareDialog : DialogFragment() {
     /** True once "Clear password" was tapped: a blank password then stores none. */
     private var clearing = false
 
+    /** True when editing a folder another app serves. */
+    private var docs = false
+
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         val store = ShareStore(context)
         val previous = arguments?.getString(ARG_ID)?.let { store.get(it) }
         clearing = savedInstanceState?.getBoolean(STATE_CLEARING) == true
+        docs = previous?.kind == ShareKind.DOCUMENTS
         form = LayoutInflater.from(context).inflate(R.layout.dialog_share, null)
+        if (docs) {
+            for (id in intArrayOf(R.id.share_kind, R.id.share_path_layout, R.id.share_user_layout, R.id.share_password_layout, R.id.share_password_clear)) {
+                form.findViewById<View>(id).visibility = View.GONE
+            }
+        }
         val kinds = form.findViewById<MaterialButtonToggleGroup>(R.id.share_kind)
         kinds.addOnButtonCheckedListener { _, _, checked -> if (checked) showKind() }
         if (savedInstanceState == null && previous != null) {
@@ -79,9 +89,15 @@ class ShareDialog : DialogFragment() {
         speeds.addOnButtonCheckedListener { _, _, _ -> showSpeedHint() }
         showSpeedHint()
         field(R.id.share_path).doAfterTextChanged { showPathHint() }
-        if (previous != null) showPassword(previous)
+        if (previous != null && !docs) showPassword(previous)
         val dialog = AlertDialog.Builder(context)
-            .setTitle(if (previous == null) R.string.share_add_title else R.string.share_edit_title)
+            .setTitle(
+                when {
+                    previous == null -> R.string.share_add_title
+                    docs -> R.string.docs_edit_title
+                    else -> R.string.share_edit_title
+                }
+            )
             .setView(form)
             .setPositiveButton(R.string.save, null)
             .setNegativeButton(R.string.cancel) { _, _ -> dropAutofill() }
@@ -137,8 +153,11 @@ class ShareDialog : DialogFragment() {
     private fun field(id: Int): EditText = form.findViewById(id)
 
     /** How the share is reached, as chosen at the top. */
-    private fun kind(): ShareKind =
-        if (form.findViewById<MaterialButtonToggleGroup>(R.id.share_kind).checkedButtonId == R.id.share_kind_webdav) ShareKind.WEBDAV else ShareKind.SMB
+    private fun kind(): ShareKind = when {
+        docs -> ShareKind.DOCUMENTS
+        form.findViewById<MaterialButtonToggleGroup>(R.id.share_kind).checkedButtonId == R.id.share_kind_webdav -> ShareKind.WEBDAV
+        else -> ShareKind.SMB
+    }
 
     /** Labels the path and user for the chosen [kind]. */
     private fun showKind() {

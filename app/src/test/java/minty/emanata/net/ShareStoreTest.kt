@@ -65,6 +65,16 @@ class ShareStoreTest {
     }
 
     @Test
+    fun foldersOfOtherAppsRoundTripBesideShares() {
+        val store = ShareStore(context, box)
+        val docs = Share("e5", "Comics", DocTree("content://some.app.documents/tree/top%3AComics"), "", "")
+        store.put(share("a1", "Share A", "pw-a"))
+        store.put(docs)
+        assertEquals(listOf(share("a1", "Share A", "pw-a"), docs), ShareStore(context, box).all())
+        assertEquals(ShareKind.DOCUMENTS, store.get("e5")!!.kind)
+    }
+
+    @Test
     fun passwordsAreNeverStoredInTheClear() {
         ShareStore(context, box).put(share("a1", "Share A", "plain-secret"))
         val stored = context.getSharedPreferences("shares", 0).all.values.joinToString()

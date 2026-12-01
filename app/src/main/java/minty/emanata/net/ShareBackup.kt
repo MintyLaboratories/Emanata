@@ -47,6 +47,8 @@ object ShareBackup {
             when (val p = s.path) {
                 is SharePath -> o.put("kind", "smb").put("share", p.share)
                 is DavUrl -> o.put("kind", "webdav").put("secure", p.secure)
+                // A folder from another app is reachable only through the access given on this device.
+                is DocTree -> continue
             }
             val had = s.password.isNotEmpty() || s.passwordLost
             o.put("hasPassword", had)

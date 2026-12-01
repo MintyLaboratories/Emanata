@@ -148,7 +148,7 @@ class FolderBrowser(
             val failure = listed.exceptionOrNull()
             if (failure != null && dir is RemoteFile) {
                 val name = StorageRoot.bound(dir.absolutePath, roots)?.name.orEmpty()
-                show(dir, emptyList(), context.getString(LocationSheet.failureTextNamed(failure), name))
+                show(dir, emptyList(), context.getString(LocationSheet.failureTextNamed(failure, LocationSheet.kindAt(dir.absolutePath)), name))
                 return@launch
             }
             val folders = listed.getOrNull()

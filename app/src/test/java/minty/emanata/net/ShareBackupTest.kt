@@ -25,6 +25,14 @@ class ShareBackupTest {
     }
 
     @Test
+    fun foldersOfOtherAppsAreLeftOut() {
+        val docs = Share("e7e7e7", "Comics", DocTree("content://some.app.documents/tree/top%3AComics"), "", "")
+        val json = ShareBackup.export(listOf(smb, docs, open), "device-1", withPasswords = true)
+        assertFalse(json.toString().contains("some.app.documents"))
+        assertEquals(listOf(smb, open), ShareBackup.import(json, "device-1"))
+    }
+
+    @Test
     fun onAnotherDevicePasswordsAreLostAndAskedForAgain() {
         val json = ShareBackup.export(listOf(smb, open), "device-1", withPasswords = true)
         val restored = ShareBackup.import(json, "device-2")

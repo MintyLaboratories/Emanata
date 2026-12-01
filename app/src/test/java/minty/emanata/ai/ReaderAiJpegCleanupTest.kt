@@ -26,7 +26,7 @@ import java.io.RandomAccessFile
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 
-/** The reader's AI with the default Artifact removal, the light de-JPEG filter: JPEG pages cleaned, other pages skipping it. */
+/** The reader's AI with the light de-JPEG filter at Artifact removal: JPEG pages cleaned, other pages skipping it. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -50,6 +50,7 @@ class ReaderAiJpegCleanupTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         prefs = Prefs(context)
         prefs.aiEnabled = true
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.JPEG_CLEANUP.id)
         models = ModelStore(tmp.newFolder("models"))
         ai = ReaderAi(
             prefs, { null }, models, ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }), FakeRuntime(),
@@ -84,14 +85,14 @@ class ReaderAiJpegCleanupTest {
     private val target = Target(DeJpegTest.W, DeJpegTest.H)
 
     @Test
-    fun artifactRemovalRunsTheFilterUntilAnotherIsChosen() {
+    fun artifactRemovalRunsTheFilterOnceChosen() {
         assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS))
         assertEquals(listOf(BuiltInModels.JPEG_CLEANUP, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)), AiChain.chosen(prefs))
         assertTrue("nothing to download", models.installed(BuiltInModels.JPEG_CLEANUP))
     }
 
     @Test
-    fun aJpegPageIsCleanedByTheDefaultChain() {
+    fun aJpegPageIsCleanedByTheChain() {
         prefs.setAiModel(AiStep.UPSCALE, null)
         val book = Book(listOf(jpeg))
         val done = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false } as AiOutcome.Done

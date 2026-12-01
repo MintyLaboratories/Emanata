@@ -37,7 +37,7 @@ class AiChainTest {
     @Test
     fun theChosenModelsComeInStepOrder() {
         prefs.aiEnabled = true
-        assertEquals(listOf(BuiltInModels.JPEG_CLEANUP, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)), AiChain.chosen(prefs))
+        assertEquals(listOf(ModelCatalog.VGG7_AUTO, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)), AiChain.chosen(prefs))
         for (step in AiStep.entries.reversed()) prefs.setAiModel(step, first(step).id)
         assertEquals(AiStep.entries.map { first(it) }, AiChain.chosen(prefs))
         prefs.setAiModel(AiStep.DESCREEN, null)
@@ -92,7 +92,7 @@ class AiChainTest {
         prefs.aiEnabled = true
         prefs.setAiModel(AiStep.DESCREEN, first(AiStep.DESCREEN).id, ChainKind.MANGA)
         val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)
-        val cleanup = BuiltInModels.JPEG_CLEANUP
+        val cleanup = ModelCatalog.VGG7_AUTO
         assertEquals(listOf(cleanup, first(AiStep.DESCREEN), upscale), AiChain.chosen(prefs, ChainKind.MANGA))
         assertEquals(listOf(cleanup, upscale), AiChain.chosen(prefs, ChainKind.OTHER))
         assertEquals("other is the default", AiChain.chosen(prefs, ChainKind.OTHER), AiChain.chosen(prefs))

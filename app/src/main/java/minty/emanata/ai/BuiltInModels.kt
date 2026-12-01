@@ -23,8 +23,8 @@ data class BuiltInModel(
 /** The filters built into the app. */
 object BuiltInModels {
     /**
-     * The light de-JPEG filter ([DeJpeg]): Artifact removal's default. Runs only on JPEG pages
-     * decoded at full size; other pages skip it.
+     * The light de-JPEG filter ([DeJpeg]), at Artifact removal. Runs only on JPEG pages decoded
+     * at full size; other pages skip it.
      */
     val JPEG_CLEANUP = BuiltInModel("quick-jpeg-cleanup", "Quick JPEG cleanup", AiStep.ARTIFACTS, pageMs = 400, version = 1, blurb = ModelBlurb.JPEG_CLEANUP)
 

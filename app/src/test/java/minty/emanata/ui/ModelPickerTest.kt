@@ -91,7 +91,7 @@ class ModelPickerTest {
         assertTrue(all.containsAll(listOf("Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×")))
         // Slow ones last.
         assertEquals("LSDIR 4×", all.last())
-        assertEquals(listOf("None", "Quick JPEG cleanup (default)", "waifu2x art", "OpenComic"), rows(picker(AiStep.ARTIFACTS)).map(::name))
+        assertEquals(listOf("None", "Quick JPEG cleanup", "waifu2x art (default)", "OpenComic"), rows(picker(AiStep.ARTIFACTS)).map(::name))
         assertEquals(listOf("None", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))
         // Every catalog model has a short name of its own, unique in its step.
         for (step in AiStep.entries) {

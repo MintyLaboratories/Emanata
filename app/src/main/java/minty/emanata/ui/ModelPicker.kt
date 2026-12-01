@@ -164,8 +164,7 @@ class ModelPicker(
 
         val chosen: Boolean get() = if (row.models.isEmpty()) picked == null else row.indexOf(picked) >= 0
 
-        private val title: String = row.models.singleOrNull()?.takeIf { ModelCatalog.isDefault(it.id) }
-            ?.let { context.getString(R.string.ai_model_default, row.name) } ?: row.name
+        private val title: String = if (row.models.any { ModelCatalog.isDefault(it.id) }) context.getString(R.string.ai_model_default, row.name) else row.name
 
         init {
             // Rows share view ids, so a rebuilt dialog's saved view state would cross between them (a slider getting another's level); the picker restores its own.

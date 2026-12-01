@@ -137,6 +137,15 @@ class ReaderAiJpegLevelsTest {
     }
 
     @Test
+    fun artifactRemovalRunsItUntilAnotherIsChosen() {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        assertEquals(auto.id, Prefs(context).aiModel(AiStep.ARTIFACTS))
+        for (kind in ChainKind.entries) assertEquals(auto, AiPicks.of(Prefs(context), kind).models.first())
+        assertTrue(ModelCatalog.isDefault(auto.id))
+        assertFalse(ModelCatalog.isDefault(BuiltInModels.JPEG_CLEANUP.id))
+    }
+
+    @Test
     fun theSetDownloadsAsOneBeforeAnyLevelRuns() {
         val out = enhance(Book(listOf(DeJpegTest.jpeg(art, 50))), 0)
         assertEquals(AiOutcome.Later, out)

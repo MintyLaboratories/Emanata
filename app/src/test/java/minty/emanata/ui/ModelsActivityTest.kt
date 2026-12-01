@@ -111,7 +111,7 @@ class ModelsActivityTest {
         val activity = open()
         val rows = allRows(activity)
         val all = AiStep.entries.flatMap { Models.forStep(it) }
-        assertEquals(BuiltInModels.all.size + ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
+        assertEquals(BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
         for ((m, row) in all.zip(rows)) {
             assertEquals(View.VISIBLE, row.visibility)
             assertEquals(ModelNames.short(m), row.findViewById<TextView>(R.id.title).text.toString())
@@ -122,7 +122,7 @@ class ModelsActivityTest {
             assertEquals(ModelText.blurb(activity, m), blurb.text.toString())
             assertEquals(m.id, blurb.text.isNotEmpty(), blurb.visibility == View.VISIBLE)
         }
-        val waifu2x = rows[BuiltInModels.all.size + ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
+        val waifu2x = rows[BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
         assertEquals("Faithful, fast and reliable clarity improvement; does little for blurry art or jagged lines (default)", waifu2x.findViewById<TextView>(R.id.blurb).text.toString())
     }
 
@@ -133,7 +133,7 @@ class ModelsActivityTest {
         val m = BuiltInModels.JPEG_CLEANUP
         assertEquals("Quick JPEG cleanup", row.findViewById<TextView>(R.id.title).text.toString())
         assertEquals("1×", row.findViewById<TextView>(R.id.subtitle).text.toString())
-        assertTrue(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
+        assertFalse(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
         assertEquals(activity.getString(R.string.ai_builtin), row.findViewById<TextView>(R.id.status).text.toString())
         assertEquals(View.VISIBLE, row.findViewById<View>(R.id.status).visibility)
         assertEquals(View.GONE, row.findViewById<View>(R.id.action).visibility)

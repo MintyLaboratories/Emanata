@@ -1218,6 +1218,13 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aChainKeepsItsTwoXChoicesOpenToo() {
+        val four = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
+        assertEquals(setOf(four.id, "opencomic-ai-upscale-2x-compact-v2", upscale.id), ReaderAi.runsOf(listOf(four, upscale)))
+        assertEquals(emptySet<String>(), ReaderAi.runsOf(emptyList()))
+    }
+
+    @Test
     fun aDescreenRunsOnlyAboveTheCleanupHandle() {
         val descreen = ModelCatalog.forStep(AiStep.DESCREEN).first()
         own[book] = AiPicks.NONE.with(AiStep.DESCREEN, descreen.id)

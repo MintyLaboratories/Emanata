@@ -806,6 +806,9 @@ class ReaderAi internal constructor(
         /** Share of the way back to the rate of its page time a measured rate moves at each page skipped as too slow. */
         const val RECOVER = 0.25
 
+        /** The ids of the models [chain] may run: its own and their 2x choices ([ModelCatalog.twoX]), the models to keep open for it ([closeModels]). */
+        fun runsOf(chain: List<AiModel>): Set<String> = chain.flatMapTo(HashSet()) { listOfNotNull(it.id, ModelCatalog.twoX(it)?.id) }
+
         /** [m]'s milliseconds per megapixel on the reference tablet, started cool. */
         fun priorRate(m: AiModel): Double = m.pageMs / REFERENCE_MP
 

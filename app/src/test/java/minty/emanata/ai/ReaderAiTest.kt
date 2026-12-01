@@ -13,6 +13,8 @@ import kotlinx.coroutines.runBlocking
 import minty.emanata.App
 import minty.emanata.data.BookId
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Decoders
+import minty.emanata.reader.Half
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.ProcessedDetail
 import minty.emanata.reader.Region
@@ -119,9 +121,15 @@ class ReaderAiTest {
         }
     }
 
-    /** A book of [count] pages of [w] x [h], counting full loads, each calling [onLoad] with its index. */
+    /**
+     * A book of [count] pages of [w] x [h], counting full loads, each calling [onLoad] with its
+     * index. Pages load at their own size, or with [planned] at the size the target plans (no
+     * margins for an auto-crop to find), or with a white [margin] (a share of each side) as a
+     * decoder loads them: sampled to a quarter each way, then cropped and fit to the target.
+     */
     private class Book(
-        val w: Int, val h: Int, override val bookKey: String?, override val isVector: Boolean = false, val onLoad: (Int) -> Unit = {}
+        val w: Int, val h: Int, override val bookKey: String?, override val isVector: Boolean = false,
+        val planned: Boolean = false, val margin: Double = 0.0, val onLoad: (Int) -> Unit = {}
     ) : PageSource {
         val loads = AtomicInteger()
         override val pageCount = 3
@@ -133,6 +141,18 @@ class ReaderAiTest {
         override fun loadPage(index: Int, target: Target): Bitmap {
             loads.incrementAndGet()
             onLoad(index)
+            if (margin > 0) {
+                val sw = this.w / 4
+                val sh = this.h / 4
+                val l = (sw * margin).toInt()
+                val t = (sh * margin).toInt()
+                val px = IntArray(sw * sh) { i -> if (i % sw in l until sw - l && i / sw in t until sh - t) 0xFF000000.toInt() else -1 }
+                val sampled = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, sw, 0, 0, sw, sh) }
+                return Decoders.fit(sampled, target, source = intArrayOf(this.w, this.h))
+            }
+            val plan = if (planned) target.plan(this.w.toDouble(), this.h.toDouble()) else null
+            val w = plan?.width ?: this.w
+            val h = plan?.height ?: this.h
             val r = Random(index)
             val px = IntArray(w * h) { 0xFF000000.toInt() or r.nextInt(1 shl 24) }
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, w, 0, 0, w, h) }
@@ -417,11 +437,116 @@ class ReaderAiTest {
     }
 
     @Test
-    fun unneededMeasuresAgainstThePageReducedToTheChainsInput() {
+    fun unneededMeasuresAgainstThePagesOwnPixelsNotTheReducedInput() {
         // 4000 x 6000 (24 MP) is read reduced to fit 8 MP: 2309 x 3464.
         val size = intArrayOf(4000, 6000)
-        assertFalse("75 % of the source, 130 % of the input", ReaderAi.unneeded(upscales, Target(3000, 4500), size, 3000, 4500))
+        assertTrue("75 % of the source, 130 % of the input", ReaderAi.unneeded(upscales, Target(3000, 4500), size, 3000, 4500))
         assertTrue("55 % of the source, 95 % of the input", ReaderAi.unneeded(upscales, Target(2200, 3300), size, 2200, 3300))
+        assertFalse("110 % of the source", ReaderAi.unneeded(upscales, Target(4400, 6600), size, 4400, 6600))
+        assertTrue(
+            "at 50 %: 49 % of the source, 82 % of the input",
+            ReaderAi.unneeded(upscales, tablet, intArrayOf(3800, 6000), 1848, 2918, AiThresholds(upscalePct = 50))
+        )
+    }
+
+    @Test
+    fun pageInfoGivesALargePagesReadingSizeInItsOwnPixels() {
+        install(upscale)
+        ppi = 240.0
+        ai.close()
+        ai = reader()
+        val b = bookOf(3800, 6000)
+        // A US page on a 240 ppi tablet: 16.8 cm is 1587 px, smaller than the fit, so read as it fits.
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, tablet, 1848, 2918) { false } as AiOutcome.Skipped).why)
+        val note = ai.note(b, 0)!!
+        assertEquals(48.6, note.percent!!, 0.05)
+        assertFalse(note.printed)
+        assertEquals("judged from its size, never decoded", 0, b.loads.get())
+    }
+
+    @Test
+    fun aLargePageWhoseCropIsFoundAtItsDecodeIsJudgedAgainstItsOwnPixels() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        install(cleanup)
+        install(upscale)
+        // Decoded reduced to 8 MP (2250 x 3554) before its crop is known: 49 % of its own side, 82 % of the copy.
+        val b = Book(3800, 6000, "id:${book.hex}", planned = true)
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, tablet.copy(autoCrop = true), 1848, 2918) { false } as AiOutcome.Skipped).why)
+        assertEquals("judged once decoded", 1, b.loads.get())
+        val note = ai.note(b, 0)!!
+        assertEquals(48.6, note.percent!!, 0.05)
+        assertEquals("the cleanup too, at the 50 % handle", listOf(cleanup, upscale).map(ModelNames::short), note.small)
+    }
+
+    @Test
+    fun aPageWhoseMarginsAreCroppedAtItsDecodeIsJudgedAgainstItsCrop() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        install(cleanup)
+        install(upscale)
+        // 5 % margins: the crop is about 3450 x 5430 of the page's 3800 x 6000, shown 1848 wide: 54 %, not the whole page's 49 %.
+        val b = Book(3800, 6000, "id:${book.hex}", margin = 0.05)
+        assertTrue(ai.enhance(b, 0, tablet.copy(autoCrop = true), 1848, 2918) { false } is AiOutcome.Done)
+        assertEquals("judged once decoded", 1, b.loads.get())
+        val note = ai.note(b, 0)!!
+        assertEquals(53.8, note.percent!!, 0.5)
+        assertEquals("the cleanup runs at the 50 % handle", listOf(upscale).map(ModelNames::short), note.small)
+    }
+
+    @Test
+    fun aHalfSpreadCroppedAtItsDecodeIsJudgedAgainstItsHalf() {
+        install(upscale)
+        ppi = 500.0
+        ai.close()
+        ai = reader()
+        // A 7600 x 6000 spread with 5 % margins shown alone as its left page: about 3450 x 5430, shown 1848 wide (54 %).
+        // A US page printed 16.8 cm wide on a 500 ppi screen is 3307 px: 96 % of the half, zoomed in to read it;
+        // the whole spread's crop would print at 48 %, less than it shows.
+        val b = Book(7600, 6000, "id:${book.hex}", margin = 0.05)
+        ai.enhance(b, 0, tablet.copy(autoCrop = true, half = Half.LEFT), 1848, 2918) { false }
+        assertEquals("judged once decoded", 1, b.loads.get())
+        val note = ai.note(b, 0)!!
+        assertTrue(note.printed)
+        assertEquals(96.0, note.percent!!, 0.5)
+    }
+
+    @Test
+    fun aCropFoundAtTheDecodeReadsAsTheCropKnownBefore() {
+        // 3800 x 6000 with 5 % margins: 3420 x 5400, decoded reduced to fit 8 MP.
+        val size = intArrayOf(3800, 6000)
+        val box = minty.emanata.reader.Box(0.05, 0.05, 0.95, 0.95)
+        val known = ReaderAi.judge(Target(1848, 2960, box = box), size, 1848, 2960)!!
+        val cropped = Target(1848, 2960, autoCrop = true)
+        val input = cropped.detail(size, ReaderAi.MAX_INPUT_PIXELS * 4).plan(3420.0, 5400.0)
+        val shown = cropped.plan(input.width.toDouble(), input.height.toDouble()).copy(width = 1848, height = 2960)
+        val crop = cropped.copy(box = box).area(size[0], size[1])
+        val found = ReaderAi.decoded(input.width, input.height, shown, ReaderAi.sourceOf(cropped, size, crop, input.width, input.height), null)
+        assertEquals(54.8, known.percent, 0.05)
+        assertEquals(known.percent, found.percent, 0.05)
+        val unknown = ReaderAi.decoded(input.width, input.height, shown, ReaderAi.sourceOf(cropped, size, null, input.width, input.height), null)
+        assertEquals("the whole page's side when the crop is not told", 49.3, unknown.percent, 0.05)
+    }
+
+    @Test
+    fun aPageKeptByHandlesJudgedAgainstTheReducedCopyIsNotReadBack() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        install(cleanup)
+        install(upscale)
+        val b = Book(3800, 6000, "id:${book.hex}", planned = true)
+        val cropped = tablet.copy(autoCrop = true)
+        // Cleaned up when judged at 82 % of its 8 MP copy, kept by the handles alone: its crop was not known before the decode.
+        val signature = AiChain.signature(ai.chainFor(b.bookKey))
+        val old = ProcessedStore.keyOf(b.bookKey!!, 0, b.pageName(0), cropped, 1848, 2918, signature, "u100c50")
+        store.put(old, Bitmap.createBitmap(1848, 2918, Bitmap.Config.ARGB_8888))
+        assertTrue(store.has(old))
+        assertFalse(ai.stored(b, 0, cropped, 1848, 2918))
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, cropped, 1848, 2918) { false } as AiOutcome.Skipped).why)
+        assertEquals("decoded and judged again", 1, b.loads.get())
     }
 
     /** True when [upscales] run on a [size] page of [shape] fit to [screen] at [ppi]. */
@@ -1164,7 +1289,7 @@ class ReaderAiTest {
         install(cleanup)
         install(upscale)
         // Pages 0 and 2 shown enlarged run both models in 1 s; page 1 shown at 67 % runs the cleanup alone in 0.1 s.
-        val b = Book(30, 45, "id:${book.hex}") { now += if (it == 1) 100 else 1_000 }
+        val b = Book(30, 45, "id:${book.hex}", onLoad = { now += if (it == 1) 100 else 1_000 })
         assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
         assertEquals(1_000, ai.pageMs(b))
         assertTrue(ai.enhance(b, 1, Target(20, 30), 20, 30) { false } is AiOutcome.Done)

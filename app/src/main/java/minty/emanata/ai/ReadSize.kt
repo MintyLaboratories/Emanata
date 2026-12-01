@@ -166,29 +166,36 @@ data class ReadSize(val shape: BookShape, val ppi: Double) {
 
 /**
  * A page's size as the thresholds judge it: shown as [shown], in the pixels of its [inputW] x
- * [inputH] chain input, and read at [factor] times that ([ReadSize.factor]) as [read] says
- * (null: as it shows).
+ * [inputH] chain input, at [fit] screen pixels per source pixel, and read at [factor] times
+ * that ([ReadSize.factor]) as [read] says (null: as it shows).
  */
-internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val factor: Double, val read: ReadSize?) {
-    /** The read size as a percentage of the input's side ([AiThresholds.shownPercent]). */
-    val percent: Double get() = AiThresholds.shownPercent(shown) * factor
+internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit: Double, val factor: Double, val read: ReadSize?) {
+    /**
+     * The read size as a percentage of the page's own side (of its crop), not of the chain
+     * input's: a page reduced to [ReaderAi.MAX_INPUT_PIXELS] for the models has more pixels
+     * than they see, and its plain rendering shows them all.
+     */
+    val percent: Double get() = fit * 100.0 * factor
 
     /** True when the page is judged at its printed size. */
     val printed: Boolean get() = factor > 1.0
 
-    /** The [models] of a chain that run at this size under [thresholds] ([AiPages.steps]). */
-    fun steps(models: List<ChainModel>, thresholds: AiThresholds): List<ChainStep> =
-        AiPages.steps(models, inputW, inputH, shown, thresholds, factor)
+    /**
+     * The [models] of a chain that run at this size under [thresholds] ([AiPages.steps]): the
+     * first judged at [percent], each later one at [percent] over the scale of those before it.
+     */
+    fun steps(models: List<ChainModel>, thresholds: AiThresholds): List<ChainStep> {
+        val asShown = AiThresholds.shownPercent(shown)
+        return AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor)
+    }
 
     companion object {
         /** A page whose [inputW] x [inputH] input was made from [srcW] x [srcH] source pixels, shown as [shown]. */
         fun of(inputW: Int, inputH: Int, shown: Plan, srcW: Double, srcH: Double, read: ReadSize?): Judged {
-            val factor = read?.let {
-                // Screen pixels per source pixel as shown: the plan's span is in input pixels.
-                val fit = maxOf(shown.width / (shown.spanW * srcW / inputW), shown.height / (shown.spanH * srcH / inputH))
-                it.factor(fit, srcW, srcH)
-            } ?: 1.0
-            return Judged(inputW, inputH, shown, factor, read)
+            // Screen pixels per source pixel as shown: the plan's span is in input pixels.
+            val fit = maxOf(shown.width / (shown.spanW * srcW / inputW), shown.height / (shown.spanH * srcH / inputH))
+            val factor = read?.factor(fit, srcW, srcH) ?: 1.0
+            return Judged(inputW, inputH, shown, fit, factor, read)
         }
     }
 }

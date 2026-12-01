@@ -247,7 +247,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 ### Models by reading size
 
-**Models by reading size** (Settings → AI processing, advanced) is one slider with two handles on a page's reading size. The reading size is given as a share of the page's pixel size (its side, after the 8 MP reduction).
+**Models by reading size** (Settings → AI processing, advanced) is one slider with two handles on a page's reading size. The reading size is given as a share of the page's pixel size (its side, of the part left after a crop). Pages over 8 MP are reduced before the models run, but are still judged by their own pixels, which their plain page is drawn from (a source over 50 MP is first sampled down, see [Scaling](formats.md#scaling)).
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|

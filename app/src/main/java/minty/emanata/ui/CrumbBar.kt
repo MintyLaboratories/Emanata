@@ -36,6 +36,14 @@ class CrumbBar @JvmOverloads constructor(
 
     /** The app's icon in one color, opening the locations. */
     val locationsButton: ImageView = ImageView(context)
+
+    /** Whether the app icon shows; without it the crumbs start with the root, no separator before it. */
+    var showLocations: Boolean = true
+        set(value) {
+            field = value
+            locationsButton.visibility = if (value) View.VISIBLE else View.GONE
+            show(crumbs, currentIndex)
+        }
     private val scroll = HorizontalScrollView(context)
     private val row = LinearLayout(context)
 
@@ -91,7 +99,7 @@ class CrumbBar @JvmOverloads constructor(
                 i == current -> Kind.CURRENT
                 else -> Kind.AHEAD
             }
-            row.addView(separatorView(ahead = kind == Kind.AHEAD))
+            if (i > 0 || showLocations) row.addView(separatorView(ahead = kind == Kind.AHEAD))
             val view = crumbView()
             view.text = crumb.label
             style(view, kind)

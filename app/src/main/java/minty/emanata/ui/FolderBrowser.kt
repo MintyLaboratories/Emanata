@@ -115,7 +115,7 @@ class FolderBrowser(
     }
 
     init {
-        crumbBar.locationsButton.visibility = View.GONE
+        crumbBar.showLocations = false
         crumbBar.onCrumbClick = { open(Remotes.file(it.path)) }
         home.setOnClickListener { open(Remotes.file(storage)) }
         list.adapter = rows

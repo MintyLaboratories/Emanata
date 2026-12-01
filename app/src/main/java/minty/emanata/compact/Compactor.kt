@@ -2,9 +2,11 @@ package minty.emanata.compact
 
 import minty.emanata.data.BookIds
 import minty.emanata.data.Xxh3
+import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
+import minty.emanata.meta.EmbedBuilder
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveJunk
@@ -96,8 +98,15 @@ class Compactor(
         /** Hears how long each part of the work took. */
         val meter: Meter = Meter.NONE,
         /** What "Embed metadata" puts in the ComicInfo.xml, made when there is none; null to only bring one in line with the pages. */
-        val embed: ComicInfoSplice.Embed? = null
+        val embed: Embedding? = null
     )
+
+    /**
+     * "Embed metadata" for one book: [metadata] gives what is embedded for the book's pages
+     * (their entry names in book order, pages left out included), naming pages by those names;
+     * the Emanata element says [tool] wrote it on [written] (`yyyy-MM-dd`).
+     */
+    class Embedding(val tool: String?, val written: String?, val metadata: (pages: List<String>) -> BookMetadata)
 
     /** Hears how long each part of a book's work took, so this device's speeds can be learned. */
     interface Meter {
@@ -437,14 +446,18 @@ class Compactor(
         val found = ComicBookInfo.find(comment)
         val fields = found?.fields.orEmpty()
         val at = names.indices.firstOrNull { '/' !in names[it] && '\\' !in names[it] && ComicInfo.isComicInfo(names[it]) }
+        val embed = request.embed?.let { e ->
+            val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
+            EmbedBuilder.of(e.metadata(sourcePages.map { it.path }), outPages, entries, hash(), e.tool, e.written)
+        }
         val xml = if (at != null) {
             val piece = pieces[at]
             if (piece.size > ComicInfo.MAX_BYTES) return Info(names.indices.toList(), comment, kept = true)
             val bytes = piece.file.readBytes()
             if (bytes.size.toLong() != piece.size || crcOf(bytes) != piece.crc) throw IOException("${names[at]} changed")
-            ComicInfoSplice.splice(bytes, outPages, fields, request.embed) ?: return Info(names.indices.toList(), comment, kept = true)
-        } else if (found != null || request.embed != null) {
-            ComicInfoSplice.splice(ComicInfoSplice.EMPTY, outPages, fields, request.embed)!!
+            ComicInfoSplice.splice(bytes, outPages, fields, embed) ?: return Info(names.indices.toList(), comment, kept = true)
+        } else if (found != null || embed != null) {
+            ComicInfoSplice.splice(ComicInfoSplice.EMPTY, outPages, fields, embed)!!
         } else {
             return Info(names.indices.toList(), comment, kept = false)
         }

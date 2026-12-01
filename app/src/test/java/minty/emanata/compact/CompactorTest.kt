@@ -2,8 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.data.ReadingDirection
 import minty.emanata.meta.BookMetadata
-import minty.emanata.meta.ComicInfoSplice
-import minty.emanata.meta.EmanataData
+import minty.emanata.meta.PagesHash
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
@@ -314,7 +313,7 @@ class CompactorTest {
     fun aComicInfoIsMadeOnlyForComicBookInfoOrWhenEmbedding() {
         val plain = zip("Plain.cbz", listOf("1.png" to page(PNG)), comment = "Scanned by us")
         val marks = listOf(OutputMarks.Operation.COMPACT)
-        fun rebuild(book: File, embed: ComicInfoSplice.Embed? = null) = Compactor(scratch, 2, hash = { Xxh3Port })
+        fun rebuild(book: File, embed: Compactor.Embedding? = null) = Compactor(scratch, 2, hash = { Xxh3Port })
             .run(Compactor.Request(book, halve, false, "compacted", marks = marks, embed = embed), { ArchiveReader.open(book, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
         assertEquals(listOf("1.jxl"), entries(rebuild(plain).file).map { it.first })
         val tagged = zip("Tagged.cbz", listOf("1.png" to page(PNG)), comment = cbi)
@@ -324,8 +323,10 @@ class CompactorTest {
         assertEquals(listOf("Series" to "From CBI", "Number" to "4", "Writer" to "Ann", "PageCount" to "1"), ComicInfo.parse(out[1].second).fields)
         assertTrue(ZipFile(made.file).use { it.comment }.startsWith("[i: Emanata:compact:v1 | "))
         // Embedding makes one with its direction and Emanata's element last.
-        val embed = ComicInfoSplice.Embed(BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK)), EmanataData(tool = "T"))
-        val embedded = String(entries(rebuild(zip("Mine.cbz", listOf("1.png" to page(PNG))), embed).file)[1].second)
+        val embed = Compactor.Embedding("T", null) { BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK)) }
+        val mine = rebuild(zip("Mine.cbz", listOf("1.png" to page(PNG))), embed).file
+        val embedded = String(entries(mine)[1].second)
+        val hash = PagesHash.hex(ArchiveReader.open(mine, "UTF-8")!!.use { PagesHash.of(it.entries, Xxh3Port)!! })
         assertEquals(
             """
             <?xml version="1.0" encoding="utf-8"?>
@@ -335,13 +336,41 @@ class CompactorTest {
               <Pages>
                 <Page Image="0" ImageSize="200" Key="1.jxl" />
               </Pages>
-              <em:Emanata xmlns:em="urn:emanata:meta" v="1" tool="T">
+              <em:Emanata xmlns:em="urn:emanata:meta" v="1" pages="$hash" tool="T">
+                <em:Book dir="rtl" from="book" vetted="true" />
               </em:Emanata>
             </ComicInfo>
 
             """.trimIndent(),
             embedded
         )
+    }
+
+    @Test
+    fun embeddedChoicesNameTheNewFilesPages() {
+        val book = zip(
+            "Chosen.cbz",
+            listOf("a/1.png" to page(PNG), "b/1.png" to page(PNG), "c.jpg" to page(3), "d.jpg" to page(4), "e.jpg" to page(5))
+        )
+        var given: List<String>? = null
+        val embed = Compactor.Embedding("T", "2026-12-01") { pages ->
+            given = pages
+            BookMetadata(cover = "b/1.png", alone = setOf("c.jpg"), pairedWithNext = setOf("d.jpg", "e.jpg"))
+        }
+        val out = Compactor(scratch, 2, hash = { Xxh3Port })
+            .run(Compactor.Request(book, halve, false, "compacted", skip = setOf(0), embed = embed), { ArchiveReader.open(book, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        // Asked with the source's pages in book order, the one left out included.
+        assertEquals(listOf("a/1.png", "b/1.png", "c.jpg", "d.jpg", "e.jpg"), given)
+        val info = ComicInfo.parse(entries(out.file).last().second)
+        val data = info.emanata!!
+        // Pages named as the new file names them; the last page pairs with nothing.
+        assertEquals("1.jxl", data.cover)
+        assertEquals(setOf("c.jpg"), data.alone)
+        assertEquals(listOf("d.jpg" to "e.jpg"), data.pairs)
+        assertEquals(mapOf("1.jxl" to 200L, "c.jpg" to 2000L, "d.jpg" to 2000L, "e.jpg" to 2000L), data.sizes)
+        assertEquals("2026-12-01", data.written)
+        assertEquals(ArchiveReader.open(out.file, "UTF-8")!!.use { PagesHash.of(it.entries, Xxh3Port) }, data.pages)
+        assertEquals("FrontCover", info.pages.first().type)
     }
 
     @Test

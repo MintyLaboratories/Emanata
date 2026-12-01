@@ -23,6 +23,7 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 - SD cards
 - **USB-OTG drives** (Android 11+, with all-files access)
 - network shares
+- folders from other apps
 
 ### Removable drives
 
@@ -150,6 +151,18 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - A restore on the same device, even after a reinstall, keeps the passwords. On another device each share asks for its password when opened.
 - "Without passwords" in the export leaves them out.
 - A restore never replaces a password that works with one left out or older.
+
+## Folders from other apps
+
+"Add from another app…" in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
+
+- It is browsed and read like a share: crumbs, favorites, history, bookmarks, covers and the reader work the same.
+- It is read-only: rename, delete, move, copy and New folder say so.
+- It stays reachable without a network; whether the app serving it needs one is up to that app.
+- A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
+- Long-press it to rename it, set its start folder, or remove it. Removing it gives back the access Android granted.
+- If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
+- Backups leave these folders out: the access belongs to this device.
 
 ## Metered connections and slow shares
 

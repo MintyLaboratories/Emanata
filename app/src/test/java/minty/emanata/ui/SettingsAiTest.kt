@@ -18,7 +18,6 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.AiThresholds
-import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DownloadFailure
@@ -111,10 +110,10 @@ class SettingsAiTest {
     }
 
     @Test
-    fun aiIsOffByDefaultWithTheJpegCleanupAndAnUpscaler() {
+    fun aiIsOffByDefaultWithWaifu2xArtAndAnUpscaler() {
         val prefs = Prefs(context)
         assertFalse(prefs.aiEnabled)
-        assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS))
+        assertEquals(ModelCatalog.VGG7_AUTO.id, prefs.aiModel(AiStep.ARTIFACTS))
         assertNull(prefs.aiModel(AiStep.DESCREEN))
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE))
         assertTrue(prefs.saverAi)
@@ -124,7 +123,7 @@ class SettingsAiTest {
         PreferenceManager.setDefaultValues(context, R.xml.settings, true)
         val written = Prefs(context)
         assertFalse(written.aiEnabled)
-        assertEquals(BuiltInModels.JPEG_CLEANUP.id, written.aiModel(AiStep.ARTIFACTS))
+        assertEquals(ModelCatalog.VGG7_AUTO.id, written.aiModel(AiStep.ARTIFACTS))
         assertNull(written.aiModel(AiStep.DESCREEN))
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, written.aiModel(AiStep.UPSCALE))
         assertTrue(written.saverAi)
@@ -763,10 +762,10 @@ class SettingsAiTest {
     }
 
     @Test
-    fun bothDefaultChainsStartWithTheJpegCleanupAndTheDefaultUpscaler() {
+    fun bothDefaultChainsStartWithWaifu2xArtAndTheDefaultUpscaler() {
         val prefs = Prefs(context)
         for (kind in ChainKind.entries) {
-            assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS, kind))
+            assertEquals(ModelCatalog.VGG7_AUTO.id, prefs.aiModel(AiStep.ARTIFACTS, kind))
             assertNull(prefs.aiModel(AiStep.DESCREEN, kind))
             assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE, kind))
         }

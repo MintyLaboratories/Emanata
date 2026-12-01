@@ -106,14 +106,14 @@ class ModelsActivityTest {
         }
     }
 
-    /** The rows of models with files: the catalog's in order, its shader chains, then the imported ones. */
-    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).drop(BuiltInModels.all.size)
+    /** The rows of the catalog's single models in order, its shader chains, then the imported ones. */
+    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).drop(BuiltInModels.all.size + ModelCatalog.jpegLevels.size)
 
     private fun open(): ModelsActivity {
         val activity = Robolectric.buildActivity(ModelsActivity::class.java).setup().get()
         // The state shows once read off the main thread.
         idleUntil("every model row's state") {
-            rows(activity).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
+            allRows(activity).drop(BuiltInModels.all.size).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
                 allRows(activity).take(BuiltInModels.all.size).all { it.findViewById<TextView>(R.id.status).text.isNotEmpty() }
         }
         return activity
@@ -125,7 +125,7 @@ class ModelsActivityTest {
         val activity = open()
         val rows = allRows(activity)
         val all = AiStep.entries.flatMap { Models.forStep(it) }
-        assertEquals(BuiltInModels.all.size + ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
+        assertEquals(BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
         for ((m, row) in all.zip(rows)) {
             assertEquals(View.VISIBLE, row.visibility)
             assertEquals(ModelNames.short(m), row.findViewById<TextView>(R.id.title).text.toString())
@@ -136,7 +136,7 @@ class ModelsActivityTest {
             assertEquals(ModelText.blurb(activity, m), blurb.text.toString())
             assertEquals(m.id, blurb.text.isNotEmpty(), blurb.visibility == View.VISIBLE)
         }
-        val waifu2x = rows[BuiltInModels.all.size + ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
+        val waifu2x = rows[BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
         assertEquals("Faithful, fast and reliable clarity improvement; does little for blurry art or jagged lines (default)", waifu2x.findViewById<TextView>(R.id.blurb).text.toString())
     }
 
@@ -147,7 +147,7 @@ class ModelsActivityTest {
         val m = BuiltInModels.JPEG_CLEANUP
         assertEquals("Quick JPEG cleanup", row.findViewById<TextView>(R.id.title).text.toString())
         assertEquals("1×", row.findViewById<TextView>(R.id.subtitle).text.toString())
-        assertTrue(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
+        assertFalse(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
         assertEquals(activity.getString(R.string.ai_builtin), row.findViewById<TextView>(R.id.status).text.toString())
         assertEquals(View.VISIBLE, row.findViewById<View>(R.id.status).visibility)
         assertEquals(View.GONE, row.findViewById<View>(R.id.action).visibility)
@@ -155,6 +155,21 @@ class ModelsActivityTest {
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
         assertTrue(text, text.startsWith(ModelText.details(activity, m)) && text.contains("nothing to download"))
         assertEquals(View.GONE, row.findViewById<View>(R.id.model_info_link).visibility)
+    }
+
+    @Test
+    fun theWaifu2xArtSetFollowsTheBuiltInFilterMarkedDefaultToDownload() {
+        val activity = open()
+        val row = allRows(activity)[BuiltInModels.all.size]
+        val m = ModelCatalog.VGG7_AUTO
+        assertEquals("waifu2x art, auto", row.findViewById<TextView>(R.id.title).text.toString())
+        assertTrue(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
+        assertEquals(activity.getString(R.string.ai_download), row.findViewById<MaterialButton>(R.id.action).text.toString())
+        row.performClick()
+        val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
+        assertTrue(text, text.startsWith(m.name + "\n" + ModelText.details(activity, m)))
+        assertTrue(text, text.contains("nagadomi") && text.contains(ModelCatalog.HOSTED_REPOSITORY) && text.contains(ModelText.size(activity, m.bytes)))
+        assertEquals(View.VISIBLE, row.findViewById<View>(R.id.model_info_link).visibility)
     }
 
     @Test

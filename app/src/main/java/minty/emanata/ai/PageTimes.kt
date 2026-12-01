@@ -63,9 +63,10 @@ class PageTimes(private val file: File) {
         return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2
     }
 
-    /** The engine of catalog model or shader chain [m]; null for an imported model, timed on this device, and a built-in filter, on the CPU. */
+    /** The engine of catalog model (in levels or not) or shader chain [m]; null for an imported model, timed on this device, and a built-in filter, on the CPU. */
     private fun engineOf(m: AiModel): Engine? = when (m) {
         is CatalogModel -> Engine.NCNN
+        is JpegLevelModel -> Engine.NCNN
         is ShaderModel -> Engine.SHADER
         is UserModel -> null
         is BuiltInModel -> null
@@ -73,7 +74,7 @@ class PageTimes(private val file: File) {
 
     /** The engine of the catalog model or shader chain [id] names; null for any other (an imported model's, or one gone from the catalog). */
     private fun engineOf(id: String): Engine? = when {
-        ModelCatalog.byId(id) != null -> Engine.NCNN
+        ModelCatalog.byId(id) != null || ModelCatalog.jpegLevels.any { it.id == id } -> Engine.NCNN
         ShaderCatalog.byId(id) != null -> Engine.SHADER
         else -> null
     }

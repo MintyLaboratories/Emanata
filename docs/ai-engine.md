@@ -207,7 +207,7 @@ AI models are downloaded on demand, never bundled, all fetched unchanged at a pi
 
 - OpenComic AI's (CC BY 4.0), and others under MIT, BSD, CC BY or LGPL licenses.
 - They come from OpenComic AI's model repository.
-- The ncnn conversions made for this app (CuNNy, ArtCNN) come from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) instead, which also holds their originals and the conversion scripts.
+- The ncnn conversions made for this app (CuNNy, ArtCNN, waifu2x vgg_7) come from the [Emanata model repository](https://huggingface.co/MadameMinty/Emanata) instead, which also holds their originals and the conversion scripts.
 
 `ShaderCatalog` lists Anime4K's GLSL shaders (MIT), fetched from [bloc97/Anime4K](https://github.com/bloc97/Anime4K) at the v4.0.1 commit and run as chains on the GPU. Shader files two chains share download once and are copied between them.
 
@@ -420,7 +420,7 @@ Heat is read as calibration reads it:
 
 Classes: `DeJpeg`, `JpegTables`, `BuiltInModels`.
 
-Artifact removal's default: a classical filter that cleans JPEG block edges and ringing using the quantization steps stored in the page's own file. Own code from published ideas (Nosratinia 2001, POCS, the bilateral filter, He et al.'s guided filter).
+An Artifact removal choice: a classical filter that cleans JPEG block edges and ringing using the quantization steps stored in the page's own file. Own code from published ideas (Nosratinia 2001, POCS, the bilateral filter, He et al.'s guided filter).
 
 ### Which pages
 
@@ -440,6 +440,20 @@ Artifact removal's default: a classical filter that cleans JPEG block edges and 
 
 - Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
 - Its pages are keyed by its version, so a change to the filter never shows pages made the old way.
+
+## waifu2x art by JPEG quality
+
+Classes: `JpegLevelModel`, `JpegQuality`, `ModelCatalog`.
+
+Artifact removal's default: waifu2x vgg_7 art (MIT, nagadomi), its four noise levels converted to ncnn for this app, the level picked for each page from its file's quality.
+
+- The quality: the IJG quality (1 to 100) whose luma table is nearest the file's, from the steps the encoder did not clamp. Other encoders' tables get the IJG quality of the same coarseness.
+- The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. On PC tests these levels did best at qualities 85, 70 and 50.
+- The file's header is read once, before the decode, unless the page's size already rules the step out. A page past 8 MP, reduced for the chain, still runs it at its file's level.
+- The four levels download together, 4.6 MB, into one folder. Each runs as its own session, opened from there.
+- Each level is also offered alone ("waifu2x art 0" to "3"), on one picker row with the automatic choice.
+- Its pages are keyed by the levels' files and the version of the rule, so a change to either never shows pages made the old way.
+- The network: 7 unpadded 3 x 3 convolutions, so a tile loses 7 px a side.
 
 ## GPU shader chains
 

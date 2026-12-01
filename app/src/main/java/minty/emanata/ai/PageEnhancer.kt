@@ -485,18 +485,32 @@ class ReaderAi internal constructor(
             putOffAside = saving()
             return AiOutcome.Later
         }
-        // Built-in filters run on JPEG pages decoded at full size only: read from the file's header, before any decode;
-        // a page only they would run on and that is no such JPEG is skipped before other models download.
+        // The file's header, read once before any decode where a model needs it: built-in filters run on JPEG pages
+        // decoded at full size only, and models in levels run the level the file's quality calls for.
+        val header = lazy { tablesOf(source, index) }
+        val whole = decodedWhole(target, size)
+        // A page only built-in filters would run on and that is no such JPEG is skipped before other models download.
         val filtering = chain.indices.filter { chain[it] is BuiltInModel }
         val filterOnly = planned != null && planned.all { it.index in filtering }
-        var tables = if (filterOnly) jpegOf(source, index, target, size) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
-        missing(chain + halvesOf(chain, planned.orEmpty()))?.let { return it }
-        if (!filterOnly && filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) tables = jpegOf(source, index, target, size)
+        var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
+        // What runs for each model: a model in levels, the level of the page's quality (opened as the others are where it
+        // does not run on this page: its usual level, the header unread).
+        val running = chain.mapIndexed { i, m ->
+            when {
+                m !is JpegLevelModel -> m
+                planned != null && planned.none { it.index == i } -> m.levels[m.otherLevel]
+                else -> m.levelFor(header.value)
+            }
+        }
+        missing(running + halvesOf(chain, planned.orEmpty()))?.let { return it }
+        if (!filterOnly && whole && filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) tables = header.value
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
-        val opened = chain.map { m ->
-            if (m is BuiltInModel) return@map null
-            session(m, canceled, held, onModels) ?: return unopened(m)
+        val opened = chain.mapIndexed { i, m ->
+            if (m is BuiltInModel) return@mapIndexed null
+            val run = running[i]
+            val files: (() -> ModelFiles?)? = if (m is JpegLevelModel && run is CatalogModel) ({ models.files(m, run) }) else null
+            session(run, canceled, held, onModels, files) ?: return unopened(run)
         }
         putOffAside = false
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
@@ -530,7 +544,7 @@ class ReaderAi internal constructor(
                     PageFilter { page, gray, stop -> DeJpeg.filter(page, jpeg, gray, threads, stop) }
                 }
                 // The models that run each step: a step's 2x choice where its own output would pass the cap.
-                val runs = chain.toMutableList()
+                val runs = running.toMutableList()
                 val runSessions = opened.toMutableList()
                 for (s in steps) {
                     if (s.half) {
@@ -605,19 +619,19 @@ class ReaderAi internal constructor(
     }
 
     /**
-     * The tables of page [index] of [source] when it is a JPEG decoded for [target] at its full
-     * size ([MAX_INPUT_PIXELS]; a [size] unknown is judged by the filter itself, [DeJpeg.grid]);
-     * null otherwise, or when its file cannot be read.
+     * True when a [size] page is decoded for [target] at its full size ([MAX_INPUT_PIXELS]), as
+     * built-in filters need; a [size] unknown is judged by the filter itself ([DeJpeg.grid]).
      */
-    private fun jpegOf(source: PageSource, index: Int, target: Target, size: IntArray?): JpegTables? {
-        if (target.detail(size, MAX_INPUT_PIXELS * 4).width > 0) return null
-        return try {
+    private fun decodedWhole(target: Target, size: IntArray?): Boolean = target.detail(size, MAX_INPUT_PIXELS * 4).width <= 0
+
+    /** The tables of page [index] of [source] when it is a JPEG; null otherwise, or when its file cannot be read. */
+    private fun tablesOf(source: PageSource, index: Int): JpegTables? =
+        try {
             source.pageBytes(index)?.let(JpegTables::parse)
         } catch (e: java.io.IOException) {
             Log.w(TAG, "page $index: header not read (${e.message})")
             null
         }
-    }
 
     /**
      * The limits of a page whose models run [steps] of [chain]: [PageLimits.DEFAULT_TIMEOUT_MS],
@@ -668,9 +682,10 @@ class ReaderAi internal constructor(
      * it is tried once more with them no sooner than [AiQueue.BACKOFF_MS] later ([MEMORY_TRIES]
      * tries in a row in all), then left out until [closeModels] closes it. Timing its tile sizes
      * waits while [held] ([Sessions.attempt], [ShaderSessions.attempt]). Calls [opening] before it opens.
-     * One still open from a reader before ([HeldModels]) is taken as it is.
+     * One still open from a reader before ([HeldModels]) is taken as it is. [files]: where its
+     * files are, when not in its own folder (a level of a [JpegLevelModel]).
      */
-    private fun session(m: AiModel, canceled: () -> Boolean, held: () -> Boolean, opening: () -> Unit): Session? {
+    private fun session(m: AiModel, canceled: () -> Boolean, held: () -> Boolean, opening: () -> Unit, files: (() -> ModelFiles?)? = null): Session? {
         used = true
         if (closed) return null
         if (m.id in sessions) return sessions[m.id]
@@ -685,7 +700,7 @@ class ReaderAi internal constructor(
             is ShaderModel -> models.shaderFiles(m)?.let { files ->
                 ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = memory(), cache = programs, canceled = canceled, hold = held)
             }
-            else -> models.files(m)?.let { files -> Sessions.attempt(runtime, files, threads, memoryBytes = memory(), canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held) }
+            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = memory(), canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held) }
         } ?: Opening.refused(ModelRefusal.NOT_LOADED)
         val s = o.session
         if (s != null) return opened(m, s)
@@ -724,8 +739,8 @@ class ReaderAi internal constructor(
         return TileTuning((m as? CatalogModel)?.tiles.orEmpty(), choices, TileTuning.keyOf(m.fingerprint))
     }
 
-    /** Why model [id] did not open when last tried; null when it opened or was not tried. Any thread. */
-    fun refusal(id: String): ModelRefusal? = refusals[id]
+    /** Why model [id] (for one in levels, any of its levels) did not open when last tried; null when it opened or was not tried. Any thread. */
+    fun refusal(id: String): ModelRefusal? = refusals[id] ?: levelsOf(id).firstNotNullOfOrNull { refusals[it] }
 
     /**
      * Closes the models open but those of [keep] (model ids), after any page in progress,
@@ -734,6 +749,9 @@ class ReaderAi internal constructor(
      * The first call ends this reader's wait for its book ([HeldModels.done]).
      */
     fun closeModels(keep: Set<String> = emptySet()) {
+        // A model in levels runs as its levels.
+        @Suppress("NAME_SHADOWING")
+        val keep = keep + keep.flatMap(::levelsOf)
         held?.keepOnly(keep)
         if (waiting.getAndSet(false)) held?.done()
         // No model was ever asked for: nothing is open, and no thread need start.
@@ -745,6 +763,9 @@ class ReaderAi internal constructor(
             shortOfMemoryAt.keys.retainAll(keep)
         }
     }
+
+    /** The ids of the levels of model [id] when it is one in levels ([JpegLevelModel]); empty for any other. */
+    private fun levelsOf(id: String): List<String> = ModelCatalog.jpegLevels.firstOrNull { it.id == id }?.levels?.map { it.id }.orEmpty()
 
     /**
      * Lets the models open go, after any page in progress: [held] a while for this reader's

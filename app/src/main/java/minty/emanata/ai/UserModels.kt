@@ -127,22 +127,28 @@ object UserModels {
 
 /** Every model a step can run: the catalog's, its shader chains ([ShaderCatalog]), then the user's imported ones ([UserModels]). */
 object Models {
-    fun all(): List<AiModel> = BuiltInModels.all + ModelCatalog.all + ShaderCatalog.all + UserModels.all
+    fun all(): List<AiModel> = BuiltInModels.all + ModelCatalog.jpegLevels + ModelCatalog.all + ShaderCatalog.all + UserModels.all
 
-    fun byId(id: String?): AiModel? = BuiltInModels.byId(id) ?: ModelCatalog.byId(id) ?: ShaderCatalog.byId(id) ?: UserModels.byId(id)
+    fun byId(id: String?): AiModel? =
+        BuiltInModels.byId(id) ?: ModelCatalog.jpegLevels.firstOrNull { it.id == id } ?: ModelCatalog.byId(id) ?: ShaderCatalog.byId(id) ?: UserModels.byId(id)
 
-    /** [step]'s models: the built-in filters, the catalog's in order, its shader chains, then the imported ones. */
+    /** [step]'s models: the built-in filters, the catalog's sets in levels, its models in order, its shader chains, then the imported ones. */
     fun forStep(step: AiStep): List<AiModel> =
-        BuiltInModels.forStep(step) + ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) + UserModels.all.filter { it.step == step }
+        BuiltInModels.forStep(step) + ModelCatalog.jpegLevels.filter { it.step == step } + ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) +
+            UserModels.all.filter { it.step == step }
 
     /**
      * [step]'s models a picker offers, fastest first by [pageMs] ([bySpeed]): every imported one first
-     * (the user took it in themselves, slow or not), then the built-in filters, the catalog's
-     * ([ModelCatalog.offered]) and its shader chains, every level; each group fastest first.
+     * (the user took it in themselves, slow or not), then the built-in filters, the catalog's sets in levels and
+     * models ([ModelCatalog.offered]) and its shader chains, every level; each group fastest first.
      */
     fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> =
         bySpeed(UserModels.all.filter { it.step == step }, pageMs) +
-            bySpeed(BuiltInModels.forStep(step) + ModelCatalog.offered(step, keepSimple, current) + ShaderCatalog.forStep(step), pageMs)
+            bySpeed(
+                BuiltInModels.forStep(step) + ModelCatalog.jpegLevels.filter { it.step == step } + ModelCatalog.offered(step, keepSimple, current) +
+                    ShaderCatalog.forStep(step),
+                pageMs
+            )
 
     /**
      * [models] fastest first by their page times [pageMs] (pickers pass this device's,

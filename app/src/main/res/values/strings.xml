@@ -1244,6 +1244,8 @@
     <string name="ai_blurb_descreen_v2">For scanned print with visible dot patterns; softens clean art</string>
     <string name="ai_blurb_descreen_v3">For scanned print with visible dot patterns</string>
     <string name="ai_blurb_jpeg_cleanup">For JPEG pages: smooths block edges and ringing in a fraction of a second; other pages skip it</string>
+    <string name="ai_blurb_waifu2x_art_auto">For JPEG pages: removes blocks and ringing at the strength each page\'s compression calls for; other pages get strength 1</string>
+    <string name="ai_blurb_waifu2x_art">Removes JPEG blocks and ringing at one strength, 0 the lightest; faithful</string>
     <string name="ai_model_details_builtin">%1$d× · built in</string>
     <string name="ai_model_info_builtin">%1$s
 

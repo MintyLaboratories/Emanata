@@ -14,7 +14,6 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
 import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiStep
-import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.PageClass
 import minty.emanata.ai.DownloadFailure
@@ -468,8 +467,8 @@ class ViewerActivityAiChoicesTest {
         val sheet = ReaderSheet(viewer)
         val bar = sheet.view<AiLoadBar>(R.id.ai_load_bar)
         val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
-        // The default JPEG cleanup counts in every default chain.
-        val cleanup = BuiltInModels.JPEG_CLEANUP.pageMs
+        // The default artifact removal counts in every default chain.
+        val cleanup = ModelCatalog.VGG7_AUTO.pageMs
         assertEquals(cleanup + upscale.pageMs, bar.pageMs)
         assertEquals(AiLoadBar.describe(context, cleanup + upscale.pageMs), bar.contentDescription)
         assertFalse("dimmed while AI processing is off", bar.isEnabled)

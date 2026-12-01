@@ -127,22 +127,25 @@ object UserModels {
 
 /** Every model a step can run: the catalog's, its shader chains ([ShaderCatalog]), then the user's imported ones ([UserModels]). */
 object Models {
-    fun all(): List<AiModel> = BuiltInModels.all + ModelCatalog.all + ShaderCatalog.all + UserModels.all
+    fun all(): List<AiModel> = BuiltInModels.all + ModelCatalog.jpegLevels + ModelCatalog.all + ShaderCatalog.all + UserModels.all
 
-    fun byId(id: String?): AiModel? = BuiltInModels.byId(id) ?: ModelCatalog.byId(id) ?: ShaderCatalog.byId(id) ?: UserModels.byId(id)
+    fun byId(id: String?): AiModel? =
+        BuiltInModels.byId(id) ?: ModelCatalog.jpegLevels.firstOrNull { it.id == id } ?: ModelCatalog.byId(id) ?: ShaderCatalog.byId(id) ?: UserModels.byId(id)
 
-    /** [step]'s models: the built-in filters, the catalog's in order, its shader chains, then the imported ones. */
+    /** [step]'s models: the built-in filters, the catalog's sets in levels, its models in order, its shader chains, then the imported ones. */
     fun forStep(step: AiStep): List<AiModel> =
-        BuiltInModels.forStep(step) + ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) + UserModels.all.filter { it.step == step }
+        BuiltInModels.forStep(step) + ModelCatalog.jpegLevels.filter { it.step == step } + ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) +
+            UserModels.all.filter { it.step == step }
 
     /**
      * [step]'s models a picker offers, fastest first by [pageMs] ([bySpeed]): the built-in
-     * filters, the catalog's ([ModelCatalog.offered]), its shader chains, every level, and every
+     * filters, the catalog's sets in levels and models ([ModelCatalog.offered]), its shader chains, every level, and every
      * imported one (the user took it in themselves, slow or not).
      */
     fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> =
         bySpeed(
-            BuiltInModels.forStep(step) + ModelCatalog.offered(step, keepSimple, current) + ShaderCatalog.forStep(step) +
+            BuiltInModels.forStep(step) + ModelCatalog.jpegLevels.filter { it.step == step } + ModelCatalog.offered(step, keepSimple, current) +
+                ShaderCatalog.forStep(step) +
                 UserModels.all.filter { it.step == step },
             pageMs
         )

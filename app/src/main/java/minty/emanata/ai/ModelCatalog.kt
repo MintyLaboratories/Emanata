@@ -56,13 +56,21 @@ enum class ModelSource(
         "ncnn conversions of the ONNX releases of ArtCNN C4F16 DS and C4F32 DS, made for this app: the same weights, " +
             "with RGB in and out. The originals and the conversion scripts are in the same repository at the same revision."
     ),
+    WAIFU2X_VGG7(
+        "waifu2x vgg_7", "nagadomi", "MIT License", "https://github.com/nagadomi/waifu2x",
+        listOf("waifu2x-vgg7.txt"), ModelCatalog.HOSTED_REPOSITORY,
+        "ncnn conversions of waifu2x's vgg_7 art noise models (JSON), made for this app: the same weights. The originals " +
+            "and the conversion script are in the same repository at the same revision."
+    ),
     ANIME4K(
         "Anime4K", "bloc97", "MIT License", "https://github.com/bloc97/Anime4K",
         listOf("anime4k.txt"), ShaderCatalog.REPOSITORY
     );
 
-    /** The catalog's models from this source, shader chains included. */
-    val models: List<AiModel> get() = ModelCatalog.all.filter { it.source == this } + ShaderCatalog.all.filter { it.source == this }
+    /** The catalog's models from this source, sets in levels and shader chains included. */
+    val models: List<AiModel>
+        get() = ModelCatalog.jpegLevels.filter { it.source == this } + ModelCatalog.all.filter { it.source == this } +
+            ShaderCatalog.all.filter { it.source == this }
 }
 
 /** What a model does to a page, in a few words shown beside it where it is picked ([CatalogModel.blurb], [ShaderModel.blurb]). */
@@ -75,6 +83,8 @@ enum class ModelBlurb {
     DESCREEN_V3,
     ARTIFACT_REMOVAL,
     JPEG_CLEANUP,
+    WAIFU2X_ART,
+    WAIFU2X_ART_AUTO,
     LSDIR,
     CUNNY,
     ARTCNN,
@@ -190,7 +200,46 @@ object ModelCatalog {
         pageMs = pageMs, blurb = ModelBlurb.CUNNY, level = ModelLevel("cunny-ds", "CuNNy 2×", CUNNY_LEVELS.indexOf(level), CUNNY_LEVELS)
     )
 
-    val all: List<CatalogModel> = listOf(
+    /**
+     * waifu2x vgg_7 art noise [level] 1×, its ncnn files [param] and [bin]: 7 unpadded
+     * convolutions, so a tile loses 7 px a side. [pageMs] estimated from its work per pixel
+     * (half the OpenComic artifact removal's) until timed on the reference tablet.
+     */
+    private fun vgg7(level: Int, param: ModelFile, bin: ModelFile) = CatalogModel(
+        "waifu2x-vgg7-art-noise$level", "waifu2x vgg_7 art, noise $level", AiStep.ARTIFACTS, 1, ModelSource.WAIFU2X_VGG7, param, bin,
+        pageMs = 3_200, blurb = ModelBlurb.WAIFU2X_ART
+    )
+
+    private const val VGG7_PARAM = "85c461e772dae8f950af5146f5b3612eb932f1047f2b9994a7051d90caea636d"
+
+    /** waifu2x vgg_7 art's noise levels, weakest first. */
+    val VGG7_LEVELS: List<CatalogModel> = listOf(
+        "29a3d3790913a57c7c4394727c5c7b35f755e097505fd4a25d50545c684e7bc9",
+        "f57387ddbf1c1792432d2590a31c7a9a5a0014557ebdd3e782d45a357c599f58",
+        "41ca84e9b4bbbe7cc85d2d701089cd1863bd1183b0b2325c337c5862e011ce3a",
+        "39bb3b78c08e71c3ba0c203e3108f44dd944a631fd772a5c5564175cf7893284"
+    ).mapIndexed { n, bin ->
+        vgg7(
+            n,
+            hosted("waifu2x-vgg7-art/waifu2x-vgg7-art-noise$n.param", 703, VGG7_PARAM),
+            hosted("waifu2x-vgg7-art/waifu2x-vgg7-art-noise$n.bin", 1_161_896, bin)
+        )
+    }
+
+    /**
+     * waifu2x vgg_7 art at the noise level each page's JPEG quality calls for: 0 from quality
+     * 80, 1 from 60, 2 from 40, 3 below; 1 for other formats (from PC tests at qualities 85, 70
+     * and 50, where those levels did best).
+     */
+    val VGG7_AUTO = JpegLevelModel(
+        "waifu2x-vgg7-art-auto", "waifu2x vgg_7 art, noise level by JPEG quality", AiStep.ARTIFACTS, ModelSource.WAIFU2X_VGG7,
+        VGG7_LEVELS, minQuality = listOf(80, 60, 40), otherLevel = 1, version = 1, blurb = ModelBlurb.WAIFU2X_ART_AUTO
+    )
+
+    /** The models whose level each page's JPEG quality picks. */
+    val jpegLevels: List<JpegLevelModel> = listOf(VGG7_AUTO)
+
+    val all: List<CatalogModel> = VGG7_LEVELS + listOf(
         CatalogModel(
             "opencomic-ai-artifact-removal-compact-v2", "OpenComic AI Artifact Removal Fast v2", AiStep.ARTIFACTS, 1, ModelSource.OPENCOMIC,
             file("artifact-removal/models/opencomic-ai-artifact-removal-compact-v2.param", 2875, "0c40c98b871c693facbd34d01f44753ef25a00bd76d4b150b3983a16307d178e"),
@@ -378,8 +427,8 @@ object ModelCatalog {
     /** The app's own models. */
     val tools: List<ToolModel> = listOf(TEXT_DETECTOR)
 
-    /** Every file set the store keeps ([ModelStore.prune]): the catalog's models, its shader chains and the app's own. */
-    val sets: List<FileSet> get() = all + ShaderCatalog.all + tools
+    /** Every file set the store keeps ([ModelStore.prune]): the catalog's models, its sets in levels, its shader chains and the app's own. */
+    val sets: List<FileSet> get() = all + jpegLevels + ShaderCatalog.all + tools
 
     /** The longest [CatalogModel.pageMs] the catalog takes, and the budget of a whole chain ([AiChain.slow]). */
     const val MAX_PAGE_MS = PageLimits.DEFAULT_TIMEOUT_MS * 2 / 3

@@ -64,4 +64,5 @@ AI models for pages are not bundled: the app downloads the ones you choose, unch
 | [Helaman's models](https://github.com/Phhofm/models) | Philip Hofmann (Helaman) | CC BY 4.0 |
 | [CuNNy](https://github.com/funnyplanter/CuNNy) | funnyplanter; ncnn conversion made for this app | LGPL-3.0-or-later |
 | [ArtCNN](https://github.com/Artoriuz/ArtCNN) | João Chrisóstomo (Artoriuz); ncnn conversion made for this app | MIT |
+| [waifu2x vgg_7](https://github.com/nagadomi/waifu2x) | nagadomi; ncnn conversion made for this app | MIT |
 | [Anime4K](https://github.com/bloc97/Anime4K) | bloc97 | MIT |

@@ -6,9 +6,11 @@ package minty.emanata.ai
  * for the app.
  */
 object ModelNames {
-    /** Short names of the catalog's single models. */
+    /** Short names of the catalog's single models and sets in levels. */
     private val SHORT: Map<String, String> = buildMap {
         put("opencomic-ai-artifact-removal-compact-v2", "OpenComic")
+        for (n in 0..3) put("waifu2x-vgg7-art-noise$n", "waifu2x art $n")
+        put("waifu2x-vgg7-art-auto", "waifu2x art, auto")
         put("opencomic-ai-descreen-hard-compact-v2", "OpenComic v2")
         put("opencomic-ai-descreen-hard-fast-v3-256", "OpenComic v3")
         put("waifu2x-upconv7-2x", "waifu2x 2×")

@@ -56,12 +56,25 @@ class ModelStore(val root: File) {
     /** True once all of [model]'s files are in place ([has]). */
     fun installed(model: ShaderModel): Boolean = installed(model as FileSet)
 
-    /** [model]'s ncnn files for [Sessions.open]; null until [installed], and for shader chains ([shaderFiles]). */
+    /** True once all of [model]'s levels' files are in place in its folder ([has]). */
+    fun installed(model: JpegLevelModel): Boolean = installed(model as FileSet)
+
+    /**
+     * [model]'s ncnn files for [Sessions.open]; null until [installed], for shader chains
+     * ([shaderFiles]) and for models in levels (a level's: [files] of the set and the level).
+     */
     fun files(model: AiModel): ModelFiles? = when (model) {
         is CatalogModel -> if (installed(model)) ModelFiles(target(model, model.param), target(model, model.bin)) else null
         is UserModel -> userFiles(userDir(model.id)).takeIf { it.param.isFile && it.bin.isFile }
         is ShaderModel -> null
         is BuiltInModel -> null
+        is JpegLevelModel -> null
+    }
+
+    /** The ncnn files of [level], one of [set]'s levels, as [set]'s folder holds them; null until [set] is [installed]. */
+    fun files(set: JpegLevelModel, level: CatalogModel): ModelFiles? {
+        require(level in set.levels) { "${level.id} is no level of ${set.id}" }
+        return if (installed(set as FileSet)) ModelFiles(target(set, level.param), target(set, level.bin)) else null
     }
 
     /** [model]'s shader files in the order they run, for [ShaderSessions.attempt]; null until [installed]. */
@@ -77,6 +90,7 @@ class ModelStore(val root: File) {
         is ShaderModel -> installed(model as FileSet)
         is UserModel -> files(model) != null
         is BuiltInModel -> true
+        is JpegLevelModel -> installed(model as FileSet)
     }
 
     /** Bytes of [set] on disk: files in place and parts. */

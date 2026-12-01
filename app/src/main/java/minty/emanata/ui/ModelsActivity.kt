@@ -45,6 +45,7 @@ import minty.emanata.ai.FileSet
 import minty.emanata.ai.ImportFailure
 import minty.emanata.ai.ImportState
 import minty.emanata.ai.ImportWarning
+import minty.emanata.ai.JpegLevelModel
 import minty.emanata.ai.ModelBlurb
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelCheck
@@ -81,6 +82,7 @@ object ModelText {
     /** Scale, size and license; for an imported model, that it is imported instead of a license. */
     fun details(context: Context, m: AiModel): String = when (m) {
         is CatalogModel -> context.getString(R.string.ai_model_details, m.scale, size(context, m.bytes), m.source.license)
+        is JpegLevelModel -> context.getString(R.string.ai_model_details, m.scale, size(context, m.bytes), m.source.license)
         is ShaderModel -> context.getString(R.string.ai_model_details, m.scale, size(context, m.bytes), m.source.license)
         is UserModel -> context.getString(R.string.ai_model_details_imported, m.scale, size(context, m.bytes))
         is BuiltInModel -> context.getString(R.string.ai_model_details_builtin, m.scale)
@@ -93,6 +95,7 @@ object ModelText {
     /** Everything known of [m]: its details and attribution ([attribution]), for an imported model [imported], for a built-in filter what it does. */
     fun info(context: Context, m: AiModel): String = when (m) {
         is CatalogModel -> attribution(context, m, m.source)
+        is JpegLevelModel -> attribution(context, m, m.source)
         is ShaderModel -> attribution(context, m, m.source)
         is UserModel -> imported(context, m)
         is BuiltInModel -> context.getString(R.string.ai_model_info_builtin, details(context, m))
@@ -117,6 +120,7 @@ object ModelText {
     /** What [m] does, best fit first, then its biggest downside; null where unknown (an imported model). */
     fun description(context: Context, m: AiModel): String? = when (m) {
         is CatalogModel -> m.blurb
+        is JpegLevelModel -> m.blurb
         is ShaderModel -> m.blurb
         is UserModel -> null
         is BuiltInModel -> m.blurb
@@ -131,6 +135,8 @@ object ModelText {
         ModelBlurb.DESCREEN_V3 -> R.string.ai_blurb_descreen_v3
         ModelBlurb.ARTIFACT_REMOVAL -> R.string.ai_blurb_artifact_removal
         ModelBlurb.JPEG_CLEANUP -> R.string.ai_blurb_jpeg_cleanup
+        ModelBlurb.WAIFU2X_ART -> R.string.ai_blurb_waifu2x_art
+        ModelBlurb.WAIFU2X_ART_AUTO -> R.string.ai_blurb_waifu2x_art_auto
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir
         ModelBlurb.CUNNY -> R.string.ai_blurb_cunny
         ModelBlurb.ARTCNN -> R.string.ai_blurb_artcnn
@@ -438,7 +444,7 @@ class ModelsActivity : AppCompatActivity() {
                 row.findViewById<TextView>(R.id.subtitle).text = ModelText.scale(this, m)
                 row.findViewById<TextView>(R.id.model_info_text).text = ModelText.opened(this, m)
                 row.findViewById<MaterialButton>(R.id.model_info_link).apply {
-                    val source = (m as? CatalogModel)?.source ?: (m as? ShaderModel)?.source
+                    val source = (m as? CatalogModel)?.source ?: (m as? JpegLevelModel)?.source ?: (m as? ShaderModel)?.source
                     isVisible = source != null
                     if (source != null) setOnClickListener { open(source.url) }
                 }

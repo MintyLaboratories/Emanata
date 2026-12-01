@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import minty.emanata.BuildConfig
 import minty.emanata.R
 import minty.emanata.ai.AiOutcome
 import minty.emanata.ai.AiQueue
@@ -1499,6 +1500,7 @@ class PageAdapter(
             // the main thread, after the bind asking for it has asked for the rest of its item.
             scope.launch(AppDispatchers.mainQueued) {
                 if (pending[key] === entry) pending.remove(key)
+                if (BuildConfig.TRACES && error != null) Log.d(AHEAD_TAG, "page $pageIndex decode stopped")
                 if (error == null) {
                     onLoaded?.invoke(pageIndex)
                     ReadProbes.current?.decoded(pageIndex)
@@ -1507,13 +1509,14 @@ class PageAdapter(
                     made -= key
                     skips -= key
                     ai?.forget(key)
-                    wantAi()
                 }
                 if (error == null && entry.waiters > 0) shownOnce = true
                 if (preloadWaits && !released && pending.values.none { it.waiters > 0 && it.deferred.isActive } && !firstMeasuring()) {
                     preloadWaits = false
                     prefetchAfter(prefetchFrom)
                 }
+                // After reading ahead is asked for: the page read's models wait for the next screen's decode.
+                if (error == null) wantAi()
             }
         }
         return entry
@@ -1589,9 +1592,15 @@ class PageAdapter(
     }
 
     /** True while a page read ahead of [position] is being measured or decoded. */
-    private fun decodingAhead(position: Int): Boolean = partsAhead(position).any { part ->
+    private fun decodingAhead(position: Int): Boolean = partsAhead(position).any(::decoding)
+
+    /** True while the item after [position], the next screen, has a page being measured or decoded. */
+    private fun decodingNext(position: Int): Boolean =
+        position + 1 < itemCount && strip.parts(position + 1).any { it != null && it.page < end && decoding(it) }
+
+    /** True while [part] is being measured for its crop or decoded. */
+    private fun decoding(part: PageLayout.Part): Boolean =
         part.page in measuring || keyFor(part)?.let { pending[it]?.deferred?.isActive } == true
-    }
 
     /** Decodes [key] into the cache unless it is there, on its way, or known to fail. */
     private fun prefetch(key: PageKey) {
@@ -1654,12 +1663,14 @@ class PageAdapter(
         aiPaused = true
         sample?.excluded = true
         ai?.pause()
+        if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "paused")
     }
 
     /** Goes on with AI work from [pauseAi], from the page read. */
     fun resumeAi() {
         aiPaused = false
         ai?.resume()
+        if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "resumed")
     }
 
     /** The item read now, whose pages go through AI first; [NO_PAGE] before [reading] says. */
@@ -1845,7 +1856,8 @@ class PageAdapter(
      * (at once), and the page under way goes on. While the reader flips through pages nothing new
      * is worked on until the item read has stayed up a while ([AiHold]) but pages kept on disk of
      * it and the next item, and the page under way while the reader has not passed it.
-     * Otherwise pages past the item read wait while the pages read ahead decode ([aiAhead]).
+     * Otherwise the item read's pages wait while the next screen decodes ([aiRead]), and pages
+     * past it while the pages read ahead decode ([aiAhead]).
      */
     private fun wantAi() {
         val e = enhancer ?: return
@@ -1867,8 +1879,11 @@ class PageAdapter(
                 ai?.current?.let { if (it in ahead && it !in keys) keys += it }
                 mainHandler.postDelayed(rethinkAi, hold)
             } else if (lead == 0) {
-                keys += read
-                keys += aiAhead(e, readingAt + 1..readingAt + 1)
+                val first = aiRead(e, read)
+                keys += first
+                // Nothing past the item read while a page of it waits: a decode can end between the two
+                // checks, and a next spread can reach past the read-ahead.
+                keys += aiAhead(e, readingAt + 1..readingAt + 1, wait = first.size < read.size)
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }
                 for (key in passed) {
@@ -1889,16 +1904,62 @@ class PageAdapter(
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }
         if (keys.isNotEmpty() || ai != null) queueOf(e).want(keys)
+        if (BuildConfig.TRACES) traceAhead(e, keys)
+    }
+
+    /** What [traceAhead] logged last. */
+    private var aheadLogged: String? = null
+
+    /**
+     * Logs (debug and bench builds) why the next screen is or is not worked on, when that
+     * changes: the pages wanted, the next screen's pages cached or not, the read-ahead
+     * decodes and auto-crop measures it waits on, and the queue's state.
+     */
+    private fun traceAhead(e: PageEnhancer, keys: List<PageKey>) {
+        // Read without touching the cache's order.
+        val cached = cache.snapshot().keys
+        val next = strip.parts(readingAt + 1).filterNotNull().filter { it.page < end }.map { part ->
+            val key = keyFor(part)
+            val state = when {
+                key == null -> "unkeyed"
+                key in processed -> "processed"
+                key in cached -> "cached"
+                pending[key] != null -> "decoding"
+                else -> "absent"
+            }
+            "${part.page}:$state"
+        }
+        val ahead = partsAhead(readingAt).filter(::decoding).map { it.page }
+        val held = AiHold.of(readSource()?.let { e.pageMs(it) } ?: 0L, pace.gapsMs, pace.dwellMs) > 0
+        val queue = ai?.describe(keys) { it.page } ?: "no queue"
+        val line = "read $readingAt wants ${keys.map { it.page }} next $next ahead decoding $ahead measuring ${measuring.sorted()} " +
+            "paused=$aiPaused held=$held $queue"
+        if (line == aheadLogged) return
+        aheadLogged = line
+        Log.d(AHEAD_TAG, line)
     }
 
     /**
-     * The pages of [items], past the item read, to process: none while a page read ahead of it
-     * decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page under way
-     * goes on.
+     * The pages [read] of the item read to process: those kept on disk at once, the others once
+     * the next screen has decoded ([decodingNext]), so its decode goes before the item read's
+     * models; the page under way goes on. A page of [read] cached but whose decode's end is not
+     * handled yet waits too: that end asks for reading ahead, then for AI work again.
      */
-    private fun aiAhead(e: PageEnhancer, items: IntRange): List<PageKey> {
+    private fun aiRead(e: PageEnhancer, read: List<PageKey>): List<PageKey> {
+        if (read.none { it in pending } && !decodingNext(readingAt)) return read
+        return read.filter { key ->
+            key == ai?.current || aiPages[key]?.let { e.stored(it.source, it.index, key.target, it.width, it.height) } == true
+        }
+    }
+
+    /**
+     * The pages of [items], past the item read, to process: none with [wait] or while a page read
+     * ahead of it decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page
+     * under way goes on.
+     */
+    private fun aiAhead(e: PageEnhancer, items: IntRange, wait: Boolean = false): List<PageKey> {
         val keys = items.flatMap { aiCandidates(e, it).orEmpty() }
-        if (!decodingAhead(readingAt)) return keys
+        if (!wait && !decodingAhead(readingAt)) return keys
         return listOfNotNull(ai?.current?.takeIf { it in keys })
     }
 
@@ -2038,6 +2099,9 @@ class PageAdapter(
 
     companion object {
         private const val TAG = "PageAdapter"
+
+        /** The log tag of [traceAhead]'s lines. */
+        private const val AHEAD_TAG = "AiAhead"
         private const val NO_PAGE = PageLayout.NONE
 
         /** Margin past the reader's pace before AI work is asked for again ([rethinkAi]). */

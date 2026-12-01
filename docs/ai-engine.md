@@ -73,8 +73,10 @@ A page's source is gray when every pixel's red, green and blue are within a code
 
 - The queue works on the item being read, then the next one.
 - It runs one page at a time on one background thread and stops a page no longer wanted.
-- Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`).
-- During that wait the page under way goes on. So do the read-backs from disk of the items a skip-ahead passes and of a hold (both below).
+- The item read's models wait while the next screen (both pages of a spread) is being decoded or measured for its crop (`PageAdapter.aiRead`). So at opening, after a jump, or when turns outrun the read-ahead, the order is: decode the item read, decode the next screen, then process the item read. The rest of the read-ahead decodes beside that work. In steady reading the next screen is decoded already and nothing waits.
+- That wait ends when the next screen's decode ends, fails, or is stopped. Pages kept on disk of the item read are read back without it.
+- Work past the item read waits while a page read ahead is being decoded or measured for its crop (`PageAdapter.aiAhead`), and while a page of the item read waits.
+- During these waits the page under way goes on. So do the read-backs from disk of the items a skip-ahead passes and of a hold (both below).
 - Tiles wait while the reader is touched or scrolling, so the GPU leaves its frames alone.
 - The queue pauses while the reader is out of sight.
 
@@ -178,7 +180,7 @@ Trimming:
 ### When models close
 
 - Models close when no open book runs them.
-- Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup.
+- Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup. Their weights and GPU memory are kept that long on purpose; once the app is on the background list they close at once.
 - Once that book is open, the models it does not run close.
 - All close once the app is on the background list.
 

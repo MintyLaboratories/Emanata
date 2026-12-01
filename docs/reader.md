@@ -164,6 +164,7 @@ The fit modes are fit screen, fit width, fit height and stretch.
 - A page processed by AI zooms from the models' own output at full size, not the plain page.
 - That output is kept for the item read, the one before it and up to five after it.
 - All of it shares one memory budget and is freed when the reader is hidden.
+- Leaving the reader frees all its pages 2 s after the page AI is working on ends: a garbage collection runs then, as an idle library would not start one.
 - The output is also kept on disk with the processed page. A page read back from disk (a book opened again) zooms from it with no model run.
 
 ### Auto-crop and preloading

@@ -159,6 +159,7 @@ import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
 import minty.emanata.reader.Target
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.Collect
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
 import minty.emanata.util.NaturalOrder
@@ -963,6 +964,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         deleteCropSource()
         readerAi.close()
         file = null
+        // The pages' pixels go with their bitmaps, at a collection: one runs once the page in progress ends.
+        ReaderAi.afterWork(Collect::soon)
     }
 
     /** Adds this session's reading time and newly seen pages to the statistics. */

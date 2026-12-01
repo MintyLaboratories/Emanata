@@ -222,7 +222,7 @@ Battery saver pauses AI processing unless **Pause AI processing** is off. Pages 
 
 A page shows at once, then its processed version takes its place at the same size when ready.
 
-- The page read is processed first.
+- The page read is processed first, once the next screen has decoded. This waits only at opening, after a jump, or when turning faster than pages decode.
 - The next screen's pages follow once the pages read ahead have decoded, one at a time.
 - When pages are turned faster than they are processed, the work skips ahead to pages it can finish in time.
 - While you flip through pages (two turns in a row under 1.5 s each) it waits until a page has stayed up a little longer than the last turn, at most 1.5 s. Flipping steadily starts no new page.

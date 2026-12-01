@@ -91,6 +91,10 @@ internal class AiQueue<K : Any>(
     /** True while put off ([AiOutcome.Later]). */
     val waiting: Boolean get() = wait?.isActive == true
 
+    /** The queue as a line for the log: paused, put off, the page running, and which of [keys] are done, each as [name] says. */
+    fun describe(keys: Collection<K>, name: (K) -> Any): String =
+        "queue paused=$paused waiting=$waiting running=${running?.let(name)} done=${keys.filter { it in finished }.map(name)}"
+
     /** True while models work on a page: not while idle, put off, paused, or reading a kept page back. */
     val working: Boolean get() = running != null && (reported || carried)
 

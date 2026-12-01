@@ -19,6 +19,7 @@ import minty.emanata.net.MeteredStart
 import minty.emanata.net.MeteredUse
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.testing.idleUntil
 import kotlinx.coroutines.Job
@@ -223,6 +224,10 @@ class LargeBookWarningTest {
         idle()
         assertEquals(0, opened)
         assertTrue(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Small.cbz")))
+        // A share call refused for it says so.
+        val refused = RemoteException(RemoteException.Reason.METERED)
+        assertEquals(R.string.share_metered_named, LocationSheet.failureTextNamed(refused))
+        assertEquals(R.string.share_metered, LocationSheet.failureText(refused))
     }
 
     @Test

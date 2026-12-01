@@ -397,8 +397,9 @@ object Remotes {
 
         override val background: RemoteInput get() = input.background.let { if (it === input) this else Measured(shareId, it) }
 
-        /** Runs [block], a read of [count] bytes: a long one counts toward throughput, a short one toward first-byte latency. */
+        /** Runs [block], a read of [count] bytes: a long one counts toward throughput, a short one toward first-byte latency. Blocked as [call] blocks. */
         private inline fun timed(count: Int, block: () -> Int): Int {
+            blockIfMetered(shareId)
             val meter = ShareSpeeds.meter(shareId)
             val bulk = count >= SpeedMeter.BULK_BYTES
             val short = count <= SpeedMeter.SHORT_BYTES
@@ -566,6 +567,7 @@ object Remotes {
         synchronized(this) { refused[id] }?.let { throw RemoteException(it.reason, it.message, it, lasting = true) }
         // A password that could not be opened is never tried: signing in with a wrong one could lock the account.
         if (share(id)?.passwordLost == true) throw RemoteException(RemoteException.Reason.DENIED, "Password to enter again", lasting = true)
+        blockIfMetered(id)
         if (!eager && unreachable(id)) throw RemoteException(RemoteException.Reason.UNREACHABLE)
         // Never from the main thread: a caller there gets what is remembered, or a guess.
         if (onMainThread()) throw RemoteException(RemoteException.Reason.UNREACHABLE, "Network on the main thread")
@@ -580,6 +582,14 @@ object Remotes {
             }
             throw e
         }
+    }
+
+    /**
+     * Fails while nothing may use the network ([NetPolicy.blocksAll]), on share [id]; folders other
+     * apps serve are left to their app, which may serve them from the device.
+     */
+    private fun blockIfMetered(id: String) {
+        if (NetPolicy.blocksAll() && share(id)?.kind != ShareKind.DOCUMENTS) throw RemoteException(RemoteException.Reason.METERED)
     }
 
     @Synchronized

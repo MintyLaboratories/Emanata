@@ -616,6 +616,7 @@ internal class FileActions(
             when (error.reason) {
                 RemoteException.Reason.DENIED -> R.string.file_denied
                 RemoteException.Reason.MISSING -> R.string.file_missing
+                RemoteException.Reason.METERED -> R.string.share_metered
                 else -> R.string.share_unreachable
             }
         )

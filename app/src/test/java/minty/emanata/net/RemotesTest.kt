@@ -432,4 +432,46 @@ class RemotesTest {
             background.shutdownNow()
         }
     }
+
+    private fun metered(on: Boolean) {
+        Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on, cellular = on) }
+        Metered.forget()
+    }
+
+    private fun assertBlocked(block: () -> Unit) {
+        try {
+            block()
+            fail("Not blocked")
+        } catch (e: RemoteException) {
+            assertEquals(RemoteException.Reason.METERED, e.reason)
+        }
+    }
+
+    @Test
+    fun noneOnAMeteredConnectionBlocksEveryShareCallButFoldersOtherAppsServe() {
+        val docs = FakeRemoteFs.share().copy(id = "d1", path = DocTree("content://provider/tree/books"))
+        Remotes.serve(listOf(FakeRemoteFs.share(), docs)) { fake }
+        val input = Remotes.open("/net/s1/Series/001.cbz")
+        try {
+            NetPolicy.rules = NetRules(meteredNone = true)
+            metered(true)
+            assertBlocked { Remotes.list("/net/s1/Series") }
+            assertBlocked { Remotes.stat("/net/s1/Series/002.cbz") }
+            assertBlocked { Remotes.open("/net/s1/Series/002.cbz") }
+            // A book already open stops reading too.
+            assertBlocked { input.read(0, ByteArray(4), 0, 4) }
+            assertEquals(2, Remotes.list("/net/d1/Series").size)
+            // Not metered, or not None: it runs at once, the share not marked unreachable.
+            metered(false)
+            assertEquals(2, Remotes.list("/net/s1/Series").size)
+            assertEquals(4, input.read(0, ByteArray(4), 0, 4))
+            metered(true)
+            NetPolicy.rules = NetRules()
+            assertEquals(2, Remotes.list("/net/s1/Series").size)
+        } finally {
+            input.close()
+            NetPolicy.rules = NetRules()
+            metered(false)
+        }
+    }
 }

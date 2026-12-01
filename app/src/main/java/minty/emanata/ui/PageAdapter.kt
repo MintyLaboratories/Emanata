@@ -1677,7 +1677,11 @@ class PageAdapter(
             p.source, p.index, key.target, p.width, p.height, held = { motion.moving }, models = models, detailBytes = p.detailBytes,
             remake = key in remakes, canceled = canceled
         )
-    }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why -> skips[key] = why }, later = {
+    }, ::enhanced, busy = { onAiBusy?.invoke(it) }, skipped = { key, why ->
+        skips[key] = why
+        // A skipped remake no longer goes first: the page read ahead it stopped runs again.
+        if (key in remakes) wantAi()
+    }, later = {
         // Put off for battery saver or a download, not for the chain's speed: the item read tells nothing.
         if (e.heldBack()) sample?.excluded = true
     }).also {
@@ -1940,8 +1944,9 @@ class PageAdapter(
             }
         }
         // A zoomed page's processed detail made again goes first; the page read ahead under way stops for it, to run again after.
+        // A remake skipped waits like any skipped page (AiQueue.tried), the zoom keeping the plain detail.
         if (read != null && remakes.isNotEmpty()) {
-            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes }
+            val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && ai?.tried(it) != true }
             if (urgent.isNotEmpty()) {
                 keys.removeAll(urgent.toSet())
                 ai?.current?.let { if (it !in urgent && layout.itemOf(it.part) != readingAt) keys.remove(it) }

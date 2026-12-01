@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
 import minty.emanata.ai.AiOutcome
+import minty.emanata.ai.Fallback
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.BitmapDetail
 import minty.emanata.reader.PageDetail
@@ -80,6 +81,12 @@ class PageAdapterAiZoomFirstTest {
         val keptDetails: MutableSet<Int> = ConcurrentHashMap.newKeySet()
         val readBacks: MutableList<Int> = Collections.synchronizedList(ArrayList())
 
+        /** Pages whose remakes fail. */
+        val failRemakes: MutableSet<Int> = ConcurrentHashMap.newKeySet()
+
+        /** Each page's last run's `canceled`: true once it is stopped, at once. */
+        val cancels = ConcurrentHashMap<Int, () -> Boolean>()
+
         override fun enhances(source: PageSource): Boolean = true
 
         override fun chainKey(source: PageSource): String = "chain"
@@ -96,7 +103,9 @@ class PageAdapterAiZoomFirstTest {
             source: PageSource, index: Int, target: Target, width: Int, height: Int, held: () -> Boolean, models: () -> Unit,
             detailBytes: Long, remake: Boolean, canceled: () -> Boolean
         ): AiOutcome {
+            cancels[index] = canceled
             asked += index to remake
+            if (remake && index in failRemakes) return AiOutcome.Skipped(Fallback.FAILED)
             if (index in slow) {
                 running += index
                 try {
@@ -205,6 +214,35 @@ class PageAdapterAiZoomFirstTest {
                 assertEquals("page 4 stopped for it", setOf(4), enhancer.stopped.toSet())
                 release.countDown()
                 idleUntil("page 4 worked on again") { enhancer.asked.count { it.first == 4 } == 2 && 4 !in enhancer.running }
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        } finally {
+            release.countDown()
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun aRemakeSkippedLetsThePageReadAheadRunOn() {
+        val worker = Executors.newSingleThreadExecutor()
+        val release = CountDownLatch(1)
+        try {
+            val enhancer = Enhancer(worker.asCoroutineDispatcher(), release)
+            enhancer.failRemakes += listOf(2, 3)
+            spreadWithPage4UnderWay(enhancer) { adapter, image ->
+                image.zoomTo(3f, 300f, 450f)
+                idleUntil("the remake skipped and page 4 running again", step = { pass(50) }) {
+                    enhancer.asked.any { it.second } && enhancer.asked.count { it.first == 4 } == 2 && 4 in enhancer.running
+                }
+                assertFalse(enhancer.cancels.getValue(4)())
+                // Any later ask for AI work leaves the page read ahead running.
+                adapter.aiReplanned { _, _, _, _, _ -> false }
+                shadowOf(Looper.getMainLooper()).idle()
+                assertFalse("page 4 not stopped again", enhancer.cancels.getValue(4)())
+                assertEquals(2, enhancer.asked.count { it.first == 4 })
+                assertEquals("remade once", 1, enhancer.asked.count { it.second })
+                release.countDown()
+                idleUntil("page 4 done") { 4 !in enhancer.running }
                 shadowOf(Looper.getMainLooper()).idle()
             }
         } finally {

@@ -160,6 +160,9 @@ internal class AiQueue<K : Any>(
         tell()
     }
 
+    /** True when [key] was done or skipped and waits for [forget], [again], [reset] or (skipped for a model that would not open) [resume]. */
+    fun tried(key: K): Boolean = key in finished
+
     /** Works on [key] again when wanted, as when its page was decoded afresh after leaving the cache. */
     fun forget(key: K) {
         finished -= key

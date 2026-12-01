@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetRules
 import minty.emanata.net.NetWork
 import okhttp3.OkHttpClient
 import java.util.concurrent.CancellationException
@@ -47,8 +48,8 @@ object ModelDownloads {
     /** Least time between progress updates. */
     private const val PROGRESS_EVERY_MS = 250L
 
-    /** Failures that only held a download back on a metered connection. */
-    private val HELD = setOf(DownloadFailure.METERED, DownloadFailure.BLOCKED, DownloadFailure.LARGE)
+    /** Failures that only held a download back: on a metered connection, or waiting for the user's OK. */
+    private val HELD = setOf(DownloadFailure.METERED, DownloadFailure.BLOCKED, DownloadFailure.LARGE, DownloadFailure.UNCONFIRMED)
 
     /** Failures that held a download the user asked for ([NetPolicy.start]). */
     private val ASKED = setOf(DownloadFailure.BLOCKED, DownloadFailure.LARGE)
@@ -75,10 +76,12 @@ object ModelDownloads {
      * ([DownloadFailure.METERED]) instead. One asked for follows [NetPolicy.start] there: blocked
      * ([DownloadFailure.BLOCKED]), or held when larger than the large-book size
      * ([DownloadFailure.LARGE]) until asked for again; the app does not start one held so while
-     * it would still be held. Returns the download's job, the one on its
-     * way included; null when none runs.
+     * it would still be held. While "AI model downloads" asks ([NetRules.askModels]), one not
+     * [confirmed] by the user (or by that choice) is held for the user's OK
+     * ([DownloadFailure.UNCONFIRMED]), unless its parts are already here: begun, it goes on.
+     * Returns the download's job, the one on its way included; null when none runs.
      */
-    fun start(store: ModelStore, model: FileSet, client: OkHttpClient = this.client(), optional: Boolean = false): Job? {
+    fun start(store: ModelStore, model: FileSet, client: OkHttpClient = this.client(), optional: Boolean = false, confirmed: Boolean = false): Job? {
         if (store.installed(model)) return null
         synchronized(jobs) {
             jobs[model.id]?.takeIf { it.isActive }?.let { return it }
@@ -86,6 +89,10 @@ object ModelDownloads {
             if (optional && _state.value.states[model.id].let { it is DownloadState.Failed && it.failure in ASKED } &&
                 NetPolicy.startNow(model.bytes - store.bytesHeld(model)) != NetPolicy.Start.RUN
             ) {
+                return null
+            }
+            if (!confirmed && NetPolicy.rules.askModels && store.bytesHeld(model) == 0L) {
+                set(model.id, DownloadState.Failed(DownloadFailure.UNCONFIRMED))
                 return null
             }
             if (optional && !NetPolicy.may(NetWork.DOWNLOAD)) {
@@ -181,6 +188,9 @@ object ModelDownloads {
         is DownloadState.Failed -> s.failure in HELD
         else -> false
     }
+
+    /** True when [state] shows [id]'s download held on a metered connection after the user asked for it, so confirmed then. */
+    fun confirmedBefore(state: Downloads, id: String): Boolean = (state.states[id] as? DownloadState.Failed)?.failure in ASKED
 
     /** Says a model was installed or deleted some other way (imported ones): [Downloads.generation] grows. */
     fun changed() = _state.update { it.copy(generation = it.generation + 1) }

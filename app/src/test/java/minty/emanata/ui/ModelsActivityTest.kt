@@ -11,8 +11,13 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
 import minty.emanata.R
+import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
+import minty.emanata.ai.DownloadFailure
+import minty.emanata.ai.DownloadState
+import minty.emanata.ai.ModelDownloads
+import minty.emanata.ai.OfflineDownloads
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelNames
@@ -30,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -44,6 +50,10 @@ import java.io.RandomAccessFile
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ModelsActivityTest {
+
+    /** A Download tap starts a download: kept off the network and ended with the test. */
+    @get:Rule
+    val downloads = OfflineDownloads()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private lateinit var store: ModelStore
@@ -178,6 +188,24 @@ class ModelsActivityTest {
         assertEquals(activity.getString(R.string.ai_downloaded), rows[0].findViewById<TextView>(R.id.status).text.toString())
         assertEquals(activity.getString(R.string.ai_download), rows[1].findViewById<MaterialButton>(R.id.action).text.toString())
         assertFalse(rows[1].findViewById<TextView>(R.id.status).visibility == View.VISIBLE)
+    }
+
+    @Test
+    fun aDownloadWaitingForAnOkSaysSoAndItsDownloadTapStartsIt() {
+        val m = ModelCatalog.all.first()
+        // Asking before downloads (the default): one the user did not confirm waits.
+        ModelDownloads.start(store, m)
+        assertEquals(DownloadState.Failed(DownloadFailure.UNCONFIRMED), ModelDownloads.state.value.states[m.id])
+        val activity = open()
+        val row = rows(activity)[0]
+        assertEquals(activity.getString(R.string.ai_download_failed_unconfirmed), row.findViewById<TextView>(R.id.status).text.toString())
+        val action = row.findViewById<MaterialButton>(R.id.action)
+        assertEquals(activity.getString(R.string.ai_download), action.text.toString())
+        // The tap is the OK: no dialog, the download starts (and fails offline).
+        action.performClick()
+        assertTrue(ModelDownloads.state.value.states[m.id] != DownloadState.Failed(DownloadFailure.UNCONFIRMED))
+        ModelDownloads.job(m.id)?.let { runBlocking { it.join() } }
+        assertEquals(DownloadState.Failed(DownloadFailure.NETWORK), ModelDownloads.state.value.states[m.id])
     }
 
     @Test

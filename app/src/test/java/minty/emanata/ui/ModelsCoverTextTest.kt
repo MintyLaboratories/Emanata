@@ -10,6 +10,7 @@ import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelStore
+import minty.emanata.data.Prefs
 import minty.emanata.testing.idleUntil
 import minty.emanata.ui.ModelText.DetectorFiles
 import org.junit.After
@@ -97,10 +98,15 @@ class ModelsCoverTextTest {
 
     @Test
     fun ppOcrWithoutItsModelSaysWraparoundsShowWholeAndOffersItsDownload() {
-        val card = opened().findViewById<View>(R.id.cover_text_card)
-        val texts = texts(card)
-        val missing = context.getString(R.string.cover_text_ppocr_missing, ModelText.size(context, ModelCatalog.TEXT_DETECTOR.bytes))
-        assertTrue(texts.toString(), missing in texts)
+        val size = ModelText.size(context, ModelCatalog.TEXT_DETECTOR.bytes)
+        // Asking before downloads (the default): it waits for Download.
+        var texts = texts(opened().findViewById(R.id.cover_text_card))
+        assertTrue(texts.toString(), context.getString(R.string.cover_text_ppocr_missing_ask, size) in texts)
+        assertTrue(texts.toString(), context.getString(R.string.ai_download) in texts)
+        // Never asking: it downloads when a cover needs it.
+        Prefs(context).modelAsk = false
+        texts = texts(opened().findViewById(R.id.cover_text_card))
+        assertTrue(texts.toString(), context.getString(R.string.cover_text_ppocr_missing, size) in texts)
         assertTrue(texts.toString(), context.getString(R.string.ai_download) in texts)
     }
 
@@ -110,6 +116,9 @@ class ModelsCoverTextTest {
         val missing = row(DetectorFiles(false))
         assertEquals(context.getString(R.string.cover_text_ppocr_missing, ModelText.size(context, ModelCatalog.TEXT_DETECTOR.bytes)), missing.status)
         assertTrue(missing.download)
+        val asking = row(DetectorFiles(false, asks = true))
+        assertEquals(context.getString(R.string.cover_text_ppocr_missing_ask, ModelText.size(context, ModelCatalog.TEXT_DETECTOR.bytes)), asking.status)
+        assertTrue(asking.download)
         val running = row(DetectorFiles(false, DownloadState.Running(50, 200)))
         assertEquals(context.getString(R.string.cover_text_ppocr_downloading, 25), running.status)
         assertEquals(25, running.progress)
@@ -118,7 +127,7 @@ class ModelsCoverTextTest {
         assertEquals(context.getString(R.string.cover_text_ppocr_failed, ModelText.failure(context, DownloadFailure.METERED)), metered.status)
         assertTrue(metered.download)
         // Each of those says what waits for the model: a barcodeless wraparound's front and every wraparound's reading direction.
-        for (status in listOf(missing, running, metered).map { it.status }) {
+        for (status in listOf(missing, asking, running, metered).map { it.status }) {
             assertTrue(status, status.contains("without a barcode shows whole"))
             assertTrue(status, status.contains("reading direction"))
         }

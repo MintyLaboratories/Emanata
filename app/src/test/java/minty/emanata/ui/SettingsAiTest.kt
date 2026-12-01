@@ -23,6 +23,7 @@ import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
+import minty.emanata.ai.FileSet
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelDownloads
 import minty.emanata.ai.ModelNames
@@ -52,6 +53,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -288,8 +290,108 @@ class SettingsAiTest {
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         idle()
         assertEquals("anime4k-a-l", Prefs(context).aiModel(AiStep.UPSCALE))
+        // Asking before downloads (the default): L's download waits for an OK.
+        assertFalse(asked("anime4k-a-l"))
+        downloadAsk(Models.byId("anime4k-a-l")!!).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
         assertTrue(asked("anime4k-a-l"))
         assertFalse(asked("anime4k-a-m"))
+    }
+
+    /** The dialog asking before [models] download, checked to name them and their size. */
+    private fun downloadAsk(vararg models: AiModel): AlertDialog {
+        val ask = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(ask.isShowing)
+        fun text(id: Int) = ask.findViewById<android.widget.TextView>(id)!!.text.toString()
+        assertEquals(context.resources.getQuantityString(R.plurals.ai_download_ask_title, models.size, models.size), text(androidx.appcompat.R.id.alertTitle))
+        val size = ModelText.size(context, models.sumOf { (it as FileSet).bytes })
+        assertEquals(context.getString(R.string.ai_download_ask_msg, models.joinToString(", ") { ModelNames.short(it) }, size), text(android.R.id.message))
+        return ask
+    }
+
+    private fun state(m: AiModel) = ModelDownloads.state.value.states[m.id]
+
+    @Test
+    fun pickingAModelAsksBeforeItsDownloadNotNowLeavesItWaiting() {
+        Prefs(context).aiEnabled = true
+        val fragment = settings()
+        val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
+        val m = ModelCatalog.forStep(AiStep.UPSCALE).first { it.id != ModelCatalog.DEFAULT_UPSCALE }
+        if (pref.callChangeListener(m.id)) pref.value = m.id
+        idle()
+        downloadAsk(m).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals(m.id, Prefs(context).aiModel(AiStep.UPSCALE))
+        assertEquals(DownloadState.Failed(DownloadFailure.UNCONFIRMED), state(m))
+        awaitSummary(pref, context.getString(R.string.ai_model_unconfirmed, ModelNames.short(m)))
+        // Chosen again: asked again; Download starts it.
+        if (pref.callChangeListener(m.id)) pref.value = m.id
+        idle()
+        downloadAsk(m).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertTrue(state(m) != DownloadState.Failed(DownloadFailure.UNCONFIRMED))
+    }
+
+    @Test
+    fun neverAskingAChosenModelDownloadsAtOnce() {
+        Prefs(context).aiEnabled = true
+        val fragment = settings()
+        fragment.findPreference<ListPreference>(Prefs.KEY_MODEL_ASK)!!.let { if (it.callChangeListener(Prefs.MODEL_NEVER)) it.value = Prefs.MODEL_NEVER }
+        assertFalse(Prefs(context).modelAsk)
+        val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
+        val m = ModelCatalog.forStep(AiStep.UPSCALE).first { it.id != ModelCatalog.DEFAULT_UPSCALE }
+        val before = ShadowDialog.getLatestDialog()
+        if (pref.callChangeListener(m.id)) pref.value = m.id
+        idle()
+        assertTrue("no dialog", ShadowDialog.getLatestDialog() === before)
+        assertTrue(state(m) != null && state(m) != DownloadState.Failed(DownloadFailure.UNCONFIRMED))
+    }
+
+    @Test
+    fun turningAiOnAsksOnceForEveryChosenModel() {
+        val prefs = Prefs(context)
+        prefs.setAiModel(AiStep.ARTIFACTS, ModelCatalog.forStep(AiStep.ARTIFACTS)[0].id)
+        val fragment = settings()
+        // Manga's chain first, then Everything else's, each by step.
+        val chosen = listOf(ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!, ModelCatalog.forStep(AiStep.ARTIFACTS)[0])
+        fragment.findPreference<TwoStatePreference>(Prefs.KEY_AI)!!.performClick()
+        idle()
+        assertTrue(prefs.aiEnabled)
+        assertTrue(chosen.none { state(it) != null })
+        downloadAsk(*chosen.toTypedArray()).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertTrue(chosen.all { state(it) != null && state(it) != DownloadState.Failed(DownloadFailure.UNCONFIRMED) })
+    }
+
+    @Test
+    fun aChosenModelNotDownloadedWaitsForAnOkAsSettingsOpen() {
+        Prefs(context).aiEnabled = true
+        val m = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        val pref = settings().findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
+        awaitSummary(pref, context.getString(R.string.ai_model_unconfirmed, ModelNames.short(m)))
+        assertEquals(DownloadState.Failed(DownloadFailure.UNCONFIRMED), state(m))
+    }
+
+    @Test
+    fun theDownloadsChoiceSaysWhatItDoesIsFoundAndBackedUp() {
+        val fragment = settings()
+        val pref = fragment.findPreference<ListPreference>(Prefs.KEY_MODEL_ASK)!!
+        assertTrue("not under the AI switch", pref.dependency == null)
+        assertEquals(Prefs.MODEL_ASK, pref.value)
+        assertEquals(context.getString(R.string.model_ask_ask), pref.summary.toString())
+        if (pref.callChangeListener(Prefs.MODEL_NEVER)) pref.value = Prefs.MODEL_NEVER
+        assertEquals(context.getString(R.string.model_ask_never), pref.summary.toString())
+        // Each change reaches the downloads.
+        assertFalse(minty.emanata.net.NetPolicy.rules.askModels)
+        val index = SettingsSearch.index(fragment.preferenceScreen)
+        assertEquals(Prefs.KEY_MODEL_ASK, SettingsSearch.find(index, "AI model downloads").first().key)
+        assertTrue(SettingsSearch.find(index, "never ask").any { it.key == Prefs.KEY_MODEL_ASK })
+        val saved = Prefs(context).exportAll()
+        assertEquals(Prefs.MODEL_NEVER, saved[Prefs.KEY_MODEL_ASK])
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        assertTrue(Prefs(context).modelAsk)
+        Prefs(context).importAll(saved)
+        assertFalse(Prefs(context).modelAsk)
     }
 
     /** Opens a book of three pages and waits until everything its open started is done. */

@@ -9,9 +9,9 @@ import okhttp3.OkHttpClient
  * needed. [ready] asks for it while it is missing, as optional work the network policy may hold
  * back ([start] with `optional`): never while a download is on its way, at most once per
  * [RETRY_MS], and not again this session after [TRIES] downloads that did not get it. A request
- * the policy holds back is no failed download: it is asked again after [HELD_MS]. [fetch] asks
- * for it as the user's own request, whatever the policy and the tries. Once it is in place after
- * a cover went without it, [arrived] is told, once.
+ * the policy or "AI model downloads" holds back is no failed download: it is asked again after
+ * [HELD_MS]. [fetch] asks for it as the user's own request, confirmed, whatever the policy and
+ * the tries. Once it is in place after a cover went without it, [arrived] is told, once.
  */
 class DetectorModel(
     /** True once the model's files are in place; reads storage. */
@@ -59,7 +59,7 @@ class DetectorModel(
         return false
     }
 
-    /** Downloads the model as the user asked: whatever the skip choices say, and however often it failed; on a metered connection as [ModelDownloads.start] allows. */
+    /** Downloads the model as the user asked, confirmed: whatever the skip choices say, and however often it failed; on a metered connection as [ModelDownloads.start] allows. */
     fun fetch() = request(optional = false)
 
     private fun request(optional: Boolean) {
@@ -140,7 +140,8 @@ class DetectorModel(
          * it back. [shared]'s [start].
          */
         internal fun download(store: ModelStore, set: FileSet, optional: Boolean, done: (Boolean) -> Unit, client: OkHttpClient = ModelDownloads.client()): Boolean {
-            val job = ModelDownloads.start(store, set, client, optional = optional)
+            // Asked for: the Models screen's Download tap, the user's OK.
+            val job = ModelDownloads.start(store, set, client, optional = optional, confirmed = !optional)
             when {
                 job != null -> job.invokeOnCompletion { done(store.installed(set)) }
                 store.installed(set) -> done(true)

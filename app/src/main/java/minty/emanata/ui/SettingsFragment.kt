@@ -835,7 +835,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 // Picking the shown default stores it: ListPreference skips an unchanged value.
                 if (value == pref.value) prefs.setAiModel(step, value as String, kind)
                 val settling = (parentFragmentManager.findFragmentByTag(AiChoiceDialog.TAG) as? AiChoiceDialog)?.settling == true
-                if (prefs.aiEnabled && !settling) (chosen(step, value) as? FileSet)?.let { ModelDownloads.start(store, it) }
+                if (prefs.aiEnabled && !settling) (chosen(step, value) as? FileSet)?.let { DownloadAsk.start(context, prefs, store, listOf(it)) }
                 refreshAi()
                 true
             }
@@ -843,7 +843,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         fillAi(prefs.keepSimple)
         val ai = findPreference<Preference>(Prefs.KEY_AI)
         ai?.setOnPreferenceChangeListener { _, value ->
-            if (value == true) for (m in allChosen()) (m as? FileSet)?.let { ModelDownloads.start(store, it) }
+            if (value == true) DownloadAsk.start(context, prefs, store, allChosen().filterIsInstance<FileSet>())
             refreshAi()
             true
         }
@@ -851,6 +851,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_saver_ai")?.setOnPreferenceChangeListener { _, _ ->
             refreshAi()
             true
+        }
+        findPreference<ListPreference>(Prefs.KEY_MODEL_ASK)?.summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
+            getString(if (p.value == Prefs.MODEL_NEVER) R.string.model_ask_never else R.string.model_ask_ask)
         }
         val manager = findPreference<Preference>("ai_models")
         manager?.setOnPreferenceClickListener {
@@ -890,7 +893,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { ModelDownloads.state.collect { show(it) } }
         }
-        // A failed download waits to be chosen again; one the app's end cut short goes on, unless on a metered connection.
+        // A failed download waits to be chosen again; one the app's end cut short goes on, unless on a metered connection; one not begun waits for an OK while asking.
         lifecycleScope.launch(AppDispatchers.io) {
             val state = ModelDownloads.state.value
             val chosen = if (prefs.aiEnabled) allChosen() else emptyList()

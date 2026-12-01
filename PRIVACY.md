@@ -1,7 +1,7 @@
 # Privacy
 
 - **Private:** no ads, no analytics, no tracking.
-- **No required connection:** works offline. The network is used only for the network shares you add, while the app shows something on them: a folder, a book, a cover, a favorite, or a share's free space in the Locations sheet; to download the AI models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). The app sends nothing else on its own.
+- **No required connection:** works offline. The network is used only for the network shares you add, while the app shows something on them: a folder, a book, a cover, a favorite, or a share's free space in the Locations sheet; to download the AI models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default each of these downloads asks first (Settings → AI processing → AI model downloads). The app sends nothing else on its own.
 - **Feedback:** About's feedback buttons open a GitHub issue in your browser, prefilled with the app and Android versions and, for bugs, the device, screen and app language. Nothing is sent unless you submit it there.
 
 ## Permissions

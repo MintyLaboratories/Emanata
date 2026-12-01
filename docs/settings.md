@@ -130,10 +130,10 @@ Every place that states a model's speed uses this time: the load estimate, the p
 
 ### Picking a model
 
-A step's picker lists its choices fastest first, by the page times the load estimate uses.
+A step's picker lists your imported models first, then the catalog's. Each group comes fastest first, by the page times the load estimate uses.
 
 - Equal times keep the catalog's order.
-- Imported models are sorted among them by their own time.
+- Imported models go by their own time, and show even with **Keep it simple** on.
 - A family sits where its fastest level falls.
 
 A tap on a row picks it and closes the picker.
@@ -212,7 +212,7 @@ Limits:
 - A model taking over 30 s a page goes on only after **Import anyway**. Cancel drops it.
 - A model past the reader's 120 s a page, or one the engine can't run safely, is refused with the reason.
 
-Imported models are marked as such (no license is claimed), are offered at their step like catalog ones, and can be deleted.
+Imported models are marked as such (no license is claimed), are offered at their step ahead of catalog ones, and can be deleted.
 
 ### Battery
 

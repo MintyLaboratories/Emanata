@@ -33,7 +33,9 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.Thrift
 import minty.emanata.reader.Fixtures
+import minty.emanata.testing.dropImported
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.imported
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -195,6 +197,29 @@ class SettingsAiTest {
         val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
         assertEquals("opencomic-ai-upscale-4x-compact-v2", pref.entryValues[1].toString())
         assertEquals("OpenComic 4×", ModelPickerTest.name(ModelPickerTest.rows(openUpscalePicker(fragment))[1]))
+    }
+
+    @Test
+    fun aStepsPickerAndChoicesListImportedModelsFirst() {
+        try {
+            store.imported("user-slow", "Mine, slow", AiStep.UPSCALE, pageMs = 60_000)
+            store.imported("user-quick", "Mine, quick", AiStep.UPSCALE, pageMs = 5_000)
+            store.imported("user-clean", "Cleaner", AiStep.ARTIFACTS, pageMs = 10)
+            // Learned here: OpenComic 4x far faster than either imported model (CuNNy's lightest far slower), still listed after them.
+            PageTimes.of(context).keep(ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!, 100)
+            PageTimes.of(context).keep(ModelCatalog.byId("cunny-faster-ds-rp")!!, 8_400)
+            Prefs(context).aiEnabled = true
+            val fragment = settings()
+            val pref = fragment.findPreference<ListPreference>(Prefs.aiKey(AiStep.UPSCALE))!!
+            assertEquals(listOf(Prefs.AI_NONE, "user-quick", "user-slow", "opencomic-ai-upscale-4x-compact-v2"), pref.entryValues.take(4).map { it.toString() })
+            assertEquals(listOf("Mine, quick", "Mine, slow"), pref.entries.drop(1).take(2).map { it.toString() })
+            // Keep it simple is on: the slow imported one shows all the same.
+            assertTrue(Prefs(context).keepSimple)
+            val rows = ModelPickerTest.rows(openUpscalePicker(fragment)).map(ModelPickerTest::name)
+            assertEquals(listOf(context.getString(R.string.ai_none), "Mine, quick", "Mine, slow", "OpenComic 4×"), rows.take(4))
+        } finally {
+            store.dropImported()
+        }
     }
 
     @Test

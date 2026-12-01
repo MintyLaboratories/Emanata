@@ -159,7 +159,7 @@ On disk:
 - At most two writes wait, each holding its bitmap. One past that, or one that fails, is not kept.
 - A page read back from disk brings its detail along. The detail is read from disk at its first zoom (reduced again if its share is smaller now) and counted in the budget from the start.
 - A zoomed processed page whose detail was let go of reads it back from disk at once, off the AI thread, so it never waits on a page being made (`PageEnhancer.readBack`).
-- A zoomed processed page with no detail on disk zooms from the plain page while its detail is made again. It goes before AI work on the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there.
+- A zoomed processed page with no detail on disk zooms from the plain page while its detail is made again. It goes before AI work on the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there. When the models skip it, the zoom stays on the plain page and the page read ahead runs again; the detail is tried again like any skipped page.
 - A detail on disk that no longer reads is deleted and made again at the next zoom.
 
 ### Processed-page cache

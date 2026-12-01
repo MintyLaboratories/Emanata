@@ -155,10 +155,8 @@ class ComicInfoSpliceTest {
   <em:Emanata xmlns:em="urn:emanata:meta" v="1" />
 </ComicInfo>
 """
-        val ours = { indent: String, step: String, newline: String ->
-            "<em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\">$newline$indent$step<em:Book dir=\"rtl\" />$newline$indent</em:Emanata>"
-        }
-        val out = splice(source, embed = Embed(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK)), ours))
+        val rtl = Direction(ReadingDirection.RTL, From.BOOK)
+        val out = splice(source, embed = Embed(BookMetadata(rtl), EmanataData(direction = rtl)))
         assertEquals(
             """<?xml version="1.0" encoding="utf-8"?>
 <ComicInfo xmlns:e="urn:emanata:meta">
@@ -171,7 +169,7 @@ class ComicInfoSpliceTest {
     <Page Image="0" ImageSize="10" Key="1.jpg" />
   </Pages>
   <em:Emanata xmlns:em="urn:emanata:meta" v="1">
-    <em:Book dir="rtl" />
+    <em:Book dir="rtl" from="book" vetted="true" />
   </em:Emanata>
   <x:Emanata xmlns:x="urn:other">keep</x:Emanata>
 </ComicInfo>
@@ -179,16 +177,16 @@ class ComicInfoSpliceTest {
             out
         )
         assertNamespaceWellFormed(out)
+        assertEquals(EmanataData(direction = rtl), ComicInfo.parse(out).emanata)
     }
 
     @Test
     fun ourElementGoesLastAndAnUnvettedDirectionLeavesManga() {
         val source = "<ComicInfo>\n  <Manga>Yes</Manga>\n  <ty:Foo xmlns:ty=\"t\">f</ty:Foo>\n</ComicInfo>"
-        val ours = { indent: String, _: String, _: String -> "<em:Emanata xmlns:em=\"urn:emanata:meta\" at=\"$indent\" />" }
-        val out = splice(source, embed = Embed(BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED)), ours))
+        val out = splice(source, embed = Embed(BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED)), EmanataData(tool = "T")))
         assertEquals(
             "<ComicInfo>\n  <PageCount>1</PageCount>\n  <Manga>Yes</Manga>\n  <Pages>\n    <Page Image=\"0\" ImageSize=\"10\" Key=\"1.jpg\" />\n  </Pages>\n" +
-                "  <ty:Foo xmlns:ty=\"t\">f</ty:Foo>\n  <em:Emanata xmlns:em=\"urn:emanata:meta\" at=\"  \" />\n</ComicInfo>",
+                "  <ty:Foo xmlns:ty=\"t\">f</ty:Foo>\n  <em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\" tool=\"T\">\n  </em:Emanata>\n</ComicInfo>",
             out
         )
         // A vetted left to right keeps manga, no longer right to left; without embedding, Manga is never touched.

@@ -3,6 +3,7 @@ package minty.emanata.compact
 import minty.emanata.data.ReadingDirection
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicInfoSplice
+import minty.emanata.meta.EmanataData
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
@@ -323,8 +324,7 @@ class CompactorTest {
         assertEquals(listOf("Series" to "From CBI", "Number" to "4", "Writer" to "Ann", "PageCount" to "1"), ComicInfo.parse(out[1].second).fields)
         assertTrue(ZipFile(made.file).use { it.comment }.startsWith("[i: Emanata:compact:v1 | "))
         // Embedding makes one with its direction and Emanata's element last.
-        val ours = { indent: String, _: String, _: String -> "<em:Emanata xmlns:em=\"${ComicInfoSplice.NAMESPACE}\" at=\"$indent\" />" }
-        val embed = ComicInfoSplice.Embed(BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK)), ours)
+        val embed = ComicInfoSplice.Embed(BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK)), EmanataData(tool = "T"))
         val embedded = String(entries(rebuild(zip("Mine.cbz", listOf("1.png" to page(PNG))), embed).file)[1].second)
         assertEquals(
             """
@@ -335,7 +335,8 @@ class CompactorTest {
               <Pages>
                 <Page Image="0" ImageSize="200" Key="1.jxl" />
               </Pages>
-              <em:Emanata xmlns:em="urn:emanata:meta" at="  " />
+              <em:Emanata xmlns:em="urn:emanata:meta" v="1" tool="T">
+              </em:Emanata>
             </ComicInfo>
 
             """.trimIndent(),

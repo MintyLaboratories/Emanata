@@ -19,18 +19,14 @@ import javax.xml.parsers.SAXParserFactory
  * its declaration says `utf-8`.
  */
 object ComicInfoSplice {
-    /** The namespace of the Emanata element, matched by URI, never by prefix. */
-    const val NAMESPACE = "urn:emanata:meta"
-
     /** A ComicInfo.xml with nothing in it, spliced to make a new one. */
     val EMPTY: ByteArray get() = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo>\n</ComicInfo>\n".toByteArray(Charsets.UTF_8)
 
     /**
      * What "Embed metadata" adds: the `Manga` rule and chosen cover of [metadata], and the
-     * Emanata element [emanata] gives for the indentation found (that of its line, one step,
-     * the line break); null keeps any Emanata element as it is.
+     * Emanata element of [emanata], indented as the file is; null keeps any Emanata element as it is.
      */
-    class Embed(val metadata: BookMetadata, val emanata: ((indent: String, step: String, newline: String) -> String)? = null)
+    class Embed(val metadata: BookMetadata, val emanata: EmanataData? = null)
 
     /**
      * [xml] for a book whose pages are [pages]: `PageCount` and `<Pages>` (rebuilt by
@@ -298,14 +294,14 @@ object ComicInfoSplice {
             replaceOrAdd("Pages", xml) { it === old && current == xml }
         }
 
-        /** The Emanata element [emanata] makes, in place of the first one found (others removed), else last. */
-        fun setEmanata(emanata: (String, String, String) -> String) {
+        /** The element of [emanata], in place of the first Emanata element found by its namespace (others removed), else last. */
+        fun setEmanata(emanata: EmanataData) {
             val ours = root.children.filter { e ->
-                localName(e.qName) == "Emanata" &&
-                    (e.qName.substringBefore(':', "").let { p -> if (p.isEmpty()) "xmlns" else "xmlns:$p" }).let { decl -> e.attribute(decl) ?: root.attribute(decl) } == NAMESPACE
+                localName(e.qName) == EmanataData.ELEMENT &&
+                    (e.qName.substringBefore(':', "").let { p -> if (p.isEmpty()) "xmlns" else "xmlns:$p" }).let { decl -> e.attribute(decl) ?: root.attribute(decl) } == EmanataData.NAMESPACE
             }
             val first = ours.firstOrNull()
-            val xml = emanata(first?.let { lineIndent(it.start) } ?: indent, step, newline)
+            val xml = emanata.xml(first?.let { lineIndent(it.start) } ?: indent, step, newline)
             if (first == null) {
                 added += Int.MAX_VALUE to xml
                 return

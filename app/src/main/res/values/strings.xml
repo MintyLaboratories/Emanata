@@ -1560,6 +1560,13 @@
     <string name="about_third_party">Third-party licenses</string>
     <string name="about_ai_models">AI models (downloaded on demand)</string>
     <string name="about_project_page">Project page</string>
+    <string name="about_feedback">Feedback on GitHub</string>
+    <string name="about_report_bug">Report bug</string>
+    <string name="about_report_bug_summary">Prefilled with the app, Android and device details</string>
+    <string name="about_suggest_feature">Suggest feature</string>
+    <string name="about_suggest_feature_summary">Prefilled with the app and Android versions</string>
+    <string name="about_submit_translation">Submit translation</string>
+    <string name="about_submit_translation_summary">Corrections to %1$s, or a new language</string>
 
     <!-- ===================== Arrays ===================== -->
     <string-array name="handed_entries">

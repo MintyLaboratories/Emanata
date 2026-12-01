@@ -77,6 +77,35 @@ class AboutActivityTest {
         assertEquals(Notices.TIP_URL, shadowOf(about).nextStartedActivity.dataString)
     }
 
+    /** Taps the feedback row titled [title] and returns the decoded issue body it opened. */
+    private fun AboutActivity.tapFeedback(title: Int): Pair<String, String> {
+        val rows = findViewById<LinearLayout>(R.id.about_feedback)
+        rows.getChildAt(rows.titles().indexOf(getString(title))).performClick()
+        val url = shadowOf(this).nextStartedActivity.dataString!!
+        assertTrue(url, url.startsWith("${Notices.SOURCE_URL}/issues/new?title="))
+        val q = url.substringAfter('?').split('&').associate {
+            it.substringBefore('=') to java.net.URLDecoder.decode(it.substringAfter('='), "UTF-8")
+        }
+        return q.getValue("title") to q.getValue("body")
+    }
+
+    @Test
+    fun feedbackRowsOpenPrefilledIssues() {
+        val about = Robolectric.buildActivity(AboutActivity::class.java).setup().get()
+        val (bugTitle, bug) = about.tapFeedback(R.string.about_report_bug)
+        assertEquals("bug/", bugTitle)
+        val env = bug.lines().first()
+        assertTrue(env, Regex("""\*\*Environment:\*\* Emanata \S* \(debug\), Android 14 \(API 34\), .+, \d+x\d+ @ \d+ dpi, en-US""").matches(env))
+
+        val (featTitle, feat) = about.tapFeedback(R.string.about_suggest_feature)
+        assertEquals("feat/", featTitle)
+        assertTrue(feat, feat.startsWith("**Environment:** Emanata ") && feat.lines().first().endsWith("Android 14 (API 34)"))
+
+        val (langTitle, lang) = about.tapFeedback(R.string.about_submit_translation)
+        assertEquals("lang/English (United States): ", langTitle)
+        assertTrue(lang, lang.startsWith("**Language:** en-US (English (United States))"))
+    }
+
     /** Taps the row of the notice named [name] and returns the dialog it opened. */
     private fun AboutActivity.tapNotice(name: String): AlertDialog {
         val notices = findViewById<LinearLayout>(R.id.about_notices)

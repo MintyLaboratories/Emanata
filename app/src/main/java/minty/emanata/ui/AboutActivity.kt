@@ -3,7 +3,9 @@ package minty.emanata.ui
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.util.DisplayMetrics
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -11,13 +13,17 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
+import minty.emanata.BuildConfig
 import minty.emanata.R
 import com.google.android.material.appbar.MaterialToolbar
+import minty.emanata.util.Feedback
+import minty.emanata.util.FeedbackEnv
 import minty.emanata.util.Notice
 import minty.emanata.util.Notices
+import java.util.Locale
 
 /**
- * Version, source and upstream links, the app's license, a tip jar, every third-party license,
+ * Version, source and upstream links, the app's license, feedback issues on GitHub, a tip jar, every third-party license,
  * and the authors and licenses of the AI models the app downloads.
  */
 class AboutActivity : AppCompatActivity() {
@@ -37,6 +43,20 @@ class AboutActivity : AppCompatActivity() {
         addRow(links, getString(R.string.about_upstream), shortUrl(Notices.UPSTREAM_URL)) { open(Notices.UPSTREAM_URL) }
         addRow(links, getString(R.string.about_license), getString(R.string.about_license_summary)) { showLicense() }
         findViewById<View>(R.id.about_tip).setOnClickListener { open(Notices.TIP_URL) }
+
+        val feedback = findViewById<LinearLayout>(R.id.about_feedback)
+        val locale = resources.configuration.locales[0]
+        val language = locale.getDisplayName(Locale.ENGLISH)
+        addRow(feedback, getString(R.string.about_report_bug), getString(R.string.about_report_bug_summary)) {
+            open(Feedback.bugUrl(feedbackEnv()))
+        }
+        addRow(feedback, getString(R.string.about_suggest_feature), getString(R.string.about_suggest_feature_summary)) {
+            open(Feedback.featureUrl(feedbackEnv()))
+        }
+        addRow(
+            feedback, getString(R.string.about_submit_translation),
+            getString(R.string.about_submit_translation_summary, language)
+        ) { open(Feedback.translationUrl(feedbackEnv(), locale.toLanguageTag(), language)) }
 
         val notices = findViewById<LinearLayout>(R.id.about_notices)
         for (n in Notices.all) addRow(notices, n.name, n.license) { showNotice(n) }
@@ -65,6 +85,24 @@ class AboutActivity : AppCompatActivity() {
 
     private fun versionName(): String =
         runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+
+    /** This app, Android, device, full screen size and app language, for feedback issues. */
+    private fun feedbackEnv(): FeedbackEnv {
+        val maker = Build.MANUFACTURER.replaceFirstChar { it.titlecase(Locale.ROOT) }
+        val device = if (Build.MODEL.startsWith(maker, ignoreCase = true)) Build.MODEL else "$maker ${Build.MODEL}"
+        val (w, h) = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+        } else {
+            DisplayMetrics().also {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay.getRealMetrics(it)
+            }.let { it.widthPixels to it.heightPixels }
+        }
+        return FeedbackEnv(
+            versionName(), BuildConfig.BUILD_TYPE, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, device,
+            "${w}x$h @ ${resources.displayMetrics.densityDpi} dpi", resources.configuration.locales[0].toLanguageTag()
+        )
+    }
 
     private fun addRow(parent: LinearLayout, title: String, subtitle: String, onClick: () -> Unit) {
         val row = layoutInflater.inflate(R.layout.item_notice, parent, false)

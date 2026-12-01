@@ -228,10 +228,13 @@ class Library(context: Context) {
     }
 
     // ---------------- spread pairing ----------------
-    /** True when [id]'s two-page pairing is shifted by one page. */
+    /**
+     * True when [id]'s Shift is kept as its own value, as backups and libraries of older versions
+     * hold it; the reader turns it into a spread choice ([SpreadShift]) when the book opens.
+     */
     fun isShifted(id: BookId): Boolean = id in readIds(KEY_SHIFTED)
 
-    /** Shifts [book]'s pairing, or not, from the pairing shown now: seams and names alike. */
+    /** Keeps [book]'s Shift as its own value ([isShifted]), or drops it. */
     fun setShifted(book: BookRef, shifted: Boolean) {
         synchronized(LOCK) {
             val set = readIds(KEY_SHIFTED)
@@ -1304,7 +1307,7 @@ class Library(context: Context) {
         private const val KEY_ADJUST = "adjust"
         private const val KEY_HIDDEN = "hidden_pages"
 
-        /** Books whose pairing is shifted by one page ([isShifted]). */
+        /** Books whose Shift is kept as its own value ([isShifted]). */
         private const val KEY_SHIFTED = "shifted_seams"
 
         /** Books whose seams are ignored ([ignoresSeams]); stored under its first name. */

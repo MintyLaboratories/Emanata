@@ -98,7 +98,7 @@ Details:
 
 - Issue-page names (`Title 001-002`) are not spreads.
 - A spread's numbers tell which pages face each other.
-- **Shift pairs by one page** fixes a book that still pairs wrong, and is kept for that book.
+- **Shift pairs by one page** fixes a book whose pairs start one page off. It shifts the book's first run of pairs (up to the next wide page, page shown alone or folder), and is kept for that book as a *Show alone* or *Pair with next* choice at the run's start (a *Pair with next* also shows its two pages as one in one-page *Merge*). Runs after a break pair on their own; fix those with *Show alone* / *Pair with next*.
 - Page sizes come from image headers, read once per book in the background.
 
 ### Merge or Split
@@ -110,7 +110,7 @@ Details:
 
 A spread stored as two files is told by its seam, the facing edges of the two pages.
 
-- In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; **Shift pairs by one page** still flips the result.
+- In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **Shift pairs by one page**, kept as one of them).
 - Its gutter is never cropped.
 - **Join spreads by their edges** (on by default, also in the reader sheet) turns this off.
 - **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no seam checks, pairing or joining.
@@ -341,9 +341,10 @@ For a book AI processes, it also shows what AI last did with the page:
 
 #### Show alone / Pair with next
 
-Available with two pages a screen, or spreads merged. It is for when seams or Shift pair pages wrongly.
+Available with two pages a screen, or spreads merged. It is for when page numbers or seams pair pages wrongly.
 
 - A page shown alone breaks its run.
+- **Shift pairs by one page** is a shortcut for one of these choices at the start of the book's first run; the switch shows on whenever that run starts one page off.
 - A page paired with the next shares its screen whatever it is, and the pages after it pair on from there.
 - Undoing a choice comes first when that is enough.
 - Kept per book, backed up, cleared by Clear library data.

@@ -111,6 +111,7 @@ import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
+import minty.emanata.data.SpreadShift
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.meta.ComicBookInfo
@@ -374,9 +375,6 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     /** Lays the book out again with the sizes pages left as they loaded ([learnSize]); [learnRound] numbers its rounds. */
     private var learnJob: Job? = null
     private var learnRound = 0
-
-    /** True when the open book's two-page pairing is shifted by one page. */
-    private var shifted = false
 
     /** True when the open book's seams are never checked, nor pair, merge or join its pages. */
     private var ignoreSeams = false
@@ -2131,7 +2129,6 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         pageStore = known.store
         pageSizes = known.sizes
         val id = favoriteFile()?.let { bookId }
-        shifted = id != null && library.isShifted(id)
         ignoreSeams = id != null && library.ignoresSeams(id)
         spreadChoices = shownChoices(library.spreadOverrides(id))
         analysis = known.analysis
@@ -2145,7 +2142,18 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         keepVisits = !known.seen.isEmpty || known.seams.anyChecked
         shownVisits = 0
         tallPages = findTallPages()
+        if (id != null && library.isShifted(id)) shiftAsChoice()
         syncAiSizes()
+    }
+
+    /** Turns the open book's Shift kept as its own value into its spread choice ([SpreadShift]), once the book has a run to shift. */
+    private fun shiftAsChoice() {
+        val ref = book() ?: return
+        val shift = spreadShift()?.takeIf { it.available } ?: return
+        val chosen = shift.shifting(library.spreadOverrides(ref.id), true)
+        library.setSpreadOverrides(ref, chosen)
+        library.setShifted(ref, false)
+        spreadChoices = shownChoices(chosen)
     }
 
     /**
@@ -2367,9 +2375,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         if (mode != MODE_PAGED || a == null) return PageLayout(spread, rtl)
         visit(currentIndex)
         shownVisits = visitedPages.cardinality()
-        val visited = visitedPages.stream().boxed().collect(Collectors.toSet())
-        val seams = if (seamsRead()) shownSeams.of(rtl) else emptyList()
-        val options = Spreads.Options(prefs.coverAlone, shifted, seams, visited, tallPages + choices.alone, choices.paired)
+        val options = spreadOptions(choices)
         if (spread) {
             val views = Spreads.pair(a, options)
             return PageLayout.of(views, spread = true, rtl = rtl, joined = Spreads.joined(views, options))
@@ -2383,6 +2389,20 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             if (views.size < a.size) return PageLayout.of(views, spread = true, rtl = rtl, joined = Spreads.joined(views, options))
         }
         return PageLayout(false, rtl)
+    }
+
+    /** The spread engine's options for the open book with its spread [choices] (counted in pages shown) and the seams shown so far. */
+    private fun spreadOptions(choices: SpreadOverrides): Spreads.Options {
+        val visited = visitedPages.stream().boxed().collect(Collectors.toSet())
+        val seams = if (seamsRead()) shownSeams.of(readingDir == "rtl") else emptyList()
+        return Spreads.Options(prefs.coverAlone, seams, visited, tallPages + choices.alone, choices.paired)
+    }
+
+    /** Shift as a spread choice of the open book; null before its pages are known. */
+    private fun spreadShift(): SpreadShift? {
+        val src = source ?: return null
+        val a = analysis ?: return null
+        return SpreadShift(a, ::spreadOptions, ::shownChoices) { HiddenPages.bookIndex(src, it) }
     }
 
     /** True when pages may pair or join by their seams ([Prefs.joinSpreads]) read left or right, in a book not ignoring them. */
@@ -2503,13 +2523,24 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         attach(fresh = false, laid = if (kept.sameItems(next, count)) next else kept)
     }
 
-    /** Shifts the open book's two-page pairing by one page, or back, and keeps the choice. */
+    /** Shifts the pairing of the open book's first run by one page, or back, kept as its spread choice ([SpreadShift]). */
     private fun setShifted(value: Boolean) {
-        if (shifted == value) return
-        shifted = value
-        if (favoriteFile() != null) book()?.let { library.setShifted(it, value) }
-        if (spread) attach()
+        val ref = favoriteFile()?.let { book() }
+        val shift = spreadShift()
+        if (ref != null && shift != null) {
+            val stored = library.spreadOverrides(ref.id)
+            val chosen = shift.shifting(stored, value)
+            if (chosen != stored) {
+                library.setSpreadOverrides(ref, chosen)
+                spreadChoices = shownChoices(chosen)
+                attach()
+            }
+        }
+        syncSheet()
     }
+
+    /** True when the open book's spread choices shift its first run by one page. */
+    private fun shifted(): Boolean = favoriteFile() != null && spreadShift()?.isShifted(library.spreadOverrides(bookId)) == true
 
     /**
      * Adds [page] to [visitedPages]; true when it is new there. New pages are stored
@@ -4163,8 +4194,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             setGroupEnabled(view.findViewById(R.id.sheet_two_page), sideways)
             setGroupEnabled(view.findViewById(R.id.sheet_spreads), sideways && !spread)
             view.findViewById<MaterialSwitch>(R.id.sheet_shift).apply {
-                isChecked = shifted
-                isEnabled = spread && favoriteFile() != null
+                isChecked = shifted()
+                isEnabled = spread && favoriteFile() != null && spreadShift()?.available == true
             }
             view.findViewById<MaterialSwitch>(R.id.sheet_join_spreads).apply {
                 isChecked = prefs.joinSpreads

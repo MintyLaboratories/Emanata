@@ -51,6 +51,8 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.StartupLocation
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.MeteredUse
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareBackup
@@ -702,17 +704,73 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** The skip choices for metered connections and slow shares, each a multiple choice showing what it skips. */
+    /**
+     * Settings › Network's metered choices, each saying what it does: the background-use preset,
+     * the skip choices, what actions the user starts do, and the large-book size Ask asks above
+     * (only Ask uses it). Changing the skip choices or the actions by hand lifts None; the preset
+     * then shows Limited, Full or Custom, by the skip choices. Also the slow-share skip choices.
+     */
     private fun setUpNetwork(prefs: Prefs) {
-        for (kind in NetSkipDialog.Kind.entries) {
-            val key = if (kind == NetSkipDialog.Kind.METERED) Prefs.KEY_METERED_SKIP else Prefs.KEY_SLOW_SKIP
-            val pref = findPreference<Preference>(key) ?: continue
-            fun chosen() = if (kind == NetSkipDialog.Kind.METERED) prefs.meteredSkip else prefs.slowSkip
-            pref.summary = NetSkipDialog.summary(requireContext(), kind, chosen())
+        val use = findPreference<ListPreference>(Prefs.KEY_METERED_USE)
+        val start = findPreference<ListPreference>(Prefs.KEY_METERED_START)
+        val size = findPreference<ListPreference>(Prefs.KEY_METERED_WARN_MB)
+        val skip = findPreference<Preference>(Prefs.KEY_METERED_SKIP)
+        fun show() {
+            if (!isAdded) return
+            val rules = prefs.netRules
+            val preset = MeteredUse.of(rules)
+            use?.value = preset?.key
+            use?.summary = getString(
+                when (preset) {
+                    MeteredUse.NONE -> R.string.metered_use_none
+                    MeteredUse.LIMITED -> R.string.metered_use_limited
+                    MeteredUse.FULL -> R.string.metered_use_full
+                    null -> R.string.metered_use_custom
+                }
+            )
+            skip?.summary = NetSkipDialog.summary(requireContext(), NetSkipDialog.Kind.METERED, rules.metered)
+            start?.value = rules.started.key
+            start?.summary = getString(
+                when {
+                    rules.meteredNone -> R.string.metered_start_none
+                    rules.started == MeteredStart.BLOCK -> R.string.metered_start_block
+                    rules.started == MeteredStart.ASK -> R.string.metered_start_ask
+                    else -> R.string.metered_start_allow
+                }
+            )
+            size?.isEnabled = !rules.meteredNone && rules.started == MeteredStart.ASK
+        }
+        use?.setOnPreferenceChangeListener { _, value ->
+            MeteredUse.of(value as? String)?.let { prefs.meteredUse = it }
+            show()
+            false
+        }
+        start?.setOnPreferenceChangeListener { _, value ->
+            MeteredStart.of(value as? String)?.let {
+                prefs.meteredStart = it
+                prefs.liftMeteredNone()
+            }
+            show()
+            false
+        }
+        size?.summaryProvider = Preference.SummaryProvider<ListPreference> {
+            getString(R.string.pref_metered_warn_mb_desc, it.entry ?: "${prefs.meteredWarnMb} MB")
+        }
+        skip?.setOnPreferenceClickListener {
+            NetSkipDialog.show(requireContext(), NetSkipDialog.Kind.METERED, prefs.meteredSkip) { skips ->
+                if (skips != prefs.meteredSkip) prefs.liftMeteredNone()
+                prefs.meteredSkip = skips
+                show()
+            }
+            true
+        }
+        show()
+        findPreference<Preference>(Prefs.KEY_SLOW_SKIP)?.let { pref ->
+            pref.summary = NetSkipDialog.summary(requireContext(), NetSkipDialog.Kind.SLOW, prefs.slowSkip)
             pref.setOnPreferenceClickListener {
-                NetSkipDialog.show(requireContext(), kind, chosen()) { skips ->
-                    if (kind == NetSkipDialog.Kind.METERED) prefs.meteredSkip = skips else prefs.slowSkip = skips
-                    if (isAdded) pref.summary = NetSkipDialog.summary(requireContext(), kind, skips)
+                NetSkipDialog.show(requireContext(), NetSkipDialog.Kind.SLOW, prefs.slowSkip) { skips ->
+                    prefs.slowSkip = skips
+                    if (isAdded) pref.summary = NetSkipDialog.summary(requireContext(), NetSkipDialog.Kind.SLOW, skips)
                 }
                 true
             }

@@ -8,6 +8,8 @@ import minty.emanata.ai.AiStep
 import minty.emanata.ai.AiThresholds
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.MeteredUse
 import minty.emanata.net.NetRules
 import minty.emanata.net.NetSkip
 import minty.emanata.net.Remotes
@@ -531,15 +533,34 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_SLOW_SKIP, null)?.let(NetSkip::parse) ?: NetRules.SLOW_DEFAULT
         set(v) = put(KEY_SLOW_SKIP, NetSkip.format(v))
 
-    /** Both skip choices together. */
-    val netRules: NetRules get() = NetRules(meteredSkip, slowSkip)
+    /** Every network choice together. */
+    val netRules: NetRules get() = NetRules(meteredSkip, slowSkip, meteredNone, meteredStart, meteredWarnMb)
 
-    /** Asks before opening a book on a share larger than [meteredWarnMb] on a metered connection. */
-    var meteredWarn: Boolean
-        get() = bool(KEY_METERED_WARN, true)
-        set(v) = put(KEY_METERED_WARN, v)
+    /** "None": every transfer on a metered connection is blocked, background or user-started ([meteredUse]). */
+    val meteredNone: Boolean get() = bool(KEY_METERED_NONE, false)
 
-    /** The size in MB (10^6 bytes) above which [meteredWarn] asks. */
+    /**
+     * "Background network use on metered connections": the preset the metered choices match, null
+     * when changed by hand to none of them ([MeteredUse.of]). Set, it ticks every skip choice
+     * (None, Limited) or none (Full); None also blocks what the user starts.
+     */
+    var meteredUse: MeteredUse?
+        get() = MeteredUse.of(netRules)
+        set(v) {
+            if (v == null) return
+            val skips = if (v == MeteredUse.FULL) emptySet() else NetRules.METERED_DEFAULT
+            sp.edit().putString(KEY_METERED_SKIP, NetSkip.format(skips)).putBoolean(KEY_METERED_NONE, v == MeteredUse.NONE).apply()
+        }
+
+    /** Lifts None ([meteredNone]): a metered choice was changed by hand. */
+    fun liftMeteredNone() = put(KEY_METERED_NONE, null)
+
+    /** What actions the user starts do on a metered connection; unset, as the large-book warning was: Ask when on, else Allow. */
+    var meteredStart: MeteredStart
+        get() = MeteredStart.of(sp.getString(KEY_METERED_START, null)) ?: if (bool(KEY_METERED_WARN, true)) MeteredStart.ASK else MeteredStart.ALLOW
+        set(v) = put(KEY_METERED_START, v.key)
+
+    /** "Large book size": the size in MB (10^6 bytes) above which [MeteredStart.ASK] asks. */
     var meteredWarnMb: Int
         get() = str(KEY_METERED_WARN_MB, DEFAULT_METERED_WARN_MB.toString()).toIntOrNull()?.takeIf { it > 0 } ?: DEFAULT_METERED_WARN_MB
         set(v) = put(KEY_METERED_WARN_MB, v.toString())
@@ -671,9 +692,13 @@ class Prefs(context: Context) {
         sp.all.filter { (k, v) -> k in KNOWN_KEYS && (v is String || v is Boolean || v is Int) }
             .mapValues { it.value as Any }
 
-    /** Restores values written by [exportAll]; unknown keys and odd types are ignored. */
+    /**
+     * Restores values written by [exportAll]; unknown keys and odd types are ignored. The metered
+     * choices go together: a backup holding any of them resets those it lacks.
+     */
     fun importAll(values: Map<String, Any>) {
         val e = sp.edit()
+        if (METERED_KEYS.any { it in values }) for (key in METERED_KEYS) if (key !in values) e.remove(key)
         write(e, values.filterKeys { it in KNOWN_KEYS })
         e.apply()
     }
@@ -749,8 +774,16 @@ class Prefs(context: Context) {
         const val KEY_METERED_SKIP = "pref_metered_skip"
         const val KEY_SLOW_SKIP = "pref_slow_skip"
         const val KEY_METERED_WARN = "pref_metered_warn"
+        const val KEY_METERED_NONE = "pref_metered_none"
+        const val KEY_METERED_START = "pref_metered_start"
+
+        /** "Background network use on metered connections": shown, not stored; [meteredUse] reads it from the others. */
+        const val KEY_METERED_USE = "pref_metered_use"
+
+        /** The metered choices restored together: one a backup lacks goes back to its default. */
+        private val METERED_KEYS = listOf(KEY_METERED_SKIP, KEY_METERED_NONE, KEY_METERED_START, KEY_METERED_WARN, KEY_METERED_WARN_MB)
         const val KEY_METERED_WARN_MB = "pref_metered_warn_mb"
-        const val DEFAULT_METERED_WARN_MB = 100
+        const val DEFAULT_METERED_WARN_MB = NetRules.LARGE_MB_DEFAULT
         private const val MIN_NETWORK_TIMEOUT_S = 5L
         private const val MAX_NETWORK_TIMEOUT_S = 600L
 
@@ -831,7 +864,8 @@ class Prefs(context: Context) {
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_AI, KEY_AI_DOT,
-            KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB
+            KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
+            KEY_METERED_NONE, KEY_METERED_START
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
 
         /** The Language setting's values (`locale_values`). */

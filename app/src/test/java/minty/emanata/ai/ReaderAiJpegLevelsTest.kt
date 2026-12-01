@@ -15,6 +15,7 @@ import minty.emanata.testing.awaitJob
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,6 +52,9 @@ class ReaderAiJpegLevelsTest {
     private val opens = ArrayList<File>()
     private val opened = ArrayList<FakeModel>()
 
+    /** When set, no model opens. */
+    private var refuse = false
+
     /** Opens a 1x stand-in for any files, noting which. */
     private val runtime = object : InferenceRuntime {
         override val available = true
@@ -58,7 +62,7 @@ class ReaderAiJpegLevelsTest {
         override fun gpu(): GpuInfo? = null
 
         override fun open(files: ModelFiles, gpu: Boolean, threads: Int, fp16: Boolean): TileModel? {
-            if (gpu) return null
+            if (gpu || refuse) return null
             opens += files.bin
             return FakeModel(scale = 1, onGpu = false).also { opened += it }
         }
@@ -157,6 +161,16 @@ class ReaderAiJpegLevelsTest {
         // A level's own folder stays empty: its files are the set's.
         assertFalse(models.installed(auto.levels[2]))
         assertEquals(File(models.dir(auto), "waifu2x-vgg7-art-noise2.param"), models.files(auto, auto.levels[2])!!.param)
+    }
+
+    @Test
+    fun aLevelThatDoesNotOpenIsTheSetsRefusal() {
+        install()
+        refuse = true
+        assertNull(ai.refusal(auto.id))
+        val out = enhance(Book(listOf(DeJpegTest.jpeg(art, 50))), 0)
+        assertEquals(Fallback.UNOPENED, (out as AiOutcome.Skipped).why)
+        assertEquals(ModelRefusal.NOT_LOADED, ai.refusal(auto.id))
     }
 
     @Test

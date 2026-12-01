@@ -106,6 +106,16 @@ class FolderPickerTest {
 
     private fun AlertDialog.crumbs(): List<String> = findViewById<CrumbBar>(R.id.picker_crumbs)!!.crumbs.map { it.label }
 
+    /** The crumb bar as it reads on screen, separators included. */
+    private fun AlertDialog.crumbText(): String = texts(findViewById<CrumbBar>(R.id.picker_crumbs)!!).joinToString(" ")
+
+    private fun texts(view: View): List<String> = when {
+        view.visibility != View.VISIBLE -> emptyList()
+        view is TextView -> listOf(view.text.toString())
+        view is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
+        else -> emptyList()
+    }
+
     private fun AlertDialog.tapRow(name: String) {
         val at = rows().indexOf(name)
         assertTrue("no row $name in ${rows()}", at >= 0)
@@ -181,6 +191,8 @@ class FolderPickerTest {
         FolderPicker(activity, activity.lifecycleScope) { picked = it }.browseFrom(deep.absolutePath)
         val dialog = dialogAfter("the picker", null)
         waitFor(dialog, "Storage", "a", "b", "c")
+        assertEquals("no app icon and no separator before the root", "Storage / a / b / c", dialog.crumbText())
+        assertEquals(View.GONE, dialog.findViewById<CrumbBar>(R.id.picker_crumbs)!!.locationsButton.visibility)
 
         dialog.tapRow("..")
         waitFor(dialog, "Storage", "a", "b")

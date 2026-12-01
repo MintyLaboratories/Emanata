@@ -394,6 +394,10 @@ class ReaderAi internal constructor(
             }
             kept?.release()
         }
+        // Built-in filters run on JPEG pages decoded at full size only: read from the file's header, before any decode.
+        val filtering = chain.indices.filter { chain[it] is BuiltInModel }
+        val tables = if (filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) jpegOf(source, index, target, size) else null
+        if (tables == null && planned != null && planned.all { it.index in filtering }) return AiOutcome.Skipped(Fallback.UNNEEDED)
         if (gate() != null) return AiOutcome.Later
         for (m in chain) {
             if (!models.installed(m)) {
@@ -404,6 +408,7 @@ class ReaderAi internal constructor(
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
         val opened = chain.map { m ->
+            if (m is BuiltInModel) return@map null
             session(m, canceled, held, onModels) ?: return if (!closed && m.id !in sessions) AiOutcome.Later else AiOutcome.Skipped(Fallback.UNOPENED)
         }
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
@@ -414,29 +419,35 @@ class ReaderAi internal constructor(
             val readable = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false)
             try {
                 val shownPlan = plan.copy(width = width, height = height)
-                val steps = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height) }
+                val sized = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height) }
                     ?: decoded(readable.width, readable.height, shownPlan, inputScale(target, size), read).let { j ->
                         judged.sizes = j
                         j.steps(chainModels, thresholds)
                     }
-                judged.steps = steps
-                if (steps.isNotEmpty()) onModels()
+                // Judged by size: a filter skipped for the page's format is no model left out for its size.
+                judged.steps = sized
+                val steps = if (tables != null) sized else sized.filter { it.index !in filtering }
+                if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
+                onModels()
+                val filters = if (tables == null) emptyMap() else filtering.associateWith {
+                    PageFilter { page, gray, stop -> DeJpeg.filter(page, tables, gray, threads, stop) }
+                }
                 val run = Urgency.later {
                     AiPages.chain(
                         opened, readable, shownPlan, target.scaling, target.linear, limitsFor(chain, steps), canceled, gate, hold = held,
                         expect = { i, px -> (rateOf(chain[i]) * px / 1e6).toLong() },
                         onStep = { i, px, stats ->
                             learn(chain[i], px, stats)
-                            opened[i].heard(stats)
+                            opened[i]?.heard(stats)
                         },
-                        steps = steps, keepBytes = detailBytes
+                        steps = steps, keepBytes = detailBytes, filters = filters
                     )
                 }
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> AiOutcome.Later
                     else -> {
                         if (run.early) forgetSome(chain)
-                        if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { shrink(chain[it.index], opened[it.index]) }
+                        if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { s -> opened[s.index]?.let { shrink(chain[s.index], it) } }
                         AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
                     }
                 }
@@ -456,6 +467,21 @@ class ReaderAi internal constructor(
             }
         } finally {
             input.recycle()
+        }
+    }
+
+    /**
+     * The tables of page [index] of [source] when it is a JPEG decoded for [target] at its full
+     * size ([MAX_INPUT_PIXELS]; a [size] unknown is judged by the filter itself, [DeJpeg.grid]);
+     * null otherwise, or when its file cannot be read.
+     */
+    private fun jpegOf(source: PageSource, index: Int, target: Target, size: IntArray?): JpegTables? {
+        if (target.detail(size, MAX_INPUT_PIXELS * 4).width > 0) return null
+        return try {
+            source.pageBytes(index)?.let(JpegTables::parse)
+        } catch (e: java.io.IOException) {
+            Log.w(TAG, "page $index: header not read (${e.message})")
+            null
         }
     }
 

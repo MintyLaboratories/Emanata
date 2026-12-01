@@ -74,6 +74,7 @@ enum class ModelBlurb {
     DESCREEN_V2,
     DESCREEN_V3,
     ARTIFACT_REMOVAL,
+    JPEG_CLEANUP,
     LSDIR,
     CUNNY,
     ARTCNN,
@@ -388,6 +389,19 @@ object ModelCatalog {
 
     /** The model Upscale runs until another is chosen: the fastest that works well. */
     const val DEFAULT_UPSCALE = "waifu2x-upconv7-2x"
+
+    /** The filter Artifact removal runs until another is chosen: the light de-JPEG filter, for JPEG pages only. */
+    val DEFAULT_ARTIFACTS: String get() = BuiltInModels.JPEG_CLEANUP.id
+
+    /** The model [step] runs until another is chosen; null for none. */
+    fun defaultFor(step: AiStep): String? = when (step) {
+        AiStep.UPSCALE -> DEFAULT_UPSCALE
+        AiStep.ARTIFACTS -> DEFAULT_ARTIFACTS
+        AiStep.DESCREEN -> null
+    }
+
+    /** True for a model a step runs until another is chosen ([defaultFor]). */
+    fun isDefault(id: String?): Boolean = id != null && AiStep.entries.any { defaultFor(it) == id }
 
     fun byId(id: String?): CatalogModel? = all.firstOrNull { it.id == id }
 

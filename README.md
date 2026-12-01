@@ -68,7 +68,7 @@ To bring your library across:
 
 - Off until you turn it on.
 - Upscales pages, removes dot patterns and cleans up compression artifacts.
-- Runs on your device. The models are not in the app: they download when needed.
+- Runs on your device. The models are not in the app: they download when needed. A quick JPEG cleanup is built in.
 
 ### [Settings](docs/settings.md)
 

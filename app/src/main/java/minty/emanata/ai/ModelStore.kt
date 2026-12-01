@@ -61,6 +61,7 @@ class ModelStore(val root: File) {
         is CatalogModel -> if (installed(model)) ModelFiles(target(model, model.param), target(model, model.bin)) else null
         is UserModel -> userFiles(userDir(model.id)).takeIf { it.param.isFile && it.bin.isFile }
         is ShaderModel -> null
+        is BuiltInModel -> null
     }
 
     /** [model]'s shader files in the order they run, for [ShaderSessions.attempt]; null until [installed]. */
@@ -75,6 +76,7 @@ class ModelStore(val root: File) {
         is CatalogModel -> installed(model as FileSet)
         is ShaderModel -> installed(model as FileSet)
         is UserModel -> files(model) != null
+        is BuiltInModel -> true
     }
 
     /** Bytes of [set] on disk: files in place and parts. */

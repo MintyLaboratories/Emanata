@@ -94,7 +94,7 @@ There are two default chains:
 
 Each chain has a model per step, or none. The steps run in this order:
 
-1. Artifact removal
+1. Artifact removal (Quick JPEG cleanup by default in both chains: [JPEG pages only](ai-engine.md#quick-jpeg-cleanup))
 2. Descreening
 3. Upscaling (waifu2x UpConv7 2× by default in both chains)
 

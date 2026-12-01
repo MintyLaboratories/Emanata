@@ -1,0 +1,136 @@
+package minty.emanata.ai
+
+import android.app.Application
+import android.graphics.Bitmap
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.data.BookId
+import minty.emanata.data.Prefs
+import minty.emanata.reader.Decoders
+import minty.emanata.reader.PageSource
+import minty.emanata.reader.Target
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.RandomAccessFile
+import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The reader's AI with the default Artifact removal, the light de-JPEG filter: JPEG pages cleaned, other pages skipping it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ReaderAiJpegCleanupTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private lateinit var prefs: Prefs
+    private lateinit var models: ModelStore
+    private lateinit var ai: ReaderAi
+
+    private val clean = DeJpegTest.art()
+    private val jpeg = DeJpegTest.jpeg(clean, 50)
+    private val png = ByteArrayOutputStream().also { clean.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+
+    @Before
+    fun setUp() {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        prefs = Prefs(context)
+        prefs.aiEnabled = true
+        models = ModelStore(tmp.newFolder("models"))
+        ai = ReaderAi(
+            prefs, { null }, models, ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }), FakeRuntime(),
+            { null }, {}, threads = 2
+        )
+    }
+
+    @After
+    fun tearDown() = ai.close()
+
+    /** A book whose pages are the files [pages], decoded as the reader decodes them, counting decodes. */
+    private class Book(val pages: List<ByteArray>) : PageSource {
+        val loads = AtomicInteger()
+        override val pageCount get() = pages.size
+        override val bookKey = "id:${BookId(0x5a).hex}"
+
+        override fun pageSize(index: Int) = intArrayOf(DeJpegTest.W, DeJpegTest.H)
+
+        override fun pageName(index: Int) = "p$index"
+
+        override fun pageBytes(index: Int): ByteArray = pages[index]
+
+        override fun loadPage(index: Int, target: Target): Bitmap {
+            loads.incrementAndGet()
+            return Decoders.decode(pages[index], target)
+        }
+
+        override fun close() {}
+    }
+
+    /** The page at its own size: shown above the cleanup handle. */
+    private val target = Target(DeJpegTest.W, DeJpegTest.H)
+
+    @Test
+    fun artifactRemovalRunsTheFilterUntilAnotherIsChosen() {
+        assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS))
+        assertEquals(listOf(BuiltInModels.JPEG_CLEANUP, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)), AiChain.chosen(prefs))
+        assertTrue("nothing to download", models.installed(BuiltInModels.JPEG_CLEANUP))
+    }
+
+    @Test
+    fun aJpegPageIsCleanedByTheDefaultChain() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        val book = Book(listOf(jpeg))
+        val done = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false } as AiOutcome.Done
+        val plain = Decoders.decode(jpeg, Target())
+        val before = DeJpegTest.psnr(clean, plain)
+        val after = DeJpegTest.psnr(clean, done.bitmap)
+        assertTrue("$before -> $after dB", after > before + DeJpegTest.MIN_GAIN)
+    }
+
+    @Test
+    fun aPageOfAnotherFormatSkipsTheFilterUndecoded() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        val book = Book(listOf(png))
+        val out = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false }
+        assertEquals(Fallback.UNNEEDED, (out as AiOutcome.Skipped).why)
+        assertEquals(0, book.loads.get())
+    }
+
+    @Test
+    fun aJpegPageReducedForItsSizeSkipsTheFilter() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        val book = object : PageSource by Book(listOf(jpeg)) {
+            // Larger than a chain reads: decoded reduced.
+            override fun pageSize(index: Int) = intArrayOf(4000, 3000)
+        }
+        val out = ai.enhance(book, 0, Target(4000, 3000), 4000, 3000) { false }
+        assertEquals(Fallback.UNNEEDED, (out as AiOutcome.Skipped).why)
+    }
+
+    @Test
+    fun theModelsAfterItStillRunOnAPageItSkips() {
+        val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        for (f in upscale.files) {
+            models.dir(upscale).mkdirs()
+            RandomAccessFile(File(models.dir(upscale), f.name), "rw").use { it.setLength(f.bytes) }
+            File(models.dir(upscale), f.name + ModelStore.STAMP).writeText(f.sha256)
+        }
+        val book = Book(listOf(png))
+        val shown = Target(DeJpegTest.W * 2, DeJpegTest.H * 2)
+        val out = ai.enhance(book, 0, shown, DeJpegTest.W * 2, DeJpegTest.H * 2) { false }
+        assertTrue(out is AiOutcome.Done)
+        assertEquals(1, book.loads.get())
+    }
+}

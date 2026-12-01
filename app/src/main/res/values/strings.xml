@@ -1201,6 +1201,12 @@
     <string name="ai_blurb_real_esrgan_anime">Sharpest restoration, for vintage or low-resolution webcomics; unfaithful: reimagines fine detail, texture and color</string>
     <string name="ai_blurb_descreen_v2">For scanned print with visible dot patterns; softens clean art</string>
     <string name="ai_blurb_descreen_v3">For scanned print with visible dot patterns</string>
+    <string name="ai_blurb_jpeg_cleanup">For JPEG pages: smooths block edges and ringing in a fraction of a second; other pages skip it</string>
+    <string name="ai_model_details_builtin">%1$d× · built in</string>
+    <string name="ai_model_info_builtin">%1$s
+
+Built into the app; nothing to download. Runs on the CPU, using the compression steps stored in each JPEG file, on JPEG pages read at their full size only.</string>
+    <string name="ai_builtin">Built in</string>
     <string name="ai_blurb_artifact_removal">For blocky, heavily compressed pages; no visible effect on clean ones</string>
     <string name="ai_blurb_lsdir">Best for restoring heavily artifacted or blurry art; slow, may reimagine detail</string>
     <string name="ai_blurb_cunny">For soft or lightly compressed pages, cleaner than ArtCNN; less faithful than waifu2x</string>

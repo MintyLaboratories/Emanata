@@ -190,7 +190,7 @@ A chosen model downloads at once, after asking first while **AI model downloads*
 - **Ask before each download** (default): a download you did not just confirm asks first.
   - Choosing a model in Settings or the reader, or turning AI processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
   - **Not now** keeps the choice. The model shows as waiting for your OK until you choose it again or tap Download in Models.
-  - Downloads the app would start by itself wait the same way: chosen models as Settings open, levels the reader's pages ask for while a picker is open, the cover text detector when a cover needs it.
+  - Downloads the app would start by itself wait the same way: chosen models as Settings open, models the reader's pages need, the cover text detector when a cover needs it.
   - Download in Models is your OK: it never asks.
   - A download already begun (cut short with the app) goes on without asking.
 - **Never ask**: models download when chosen, the cover text detector when a cover needs it.

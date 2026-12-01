@@ -30,7 +30,9 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.Fixtures
+import minty.emanata.testing.dropImported
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.imported
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -134,6 +136,23 @@ class ViewerActivityAiChoicesTest {
         PageTimes.of(context).keep(ModelCatalog.byId("cunny-faster-ds-rp")!!, 8_400)
         val (_, rows) = upscaleChoices(open())
         assertEquals("OpenComic 4×", ModelPickerTest.name(rows[1]))
+    }
+
+    @Test
+    fun importedModelsComeFirstFastestFirst() {
+        val store = ModelStore.of(context)
+        try {
+            store.imported("user-slow", "Mine, slow", AiStep.UPSCALE, pageMs = 60_000)
+            store.imported("user-quick", "Mine, quick", AiStep.UPSCALE, pageMs = 5_000)
+            // Learned here: OpenComic 4x far faster than either imported model (CuNNy's lightest far slower), still listed after them.
+            PageTimes.of(context).keep(ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!, 100)
+            PageTimes.of(context).keep(ModelCatalog.byId("cunny-faster-ds-rp")!!, 8_400)
+            assertTrue(prefs.keepSimple)
+            val (_, rows) = upscaleChoices(open())
+            assertEquals(listOf(context.getString(R.string.ai_none), "Mine, quick", "Mine, slow", "OpenComic 4×"), rows.take(4).map(ModelPickerTest::name))
+        } finally {
+            store.dropImported()
+        }
     }
 
     @Test

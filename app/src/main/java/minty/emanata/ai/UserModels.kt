@@ -135,12 +135,13 @@ object Models {
     fun forStep(step: AiStep): List<AiModel> = ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) + UserModels.all.filter { it.step == step }
 
     /**
-     * [step]'s models a picker offers, fastest first by [pageMs] ([bySpeed]): the catalog's
-     * ([ModelCatalog.offered]), its shader chains, every level, and every imported one (the user
-     * took it in themselves, slow or not).
+     * [step]'s models a picker offers: every imported one first (the user took it in themselves,
+     * slow or not), then the catalog's ([ModelCatalog.offered]) and its shader chains, every
+     * level; each group fastest first by [pageMs] ([bySpeed]).
      */
     fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> =
-        bySpeed(ModelCatalog.offered(step, keepSimple, current) + ShaderCatalog.forStep(step) + UserModels.all.filter { it.step == step }, pageMs)
+        bySpeed(UserModels.all.filter { it.step == step }, pageMs) +
+            bySpeed(ModelCatalog.offered(step, keepSimple, current) + ShaderCatalog.forStep(step), pageMs)
 
     /**
      * [models] fastest first by their page times [pageMs] (pickers pass this device's,

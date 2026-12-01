@@ -122,30 +122,35 @@ class UserModelsTest {
     }
 
     @Test
-    fun offeredModelsComeFastestFirstImportedOnesAmongThem() {
-        val quick = import("user-1", "Quick", AiStep.UPSCALE, pageMs = 600)
-        val slow = import("user-2", "Slow one", AiStep.UPSCALE, pageMs = 60_000)
+    fun offeredModelsComeImportedFirstEachGroupFastestFirst() {
+        val slow = import("user-1", "Slow one", AiStep.UPSCALE, pageMs = 60_000)
+        val quick = import("user-2", "Quick", AiStep.UPSCALE, pageMs = 600)
+        import("user-3", "Cleaner", AiStep.ARTIFACTS, pageMs = 100)
         val offered = Models.offered(AiStep.UPSCALE, keepSimple = false, current = null)
         assertEquals(Models.forStep(AiStep.UPSCALE).toSet(), offered.toSet())
-        val times = offered.map { it.pageMs }
+        // The step's imported ones first, fastest first among themselves, then the catalog's.
+        assertEquals(listOf<AiModel>(quick, slow), offered.take(2))
+        val catalog = offered.drop(2)
+        assertTrue(catalog.none { it is UserModel })
+        val times = catalog.map { it.pageMs }
         assertEquals(times.sorted(), times)
-        assertEquals("anime4k-upscale-s", offered.first().id)
+        assertEquals("anime4k-upscale-s", catalog.first().id)
         val ids = offered.map { it.id }
-        // Imported ones by their own time: between the catalog's, and after its slowest.
-        assertTrue(ids.indexOf(quick.id) in 1 until ids.indexOf(ModelCatalog.DEFAULT_UPSCALE))
-        assertEquals(slow, offered.last())
         // Equal times keep the catalog's order: waifu2x before its denoise levels; Real-ESRGAN 4x before LSDIR.
         assertTrue(ids.indexOf("waifu2x-upconv7-2x") < ids.indexOf("waifu2x-upconv7-2x-denoise0"))
         assertTrue(ids.indexOf("realesr-animevideov3-x4") < ids.indexOf("4x-lsdir-compact-c3"))
         // A time given (as pickers give this device's) orders them; one unknown goes last.
+        // Imported ones stay first however slow (shown while keeping it simple too).
         val byGiven = Models.offered(AiStep.UPSCALE, keepSimple = true, current = null) { m ->
             when (m.id) {
                 "opencomic-ai-upscale-4x-compact-v2" -> 1L
                 ModelCatalog.DEFAULT_UPSCALE -> 0L
+                slow.id -> 2L
+                quick.id -> 90_000L
                 else -> m.pageMs
             }
         }
-        assertEquals("opencomic-ai-upscale-4x-compact-v2", byGiven.first().id)
+        assertEquals(listOf(slow.id, quick.id, "opencomic-ai-upscale-4x-compact-v2"), byGiven.take(3).map { it.id })
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, byGiven.last().id)
     }
 

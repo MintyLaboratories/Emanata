@@ -58,6 +58,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - Resume where I left off: ask, yes or no.
 - Open the next chapter automatically when a chapter ends.
 - How many backs on a first page open the previous chapter.
+- Hide scanner tag pages at a book's end (off by default; see the reader guide).
 
 ### Gestures
 

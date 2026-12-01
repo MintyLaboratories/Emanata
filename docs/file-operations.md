@@ -262,12 +262,12 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 ### Other files
 
 - Other files are copied as they are.
-- So is ComicInfo.xml, unless pages were left out or made anew. Then these follow, and every other byte stays as it was:
+- The ComicInfo.xml is brought in line with the new pages and written last, named `ComicInfo.xml`. Only these change; every other element, comment and space stays as it was:
   - its `PageCount`,
-  - the `<Page>` entries of pages left out,
-  - the others' `Image` numbers,
-  - the `ImageSize` of pages made anew,
-  - `ImageWidth`/`ImageHeight`, which go where a page's pixel size changed.
+  - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key`, else by place.
+- A ComicInfo.xml in another encoding is converted to UTF-8.
+- One that can't be read (not well-formed, or over 256 KB) is copied as it is, and the result says so.
+- ComicBookInfo (JSON some taggers keep in a ZIP's comment) moves into the ComicInfo.xml, made when there is none: it fills only fields the file has no value for, and leaves the comment. Other comment text stays.
 - OS litter (`__MACOSX/`, `._*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder are left out.
 
 ### The dialog
@@ -344,7 +344,7 @@ Solid RAR and 7z archives, told from their headers, unpack every page before the
 
 - **Pack** stores the images as they are.
 - **Pack compacted** makes each smaller losslessly by the Compact rules, extensions changed and nothing else. It warns as Compact does.
-- A `ComicInfo.xml` beside the images goes into the book too.
+- A `ComicInfo.xml` beside the images goes into the book too, in line with its pages (as Compact does).
 - It is one queued operation, a folder at a time. Canceled, the folder stays as it was.
 
 ### Folders that can't be packed
@@ -546,8 +546,10 @@ Each book opened keeps a likeness:
 
 | The book | Its likeness |
 | --- | --- |
-| ComicInfo names it (series and number, or a title) | Its ComicInfo.xml without `<Pages>` and `PageCount`, plus its page count |
+| ComicInfo names it (series and number, or a title) | Its ComicInfo.xml without `<Pages>`, `PageCount` and `Manga`, plus its page count |
 | Otherwise | Its page names without extensions, page count and file name without extension |
+
+ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no value for, so the copy it moved into still matches.
 
 - A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read mark, history, bookmarks, hidden pages and settings over.
 - What is kept by page follows the page of the same name, else of the same place.

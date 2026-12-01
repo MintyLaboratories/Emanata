@@ -35,6 +35,22 @@ class LikenessTest {
         val tagged = Likeness.of(info(extra = "<PageCount>3</PageCount>"), jpgs, "a.cbz")
         assertEquals(tagged.print, Likeness.of(info(extra = "<pagecount>4</pagecount>"), jxls, "b.cbz").print)
         assertEquals(tagged.print, Likeness.of(info(), jxls, "b.cbz").print)
+        // Manga too: embedding a direction writes it.
+        assertEquals(tagged.print, Likeness.of(info(extra = "<Manga>YesAndRightToLeft</Manga>"), jxls, "b.cbz").print)
+    }
+
+    @Test
+    fun comicBookInfoARebuildWouldConvertCountsAsItsComicInfo() {
+        val converted = listOf("Series" to "Night Owls", "Number" to "3", "Writer" to "Someone Else", "Title" to " ")
+        // A book whose ComicInfo lacks the writer, with ComicBookInfo naming it: like its rebuilt copy.
+        val before = Likeness.of(ComicInfo.parse("<ComicInfo><Series>Night  Owls</Series><Number>3</Number></ComicInfo>"), jpgs, "a.cbz", converted)
+        val rebuilt = Likeness.of(ComicInfo.parse("<ComicInfo><Series>Night  Owls</Series><Number>3</Number><Writer>Someone Else</Writer></ComicInfo>"), jxls, "b.cbz")
+        assertTrue(before.strong)
+        assertEquals(rebuilt.print, before.print)
+        // Its own values win; ComicBookInfo alone can name the book.
+        assertEquals(Likeness.of(info(), jpgs, "a.cbz").print, Likeness.of(info(), jpgs, "a.cbz", listOf("Writer" to "Other", "series" to "X")).print)
+        assertTrue(Likeness.of(null, jpgs, "a.cbz", converted).strong)
+        assertFalse(Likeness.of(null, jpgs, "a.cbz", listOf("Series" to "Night Owls")).strong)
     }
 
     @Test

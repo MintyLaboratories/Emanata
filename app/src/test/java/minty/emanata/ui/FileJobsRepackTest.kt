@@ -11,6 +11,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
+import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.testing.FakeImages
@@ -85,9 +86,14 @@ class FileJobsRepackTest {
 
     private fun assertRepackedVerbatim(cbz: File) {
         val got = entries(cbz)
-        // Every file as it was, in natural order, OS junk left out.
+        // Every page as it was, in natural order, OS junk left out; the ComicInfo.xml last, saying what the book holds.
         assertEquals(listOf("01.jpg", "02.jpg", "10.jpg", "ComicInfo.xml"), got.map { it.first })
-        for ((name, bytes) in got) assertArrayEquals(name, files.first { it.first == name }.second, bytes)
+        for ((name, bytes) in got.dropLast(1)) assertArrayEquals(name, files.first { it.first == name }.second, bytes)
+        assertEquals(
+            "<ComicInfo><Title>Sample</Title><PageCount>3</PageCount><Pages>" +
+                (0..2).joinToString("") { "<Page Image=\"$it\" ImageSize=\"3004\" Key=\"${listOf("01", "02", "10")[it]}.jpg\" />" } + "</Pages></ComicInfo>",
+            String(got.last().second)
+        )
         assertTrue(OutputMarks.verified(cbz, BookIds.xxh3).repacked)
     }
 
@@ -159,7 +165,7 @@ class FileJobsRepackTest {
         assertArrayEquals(byteArrayOf(1, 2, 3), taken.readBytes())
     }
 
-    private fun cbz(name: String, comment: String? = null): File {
+    private fun cbz(name: String, comment: String? = null, info: ByteArray? = null): File {
         val f = File(tmp.root, name)
         ZipOutputStream(f.outputStream()).use { zip ->
             // Stored, as a book of JPEGs nearly is: compacting makes it smaller.
@@ -175,9 +181,35 @@ class FileJobsRepackTest {
                 zip.write(data)
                 zip.closeEntry()
             }
+            info?.let {
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                zip.write(it)
+                zip.closeEntry()
+            }
             comment?.let { zip.setComment(it) }
         }
         return f
+    }
+
+    @Test
+    fun comicBookInfoInTheCommentBecomesTheComicInfo() {
+        val cbi = """{"appID": "Tagger/1.0", "ComicBookInfo/1.0": {"title": "Sample", "credits": [{"person": "Ann", "role": "Writer"}]}}"""
+        val book = cbz("Book.cbz", "From the scanner\n$cbi")
+        run(book, FileJobs.Rebuild.COMPACT, inPlace = true) as FileWork.Outcome.Done
+        val got = entries(book)
+        assertEquals("ComicInfo.xml", got.last().first)
+        assertEquals(listOf("Title" to "Sample", "Writer" to "Ann", "PageCount" to "2"), ComicInfo.parse(got.last().second).fields)
+        val comment = ZipFile(book).use { it.comment }
+        assertTrue(comment, comment.startsWith("From the scanner\n[i: Emanata:compact:v1 | "))
+    }
+
+    @Test
+    fun aComicInfoThatCannotBeReadIsKeptAndSaidSo() {
+        val broken = "<ComicInfo><Title>Sample</ComicInfo>".toByteArray()
+        val book = cbz("Book.cbz", info = broken)
+        val outcome = run(book, FileJobs.Rebuild.COMPACT, inPlace = true) as FileWork.Outcome.Done
+        assertEquals(listOf("Book.cbz"), outcome.summary!!.infoKept)
+        assertArrayEquals(broken, entries(book).first { it.first == "ComicInfo.xml" }.second)
     }
 
     @Test

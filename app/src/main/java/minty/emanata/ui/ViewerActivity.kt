@@ -83,6 +83,7 @@ import minty.emanata.ai.PageClass
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ReaderAi
+import minty.emanata.compact.OutputMarks
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -112,6 +113,7 @@ import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
@@ -1649,7 +1651,13 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 }
                 ensureActive()
                 val likeness = runCatching {
-                    Likeness.of(info, (0 until raw.pageCount).map { raw.pageName(it) }, book.name)
+                    // A rebuild moves ComicBookInfo from a ZIP's comment into its ComicInfo: the copy then still matches.
+                    val converted = if (!Remotes.isRemote(book.path) && book.isFile && ArchiveKind.sniff(book) == ArchiveKind.ZIP) {
+                        ComicBookInfo.find(OutputMarks.commentOf(book))?.fields.orEmpty()
+                    } else {
+                        emptyList()
+                    }
+                    Likeness.of(info, (0 until raw.pageCount).map { raw.pageName(it) }, book.name, converted)
                 }.getOrNull() ?: return@withContext null
                 ensureActive()
                 val match = CopyMatch.note(store, library, id, likeness, book.name, fresh) ?: return@withContext null

@@ -2,6 +2,9 @@ package minty.emanata.compact
 
 import minty.emanata.data.BookIds
 import minty.emanata.data.Xxh3
+import minty.emanata.meta.ComicBookInfo
+import minty.emanata.meta.ComicInfoSplice
+import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveJunk
@@ -36,7 +39,8 @@ import java.util.zip.ZipOutputStream
  * Rebuilds a comic archive as a flat `.cbz` of stored (uncompressed) entries in natural
  * order: each page [convert]ed or kept as it is, names kept but for the extension of a
  * page made anew ([FlatNames]), every other file copied as it is, OS litter left out; the
- * ComicInfo.xml's page list follows pages left out or made anew ([ComicInfoPages]).
+ * ComicInfo.xml spliced in line with the new pages ([ComicInfoSplice]) and written last,
+ * ComicBookInfo in a ZIP's comment converted into it ([ComicBookInfo]).
  * Pages convert on up to [maxWorkers] threads at once, fewer while [limit] says so, and
  * only as many as [memory] bytes hold ([Request.cost]); each file passes through
  * [scratch] on its way, checked by the CRC its archive stores, if any; a folder's file kept
@@ -90,7 +94,9 @@ class Compactor(
         /** What the new file's comment says was done ([OutputMarks]), in order; compacting with pages left out says so. Empty for no mark. */
         val marks: List<OutputMarks.Operation> = emptyList(),
         /** Hears how long each part of the work took. */
-        val meter: Meter = Meter.NONE
+        val meter: Meter = Meter.NONE,
+        /** What "Embed metadata" puts in the ComicInfo.xml, made when there is none; null to only bring one in line with the pages. */
+        val embed: ComicInfoSplice.Embed? = null
     )
 
     /** Hears how long each part of a book's work took, so this device's speeds can be learned. */
@@ -130,7 +136,8 @@ class Compactor(
          * The book rebuilt as [file], [before] and [after] bytes; book page `i` is now page
          * [moves]`[i]` of [pageCount] (-1: left out). [removed] is the book's file when it
          * went (in place, under another name); [reencoded] names the pages whose pixels
-         * changed, [failed] those kept as they were because they could not be made anew.
+         * changed, [failed] those kept as they were because they could not be made anew;
+         * [infoKept] when its ComicInfo.xml could not be read and was copied as it was.
          */
         class Rebuilt(
             file: File,
@@ -140,7 +147,8 @@ class Compactor(
             val pageCount: Int,
             val removed: File?,
             val reencoded: List<String>,
-            val failed: List<String> = emptyList()
+            val failed: List<String> = emptyList(),
+            val infoKept: Boolean = false
         ) : Result() {
             /** Where the new file is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth]). */
             var file: File = file
@@ -164,9 +172,9 @@ class Compactor(
 
     /**
      * A file of the new archive, waiting in [scratch]; [failed] for a page kept because it
-     * could not be made anew; [resized] for a page [made] whose pixel size changed or is unknown.
+     * could not be made anew; [width] and [height] its pixel size where read (-1: unknown).
      */
-    private class Piece(val file: File, val size: Long, val crc: Long, val made: PageWork.Made?, val failed: Boolean = false, val resized: Boolean = false)
+    private class Piece(val file: File, val size: Long, val crc: Long, val made: PageWork.Made?, val failed: Boolean = false, val width: Int = -1, val height: Int = -1)
 
     /**
      * Rebuilds [request]'s book, read through the reader [open] gives, closed before the new
@@ -226,19 +234,23 @@ class Compactor(
             val names = files.map { it.path }.toMutableList()
             flat.forEachIndexed { k, i -> names[i] = flatNames[k] }
             val oldKeys = pages.map { e -> files.indexOf(e).let { if (it < 0) null else names[it] } }
-            val newPages = pagesOf(names.indices.map { names[it] to converted[it].size }).map { names[it] }
+            val newOrder = pagesOf(names.indices.map { names[it] to converted[it].size })
+            val newPages = newOrder.map { names[it] }
             val moves = PageMoves.of(oldKeys.mapIndexed { i, n -> n ?: "\u0000$i" }, newPages)
-            val pieces = if (pagesChanged) withComicInfo(names, converted, pages.map { files.indexOf(it) }, moves, newPages.size, work) else converted
+            val pieces = converted.toMutableList()
+            val info = withComicInfo(request, names, pieces, files, newOrder, pages, sourceComment(book), work)
+            val written = info.order.map { names[it] }
+            val writtenPieces = info.order.map { pieces[it] }
             val out = File(dir, ".${book.name}.${System.nanoTime()}.part")
             part = out
             val writing = System.nanoTime()
-            pack(out, names, pieces, time, progress, total)
+            pack(out, written, writtenPieces, time, progress, total)
             if (request.marks.isNotEmpty()) {
                 val partial = dropped.isNotEmpty()
                 val ops = request.marks.map { if (partial && it == OutputMarks.Operation.COMPACT) OutputMarks.Operation.COMPACT_PARTIAL else it }
-                OutputMarks.write(out, sourceComment(book), ops, hash())
+                OutputMarks.write(out, info.comment, ops, hash())
             }
-            verify(out, names, pieces)
+            verify(out, written, writtenPieces)
             request.meter.written(out.length(), seconds(writing))
             val before = if (book.isDirectory) all.sumOf { it.size.coerceAtLeast(0) } else book.length()
             val after = out.length()
@@ -249,7 +261,7 @@ class Compactor(
             val target = request.target ?: if (over) book else File(dir, FlatNames.output(book.name, request.suffix) { n -> File(dir, n).exists() })
             val removed = if (request.inPlace && !over) book else null
             val reencoded = files.indices.filter { pieces[it].made?.reencoded == true }.map { names[it] }
-            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] })
+            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept)
             request.placer.place(result, out) {
                 result.file = place(out, book, target, removed != null, request.replace, request.keepBoth)
                 part = null
@@ -351,8 +363,8 @@ class Compactor(
                             ensureRoom(work, keep.size.toLong())
                             file.writeBytes(keep)
                         }
-                        val resized = made != null && runCatching { PageProbe.sizeOf(bytes)?.let { PageProbe.sizeOf(made.bytes)?.contentEquals(it) } }.getOrNull() != true
-                        pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, resized)
+                        val size = runCatching { PageProbe.sizeOf(keep) }.getOrNull()
+                        pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1)
                         advance(entry.size.coerceAtLeast(0))
                     } finally {
                         budget.give(taken)
@@ -387,26 +399,69 @@ class Compactor(
     }
 
     /**
-     * [pieces] with the ComicInfo.xml the reader finds in the new archive (named [names],
-     * the one nearest its top) in line with its pages ([ComicInfoPages]): book page `k` is
-     * file [pageFiles]`[k]` (-1: left out), now page [moves]`[k]` of [pageCount]. One longer
-     * than the reader reads ([ComicInfo.MAX_BYTES]) stays as it is. Throws when that file
-     * changed since it was read.
+     * What the new archive's ComicInfo.xml came to: its files written in [order] (places in
+     * the names and pieces), the archive [comment] to keep, and [kept] when the file could
+     * not be read and was copied as it was.
      */
-    private fun withComicInfo(names: List<String>, pieces: List<Piece>, pageFiles: List<Int>, moves: IntArray, pageCount: Int, work: File): List<Piece> {
-        val at = names.indices.filter { ComicInfo.isComicInfo(names[it]) }.minByOrNull { i -> names[i].count { it == '/' || it == '\\' } } ?: return pieces
-        val piece = pieces[at]
-        if (piece.size > ComicInfo.MAX_BYTES) return pieces
-        val xml = piece.file.readBytes()
-        if (xml.size.toLong() != piece.size || crcOf(xml) != piece.crc) throw IOException("${names[at]} changed")
-        val remade = HashMap<Int, ComicInfoPages.Remade>()
-        pageFiles.forEachIndexed { k, i -> pieces.getOrNull(i)?.takeIf { it.made != null }?.let { remade[k] = ComicInfoPages.Remade(it.size, it.resized) } }
-        val edited = ComicInfoPages.edit(xml, moves, pageCount, remade)
-        if (edited.contentEquals(xml)) return pieces
+    private class Info(val order: List<Int>, val comment: ByteArray, val kept: Boolean)
+
+    /**
+     * Brings the new archive's ComicInfo.xml, the root one of [names] (the nearest, as
+     * [FlatNames] keeps it), in line with its pages: book page `k` is file [newOrder]`[k]`,
+     * made from source page [sourcePages] holding the same file of [files]. Its `PageCount`
+     * and `<Pages>` are made right ([ComicInfoSplice]), ComicBookInfo in [comment] goes into
+     * it, and [Request.embed] what it embeds; it becomes `ComicInfo.xml`, written last. When
+     * there is none, one is made only for ComicBookInfo or [Request.embed]. One that cannot be
+     * read, or is longer than the reader reads ([ComicInfo.MAX_BYTES]), is kept as it is and
+     * so is the comment. Changes [names] and [pieces]; throws when that file changed since it was read.
+     */
+    private fun withComicInfo(
+        request: Request,
+        names: MutableList<String>,
+        pieces: MutableList<Piece>,
+        files: List<ArchiveEntry>,
+        newOrder: List<Int>,
+        sourcePages: List<ArchiveEntry>,
+        comment: ByteArray,
+        work: File
+    ): Info {
+        val sourceIndex = HashMap<ArchiveEntry, Int>().apply { sourcePages.forEachIndexed { k, e -> put(e, k) } }
+        val outPages = newOrder.map { i ->
+            val p = pieces[i]
+            val known = p.width > 0 && p.height > 0
+            ComicInfoWriter.OutputPage(
+                names[i], p.size, p.width, p.height, wide = if (known) p.width > p.height else null,
+                source = files[i].path, sourceIndex = sourceIndex[files[i]] ?: -1, same = p.made == null
+            )
+        }
+        val found = ComicBookInfo.find(comment)
+        val fields = found?.fields.orEmpty()
+        val at = names.indices.firstOrNull { '/' !in names[it] && '\\' !in names[it] && ComicInfo.isComicInfo(names[it]) }
+        val xml = if (at != null) {
+            val piece = pieces[at]
+            if (piece.size > ComicInfo.MAX_BYTES) return Info(names.indices.toList(), comment, kept = true)
+            val bytes = piece.file.readBytes()
+            if (bytes.size.toLong() != piece.size || crcOf(bytes) != piece.crc) throw IOException("${names[at]} changed")
+            ComicInfoSplice.splice(bytes, outPages, fields, request.embed) ?: return Info(names.indices.toList(), comment, kept = true)
+        } else if (found != null || request.embed != null) {
+            ComicInfoSplice.splice(ComicInfoSplice.EMPTY, outPages, fields, request.embed)!!
+        } else {
+            return Info(names.indices.toList(), comment, kept = false)
+        }
         val file = File(work, "comicinfo")
-        ensureRoom(work, edited.size.toLong())
-        file.writeBytes(edited)
-        return pieces.toMutableList().also { it[at] = Piece(file, edited.size.toLong(), crcOf(edited), null) }
+        ensureRoom(work, xml.size.toLong())
+        file.writeBytes(xml)
+        val piece = Piece(file, xml.size.toLong(), crcOf(xml), null)
+        val place = if (at != null) {
+            pieces[at] = piece
+            names[at] = ComicInfo.FILE_NAME
+            at
+        } else {
+            pieces += piece
+            names += ComicInfo.FILE_NAME
+            names.size - 1
+        }
+        return Info(names.indices.filter { it != place } + place, found?.without ?: comment, kept = false)
     }
 
     /** Writes [pieces] as [names] into [out], a stored ZIP, in order, each dated [time]. */

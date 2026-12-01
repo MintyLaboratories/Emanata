@@ -1,5 +1,9 @@
 package minty.emanata.compact
 
+import minty.emanata.data.ReadingDirection
+import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.ComicInfoSplice
+import minty.emanata.meta.EmanataData
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
@@ -38,7 +42,7 @@ class CompactorTest {
 
     private val halve: (ByteArray) -> PageWork.Made? = { bytes -> if (bytes[0] == PNG_FILL) PageWork.Made(bytes.copyOf(bytes.size / 10), "jxl") else null }
 
-    private fun zip(name: String, entries: List<Pair<String, ByteArray>>, deflated: Boolean = false): File {
+    private fun zip(name: String, entries: List<Pair<String, ByteArray>>, deflated: Boolean = false, comment: String? = null): File {
         val file = File(tmp.root, name)
         ZipOutputStream(file.outputStream()).use { zip ->
             for ((path, data) in entries) {
@@ -52,6 +56,7 @@ class CompactorTest {
                 zip.write(data)
                 zip.closeEntry()
             }
+            comment?.let { zip.setComment(it) }
         }
         return file
     }
@@ -111,7 +116,20 @@ class CompactorTest {
         assertEquals(listOf("2.jpg", "9.jxl", "10.jxl", "ComicInfo.xml"), out.map { it.first })
         assertArrayEquals(page(JPG), out[0].second)
         assertEquals(200, out[1].second.size)
-        assertArrayEquals("<ComicInfo/>".toByteArray(), out[3].second)
+        // Its ComicInfo.xml says what the book now holds.
+        assertEquals(
+            """
+            <ComicInfo>
+              <PageCount>3</PageCount>
+              <Pages>
+                <Page Image="0" ImageSize="2000" Key="2.jpg" />
+                <Page Image="1" ImageSize="200" Key="9.jxl" />
+                <Page Image="2" ImageSize="200" Key="10.jxl" />
+              </Pages>
+            </ComicInfo>
+            """.trimIndent(),
+            String(out[3].second)
+        )
         ZipFile(result.file).use { z -> assertTrue(z.entries().toList().all { it.method == ZipEntry.STORED }) }
         assertEquals(source.length(), result.before)
         assertEquals(result.file.length(), result.after)
@@ -220,38 +238,166 @@ class CompactorTest {
         val request = Compactor.Request(source, halve, false, "compacted", skip = setOf(1), marks = listOf(OutputMarks.Operation.COMPACT))
         val result = Compactor(scratch, 2, hash = { Xxh3Port }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
         val out = entries(result.file)
-        assertEquals(listOf("a_01.jxl", "ComicInfo.xml", "b_01.jxl"), out.map { it.first })
+        // Written last, after the pages.
+        assertEquals(listOf("a_01.jxl", "b_01.jxl", "ComicInfo.xml"), out.map { it.first })
         assertEquals(
-            info.replace("<PageCount>3<", "<PageCount>2<").replace("\n    <Page Image=\"1\" ImageSize=\"2000\" />", "")
-                .replace("<Page Image=\"0\" Type=\"FrontCover\" ImageSize=\"2000\"", "<Page Image=\"0\" Type=\"FrontCover\" ImageSize=\"200\"")
-                .replace("<Page Image=\"2\" ImageSize=\"2000\"", "<Page Image=\"1\" ImageSize=\"200\""),
-            String(out[1].second)
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <Series>S</Series>
+              <Number>1</Number>
+              <PageCount>2</PageCount>
+              <Pages>
+                <Page Image="0" Type="FrontCover" ImageSize="200" Key="a_01.jxl" />
+                <Page Image="1" ImageSize="200" Key="b_01.jxl" />
+              </Pages>
+            </ComicInfo>
+
+            """.trimIndent(),
+            String(out[2].second)
         )
         val parsed = ArchiveReader.open(result.file, "UTF-8")!!.use { ComicInfo.read(it) }!!
         assertEquals(2, parsed.pageCount)
-        assertEquals(
-            listOf(
-                ComicInfo.Page(0, "FrontCover", false, listOf("Image" to "0", "Type" to "FrontCover", "ImageSize" to "200")),
-                ComicInfo.Page(1, null, false, listOf("Image" to "1", "ImageSize" to "200"))
-            ),
-            parsed.pages
-        )
-        assertEquals(ComicInfo.parse(out[1].second), parsed)
+        assertEquals(listOf("FrontCover", null), parsed.pages.map { it.type })
+        assertEquals(ComicInfo.parse(out[2].second), parsed)
+        assertFalse(result.infoKept)
         assertEquals("Emanata", OutputMarks.verified(result.file, Xxh3Port).compactedBy)
     }
 
     @Test
-    fun withNoPageLeftOutOrMadeAnewTheComicInfoStaysAsItIs() {
-        // Its PageCount is wrong, and stays so: only a change of pages rewrites it.
+    fun everyRebuildMakesTheComicInfoRightAndOneAlreadyRightStaysByteForByte() {
+        // Its PageCount is wrong and its pages are three: packed as they are, it says two.
         val stale = info.replace("<PageCount>3<", "<PageCount>9<").toByteArray()
         val dir = folder("Plain", listOf("1.jpg" to page(JPG), "2.jpg" to page(JPG), "ComicInfo.xml" to stale))
         val files = listOf("1.jpg", "2.jpg", "ComicInfo.xml").map { File(dir, it) }
         val request = Compactor.Request(dir, null, inPlace = false, suffix = "", target = File(tmp.root, "Plain.cbz"), always = true)
         val result = Compactor(scratch, 2).run(request, { FolderReader(files) }, alive) as Compactor.Result.Rebuilt
-        assertArrayEquals(stale, entries(result.file)[2].second)
-        // Pages made anew with nothing in it to change: as it is too.
-        val plain = zip("Made.cbz", listOf("1.png" to page(PNG), "ComicInfo.xml" to "<ComicInfo><Pages><Page Image=\"0\"/></Pages></ComicInfo>".toByteArray()))
-        assertEquals("<ComicInfo><Pages><Page Image=\"0\"/></Pages></ComicInfo>", String(entries((run(plain) as Compactor.Result.Rebuilt).file)[1].second))
+        val right = entries(result.file)[2].second
+        assertEquals(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <Series>S</Series>
+              <Number>1</Number>
+              <PageCount>2</PageCount>
+              <Pages>
+                <Page Image="0" Type="FrontCover" ImageSize="2000" Key="1.jpg" />
+                <Page Image="1" ImageSize="2000" Key="2.jpg" />
+              </Pages>
+            </ComicInfo>
+
+            """.trimIndent(),
+            String(right)
+        )
+        val again = Compactor.Request(result.file, null, inPlace = false, suffix = "repacked", always = true)
+        val second = Compactor(scratch, 2).run(again, { ArchiveReader.open(result.file, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertArrayEquals(right, entries(second.file)[2].second)
+    }
+
+    private val cbi = """{"appID": "Tagger/1.0", "ComicBookInfo/1.0": {"series": "From CBI", "issue": "4", "credits": [{"person": "Ann", "role": "Writer"}]}}"""
+
+    @Test
+    fun comicBookInfoInTheCommentMovesIntoTheComicInfo() {
+        val own = "<ComicInfo>\n  <Series>Own</Series>\n</ComicInfo>"
+        val source = zip("Tagged.cbz", listOf("1.png" to page(PNG), "ComicInfo.xml" to own.toByteArray()), comment = "Scanned by us\n$cbi")
+        val request = Compactor.Request(source, halve, false, "compacted", marks = listOf(OutputMarks.Operation.COMPACT))
+        val result = Compactor(scratch, 2, hash = { Xxh3Port }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        val info = ComicInfo.parse(entries(result.file)[1].second)
+        // Filling only what the file has no value for.
+        assertEquals(listOf("Series" to "Own", "Number" to "4", "Writer" to "Ann", "PageCount" to "1"), info.fields)
+        val comment = ZipFile(result.file).use { it.comment }
+        assertTrue(comment, comment.startsWith("Scanned by us\n[i: Emanata:compact:v1 | "))
+        assertEquals("Emanata", OutputMarks.verified(result.file, Xxh3Port).compactedBy)
+    }
+
+    @Test
+    fun aComicInfoIsMadeOnlyForComicBookInfoOrWhenEmbedding() {
+        val plain = zip("Plain.cbz", listOf("1.png" to page(PNG)), comment = "Scanned by us")
+        val marks = listOf(OutputMarks.Operation.COMPACT)
+        fun rebuild(book: File, embed: ComicInfoSplice.Embed? = null) = Compactor(scratch, 2, hash = { Xxh3Port })
+            .run(Compactor.Request(book, halve, false, "compacted", marks = marks, embed = embed), { ArchiveReader.open(book, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertEquals(listOf("1.jxl"), entries(rebuild(plain).file).map { it.first })
+        val tagged = zip("Tagged.cbz", listOf("1.png" to page(PNG)), comment = cbi)
+        val made = rebuild(tagged)
+        val out = entries(made.file)
+        assertEquals(listOf("1.jxl", "ComicInfo.xml"), out.map { it.first })
+        assertEquals(listOf("Series" to "From CBI", "Number" to "4", "Writer" to "Ann", "PageCount" to "1"), ComicInfo.parse(out[1].second).fields)
+        assertTrue(ZipFile(made.file).use { it.comment }.startsWith("[i: Emanata:compact:v1 | "))
+        // Embedding makes one with its direction and Emanata's element last.
+        val embed = ComicInfoSplice.Embed(BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK)), EmanataData(tool = "T"))
+        val embedded = String(entries(rebuild(zip("Mine.cbz", listOf("1.png" to page(PNG))), embed).file)[1].second)
+        assertEquals(
+            """
+            <?xml version="1.0" encoding="utf-8"?>
+            <ComicInfo>
+              <PageCount>1</PageCount>
+              <Manga>YesAndRightToLeft</Manga>
+              <Pages>
+                <Page Image="0" ImageSize="200" Key="1.jxl" />
+              </Pages>
+              <em:Emanata xmlns:em="urn:emanata:meta" v="1" tool="T">
+              </em:Emanata>
+            </ComicInfo>
+
+            """.trimIndent(),
+            embedded
+        )
+    }
+
+    @Test
+    fun aComicInfoThatCannotBeReadIsKeptAsItIsWithTheComment() {
+        val broken = "<ComicInfo><Series>S</ComicInfo>".toByteArray()
+        val source = zip("Broken.cbz", listOf("ComicInfo.xml" to broken, "z.png" to page(PNG)), comment = cbi)
+        val request = Compactor.Request(source, halve, false, "compacted", marks = listOf(OutputMarks.Operation.COMPACT))
+        val result = Compactor(scratch, 2, hash = { Xxh3Port }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertTrue(result.infoKept)
+        val out = entries(result.file)
+        assertEquals(listOf("ComicInfo.xml", "z.jxl"), out.map { it.first })
+        assertArrayEquals(broken, out[0].second)
+        // Its ComicBookInfo stays where it is, as nothing took it in.
+        assertTrue(ZipFile(result.file).use { it.comment }.startsWith("$cbi\n[i: Emanata:compact:v1 | "))
+        // So does one longer than the reader reads.
+        val long = ("<ComicInfo><Notes>" + "n".repeat(ComicInfo.MAX_BYTES) + "</Notes></ComicInfo>").toByteArray()
+        val large = zip("Large.cbz", listOf("1.png" to page(PNG), "ComicInfo.xml" to long))
+        val kept = run(large, smallerOnly = false) as Compactor.Result.Rebuilt
+        assertTrue(kept.infoKept)
+        assertArrayEquals(long, entries(kept.file)[1].second)
+    }
+
+    @Test
+    fun theNearestComicInfoBecomesTheRootOneAndTheOthersStayAsTheyAre() {
+        val extra = "<ComicInfo><Title>Extra</Title></ComicInfo>".toByteArray()
+        val source = zip(
+            "Nested.cbz",
+            listOf("01.jpg" to page(JPG), "comicinfo.xml" to "<ComicInfo/>".toByteArray(), "Extra/02.jpg" to page(JPG), "Extra/ComicInfo.xml" to extra)
+        )
+        val request = Compactor.Request(source, null, false, "repacked", always = true)
+        val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        val out = entries(result.file)
+        assertEquals(listOf("01.jpg", "Extra_02.jpg", "Extra_ComicInfo.xml", "ComicInfo.xml"), out.map { it.first })
+        assertArrayEquals(extra, out[2].second)
+        assertEquals(listOf("01.jpg", "Extra_02.jpg"), ComicInfo.parse(out[3].second).pages.map { it.key })
+    }
+
+    /** The first bytes of a PNG of [width] by [height]: enough for its size to be read. */
+    private fun pngHead(width: Int, height: Int): ByteArray {
+        val head = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, 0x49, 0x48, 0x44, 0x52)
+        val size = java.nio.ByteBuffer.allocate(8).putInt(width).putInt(height).array()
+        return head + size + ByteArray(100)
+    }
+
+    @Test
+    fun pixelSizesAndWidePagesComeFromThePagesRead() {
+        val info = "<ComicInfo><Pages><Page Image=\"1\" DoublePage=\"true\" /></Pages></ComicInfo>".toByteArray()
+        val source = zip("Sizes.cbz", listOf("1.png" to pngHead(2000, 1000), "2.png" to pngHead(1000, 1500), "ComicInfo.xml" to info))
+        val request = Compactor.Request(source, { null }, false, "repacked", always = true)
+        val result = Compactor(scratch, 2).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertEquals(
+            "<ComicInfo><PageCount>2</PageCount><Pages>" +
+                "<Page Image=\"0\" DoublePage=\"true\" ImageSize=\"124\" Key=\"1.png\" ImageWidth=\"2000\" ImageHeight=\"1000\" />" +
+                "<Page Image=\"1\" ImageSize=\"124\" Key=\"2.png\" ImageWidth=\"1000\" ImageHeight=\"1500\" /></Pages></ComicInfo>",
+            String(entries(result.file)[2].second)
+        )
     }
 
     @Test

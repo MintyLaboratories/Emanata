@@ -109,4 +109,22 @@ class FileActionsRebuildTest {
         val text = context.getString(R.string.rebuild_saved, part, FileUtils.formatSize(context, saved))
         assertEquals(context.getString(R.string.file_canceled_part, text), ShadowToast.getTextOfLatestToast())
     }
+
+    private fun infoKept(text: String, books: List<String>) =
+        context.resources.getQuantityString(R.plurals.rebuild_info_kept, books.size, text, books.size, books.joinToString(", "))
+
+    @Test
+    fun aComicInfoKeptAsItWasIsNamed() {
+        val kept = listOf("Book A.cbz", "Book B.cbz")
+        FileWork.start(FileWork.Kind.REPACK, "Book A.cbz", 2) { FileWork.Outcome.Done("/x/Book B.cbz", count = 2, summary = FileWork.Summary(0, infoKept = kept)) }
+        settle()
+        assertEquals(infoKept(context.resources.getQuantityString(R.plurals.repacked_count, 2, 2), kept), ShadowToast.getTextOfLatestToast())
+        FileWork.start(FileWork.Kind.PACK, "Folder", 1) { FileWork.Outcome.Done("/x/Folder.cbz", count = 1, summary = FileWork.Summary(0, infoKept = listOf("Folder.cbz"))) }
+        settle()
+        assertEquals(infoKept(context.resources.getQuantityString(R.plurals.packed_count, 1, 1), listOf("Folder.cbz")), ShadowToast.getTextOfLatestToast())
+        FileWork.start(FileWork.Kind.COMPATIBLE, "Book A.cbz", 2) { FileWork.Outcome.Failed(IOException("broken"), 1, 2, summary = FileWork.Summary(0, infoKept = listOf("Book A.cbz"))) }
+        settle()
+        val part = infoKept(context.resources.getQuantityString(R.plurals.compatible_part, 2, 1, 2), listOf("Book A.cbz"))
+        assertEquals(context.getString(R.string.file_failed_part, part, "broken"), ShadowToast.getTextOfLatestToast())
+    }
 }

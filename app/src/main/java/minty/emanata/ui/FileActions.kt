@@ -532,7 +532,7 @@ internal class FileActions(
         if (count > 0 && unchanged > 0) text = res.getQuantityString(R.plurals.rebuild_unchanged, unchanged, text, unchanged)
         text = withReencoded(text, summary)
         if (count > 0 && failed > 0) text = res.getQuantityString(R.plurals.rebuild_failed_pages, failed, text, failed)
-        return text
+        return withInfoKept(text, summary)
     }
 
     /** What packing folders did: how many, the bytes Pack compacted saved, and the new files named anew as their name was taken. */
@@ -542,7 +542,13 @@ internal class FileActions(
         if (saved > 0) text = activity.getString(R.string.rebuild_saved, text, FileUtils.formatSize(activity, saved))
         val kept = outcome.summary?.keptBoth.orEmpty()
         if (kept.isNotEmpty()) text = activity.resources.getQuantityString(R.plurals.pack_kept_both, kept.size, text, kept.size, kept.joinToString(", "))
-        return text
+        return withInfoKept(text, outcome.summary)
+    }
+
+    /** [text] naming the new files whose ComicInfo.xml [summary] says could not be read and was kept as it was, if any. */
+    private fun withInfoKept(text: String, summary: FileWork.Summary?): String {
+        val kept = summary?.infoKept.orEmpty()
+        return if (kept.isEmpty()) text else activity.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.joinToString(", "))
     }
 
     /** [text] with how many pages [summary] re-encoded, if any. */
@@ -580,8 +586,10 @@ internal class FileActions(
             count, done, count
         )
         val saved = summary?.saved ?: 0L
-        if ((kind == FileWork.Kind.COMPACT || kind == FileWork.Kind.PACK) && saved > 0) return activity.getString(R.string.rebuild_saved, text, FileUtils.formatSize(activity, saved))
-        return withReencoded(text, summary)
+        if ((kind == FileWork.Kind.COMPACT || kind == FileWork.Kind.PACK) && saved > 0) {
+            return withInfoKept(activity.getString(R.string.rebuild_saved, text, FileUtils.formatSize(activity, saved)), summary)
+        }
+        return withInfoKept(withReencoded(text, summary), summary)
     }
 
     /** [one] for a single item, else [many] counting [count]. */

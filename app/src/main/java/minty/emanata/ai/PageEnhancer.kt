@@ -502,7 +502,7 @@ class ReaderAi internal constructor(
                 else -> m.levelFor(header.value)
             }
         }
-        missing(running + halvesOf(chain, planned.orEmpty()))?.let { return it }
+        missing(chain + halvesOf(chain, planned.orEmpty()))?.let { return it }
         if (!filterOnly && whole && filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) tables = header.value
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()

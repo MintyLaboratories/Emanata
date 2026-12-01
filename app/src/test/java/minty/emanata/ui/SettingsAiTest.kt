@@ -352,7 +352,7 @@ class SettingsAiTest {
         prefs.setAiModel(AiStep.ARTIFACTS, ModelCatalog.forStep(AiStep.ARTIFACTS)[0].id)
         val fragment = settings()
         // Manga's chain first, then Everything else's, each by step.
-        val chosen = listOf(ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!, ModelCatalog.forStep(AiStep.ARTIFACTS)[0])
+        val chosen = listOf<AiModel>(ModelCatalog.VGG7_AUTO, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!, ModelCatalog.forStep(AiStep.ARTIFACTS)[0])
         fragment.findPreference<TwoStatePreference>(Prefs.KEY_AI)!!.performClick()
         idle()
         assertTrue(prefs.aiEnabled)

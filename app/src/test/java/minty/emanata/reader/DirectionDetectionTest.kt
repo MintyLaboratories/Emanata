@@ -1,6 +1,8 @@
 package minty.emanata.reader
 
 import minty.emanata.data.ReadingDirection
+import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.EmanataData
 import minty.emanata.reader.DirectionDetection.Detected
 import minty.emanata.reader.DirectionDetection.Source
 import org.junit.Assert.assertEquals
@@ -142,5 +144,34 @@ class DirectionDetectionTest {
         assertEquals(bump, 8, Detected(ReadingDirection.RTL, Source.PUBLISHER).encode())
         assertEquals(bump, 12, Detected(ReadingDirection.TTB, Source.SHAPE).encode())
         assertEquals(bump, 15, Detected(ReadingDirection.TTB, Source.SEAMS).encode())
+    }
+
+    @Test
+    fun embeddedDataRanksByVetting() {
+        fun info(dir: ReadingDirection, vetted: Boolean, manga: ComicInfo.Manga = ComicInfo.Manga.UNKNOWN) = ComicInfo(
+            manga = manga,
+            publisher = "VIZ Media",
+            emanata = EmanataData(direction = BookMetadata.Direction(dir, BookMetadata.From.BOOK, vetted))
+        )
+        var asked = false
+        val cover = { asked = true; Wraparound.Half.RIGHT }
+        // Vetted: above ComicInfo's Manga, and the cover is not looked at.
+        assertEquals(
+            Detected(ReadingDirection.LTR, Source.EMBEDDED),
+            DirectionDetection.detect(info(ReadingDirection.LTR, true, ComicInfo.Manga.YES_RTL), "a.cbz", plainPages, cover)
+        )
+        // Unvetted: below Manga, above the cover and the publisher.
+        assertEquals(Detected(ReadingDirection.RTL, Source.COMIC_INFO), detect(info(ReadingDirection.LTR, false, ComicInfo.Manga.YES_RTL)))
+        assertEquals(
+            Detected(ReadingDirection.TTB, Source.EMBEDDED_UNVETTED),
+            DirectionDetection.detect(info(ReadingDirection.TTB, false), "a.cbz", plainPages, cover)
+        )
+        assertFalse(asked)
+        assertTrue(DirectionDetection.outranksCover(Detected(ReadingDirection.LTR, Source.EMBEDDED_UNVETTED)))
+        // Stored and read back.
+        for (source in listOf(Source.EMBEDDED, Source.EMBEDDED_UNVETTED)) {
+            val d = Detected(ReadingDirection.TTB, source)
+            assertEquals(d, Detected.decode(d.encode()))
+        }
     }
 }

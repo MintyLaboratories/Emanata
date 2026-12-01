@@ -669,6 +669,29 @@ class Library(context: Context) {
         }
     }
 
+    // ---------------- embedded data ----------------
+    /** True once book [id]'s embedded Emanata data was read into the library ([setEmbedSeeded]): it is not read in again. */
+    fun embedSeeded(id: BookId): Boolean = embeddedRow(id) != null
+
+    /** The direction book [id]'s embedded data gave it as its own when read in; null when it gave none. */
+    fun embeddedDirection(id: BookId): ReadingDirection? = ReadingDirection.of(embeddedRow(id)?.optString(DIR))
+
+    /** Book [id]'s row in [KEY_EMBEDDED]; the document, one row per book opened, is parsed only when it names [id]. */
+    private fun embeddedRow(id: BookId): JSONObject? {
+        val raw = sp.getString(KEY_EMBEDDED, null) ?: return null
+        if (!raw.contains("\"${id.hex}\"")) return null
+        return parse(raw).optJSONObject(id.hex)
+    }
+
+    /** Marks [book]'s embedded data read in, with the [direction] it gave the book as its own, if any. */
+    fun setEmbedSeeded(book: BookRef, direction: ReadingDirection?) {
+        synchronized(LOCK) {
+            val all = readObject(KEY_EMBEDDED)
+            all.put(book.id.hex, JSONObject().apply { if (direction != null) put(DIR, direction.key) })
+            sp.edit().putString(KEY_EMBEDDED, all.toString()).apply()
+        }
+    }
+
     // ---------------- per-book color adjustments ----------------
     /** The adjustments set for book [id], or null when it uses the defaults. */
     fun adjustmentsFor(id: BookId): Adjustments? {
@@ -1307,6 +1330,10 @@ class Library(context: Context) {
         /** Books' own spread choices ([spreadOverrides]). */
         private const val KEY_SPREAD_PAGES = "spread_pages"
 
+        /** Books whose embedded data was read in ([embedSeeded]), each with the direction it gave the book ([DIR]). */
+        private const val KEY_EMBEDDED = "embedded"
+        private const val DIR = "dir"
+
         /** Books' own AI chains ([aiPicks]): a model id or [AI_NONE] per step. */
         private const val KEY_AI = "ai_picks"
 
@@ -1334,7 +1361,7 @@ class Library(context: Context) {
         private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(
             KEY_SERIES, KEY_STATS, KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_BOOK_LAYOUTS, KEY_AI,
-            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES
+            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED
         )
 
         /** Documents kept by folder path, re-pointed when the app moves a folder. */
@@ -1344,7 +1371,7 @@ class Library(context: Context) {
         private val ID_LIST_KEYS = listOf(KEY_READ, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
 
         /** Documents kept by book ID. */
-        private val BOOK_OBJECT_KEYS = setOf(KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES)
+        private val BOOK_OBJECT_KEYS = setOf(KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED)
 
         /** What [kept] reads: every document holding data kept by book, by ID in hex. */
         private val DATA_KEYS = listOf(

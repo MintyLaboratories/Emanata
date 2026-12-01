@@ -29,6 +29,14 @@ class PageSizesTest {
     }
 
     @Test
+    fun aLaterWriteReplacesTheSizesStored() {
+        val store = PageSizes(tmp.newFolder("sizes"))
+        store.write("book|1|2", names, arrayOf(intArrayOf(1300, 2000), null, null))
+        store.write("book|1|2", names, arrayOf(intArrayOf(1300, 2000), intArrayOf(900, 800), null))
+        assertArrayEquals(intArrayOf(900, 800), store.read("book|1|2", names)!![1])
+    }
+
+    @Test
     fun anotherBookOrOtherPagesReadNothing() {
         val store = PageSizes(tmp.newFolder("sizes"))
         store.write("book|1|2", names, arrayOf(intArrayOf(1, 1), intArrayOf(1, 1), intArrayOf(1, 1)))

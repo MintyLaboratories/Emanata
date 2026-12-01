@@ -38,6 +38,8 @@ class ReaderAiJpegCleanupTest {
     private lateinit var prefs: Prefs
     private lateinit var models: ModelStore
     private lateinit var ai: ReaderAi
+    private val downloads = ArrayList<String>()
+    private var stop: Fallback? = null
 
     private val clean = DeJpegTest.art()
     private val jpeg = DeJpegTest.jpeg(clean, 50)
@@ -51,7 +53,7 @@ class ReaderAiJpegCleanupTest {
         models = ModelStore(tmp.newFolder("models"))
         ai = ReaderAi(
             prefs, { null }, models, ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }), FakeRuntime(),
-            { null }, {}, threads = 2
+            { stop }, { downloads += it.id }, threads = 2
         )
     }
 
@@ -106,6 +108,23 @@ class ReaderAiJpegCleanupTest {
         val out = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false }
         assertEquals(Fallback.UNNEEDED, (out as AiOutcome.Skipped).why)
         assertEquals(0, book.loads.get())
+    }
+
+    @Test
+    fun aPageOnlyTheFilterWouldRunOnIsSkippedWithoutDownloadingTheRestAndNotReadWhilePaused() {
+        // The default upscaler, not downloaded, is not needed for a page shown at its own size.
+        val reads = AtomicInteger()
+        val book = object : PageSource by Book(listOf(png)) {
+            override fun pageBytes(index: Int): ByteArray = png.also { reads.incrementAndGet() }
+        }
+        stop = Fallback.PAUSED
+        assertEquals(AiOutcome.Later, ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false })
+        assertEquals("not read while paused", 0, reads.get())
+        stop = null
+        val out = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false }
+        assertEquals(Fallback.UNNEEDED, (out as AiOutcome.Skipped).why)
+        assertEquals(1, reads.get())
+        assertEquals(emptyList<String>(), downloads)
     }
 
     @Test

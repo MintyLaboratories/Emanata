@@ -394,17 +394,19 @@ class ReaderAi internal constructor(
             }
             kept?.release()
         }
-        // Built-in filters run on JPEG pages decoded at full size only: read from the file's header, before any decode.
-        val filtering = chain.indices.filter { chain[it] is BuiltInModel }
-        val tables = if (filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) jpegOf(source, index, target, size) else null
-        if (tables == null && planned != null && planned.all { it.index in filtering }) return AiOutcome.Skipped(Fallback.UNNEEDED)
         if (gate() != null) return AiOutcome.Later
+        // Built-in filters run on JPEG pages decoded at full size only: read from the file's header, before any decode;
+        // a page only they would run on and that is no such JPEG is skipped before other models download.
+        val filtering = chain.indices.filter { chain[it] is BuiltInModel }
+        val filterOnly = planned != null && planned.all { it.index in filtering }
+        var tables = if (filterOnly) jpegOf(source, index, target, size) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
         for (m in chain) {
             if (!models.installed(m)) {
                 download(m)
                 return AiOutcome.Later
             }
         }
+        if (!filterOnly && filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) tables = jpegOf(source, index, target, size)
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
         val opened = chain.map { m ->
@@ -426,11 +428,12 @@ class ReaderAi internal constructor(
                     }
                 // Judged by size: a filter skipped for the page's format is no model left out for its size.
                 judged.steps = sized
-                val steps = if (tables != null) sized else sized.filter { it.index !in filtering }
+                val jpeg = tables
+                val steps = if (jpeg != null) sized else sized.filter { it.index !in filtering }
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 onModels()
-                val filters = if (tables == null) emptyMap() else filtering.associateWith {
-                    PageFilter { page, gray, stop -> DeJpeg.filter(page, tables, gray, threads, stop) }
+                val filters = if (jpeg == null) emptyMap() else filtering.associateWith {
+                    PageFilter { page, gray, stop -> DeJpeg.filter(page, jpeg, gray, threads, stop) }
                 }
                 val run = Urgency.later {
                     AiPages.chain(

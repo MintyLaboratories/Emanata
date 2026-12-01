@@ -75,6 +75,8 @@ class ModelDownloadsTest {
         }
         server.start()
         store = ModelStore(tmp.newFolder("models"))
+        // Most cases are about other things: nothing asks for the user's OK.
+        NetPolicy.rules = NetRules(askModels = false)
     }
 
     @After
@@ -178,7 +180,7 @@ class ModelDownloadsTest {
     fun anAskedDownloadOnAMeteredConnectionFollowsTheActionsChoice() {
         metered(true)
         // Block: never, however often asked; the app may start it by itself once allowed.
-        NetPolicy.rules = NetRules(started = MeteredStart.BLOCK)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.BLOCK)
         val blocked = model("dl-block")
         assertNull(ModelDownloads.start(store, blocked))
         assertNull(ModelDownloads.start(store, blocked))
@@ -188,12 +190,12 @@ class ModelDownloadsTest {
         assertEquals(context.getString(R.string.ai_download_failed_blocked), ModelText.failure(context, DownloadFailure.BLOCKED))
         assertEquals(context.getString(R.string.ai_model_blocked, ModelNames.short(blocked)), ModelText.choice(context, blocked, false, ModelDownloads.state.value.states[blocked.id]))
         // None blocks it whatever the choice.
-        NetPolicy.rules = NetRules(started = MeteredStart.ALLOW, meteredNone = true)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ALLOW, meteredNone = true)
         val none = model("dl-none")
         assertNull(ModelDownloads.start(store, none))
         assertEquals(DownloadFailure.BLOCKED, failure(none))
         // Ask: one larger than the size is held; asked for again, it downloads.
-        NetPolicy.rules = NetRules(started = MeteredStart.ASK, largeMb = 0)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ASK, largeMb = 0)
         val large = model("dl-large")
         assertNull(ModelDownloads.start(store, large))
         assertEquals(DownloadFailure.LARGE, failure(large))
@@ -202,15 +204,15 @@ class ModelDownloadsTest {
         assertEquals(0, requests.get())
         assertInstalls(large, ModelDownloads.start(store, large))
         // Ask, below the size, and Allow: at once.
-        NetPolicy.rules = NetRules(started = MeteredStart.ASK)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ASK)
         val small = model("dl-small")
         assertInstalls(small, ModelDownloads.start(store, small))
-        NetPolicy.rules = NetRules(started = MeteredStart.ALLOW, largeMb = 0)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ALLOW, largeMb = 0)
         val allowed = model("dl-allow")
         assertInstalls(allowed, ModelDownloads.start(store, allowed))
         // Off a metered connection, Block lets it run.
         metered(false)
-        NetPolicy.rules = NetRules(started = MeteredStart.BLOCK)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.BLOCK)
         assertInstalls(blocked, ModelDownloads.start(store, blocked))
     }
 
@@ -222,21 +224,21 @@ class ModelDownloadsTest {
     fun aDownloadHeldByAnAskIsNotStartedByTheAppAndDownloadsWhenAskedAgain() {
         metered(true)
         // Limited: the app's own start would be skipped as metered.
-        NetPolicy.rules = NetRules(started = MeteredStart.ASK, largeMb = 0)
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ASK, largeMb = 0)
         val limited = model("dl-held-limited")
         assertNull(ModelDownloads.start(store, limited))
         assertNull(bySelf(limited))
         assertEquals(DownloadFailure.LARGE, failure(limited))
         assertInstalls(limited, ModelDownloads.start(store, limited))
         // Full: the app's own start would run unasked.
-        NetPolicy.rules = NetRules(metered = emptySet(), started = MeteredStart.ASK, largeMb = 0)
+        NetPolicy.rules = NetRules(askModels = false, metered = emptySet(), started = MeteredStart.ASK, largeMb = 0)
         val full = model("dl-held-full")
         assertNull(ModelDownloads.start(store, full))
         assertNull(bySelf(full))
         assertEquals(DownloadFailure.LARGE, failure(full))
         assertInstalls(full, ModelDownloads.start(store, full))
         // Blocked: stays blocked; off a metered connection the app starts it.
-        NetPolicy.rules = NetRules(metered = emptySet(), started = MeteredStart.BLOCK)
+        NetPolicy.rules = NetRules(askModels = false, metered = emptySet(), started = MeteredStart.BLOCK)
         val blocked = model("dl-held-blocked")
         assertNull(ModelDownloads.start(store, blocked))
         assertNull(bySelf(blocked))
@@ -247,7 +249,7 @@ class ModelDownloadsTest {
 
     @Test
     fun noneStopsARunningDownloadOnceTheConnectionTurnsMetered() {
-        NetPolicy.rules = NetRules(meteredNone = true)
+        NetPolicy.rules = NetRules(askModels = false, meteredNone = true)
         val m = model("dl-none-running")
         val first = CountDownLatch(1)
         holds += first
@@ -383,5 +385,65 @@ class ModelDownloadsTest {
         awaitJob("the canceled successor", successor)
         assertFalse(store.installed(m))
         assertFalse(m.id in ModelDownloads.state.value.states)
+    }
+
+    @Test
+    fun whileAskingOnlyAConfirmedOrBegunDownloadRuns() {
+        NetPolicy.rules = NetRules(askModels = true)
+        // Unconfirmed, the app's own or not: held for the user's OK, nothing fetched; the app may try again by itself.
+        val m = model("dl-ask")
+        assertNull(ModelDownloads.start(store, m, optional = true))
+        assertEquals(DownloadFailure.UNCONFIRMED, failure(m))
+        assertNull(ModelDownloads.start(store, m))
+        assertEquals(DownloadFailure.UNCONFIRMED, failure(m))
+        assertTrue(ModelDownloads.mayStartBySelf(ModelDownloads.state.value, m.id))
+        assertFalse(ModelDownloads.confirmedBefore(ModelDownloads.state.value, m.id))
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        assertEquals(context.getString(R.string.ai_download_failed_unconfirmed), ModelText.failure(context, DownloadFailure.UNCONFIRMED))
+        assertEquals(context.getString(R.string.ai_model_unconfirmed, ModelNames.short(m)), ModelText.choice(context, m, false, ModelDownloads.state.value.states[m.id]))
+        assertEquals(0, requests.get())
+        // Confirmed: it runs.
+        assertInstalls(m, ModelDownloads.start(store, m, confirmed = true))
+        // Begun (parts kept): it goes on unasked, even started by the app.
+        val begun = model("dl-ask-begun")
+        store.dir(begun).mkdirs()
+        store.part(begun, begun.files.first()).writeBytes(ByteArray(16))
+        assertInstalls(begun, ModelDownloads.start(store, begun, optional = true))
+        // Never ask: the app's own start runs.
+        NetPolicy.rules = NetRules(askModels = false)
+        val never = model("dl-never")
+        assertInstalls(never, ModelDownloads.start(store, never, optional = true))
+    }
+
+    @Test
+    fun whileAskingAConfirmedDownloadStillFollowsTheMeteredChoices() {
+        NetPolicy.rules = NetRules(askModels = true, started = MeteredStart.ASK, largeMb = 0)
+        metered(true)
+        val m = model("dl-ask-metered")
+        assertNull(ModelDownloads.start(store, m, confirmed = true))
+        assertEquals(DownloadFailure.LARGE, failure(m))
+        // Held after an OK: no second OK asked for.
+        assertTrue(ModelDownloads.confirmedBefore(ModelDownloads.state.value, m.id))
+        assertEquals(0, requests.get())
+    }
+
+    @Test
+    fun whileAskingTheDetectorWaitsForItsDownloadTapAndThenDownloads() {
+        NetPolicy.rules = NetRules(askModels = true)
+        val m = model("dl-detector-ask")
+        val client = ModelDownloads.client()
+        // The production detector's own wiring: a cover's need asks as optional work, Download as the user's.
+        val detector = DetectorModel(
+            installed = { store.installed(m) },
+            start = { optional, done -> DetectorModel.download(store, m, optional, done, client) },
+            arrived = {}
+        )
+        assertFalse(detector.ready())
+        assertEquals(DownloadFailure.UNCONFIRMED, failure(m))
+        assertEquals(0, requests.get())
+        // The Models screen's Download tap.
+        detector.fetch()
+        awaitUntil("the detector's download") { store.installed(m) }
+        assertTrue(detector.ready())
     }
 }

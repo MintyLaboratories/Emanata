@@ -16,10 +16,12 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.PageClass
+import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.FileSet
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelDownloads
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
 import minty.emanata.ai.OfflineDownloads
@@ -210,7 +212,8 @@ class ViewerActivityAiChoicesTest {
      * (deletes first, then VL's, which fails offline).
      */
     private fun slideMThenVl(between: () -> Unit = {}, atVl: () -> Unit = {}) {
-        val (dialog, rows) = upscaleChoices(open())
+        val viewer = open()
+        val (dialog, rows) = upscaleChoices(viewer)
         val family = rows.first { ModelPickerTest.name(it) == "Anime4K B (clean) 2×" }
         ModelPickerTest.slide(family, 1)
         idle()
@@ -221,9 +224,37 @@ class ViewerActivityAiChoicesTest {
         atVl()
         dialog.dismiss()
         idle()
+        // Asking before downloads (the default): VL's waits for an OK.
+        assertFalse(asked("anime4k-b-vl"))
+        downloadAsk(viewer, "Anime4K B (clean) 2×, VL").getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
         // VL's download, queued as the picker closed, fails offline.
         ModelDownloads.job("anime4k-b-vl")?.let { runBlocking { it.join() } }
         assertTrue(ModelDownloads.state.value.states["anime4k-b-vl"] is DownloadState.Failed)
+    }
+
+    /** The reader's dialog asking before [name]'s download. */
+    private fun downloadAsk(viewer: ViewerActivity, name: String): AlertDialog {
+        val ask = latestDialogOf(viewer) as AlertDialog
+        assertTrue(ask.isShowing)
+        val size = ModelText.size(context, (Models.all().first { ModelNames.short(it) == name } as FileSet).bytes)
+        assertEquals(context.getString(R.string.ai_download_ask_msg, name, size), ask.findViewById<TextView>(android.R.id.message)!!.text.toString())
+        return ask
+    }
+
+    @Test
+    fun aPickNotConfirmedWaitsForAnOkAndSaysSo() {
+        val viewer = open()
+        val (dialog, rows) = upscaleChoices(viewer)
+        ModelPickerTest.tap(rows.first { ModelPickerTest.name(it) == "OpenComic 2×" })
+        idle()
+        assertFalse(dialog.isShowing)
+        val m = Models.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        downloadAsk(viewer, "OpenComic 2×").getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertEquals("picked all the same", m.id, Prefs(context).aiModel(AiStep.UPSCALE))
+        assertEquals(DownloadState.Failed(DownloadFailure.UNCONFIRMED), ModelDownloads.state.value.states[m.id])
+        assertEquals(context.getString(R.string.ai_model_unconfirmed, "OpenComic 2×"), ReaderSheet(viewer).view<TextView>(R.id.sheet_ai_upscale).text.toString())
     }
 
     @Test

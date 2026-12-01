@@ -310,4 +310,14 @@ At first launch, once the library shows, a full-screen calibration times how fas
 
 ## About
 
-About shows the version, source, upstream credit, the license, third-party licenses, and the AI models' authors and licenses.
+About shows the version, source, upstream credit, the license, feedback buttons, third-party licenses, and the AI models' authors and licenses.
+
+**Feedback on GitHub** opens a new issue in your browser, prefilled; edit anything before submitting:
+
+| Button | Title | Prefilled |
+|---|---|---|
+| **Report bug** | `bug/` | App version and build, Android version, device, screen size and density, app language; sections for steps, expected and actual results, workaround, suggested fix |
+| **Suggest feature** | `feat/` | App and Android versions; sections for the idea, why, an example |
+| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for a summary and the exported file |
+
+Filing from the website offers the same three as issue templates.

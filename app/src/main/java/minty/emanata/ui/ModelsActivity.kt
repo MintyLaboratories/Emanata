@@ -154,6 +154,8 @@ object ModelText {
             DownloadFailure.MISMATCH -> R.string.ai_download_failed_mismatch
             DownloadFailure.SPACE -> R.string.ai_download_failed_space
             DownloadFailure.METERED -> R.string.ai_download_failed_metered
+            DownloadFailure.BLOCKED -> R.string.ai_download_failed_blocked
+            DownloadFailure.LARGE -> R.string.ai_download_failed_large
         }
     )
 
@@ -164,6 +166,8 @@ object ModelText {
             installed -> name
             state is DownloadState.Running -> context.getString(R.string.ai_model_downloading, name, state.percent)
             state is DownloadState.Failed && state.failure == DownloadFailure.METERED -> context.getString(R.string.ai_model_metered, name)
+            state is DownloadState.Failed && state.failure == DownloadFailure.BLOCKED -> context.getString(R.string.ai_model_blocked, name)
+            state is DownloadState.Failed && state.failure == DownloadFailure.LARGE -> context.getString(R.string.ai_model_large, name)
             state is DownloadState.Failed -> context.getString(R.string.ai_model_failed, name)
             else -> context.getString(R.string.ai_model_missing, name)
         }

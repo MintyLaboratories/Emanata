@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.toggleFavorite
@@ -12,13 +13,17 @@ import android.os.Looper
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.EditText
 import android.widget.ListView
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
+import minty.emanata.data.ComicFolders
 import minty.emanata.data.Library
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
@@ -47,6 +52,8 @@ import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
 @RunWith(RobolectricTestRunner::class)
@@ -74,6 +81,8 @@ class FolderPickerTest {
         Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
         Metered.forget()
         Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        ComicFolders.maxListings = ComicFolders.MAX_LISTINGS
+        ComicFolders.beforeLook = null
     }
 
     /** Waits until a dialog other than [shown] opens: each list of folders is read on the IO pool. Returns it. */
@@ -386,5 +395,302 @@ class FolderPickerTest {
         library.toggleFavorite(stacks)
         assertEquals("stacks/Comics", FolderPicker.describe(context, stacks.absolutePath).toString())
         assertEquals("Device / Other", FolderPicker.describe(context, File(root, "Other").absolutePath).toString())
+    }
+    /** A drive in the temporary folder holding [folders], as a root of [kind] named [label]. */
+    private fun drive(name: String, label: String, kind: StorageRoot.Kind, vararg folders: String): StorageRoot {
+        val dir = tmp.newFolder(name)
+        folders.forEach { File(dir, it).mkdirs() }
+        return StorageRoot(dir.absolutePath, label, kind)
+    }
+
+    private fun AlertDialog.ok(): Button = getButton(DialogInterface.BUTTON_POSITIVE)
+
+    private fun AlertDialog.new(): Button = getButton(DialogInterface.BUTTON_NEUTRAL)
+
+    private fun color(view: View, attr: Int) = MaterialColors.getColor(view, attr)
+
+    /** Presses New and answers its question with [name] (or what it offers when null); returns what it offered. */
+    private fun AlertDialog.makeFolder(picker: FolderPicker, name: String?): String {
+        new().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("New keeps the picker open", isShowing)
+        val ask = picker.browser!!.newFolderDialog!!
+        assertTrue(ask.isShowing)
+        val input = findEdit(ask.window!!.decorView)!!
+        val offered = input.text.toString()
+        if (name != null) input.setText(name)
+        ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        return offered
+    }
+
+    private fun findEdit(view: View): EditText? = when (view) {
+        is EditText -> view
+        is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { findEdit(view.getChildAt(it)) }
+        else -> null
+    }
+
+    /** The rows marked suggested, by name. */
+    private fun AlertDialog.suggestedRows(): List<String> {
+        val list = list()
+        return (0 until list.adapter.count).mapNotNull {
+            val row = list.adapter.getView(it, null, list)
+            val name = row.findViewById<TextView>(R.id.picker_row_name).text.toString()
+            name.takeIf { row.contentDescription == "$name, suggested" }
+        }
+    }
+
+    @Test
+    fun parentAtStorageLeadsToTheVolumeListWhileADriveIsMounted() {
+        File(root, "Alpha").mkdirs()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "Scans")
+        val card = drive("5E6F-7A8B", "SD card", StorageRoot.Kind.REMOVABLE)
+        val roots = StorageRoots.ordered(StorageRoots.list(context) + usb + card)
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope, roots = roots) { picked = it }
+        picker.browseFrom(root.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage")
+        assertEquals(listOf("..", "Alpha"), dialog.rows())
+        assertTrue(dialog.ok().isEnabled)
+
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage devices")
+        assertEquals(listOf("Storage", "SD card", "Drive A"), dialog.rows())
+        assertTrue(picker.browser!!.atVolumes)
+        assertFalse("OK is off on the volume list", dialog.ok().isEnabled)
+        assertFalse("New is off on the volume list", dialog.new().isEnabled)
+        assertEquals(View.VISIBLE, dialog.home().visibility)
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.picker_empty)!!.visibility)
+
+        dialog.tapRow("Drive A")
+        waitFor(dialog, "Drive A")
+        assertEquals("the parent row at a drive's root leads back to the list", listOf("..", "Scans"), dialog.rows())
+        assertTrue(dialog.ok().isEnabled)
+        assertTrue(dialog.new().isEnabled)
+        dialog.pressBack()
+        waitFor(dialog, "Storage devices")
+        dialog.tapRow("Storage")
+        waitFor(dialog, "Storage")
+        dialog.pressBack()
+        waitFor(dialog, "Storage devices")
+        assertTrue(dialog.isShowing)
+        dialog.pressBack()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("back on the volume list closes the picker", dialog.isShowing)
+        assertNull(picked)
+    }
+
+    @Test
+    fun theVolumeListLeavesSharesOutAndOkPicksAVolume() {
+        val (_, share) = share()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB)
+        val roots = StorageRoots.ordered(StorageRoots.list(context) + usb)
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope, roots = roots) { picked = it }
+        picker.browseFrom(share.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A")
+        assertEquals("no parent row at a share's root", listOf("Series"), dialog.rows())
+
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage devices")
+        assertEquals(listOf("Storage", "Drive A"), dialog.rows())
+        dialog.tapRow("Drive A")
+        waitFor(dialog, "Drive A")
+        dialog.ok().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(usb.path, picked)
+    }
+
+    @Test
+    fun newMakesAFolderInTheFolderShownAndMovesIntoIt() {
+        val activity = activity()
+        var picked: String? = null
+        val picker = FolderPicker(activity, activity.lifecycleScope) { picked = it }
+        picker.show()
+        val first = dialogAfter("the picker", null)
+        first.listView.performItemClick(null, 1, 1)
+        val dialog = dialogAfter("the device's folders", first)
+        waitFor(dialog, "Storage")
+        assertEquals("New", dialog.new().text.toString())
+        assertEquals("no warning outside a library's location", color(dialog.new(), androidx.appcompat.R.attr.colorPrimary), dialog.new().currentTextColor)
+
+        assertEquals("Emanata", dialog.makeFolder(picker, null))
+        waitFor(dialog, "Storage", "Emanata")
+        assertTrue(File(root, "Emanata").isDirectory)
+
+        assertEquals("only a root offers a name", "", dialog.makeFolder(picker, "Vol 2"))
+        waitFor(dialog, "Storage", "Emanata", "Vol 2")
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage", "Emanata")
+
+        ShadowToast.reset()
+        dialog.makeFolder(picker, "Vol 2")
+        idleUntil("the taken note") { ShadowToast.getTextOfLatestToast() == "That name is already taken" }
+        assertEquals(listOf("Storage", "Emanata"), dialog.crumbs())
+        dialog.makeFolder(picker, "a/b")
+        assertEquals("That name is not allowed", ShadowToast.getTextOfLatestToast())
+        assertFalse(File(root, "Emanata/a").exists())
+
+        dialog.tapRow("Vol 2")
+        waitFor(dialog, "Storage", "Emanata", "Vol 2")
+        dialog.ok().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(File(root, "Emanata/Vol 2").absolutePath, picked)
+    }
+
+    @Test
+    fun newOnAShareMakesTheFolderThereOrSaysItFailed() {
+        val (fake, share) = share()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true) {}
+        picker.browseFrom(share.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A")
+        assertEquals("a share's root is no volume root", color(dialog.new(), androidx.appcompat.R.attr.colorPrimary), dialog.new().currentTextColor)
+        dialog.tapRow("Series")
+        waitFor(dialog, "Share A", "Series")
+
+        dialog.makeFolder(picker, "Fresh")
+        waitFor(dialog, "Share A", "Series", "Fresh")
+        assertTrue(File(tmp.root, "share/Series/Fresh").isDirectory)
+
+        fake.readOnly = true
+        ShadowToast.reset()
+        dialog.makeFolder(picker, "Other")
+        idleUntil("the failure note") { ShadowToast.getTextOfLatestToast() == "Operation failed" }
+        assertEquals(listOf("Share A", "Series", "Fresh"), dialog.crumbs())
+    }
+
+    @Test
+    fun newWarnsAtAVolumeRootWhenPickingALibrarysLocation() {
+        File(root, "a").mkdirs()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "b")
+        val roots = StorageRoots.ordered(StorageRoots.list(context) + usb)
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true, roots = roots) {}
+        picker.browseFrom(usb.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Drive A")
+        val warn = color(dialog.new(), com.google.android.material.R.attr.colorTertiary)
+        val plain = color(dialog.new(), androidx.appcompat.R.attr.colorPrimary)
+        assertEquals(warn, dialog.new().currentTextColor)
+        assertEquals("Emanata", dialog.makeFolder(picker, ""))
+        dialog.tapRow("b")
+        waitFor(dialog, "Drive A", "b")
+        assertEquals(plain, dialog.new().currentTextColor)
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        assertEquals(warn, dialog.new().currentTextColor)
+    }
+
+    @Test
+    fun suggestsFoldersNamedLikeComicsOrHoldingBooksOneLevelDown() {
+        val top = File(root, "top")
+        File(top, "My Comics").mkdirs()
+        File(top, "Stuff").mkdirs()
+        File(top, "Stuff/a.cbz").createNewFile()
+        File(top, "Deep/x").mkdirs()
+        File(top, "Deep/x/b.CBR").createNewFile()
+        File(top, "Deeper/x/y").mkdirs()
+        File(top, "Deeper/x/y/c.cbz").createNewFile()
+        File(top, "Plain").mkdirs()
+        File(top, "Plain/d.pdf").createNewFile()
+        File(top, "Hidden/.x").mkdirs()
+        File(top, "Hidden/.x/e.cbz").createNewFile()
+        File(top, "Odd/f.cbz").mkdirs()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        idleUntil("the search over") { picker.browser!!.suggesting?.isCompleted == true }
+        assertEquals(listOf("Deep", "My Comics", "Stuff"), dialog.suggestedRows())
+
+        val list = dialog.list()
+        val nameAt = { name: String -> list.adapter.getView(dialog.rows().indexOf(name), null, list).findViewById<TextView>(R.id.picker_row_name) }
+        val primary = color(list, androidx.appcompat.R.attr.colorPrimary)
+        assertEquals(primary, nameAt("Stuff").currentTextColor)
+        assertFalse(primary == nameAt("Plain").currentTextColor)
+    }
+
+    @Test
+    fun theSearchLooksAtEveryFolderBeforeGoingDeeper() {
+        val top = File(root, "top")
+        File(top, "A/x").mkdirs()
+        File(top, "A/x/a.cbz").createNewFile()
+        File(top, "B").mkdirs()
+        File(top, "B/b.cbz").createNewFile()
+        File(top, "C").mkdirs()
+        File(top, "C/c.cbz").createNewFile()
+        ComicFolders.maxListings = 3
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        idleUntil("the search over") { picker.browser!!.suggesting?.isCompleted == true }
+        assertEquals("three listings: A, B and C, none below A", listOf("B", "C"), dialog.suggestedRows())
+    }
+
+    @Test
+    fun aShareIsNotSearched() {
+        val (fake, share) = share()
+        File(tmp.root, "share/Comics").mkdirs()
+        File(tmp.root, "share/Series/a.cbz").createNewFile()
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(share.path)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Share A")
+        val listed = fake.lists
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Comics", "Series"), dialog.rows())
+        assertEquals(emptyList<String>(), dialog.suggestedRows())
+        assertNull(picker.browser!!.suggesting)
+        assertEquals(listed, fake.lists)
+    }
+
+    @Test
+    fun aMoveOrClosingDropsTheSearch() {
+        val top = File(root, "top")
+        File(top, "A").mkdirs()
+        File(top, "A/a.cbz").createNewFile()
+        // A book in top itself, so the search from Storage stops at top and never lists A.
+        File(top, "z.cbz").createNewFile()
+        val gate = CountDownLatch(1)
+        val held = AtomicInteger()
+        ComicFolders.beforeLook = { dir ->
+            if (dir.parentFile == top) {
+                held.incrementAndGet()
+                gate.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            }
+        }
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(top.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage", "top")
+        awaitUntil("the search at A") { held.get() == 1 }
+        val search = picker.browser!!.suggesting!!
+        dialog.home().performClick()
+        waitFor(dialog, "Storage")
+        assertTrue("a move drops the search", search.isCancelled)
+
+        dialog.tapRow("top")
+        waitFor(dialog, "Storage", "top")
+        awaitUntil("the search at A again") { held.get() == 2 }
+        val again = picker.browser!!.suggesting!!
+        dialog.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("closing drops the search", again.isCancelled)
+        gate.countDown()
+        idleUntil("both searches over") { search.isCompleted && again.isCompleted }
+        assertEquals("nothing marked after the drop", emptyList<String>(), dialog.suggestedRows())
     }
 }

@@ -1,48 +1,64 @@
 package minty.emanata.ui
 
 import android.content.Context
+import android.content.DialogInterface
+import android.content.res.ColorStateList
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
+import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.data.ComicFolders
+import minty.emanata.data.Crumb
 import minty.emanata.data.Crumbs
 import minty.emanata.data.MissingFolder
 import minty.emanata.data.StorageRoot
+import minty.emanata.files.FileSpaces
+import minty.emanata.files.Transfer
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.FileUtils
 import minty.emanata.util.NaturalOrder
 import java.io.File
 
 /**
  * The folder picker's one dialog: the folder shown as crumbs ("Storage" for the
  * phone storage root) with a house button to that root, then `..` and the folders
- * in it. Tapping a folder, `..` or a crumb, the house or the back key (as `..`)
- * changes the dialog in place; OK picks the folder shown. Folders are read in
- * [scope] off the main thread; the dialog shows once the first folder is read, and
- * each later one replaces the list when it is read, a newer move winning over an
- * older one still reading.
+ * in it, suggested ones highlighted. Tapping a folder, `..` or a crumb, the house
+ * or the back key (as `..`) changes the dialog in place; OK picks the folder shown,
+ * New makes a folder in it and moves there. `..` at a device volume's root leads to
+ * the volume list (phone storage, SD cards, USB drives), where OK and New are off;
+ * at the phone storage root only while another volume is mounted. Folders are read
+ * in [scope] off the main thread; the dialog shows once the first folder is read,
+ * and each later one replaces the list when it is read, a newer move winning over
+ * an older one still reading. [forLocation] marks picking a library's location:
+ * New then takes a warning color at a volume's root.
  */
 class FolderBrowser(
     private val context: Context,
     private val scope: CoroutineScope,
     private val roots: List<StorageRoot>,
+    private val forLocation: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
     private val view: View = LayoutInflater.from(context).inflate(R.layout.dialog_folder_picker, null)
@@ -60,26 +76,41 @@ class FolderBrowser(
         if (it.kind == StorageRoot.Kind.DEVICE) it.copy(name = context.getString(R.string.picker_storage)) else it
     }
 
+    /** The volume list: phone storage, then SD cards and USB drives. */
+    private val volumes = crumbRoots.filter { it.kind != StorageRoot.Kind.SHARE }
+
     /** The phone storage root, where the house leads. */
     private val storage: String = roots.first().path
 
-    /** The folder shown, which OK picks; null until the first one is read. */
+    /** The folder shown, which OK picks; null until the first one is read, and on the volume list. */
     var shown: File? = null
         private set
 
-    /** Where `..` and the back key lead from [shown]; null at a root. */
-    private var up: File? = null
+    /** True while the volume list is shown. */
+    var atVolumes = false
+        private set
 
-    /** Reads the folder moved to last. */
+    /** Where `..` and the back key lead from what is shown; null at the top. */
+    private var up: (() -> Unit)? = null
+
+    /** Reads the folder moved to last, or makes the new folder. */
     @VisibleForTesting
     var reading: Job? = null
         private set
+
+    /** Looks for books in the folders shown ([ComicFolders]). */
+    @VisibleForTesting
+    var suggesting: Job? = null
+        private set
+
+    /** Paths of the folders shown that are suggested. */
+    private val suggested = HashSet<String>()
 
     private var dialog: AlertDialog? = null
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            up?.let { open(it) }
+            up?.invoke()
         }
     }
 
@@ -88,7 +119,20 @@ class FolderBrowser(
         crumbBar.onCrumbClick = { open(Remotes.file(it.path)) }
         home.setOnClickListener { open(Remotes.file(storage)) }
         list.adapter = rows
-        list.setOnItemClickListener { _, _, position, _ -> open(rows.items[position].dir) }
+        list.setOnItemClickListener { _, _, position, _ ->
+            when (val row = rows.items[position]) {
+                is Row.Up -> up?.invoke()
+                is Row.Folder -> open(row.dir)
+                is Row.Volume -> open(Remotes.file(row.root.path))
+            }
+        }
+    }
+
+    /** Drops the read and the search under way. */
+    private fun stop() {
+        reading?.cancel()
+        suggesting?.cancel()
+        handler.removeCallbacks(showProgress)
     }
 
     /**
@@ -97,8 +141,7 @@ class FolderBrowser(
      * fails to list shows [dir] empty with the reason, so nothing on it is taken for gone.
      */
     fun open(dir: File) {
-        reading?.cancel()
-        handler.removeCallbacks(showProgress)
+        stop()
         if (dialog != null) handler.postDelayed(showProgress, PROGRESS_DELAY_MS)
         reading = scope.launch {
             val listed = withContext(AppDispatchers.io) { runCatching { foldersIn(dir) } }
@@ -134,15 +177,159 @@ class FolderBrowser(
         val path = dir.absolutePath
         val root = StorageRoot.bound(path, roots)
         shown = dir
-        up = dir.parentFile?.takeIf { root != null && path != root.path }?.let { Remotes.file(it.absolutePath) }
+        atVolumes = false
+        up = when {
+            root == null -> null
+            path != root.path -> dir.parentFile?.let { parent -> { open(Remotes.file(parent.absolutePath)) } }
+            root.kind == StorageRoot.Kind.SHARE -> null
+            path != storage || volumes.size > 1 -> ::showVolumes
+            else -> null
+        }
         back.isEnabled = up != null
-        rows.items = listOfNotNull(up?.let { Row(it, isUp = true) }) + folders.map { Row(it, isUp = false) }
+        rows.items = listOfNotNull<Row>(up?.let { Row.Up }) + folders.map { Row.Folder(it) }
         list.setSelection(0)
         empty.text = failure ?: context.getString(R.string.picker_empty)
         empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
         crumbBar.show(Crumbs.of(path, crumbRoots))
         home.visibility = if (path == storage) View.GONE else View.VISIBLE
         if (dialog == null) dialog = create().also { it.show() }
+        updateButtons()
+        suggest(dir, folders)
+    }
+
+    /** Shows the volume list in place of a folder. */
+    private fun showVolumes() {
+        stop()
+        progress.visibility = View.INVISIBLE
+        shown = null
+        atVolumes = true
+        up = null
+        back.isEnabled = false
+        suggested.clear()
+        rows.items = volumes.map { Row.Volume(it) }
+        list.setSelection(0)
+        empty.visibility = View.GONE
+        crumbBar.show(listOf(Crumb(context.getString(R.string.picker_volumes), "", isRoot = true)))
+        home.visibility = View.VISIBLE
+        updateButtons()
+    }
+
+    /** True when [dir] is the root of a device volume (phone storage, an SD card, a USB drive). */
+    private fun atVolumeRoot(dir: File): Boolean {
+        val root = StorageRoot.bound(dir.absolutePath, roots) ?: return false
+        return root.kind != StorageRoot.Kind.SHARE && dir.absolutePath == root.path
+    }
+
+    /** OK and New work on a folder only; New warns at a volume's root when picking a library's location. */
+    private fun updateButtons() {
+        val d = dialog ?: return
+        val dir = shown
+        d.getButton(DialogInterface.BUTTON_POSITIVE)?.isEnabled = dir != null
+        val new = d.getButton(DialogInterface.BUTTON_NEUTRAL) ?: return
+        new.isEnabled = dir != null
+        val normal = new.getTag(R.id.picker_plain_color) as? ColorStateList
+            ?: new.textColors.also { new.setTag(R.id.picker_plain_color, it) }
+        val warn = forLocation && dir != null && atVolumeRoot(dir)
+        new.setTextColor(if (warn) ColorStateList.valueOf(MaterialColors.getColor(new, com.google.android.material.R.attr.colorTertiary)) else normal)
+    }
+
+    /**
+     * Highlights the suggested folders among [folders] of [dir]: those named like comics
+     * at once, then those holding books, looked for breadth first (every folder's own
+     * files before any folder below), on device storage only.
+     */
+    private fun suggest(dir: File, folders: List<File>) {
+        suggested.clear()
+        if (dir is RemoteFile) return
+        folders.filter { ComicFolders.namedLikeComics(it.name) }.mapTo(suggested) { it.absolutePath }
+        if (suggested.isNotEmpty()) rows.notifyDataSetChanged()
+        val rest = folders.filter { it.absolutePath !in suggested }
+        if (rest.isEmpty()) return
+        suggesting = scope.launch {
+            val budget = ComicFolders.Budget()
+            val below = ArrayList<Pair<File, List<File>>>()
+            for (f in rest) {
+                val look = withContext(AppDispatchers.io) { budget.look(f) }
+                if (look == null) {
+                    if (budget.spent) break else continue
+                }
+                if (look.hasBooks) mark(f) else below.add(f to look.folders)
+            }
+            for ((f, subs) in below) {
+                for (sub in subs) {
+                    val look = withContext(AppDispatchers.io) { budget.look(sub) }
+                    if (look == null) {
+                        if (budget.spent) return@launch else continue
+                    }
+                    if (look.hasBooks) {
+                        mark(f)
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    private fun mark(folder: File) {
+        suggested.add(folder.absolutePath)
+        rows.notifyDataSetChanged()
+    }
+
+    /** Asks for a name and makes that folder in the folder shown; the name reads "Emanata" at a volume's root. */
+    private fun askNewFolder() {
+        val dir = shown ?: return
+        val input = EditText(context).apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            hint = context.getString(R.string.new_folder_hint)
+            if (atVolumeRoot(dir)) {
+                setText(NEW_AT_ROOT)
+                selectAll()
+            }
+        }
+        val pad = context.resources.getDimensionPixelSize(R.dimen.space_5)
+        val container = LinearLayout(context).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val ask = AlertDialog.Builder(context)
+            .setTitle(R.string.menu_new_folder)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        newFolderDialog = ask
+        Immersive.follow(ask).show()
+    }
+
+    /** The name dialog last opened by New. */
+    @VisibleForTesting
+    var newFolderDialog: AlertDialog? = null
+        private set
+
+    /** Makes folder [name] in [dir] and moves into it; a newer move wins over it. */
+    private fun makeFolder(dir: File, name: String) {
+        if (name.isEmpty()) return
+        if (!FileUtils.isSafeName(name)) {
+            Toast.makeText(context, R.string.invalid_name, Toast.LENGTH_SHORT).show()
+            return
+        }
+        stop()
+        val path = Transfer.child(dir.absolutePath, name)
+        reading = scope.launch {
+            val failure = withContext(AppDispatchers.io) {
+                val space = FileSpaces.of(path)
+                when {
+                    runCatching { space.stat(path) }.getOrNull() != null -> R.string.file_exists
+                    runCatching { space.mkdir(path) }.isFailure -> R.string.op_failed
+                    else -> null
+                }
+            }
+            if (failure != null) {
+                Toast.makeText(context, failure, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            open(Remotes.file(path))
+        }
     }
 
     private fun create(): AlertDialog {
@@ -150,17 +337,24 @@ class FolderBrowser(
             .setView(view)
             .setPositiveButton(android.R.string.ok) { _, _ -> shown?.let { onPick(it.absolutePath) } }
             .setNegativeButton(R.string.cancel, null)
+            .setNeutralButton(R.string.picker_new, null)
             .create()
         d.onBackPressedDispatcher.addCallback(back)
-        d.setOnDismissListener {
-            reading?.cancel()
-            handler.removeCallbacks(showProgress)
+        d.setOnShowListener {
+            // Set here, so New opens its question without closing the picker.
+            d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { askNewFolder() }
+            updateButtons()
         }
+        d.setOnDismissListener { stop() }
         return Immersive.follow(d)
     }
 
-    /** A row: a folder to go into, or `..` to [dir], the parent. */
-    class Row(val dir: File, val isUp: Boolean)
+    /** A row: `..`, a folder to go into, or a volume on the volume list. */
+    sealed class Row {
+        object Up : Row()
+        class Folder(val dir: File) : Row()
+        class Volume(val root: StorageRoot) : Row()
+    }
 
     inner class RowAdapter : BaseAdapter() {
         var items: List<Row> = emptyList()
@@ -175,12 +369,33 @@ class FolderBrowser(
 
         override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
             val row = convertView ?: LayoutInflater.from(parent.context).inflate(R.layout.item_picker_folder, parent, false)
-            val item = items[position]
             val icon = row.findViewById<ImageView>(R.id.picker_row_icon)
             val name = row.findViewById<TextView>(R.id.picker_row_name)
-            icon.setImageResource(if (item.isUp) R.drawable.ic_parent_folder else R.drawable.ic_folder)
-            name.text = if (item.isUp) context.getString(R.string.picker_parent) else item.dir.name
-            row.contentDescription = if (item.isUp) context.getString(R.string.picker_parent_description) else null
+            val plain = name.getTag(R.id.picker_plain_color) as? ColorStateList
+                ?: name.textColors.also { name.setTag(R.id.picker_plain_color, it) }
+            var highlight = false
+            when (val item = items[position]) {
+                is Row.Up -> {
+                    icon.setImageResource(R.drawable.ic_parent_folder)
+                    name.text = context.getString(R.string.picker_parent)
+                    row.contentDescription = context.getString(R.string.picker_parent_description)
+                }
+                is Row.Folder -> {
+                    icon.setImageResource(R.drawable.ic_folder)
+                    name.text = item.dir.name
+                    highlight = item.dir.absolutePath in suggested
+                    row.contentDescription = if (highlight) context.getString(R.string.picker_suggested, item.dir.name) else null
+                }
+                is Row.Volume -> {
+                    icon.setImageResource(LocationSheet.iconOf(item.root.kind))
+                    name.text = item.root.name
+                    row.contentDescription = null
+                }
+            }
+            val primary = MaterialColors.getColor(row, androidx.appcompat.R.attr.colorPrimary)
+            val iconColor = if (highlight) primary else MaterialColors.getColor(row, com.google.android.material.R.attr.colorOnSurfaceVariant)
+            icon.imageTintList = ColorStateList.valueOf(iconColor)
+            name.setTextColor(if (highlight) ColorStateList.valueOf(primary) else plain)
             return row
         }
     }
@@ -188,6 +403,9 @@ class FolderBrowser(
     companion object {
         /** How long a folder may take to read before the dialog shows it is reading. */
         const val PROGRESS_DELAY_MS = 300L
+
+        /** The name New offers at a volume's root. */
+        const val NEW_AT_ROOT = "Emanata"
 
         /** The folders in [dir] by name, dot-folders left out; null when [dir] is gone. Throws when its share fails. Blocking. */
         fun foldersIn(dir: File): List<File>? {

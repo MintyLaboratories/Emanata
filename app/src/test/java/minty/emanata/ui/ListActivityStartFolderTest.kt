@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
@@ -234,11 +235,16 @@ class ListActivityStartFolderTest {
         shadowOf(menu.listView).performItemClick(0)
         // The folders of the device's top; into Comics, then OK.
         val picker = dialogAfter("the device's folders", menu)
+        // Picking a library's location: New warns at the device's top, not below it.
+        val new = picker.getButton(AlertDialog.BUTTON_NEUTRAL)
+        val warn = MaterialColors.getColor(new, com.google.android.material.R.attr.colorTertiary)
+        assertEquals(warn, new.currentTextColor)
         val list = picker.findViewById<ListView>(R.id.picker_list)!!
-        val names = (0 until list.adapter.count).map { (list.adapter.getItem(it) as FolderBrowser.Row).dir.name }
+        val names = (0 until list.adapter.count).map { (list.adapter.getItem(it) as? FolderBrowser.Row.Folder)?.dir?.name }
         shadowOf(list).performItemClick(names.indexOf("Comics"))
         val crumbs = picker.findViewById<CrumbBar>(R.id.picker_crumbs)!!
         idleUntil("the folders in Comics") { crumbs.crumbs.map { it.label } == listOf("Storage", "Comics") }
+        assertNotEquals(warn, new.currentTextColor)
         picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         assertEquals(comics.absolutePath, prefs.locationStart(device.absolutePath))
@@ -261,7 +267,7 @@ class ListActivityStartFolderTest {
         assertEquals(View.VISIBLE, empty.visibility)
         val list = picker.findViewById<ListView>(R.id.picker_list)!!
         assertEquals("only the way up", 1, list.adapter.count)
-        assertTrue((list.adapter.getItem(0) as FolderBrowser.Row).isUp)
+        assertTrue(list.adapter.getItem(0) is FolderBrowser.Row.Up)
         picker.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         idle()
         assertEquals("/net/s1/Series", prefs.locationStart("/net/s1"))

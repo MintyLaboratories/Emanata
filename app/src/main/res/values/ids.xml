@@ -49,4 +49,6 @@
     <item name="cover_text_card" type="id" />
     <!-- An AI model picker's list of rows. -->
     <item name="ai_model_list" type="id" />
+    <!-- A view's own text color, kept while the folder picker recolors it. -->
+    <item name="picker_plain_color" type="id" />
 </resources>

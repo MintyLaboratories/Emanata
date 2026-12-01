@@ -150,7 +150,7 @@ Held details:
 
 - A detail is reduced evenly to the page's share of the detail budget: a sixteenth of RAM, 32-200 MB, halved for each page of a spread.
 - Details are kept for the item read, the one before it and up to five items after it, and none further.
-- While the details held exceed the budget, the farthest is let go of first.
+- While the details held exceed the budget, the farthest is let go of first. The zoomed page's is never let go of while it is zoomed; the other page of its spread goes before it.
 - At a new fit or rotation a page whose detail is held is drawn from it, with no model run.
 
 On disk:
@@ -158,8 +158,8 @@ On disk:
 - Each detail is also written to disk beside its processed page, as reduced.
 - At most two writes wait, each holding its bitmap. One past that, or one that fails, is not kept.
 - A page read back from disk brings its detail along. The detail is read from disk at its first zoom (reduced again if its share is smaller now) and counted in the budget from the start.
-- A processed page whose detail was let go of reads it back from disk the same way.
-- A processed page with no detail on disk zooms from the plain page while its detail is made again in the background. The zoom redraws from it once made.
+- A zoomed processed page whose detail was let go of reads it back from disk at once, off the AI thread, so it never waits on a page being made (`PageEnhancer.readBack`).
+- A zoomed processed page with no detail on disk zooms from the plain page while its detail is made again. It goes before AI work on the pages read ahead: a page read ahead under way stops and is made again after. The zoom redraws once the detail is there.
 - A detail on disk that no longer reads is deleted and made again at the next zoom.
 
 ### Processed-page cache

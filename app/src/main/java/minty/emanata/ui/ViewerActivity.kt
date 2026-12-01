@@ -4293,8 +4293,13 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         var dialog: AlertDialog? = null
         val picks = PickerDownloads.of(aiModels)
         val target = aiTarget()
+        // A row tap's pick downloads (or asks) as it is made; closing leaves it to that.
+        var tapped: String? = null
         val picker = ModelPicker.of(this, step, prefs.keepSimple, aiShown().id(step)) { id, done ->
-            if (done) dialog?.dismiss()
+            if (done) {
+                tapped = id
+                dialog?.dismiss()
+            }
             picks.picked(id)
             pickAi(step, id, target, download = done)
             for (m in picks.passedOver(id, aiChosenIds(target))) ModelDownloads.cancel(m.id)
@@ -4307,7 +4312,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 picker.flush()
                 if (!picks.any) return@setOnDismissListener
                 for (m in picks.passedOver(picker.picked, aiChosenIds(target))) ModelDownloads.delete(aiModels, m)
-                (Models.byId(picker.picked) as? FileSet)?.let(::downloadPicked)
+                if (picker.picked != tapped) (Models.byId(picker.picked) as? FileSet)?.let(::downloadPicked)
                 followDownloads.run()
             }
             .showKeepingFullscreen()

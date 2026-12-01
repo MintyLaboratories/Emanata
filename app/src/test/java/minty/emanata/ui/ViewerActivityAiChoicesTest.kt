@@ -49,6 +49,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -237,9 +238,31 @@ class ViewerActivityAiChoicesTest {
     private fun downloadAsk(viewer: ViewerActivity, name: String): AlertDialog {
         val ask = latestDialogOf(viewer) as AlertDialog
         assertTrue(ask.isShowing)
-        val size = ModelText.size(context, (Models.all().first { ModelNames.short(it) == name } as FileSet).bytes)
-        assertEquals(context.getString(R.string.ai_download_ask_msg, name, size), ask.findViewById<TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(askText(name), ask.findViewById<TextView>(android.R.id.message)!!.text.toString())
         return ask
+    }
+
+    /** What the dialog asking before [name]'s download says. */
+    private fun askText(name: String): String {
+        val size = ModelText.size(context, (Models.all().first { ModelNames.short(it) == name } as FileSet).bytes)
+        return context.getString(R.string.ai_download_ask_msg, name, size)
+    }
+
+    /** How many of the reader's dialogs asking before [name]'s download show. */
+    private fun asksShowing(viewer: ViewerActivity, name: String) = ShadowDialog.getShownDialogs().count {
+        it.isShowing && it.shownBy(viewer) && it.findViewById<TextView>(android.R.id.message)?.text?.toString() == askText(name)
+    }
+
+    @Test
+    fun aRowTapAsksOnce() {
+        val viewer = open()
+        val (_, rows) = upscaleChoices(viewer)
+        ModelPickerTest.tap(rows.first { ModelPickerTest.name(it) == "OpenComic 2×" })
+        idle()
+        assertEquals(1, asksShowing(viewer, "OpenComic 2×"))
+        downloadAsk(viewer, "OpenComic 2×").getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(0, asksShowing(viewer, "OpenComic 2×"))
     }
 
     @Test

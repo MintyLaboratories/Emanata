@@ -25,7 +25,8 @@ import java.util.concurrent.CancellationException
  * - A loaded detail is kept only for the pages of one item (a page, or the two of a spread):
  *   asking for one drops every loaded page not named with it.
  * - A made detail is kept while its page is near ([rank]) and the details held fit [budget],
- *   the farthest let go of first, those of the item zoomed last ([trim]).
+ *   the farthest let go of first, those of the item zoomed last ([trim]); the page zoomed
+ *   ([focus]) keeps its own.
  * - A page's detail loads once and serves every render until it is dropped; a page
  *   dropped mid-render is freed once that render is done. A failed load is forgotten,
  *   so the next render tries again; so is a made detail whose render fails.
@@ -60,6 +61,10 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /** The pages the last [prepare] or [render] named: the item zoomed, whose made details go last. */
     private var zoomed: Set<K> = emptySet()
 
+    /** The page zoomed: the last [prepare]d or [render]ed for a zoom, until [drop]ped; [trim] never lets go of its made detail. */
+    var focus: K? = null
+        private set
+
     /** The pages currently held or loading. */
     val keys: Set<K> get() = entries.keys
 
@@ -72,9 +77,10 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /** True when [key]'s detail is one made for it ([offer]). */
     fun made(key: K): Boolean = entries[key]?.made == true
 
-    /** Starts loading [key] with [load] unless it is held, dropping every loaded page not in [keep]. */
+    /** Starts loading [key], a page being zoomed, with [load] unless it is held, dropping every loaded page not in [keep]. */
     fun prepare(key: K, keep: Collection<K>, load: () -> PageDetail) {
         entry(key, keep, load)
+        focus = key
     }
 
     /**
@@ -82,7 +88,8 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
      * and hands the result to [done] on the main thread unless the returned job is
      * canceled first. Drops every loaded page not in [keep]. A failed load or render (logged)
      * calls [failed] instead; the page dropped before its render starts calls [dropped],
-     * as [failed] unless told otherwise: asked again, it loads anew.
+     * as [failed] unless told otherwise: asked again, it loads anew. [zoom]: for a zoom on [key],
+     * which becomes the [focus].
      */
     fun <R> render(
         key: K,
@@ -91,9 +98,11 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
         request: (PageDetail) -> R,
         failed: () -> Unit = {},
         dropped: () -> Unit = failed,
+        zoom: Boolean = false,
         done: (R) -> Unit
     ): Job {
         val entry = entry(key, keep, load)
+        if (zoom) focus = key
         return scope.launch {
             val job = coroutineContext.job
             // A drop cancels the load: that fails this render, unless it was canceled itself.
@@ -146,8 +155,8 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
 
     /**
      * Lets go of made details to keep what is held within [budget]: those of pages too far
-     * ([rank] null) at once, then the farthest first while over it, the item zoomed last.
-     * Call when what [rank] says may have changed.
+     * ([rank] null) at once, then the farthest first while over it, the item zoomed last and
+     * the page zoomed ([focus]) never. Call when what [rank] says may have changed.
      */
     fun trim() {
         for ((key, entry) in entries.entries.toList()) {
@@ -155,7 +164,7 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
         }
         var held = heldBytes
         if (held <= budget) return
-        val farthestFirst = entries.filterValues { it.made }.keys
+        val farthestFirst = entries.filter { (k, e) -> e.made && k != focus }.keys
             .sortedWith(compareBy<K>({ it in zoomed }, { -(rank(it) ?: 0) }))
         for (key in farthestFirst) {
             if (held <= budget) break
@@ -167,6 +176,7 @@ internal class DetailStore<K>(private val scope: CoroutineScope, private val io:
     /** Drops the loaded details of [keys], pages no longer shown; made ones stay while [trim] keeps them, as for any page not zoomed. */
     fun drop(keys: Collection<K>) {
         zoomed = zoomed - keys.toSet()
+        if (focus in keys) focus = null
         keys.forEach { if (entries[it]?.made == false) drop(it) }
         trim()
     }

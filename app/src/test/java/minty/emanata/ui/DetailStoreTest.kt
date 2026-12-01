@@ -312,6 +312,42 @@ class DetailStoreTest {
     }
 
     @Test
+    fun thePageZoomedKeepsItsMadeDetailOverTheBudgetItsPartnersGoesFirst() {
+        val s = madeStore(100)
+        // A spread whose zoomed page is the farther, as a column may show it.
+        ranks["zoomed"] = 1
+        ranks["partner"] = 0
+        var done = 0
+        s.render("zoomed", listOf("zoomed", "partner"), loader("zoomed"), { it }, zoom = true) { done++ }
+        idleUntil("zoomed rendered") { done == 1 }
+        val partner = FakeDetail("partner", 60)
+        s.offer("partner", partner)
+        // The zoomed page's own detail made again: over the budget, the partner's goes.
+        val zoomed = FakeDetail("zoomed", 60)
+        s.offer("zoomed", zoomed)
+        assertFalse(zoomed.released)
+        assertTrue(partner.released)
+        assertEquals(setOf("zoomed"), s.keys)
+        // A smaller budget lets go of it neither.
+        s.budget = 10
+        s.trim()
+        assertFalse(zoomed.released)
+        // Its view gone, it is a page like any other.
+        s.drop(listOf("zoomed"))
+        assertTrue(zoomed.released)
+    }
+
+    @Test
+    fun aRenderNotForAZoomLeavesThePageZoomedAsItWas() {
+        val s = madeStore(100)
+        s.prepare("zoomed", listOf("zoomed"), loader("zoomed"))
+        var done = 0
+        s.render("band", listOf("zoomed", "band"), loader("band"), { it }) { done++ }
+        idleUntil("band rendered") { done == 1 }
+        assertEquals("zoomed", s.focus)
+    }
+
+    @Test
     fun madeDetailsOfPagesNoLongerNearAreLetGoOf() {
         val s = madeStore(1_000)
         ranks["a"] = 0

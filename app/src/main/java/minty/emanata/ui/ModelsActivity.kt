@@ -138,7 +138,7 @@ object ModelText {
 
     /**
      * A picker's choices for [step]: none, then the models it offers ([Models.offered]), every
-     * level of a family, fastest first on this device ([PageTimes.estimate]), with short names
+     * level of a family, imported ones first, each group fastest first on this device ([PageTimes.estimate]), with short names
      * ([ModelNames.short]) and their ids (none's [Prefs.AI_NONE]).
      */
     fun choices(context: Context, step: AiStep, keepSimple: Boolean, current: String?): Pair<List<CharSequence>, List<String>> {

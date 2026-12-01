@@ -738,9 +738,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun loadKey(kind: ChainKind) = "ai_load_${kind.key}"
 
     /**
-     * Fills each default chain's AI step choices (none, then the catalog's models with their
-     * sizes and what they do, slow ones only while Keep it simple is off or when chosen, and
-     * the imported ones, again as they come and go; fastest first, [ModelText.choices]), starts downloading a catalog model as it
+     * Fills each default chain's AI step choices (none, the imported models, again as they come
+     * and go, then the catalog's with their sizes and what they do, slow ones only while Keep it
+     * simple is off or when chosen; each group fastest first, [ModelText.choices]), starts downloading a catalog model as it
      * is chosen, as AI processing is turned on, or (when a download was cut short with the app)
      * as Settings open, and shows the chains run (hidden advanced choices too), each chain's
      * load estimate ([AiLoad]), each choice's download state and the space models take, as

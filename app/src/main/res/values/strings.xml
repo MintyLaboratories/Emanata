@@ -630,6 +630,7 @@
     <string name="embed_direction">Reading direction</string>
     <string name="embed_direction_none">Don\'t embed a direction</string>
     <string name="embed_source_detected">detected from %1$s</string>
+    <string name="embed_source_parent">set for the folder it is in</string>
     <string name="embed_source_none">No direction set or detected</string>
     <string name="embed_cover">Cover: page %1$d</string>
     <string name="embed_cover_source">Chosen for this book</string>

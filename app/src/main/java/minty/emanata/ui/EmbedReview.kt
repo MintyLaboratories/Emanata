@@ -39,11 +39,12 @@ internal class EmbedSources(context: Context, private val library: Library, priv
      * What the Embed dialog offers for one book or folder: the [best] values, pages named by
      * entry name; [names], the book's pages in book order; [embedded] when its direction was
      * read in from the file; [detected], how detection found it; [fields] converted from
-     * ComicBookInfo in its comment.
+     * ComicBookInfo in its comment; [folder] for a folder of loose images.
      */
     data class Proposal(
         val path: String,
         val best: BookMetadata,
+        val folder: Boolean = false,
         val names: List<String> = emptyList(),
         val embedded: Boolean = false,
         val detected: DirectionDetection.Detected? = null,
@@ -59,7 +60,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
 
     /** What the Embed dialog offers for the book, or with [folder] the folder of loose images, at [path]. Blocking. */
     fun proposal(path: String, folder: Boolean): Proposal {
-        if (folder) return Proposal(path, folder(path))
+        if (folder) return Proposal(path, folder(path), folder = true)
         val file = File(path)
         val id = BookIds.find(file)
         val names = runCatching {
@@ -72,7 +73,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected)
         val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
         val fields = if (file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
-        return Proposal(path, best, names, embedded, detected, fields)
+        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields)
     }
 
     /** The folder whose layout the reader applies to what is at [path]: its folder with "Per-folder layout" on, else none. */
@@ -162,8 +163,14 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
     private fun source(proposal: EmbedSources.Proposal): String {
         val direction = proposal.best.direction ?: return ""
         return when (direction.from) {
-            BookMetadata.From.BOOK -> activity.getString(if (proposal.embedded) R.string.direction_source_embedded else R.string.direction_source_book)
-            BookMetadata.From.FOLDER -> activity.getString(R.string.direction_source_folder)
+            BookMetadata.From.BOOK -> activity.getString(
+                when {
+                    proposal.folder -> R.string.direction_source_folder
+                    proposal.embedded -> R.string.direction_source_embedded
+                    else -> R.string.direction_source_book
+                }
+            )
+            BookMetadata.From.FOLDER -> activity.getString(if (proposal.folder) R.string.embed_source_parent else R.string.direction_source_folder)
             BookMetadata.From.DETECTED -> activity.getString(R.string.embed_source_detected, proposal.detected?.let(::detectedFrom).orEmpty())
         }
     }

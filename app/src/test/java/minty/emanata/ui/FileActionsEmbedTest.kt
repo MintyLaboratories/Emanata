@@ -237,4 +237,23 @@ class FileActionsEmbedTest {
         assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
         assertEquals(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK, vetted = true), info.emanata!!.direction)
     }
+
+    @Test
+    fun aFolderReviewedSaysWhoseDirectionItIs() {
+        val parent = File(tmp.root, "Series").apply { mkdirs() }
+        val dir = File(parent, "Loose").apply { mkdirs() }
+        File(dir, "01.jpg").writeBytes(ByteArray(300) { 3 })
+        prefs.perSeries = true
+        library.setFolderLayout(parent.absolutePath, FolderLayout.Direction(ReaderLayout.DIR_RTL))
+        actions.pack(listOf(dir), compacted = false)
+        val sheet = latest()
+        val embed = review(sheet)
+        val source = context.getString(R.string.direction_info, context.getString(R.string.reading_rtl), context.getString(R.string.embed_source_parent))
+        assertEquals(source, embed.findViewById<TextView>(R.id.embed_direction_source)!!.text.toString())
+        library.setFolderLayout(dir.absolutePath, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        embed.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        val again = review(sheet)
+        val own = context.getString(R.string.direction_info, context.getString(R.string.reading_ltr), context.getString(R.string.direction_source_folder))
+        assertEquals(own, again.findViewById<TextView>(R.id.embed_direction_source)!!.text.toString())
+    }
 }

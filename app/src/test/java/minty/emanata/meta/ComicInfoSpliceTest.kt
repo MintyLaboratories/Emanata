@@ -218,6 +218,16 @@ class ComicInfoSpliceTest {
     }
 
     @Test
+    fun aCommentBeforeTheFirstChildKeepsTheLayout() {
+        val source = "<ComicInfo>\r\n\t<!-- by hand -->\r\n\t<Title>T</Title>\r\n\t<Pages><!-- p -->\r\n\t\t<Page Image=\"0\" />\r\n\t</Pages>\r\n</ComicInfo>"
+        assertEquals(
+            "<ComicInfo>\r\n\t<!-- by hand -->\r\n\t<Title>T</Title>\r\n\t<PageCount>1</PageCount>\r\n" +
+                "\t<Pages>\r\n\t\t<Page Image=\"0\" ImageSize=\"10\" Key=\"1.jpg\" />\r\n\t</Pages>\r\n</ComicInfo>",
+            splice(source, listOf(OutputPage("1.jpg", 10, sourceIndex = 0)))
+        )
+    }
+
+    @Test
     fun thePagesStartTagKeepsItsDeclarations() {
         val source = "<ComicInfo>\n  <Pages xmlns:p=\"urn:p\">\n    <Page Image=\"0\" p:Note=\"n\" />\n  </Pages>\n</ComicInfo>"
         val out = splice(source, listOf(OutputPage("1.jpg", 10, sourceIndex = 0)))

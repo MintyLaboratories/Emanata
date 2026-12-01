@@ -230,18 +230,24 @@ object ComicInfoSplice {
                 indent = "$rootIndent  "
                 step = "  "
             } else {
-                val gap = s.substring(root.tagEnd, first.start)
-                val br = gap.lastIndexOf('\n')
-                if (br < 0 || gap.isNotBlank()) {
+                val br = breakBefore(first.start)
+                if (br == null) {
                     newline = ""
                     indent = ""
                     step = ""
                 } else {
-                    newline = if (br > 0 && gap[br - 1] == '\r') "\r\n" else "\n"
-                    indent = gap.substring(br + 1)
+                    newline = br
+                    indent = lineIndent(first.start)!!
                     step = indent.removePrefix(rootIndent).ifEmpty { indent }
                 }
             }
+        }
+
+        /** The line break ending the line before [at]'s, when only white space stands before [at] on its line; else null. */
+        private fun breakBefore(at: Int): String? {
+            val br = at - (lineIndent(at) ?: return null).length - 1
+            if (br < 0) return null
+            return if (s[br] == '\n' && br > 0 && s[br - 1] == '\r') "\r\n" else s[br].toString()
         }
 
         /** The white space from the start of the line to [at]; null when anything else stands before it on its line. */
@@ -275,14 +281,13 @@ object ComicInfoSplice {
             var pageBreak = newline
             var pageStep = step
             if (old != null && old.firstChild >= 0) {
-                val gap = s.substring(old.tagEnd, old.firstChild)
-                val br = gap.lastIndexOf('\n')
-                if (br < 0 || gap.isNotBlank()) {
+                val br = breakBefore(old.firstChild)
+                if (br == null) {
                     pageBreak = ""
                     pageStep = ""
                 } else {
-                    pageBreak = if (br > 0 && gap[br - 1] == '\r') "\r\n" else "\n"
-                    pageStep = gap.substring(br + 1).removePrefix(own)
+                    pageBreak = br
+                    pageStep = lineIndent(old.firstChild)!!.removePrefix(own)
                 }
             }
             var xml = ComicInfoWriter.pagesXml(pages, if (pageBreak.isEmpty()) "" else own, pageStep, pageBreak)

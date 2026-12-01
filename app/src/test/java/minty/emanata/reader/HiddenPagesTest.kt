@@ -70,6 +70,22 @@ class HiddenPagesTest {
     }
 
     @Test
+    fun scannerTagsAtTheEndLeaveWhenAsked() {
+        val names = (1..6).map { "Book-%03d.png".format(it) } + "zzzz.png"
+        val inner = object : PageSource {
+            override val pageCount = names.size
+            override fun loadPage(index: Int, target: Target): Bitmap = throw UnsupportedOperationException()
+            override fun pageName(index: Int): String = names[index]
+            override fun close() {}
+        }
+        assertSame(inner, HiddenPages.wrap(inner, emptySet()))
+        val src = HiddenPages.wrap(inner, setOf(1), tags = true)
+        assertEquals(5, src.pageCount)
+        assertEquals("Book-006.png", src.pageName(4))
+        assertEquals(7, HiddenPages.bookCount(src))
+    }
+
+    @Test
     fun storedValuesAreKeptApartByWhatIsShown() {
         val inner = FakeSource(4)
         assertEquals("book", HiddenPages.pagesId("book", inner))

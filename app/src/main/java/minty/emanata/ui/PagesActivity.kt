@@ -59,7 +59,7 @@ class PagesActivity : AppCompatActivity() {
                 // Backing out stops fetching a book from a share.
                 val fetch = PageSources.Fetch(canceled = { !isActive })
                 val hidden = Library(this@PagesActivity).hiddenPages(BookIds.find(Remotes.file(path)))
-                val opened = runCatching { HiddenPages.wrap(PageSources.open(Remotes.file(path), prefs.charset, cacheDir, fetch = fetch), hidden) }
+                val opened = runCatching { HiddenPages.wrap(PageSources.open(Remotes.file(path), prefs.charset, cacheDir, fetch = fetch), hidden, prefs.hideScannerTags) }
                 try {
                     ensureActive()
                 } catch (e: CancellationException) {

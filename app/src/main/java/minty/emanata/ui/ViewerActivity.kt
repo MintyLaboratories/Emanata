@@ -1196,6 +1196,12 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             invalidateOptionsMenu()
             return
         }
+        if (s.hideTags != old.hideTags && (source != null || openJob?.isActive == true)) {
+            // The pages shown change; the page on screen stays.
+            reopen()
+            invalidateOptionsMenu()
+            return
+        }
         if (s.coverAlone != old.coverAlone && spread) rebuild = true
         // Built into the seek strip's previews.
         if (s.thumbScaling != old.thumbScaling || s.linearLight != old.linearLight) dropSeekPreviews()
@@ -2103,8 +2109,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         seed.apply(library, BookRef(id, keptPath(id, book)), raw.pageCount, store)
     }
 
-    /** [src], book [id] opened, without the pages hidden in it. */
-    private fun hiding(id: BookId?, src: PageSource): PageSource = HiddenPages.wrap(src, library.hiddenPages(id))
+    /** [src], book [id] opened, without the pages hidden in it, nor its scanner tag pages while those are hidden. */
+    private fun hiding(id: BookId?, src: PageSource): PageSource = HiddenPages.wrap(src, library.hiddenPages(id), prefs.hideScannerTags)
 
     /**
      * The page names of [src], the sizes, seams and pages seen stored for them and their
@@ -3759,7 +3765,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         val drawer = ChapterDrawer.hasEntries(bookChapters, chapters)
         menu.findItem(R.id.menu_book_chapters)?.isVisible = drawer
         menu.findItem(R.id.menu_chapters)?.isVisible = drawer
-        menu.findItem(R.id.menu_unhide_pages)?.isEnabled = hiddenCount() > 0
+        menu.findItem(R.id.menu_unhide_pages)?.isEnabled = handHidden() > 0
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -5172,6 +5178,9 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
 
     /** Pages hidden in the open book. */
     private fun hiddenCount(): Int = source?.let { HiddenPages.bookCount(it) - it.pageCount } ?: 0
+
+    /** Pages hidden by hand in the open book ("Hide this page"), scanner tag pages not counted. */
+    private fun handHidden(): Int = source?.let { src -> library.hiddenPages(bookId).count { it < HiddenPages.bookCount(src) } } ?: 0
 
     /** Leaves [page] out of the open book; the last page shown stays. */
     private fun hidePage(page: Int) {

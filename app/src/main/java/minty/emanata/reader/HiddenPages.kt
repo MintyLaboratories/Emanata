@@ -30,11 +30,15 @@ object HiddenPages {
         return if (kept.isEmpty()) IntArray(count) { it } else kept.toIntArray()
     }
 
-    /** [source] with [hidden] left out, or [source] itself when none of them is in it. */
-    fun wrap(source: PageSource, hidden: Set<Int>): PageSource {
+    /**
+     * [source] with [hidden] left out, and with [tags] its scanner tag pages at the end
+     * ([Spreads.trailingTags]); [source] itself when that leaves out none.
+     */
+    fun wrap(source: PageSource, hidden: Set<Int>, tags: Boolean = false): PageSource {
         val count = source.pageCount
-        if (hidden.none { it in 0 until count }) return source
-        val shown = shown(count, hidden)
+        val all = if (tags) hidden + Spreads.trailingTags(List(count) { runCatching { source.pageName(it) }.getOrNull().orEmpty() }) else hidden
+        if (all.none { it in 0 until count }) return source
+        val shown = shown(count, all)
         return if (shown.size == count) source else HidingSource(source, shown)
     }
 

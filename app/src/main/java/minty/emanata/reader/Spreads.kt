@@ -282,6 +282,18 @@ object Spreads {
         return Analysis(pages, landscape)
     }
 
+    /**
+     * The scanner tag pages ([Kind.TAG]) that end the book of pages [paths], judged by name
+     * alone: none unless a numbered page comes before them. Leaving them out moves no other page.
+     */
+    fun trailingTags(paths: List<String>): Set<Int> {
+        val pages = classify(paths).pages
+        var first = pages.size
+        while (first > 0 && pages[first - 1].kind == Kind.TAG) first--
+        if (first == pages.size || (0 until first).none { pages[it].family >= 0 }) return emptySet()
+        return (first until pages.size).toSet()
+    }
+
     /** True when page [i] is outside every family, named like a tag, with only such pages after it in its folder. */
     private fun isTrailingTag(i: Int, names: List<Name>, familyOf: IntArray): Boolean {
         if (!TAG.containsMatchIn(names[i].stem)) return false

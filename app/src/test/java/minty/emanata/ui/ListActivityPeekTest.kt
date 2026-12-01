@@ -226,6 +226,19 @@ class ListActivityPeekTest {
         return find(this)!!
     }
 
+    @Test
+    fun bookPeekLeavesOutScannerTagPagesWhileHidden() {
+        val page = TestImages.png(4, 6)
+        val tagged = Fixtures.zip(File(book.parentFile, "Vol 2.cbz"), "01.png" to page, "02.png" to page, "03.png" to page, "zzzz.png" to page)
+        Prefs(ApplicationProvider.getApplicationContext()).hideScannerTags = true
+        val activity = launch()
+        activity.longPress(tagged)
+        idle()
+        activity.more(MoreAction.PEEK)
+        idle(500)
+        assertEquals(3, activity.peek().grid().adapter!!.itemCount)
+    }
+
     private fun extrasWithBooks(): File {
         val extras = File(book.parentFile, "Extras")
         // Pages of one shape at three scales: three books, not copies of one.

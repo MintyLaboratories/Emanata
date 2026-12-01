@@ -59,7 +59,7 @@ class DetectorModel(
         return false
     }
 
-    /** Downloads the model as the user asked: whatever the network policy says, and however often it failed. */
+    /** Downloads the model as the user asked: whatever the skip choices say, and however often it failed; on a metered connection as [ModelDownloads.start] allows. */
     fun fetch() = request(optional = false)
 
     private fun request(optional: Boolean) {

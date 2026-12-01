@@ -336,6 +336,21 @@ class SpreadsTest {
     }
 
     @Test
+    fun trailingTagsAreTheTagsEndingANumberedBook() {
+        val paths = book(run("Tag Test-", 1..20), listOf("zzzz.jpg", "zWave.jpg"))
+        assertEquals(setOf(20, 21), Spreads.trailingTags(paths))
+        // A tag page before another folder's numbered pages stays: only the book's own end goes.
+        val chapters = run("A/Tag Test-", 1..10) + listOf("A/zzzz.jpg") + run("B/Tag Test-", 11..20) + listOf("B/zzzz.jpg")
+        assertEquals(setOf(21), Spreads.trailingTags(chapters))
+        // No numbered page: nothing is left out.
+        assertEquals(emptySet<Int>(), Spreads.trailingTags(listOf("Front.jpg", "Middle.jpg", "zzzz.jpg")))
+        assertEquals(emptySet<Int>(), Spreads.trailingTags(listOf("zzzz.jpg", "zWave.jpg")))
+        // Not tags: a lowercase second letter, and `xsou2`-style names.
+        assertEquals(emptySet<Int>(), Spreads.trailingTags(book(run("Tag Test-", 1..20), listOf("zombie walk.jpg"))))
+        assertEquals(emptySet<Int>(), Spreads.trailingTags(book(run("Tag Test-", 1..20), listOf("xsou2.jpg"))))
+    }
+
+    @Test
     fun v30_coverGalleryPagesAreExtras() {
         val gallery = listOf("Cover Artist box", "2nd Printing B", "promo_cover_2014")
         val paths = book(run("Bright Days # 001 - ", 0..24)) + gallery.map { "$it.jpg" }

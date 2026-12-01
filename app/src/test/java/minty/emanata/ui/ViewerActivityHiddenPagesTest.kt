@@ -188,6 +188,31 @@ class ViewerActivityHiddenPagesTest {
     }
 
     @Test
+    fun scannerTagPagesLeaveWhileTheSettingIsOn() {
+        val book = Fixtures.zip(
+            File(tmp.newFolder("tags"), "Book 03.cbz"),
+            *((1..5).map { "Book 03-%03d.png".format(it) } + "zzzz.png").map { Fixtures.entry(it, byteArrayOf(0)) }.toTypedArray()
+        )
+        // Off by default: every page shows.
+        assertFalse(Prefs(context).hideScannerTags)
+        val viewer = launch(book, 4)
+        assertEquals(6, viewer.pager().adapter!!.itemCount)
+
+        Prefs(context).hideScannerTags = true
+        idleUntil("the tag page gone") { viewer.pager().adapter?.itemCount == 5 }
+        viewer.settle()
+        // The page on screen stays; nothing hidden by hand, so nothing to unhide.
+        assertEquals(4, viewer.pager().currentItem)
+        assertFalse(viewer.unhideItem().isEnabled)
+        assertTrue(library.hiddenPages(bookId(book)).isEmpty())
+
+        Prefs(context).hideScannerTags = false
+        idleUntil("the tag page back") { viewer.pager().adapter?.itemCount == 6 }
+        viewer.settle()
+        assertEquals(4, viewer.pager().currentItem)
+    }
+
+    @Test
     fun hiddenPagesStayOutOfHistoryCounts() {
         val book = book(6)
         library.setHiddenPages(ref(book), setOf(1, 5), 6)

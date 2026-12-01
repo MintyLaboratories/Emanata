@@ -458,6 +458,8 @@ class RemotesTest {
             assertBlocked { Remotes.list("/net/s1/Series") }
             assertBlocked { Remotes.stat("/net/s1/Series/002.cbz") }
             assertBlocked { Remotes.open("/net/s1/Series/002.cbz") }
+            // The Locations sheet's free space, its first call to a share the form just stored.
+            assertBlocked { Remotes.space("s1") }
             // A book already open stops reading too.
             assertBlocked { input.read(0, ByteArray(4), 0, 4) }
             assertEquals(2, Remotes.list("/net/d1/Series").size)

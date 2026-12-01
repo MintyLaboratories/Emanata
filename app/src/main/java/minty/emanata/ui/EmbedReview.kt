@@ -1,0 +1,244 @@
+package minty.emanata.ui
+
+import android.content.Context
+import android.view.View
+import android.widget.RadioGroup
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import minty.emanata.R
+import minty.emanata.compact.Compactor
+import minty.emanata.compact.OutputMarks
+import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookId
+import minty.emanata.data.BookIds
+import minty.emanata.data.Library
+import minty.emanata.data.Prefs
+import minty.emanata.data.ReadingDirection
+import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.ComicBookInfo
+import minty.emanata.meta.EmbedAnswers
+import minty.emanata.meta.EmbedChoices
+import minty.emanata.reader.ArchiveKind
+import minty.emanata.reader.ArchiveReader
+import minty.emanata.reader.DirectionDetection
+import minty.emanata.reader.NameCharset
+import minty.emanata.util.AppDispatchers
+import java.io.File
+
+/** What "Embed metadata" embeds for a book or folder of loose images, and where each value comes from. */
+internal class EmbedSources(context: Context, private val library: Library, private val prefs: Prefs) {
+    private val app = context.applicationContext
+
+    /**
+     * What the Embed dialog offers for one book or folder: the [best] values, pages named by
+     * entry name; [names], the book's pages in book order; [embedded] when its direction was
+     * read in from the file; [detected], how detection found it; [fields] converted from
+     * ComicBookInfo in its comment; [folder] for a folder of loose images.
+     */
+    data class Proposal(
+        val path: String,
+        val best: BookMetadata,
+        val folder: Boolean = false,
+        val names: List<String> = emptyList(),
+        val embedded: Boolean = false,
+        val detected: DirectionDetection.Detected? = null,
+        val fields: List<Pair<String, String>> = emptyList()
+    )
+
+    /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]). */
+    fun book(path: String, id: BookId?, names: List<String>): BookMetadata =
+        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id))
+
+    /** What the folder of loose images at [path] embeds as it is packed ([EmbedChoices.ofFolder]). */
+    fun folder(path: String): BookMetadata = EmbedChoices.ofFolder(library, path, layoutFolder(path))
+
+    /** What the Embed dialog offers for the book, or with [folder] the folder of loose images, at [path]. Blocking. */
+    fun proposal(path: String, folder: Boolean): Proposal {
+        if (folder) return Proposal(path, folder(path), folder = true)
+        val file = File(path)
+        val id = BookIds.find(file)
+        val names = runCatching {
+            ArchiveReader.open(file, NameCharset.forBook(file, prefs.charset))?.use { r ->
+                val entries = r.entries
+                Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it].path }
+            }
+        }.getOrNull().orEmpty()
+        val detected = detected(id)
+        val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected)
+        val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
+        val fields = if (file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
+        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields)
+    }
+
+    /** The folder whose layout the reader applies to what is at [path]: its folder with "Per-folder layout" on, else none. */
+    private fun layoutFolder(path: String): String? = if (prefs.perSeries) File(path).parent else null
+
+    /** The reading direction found for book [id] when it was last opened or looked at; null when none was. */
+    private fun detected(id: BookId?): DirectionDetection.Detected? {
+        val facts = BookFactsCache(app).apply { load() }.get(id) ?: return null
+        return facts.slices?.found ?: facts.detected
+    }
+}
+
+/**
+ * The Embed dialog: for each book (or folder of loose images) in turn, the values "Embed
+ * metadata" writes, pre-filled with the best ones, each saying where it comes from. The user
+ * changes them or confirms as they are; confirmed values are vetted ([EmbedAnswers]). "Use
+ * these answers for the rest" gives the books after it the same answers, unseen.
+ */
+internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources) {
+    /**
+     * Steps through [paths] (folders with [folders]); [done] hears what was confirmed, by path,
+     * when the last is answered or the dialog is canceled (those confirmed before it kept).
+     */
+    fun show(paths: List<String>, folders: Boolean, done: (Map<String, BookMetadata>) -> Unit) {
+        val confirmed = LinkedHashMap<String, BookMetadata>()
+        fun step(i: Int) {
+            if (i >= paths.size) return done(confirmed)
+            activity.lifecycleScope.launch {
+                val proposal = withContext(AppDispatchers.io) { sources.proposal(paths[i], folders) }
+                ask(proposal, i, paths.size, { done(confirmed) }) { answer, rest ->
+                    confirmed[proposal.path] = EmbedAnswers.confirmed(proposal.best, answer)
+                    if (!rest || i + 1 >= paths.size) return@ask step(i + 1)
+                    activity.lifecycleScope.launch {
+                        val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, folders) } }
+                        for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
+                        done(confirmed)
+                    }
+                }
+            }
+        }
+        step(0)
+    }
+
+    /** Asks about [proposal], book [index] of [count]; [answered] hears the answer and whether it goes for the rest. */
+    private fun ask(proposal: EmbedSources.Proposal, index: Int, count: Int, canceled: () -> Unit, answered: (EmbedAnswers.Answer, Boolean) -> Unit) {
+        val view = activity.layoutInflater.inflate(R.layout.dialog_embed, null)
+        view.findViewById<TextView>(R.id.embed_book).text = File(proposal.path).name
+        val best = proposal.best
+        val offered = best.direction?.dir
+        view.findViewById<TextView>(R.id.embed_direction_source).text = offered?.let {
+            activity.getString(R.string.direction_info, activity.getString(label(it)), source(proposal))
+        } ?: activity.getString(R.string.embed_source_none)
+        val group = view.findViewById<RadioGroup>(R.id.embed_direction)
+        group.check(idOf(offered))
+        val cover = view.findViewById<MaterialSwitch>(R.id.embed_cover)
+        val coverAt = best.cover?.let { proposal.names.indexOf(it) }?.takeIf { it >= 0 }
+        if (coverAt != null) cover.text = activity.getString(R.string.embed_cover, coverAt + 1)
+        show(coverAt != null, cover, view.findViewById(R.id.embed_cover_source))
+        val spreads = view.findViewById<MaterialSwitch>(R.id.embed_spreads)
+        val res = activity.resources
+        val parts = listOfNotNull(
+            best.alone.size.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.embed_spreads_alone, it, it) },
+            best.pairedWithNext.size.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.embed_spreads_paired, it, it) }
+        )
+        if (parts.isNotEmpty()) spreads.text = activity.getString(R.string.embed_spreads, parts.joinToString(", "))
+        show(parts.isNotEmpty(), spreads, view.findViewById(R.id.embed_spreads_source))
+        val fields = view.findViewById<TextView>(R.id.embed_fields)
+        fields.text = activity.getString(R.string.embed_fields, proposal.fields.joinToString("\n") { (k, v) -> activity.getString(R.string.embed_field, k, v) })
+        show(proposal.fields.isNotEmpty(), fields)
+        val rest = view.findViewById<MaterialCheckBox>(R.id.embed_rest)
+        show(index + 1 < count, rest)
+        var answered = false
+        AlertDialog.Builder(activity)
+            .setTitle(if (count > 1) activity.getString(R.string.embed_title_of, index + 1, count) else activity.getString(R.string.embed_title))
+            .setView(view)
+            .setPositiveButton(R.string.embed_confirm) { _, _ ->
+                answered = true
+                val picked = directionOf(group.checkedRadioButtonId)
+                answered(EmbedAnswers.Answer(picked, picked != offered, cover.isChecked, spreads.isChecked), rest.isChecked)
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { if (!answered) canceled() }
+            .show()
+    }
+
+    /** Where [proposal]'s direction comes from, as the reader sheet says it. */
+    private fun source(proposal: EmbedSources.Proposal): String {
+        val direction = proposal.best.direction ?: return ""
+        return when (direction.from) {
+            BookMetadata.From.BOOK -> activity.getString(
+                when {
+                    proposal.folder -> R.string.direction_source_folder
+                    proposal.embedded -> R.string.direction_source_embedded
+                    else -> R.string.direction_source_book
+                }
+            )
+            BookMetadata.From.FOLDER -> activity.getString(if (proposal.folder) R.string.embed_source_parent else R.string.direction_source_folder)
+            BookMetadata.From.DETECTED -> activity.getString(R.string.embed_source_detected, proposal.detected?.let(::detectedFrom).orEmpty())
+        }
+    }
+
+    private fun detectedFrom(found: DirectionDetection.Detected): String = when (found.source) {
+        DirectionDetection.Source.COMIC_INFO -> activity.getString(R.string.direction_from_comic_info)
+        DirectionDetection.Source.COVER -> activity.getString(R.string.direction_from_cover)
+        DirectionDetection.Source.PUBLISHER -> activity.getString(R.string.direction_from_publisher, found.detail.orEmpty())
+        DirectionDetection.Source.SHAPE -> activity.getString(R.string.direction_from_shape)
+        DirectionDetection.Source.SEAMS -> activity.getString(R.string.direction_from_seams)
+        DirectionDetection.Source.EMBEDDED, DirectionDetection.Source.EMBEDDED_UNVETTED -> activity.getString(R.string.direction_from_embedded)
+    }
+
+    private fun show(visible: Boolean, vararg views: View) {
+        for (v in views) v.visibility = if (visible) View.VISIBLE else View.GONE
+    }
+
+    private companion object {
+        fun label(dir: ReadingDirection): Int = when (dir) {
+            ReadingDirection.LTR -> R.string.reading_ltr
+            ReadingDirection.RTL -> R.string.reading_rtl
+            ReadingDirection.TTB -> R.string.reading_ttb
+        }
+
+        fun idOf(dir: ReadingDirection?): Int = when (dir) {
+            ReadingDirection.LTR -> R.id.embed_ltr
+            ReadingDirection.RTL -> R.id.embed_rtl
+            ReadingDirection.TTB -> R.id.embed_ttb
+            null -> R.id.embed_none
+        }
+
+        fun directionOf(id: Int): ReadingDirection? = when (id) {
+            R.id.embed_ltr -> ReadingDirection.LTR
+            R.id.embed_rtl -> ReadingDirection.RTL
+            R.id.embed_ttb -> ReadingDirection.TTB
+            else -> null
+        }
+    }
+}
+
+/**
+ * The Embed metadata row of a Convert sheet [view] for [paths] (folders with [folders]):
+ * checked as last confirmed ([Prefs.embedMetadata]); "Review…" opens the Embed dialog on top
+ * and checks the box once anything was confirmed.
+ */
+internal class EmbedRow(
+    activity: AppCompatActivity,
+    view: View,
+    private val prefs: Prefs,
+    sources: EmbedSources,
+    paths: List<String>,
+    folders: Boolean
+) {
+    private val box = view.findViewById<MaterialCheckBox>(R.id.convert_embed).apply { isChecked = prefs.embedMetadata }
+    private val reviewed = LinkedHashMap<String, BookMetadata>()
+
+    init {
+        view.findViewById<View>(R.id.convert_embed_review).setOnClickListener {
+            EmbedReview(activity, sources).show(paths, folders) { confirmed ->
+                reviewed.putAll(confirmed)
+                if (confirmed.isNotEmpty()) box.isChecked = true
+            }
+        }
+    }
+
+    /** As the sheet is confirmed: the box remembered, and what to embed; null when unchecked. */
+    fun confirmed(): FileJobs.Embed? {
+        prefs.embedMetadata = box.isChecked
+        return if (box.isChecked) FileJobs.Embed(reviewed.toMap()) else null
+    }
+}

@@ -1577,14 +1577,15 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     }
 
     /**
-     * "Repack as CBZ" or "Not now" for solid archive [book], with how long it takes and In
-     * place as Compact shares it. Not now, or the note dismissed, is kept for the book: not
-     * offered again.
+     * "Repack as CBZ" or "Not now" for solid archive [book], with how long it takes, In
+     * place as Compact shares it, and Embed metadata ([EmbedRow]). Not now, or the note
+     * dismissed, is kept for the book: not offered again.
      */
     private fun askRepack(book: BookRef) {
         var answered = false
         val view = FileActions.compactOptions(this, prefs, skipHidden = false)
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
+        val embed = EmbedRow(this, view, prefs, EmbedSources(this, library, prefs), listOf(book.path), folders = false)
         val jobs = FileJobs(this, library, prefs)
         val forecast = jobs.forecast(listOf(book.path), FileJobs.Rebuild.REPACK)
         TimeText.show(view.findViewById(R.id.convert_estimate), lifecycleScope, forecast)
@@ -1594,7 +1595,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             .setView(view)
             .setPositiveButton(R.string.more_repack) { _, _ ->
                 answered = true
-                repack(jobs, File(book.path), inPlace.isChecked, forecast)
+                repack(jobs, File(book.path), inPlace.isChecked, forecast, embed.confirmed())
             }
             .setNegativeButton(R.string.repack_not_now, null)
             .setOnDismissListener {
@@ -1608,9 +1609,9 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
      * Queues repacking [book] as CBZ, beside it or [inPlace], and leaves the reader for the
      * library, where the operation shows: the book is let go first, as a rebuild leaves
      * books open in the reader alone; its place is kept, and follows the new file. Each book
-     * is expected to take what [forecast] says.
+     * is expected to take what [forecast] says; metadata is embedded as [embed] says.
      */
-    private fun repack(jobs: FileJobs, book: File, inPlace: Boolean, forecast: Future<List<Double>>) {
+    private fun repack(jobs: FileJobs, book: File, inPlace: Boolean, forecast: Future<List<Double>>, embed: FileJobs.Embed?) {
         if (file != book) return
         prefs.compactInPlace = inPlace
         stopAutoScroll()
@@ -1619,7 +1620,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         openJob?.cancel()
         closeSource()
         file = null
-        FileActions.startRebuild(jobs, listOf(book.absolutePath), FileJobs.Rebuild.REPACK, inPlace, forecast = forecast)
+        FileActions.startRebuild(jobs, listOf(book.absolutePath), FileJobs.Rebuild.REPACK, inPlace, forecast = forecast, embed = embed)
         toast(R.string.repack_started)
         finish()
     }

@@ -129,7 +129,7 @@ class ConvertTimesTest {
 
     @Test
     fun theEstimateLineHidesWhenNothingCanBeEstimated() {
-        val dialog = AlertDialog.Builder(controller.get()).setView(R.layout.dialog_estimate).show()
+        val dialog = AlertDialog.Builder(controller.get()).setView(R.layout.dialog_compact).show()
         val line = dialog.findViewById<TextView>(R.id.convert_estimate)!!
         val failed = CompletableFuture<List<Double>>().apply { completeExceptionally(IOException("unreadable")) }
         TimeText.show(line, controller.get().lifecycleScope, failed)

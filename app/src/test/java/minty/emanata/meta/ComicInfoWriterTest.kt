@@ -145,6 +145,9 @@ class ComicInfoWriterTest {
         )
         // The keyless fourth page matches by its index.
         assertEquals("Advertisement Other", ComicInfoWriter.pages(listOf(OutputPage("d.jpg", 1, source = "d.jpg", sourceIndex = 3)), tagged.pages).single().type)
+        // A key naming the file without its folder matches too.
+        val bare = listOf(ComicInfo.Page.of(listOf("Image" to "0", "Key" to "b.jpg", "Type" to "InnerCover"))!!)
+        assertEquals("InnerCover", ComicInfoWriter.pages(listOf(OutputPage("b.jxl", 1, source = "Book/b.jpg", sourceIndex = 5)), bare).single().type)
     }
 
     @Test

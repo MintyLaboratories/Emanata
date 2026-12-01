@@ -73,8 +73,8 @@ object ComicInfoWriter {
 
     /**
      * The `<Page>`s of a book whose pages are [pages], carrying what the [source] ComicInfo's
-     * pages hold: a source page is matched by its `Key` against [OutputPage.source] when it has
-     * one, else by its `Image` against [OutputPage.sourceIndex].
+     * pages hold: a source page is matched by its `Key` against [OutputPage.source] (its path,
+     * else its file name) when it has one, else by its `Image` against [OutputPage.sourceIndex].
      * - `Image` counts pages from 0; `Key`, `ImageSize` and, where known, `ImageWidth` and
      *   `ImageHeight` are this book's (unknown ones are carried only for a page kept as it was).
      * - `DoublePage="true"` marks a wide page; a page known not to be wide has none; an unknown
@@ -91,7 +91,7 @@ object ComicInfoWriter {
             if (key != null) byKey.putIfAbsent(key, p) else byImage.putIfAbsent(p.image, p)
         }
         return pages.mapIndexed { i, p ->
-            val old = p.source?.let { byKey[it] } ?: byImage[p.sourceIndex]?.takeIf { p.sourceIndex >= 0 }
+            val old = p.source?.let { byKey[it] ?: byKey[it.substringAfterLast('/')] } ?: byImage[p.sourceIndex]?.takeIf { p.sourceIndex >= 0 }
             val attributes = ArrayList<Pair<String, String>>()
             attributes += "Image" to i.toString()
             val carried = old?.type?.split(' ', '\t', '\r', '\n')?.filter { it.isNotEmpty() }.orEmpty()

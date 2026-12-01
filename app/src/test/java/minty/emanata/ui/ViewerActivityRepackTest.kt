@@ -159,9 +159,11 @@ class ViewerActivityRepackTest {
         val viewer = launch(book)
         val dialog = offer() ?: throw AssertionError("no offer")
         dialog.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.compact_in_place)!!.isChecked = true
+        dialog.findViewById<com.google.android.material.checkbox.MaterialCheckBox>(R.id.convert_embed)!!.isChecked = true
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         idle()
         assertTrue(viewer.isFinishing)
+        assertTrue(Prefs(context).embedMetadata)
         assertFalse(OpenBooks.isOpen(book.absolutePath))
         assertTrue(Prefs(context).compactInPlace)
         val cbz = File(dir, "one.cbz")
@@ -172,6 +174,9 @@ class ViewerActivityRepackTest {
         assertTrue(cbz.isFile)
         assertFalse(book.exists())
         assertNotEquals(0, cbz.length())
+        // Embed metadata checked: Emanata's data in a new ComicInfo.xml.
+        val info = java.util.zip.ZipFile(cbz).use { z -> minty.emanata.reader.ComicInfo.parse(z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes()) }
+        assertNotNull(info.emanata)
         assertFalse("not offered for the CBZ", library.repackDeclined(bookId(cbz)))
     }
 

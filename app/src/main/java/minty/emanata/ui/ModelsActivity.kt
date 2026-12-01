@@ -34,6 +34,7 @@ import minty.emanata.ai.AiChain
 import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModel
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DetectorModel
@@ -82,17 +83,19 @@ object ModelText {
         is CatalogModel -> context.getString(R.string.ai_model_details, m.scale, size(context, m.bytes), m.source.license)
         is ShaderModel -> context.getString(R.string.ai_model_details, m.scale, size(context, m.bytes), m.source.license)
         is UserModel -> context.getString(R.string.ai_model_details_imported, m.scale, size(context, m.bytes))
+        is BuiltInModel -> context.getString(R.string.ai_model_details_builtin, m.scale)
     }
 
     /** What a model manager's row says of [m] before it is tapped: its scale, and for an imported model that it is imported. */
     fun scale(context: Context, m: AiModel): String =
         if (m is UserModel) context.getString(R.string.ai_model_scale_imported, m.scale) else context.getString(R.string.ai_model_scale, m.scale)
 
-    /** Everything known of [m]: its details and attribution ([attribution]), or for an imported model [imported]. */
+    /** Everything known of [m]: its details and attribution ([attribution]), for an imported model [imported], for a built-in filter what it does. */
     fun info(context: Context, m: AiModel): String = when (m) {
         is CatalogModel -> attribution(context, m, m.source)
         is ShaderModel -> attribution(context, m, m.source)
         is UserModel -> imported(context, m)
+        is BuiltInModel -> context.getString(R.string.ai_model_info_builtin, details(context, m))
     }
 
     /** What a model manager's row of [m] shows once tapped: its full name where its row shows a shorter one, then everything known of it ([info]). */
@@ -112,7 +115,7 @@ object ModelText {
     fun blurb(context: Context, m: AiModel, pageMs: Long = pageMs(context, m)): String {
         val lines = ArrayList<String>(2)
         description(context, m)?.let { text ->
-            lines += if (m.id == ModelCatalog.DEFAULT_UPSCALE) context.getString(R.string.ai_model_default, text) else text
+            lines += if (ModelCatalog.isDefault(m.id)) context.getString(R.string.ai_model_default, text) else text
         }
         slow(context, pageMs)?.let { lines += it }
         return lines.joinToString("\n")
@@ -123,6 +126,7 @@ object ModelText {
         is CatalogModel -> m.blurb
         is ShaderModel -> m.blurb
         is UserModel -> null
+        is BuiltInModel -> m.blurb
     }?.let { context.getString(blurbText(it)) }
 
     private fun blurbText(b: ModelBlurb): Int = when (b) {
@@ -133,6 +137,7 @@ object ModelText {
         ModelBlurb.DESCREEN_V2 -> R.string.ai_blurb_descreen_v2
         ModelBlurb.DESCREEN_V3 -> R.string.ai_blurb_descreen_v3
         ModelBlurb.ARTIFACT_REMOVAL -> R.string.ai_blurb_artifact_removal
+        ModelBlurb.JPEG_CLEANUP -> R.string.ai_blurb_jpeg_cleanup
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir
         ModelBlurb.CUNNY -> R.string.ai_blurb_cunny
         ModelBlurb.ARTCNN -> R.string.ai_blurb_artcnn
@@ -532,6 +537,13 @@ class ModelsActivity : AppCompatActivity() {
             val status = row.findViewById<TextView>(R.id.status)
             val progress = row.findViewById<LinearProgressIndicator>(R.id.progress)
             val action = row.findViewById<MaterialButton>(R.id.action)
+            if (m is BuiltInModel) {
+                status.isVisible = true
+                status.setText(R.string.ai_builtin)
+                progress.isVisible = false
+                action.isVisible = false
+                continue
+            }
             if (m is UserModel) {
                 status.isVisible = false
                 progress.isVisible = false

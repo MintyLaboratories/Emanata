@@ -18,6 +18,7 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.AiThresholds
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DownloadFailure
@@ -108,10 +109,10 @@ class SettingsAiTest {
     }
 
     @Test
-    fun aiIsOffByDefaultWithOnlyAnUpscaler() {
+    fun aiIsOffByDefaultWithTheJpegCleanupAndAnUpscaler() {
         val prefs = Prefs(context)
         assertFalse(prefs.aiEnabled)
-        assertNull(prefs.aiModel(AiStep.ARTIFACTS))
+        assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS))
         assertNull(prefs.aiModel(AiStep.DESCREEN))
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE))
         assertTrue(prefs.saverAi)
@@ -121,7 +122,7 @@ class SettingsAiTest {
         PreferenceManager.setDefaultValues(context, R.xml.settings, true)
         val written = Prefs(context)
         assertFalse(written.aiEnabled)
-        assertNull(written.aiModel(AiStep.ARTIFACTS))
+        assertEquals(BuiltInModels.JPEG_CLEANUP.id, written.aiModel(AiStep.ARTIFACTS))
         assertNull(written.aiModel(AiStep.DESCREEN))
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, written.aiModel(AiStep.UPSCALE))
         assertTrue(written.saverAi)
@@ -518,6 +519,7 @@ class SettingsAiTest {
         assertTrue(AiChain.slow(AiChain.pageMs(slowest)))
         prefs.aiEnabled = true
         for (m in slowest) prefs.setAiModel(m.step, m.id)
+        prefs.setAiModel(AiStep.ARTIFACTS, null, ChainKind.MANGA)
         // The advanced steps show while Keep it simple hides their pickers.
         assertTrue(prefs.keepSimple)
         var ai = settings().findPreference<Preference>(Prefs.KEY_AI)!!
@@ -600,6 +602,8 @@ class SettingsAiTest {
         val times = PageTimes.of(context)
         times.clear()
         try {
+            // Catalog models' times alone: the built-in JPEG cleanup's is not scaled by them.
+            for (kind in ChainKind.entries) Prefs(context).setAiModel(AiStep.ARTIFACTS, null, kind)
             val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
             val fragment = settings()
             val manga = fragment.findPreference<AiLoadPreference>("ai_load_manga")!!
@@ -628,6 +632,7 @@ class SettingsAiTest {
         times.clear()
         try {
             Prefs(context).aiEnabled = true
+            for (kind in ChainKind.entries) Prefs(context).setAiModel(AiStep.ARTIFACTS, null, kind)
             val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
             val chains = ChainKind.entries.associateWith { listOf<AiModel>(upscale) }
             val slow = context.getString(R.string.ai_chain_slow)
@@ -656,10 +661,10 @@ class SettingsAiTest {
     }
 
     @Test
-    fun bothDefaultChainsStartWithOnlyTheDefaultUpscaler() {
+    fun bothDefaultChainsStartWithTheJpegCleanupAndTheDefaultUpscaler() {
         val prefs = Prefs(context)
         for (kind in ChainKind.entries) {
-            assertNull(prefs.aiModel(AiStep.ARTIFACTS, kind))
+            assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS, kind))
             assertNull(prefs.aiModel(AiStep.DESCREEN, kind))
             assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE, kind))
         }

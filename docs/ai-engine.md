@@ -4,18 +4,19 @@ How the app runs AI models and shader chains on pages, and where the models come
 
 ## Overview
 
-A book's chain (its own picks in the library, else the global ones) is a list of models that run on each page in turn. A model is one of two kinds:
+A book's chain (its own picks in the library, else the global ones) is a list of models that run on each page in turn. A model is one of three kinds:
 
 | Kind | Files | Runs on | Section |
 | --- | --- | --- | --- |
 | ncnn model | `.param` and `.bin` | GPU through Vulkan, else CPU | [How a model runs](#how-a-model-runs) |
 | Shader chain | mpv-style GLSL hook shaders (Anime4K) | GPU through OpenGL ES 3 | [GPU shader chains](#gpu-shader-chains) |
+| Built-in filter | none: part of the app | CPU | [Quick JPEG cleanup](#quick-jpeg-cleanup) |
 
 Each model has a step: artifact removal, descreen or upscale.
 
-Both kinds cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process.
+ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.
 
-Models are downloaded on demand or imported by the user. None is bundled.
+Models are downloaded on demand or imported by the user. None is bundled; the built-in filter is code.
 
 ## AI in the reader
 
@@ -401,6 +402,31 @@ Heat is read as calibration reads it:
 - Every ncnn call on a model runs on the thread it opened on. That thread lives as long as the process: its OpenMP runtime aborts when started again.
 - AI pages share one thread. The covers' text detector has its own, CPU only, so neither waits for the other.
 - Each thread's ncnn threads are placed on the large cores before each CPU run and let go before each GPU run.
+
+## Quick JPEG cleanup
+
+Classes: `DeJpeg`, `JpegTables`, `BuiltInModels`.
+
+Artifact removal's default: a classical filter that cleans JPEG block edges and ringing using the quantization steps stored in the page's own file. Own code from published ideas (Nosratinia 2001, POCS, the bilateral filter, He et al.'s guided filter).
+
+### Which pages
+
+- JPEG pages only: the file's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
+- Decoded at full size only: a page past 8 MP, reduced for the chain, skips it.
+- The file's 8 x 8 grid is found in the decoded pixels: the offset (and quarter turn) under which the luma's DCT coefficients sit closest to whole multiples of the file's steps, pure black and white first let past the limits the decoder clipped them to. A crop, a half of a spread or a turned page still fits. A page with no clear grid (resized, color-managed, or not from that file) is left alone.
+- Not run: lossless, hierarchical or 12-bit JPEG, CMYK, RGB-stored JPEG, and files whose four lowest-frequency luma steps average below 2.
+- It follows the cleanup threshold, as every artifact remover does.
+
+### What it does
+
+1. Luma: the mean of 16 shifted 8 x 8 DCTs (every second pixel each way), each dropping AC coefficients below 0.4 times their step.
+2. A 7 x 7 bilateral filter: range sigma 1.5 times the mean of the four lowest-frequency luma steps, spatial sigma 2.5.
+3. Each coefficient on the file's grid is put back into the step the file stored (quantization constraint).
+4. Chroma follows the cleaned luma through a guided filter (radius 1; regularization 64 for subsampled chroma, 16 for full).
+5. Gray pages stay gray.
+
+- Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
+- Its pages are keyed by its version, so a change to the filter never shows pages made the old way.
 
 ## GPU shader chains
 

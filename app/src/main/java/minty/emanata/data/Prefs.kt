@@ -605,10 +605,10 @@ class Prefs(context: Context) {
 
     /**
      * The id of [step]'s model ([minty.emanata.ai.Models]) in [kind]'s default chain; null for none. Only a
-     * choice is stored: Upscale without one runs [ModelCatalog.DEFAULT_UPSCALE], the others none, in either chain.
+     * choice is stored: a step without one runs its default ([ModelCatalog.defaultFor]) in either chain.
      */
     fun aiModel(step: AiStep, kind: ChainKind = ChainKind.OTHER): String? =
-        sp.getString(aiKey(step, kind), null).let { it ?: if (step == AiStep.UPSCALE) ModelCatalog.DEFAULT_UPSCALE else null }
+        sp.getString(aiKey(step, kind), null).let { it ?: ModelCatalog.defaultFor(step) }
             ?.takeIf { it != AI_NONE && it.isNotEmpty() }
 
     /** Sets [step]'s model in [kind]'s default chain to model id [id], or none for null. */

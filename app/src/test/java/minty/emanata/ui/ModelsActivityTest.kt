@@ -11,6 +11,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
 import minty.emanata.R
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelImports
@@ -86,7 +87,8 @@ class ModelsActivityTest {
     }
 
     /** Every model row, in screen order; not the cover text detector's. */
-    private fun rows(activity: ModelsActivity): List<View> {
+    /** Every model's row, the built-in filters' first (Artifact removal's card leads). */
+    private fun allRows(activity: ModelsActivity): List<View> {
         val list = activity.findViewById<LinearLayout>(R.id.models_list)
         return (0 until list.childCount).map { list.getChildAt(it) }.filter { it.id != R.id.cover_text_card }.flatMap { v ->
             val box = v.findViewById<LinearLayout>(R.id.card_rows) ?: return@flatMap emptyList()
@@ -94,10 +96,16 @@ class ModelsActivityTest {
         }
     }
 
+    /** The rows of models with files: the catalog's in order, its shader chains, then the imported ones. */
+    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).drop(BuiltInModels.all.size)
+
     private fun open(): ModelsActivity {
         val activity = Robolectric.buildActivity(ModelsActivity::class.java).setup().get()
         // The state shows once read off the main thread.
-        idleUntil("every model row's state") { rows(activity).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } }
+        idleUntil("every model row's state") {
+            rows(activity).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
+                allRows(activity).take(BuiltInModels.all.size).all { it.findViewById<TextView>(R.id.status).text.isNotEmpty() }
+        }
         return activity
     }
 
@@ -105,9 +113,9 @@ class ModelsActivityTest {
     fun everyCatalogModelHasARowUnderItsStep() {
         Prefs(context).keepSimple = false
         val activity = open()
-        val rows = rows(activity)
+        val rows = allRows(activity)
         val all = AiStep.entries.flatMap { Models.forStep(it) }
-        assertEquals(ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
+        assertEquals(BuiltInModels.all.size + ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
         for ((m, row) in all.zip(rows)) {
             assertEquals(View.VISIBLE, row.visibility)
             assertEquals(ModelNames.short(m), row.findViewById<TextView>(R.id.title).text.toString())
@@ -118,8 +126,25 @@ class ModelsActivityTest {
             assertEquals(ModelText.blurb(activity, m), blurb.text.toString())
             assertEquals(m.id, blurb.text.isNotEmpty(), blurb.visibility == View.VISIBLE)
         }
-        val waifu2x = rows[ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
+        val waifu2x = rows[BuiltInModels.all.size + ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
         assertEquals("Faithful, fast and reliable clarity improvement; does little for blurry art or jagged lines (default)", waifu2x.findViewById<TextView>(R.id.blurb).text.toString())
+    }
+
+    @Test
+    fun theBuiltInFilterLeadsArtifactRemovalSayingBuiltInWithNothingToDownload() {
+        val activity = open()
+        val row = allRows(activity).first()
+        val m = BuiltInModels.JPEG_CLEANUP
+        assertEquals("Quick JPEG cleanup", row.findViewById<TextView>(R.id.title).text.toString())
+        assertEquals("1×", row.findViewById<TextView>(R.id.subtitle).text.toString())
+        assertTrue(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
+        assertEquals(activity.getString(R.string.ai_builtin), row.findViewById<TextView>(R.id.status).text.toString())
+        assertEquals(View.VISIBLE, row.findViewById<View>(R.id.status).visibility)
+        assertEquals(View.GONE, row.findViewById<View>(R.id.action).visibility)
+        row.performClick()
+        val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
+        assertTrue(text, text.startsWith(ModelText.details(activity, m)) && text.contains("nothing to download"))
+        assertEquals(View.GONE, row.findViewById<View>(R.id.model_info_link).visibility)
     }
 
     @Test

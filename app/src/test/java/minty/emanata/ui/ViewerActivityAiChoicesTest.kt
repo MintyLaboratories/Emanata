@@ -14,6 +14,7 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
 import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.PageClass
 import minty.emanata.ai.DownloadState
@@ -413,15 +414,17 @@ class ViewerActivityAiChoicesTest {
         val sheet = ReaderSheet(viewer)
         val bar = sheet.view<AiLoadBar>(R.id.ai_load_bar)
         val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
-        assertEquals(upscale.pageMs, bar.pageMs)
-        assertEquals(AiLoadBar.describe(context, upscale.pageMs), bar.contentDescription)
+        // The default JPEG cleanup counts in every default chain.
+        val cleanup = BuiltInModels.JPEG_CLEANUP.pageMs
+        assertEquals(cleanup + upscale.pageMs, bar.pageMs)
+        assertEquals(AiLoadBar.describe(context, cleanup + upscale.pageMs), bar.contentDescription)
         assertFalse("dimmed while AI processing is off", bar.isEnabled)
         pickOpenComic(viewer, sheet)
         assertTrue(bar.isEnabled)
-        assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
+        assertEquals(cleanup + ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
         // Manga's chain, still the default one.
         sheet.tap(R.id.btn_ai_manga)
-        assertEquals(upscale.pageMs, bar.pageMs)
+        assertEquals(cleanup + upscale.pageMs, bar.pageMs)
         // This book's own, with nothing picked.
         Prefs(context).aiEnabled = false
         sheet.tap(R.id.btn_ai_book)

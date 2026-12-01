@@ -166,7 +166,7 @@ class ModelPicker(
 
         val chosen: Boolean get() = if (row.models.isEmpty()) picked == null else row.indexOf(picked) >= 0
 
-        private val title: String = row.models.singleOrNull()?.takeIf { it.id == ModelCatalog.DEFAULT_UPSCALE }
+        private val title: String = row.models.singleOrNull()?.takeIf { ModelCatalog.isDefault(it.id) }
             ?.let { context.getString(R.string.ai_model_default, row.name) } ?: row.name
 
         init {

@@ -153,6 +153,14 @@ class AiRendered(val bitmap: Bitmap, val run: PageRun)
  */
 class ChainRun(val bitmap: Bitmap?, val fallback: Fallback?, val ran: Int, val ms: Long, val early: Boolean = false, val detail: Bitmap? = null)
 
+/**
+ * A model of a chain that runs on a whole page at once, not in tiles ([AiPages.chain]): [apply]
+ * gives [page] cleaned (kept gray when [gray]), or null to pass it on as it is ([DeJpeg]).
+ */
+internal fun interface PageFilter {
+    fun apply(page: Bitmap, gray: Boolean, canceled: () -> Boolean): Bitmap?
+}
+
 /** A model of a chain that runs on a page: [index] in the chain, on an input of [pixels]. */
 data class ChainStep(val index: Int, val pixels: Long)
 
@@ -218,7 +226,8 @@ internal object AiPages {
     }
 
     /**
-     * [src] through [sessions]' models in turn, then resampled as [plan] (in [src]'s pixels)
+     * [src] through [sessions]' models in turn (where [filters] has one for its index, that
+     * filter instead, on the whole page; null sessions are such), then resampled as [plan] (in [src]'s pixels)
      * and [scaling] say, never sharpened ([Scaling.unsharpened]); no bitmap when the chain falls back ([ChainRun.fallback]), when
      * nothing else is made: the page shows as it would without AI. Only the models of [steps]
      * run (by default: an upscaler where the page shows larger than its input to it, and every
@@ -230,10 +239,12 @@ internal object AiPages {
      * the models after it too little time. [onStep] hears each model's run on its input, once
      * it ran a tile. With [keepBytes] above 0 the last model's output is kept as the run's
      * [ChainRun.detail], reduced evenly to at most [keepBytes] ([reduced]). Throws
-     * [java.util.concurrent.CancellationException] once [canceled]. [src] is only read.
+     * [java.util.concurrent.CancellationException] once [canceled]. [src] is only read. A filter
+     * that leaves the page as it is counts as not run; when none of [steps] ran, the chain falls
+     * back as [Fallback.UNNEEDED].
      */
     fun chain(
-        sessions: List<Session>,
+        sessions: List<Session?>,
         src: Bitmap,
         plan: Plan,
         scaling: Scaling = Scaling.DEFAULT,
@@ -246,10 +257,11 @@ internal object AiPages {
         expect: (index: Int, pixels: Long) -> Long = { _, _ -> 0L },
         onStep: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
         steps: List<ChainStep> = steps(
-            sessions.map { ChainModel(AiStep.ARTIFACTS, it.geometry.scale) }, src.width, src.height, plan,
+            sessions.map { ChainModel(AiStep.ARTIFACTS, it?.geometry?.scale ?: 1) }, src.width, src.height, plan,
             AiThresholds(cleanupPct = AiThresholds.ALWAYS)
         ),
-        keepBytes: Long = 0
+        keepBytes: Long = 0,
+        filters: Map<Int, PageFilter> = emptyMap()
     ): ChainRun {
         val start = clock()
         if (steps.isEmpty()) return ChainRun(null, Fallback.UNNEEDED, 0, 0)
@@ -264,10 +276,26 @@ internal object AiPages {
         var ran = 0
         try {
             for ((n, step) in steps.withIndex()) {
-                val session = sessions[step.index]
                 // Time left for this model: what the models after it are expected to take is kept for them.
                 val left = limits.timeoutMs - spent - expected.drop(n + 1).sum()
                 if (left <= 0) return ChainRun(null, Fallback.TIMEOUT, ran, clock() - start)
+                val filter = filters[step.index]
+                if (filter != null) {
+                    gate()?.let { return ChainRun(null, it, ran, clock() - start) }
+                    TileEngine.held(hold, canceled, clock)
+                    val t0 = clock()
+                    val g = gray ?: GrayPages.isGray(page).also { gray = it }
+                    val out = Cancellation.during(canceled) { filter.apply(page, g, canceled) }
+                    val ms = clock() - t0
+                    spent += ms
+                    if (out == null) continue
+                    onStep(step.index, step.pixels, RunStats(1, 1, longArrayOf(ms), ms))
+                    if (page !== src) page.recycle()
+                    page = out
+                    ran++
+                    continue
+                }
+                val session = sessions[step.index] ?: return ChainRun(null, Fallback.FAILED, ran, clock() - start)
                 val run = TileEngine.run(session, page, limits.copy(timeoutMs = left), canceled, gate, clock, hold, gray)
                 spent += run.stats.totalMs
                 if (run.stats.tiles > 0) onStep(step.index, step.pixels, run.stats)
@@ -278,6 +306,7 @@ internal object AiPages {
                 scale *= session.geometry.scale
                 ran++
             }
+            if (ran == 0) return ChainRun(null, Fallback.UNNEEDED, 0, clock() - start)
             val out = Cancellation.during(canceled) { BitmapUtils.resample(page, scaled(plan, scale), linear, scaling.unsharpened) }
             if (keepBytes <= 0 || page === src) return ChainRun(out, null, ran, clock() - start)
             val full = page

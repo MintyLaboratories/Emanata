@@ -129,7 +129,7 @@ class DecodedGrayPagesTest {
         assertFalse(GrayPages.isGray(decoded(out.toByteArray())))
     }
 
-    private companion object {
+    internal companion object {
         const val W = 40
         const val H = 30
 

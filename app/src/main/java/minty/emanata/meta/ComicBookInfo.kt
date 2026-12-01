@@ -29,23 +29,29 @@ object ComicBookInfo {
     /** Deepest nesting read; real data nests three levels. */
     private const val MAX_DEPTH = 32
 
+    /** Lines starting with `{` tried at most, so a crafted comment cannot make the search slow. */
+    private const val MAX_TRIES = 16
+
     /**
      * The ComicBookInfo in archive [comment] (UTF-8, as its format says): a JSON object
-     * holding a `ComicBookInfo/…` key, starting a line and with nothing after it on its last
-     * line. [Found.without] leaves out that object with its lines and one line break next to
+     * holding a `ComicBookInfo/…` key, starting a line (one of the first [MAX_TRIES] that start
+     * with `{`) and with nothing after it on its last line. [Found.without] leaves out that object with its lines and one line break next to
      * them. Null when there is none, or the comment is not UTF-8.
      */
     fun find(comment: ByteArray): Found? {
         if (comment.isEmpty()) return null
         val text = String(comment, Charsets.UTF_8)
         if (!text.toByteArray(Charsets.UTF_8).contentEquals(comment)) return null
-        var from = 0
-        while (true) {
-            val brace = text.indexOf('{', from)
-            if (brace < 0) return null
-            from = brace + 1
-            val lineStart = (brace - 1 downTo 0).firstOrNull { text[it] == '\n' || text[it] == '\r' }?.plus(1) ?: 0
-            if (text.substring(lineStart, brace).isNotBlank()) continue
+        fun isBreak(c: Char) = c == '\n' || c == '\r'
+        var next = 0
+        var tries = 0
+        while (next < text.length && tries < MAX_TRIES) {
+            val lineStart = next
+            next = (lineStart until text.length).firstOrNull { isBreak(text[it]) }?.plus(1) ?: text.length
+            var brace = lineStart
+            while (brace < next && text[brace].isWhitespace() && !isBreak(text[brace])) brace++
+            if (brace >= text.length || text[brace] != '{') continue
+            tries++
             val parser = Json(text, brace)
             val value = runCatching { parser.value(0) }.getOrNull() as? Map<*, *> ?: continue
             val body = value.entries.firstOrNull { (it.key as String).startsWith(KEY_PREFIX) }?.value as? Map<*, *> ?: continue
@@ -61,6 +67,7 @@ object ComicBookInfo {
             }
             return Found(fields(body), (text.substring(0, start) + text.substring(end)).toByteArray(Charsets.UTF_8))
         }
+        return null
     }
 
     /**

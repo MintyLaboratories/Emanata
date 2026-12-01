@@ -81,4 +81,14 @@ class ComicBookInfoTest {
         // A second object after one that is not ComicBookInfo is found.
         assertEquals(listOf("Series" to "S"), ComicBookInfo.find("{\"a\": 1}\n{\"ComicBookInfo/1.0\": {\"series\": \"S\"}}".toByteArray())!!.fields)
     }
+
+    @Test
+    fun onlyTheFirstSixteenLinesOpeningAnObjectAreTried() {
+        val one = "{\"ComicBookInfo/1.0\": {\"series\": \"S\"}}"
+        fun after(lines: Int) = ComicBookInfo.find(("{\"a\": [1,\n".repeat(lines) + one).toByteArray())
+        assertEquals(listOf("Series" to "S"), after(15)!!.fields)
+        assertNull(after(16))
+        // Lines not opening one cost nothing.
+        assertEquals(listOf("Series" to "S"), ComicBookInfo.find(("text {\n".repeat(100) + one).toByteArray())!!.fields)
+    }
 }

@@ -1877,7 +1877,8 @@ class PageAdapter(
             } else if (lead == 0) {
                 val first = aiRead(e, read)
                 keys += first
-                // Never before a page of the item read that waits: a decode can end between the two checks.
+                // Nothing past the item read while a page of it waits: a decode can end between the two
+                // checks, and a next spread can reach past the read-ahead.
                 keys += aiAhead(e, readingAt + 1..readingAt + 1, wait = first.size < read.size)
             } else {
                 val passed = read + (readingAt + 1 until readingAt + lead).flatMap { aiCandidates(e, it).orEmpty() }

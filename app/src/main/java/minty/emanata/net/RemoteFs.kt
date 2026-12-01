@@ -164,6 +164,9 @@ class RemoteException(
         MISSING,
 
         /** The share was removed from the app. */
-        UNKNOWN_SHARE
+        UNKNOWN_SHARE,
+
+        /** Background network use on metered connections is None, and the connection is metered ([NetPolicy.blocksAll]). */
+        METERED
     }
 }

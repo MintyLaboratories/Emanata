@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Dialog
 import android.os.Bundle
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
@@ -13,16 +14,21 @@ import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.net.Metered
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetRules
 import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
 import java.io.File
 import java.util.Collections
 import java.util.WeakHashMap
 
 /**
- * "Warn before opening a large book on a metered connection": a book on a share larger than the
- * setting's size, opened on a metered connection, asks first (Open anyway / Cancel). Books on the
- * device, and any book while the connection is not metered, open at once.
+ * Opening a book on a share on a metered connection, as "Actions I start on metered connections"
+ * says ([NetPolicy.start]): Block does not open it, Ask asks first (Open anyway / Cancel) for one
+ * larger than "Large book size", Allow opens it. Books on the device or in a folder another app
+ * serves (that app decides), and any book while the connection is not metered, open at once.
  */
 object LargeBookWarning {
     /** An activity that opens books, told which one to open once the check passes. */
@@ -34,56 +40,62 @@ object LargeBookWarning {
     /** Activities waiting for a book's size from its share: another tap meanwhile asks nothing. */
     private val looking: MutableSet<FragmentActivity> = Collections.newSetFromMap(WeakHashMap())
 
-    /** True when a book of [bytes] ([remote]: on a share) asks before opening, [enabled] with [thresholdMb]. */
-    fun needed(remote: Boolean, metered: Boolean, enabled: Boolean, thresholdMb: Int, bytes: Long): Boolean =
-        remote && metered && enabled && bytes > thresholdMb.toLong() * 1_000_000
-
     /**
      * Opens [book] at [page] through [activity] ([Host.openConfirmed]) at once, or once the user
-     * taps Open anyway. A size not known yet is asked of the share first, off the main thread,
+     * taps Open anyway; blocked, a toast says why instead. A size not known yet is asked of the share first, off the main thread,
      * also for a file made never to ask ([RemoteFile.asksNetwork]: history, bookmarks, library).
      * While a size is asked for or the warning is open, another check asks nothing.
      */
     fun <A> check(activity: A, book: File, page: Int) where A : FragmentActivity, A : Host {
-        val prefs = Prefs(activity)
-        if (book !is RemoteFile || !prefs.meteredWarn || Metered.now() != Metered.Verdict.METERED) {
+        val rules = Prefs(activity).netRules
+        if (book !is RemoteFile || !meteredShare(book) || rules.started == MeteredStart.ALLOW && !rules.meteredNone) {
             activity.openConfirmed(book.absolutePath, page)
             return
         }
+        if (NetPolicy.start(metered = true, bytes = 0, rules = rules) == NetPolicy.Start.BLOCK) {
+            Toast.makeText(activity, activity.getString(R.string.big_book_blocked, book.name), Toast.LENGTH_LONG).show()
+            return
+        }
         if (activity in looking || Ask.shown(activity)) return
-        val threshold = prefs.meteredWarnMb
         // Remembered from the listing when there is one; never the network on the main thread.
         val known = book.length()
         if (known > 0) {
-            decide(activity, book, page, known, threshold)
+            decide(activity, book, page, known, rules)
             return
         }
         looking += activity
         activity.lifecycleScope.launch {
             try {
                 val bytes = withContext(AppDispatchers.io) { sizeOf(book) }
-                decide(activity, book, page, bytes, threshold)
+                decide(activity, book, page, bytes, rules)
             } finally {
                 looking -= activity
             }
         }
     }
 
+    /** True when [book] is on a share reached over the network ([Remotes.overNetwork]) and the connection is metered. */
+    private fun meteredShare(book: RemoteFile): Boolean = Remotes.overNetwork(book.absolutePath) && Metered.now() == Metered.Verdict.METERED
+
     /** [book]'s size, asked of its share when not known; 0 when that fails. Off the main thread. */
     private fun sizeOf(book: RemoteFile): Long =
         book.length().takeIf { it > 0 } ?: runCatching { book.fresh()?.takeIf { !it.isDirectory }?.size ?: 0L }.getOrDefault(0L)
 
     /**
-     * True when opening [book] now would ask first ([check]), so nothing opens it unasked (the
-     * next chapter opened ahead waits to be reached). Off the main thread.
+     * True when opening [book] now would ask first or be blocked ([check]), so nothing opens it
+     * unasked (the next chapter opened ahead waits to be reached). Off the main thread.
      */
-    fun wouldAsk(prefs: Prefs, book: File): Boolean {
-        if (book !is RemoteFile || !prefs.meteredWarn || Metered.now() != Metered.Verdict.METERED) return false
-        return needed(remote = true, metered = true, enabled = true, thresholdMb = prefs.meteredWarnMb, bytes = sizeOf(book))
+    fun wouldHold(prefs: Prefs, book: File): Boolean {
+        val rules = prefs.netRules
+        if (book !is RemoteFile || !meteredShare(book)) return false
+        return when (NetPolicy.start(metered = true, bytes = 0, rules = rules)) {
+            NetPolicy.Start.BLOCK -> true
+            else -> rules.started == MeteredStart.ASK && NetPolicy.start(metered = true, bytes = sizeOf(book), rules = rules) == NetPolicy.Start.ASK
+        }
     }
 
-    private fun <A> decide(activity: A, book: File, page: Int, bytes: Long, threshold: Int) where A : FragmentActivity, A : Host {
-        if (needed(remote = true, metered = true, enabled = true, thresholdMb = threshold, bytes = bytes)) {
+    private fun <A> decide(activity: A, book: File, page: Int, bytes: Long, rules: NetRules) where A : FragmentActivity, A : Host {
+        if (NetPolicy.start(metered = true, bytes = bytes, rules = rules) == NetPolicy.Start.ASK) {
             Ask.show(activity, book.absolutePath, page, bytes)
         } else {
             activity.openConfirmed(book.absolutePath, page)

@@ -8,10 +8,13 @@ import androidx.appcompat.app.AlertDialog
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.MeteredUse
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.NetSkip
@@ -28,7 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** Settings › Network: what is skipped on metered connections and slow shares, and the large-book warning. */
+/** Settings › Network: what is skipped on metered connections and slow shares, the background-use presets, what actions the user starts do, and the large-book size. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsNetworkTest {
@@ -65,24 +68,34 @@ class SettingsNetworkTest {
         val fragment = settings()
         val section = fragment.findPreference<Preference>("section_network")!!
         for (key in listOf(
-            Prefs.KEY_NETWORK_CACHE, Prefs.KEY_NETWORK_TIMEOUT, Prefs.KEY_SIMILAR_SHARES, Prefs.KEY_METERED_SKIP,
-            Prefs.KEY_METERED_WARN, Prefs.KEY_METERED_WARN_MB, Prefs.KEY_SLOW_SKIP
+            Prefs.KEY_NETWORK_CACHE, Prefs.KEY_NETWORK_TIMEOUT, Prefs.KEY_SIMILAR_SHARES, Prefs.KEY_METERED_USE, Prefs.KEY_METERED_SKIP,
+            Prefs.KEY_METERED_START, Prefs.KEY_METERED_WARN_MB, Prefs.KEY_SLOW_SKIP
         )) {
             assertEquals(key, section, fragment.findPreference<Preference>(key)!!.parent)
         }
+        // The metered choices sit together, in this order; the old large-book switch is gone.
+        val group = section as PreferenceGroup
+        val keys = (0 until group.preferenceCount).map { group.getPreference(it).key }
+        val metered = listOf(Prefs.KEY_METERED_USE, Prefs.KEY_METERED_SKIP, Prefs.KEY_METERED_START, Prefs.KEY_METERED_WARN_MB)
+        assertEquals(metered, keys.subList(keys.indexOf(Prefs.KEY_METERED_USE), keys.indexOf(Prefs.KEY_METERED_USE) + metered.size))
+        assertEquals(null, fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN))
         val size = fragment.findPreference<ListPreference>(Prefs.KEY_METERED_WARN_MB)!!
         assertEquals("100", size.value)
-        assertEquals(Prefs.KEY_METERED_WARN, size.dependency)
-        assertTrue(Prefs(context).meteredWarn)
+        assertEquals(context.getString(R.string.pref_metered_warn_mb_desc, "100 MB"), size.summary.toString())
+        assertTrue(size.isEnabled)
         assertEquals(100, Prefs(context).meteredWarnMb)
+        // Defaults: Limited, Ask.
+        assertEquals(context.getString(R.string.metered_use_limited), fragment.findPreference<Preference>(Prefs.KEY_METERED_USE)!!.summary.toString())
+        assertEquals(MeteredUse.LIMITED.key, fragment.findPreference<ListPreference>(Prefs.KEY_METERED_USE)!!.value)
+        assertEquals(context.getString(R.string.metered_start_ask), fragment.findPreference<Preference>(Prefs.KEY_METERED_START)!!.summary.toString())
+        assertEquals(MeteredStart.ASK, Prefs(context).meteredStart)
     }
 
     @Test
     fun meteredSkipsEverythingOptionalByDefaultAndUntickingOneUnticksAny() {
         val fragment = settings()
         val pref = fragment.findPreference<Preference>(Prefs.KEY_METERED_SKIP)!!
-        val any = context.getString(R.string.net_skip_any)
-        assertEquals(context.getString(R.string.net_skip_explicit, any), pref.summary.toString())
+        assertEquals(context.getString(R.string.net_skip_any), pref.summary.toString())
         pref.performClick()
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
@@ -98,9 +111,12 @@ class SettingsNetworkTest {
         assertEquals(kept, Prefs(context).meteredSkip)
         assertEquals(kept, NetPolicy.rules.metered)
         assertEquals(
-            context.getString(R.string.net_skip_explicit, listOf(R.string.net_skip_covers, R.string.net_skip_read_ahead, R.string.net_skip_downloads).joinToString(", ") { context.getString(it) }),
+            listOf(R.string.net_skip_covers, R.string.net_skip_read_ahead, R.string.net_skip_downloads).joinToString(", ") { context.getString(it) },
             pref.summary.toString()
         )
+        // Neither every choice nor none: the preset shows Custom.
+        assertEquals(context.getString(R.string.metered_use_custom), fragment.findPreference<Preference>(Prefs.KEY_METERED_USE)!!.summary.toString())
+        assertEquals(null, fragment.findPreference<ListPreference>(Prefs.KEY_METERED_USE)!!.value)
     }
 
     @Test
@@ -140,9 +156,135 @@ class SettingsNetworkTest {
         val prefs = Prefs(context)
         prefs.meteredSkip = emptySet()
         assertEquals(emptySet<NetSkip>(), prefs.meteredSkip)
-        assertEquals(context.getString(R.string.net_skip_none), NetSkipDialog.summary(context, NetSkipDialog.Kind.METERED, emptySet()))
+        assertEquals(context.getString(R.string.net_skip_nothing), NetSkipDialog.summary(context, NetSkipDialog.Kind.METERED, emptySet()))
+        assertEquals(context.getString(R.string.net_skip_none), NetSkipDialog.summary(context, NetSkipDialog.Kind.SLOW, emptySet()))
         // Backed up and restored like any other setting.
         val saved = prefs.exportAll()
         assertEquals("", saved[Prefs.KEY_METERED_SKIP])
+    }
+
+    private fun PreferenceFragmentCompat.summary(key: String) = findPreference<Preference>(key)!!.summary.toString()
+
+    private fun PreferenceFragmentCompat.pick(key: String, value: String) {
+        findPreference<ListPreference>(key)!!.callChangeListener(value)
+        idle()
+    }
+
+    @Test
+    fun backgroundUsePresetsSetTheSkipChoices() {
+        val fragment = settings()
+        val prefs = Prefs(context)
+        fragment.pick(Prefs.KEY_METERED_USE, MeteredUse.FULL.key)
+        assertEquals(emptySet<NetSkip>(), prefs.meteredSkip)
+        assertEquals(context.getString(R.string.metered_use_full), fragment.summary(Prefs.KEY_METERED_USE))
+        assertEquals(context.getString(R.string.net_skip_nothing), fragment.summary(Prefs.KEY_METERED_SKIP))
+        assertEquals(emptySet<NetSkip>(), NetPolicy.rules.metered)
+
+        fragment.pick(Prefs.KEY_METERED_USE, MeteredUse.NONE.key)
+        assertEquals(NetRules.METERED_DEFAULT, prefs.meteredSkip)
+        assertTrue(prefs.meteredNone)
+        assertTrue(NetPolicy.rules.meteredNone)
+        assertEquals(MeteredUse.NONE.key, fragment.findPreference<ListPreference>(Prefs.KEY_METERED_USE)!!.value)
+        assertEquals(context.getString(R.string.metered_use_none), fragment.summary(Prefs.KEY_METERED_USE))
+        // The actions choice is kept, but blocked; the size it would use is grayed.
+        assertEquals(MeteredStart.ASK, prefs.meteredStart)
+        assertEquals(context.getString(R.string.metered_start_none), fragment.summary(Prefs.KEY_METERED_START))
+        assertFalse(fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN_MB)!!.isEnabled)
+
+        fragment.pick(Prefs.KEY_METERED_USE, MeteredUse.LIMITED.key)
+        assertEquals(NetRules.METERED_DEFAULT, prefs.meteredSkip)
+        assertFalse(prefs.meteredNone)
+        assertFalse(NetPolicy.rules.meteredNone)
+        assertEquals(context.getString(R.string.metered_use_limited), fragment.summary(Prefs.KEY_METERED_USE))
+        assertEquals(context.getString(R.string.metered_start_ask), fragment.summary(Prefs.KEY_METERED_START))
+    }
+
+    @Test
+    fun theActionsChoiceIsStoredAndOnlyAskUsesTheSize() {
+        val fragment = settings()
+        fragment.pick(Prefs.KEY_METERED_START, MeteredStart.BLOCK.key)
+        assertEquals(MeteredStart.BLOCK, Prefs(context).meteredStart)
+        assertEquals(MeteredStart.BLOCK, NetPolicy.rules.started)
+        assertEquals(MeteredStart.BLOCK.key, fragment.findPreference<ListPreference>(Prefs.KEY_METERED_START)!!.value)
+        assertEquals(context.getString(R.string.metered_start_block), fragment.summary(Prefs.KEY_METERED_START))
+        assertFalse(fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN_MB)!!.isEnabled)
+        fragment.pick(Prefs.KEY_METERED_START, MeteredStart.ALLOW.key)
+        assertEquals(context.getString(R.string.metered_start_allow), fragment.summary(Prefs.KEY_METERED_START))
+        assertFalse(fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN_MB)!!.isEnabled)
+        fragment.pick(Prefs.KEY_METERED_START, MeteredStart.ASK.key)
+        assertTrue(fragment.findPreference<Preference>(Prefs.KEY_METERED_WARN_MB)!!.isEnabled)
+        // The preset only follows the skip choices.
+        assertEquals(context.getString(R.string.metered_use_limited), fragment.summary(Prefs.KEY_METERED_USE))
+    }
+
+    @Test
+    fun aHandChangeLiftsNoneAndThePresetFollowsTheSkipChoices() {
+        val fragment = settings()
+        val prefs = Prefs(context)
+        // Picking an actions choice under None lifts it: every choice still ticked reads as Limited.
+        fragment.pick(Prefs.KEY_METERED_USE, MeteredUse.NONE.key)
+        fragment.pick(Prefs.KEY_METERED_START, MeteredStart.ALLOW.key)
+        assertFalse(prefs.meteredNone)
+        assertEquals(MeteredUse.LIMITED, prefs.meteredUse)
+        assertEquals(context.getString(R.string.metered_start_allow), fragment.summary(Prefs.KEY_METERED_START))
+
+        // Saving the skip choices unchanged keeps None.
+        fragment.pick(Prefs.KEY_METERED_USE, MeteredUse.NONE.key)
+        fragment.findPreference<Preference>(Prefs.KEY_METERED_SKIP)!!.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertTrue(prefs.meteredNone)
+
+        // Unticking one lifts it: Custom.
+        fragment.findPreference<Preference>(Prefs.KEY_METERED_SKIP)!!.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        dialog.listView.tap(NetSkip.METERED_CHOICES.indexOf(NetSkip.COVERS))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertFalse(prefs.meteredNone)
+        assertEquals(null, prefs.meteredUse)
+        assertEquals(context.getString(R.string.metered_use_custom), fragment.summary(Prefs.KEY_METERED_USE))
+    }
+
+    @Test
+    fun theOldLargeBookSwitchReadsAsAskOrAllow() {
+        val sp = PreferenceManager.getDefaultSharedPreferences(context)
+        val prefs = Prefs(context)
+        assertEquals(MeteredStart.ASK, prefs.meteredStart)
+        sp.edit().putBoolean(Prefs.KEY_METERED_WARN, false).commit()
+        assertEquals(MeteredStart.ALLOW, prefs.meteredStart)
+        prefs.meteredStart = MeteredStart.BLOCK
+        assertEquals(MeteredStart.BLOCK, prefs.meteredStart)
+    }
+
+    @Test
+    fun theMeteredChoicesAreBackedUpAndRestoredTogether() {
+        val prefs = Prefs(context)
+        prefs.meteredUse = MeteredUse.NONE
+        prefs.meteredStart = MeteredStart.BLOCK
+        prefs.meteredWarnMb = 200
+        val saved = prefs.exportAll()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        prefs.importAll(saved)
+        assertEquals(NetRules(NetRules.METERED_DEFAULT, NetRules.SLOW_DEFAULT, meteredNone = true, started = MeteredStart.BLOCK, largeMb = 200), prefs.netRules)
+        // A backup made before these choices: what it lacks goes back to its default, its large-book switch read as before.
+        prefs.importAll(mapOf(Prefs.KEY_METERED_SKIP to "covers", Prefs.KEY_METERED_WARN to false))
+        assertFalse(prefs.meteredNone)
+        assertEquals(MeteredStart.ALLOW, prefs.meteredStart)
+        assertEquals(100, prefs.meteredWarnMb)
+        assertEquals(setOf(NetSkip.COVERS), prefs.meteredSkip)
+    }
+
+    @Test
+    fun searchFindsTheMeteredChoicesByTitleAndOption() {
+        val fragment = settings()
+        val index = SettingsSearch.index(fragment.preferenceScreen)
+        assertEquals(Prefs.KEY_METERED_USE, SettingsSearch.find(index, "background network use").first().key)
+        assertTrue(SettingsSearch.find(index, "limited").any { it.key == Prefs.KEY_METERED_USE })
+        assertEquals(Prefs.KEY_METERED_START, SettingsSearch.find(index, "actions I start").first().key)
+        assertTrue(SettingsSearch.find(index, "block").any { it.key == Prefs.KEY_METERED_START })
+        assertTrue(SettingsSearch.find(index, "large book size").any { it.key == Prefs.KEY_METERED_WARN_MB })
     }
 }

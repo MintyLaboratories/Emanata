@@ -126,6 +126,8 @@
     <string name="share_unreachable_named">%1$s is not reachable</string>
     <string name="share_denied_named">%1$s turned the user name or password down</string>
     <string name="share_missing_named">%1$s is not on its host</string>
+    <string name="share_metered">Blocked on a metered connection</string>
+    <string name="share_metered_named">%1$s: blocked on a metered connection</string>
     <string name="docs_add">Add from another app…</string>
     <string name="docs_add_failed">That folder could not be added</string>
     <string name="docs_no_picker">No app here can pick a folder</string>
@@ -1100,8 +1102,18 @@
     <string name="pref_cat_network">Network</string>
     <string name="pref_metered_skip">Skip on metered connections</string>
     <string name="pref_slow_skip">On slow shares, skip</string>
-    <string name="pref_metered_warn">Warn before opening a large book on a metered connection</string>
+    <string name="pref_metered_use">Background network use on metered connections</string>
+    <string name="metered_use_none">None: nothing uses the network on a metered connection, not even what you start</string>
+    <string name="metered_use_limited">Limited: everything under Skip on metered connections is skipped</string>
+    <string name="metered_use_full">Full: nothing is skipped</string>
+    <string name="metered_use_custom">Custom: as chosen under Skip on metered connections</string>
+    <string name="pref_metered_start">Actions I start on metered connections</string>
+    <string name="metered_start_block">Block: opening a book on a share, Download and Compare don\'t run</string>
+    <string name="metered_start_ask">Ask before opening a book or downloading a model larger than the large book size</string>
+    <string name="metered_start_allow">Allow: opening a book, Download and Compare always run</string>
+    <string name="metered_start_none">Blocked: background network use is None</string>
     <string name="pref_metered_warn_mb">Large book size</string>
+    <string name="pref_metered_warn_mb_desc">%1$s. Ask asks above this size</string>
     <string name="net_skip_covers">Covers from shares</string>
     <string name="net_skip_covers_slow">Covers of books not on screen</string>
     <string name="net_skip_hashing">Similar-books hashing on shares</string>
@@ -1115,6 +1127,17 @@
     <string name="big_book_title">Large book on a metered connection</string>
     <string name="big_book_msg">%1$s is %2$s. Opening it on this metered connection may use up to that much data.</string>
     <string name="big_book_open">Open anyway</string>
+    <string name="big_book_blocked">%1$s not opened: blocked on a metered connection. See Settings › Network</string>
+    <string name="compare_blocked">Compare blocked on a metered connection. See Settings › Network</string>
+    <string name="paste_blocked">Paste blocked on a metered connection. See Settings › Network</string>
+    <string name="paste_large_title">Large paste on a metered connection</string>
+    <string name="paste_large_msg">%1$s is %2$s. Pasting it on this metered connection may use that much data.</string>
+    <plurals name="paste_large_many_msg">
+        <item quantity="one">%1$d item is %2$s. Pasting it on this metered connection may use that much data.</item>
+        <item quantity="other">%1$d items are %2$s. Pasting them on this metered connection may use that much data.</item>
+    </plurals>
+    <string name="paste_large_go">Paste anyway</string>
+    <string name="net_skip_nothing">Nothing</string>
     <string name="pref_cat_cache">Storage &amp; cache</string>
 
     <string name="pref_theme">Theme</string>
@@ -1177,6 +1200,8 @@
     <string name="ai_model_failed">%1$s · download failed; choose it again to retry</string>
     <string name="ai_model_missing">%1$s · not downloaded</string>
     <string name="ai_model_metered">%1$s · download skipped on a metered connection; choose it again to download</string>
+    <string name="ai_model_blocked">%1$s · download blocked on a metered connection</string>
+    <string name="ai_model_large">%1$s · large download on a metered connection; choose it again to download</string>
     <string name="ai_chain_of">%1$s: %2$s</string>
     <string name="ai_chain_manga">Manga</string>
     <string name="ai_chain_manga_desc">Black-and-white pages with dot patterns. Books read right to left use it unless set otherwise in the reader</string>
@@ -1251,6 +1276,8 @@
     <string name="ai_download_failed_mismatch">The download did not match its checksum and was discarded</string>
     <string name="ai_download_failed_space">Not enough free space</string>
     <string name="ai_download_failed_metered">Skipped on a metered connection. Tap Download to download anyway</string>
+    <string name="ai_download_failed_blocked">Blocked on a metered connection. See Settings › Network</string>
+    <string name="ai_download_failed_large">Large download on a metered connection. Tap Download again to download anyway</string>
     <string name="ai_model_info">%1$s\n\nBy %2$s, under the %3$s.\nSource: %4$s\nDownloaded unchanged from: %5$s</string>
     <string name="ai_models_used">Models take %1$s</string>
     <string name="ai_import">Import a model…</string>
@@ -1556,6 +1583,26 @@
         <item>2048</item>
         <item>4096</item>
         <item>8192</item>
+    </string-array>
+    <string-array name="metered_use_entries">
+        <item>None</item>
+        <item>Limited</item>
+        <item>Full</item>
+    </string-array>
+    <string-array name="metered_use_values" translatable="false">
+        <item>none</item>
+        <item>limited</item>
+        <item>full</item>
+    </string-array>
+    <string-array name="metered_start_entries">
+        <item>Block</item>
+        <item>Ask</item>
+        <item>Allow</item>
+    </string-array>
+    <string-array name="metered_start_values" translatable="false">
+        <item>block</item>
+        <item>ask</item>
+        <item>allow</item>
     </string-array>
     <string-array name="metered_warn_entries">
         <item>25 MB</item>

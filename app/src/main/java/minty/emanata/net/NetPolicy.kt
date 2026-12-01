@@ -60,25 +60,87 @@ enum class NetSkip(val key: String) {
     }
 }
 
-/** What is skipped on a metered connection ([metered]) and on a slow share ([slow]). */
-data class NetRules(val metered: Set<NetSkip> = METERED_DEFAULT, val slow: Set<NetSkip> = SLOW_DEFAULT) {
+/** "Actions I start on metered connections": what opening a book on a share, a Download or a Compare tap does there. */
+enum class MeteredStart(val key: String) {
+    /** Never runs on a metered connection. */
+    BLOCK("block"),
+
+    /** Asks first when it moves more than the large-book size ([NetRules.largeMb]). */
+    ASK("ask"),
+
+    /** Always runs. */
+    ALLOW("allow");
+
+    companion object {
+        /** The choice stored as [key]; null when none is. */
+        fun of(key: String?): MeteredStart? = entries.firstOrNull { it.key == key }
+    }
+}
+
+/** "Background network use on metered connections": a preset of the other metered choices. */
+enum class MeteredUse(val key: String) {
+    /** Nothing uses the network on a metered connection, not even what the user starts ([NetRules.meteredNone]). */
+    NONE("none"),
+
+    /** Every "Skip on metered connections" choice ticked. */
+    LIMITED("limited"),
+
+    /** No "Skip on metered connections" choice ticked. */
+    FULL("full");
+
+    companion object {
+        /** The choice stored as [key]; null when none is. */
+        fun of(key: String?): MeteredUse? = entries.firstOrNull { it.key == key }
+
+        /** The preset [rules] match; null when the skip choices were changed by hand to neither. */
+        fun of(rules: NetRules): MeteredUse? = when {
+            rules.meteredNone -> NONE
+            NetSkip.ANY in rules.metered || rules.metered.containsAll(NetSkip.METERED_CHOICES) -> LIMITED
+            rules.metered.isEmpty() -> FULL
+            else -> null
+        }
+    }
+}
+
+/**
+ * What is skipped on a metered connection ([metered]) and on a slow share ([slow]); [meteredNone]:
+ * every transfer on a metered connection is blocked, background or user-started; [started]: what
+ * an action the user starts does on a metered connection otherwise, asking above [largeMb].
+ */
+data class NetRules(
+    val metered: Set<NetSkip> = METERED_DEFAULT,
+    val slow: Set<NetSkip> = SLOW_DEFAULT,
+    val meteredNone: Boolean = false,
+    val started: MeteredStart = MeteredStart.ASK,
+    val largeMb: Int = LARGE_MB_DEFAULT
+) {
+    /** The bytes above which [MeteredStart.ASK] asks. */
+    val largeBytes: Long get() = largeMb.toLong() * 1_000_000
+
     companion object {
         /** Every optional item on metered connections. */
         val METERED_DEFAULT: Set<NetSkip> = NetSkip.METERED_CHOICES.toSet()
 
         /** Background hashing, read-ahead beyond the page shown, covers of rows not on screen. */
         val SLOW_DEFAULT: Set<NetSkip> = setOf(NetSkip.COVERS, NetSkip.HASHING, NetSkip.READ_AHEAD)
+
+        /** "Large book size", in MB (10^6 bytes). */
+        const val LARGE_MB_DEFAULT = 100
     }
 }
 
 /**
  * Decides whether optional network work may run now: not on a metered connection ([Metered]) when
- * the user skips it there, not on a slow share ([ShareSpeeds]) when skipped there. Explicit actions
- * (opening a book, a search, a Download or Compare tap) never ask.
+ * the user skips it there, not on a slow share ([ShareSpeeds]) when skipped there. Actions the user
+ * starts (opening a book on a share, a Download or Compare tap) follow [start]; under
+ * [NetRules.meteredNone] nothing reaches a share on a metered connection ([blocksAll]).
  */
 object NetPolicy {
     /** Why work was held back: the connection is metered, or the share slow. */
     enum class Why { METERED, SLOW }
+
+    /** What an action the user started does now: runs, asks first, or does not run. */
+    enum class Start { RUN, ASK, BLOCK }
 
     /** The skip choices; the settings set them. */
     @Volatile
@@ -112,7 +174,7 @@ object NetPolicy {
      * holds back only covers not on screen, those shown being fetched as they are needed.
      */
     fun why(work: NetWork, metered: Boolean, slow: Boolean, rules: NetRules): Why? = when {
-        metered && skips(rules.metered, work, slowShare = false) -> Why.METERED
+        metered && (rules.meteredNone || skips(rules.metered, work, slowShare = false)) -> Why.METERED
         slow && skips(rules.slow, work, slowShare = true) -> Why.SLOW
         else -> null
     }
@@ -141,4 +203,22 @@ object NetPolicy {
 
     /** True when [work] on the file at [path] may run now under [rules] ([whyNotAt]). */
     fun mayAt(work: NetWork, path: String, rules: NetRules = this.rules): Boolean = whyNotAt(work, path, rules) == null
+
+    /**
+     * What an action the user started, moving [bytes] (0: not known, or nothing to weigh), does
+     * on a [metered] connection under [rules]: off one it runs; [NetRules.meteredNone] and
+     * [MeteredStart.BLOCK] block it; [MeteredStart.ASK] asks above [NetRules.largeBytes].
+     */
+    fun start(metered: Boolean, bytes: Long, rules: NetRules): Start = when {
+        !metered -> Start.RUN
+        rules.meteredNone || rules.started == MeteredStart.BLOCK -> Start.BLOCK
+        rules.started == MeteredStart.ASK && bytes > rules.largeBytes -> Start.ASK
+        else -> Start.RUN
+    }
+
+    /** What an action the user started, moving [bytes], does now ([start]). */
+    fun startNow(bytes: Long, rules: NetRules = this.rules): Start = start(Metered.now() == Metered.Verdict.METERED, bytes, rules)
+
+    /** True when nothing may reach a share or the internet now: [NetRules.meteredNone] on a metered connection. */
+    fun blocksAll(rules: NetRules = this.rules): Boolean = rules.meteredNone && Metered.now() == Metered.Verdict.METERED
 }

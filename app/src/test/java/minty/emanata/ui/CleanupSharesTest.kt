@@ -20,6 +20,9 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SimilarStore
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetRules
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
 import minty.emanata.reader.Fixtures
@@ -41,6 +44,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
 
@@ -92,6 +96,7 @@ class CleanupSharesTest {
         awaitLeftoverWork()
         Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
         Metered.forget()
+        NetPolicy.rules = NetRules()
         Remotes.serve(emptyList()) { throw AssertionError("no shares") }
     }
 
@@ -168,6 +173,26 @@ class CleanupSharesTest {
         relayout(list)
         assertEquals(context.getString(R.string.dupes_identical), list.row(0).text(R.id.title))
         assertEquals(View.GONE, bar.visibility)
+    }
+
+    @Test
+    fun blockKeepsCompareFromReadingShareBooksOnAMeteredConnection() {
+        Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true, cellular = true) }
+        Metered.forget()
+        NetPolicy.rules = NetRules(started = MeteredStart.BLOCK)
+        val (activity, _) = launch()
+        val compare = activity.findViewById<View>(R.id.similar_compare)
+        assertEquals(View.VISIBLE, compare.visibility)
+        ShadowToast.reset()
+        compare.performClick()
+        settle(activity)
+        assertEquals(context.getString(R.string.compare_blocked), ShadowToast.getTextOfLatestToast())
+        assertEquals(0L, fake.bytesRead)
+        // Ask reads them: the bar said what Compare would read.
+        NetPolicy.rules = NetRules(started = MeteredStart.ASK)
+        compare.performClick()
+        settle(activity)
+        assertTrue(fake.bytesRead > 0)
     }
 
     private fun relayout(list: RecyclerView) {

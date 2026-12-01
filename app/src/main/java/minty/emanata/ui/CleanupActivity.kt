@@ -130,6 +130,10 @@ class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
     @Volatile
     private var skippedWhy: NetPolicy.Why? = null
 
+    /** True when the bar says share books were left unread on a metered connection: exact copies, similar books. */
+    private var dupesMetered = false
+    private var similarMetered = false
+
     /** True once Compare was tapped: the exact-copy check reads share files whatever [NetPolicy] says. */
     @Volatile
     private var dupesAsked = false
@@ -255,6 +259,8 @@ class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
         dupesAsked = asked
         skippedFiles.clear()
         skippedWhy = null
+        dupesMetered = false
+        similarMetered = false
         lifecycleScope.launch {
             if (mode == MODE_LARGE) {
                 show(withContext(AppDispatchers.io) { findLargest(root) { isActive } })
@@ -264,6 +270,7 @@ class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
             comparing = true
             showSimilarBar(getString(R.string.dupes_checking), running = true)
             val found = withContext(AppDispatchers.io) { findDuplicates(files) { isActive && !stopped } }
+            dupesMetered = skippedWhy == NetPolicy.Why.METERED && skippedFiles.isNotEmpty()
             dupesNote = when {
                 skippedFiles.isNotEmpty() -> resources.getQuantityString(
                     if (skippedWhy == NetPolicy.Why.METERED) R.plurals.dupes_metered else R.plurals.dupes_slow, skippedFiles.size, skippedFiles.size
@@ -466,6 +473,7 @@ class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
         forget(deleted)
         val why = skipWhy.get()
         val skipped = if (why != null) result.unreadShares + unknown.get() else 0
+        similarMetered = why == NetPolicy.Why.METERED && skipped > 0
         val waiting = result.unread + unknown.get() - skipped
         if (!context.isActive) {
             comparing = false
@@ -502,7 +510,8 @@ class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
 
     /**
      * Ends the search's bar: says [dupesNote] and [notes], one a line, with Compare doing
-     * [compare] when given; hidden with nothing to say.
+     * [compare] when given; hidden with nothing to say. Compare does not read share books left
+     * unread on a metered connection while what the user starts is blocked there ([NetPolicy.start]).
      */
     private fun endBar(notes: List<String>, compare: (() -> Unit)? = null) {
         comparing = false
@@ -513,7 +522,13 @@ class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
         }
         showSimilarBar(lines.joinToString("\n"), running = false)
         similarCompare.visibility = if (compare == null) View.GONE else View.VISIBLE
-        similarCompare.setOnClickListener { compare?.invoke() }
+        similarCompare.setOnClickListener {
+            if ((dupesMetered || similarMetered) && NetPolicy.startNow(0) == NetPolicy.Start.BLOCK) {
+                Toast.makeText(this, R.string.compare_blocked, Toast.LENGTH_LONG).show()
+            } else {
+                compare?.invoke()
+            }
+        }
     }
 
     /** Hears [done] of [total] read, said as [text] reads, from the reading threads. */

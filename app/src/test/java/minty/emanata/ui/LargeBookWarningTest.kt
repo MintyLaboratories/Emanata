@@ -13,8 +13,14 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.MeteredUse
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetRules
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.testing.idleUntil
 import kotlinx.coroutines.Job
@@ -33,10 +39,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.io.RandomAccessFile
 
-/** A large book on a share, opened on a metered connection, asks first: Open anyway or Cancel. */
+/** A book on a share opened on a metered connection: Ask asks first for a large one (Open anyway or Cancel), Block and None refuse. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LargeBookWarningTest {
@@ -104,11 +111,14 @@ class LargeBookWarningTest {
 
     @Test
     fun theRule() {
-        assertTrue(LargeBookWarning.needed(remote = true, metered = true, enabled = true, thresholdMb = 100, bytes = 100_000_001))
-        assertFalse(LargeBookWarning.needed(remote = true, metered = true, enabled = true, thresholdMb = 100, bytes = 100_000_000))
-        assertFalse(LargeBookWarning.needed(remote = false, metered = true, enabled = true, thresholdMb = 100, bytes = 1L shl 40))
-        assertFalse(LargeBookWarning.needed(remote = true, metered = false, enabled = true, thresholdMb = 100, bytes = 1L shl 40))
-        assertFalse(LargeBookWarning.needed(remote = true, metered = true, enabled = false, thresholdMb = 100, bytes = 1L shl 40))
+        val ask = NetRules()
+        assertEquals(NetPolicy.Start.ASK, NetPolicy.start(metered = true, bytes = 100_000_001, rules = ask))
+        assertEquals(NetPolicy.Start.RUN, NetPolicy.start(metered = true, bytes = 100_000_000, rules = ask))
+        assertEquals(NetPolicy.Start.RUN, NetPolicy.start(metered = false, bytes = 1L shl 40, rules = ask))
+        assertEquals(NetPolicy.Start.RUN, NetPolicy.start(metered = true, bytes = 1L shl 40, rules = NetRules(started = MeteredStart.ALLOW)))
+        assertEquals(NetPolicy.Start.BLOCK, NetPolicy.start(metered = true, bytes = 0, rules = NetRules(started = MeteredStart.BLOCK)))
+        assertEquals(NetPolicy.Start.BLOCK, NetPolicy.start(metered = true, bytes = 0, rules = NetRules(started = MeteredStart.ALLOW, meteredNone = true)))
+        assertEquals(NetPolicy.Start.RUN, NetPolicy.start(metered = false, bytes = 0, rules = NetRules(started = MeteredStart.BLOCK, meteredNone = true)))
     }
 
     @Test
@@ -181,23 +191,78 @@ class LargeBookWarningTest {
     }
 
     @Test
-    fun theSizeAndSwitchAreSettings() {
+    fun theSizeAndTheActionsChoiceAreSettings() {
         Prefs(context).meteredWarnMb = 200
         check("/net/s1/Large.cbz")
         assertEquals(1, opened)
         Prefs(context).meteredWarnMb = 100
-        Prefs(context).meteredWarn = false
+        Prefs(context).meteredStart = MeteredStart.ALLOW
         check("/net/s1/Large.cbz")
         assertEquals(2, opened)
     }
 
     @Test
-    fun theChapterOpenedAheadWaitsForABookThatWouldAsk() {
-        val prefs = Prefs(context)
-        assertTrue(LargeBookWarning.wouldAsk(prefs, Remotes.file("/net/s1/Large.cbz", askNetwork = false)))
-        assertFalse(LargeBookWarning.wouldAsk(prefs, Remotes.file("/net/s1/Small.cbz")))
+    fun blockOpensNoBookOnAShareAndSaysWhy() {
+        Prefs(context).meteredStart = MeteredStart.BLOCK
+        ShadowToast.reset()
+        LargeBookWarning.check(activity, Remotes.file("/net/s1/Small.cbz"), 0)
+        idle()
+        assertEquals(0, opened)
+        assertEquals(null, shown())
+        assertEquals(context.getString(R.string.big_book_blocked, "Small.cbz"), ShadowToast.getTextOfLatestToast())
+        // Off a metered connection, or on the device, it opens.
         metered(false)
-        assertFalse(LargeBookWarning.wouldAsk(prefs, Remotes.file("/net/s1/Large.cbz")))
+        check("/net/s1/Small.cbz")
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun noneBlocksOpeningWhateverTheActionsChoice() {
+        val prefs = Prefs(context)
+        prefs.meteredStart = MeteredStart.ALLOW
+        prefs.meteredUse = MeteredUse.NONE
+        LargeBookWarning.check(activity, Remotes.file("/net/s1/Small.cbz"), 0)
+        idle()
+        assertEquals(0, opened)
+        assertTrue(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Small.cbz")))
+        // A share call refused for it says so.
+        val refused = RemoteException(RemoteException.Reason.METERED)
+        assertEquals(R.string.share_metered_named, LocationSheet.failureTextNamed(refused))
+        assertEquals(R.string.share_metered, LocationSheet.failureText(refused))
+    }
+
+    @Test
+    fun theChapterOpenedAheadWaitsForABookThatWouldAskOrIsBlocked() {
+        val prefs = Prefs(context)
+        assertTrue(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Large.cbz", askNetwork = false)))
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Small.cbz")))
+        prefs.meteredStart = MeteredStart.BLOCK
+        assertTrue(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Small.cbz")))
+        prefs.meteredStart = MeteredStart.ALLOW
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Large.cbz")))
+        prefs.meteredStart = MeteredStart.ASK
+        metered(false)
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Large.cbz")))
+    }
+
+    @Test
+    fun aBookInAFolderAnotherAppServesOpensUnderNoneAndBlockAndNeverAsks() {
+        val docs = FakeRemoteFs.share().copy(id = "d1", path = DocTree("content://provider/tree/books"))
+        val fake = FakeRemoteFs(File(tmp.root, "share"))
+        Remotes.serve(listOf(FakeRemoteFs.share(), docs)) { fake }
+        val prefs = Prefs(context)
+        prefs.meteredUse = MeteredUse.NONE
+        check("/net/d1/Small.cbz")
+        assertEquals(listOf("/net/d1/Small.cbz" to 3), HostActivity.opens)
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/d1/Small.cbz")))
+        prefs.meteredUse = MeteredUse.LIMITED
+        prefs.meteredStart = MeteredStart.BLOCK
+        check("/net/d1/Small.cbz")
+        assertEquals(2, opened)
+        prefs.meteredStart = MeteredStart.ASK
+        check("/net/d1/Large.cbz")
+        assertEquals(3, opened)
+        assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/d1/Large.cbz")))
     }
 
     @Test

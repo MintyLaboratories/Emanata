@@ -47,6 +47,12 @@ object ModelDownloads {
     /** Least time between progress updates. */
     private const val PROGRESS_EVERY_MS = 250L
 
+    /** Failures that only held a download back on a metered connection. */
+    private val HELD = setOf(DownloadFailure.METERED, DownloadFailure.BLOCKED, DownloadFailure.LARGE)
+
+    /** Failures that held a download the user asked for ([NetPolicy.start]). */
+    private val ASKED = setOf(DownloadFailure.BLOCKED, DownloadFailure.LARGE)
+
     private val _state = MutableStateFlow(Downloads())
     val state: StateFlow<Downloads> = _state
 
@@ -66,24 +72,46 @@ object ModelDownloads {
      * installed or already on its way. One nobody
      * asked for ([optional]: started or resumed by the app itself) is not started on a metered
      * connection when the user skips downloads there ([NetPolicy]): it shows as failed for that
-     * ([DownloadFailure.METERED]) instead. Returns the download's job, the one on its way
-     * included; null when none runs.
+     * ([DownloadFailure.METERED]) instead. One asked for follows [NetPolicy.start] there: blocked
+     * ([DownloadFailure.BLOCKED]), or held when larger than the large-book size
+     * ([DownloadFailure.LARGE]) until asked for again; the app does not start one held so while
+     * it would still be held. Returns the download's job, the one on its
+     * way included; null when none runs.
      */
     fun start(store: ModelStore, model: FileSet, client: OkHttpClient = this.client(), optional: Boolean = false): Job? {
         if (store.installed(model)) return null
         synchronized(jobs) {
             jobs[model.id]?.takeIf { it.isActive }?.let { return it }
+            // One the user's ask held stays held, so that asked for again it downloads.
+            if (optional && _state.value.states[model.id].let { it is DownloadState.Failed && it.failure in ASKED } &&
+                NetPolicy.startNow(model.bytes - store.bytesHeld(model)) != NetPolicy.Start.RUN
+            ) {
+                return null
+            }
             if (optional && !NetPolicy.may(NetWork.DOWNLOAD)) {
                 set(model.id, DownloadState.Failed(DownloadFailure.METERED))
                 return null
+            }
+            if (!optional) {
+                val held = when (NetPolicy.startNow(model.bytes - store.bytesHeld(model))) {
+                    NetPolicy.Start.BLOCK -> DownloadFailure.BLOCKED
+                    NetPolicy.Start.ASK -> DownloadFailure.LARGE.takeIf { _state.value.states[model.id] != DownloadState.Failed(it) }
+                    NetPolicy.Start.RUN -> null
+                }
+                if (held != null) {
+                    set(model.id, DownloadState.Failed(held))
+                    return null
+                }
             }
             set(model.id, DownloadState.Running(store.bytesHeld(model), model.bytes))
             // The job's own entry is checked under the lock, which this block holds until it is stored.
             return scope.launch {
                 val job = coroutineContext[Job]
                 var last = 0L
+                // None on a metered connection stops it between chunks, its parts kept.
+                var blocked = false
                 try {
-                    ModelDownloader(store, client).download(model, canceled = { job?.isActive == false }) { done, total ->
+                    ModelDownloader(store, client).download(model, canceled = { job?.isActive == false || NetPolicy.blocksAll().also { blocked = it } }) { done, total ->
                         val now = SystemClock.elapsedRealtime()
                         if (now - last >= PROGRESS_EVERY_MS || done == total) {
                             last = now
@@ -92,7 +120,7 @@ object ModelDownloads {
                     }
                     finish(model.id, job, null)
                 } catch (e: CancellationException) {
-                    finish(model.id, job, null, changed = false)
+                    finish(model.id, job, DownloadState.Failed(DownloadFailure.BLOCKED).takeIf { blocked }, changed = false)
                 } catch (e: DownloadException) {
                     Log.w(TAG, "${model.id}: ${e.message}")
                     finish(model.id, job, DownloadState.Failed(e.failure), changed = false)
@@ -147,10 +175,10 @@ object ModelDownloads {
         }
     }
 
-    /** True when [state] leaves the app free to start [id]'s download by itself: none failed, or one skipped as [DownloadFailure.METERED]. */
+    /** True when [state] leaves the app free to start [id]'s download by itself: none failed, or one held on a metered connection. */
     fun mayStartBySelf(state: Downloads, id: String): Boolean = when (val s = state.states[id]) {
         null -> true
-        is DownloadState.Failed -> s.failure == DownloadFailure.METERED
+        is DownloadState.Failed -> s.failure in HELD
         else -> false
     }
 

@@ -52,6 +52,7 @@ To bring your library across:
 
 - Read straight from SMB or WebDAV shares on your network.
 - Add a folder another app serves (a cloud drive, a file manager) through Android's folder picker.
+- Keep mobile data in check: skip background work, block or ask before what you start, or use none at all.
 
 ### [Tidy up your books](docs/file-operations.md)
 

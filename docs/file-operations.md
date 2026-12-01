@@ -191,6 +191,16 @@ Names already in the target folder are asked about once for all: **Replace / Kee
 
 Names are checked again as each item's turn comes. A name taken since, or a Replace that would now replace another item than the one chosen, keeps both.
 
+### Metered connections
+
+A paste to or from a share on a metered connection follows **Actions I start on metered connections** (Settings → Network, see [Locations](locations.md#actions-i-start-on-metered-connections)):
+
+- **Block**, or **None** in **Background network use on metered connections**: nothing is pasted, a message says why, and the pick stays.
+- **Ask**: when what crosses the connection weighs more than **Large book size**, it asks first (**Paste anyway** / Cancel; Cancel keeps the pick). A move or copy within one share counts nothing.
+- **Allow**: it pastes.
+
+Folders from other apps are left to their app.
+
 ### Pasting once
 
 A pick is pasted once: its Paste becomes the operation, the newest in the stack.

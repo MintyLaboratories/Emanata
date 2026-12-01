@@ -26,11 +26,18 @@ object NetSkipDialog {
         }
     )
 
-    /** The setting's summary: what [chosen] skips, and that explicit actions always run. */
+    /**
+     * The setting's summary: what [chosen] skips; on slow shares also that explicit actions always
+     * run (on metered connections a setting of their own says what they do).
+     */
     fun summary(context: Context, kind: Kind, chosen: Set<NetSkip>): String {
         val shown = if (NetSkip.ANY in chosen) listOf(NetSkip.ANY) else kind.offered.filter { it in chosen }
-        if (shown.isEmpty()) return context.getString(R.string.net_skip_none)
-        return context.getString(R.string.net_skip_explicit, shown.joinToString(", ") { label(context, kind, it) })
+        val list = shown.joinToString(", ") { label(context, kind, it) }
+        return when {
+            kind == Kind.METERED -> list.ifEmpty { context.getString(R.string.net_skip_nothing) }
+            shown.isEmpty() -> context.getString(R.string.net_skip_none)
+            else -> context.getString(R.string.net_skip_explicit, list)
+        }
     }
 
     /** Asks which of [kind]'s choices to skip, [current] ticked; [onSaved] hears the new set. */

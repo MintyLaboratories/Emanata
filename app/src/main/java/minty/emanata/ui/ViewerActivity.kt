@@ -2844,8 +2844,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
      * rolled straight into it. Nothing is on screen yet: once its pages are open
      * they are laid in behind the current chapter's, and scrolling simply reaches
      * them, exactly like scrolling between two pages of one archive. Not on a share
-     * where read-ahead is skipped now ([NetPolicy]), nor a book the large-book warning
-     * would ask about ([LargeBookWarning]): those open when reached.
+     * where read-ahead is skipped now ([NetPolicy]), nor a book opening would ask about or
+     * block on a metered connection ([LargeBookWarning]): those open when reached.
      */
     private fun prepareStripAhead() {
         if (mode == MODE_PAGED || !prefs.autoNext) {
@@ -2863,7 +2863,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             var id: BookId? = null
             var marked: ComicInfo.Manga? = null
             val (src, ok) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
-                if (LargeBookWarning.wouldAsk(prefs, next)) return@withContext null to false
+                if (LargeBookWarning.wouldHold(prefs, next)) return@withContext null to false
                 // Nested archives are not copied ahead: a book needing new copies opens when reached.
                 val job = coroutineContext.job
                 id = BookIds.find(next)

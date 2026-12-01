@@ -166,11 +166,21 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ## Metered connections and slow shares
 
-These settings are under Settings → Network.
+These settings are under Settings → Network. A connection counts as metered when it costs by the byte; mobile data always does.
+
+### Background network use on metered connections
+
+A preset for the choices below:
+
+- **None**: nothing reaches a share or downloads on a metered connection, not even what you start. Browsing, searching and reading a book already open stop too. Folders from other apps are left to their app.
+- **Limited** (default): every **Skip on metered connections** choice ticked.
+- **Full**: none ticked.
+
+Changing **Skip on metered connections** or **Actions I start on metered connections** by hand lifts None. The preset then shows Limited with every choice ticked, Full with none, else Custom.
 
 ### Skip on metered connections
 
-**Skip on metered connections** picks which optional network work waits while the connection costs by the byte. Mobile data always does. The choices, all on by default:
+**Skip on metered connections** picks which optional network work waits on a metered connection. The choices, all on by default:
 
 - covers from shares
 - similar-books hashing on shares
@@ -178,11 +188,19 @@ These settings are under Settings → Network.
 - automatic model or detector downloads
 - any network use you didn't start
 
-Opening a book, a search, Download and Compare always run. Find duplicate files counts reading share files as hashing, and its Compare reads them anyway.
+Find duplicate files counts reading share files as hashing.
 
-### Large-book warning
+### Actions I start on metered connections
 
-**Warn before opening a large book on a metered connection** (on, 100 MB by default) asks before a larger book on a share opens: Open anyway or Cancel.
+What opening a book on a share, a paste to or from a share, Download and Compare do on a metered connection:
+
+- **Block**: they don't run, and say so.
+- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
+- **Allow**: they always run.
+
+Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.
+
+**Large book size** (100 MB by default) sits next to it; only Ask uses it.
 
 ### Slow shares
 

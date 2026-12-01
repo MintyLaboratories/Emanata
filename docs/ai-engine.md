@@ -207,6 +207,7 @@ In both catalogs:
 
 - `ModelStore` keeps each model in its own folder in `noBackupFilesDir/ai-models`. The folder is not backed up and not cleared with the cache.
 - `ModelDownloads` runs downloads one at a time in the app's process, so they go on when Settings is left.
+- On a metered connection a download the user asks for follows **Actions I start on metered connections** (`NetPolicy.start`): Block holds it as blocked; Ask holds one larger than **Large book size** until asked for again. The app does not start a held download by itself while asking would still hold it. Under **None** a running download stops between chunks, its parts kept.
 
 `ModelDownloader` fetches each file in these steps:
 

@@ -609,23 +609,31 @@
             app:key="pref_similar_shares"
             app:summary="@string/pref_similar_shares_desc"
             app:title="@string/pref_similar_shares" />
+        <!-- A preset of the three below, read from them by Prefs; not stored itself. -->
+        <ListPreference
+            app:entries="@array/metered_use_entries"
+            app:entryValues="@array/metered_use_values"
+            app:key="pref_metered_use"
+            app:persistent="false"
+            app:title="@string/pref_metered_use" />
         <!-- Opens a multiple choice; stored by Prefs as a comma-separated string. -->
         <Preference
             app:key="pref_metered_skip"
             app:persistent="false"
             app:title="@string/pref_metered_skip" />
-        <SwitchPreferenceCompat
-            app:defaultValue="true"
-            app:key="pref_metered_warn"
-            app:title="@string/pref_metered_warn" />
+        <!-- Stored by Prefs, which reads the old large-book switch while unset. -->
+        <ListPreference
+            app:entries="@array/metered_start_entries"
+            app:entryValues="@array/metered_start_values"
+            app:key="pref_metered_start"
+            app:persistent="false"
+            app:title="@string/pref_metered_start" />
         <ListPreference
             app:defaultValue="100"
-            app:dependency="pref_metered_warn"
             app:entries="@array/metered_warn_entries"
             app:entryValues="@array/metered_warn_values"
             app:key="pref_metered_warn_mb"
-            app:title="@string/pref_metered_warn_mb"
-            app:useSimpleSummaryProvider="true" />
+            app:title="@string/pref_metered_warn_mb" />
         <Preference
             app:key="pref_slow_skip"
             app:persistent="false"

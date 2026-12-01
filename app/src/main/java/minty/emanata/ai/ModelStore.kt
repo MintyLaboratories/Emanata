@@ -172,7 +172,13 @@ enum class DownloadFailure {
     SPACE,
 
     /** Not started: nobody asked for it, and downloads are skipped on this metered connection ([minty.emanata.net.NetPolicy]). */
-    METERED
+    METERED,
+
+    /** Not started: asked for, and what the user starts is blocked on this metered connection ([minty.emanata.net.NetPolicy.start]). */
+    BLOCKED,
+
+    /** Not started: asked for, larger than the large-book size on this metered connection; asked for again, it downloads. */
+    LARGE
 }
 
 /** Thrown by [ModelDownloader.download] when a download cannot finish. */

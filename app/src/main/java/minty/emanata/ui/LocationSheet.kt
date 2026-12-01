@@ -348,6 +348,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied else R.string.share_denied
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing else R.string.share_missing
+                RemoteException.Reason.METERED -> R.string.share_metered
                 else -> R.string.share_unreachable
             }
         }
@@ -358,6 +359,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied_named else R.string.share_denied_named
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing_named else R.string.share_missing_named
+                RemoteException.Reason.METERED -> R.string.share_metered_named
                 else -> R.string.share_unreachable_named
             }
         }

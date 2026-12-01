@@ -678,6 +678,11 @@
         <item quantity="one">%1$s; %2$d page couldn\'t be converted</item>
         <item quantity="other">%1$s; %2$d pages couldn\'t be converted</item>
     </plurals>
+    <!-- %1$s: what was done; %3$s: the new files, comma-separated. -->
+    <plurals name="rebuild_info_kept">
+        <item quantity="one">%1$s; the ComicInfo.xml of %3$s couldn\'t be read, so it was kept as it was</item>
+        <item quantity="other">%1$s; %2$d ComicInfo.xml files couldn\'t be read, so they were kept as they were: %3$s</item>
+    </plurals>
     <string name="unconverted_title">Pages not converted</string>
     <string name="unconverted_compact">These pages couldn\'t be converted and were kept as they were:</string>
     <!-- %1$s: what was done, as "Made 2 books compatible"; %2$d: pages re-encoded. -->

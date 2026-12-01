@@ -24,6 +24,7 @@ import com.awxkee.jxlcoder.JxlCompressionOption
 import com.awxkee.jxlcoder.JxlDecodingSpeed
 import com.awxkee.jxlcoder.JxlEffort
 import minty.emanata.compact.LibJxl
+import minty.emanata.util.Traces
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -374,10 +375,16 @@ object Calibrator : CalibrationControl {
         val probe = DeviceProbe(app, mode.underSaver, dropped, pages, s.gapMs)
         try {
             // Nothing is drawn before the app is found idle.
-            if (!probe.awaitFair()) return probe.why ?: "not fair"
+            val settling = Traces.queued { "calibration settle" }
+            val fair = probe.awaitFair()
+            settling.end()
+            if (!fair) return probe.why ?: "not fair"
             val settleMs = SystemClock.elapsedRealtime() - started
             probe.prepareAhead()
-            if (!probe.awaitPages()) return probe.why ?: "stopped"
+            val awaiting = Traces.queued { "calibration await pages" }
+            val ready = probe.awaitPages()
+            awaiting.end()
+            if (!ready) return probe.why ?: "stopped"
             val cores = CpuCores.device
             // Platform JPEG is timed only where there are large cores to pin it to.
             val candidates = Calibration.candidates(
@@ -639,21 +646,27 @@ object Calibrator : CalibrationControl {
         private fun prepare() {
             val (sw, sh) = screenSize(context)
             val (w, h) = Calibration.target(sw, sh, PAGE_W, PAGE_H)
-            src = SyntheticPage.draw(PAGE_W, PAGE_H)
+            src = Traces.section("calibration draw resampling page") { SyntheticPage.draw(PAGE_W, PAGE_H) }
             dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             var drawn: Bitmap? = null
-            fun big() = drawn ?: SyntheticPage.draw(DECODE_W, DECODE_H).also { drawn = it }
+            fun big() = drawn ?: Traces.section("calibration draw decode page") { SyntheticPage.draw(DECODE_W, DECODE_H) }.also { drawn = it }
             try {
                 if (stopNow() != null) return
                 if (JxlPages.kernel != null) {
                     jxl = Calibration.cachedPage(cache, JXL_NAME, "jxl", pageFingerprint) {
-                        JxlCoder.encode(big(), JxlChannelsConfiguration.RGB, JxlCompressionOption.LOSSY, JxlEffort.HARE, 91, JxlDecodingSpeed.SLOWEST)
+                        val page = big()
+                        Traces.section("calibration encode jxl") {
+                            JxlCoder.encode(page, JxlChannelsConfiguration.RGB, JxlCompressionOption.LOSSY, JxlEffort.HARE, 91, JxlDecodingSpeed.SLOWEST)
+                        }
                     }
                     if (jxl != null) jxlOut = Bitmap.createBitmap(DECODE_W, DECODE_H, Bitmap.Config.ARGB_8888)
                 }
                 if (stopNow() != null) return
                 jpeg = Calibration.cachedPage(cache, JPEG_NAME, "jpg", pageFingerprint) {
-                    ByteArrayOutputStream().also { big().compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+                    val page = big()
+                    Traces.section("calibration encode jpeg") {
+                        ByteArrayOutputStream().also { page.compress(Bitmap.CompressFormat.JPEG, 90, it) }.toByteArray()
+                    }
                 }
             } finally {
                 drawn?.recycle()

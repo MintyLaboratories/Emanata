@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.util.Traces
 import org.json.JSONArray
 import java.io.File
 import org.json.JSONObject
@@ -704,25 +705,31 @@ internal class CalibrationRun(
             for (c in order) {
                 if (c in missing) continue
                 progress?.invoke(where(samples, missing, c, round))
-                while (true) {
-                    if (stopped()) return stop("stopped")
-                    if (!probe.awaitFair()) return stop(probe.why ?: "not fair")
-                    val saver = probe.powerSave
-                    val sampledFrom = nanos()
-                    val t = sample(c, warm && (!warmOnce || round == 0))
-                    if (t == null) {
-                        missing += c
-                        break
-                    }
-                    if (probe.stillFair()) {
-                        if (round >= warmup) {
-                            samples.getValue(c) += t
-                            if (saver || probe.powerSave) sawPowerSave = true
+                // Debug builds: the setup's time in this round, waits, rest and redone samples included.
+                val traced = Traces.queued { "calibration ${c.key} round ${round + 1}" }
+                try {
+                    while (true) {
+                        if (stopped()) return stop("stopped")
+                        if (!probe.awaitFair()) return stop(probe.why ?: "not fair")
+                        val saver = probe.powerSave
+                        val sampledFrom = nanos()
+                        val t = sample(c, warm && (!warmOnce || round == 0))
+                        if (t == null) {
+                            missing += c
+                            break
                         }
-                        break
+                        if (probe.stillFair()) {
+                            if (round >= warmup) {
+                                samples.getValue(c) += t
+                                if (saver || probe.powerSave) sawPowerSave = true
+                            }
+                            break
+                        }
+                        redoneMs += (nanos() - sampledFrom) / 1_000_000
+                        if (++redone > mostRedone) return stop("disturbed $redone times")
                     }
-                    redoneMs += (nanos() - sampledFrom) / 1_000_000
-                    if (++redone > mostRedone) return stop("disturbed $redone times")
+                } finally {
+                    traced.end()
                 }
             }
             roundsRun = round + 1

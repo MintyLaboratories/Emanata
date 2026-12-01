@@ -1327,6 +1327,8 @@
     <string name="pref_spreads">Spreads</string>
     <string name="pref_cover_alone">First page alone</string>
     <string name="pref_cover_alone_desc">Two-page reading shows the first page or cover on its own</string>
+    <string name="pref_hide_scanner_tags">Hide scanner tag pages</string>
+    <string name="pref_hide_scanner_tags_desc">Leaves out credit pages a scanner adds at the end of a book (zzzz, zWater)</string>
     <string name="pref_scale_pages">Scaling: pages at rest</string>
     <string name="pref_scale_zoom">Scaling: zoom</string>
     <string name="pref_scale_thumbs">Scaling: thumbnails and covers</string>

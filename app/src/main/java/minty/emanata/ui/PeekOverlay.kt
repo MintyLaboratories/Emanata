@@ -169,7 +169,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
             val opened = withContext(AppDispatchers.io) {
                 runCatching {
                     val hidden = Library(context).hiddenPages(entry.id ?: BookIds.find(entry.file))
-                    HiddenPages.wrap(PageSources.open(entry.file, charset, cacheDir), hidden)
+                    HiddenPages.wrap(PageSources.open(entry.file, charset, cacheDir), hidden, Prefs(context).hideScannerTags)
                 }.getOrNull()
             }
             if (opened == null || this@PeekOverlay.entry !== entry) {

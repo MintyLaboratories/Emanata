@@ -116,6 +116,8 @@ data class ReaderSettings(
     /** Which way a wide page's picture is turned ([WidePages.IMAGE]). */
     val leftHanded: Boolean = false,
     val joinSpreads: Boolean = true,
+    /** Scanner tag pages at a book's end are left out ([Prefs.hideScannerTags]). */
+    val hideTags: Boolean = false,
     val tallThreshold: Int = TallPages.DEFAULT_THRESHOLD,
     val pageScaling: Scaling = Scaling.DEFAULT,
     val zoomScaling: Scaling = Scaling.DEFAULT,
@@ -160,6 +162,7 @@ data class ReaderSettings(
             widePages = p.widePages,
             leftHanded = p.leftHanded,
             joinSpreads = p.joinSpreads,
+            hideTags = p.hideScannerTags,
             tallThreshold = p.tallThreshold,
             pageScaling = p.pageScaling,
             zoomScaling = p.zoomScaling,

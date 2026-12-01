@@ -200,6 +200,11 @@
             app:key="pref_join_spreads"
             app:summary="@string/pref_join_spreads_desc"
             app:title="@string/pref_join_spreads" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_hide_scanner_tags"
+            app:summary="@string/pref_hide_scanner_tags_desc"
+            app:title="@string/pref_hide_scanner_tags" />
         <!-- Summary: the choice and what it does (SettingsFragment). -->
         <ListPreference
             app:defaultValue="image"

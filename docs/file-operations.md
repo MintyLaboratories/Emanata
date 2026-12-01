@@ -413,7 +413,7 @@ What goes in, unreviewed:
 - The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
 - The cover you chose and your spread choices, each with a switch.
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
-- **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** confirms the books after it: a direction you picked applies to each; one left as offered stays each book's own.
+- **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).
 - **Cancel** keeps the books confirmed before it.
 
 ### What the new file takes over

@@ -36,4 +36,12 @@ class EmbedAnswersTest {
         assertEquals(ReadingDirection.LTR, EmbedAnswers.confirmed(other, Answer(ReadingDirection.RTL, changed = false)).direction?.dir)
         assertEquals(ReadingDirection.TTB, EmbedAnswers.confirmed(other, Answer(ReadingDirection.TTB, changed = true)).direction?.dir)
     }
+
+    @Test
+    fun anUnseenDirectionLeftAsOfferedIsVettedOnlyAsItWas() {
+        val unseen = EmbedAnswers.confirmed(best, Answer(null, changed = false), seen = false)
+        assertEquals(Direction(ReadingDirection.RTL, From.DETECTED, vetted = false), unseen.direction)
+        val picked = EmbedAnswers.confirmed(best, Answer(ReadingDirection.LTR, changed = true), seen = false)
+        assertEquals(Direction(ReadingDirection.LTR, From.BOOK, vetted = true), picked.direction)
+    }
 }

@@ -13,14 +13,14 @@ object EmbedAnswers {
     /**
      * [best] as confirmed with [answer]. A direction picked over the one offered is the
      * user's for this book; one left as offered keeps where it came from. Either is vetted.
-     * Given for the rest of the books ("Use these answers for the rest"), a picked direction
-     * applies to each, while one left as offered stays each book's own.
+     * For a book not [seen] (the rest, by "Use these answers for the rest"), a picked direction
+     * applies, while one left as offered stays the book's own, vetted only as it was.
      */
-    fun confirmed(best: BookMetadata, answer: Answer): BookMetadata {
-        val direction = if (answer.changed) {
-            answer.direction?.let { BookMetadata.Direction(it, BookMetadata.From.BOOK, vetted = true) }
-        } else {
-            best.direction?.copy(vetted = true)
+    fun confirmed(best: BookMetadata, answer: Answer, seen: Boolean = true): BookMetadata {
+        val direction = when {
+            answer.changed -> answer.direction?.let { BookMetadata.Direction(it, BookMetadata.From.BOOK, vetted = true) }
+            seen -> best.direction?.copy(vetted = true)
+            else -> best.direction
         }
         return BookMetadata(
             direction,

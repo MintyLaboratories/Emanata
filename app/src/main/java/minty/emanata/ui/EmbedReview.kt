@@ -90,7 +90,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
  * The Embed dialog: for each book (or folder of loose images) in turn, the values "Embed
  * metadata" writes, pre-filled with the best ones, each saying where it comes from. The user
  * changes them or confirms as they are; confirmed values are vetted ([EmbedAnswers]). "Use
- * these answers for the rest" confirms the books after it with the same answers.
+ * these answers for the rest" gives the books after it the same answers, unseen.
  */
 internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources) {
     /**
@@ -108,7 +108,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
                     if (!rest || i + 1 >= paths.size) return@ask step(i + 1)
                     activity.lifecycleScope.launch {
                         val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, folders) } }
-                        for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer)
+                        for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
                         done(confirmed)
                     }
                 }

@@ -221,6 +221,31 @@ class FileActionsEmbedTest {
     }
 
     @Test
+    fun theRestKeepWhatWasDetectedUnvettedWhenNoneWasPicked() {
+        val a = book("A.cbz", 11)
+        val b = book("B.cbz", 12)
+        val c = book("C.cbz", 13)
+        detected(b, ReadingDirection.RTL)
+        detected(c, ReadingDirection.RTL)
+        actions.rebuild(listOf(a.absolutePath, b.absolutePath, c.absolutePath), FileJobs.Rebuild.REPACK)
+        val sheet = latest()
+        val first = review(sheet)
+        assertEquals(R.id.embed_none, first.findViewById<RadioGroup>(R.id.embed_direction)!!.checkedRadioButtonId)
+        first.findViewById<MaterialCheckBox>(R.id.embed_rest)!!.isChecked = true
+        first.confirm()
+        idleUntil("the box checked") { sheet.box().isChecked }
+        sheet.confirm()
+        settle()
+        assertNull(repackedInfo(a)?.emanata?.direction)
+        // Never seen: detected stays a guess, not the standard field.
+        for (book in listOf(b, c)) {
+            val info = repackedInfo(book)!!
+            assertEquals(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.DETECTED, vetted = false), info.emanata!!.direction)
+            assertEquals(ComicInfo.Manga.UNKNOWN, info.manga)
+        }
+    }
+
+    @Test
     fun packingEmbedsTheFoldersDirection() {
         val dir = File(tmp.root, "Loose").apply { mkdirs() }
         repeat(2) { File(dir, "0$it.jpg").writeBytes(ByteArray(300) { b -> (b + it).toByte() }) }

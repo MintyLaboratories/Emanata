@@ -237,4 +237,25 @@ class ComicInfoSpliceTest {
         )
         assertNamespaceWellFormed(out)
     }
+
+    @Test
+    fun aLowercasePagesWithAttributesClosesWithItsOwnName() {
+        val source = "<ComicInfo><Title>T</Title><pages a=\"1\"><Page Image=\"0\"/></pages></ComicInfo>"
+        val out = splice(source, listOf(OutputPage("1.jpg", 10, sourceIndex = 0)))
+        assertEquals("<ComicInfo><Title>T</Title><PageCount>1</PageCount><pages a=\"1\"><Page Image=\"0\" ImageSize=\"10\" Key=\"1.jpg\" /></pages></ComicInfo>", out)
+        assertNamespaceWellFormed(out)
+    }
+
+    @Test
+    fun aCommentInAChildlessRootStays() {
+        val page = "<Page Image=\"0\" ImageSize=\"10\" Key=\"1.jpg\" />"
+        assertEquals(
+            "<ComicInfo>\n  <!-- keep me -->\n  <PageCount>1</PageCount>\n  <Pages>\n    $page\n  </Pages>\n</ComicInfo>",
+            splice("<ComicInfo>\n  <!-- keep me -->\n</ComicInfo>")
+        )
+        assertEquals(
+            "<ComicInfo><!-- c -->\n  <PageCount>1</PageCount>\n  <Pages>\n    $page\n  </Pages>\n</ComicInfo>",
+            splice("<ComicInfo><!-- c --></ComicInfo>")
+        )
+    }
 }

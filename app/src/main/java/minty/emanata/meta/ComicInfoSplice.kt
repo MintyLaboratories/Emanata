@@ -293,7 +293,7 @@ object ComicInfoSplice {
             var xml = ComicInfoWriter.pagesXml(pages, if (pageBreak.isEmpty()) "" else own, pageStep, pageBreak)
             if (old != null && old.attributes.isNotEmpty()) {
                 val tag = s.substring(old.start, old.tagEnd).removeSuffix(">").removeSuffix("/").trimEnd()
-                xml = if (xml == "<Pages />") "$tag />" else tag + ">" + xml.removePrefix("<Pages>")
+                xml = if (xml == "<Pages />") "$tag />" else tag + ">" + xml.removePrefix("<Pages>").removeSuffix("</Pages>") + "</${old.qName}>"
             }
             val current = old?.let { s.substring(it.start, it.end) }
             replaceOrAdd("Pages", xml) { it === old && current == xml }
@@ -364,7 +364,14 @@ object ComicInfoSplice {
                     val tag = s.substring(root.start, root.tagEnd).removeSuffix(">").removeSuffix("/").trimEnd()
                     edits += Edit(root.start, root.end, "$tag>$inner</${root.qName}>")
                 } else {
-                    edits += Edit(root.tagEnd, root.closeStart, inner)
+                    // After the last of what the root holds (comments, text), else in place of its white space.
+                    var at = root.closeStart
+                    while (at > root.tagEnd && s[at - 1].isWhitespace()) at--
+                    edits += when {
+                        at == root.tagEnd -> Edit(root.tagEnd, root.closeStart, inner)
+                        at == root.closeStart -> Edit(at, at, inner)
+                        else -> Edit(at, at, inner.removeSuffix(newline + (lineIndent(root.start) ?: "")))
+                    }
                 }
                 return
             }

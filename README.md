@@ -70,7 +70,7 @@ To bring your library across:
 
 - Off until you turn it on.
 - Upscales pages, removes dot patterns and cleans up compression artifacts.
-- Runs on your device. The models are not in the app: they download when needed.
+- Runs on your device. The models are not in the app: they download when needed, asking first by default.
 
 ### [Settings](docs/settings.md)
 

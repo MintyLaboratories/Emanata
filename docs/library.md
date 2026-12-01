@@ -168,7 +168,7 @@ The **Cover text detector** is PaddleOCR's PP-OCRv5 mobile detector on ncnn, run
 The model:
 
 - The detector is not in the app. Its 2.4 MB model downloads the first time a cover needs it.
-- This is an automatic download that the **Skip on metered connections** setting can hold back.
+- This is an automatic download that the **Skip on metered connections** setting can hold back. While **AI model downloads** asks before each download (the default), it waits for Download in Models instead.
 - Until the model is there, a wraparound cover without a barcode shows whole and is made again once it arrives.
 - Settings → AI processing → **Models** shows whether its model is there or downloading, with a Download button while it is not.
 - Tapping its row shows its size, license and source.

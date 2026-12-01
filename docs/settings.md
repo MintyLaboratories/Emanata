@@ -177,11 +177,25 @@ Models that take 10 s or more for a 1000×1500 page on the reference tablet are 
 
 ### Downloads and the Models list
 
-A chosen model downloads at once.
+A chosen model downloads at once, after asking first while **AI model downloads** says so (below).
 
 - A slider's level downloads as the picker closes.
 - A level passed over on the way stops what the pages shown fetched for it. That is deleted as the picker closes unless it was there or on its way before.
 - A download cut short with the app resumes as Settings open.
+
+#### AI model downloads
+
+**AI model downloads** (Settings → AI processing) covers AI models and the cover text detector:
+
+- **Ask before each download** (default): a download you did not just confirm asks first.
+  - Choosing a model in Settings or the reader, or turning AI processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
+  - **Not now** keeps the choice. The model shows as waiting for your OK until you choose it again or tap Download in Models.
+  - Downloads the app would start by itself wait the same way: chosen models as Settings open, levels the reader's pages ask for while a picker is open, the cover text detector when a cover needs it.
+  - Download in Models is your OK: it never asks.
+  - A download already begun (cut short with the app) goes on without asking.
+- **Never ask**: models download when chosen, the cover text detector when a cover needs it.
+
+Metered connections still follow their own settings ([Locations](locations.md#metered-connections-and-slow-shares)). A download you confirmed and a metered connection then holds asks no second OK.
 
 **Models** shows each model with what it does and its progress.
 

@@ -189,6 +189,7 @@ In both catalogs:
 
 - `ModelStore` keeps each model in its own folder in `noBackupFilesDir/ai-models`. The folder is not backed up and not cleared with the cache.
 - `ModelDownloads` runs downloads one at a time in the app's process, so they go on when Settings is left.
+- While **AI model downloads** asks (`NetRules.askModels`), a download not confirmed is held as `UNCONFIRMED` with nothing fetched, unless its parts are already there. `DownloadAsk` shows the dialog for picks in Settings and the reader and starts the confirmed ones; Download in Models and the detector's Download are confirmations themselves. The app may start a held download by itself again; it stays held while asking.
 - On a metered connection a download the user asks for follows **Actions I start on metered connections** (`NetPolicy.start`): Block holds it as blocked; Ask holds one larger than **Large book size** until asked for again. The app does not start a held download by itself while asking would still hold it. Under **None** a running download stops between chunks, its parts kept.
 
 `ModelDownloader` fetches each file in these steps:
@@ -211,7 +212,7 @@ The download is optional work (`NetPolicy`):
 
 - It never runs twice at once and starts at most every 15 minutes.
 - After 3 failed downloads it does not start until the app starts again or Download in the Models screen asks for it.
-- A request the network settings hold back is no failed download and is asked again a minute later.
+- A request the network settings or **AI model downloads** hold back is no failed download and is asked again a minute later.
 
 Covers made while the detector is missing are kept on disk under their own name (`-waiting`). They are served only while it is still missing and deleted once it is there.
 

@@ -380,7 +380,7 @@ class ReaderAi internal constructor(
         val size = sizeOf(source, index)
         // Decided before the decode, from the page's size, so the key names the models that run: thresholds that run the same ones share it.
         val sizes = size?.let { judge(target, it, width, height, read) }
-        val planned = sizes?.steps(chainModels, thresholds)
+        val planned = sizes?.steps(chainModels, thresholds, limits.maxOutputPixels)
         val runKey = planned?.let { p -> AiPages.runKey(p.map { it.index }) } ?: AiPages.handles(chainModels, thresholds, read)
         return Keyed(size, sizes, planned, keyOf(source, index, target, width, height, chain, runKey))
     }
@@ -446,7 +446,9 @@ class ReaderAi internal constructor(
         val sizes = judged.sizes
         val ran = judged.steps?.mapTo(HashSet()) { it.index }
         val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran }.map(ModelNames::short)
-        return AiNote(sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why)
+        val steps = judged.steps.orEmpty()
+        fun named(which: (ChainStep) -> Boolean) = steps.filter(which).map { ModelNames.short(chain[it.index]) }
+        return AiNote(sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half }, named { it.reduced })
     }
 
     /** [enhance], calling [onModels] once models are sure to run, as each opens, and before the chain runs; what it judged goes to [judged]. */
@@ -482,23 +484,10 @@ class ReaderAi internal constructor(
             putOffAside = saving()
             return AiOutcome.Later
         }
-        for (m in chain) {
-            if (!models.installed(m)) {
-                download(m)
-                putOffAside = true
-                return AiOutcome.Later
-            }
-        }
+        missing(chain + halvesOf(chain, planned.orEmpty()))?.let { return it }
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
-        val opened = chain.map { m ->
-            session(m, canceled, held, onModels) ?: return if (!closed && m.id !in sessions) {
-                putOffAside = true
-                AiOutcome.Later
-            } else {
-                AiOutcome.Skipped(Fallback.UNOPENED)
-            }
-        }
+        val opened = chain.map { m -> session(m, canceled, held, onModels) ?: return unopened(m) }
         putOffAside = false
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
         val input = Urgency.later { Cancellation.during(canceled) { source.loadPage(index, target.detail(size, MAX_INPUT_PIXELS * 4)) } }
@@ -508,20 +497,34 @@ class ReaderAi internal constructor(
             val readable = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false)
             try {
                 val shownPlan = plan.copy(width = width, height = height)
-                val steps = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height) }
+                val cap = limits.maxOutputPixels
+                val steps = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height, cap) }
                     ?: decoded(readable.width, readable.height, shownPlan, inputScale(target, size), read).let { j ->
                         judged.sizes = j
-                        j.steps(chainModels, thresholds)
+                        j.steps(chainModels, thresholds, cap)
                     }
                 judged.steps = steps
+                // The models that run each step: a step's 2x choice where its own output would pass the cap.
+                val runs = chain.toMutableList()
+                val runSessions = opened.toMutableList()
+                for (s in steps) {
+                    if (s.half) {
+                        val two = ModelCatalog.twoX(chain[s.index]) ?: continue
+                        missing(listOf(two))?.let { return it }
+                        runs[s.index] = two
+                        runSessions[s.index] = session(two, canceled, held, onModels) ?: return unopened(two)
+                    }
+                    if (s.half) Log.i(TAG, "page $index: ${runs[s.index].id} in place of ${chain[s.index].id}, output capped at $cap px")
+                    if (s.reduced) Log.i(TAG, "page $index: ${runs[s.index].id} on its input reduced to ${s.pixels} px, output capped at $cap px")
+                }
                 if (steps.isNotEmpty()) onModels()
                 val run = Urgency.later {
                     AiPages.chain(
-                        opened, readable, shownPlan, target.scaling, target.linear, limitsFor(chain, steps), canceled, gate, hold = held,
-                        expect = { i, px -> (rateOf(chain[i]) * px / 1e6).toLong() },
+                        runSessions, readable, shownPlan, target.scaling, target.linear, limitsFor(runs, steps), canceled, gate, hold = held,
+                        expect = { i, px -> (rateOf(runs[i]) * px / 1e6).toLong() },
                         onStep = { i, px, stats ->
-                            learn(chain[i], px, stats)
-                            opened[i].heard(stats)
+                            learn(runs[i], px, stats)
+                            runSessions[i].heard(stats)
                         },
                         steps = steps, keepBytes = detailBytes
                     )
@@ -532,8 +535,8 @@ class ReaderAi internal constructor(
                         AiOutcome.Later
                     }
                     else -> {
-                        if (run.early) forgetSome(chain)
-                        if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { shrink(chain[it.index], opened[it.index]) }
+                        if (run.early) forgetSome(runs)
+                        if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { shrink(runs[it.index], runSessions[it.index]) }
                         AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
                     }
                 }
@@ -554,6 +557,26 @@ class ReaderAi internal constructor(
         } finally {
             input.recycle()
         }
+    }
+
+    /** The 2x choices ([ModelCatalog.twoX]) that run in place of [chain]'s models at its [steps] ([ChainStep.half]). */
+    private fun halvesOf(chain: List<AiModel>, steps: List<ChainStep>): List<AiModel> =
+        steps.filter { it.half }.mapNotNull { ModelCatalog.twoX(chain[it.index]) }
+
+    /** The page put off while a model of [needed] is not downloaded, its download started ([download]); null when all are. */
+    private fun missing(needed: List<AiModel>): AiOutcome? {
+        val m = needed.firstOrNull { !models.installed(it) } ?: return null
+        download(m)
+        putOffAside = true
+        return AiOutcome.Later
+    }
+
+    /** The page's outcome when [m] did not open ([session]): put off while it may open later, else skipped. */
+    private fun unopened(m: AiModel): AiOutcome = if (!closed && m.id !in sessions) {
+        putOffAside = true
+        AiOutcome.Later
+    } else {
+        AiOutcome.Skipped(Fallback.UNOPENED)
     }
 
     /**

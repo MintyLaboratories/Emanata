@@ -10,8 +10,8 @@ import minty.emanata.reader.Plan
  *
  * - [upscalePct]: upscaling models run while the page is shown above it. Default 100: a page
  *   shown at its input's size or smaller skips the upscale. Never below [UPSCALE_FLOOR].
- * - [cleanupPct]: cleanup (1x) models other than descreen run while the page is shown above it,
- *   or at every size when [ALWAYS]. Default 50. Descreen models run at every size.
+ * - [cleanupPct]: cleanup (1x) models, artifact removal and descreen, run while the page is
+ *   shown above it, or at every size when [ALWAYS]. Default 50.
  *
  * Thresholds judge each page at the size it is read at ([ReadSize]): the size it is laid out
  * at, or its printed size where reading it takes zooming in; a zoom's detail renders are not
@@ -27,14 +27,13 @@ data class AiThresholds(val upscalePct: Int = UPSCALE_DEFAULT, val cleanupPct: I
     /** True when an upscaling model runs on a page shown at [shownPct] ([shownPercent]); never at exactly [upscalePct]. */
     fun upscales(shownPct: Double): Boolean = shownPct > upscalePct
 
-    /** True when a cleanup model other than descreen runs on a page shown at [shownPct] ([shownPercent]). */
+    /** True when a cleanup model (artifact removal or descreen) runs on a page shown at [shownPct] ([shownPercent]). */
     fun cleansUp(shownPct: Double): Boolean = cleanupPct == ALWAYS || shownPct > cleanupPct
 
     /** True when a model of [step] runs on a page shown at [shownPct] ([shownPercent]). */
     fun runs(step: AiStep, shownPct: Double): Boolean = when (step) {
         AiStep.UPSCALE -> upscales(shownPct)
-        AiStep.ARTIFACTS -> cleansUp(shownPct)
-        AiStep.DESCREEN -> true
+        AiStep.ARTIFACTS, AiStep.DESCREEN -> cleansUp(shownPct)
     }
 
     companion object {
@@ -70,7 +69,10 @@ data class AiThresholds(val upscalePct: Int = UPSCALE_DEFAULT, val cleanupPct: I
          * [ReaderAi.MAX_INPUT_PIXELS] ([minty.emanata.reader.Target.detail]), so
          * [AiPages.steps] and [ReaderAi.unneeded] decide alike on pages over that size.
          */
-        fun shownPercent(plan: Plan, scale: Int = 1): Double =
+        fun shownPercent(plan: Plan, scale: Int = 1): Double = shownPercent(plan, scale.toDouble())
+
+        /** [shownPercent] for an input [scale] times the plan's source, a scale that need not be whole (an input reduced to fit). */
+        fun shownPercent(plan: Plan, scale: Double): Double =
             maxOf(plan.width / plan.spanW, plan.height / plan.spanH) * 100.0 / scale
     }
 }

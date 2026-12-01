@@ -221,6 +221,22 @@ class AiChainRunTest {
     }
 
     @Test
+    fun aModelPastTheOutputCapRunsOnItsInputReducedEvenlyToFit() {
+        val up = FakeModel(scale = 4, reach = 1)
+        val src = page(60, 90)
+        // Room for the 4x output of half the page's side.
+        val limits = PageLimits(maxOutputPixels = 120L * 180)
+        val run = AiPages.chain(listOf(session(up)), src, plan, limits = limits, keepBytes = Long.MAX_VALUE)
+        assertNull(run.fallback)
+        val unsharp = Scaling.DEFAULT.unsharpened
+        val half = BitmapUtils.resample(src, Plan(30, 45, 0.0, 0.0, 60.0, 90.0), false, unsharp)
+        val out = bitmapOf(FakeModel.reference(half, 4, 1), 120, 180)
+        assertArrayEquals(pixels(out), pixels(run.detail!!))
+        assertArrayEquals(pixels(BitmapUtils.resample(out, AiPages.scaled(plan, 2), false, unsharp)), pixels(run.bitmap!!))
+        assertFalse(src.isRecycled)
+    }
+
+    @Test
     fun aFallenBackChainKeepsNoOutput() {
         val up = FakeModel(scale = 2, reach = 1)
         val run = AiPages.chain(listOf(session(up)), page(60, 90), plan, gate = { Fallback.PAUSED }, keepBytes = Long.MAX_VALUE)

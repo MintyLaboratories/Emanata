@@ -49,6 +49,14 @@ class PageInfoTextTest {
     }
 
     @Test
+    fun modelsRunAtTwoXOrOnAReducedPageToStayUnderTheCapSaySo() {
+        assertEquals(
+            "Reading size: 120% of its pixel size (as it fits the screen)\nRun at 2×, as results stop at 32 MP: OpenComic 4×\nRun on a reduced page, as results stop at 32 MP: LSDIR 4×",
+            ai(AiNote(120.0, false, null, emptyList(), null, half = listOf("OpenComic 4×"), reduced = listOf("LSDIR 4×")))
+        )
+    }
+
+    @Test
     fun withNothingKnownItSaysProcessed() {
         assertEquals("Processed", ai(AiNote(null, false, null, emptyList(), null)))
         assertEquals("Shown without AI: a model would not open", ai(AiNote(null, false, null, emptyList(), Fallback.UNOPENED)))

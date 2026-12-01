@@ -889,6 +889,8 @@
     <string name="page_info_ai_fit">as it fits the screen</string>
     <string name="page_info_ai_printed">printed size of a %1$s</string>
     <string name="page_info_ai_small">Not needed at this size: %1$s</string>
+    <string name="page_info_ai_half">Run at 2×, as results stop at %1$d MP: %2$s</string>
+    <string name="page_info_ai_reduced">Run on a reduced page, as results stop at %1$d MP: %2$s</string>
     <string name="page_info_ai_plain">Shown without AI: %1$s</string>
     <string name="page_info_ai_done">Processed</string>
     <string name="page_class_manga">manga</string>
@@ -1120,7 +1122,7 @@
     <string name="ai_sizes_upscale">Upscale pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup">Clean up pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup_always">Clean up pages at every size.</string>
-    <string name="ai_sizes_descreen">Descreen, when chosen, runs at every size.</string>
+    <string name="ai_sizes_descreen">Clean up covers artifact removal and descreen.</string>
     <string name="ai_size_value">%1$d%%</string>
     <string name="ai_size_always">Always</string>
     <string name="ai_sizes_changed">Models by reading size: %1$s</string>

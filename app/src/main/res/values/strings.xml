@@ -1095,6 +1095,14 @@
     <string name="big_book_open">Open anyway</string>
     <string name="big_book_blocked">%1$s not opened: blocked on a metered connection. See Settings › Network</string>
     <string name="compare_blocked">Compare blocked on a metered connection. See Settings › Network</string>
+    <string name="paste_blocked">Paste blocked on a metered connection. See Settings › Network</string>
+    <string name="paste_large_title">Large paste on a metered connection</string>
+    <string name="paste_large_msg">%1$s is %2$s. Pasting it on this metered connection may use that much data.</string>
+    <plurals name="paste_large_many_msg">
+        <item quantity="one">%1$d item is %2$s. Pasting it on this metered connection may use that much data.</item>
+        <item quantity="other">%1$d items are %2$s. Pasting them on this metered connection may use that much data.</item>
+    </plurals>
+    <string name="paste_large_go">Paste anyway</string>
     <string name="net_skip_nothing">Nothing</string>
     <string name="pref_cat_cache">Storage &amp; cache</string>
 

@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.text.InputType
+import android.text.format.Formatter
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -26,7 +27,10 @@ import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.files.Transfer
 import minty.emanata.net.ChangeRefused
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetRules
 import minty.emanata.net.RemoteException
+import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import java.io.File
@@ -349,30 +353,41 @@ internal class FileActions(
         // Moving what is already here leaves it where it is.
         val items = if (clip.move) clip.items.filter { Transfer.parentOf(it.path) != targetDir } else clip.items
         if (items.isEmpty()) return toast(activity.getString(R.string.paste_already_here))
+        // To or from a share on a metered connection, as "Actions I start on metered connections" says.
+        val rules = prefs.netRules
+        val shared = Remotes.overNetwork(targetDir) || items.any { Remotes.overNetwork(it.path) }
+        if (shared && NetPolicy.startNow(0, rules) == NetPolicy.Start.BLOCK) return toast(activity.getString(R.string.paste_blocked), long = true)
+        val weigh = shared && NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.ASK
         pasting += clip.id
         launchPlan {
             try {
-                plan(clip, targetDir, items)
+                plan(clip, targetDir, items, if (weigh) rules else null)
             } finally {
                 pasting -= clip.id
             }
         }
     }
 
-    /** Pastes [items] of [clip] into [targetDir], asking first about the names taken there. */
-    private suspend fun plan(clip: FileClipboard.Clip, targetDir: String, items: List<FileClipboard.Item>) {
+    /**
+     * Pastes [items] of [clip] into [targetDir], asking first about the names taken there; with
+     * [weigh], first whether to paste what moves between a share and elsewhere when it weighs
+     * more than [NetRules.largeBytes] (Paste anyway / Cancel).
+     */
+    private suspend fun plan(clip: FileClipboard.Clip, targetDir: String, items: List<FileClipboard.Item>, weigh: NetRules?) {
         // Names are taken as the folder's storage tells: most storage ignores case.
         val found = withContext(AppDispatchers.io) {
             runCatching {
                 val space = FileSpaces.of(targetDir)
-                val there = items.filter { FileSpaces.of(it.path).stat(it.path) != null }
-                    .associateWith { space.stat(Transfer.child(targetDir, it.name)) }
+                val sources = items.mapNotNull { item -> FileSpaces.of(item.path).let { from -> from.stat(item.path)?.let { Triple(item, from, it) } } }
+                val there = sources.associate { (item) -> item to space.stat(Transfer.child(targetDir, item.name)) }
                 val twins = there.keys.map { it.name.lowercase(Locale.ROOT) }.distinct().size < there.size
                 val names = if (there.values.all { it == null } && !twins) emptySet() else space.list(targetDir).map { it.name.lowercase(Locale.ROOT) }.toSet()
-                there to names
+                // Within one space a move renames and a copy is the server's own: nothing crosses the connection.
+                val bytes = if (weigh == null) 0L else sources.filter { (_, from) -> !from.sameAs(space) }.sumOf { (item, from, node) -> Transfer.bytesOf(from, item.path, node) }
+                Triple(there, names, bytes)
             }
         }
-        val (there, names) = found.getOrElse {
+        val (there, names, bytes) = found.getOrElse {
             toast(activity.getString(R.string.file_failed, describe(it)))
             return
         }
@@ -381,6 +396,26 @@ internal class FileActions(
             drop(clip.id)
             return
         }
+        if (weigh != null && NetPolicy.start(metered = true, bytes = bytes, rules = weigh) == NetPolicy.Start.ASK) {
+            val size = Formatter.formatShortFileSize(activity, bytes)
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.paste_large_title)
+                .setMessage(
+                    if (there.size == 1) activity.getString(R.string.paste_large_msg, there.keys.first().name, size)
+                    else activity.resources.getQuantityString(R.plurals.paste_large_many_msg, there.size, there.size, size)
+                )
+                .setPositiveButton(R.string.paste_large_go) { _, _ -> settle(clip, targetDir, there, names) }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+            return
+        }
+        settle(clip, targetDir, there, names)
+    }
+
+    /** Pastes the items of [clip] found ([there], with what bears each name in [targetDir]) into it, asking first about the [names] taken there. */
+    private fun settle(clip: FileClipboard.Clip, targetDir: String, there: Map<FileClipboard.Item, Node?>, names: Set<String>) {
+        // Canceled while asked about.
+        if (FileClipboard[clip.id] == null) return
         val plans = ArrayList<FileJobs.Plan>()
         val clashes = ArrayList<FileClipboard.Item>()
         val claimed = HashSet<String>()

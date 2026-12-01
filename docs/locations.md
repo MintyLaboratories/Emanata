@@ -192,10 +192,10 @@ Find duplicate files counts reading share files as hashing.
 
 ### Actions I start on metered connections
 
-What opening a book on a share, Download and Compare do on a metered connection:
+What opening a book on a share, a paste to or from a share, Download and Compare do on a metered connection:
 
 - **Block**: they don't run, and say so.
-- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
+- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
 
 Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.

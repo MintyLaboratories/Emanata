@@ -20,7 +20,11 @@ data class Share(
     val thumbnails: Boolean = true,
     val speed: ShareSpeed = ShareSpeed.AUTO
 ) {
-    val kind: ShareKind get() = if (path is DavUrl) ShareKind.WEBDAV else ShareKind.SMB
+    val kind: ShareKind get() = when (path) {
+        is DavUrl -> ShareKind.WEBDAV
+        is DocTree -> ShareKind.DOCUMENTS
+        is SharePath -> ShareKind.SMB
+    }
 
     /** The share's top as the app's paths spell it. */
     val root: String get() = Remotes.rootOf(id)

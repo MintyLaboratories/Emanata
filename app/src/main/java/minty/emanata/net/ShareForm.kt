@@ -33,7 +33,7 @@ object ShareForm {
                 is SharePath.Parsed.Invalid -> return Result.Invalid(p.problem)
                 is SharePath.Parsed.Valid -> p.path
             }
-            ShareKind.WEBDAV -> when (val p = DavUrl.parse(path)) {
+            ShareKind.WEBDAV, ShareKind.DOCUMENTS -> when (val p = DavUrl.parse(path)) {
                 is DavUrl.Parsed.Invalid -> return Result.Invalid(p.problem)
                 is DavUrl.Parsed.Valid -> p.url
             }
@@ -41,6 +41,7 @@ object ShareForm {
         val top = when (parsed) {
             is SharePath -> parsed.share
             is DavUrl -> parsed.host
+            is DocTree -> ""
         }
         val label = name.trim().ifEmpty { parsed.dir.substringAfterLast('/').ifEmpty { top } }
         val keep = password.isEmpty() && previous != null && !clearPassword

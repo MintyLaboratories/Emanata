@@ -1,7 +1,9 @@
 package minty.emanata.net
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Uri
 import android.os.Looper
 import kotlinx.coroutines.asContextElement
 import minty.emanata.util.Timing
@@ -49,9 +51,20 @@ object Remotes {
     @Volatile
     private var source: () -> List<Share> = { emptyList() }
 
+    /** What reads folders other apps serve ([DocFs]); set by [init]. */
+    @Volatile
+    var resolver: ContentResolver? = null
+
     /** Makes the file system of a share; tests stand in fakes. */
     @Volatile
-    var connector: (Share) -> RemoteFs = { if (it.kind == ShareKind.WEBDAV) DavFs(it) else SmbFs(it) }
+    var connector: (Share) -> RemoteFs = ::connect
+
+    /** The file system of [share], by how it is reached. */
+    fun connect(share: Share): RemoteFs = when (val p = share.path) {
+        is DavUrl -> DavFs(share)
+        is SharePath -> SmbFs(share)
+        is DocTree -> DocFs(resolver ?: throw RemoteException(RemoteException.Reason.UNREACHABLE, "No resolver"), Uri.parse(p.uri))
+    }
 
     /** True while the device has a network at all. */
     @Volatile
@@ -129,6 +142,7 @@ object Remotes {
         val app = context.applicationContext
         val store = ShareStore(app)
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
+        resolver = app.contentResolver
         source = { store.all() }
         online = { connectivity == null || runCatching { connectivity.activeNetwork != null }.getOrDefault(true) }
         onMainThread = { runCatching { Looper.getMainLooper().thread === Thread.currentThread() }.getOrDefault(false) }
@@ -235,10 +249,13 @@ object Remotes {
     private fun sameWay(a: Share, b: Share?): Boolean =
         b != null && a.path == b.path && a.user == b.user && a.password == b.password && a.passwordLost == b.passwordLost
 
-    /** True while share [id] counts as unreachable: offline, or it failed less than [QUIET_MS] ago. */
+    /**
+     * True while share [id] counts as unreachable: offline (not a folder another app
+     * serves, which may need no network), or it failed less than [QUIET_MS] ago.
+     */
     @Synchronized
     fun unreachable(id: String): Boolean {
-        if (!online()) return true
+        if (!online() && share(id)?.kind != ShareKind.DOCUMENTS) return true
         val at = failedAt[id] ?: return false
         return clock() - at < QUIET_MS
     }

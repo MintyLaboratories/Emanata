@@ -358,8 +358,26 @@ class FileJobsPackTest {
         pack(plan(dir)) as FileWork.Outcome.Done
         val cbz = File(tmp.root, "Info.cbz")
         assertEquals(listOf("1.jpg", "2.jpg", "ComicInfo.xml"), names(cbz))
-        ZipFile(cbz).use { z -> assertEquals("<ComicInfo><Title>A title</Title></ComicInfo>", z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes().decodeToString()) }
+        // Saying what the book holds.
+        val pages = "<Page Image=\"0\" ImageSize=\"3004\" Key=\"1.jpg\" /><Page Image=\"1\" ImageSize=\"3004\" Key=\"2.jpg\" />"
+        ZipFile(cbz).use { z ->
+            assertEquals(
+                "<ComicInfo><Title>A title</Title><PageCount>2</PageCount><Pages>$pages</Pages></ComicInfo>",
+                z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes().decodeToString()
+            )
+        }
         assertFalse(dir.exists())
+    }
+
+    @Test
+    fun aComicInfoThatCannotBeReadGoesInAsItIsAndIsSaidSo() {
+        val dir = folder("Broken", 2)
+        File(dir, "ComicInfo.xml").writeText("<ComicInfo><Title>A title</ComicInfo>")
+        val outcome = pack(plan(dir)) as FileWork.Outcome.Done
+        assertEquals(listOf("Broken.cbz"), outcome.summary!!.infoKept)
+        ZipFile(File(tmp.root, "Broken.cbz")).use { z ->
+            assertEquals("<ComicInfo><Title>A title</ComicInfo>", z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes().decodeToString())
+        }
     }
 
     @Test

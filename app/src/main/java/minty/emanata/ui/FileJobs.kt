@@ -434,8 +434,9 @@ internal class FileJobs(
         val gone = ArrayList<String>()
         val reencoded = LinkedHashMap<String, List<String>>()
         val failedPages = LinkedHashMap<String, List<String>>()
+        val infoKept = ArrayList<String>()
         var failure: Exception? = null
-        fun summary() = FileWork.Summary(saved, unchanged, reencoded, failedPages, nested, already = already)
+        fun summary() = FileWork.Summary(saved, unchanged, reencoded, failedPages, nested, already = already, infoKept = infoKept)
         try {
             for ((i, path) in paths.withIndex()) {
                 if (!p.alive) return FileWork.Outcome.Canceled(done, paths.size, gone, summary())
@@ -505,6 +506,7 @@ internal class FileJobs(
                             result.removed?.let { gone += it.absolutePath }
                             if (result.reencoded.isNotEmpty()) reencoded[result.file.name] = result.reencoded
                             if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
+                            if (result.infoKept) infoKept += result.file.name
                         }
                     }
                 } catch (e: CancellationException) {
@@ -554,8 +556,9 @@ internal class FileJobs(
         val gone = ArrayList<String>()
         val failedPages = LinkedHashMap<String, List<String>>()
         val keptBoth = ArrayList<String>()
+        val infoKept = ArrayList<String>()
         var failure: Exception? = null
-        fun summary() = FileWork.Summary(saved, failed = failedPages, keptBoth = keptBoth)
+        fun summary() = FileWork.Summary(saved, failed = failedPages, keptBoth = keptBoth, infoKept = infoKept)
         try {
             for ((i, plan) in plans.withIndex()) {
                 if (!p.alive) return FileWork.Outcome.Canceled(done, plans.size, gone, summary())
@@ -622,6 +625,7 @@ internal class FileJobs(
                     saved += result.before - result.after
                     last = result.file.absolutePath
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
+                    if (result.infoKept) infoKept += result.file.name
                     if (removed) {
                         forget(plan.folder)
                         gone += plan.folder

@@ -30,7 +30,8 @@ object FileWork {
      * book the pages [reencoded] (their pixels changed slightly) and those [failed] (kept
      * as they were, as they could not be made anew); [already] of those unchanged had it done
      * before, as their mark says. For Pack, the new files [keptBoth]: named anew, as their
-     * name was taken.
+     * name was taken. [infoKept] names the new files whose ComicInfo.xml could not be read,
+     * copied as it was.
      */
     data class Summary(
         val saved: Long,
@@ -39,7 +40,8 @@ object FileWork {
         val failed: Map<String, List<String>> = emptyMap(),
         val nested: Int = 0,
         val keptBoth: List<String> = emptyList(),
-        val already: Int = 0
+        val already: Int = 0,
+        val infoKept: List<String> = emptyList()
     ) {
         /** How many pages [failed]. */
         val failedPages: Int get() = failed.values.sumOf { it.size }

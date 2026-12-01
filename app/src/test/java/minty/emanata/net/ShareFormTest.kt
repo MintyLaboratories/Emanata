@@ -17,6 +17,13 @@ class ShareFormTest {
     }
 
     @Test
+    fun aBlankNameKeepsTheNameOfAFolderFromAnotherApp() {
+        val docs = Share("d1", "Comics", DocTree("content://some.app.documents/tree/top%3AComics"), "", "")
+        assertEquals("Comics", ok(ShareForm.build(" ", "", "", "", docs, ShareKind.DOCUMENTS)).name)
+        assertEquals("Reading", ok(ShareForm.build("Reading", "", "", "", docs, ShareKind.DOCUMENTS)).name)
+    }
+
+    @Test
     fun userAndDomain() {
         val share = ok(ShareForm.build("A", "nas.local/books", " WORKGROUP\\user ", "pw", null))
         assertEquals("WORKGROUP\\user", share.user)

@@ -90,7 +90,8 @@ class ListActivityDocsTest {
 
     private fun idle() = idleUntil("the library screen quiet") { shown.quiet() }
 
-    private fun sheetList(): LinearLayout = ShadowDialog.getLatestDialog().findViewById(R.id.locations_list)
+    private fun sheetList(): LinearLayout =
+        ShadowDialog.getShownDialogs().last { it.isShowing && it.findViewById<View>(R.id.locations_list) != null }.findViewById(R.id.locations_list)
 
     private fun openSheet(activity: ListActivity) {
         activity.findViewById<CrumbBar>(R.id.pathbar).locationsButton.performClick()
@@ -185,6 +186,17 @@ class ListActivityDocsTest {
         val share = ShareStore(context).all().single()
         assertEquals("Reading", share.name)
         assertEquals(DocTree(provider.treeUri().toString()), share.path)
+
+        // A cleared name keeps the one it had.
+        if (ShadowDialog.getShownDialogs().none { it.isShowing && it.findViewById<View>(R.id.locations_list) != null }) openSheet(activity)
+        menuPick("Reading", R.string.share_edit)
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        again.findViewById<TextView>(R.id.share_name)!!.text = ""
+        again.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the edit stored") { !again.isShowing }
+        idle()
+        assertEquals("Reading", ShareStore(context).all().single().name)
+        assertTrue(activity.locations!!.shownRoots.none { it.name.isBlank() })
     }
 
     @Test

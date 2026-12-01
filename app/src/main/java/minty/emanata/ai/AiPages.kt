@@ -161,21 +161,27 @@ internal fun interface PageFilter {
     fun apply(page: Bitmap, gray: Boolean, canceled: () -> Boolean): Bitmap?
 }
 
-/** A model of a chain that runs on a page: [index] in the chain, on an input of [pixels]. */
-data class ChainStep(val index: Int, val pixels: Long)
+/**
+ * A model of a chain that runs on a page: [index] in the chain, on an input of [pixels]. Where
+ * its output would pass the output cap ([PageLimits.maxOutputPixels]): [half], its 2x choice
+ * ([ModelCatalog.twoX]) runs in its place; [reduced], its input was reduced evenly to fit.
+ */
+data class ChainStep(val index: Int, val pixels: Long, val half: Boolean = false, val reduced: Boolean = false)
 
-/** A model of a chain as the step decisions ([AiPages.steps]) see it: what it does ([step]) and times larger out than in ([scale]). */
-data class ChainModel(val step: AiStep, val scale: Int) {
-    /** The step whose rule ([AiThresholds.runs]) decides it: Upscale for any enlarging model, Artifacts for a 1x one picked as Upscale. */
+/**
+ * A model of a chain as the step decisions ([AiPages.steps]) see it: what it does ([step]),
+ * times larger out than in ([scale]), and whether a 2x choice may run in its place ([half]).
+ */
+data class ChainModel(val step: AiStep, val scale: Int, val half: Boolean = false) {
+    /**
+     * The step whose rule ([AiThresholds.runs]) decides it: Upscale for any enlarging model,
+     * Artifacts for any 1x one (descreen included, and one picked as Upscale).
+     */
     val rule: AiStep
-        get() = when {
-            scale > 1 -> AiStep.UPSCALE
-            step == AiStep.UPSCALE -> AiStep.ARTIFACTS
-            else -> step
-        }
+        get() = if (scale > 1) AiStep.UPSCALE else AiStep.ARTIFACTS
 
     companion object {
-        fun of(m: AiModel) = ChainModel(m.step, m.scale)
+        fun of(m: AiModel) = ChainModel(m.step, m.scale, ModelCatalog.twoX(m) != null)
     }
 }
 
@@ -236,12 +242,14 @@ internal object AiPages {
      * time [hold] held them back does not count. [expect] gives the milliseconds a model is
      * expected to take on an input of so many pixels (0: unknown): a chain expected to take
      * longer than the limit falls back at once, and each model stops as soon as it would leave
-     * the models after it too little time. [onStep] hears each model's run on its input, once
-     * it ran a tile. With [keepBytes] above 0 the last model's output is kept as the run's
-     * [ChainRun.detail], reduced evenly to at most [keepBytes] ([reduced]). Throws
-     * [java.util.concurrent.CancellationException] once [canceled]. [src] is only read. A filter
-     * that leaves the page as it is counts as not run; when none of [steps] ran, the chain falls
-     * back as [Fallback.UNNEEDED].
+     * the models after it too little time. A model whose output would pass [limits]' output
+     * cap runs on its input reduced evenly to fit ([fitted]); [sessions] hold, at each step's
+     * index, the session that runs it (a [ChainStep.half] step's 2x choice), null for a filter.
+     * [onStep] hears each model's run on its input, once it ran a tile. With [keepBytes] above 0
+     * the last model's output is kept as the run's [ChainRun.detail], reduced evenly to at most
+     * [keepBytes] ([reduced]). Throws [java.util.concurrent.CancellationException] once
+     * [canceled]. [src] is only read. A filter that leaves the page as it is counts as not run;
+     * when none of [steps] ran, the chain falls back as [Fallback.UNNEEDED].
      */
     fun chain(
         sessions: List<Session?>,
@@ -258,7 +266,7 @@ internal object AiPages {
         onStep: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
         steps: List<ChainStep> = steps(
             sessions.map { ChainModel(AiStep.ARTIFACTS, it?.geometry?.scale ?: 1) }, src.width, src.height, plan,
-            AiThresholds(cleanupPct = AiThresholds.ALWAYS)
+            AiThresholds(cleanupPct = AiThresholds.ALWAYS), maxOutput = limits.maxOutputPixels
         ),
         keepBytes: Long = 0,
         filters: Map<Int, PageFilter> = emptyMap()
@@ -272,7 +280,6 @@ internal object AiPages {
         // The models' own time, without time held.
         var spent = 0L
         var page = src
-        var scale = 1
         var ran = 0
         try {
             for ((n, step) in steps.withIndex()) {
@@ -296,6 +303,14 @@ internal object AiPages {
                     continue
                 }
                 val session = sessions[step.index] ?: return ChainRun(null, Fallback.FAILED, ran, clock() - start)
+                val fit = fitted(page.width, page.height, session.geometry.scale, limits.maxOutputPixels)
+                if (fit[0] != page.width || fit[1] != page.height) {
+                    val small = Cancellation.during(canceled) {
+                        BitmapUtils.resample(page, Plan(fit[0], fit[1], 0.0, 0.0, page.width.toDouble(), page.height.toDouble()), linear, scaling.unsharpened)
+                    }
+                    if (page !== src) page.recycle()
+                    page = small
+                }
                 val run = TileEngine.run(session, page, limits.copy(timeoutMs = left), canceled, gate, clock, hold, gray)
                 spent += run.stats.totalMs
                 if (run.stats.tiles > 0) onStep(step.index, step.pixels, run.stats)
@@ -303,11 +318,12 @@ internal object AiPages {
                 gray = run.gray
                 if (page !== src) page.recycle()
                 page = out
-                scale *= session.geometry.scale
                 ran++
             }
             if (ran == 0) return ChainRun(null, Fallback.UNNEEDED, 0, clock() - start)
-            val out = Cancellation.during(canceled) { BitmapUtils.resample(page, scaled(plan, scale), linear, scaling.unsharpened) }
+            val sx = page.width.toDouble() / src.width
+            val sy = page.height.toDouble() / src.height
+            val out = Cancellation.during(canceled) { BitmapUtils.resample(page, scaled(plan, sx, sy), linear, scaling.unsharpened) }
             if (keepBytes <= 0 || page === src) return ChainRun(out, null, ran, clock() - start)
             val full = page
             // Owned by [reduced] from here: it hands back the output or frees it.
@@ -351,26 +367,55 @@ internal object AiPages {
      * their input ([AiThresholds.shownPercent]), the models before them having enlarged it.
      * [width] x [height] is the chain's input: the page after its reduction to
      * [ReaderAi.MAX_INPUT_PIXELS], as [plan] is in its pixels. [read] scales the shown size to
-     * the size the page is read at, against the page's own pixels ([Judged.steps]).
+     * the size the page is read at, against the page's own pixels ([Judged.steps]). A model whose output would pass
+     * [maxOutput] runs as its 2x choice where it has one ([ChainModel.half]), else on its input
+     * reduced evenly to fit ([fitted]); a 2x choice whose output would pass it is reduced too.
      */
     fun steps(
-        models: List<ChainModel>, width: Int, height: Int, plan: Plan, thresholds: AiThresholds = AiThresholds(), read: Double = 1.0
-    ): List<ChainStep> {
+        models: List<ChainModel>, width: Int, height: Int, plan: Plan, thresholds: AiThresholds = AiThresholds(), read: Double = 1.0,
+        maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS
+    ): List<ChainStep> = walk(models, width, height, maxOutput) { _, m, scale -> thresholds.runs(m.rule, AiThresholds.shownPercent(plan, scale) * read) }
+
+    /**
+     * The steps of [models] on a [width] x [height] input that [runs] lets run, told each
+     * model's index and its input's side over the chain input's; each step's input and output
+     * kept within [maxOutput] as [steps] says.
+     */
+    private fun walk(models: List<ChainModel>, width: Int, height: Int, maxOutput: Long, runs: (Int, ChainModel, Double) -> Boolean): List<ChainStep> {
         val out = ArrayList<ChainStep>()
-        var scale = 1
+        var w = width
+        var h = height
         for ((i, m) in models.withIndex()) {
-            if (!thresholds.runs(m.rule, AiThresholds.shownPercent(plan, scale) * read)) continue
-            out += ChainStep(i, width.toLong() * height * scale * scale)
-            scale *= m.scale
+            if (!runs(i, m, w.toDouble() / width)) continue
+            val half = m.half && m.scale > 2 && w.toLong() * h * m.scale * m.scale > maxOutput
+            val scale = if (half) 2 else m.scale
+            val fit = fitted(w, h, scale, maxOutput)
+            out += ChainStep(i, fit[0].toLong() * fit[1], half, reduced = fit[0] != w || fit[1] != h)
+            w = fit[0] * scale
+            h = fit[1] * scale
         }
         return out
+    }
+
+    /**
+     * The size a [w] x [h] input is reduced to, evenly, so a model [scale] times larger out
+     * than in makes at most [maxOutput] pixels of it: its own when that fits.
+     */
+    fun fitted(w: Int, h: Int, scale: Int, maxOutput: Long): IntArray {
+        val square = scale.toLong() * scale
+        if (w.toLong() * h * square <= maxOutput) return intArrayOf(w, h)
+        val f = sqrt(maxOutput.toDouble() / (w.toLong() * h * square))
+        var fw = (w * f).toInt().coerceIn(1, w)
+        var fh = (h * f).toInt().coerceIn(1, h)
+        while (fw.toLong() * fh * square > maxOutput && (fw > 1 || fh > 1)) if (fw >= fh) fw-- else fh--
+        return intArrayOf(fw, fh)
     }
 
     /**
      * The handles of [thresholds] that decide some of [models] ([ChainModel.rule]), as part of a
      * processed page's key where the models that run are not known before its decode: "u" and
      * the upscale handle, "c" and the cleanup one, [MEASURE], then what decides the read size
-     * ([ReadSize.key]) after "|"; empty when no handle does (descreen alone).
+     * ([ReadSize.key]) after "|"; empty for no models.
      */
     fun handles(models: List<ChainModel>, thresholds: AiThresholds, read: ReadSize? = null): String = buildString {
         if (models.any { it.rule == AiStep.UPSCALE }) append("u").append(thresholds.upscalePct)
@@ -388,13 +433,16 @@ internal object AiPages {
     /** The models that run, [run] (indices into the chain), as part of a processed page's key: "r" and the indices, as "r0,2". */
     fun runKey(run: List<Int>): String = run.joinTo(StringBuilder("r"), ",").toString()
 
-    /** The models [run] (indices into [models], in order) as the steps of a chain on a [width] x [height] input. */
-    fun stepsOf(run: List<Int>, models: List<ChainModel>, width: Int, height: Int): List<ChainStep> {
-        var scale = 1
-        return run.map { i -> ChainStep(i, width.toLong() * height * scale * scale).also { scale *= models[i].scale } }
+    /** The models [run] (indices into [models], in order) as the steps of a chain on a [width] x [height] input, kept within [maxOutput] as [steps] keeps them. */
+    fun stepsOf(run: List<Int>, models: List<ChainModel>, width: Int, height: Int, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): List<ChainStep> {
+        val ran = run.toSet()
+        return walk(models, width, height, maxOutput) { i, _, _ -> i in ran }
     }
 
     /** [plan] for a source [scale] times larger. */
-    fun scaled(plan: Plan, scale: Int): Plan =
-        plan.copy(x = plan.x * scale, y = plan.y * scale, spanW = plan.spanW * scale, spanH = plan.spanH * scale)
+    fun scaled(plan: Plan, scale: Int): Plan = scaled(plan, scale.toDouble(), scale.toDouble())
+
+    /** [plan] for a source [sx] times wider and [sy] times taller. */
+    fun scaled(plan: Plan, sx: Double, sy: Double): Plan =
+        plan.copy(x = plan.x * sx, y = plan.y * sy, spanW = plan.spanW * sx, spanH = plan.spanH * sy)
 }

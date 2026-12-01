@@ -405,6 +405,20 @@ object ModelCatalog {
 
     fun byId(id: String?): CatalogModel? = all.firstOrNull { it.id == id }
 
+    /** The 2x model of each 3x and 4x one's family, by the larger one's id ([twoX]). */
+    private val TWO_X = mapOf(
+        "opencomic-ai-upscale-3x-compact-v2" to "opencomic-ai-upscale-2x-compact-v2",
+        "opencomic-ai-upscale-4x-compact-v2" to "opencomic-ai-upscale-2x-compact-v2",
+        "realesr-animevideov3-x3" to "realesr-animevideov3-x2",
+        "realesr-animevideov3-x4" to "realesr-animevideov3-x2"
+    )
+
+    /**
+     * [m]'s 2x choice: the same network at 2x, run in its place on a page whose output at its
+     * own scale would pass the output cap ([AiPages.steps]); null for a model without one.
+     */
+    fun twoX(m: AiModel): CatalogModel? = TWO_X[m.id]?.let(::byId)
+
     /** [step]'s models, in catalog order. */
     fun forStep(step: AiStep): List<CatalogModel> = all.filter { it.step == step }
 

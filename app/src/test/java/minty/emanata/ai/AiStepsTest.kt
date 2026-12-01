@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import minty.emanata.reader.Plan
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,17 +57,19 @@ class AiStepsTest {
     }
 
     @Test
-    fun descreenRunsAtEverySize() {
-        for (t in listOf(AiThresholds(), cleanupAt(200), AiThresholds(200, 200))) {
-            for (pct in listOf(1, 10, 25, 50, 100, 300)) assertEquals("$t at $pct %", true, runs(descreen, pct, t))
+    fun descreenRunsAboveTheCleanupHandle() {
+        for (handle in listOf(50, 100, 200)) {
+            assertEquals("handle $handle, page above", true, runs(descreen, handle + 1, cleanupAt(handle)))
+            assertEquals("handle $handle, page at it", false, runs(descreen, handle, cleanupAt(handle)))
         }
+        for (pct in listOf(1, 10, 50)) assertEquals("always, $pct %", true, runs(descreen, pct, cleanupAt(AiThresholds.ALWAYS)))
     }
 
     @Test
     fun theHandlesMayCross() {
         val t = AiThresholds(upscalePct = 60, cleanupPct = 150)
         val steps = AiPages.steps(listOf(clean, descreen, up), 1000, 1500, shown(100), t)
-        assertEquals(listOf(1, 2), steps.map { it.index })
+        assertEquals(listOf(2), steps.map { it.index })
     }
 
     @Test
@@ -82,7 +85,7 @@ class AiStepsTest {
     fun theRenderSizeChangesWhichModelsRun() {
         val chain = listOf(clean, descreen, up)
         val t = AiThresholds()
-        assertEquals(listOf(1), AiPages.steps(chain, 1000, 1500, shown(40), t).map { it.index })
+        assertEquals(emptyList<Int>(), AiPages.steps(chain, 1000, 1500, shown(40), t).map { it.index })
         assertEquals(listOf(0, 1), AiPages.steps(chain, 1000, 1500, shown(80), t).map { it.index })
         assertEquals(listOf(0, 1, 2), AiPages.steps(chain, 1000, 1500, shown(160), t).map { it.index })
     }
@@ -91,7 +94,7 @@ class AiStepsTest {
     fun aModelIsDecidedByWhatItDoes() {
         assertEquals(AiStep.UPSCALE, up.rule)
         assertEquals(AiStep.ARTIFACTS, clean.rule)
-        assertEquals(AiStep.DESCREEN, descreen.rule)
+        assertEquals("descreen cleans up", AiStep.ARTIFACTS, descreen.rule)
         assertEquals("a 1x model picked as Upscale cleans up", AiStep.ARTIFACTS, ChainModel(AiStep.UPSCALE, 1).rule)
         assertEquals("an enlarging model upscales", AiStep.UPSCALE, ChainModel(AiStep.DESCREEN, 2).rule)
     }
@@ -102,8 +105,38 @@ class AiStepsTest {
         assertEquals("u80c0@own", AiPages.handles(listOf(clean, descreen, up), t))
         assertEquals("u80@own", AiPages.handles(listOf(up), t))
         assertEquals("c0@own", AiPages.handles(listOf(clean), t))
-        assertEquals("", AiPages.handles(listOf(descreen), t))
+        assertEquals("c0@own", AiPages.handles(listOf(descreen), t))
+        assertEquals("", AiPages.handles(emptyList(), t))
         assertTrue(AiPages.handles(listOf(up), t) != AiPages.handles(listOf(up), AiThresholds(upscalePct = 81)))
+    }
+
+    @Test
+    fun aModelPastTheOutputCapRunsAsItsTwoXChoiceElseOnAReducedInput() {
+        val four = ChainModel(AiStep.UPSCALE, 4)
+        val fourWithTwo = ChainModel(AiStep.UPSCALE, 4, half = true)
+        // 6 MP: 96 MP at 4x, past the 32 MP cap; 24 MP at 2x.
+        val big = Plan(4000, 6000, 0.0, 0.0, 2000.0, 3000.0)
+        assertEquals(listOf(ChainStep(0, 6_000_000, half = true)), AiPages.steps(listOf(fourWithTwo), 2000, 3000, big))
+        // Reduced evenly to 1182 x 1773: 33.5 million pixels at 4x, within 32 MP (2^25).
+        assertEquals(listOf(ChainStep(0, 1182L * 1773, reduced = true)), AiPages.steps(listOf(four), 2000, 3000, big))
+        // Within the cap: as it is.
+        val small = Plan(2000, 3000, 0.0, 0.0, 1000.0, 1500.0)
+        assertEquals(listOf(ChainStep(0, 1_500_000)), AiPages.steps(listOf(fourWithTwo), 1000, 1500, small))
+        // A model after one run at 2x sees its output.
+        val after = AiPages.steps(listOf(fourWithTwo, clean), 2000, 3000, big, AiThresholds(cleanupPct = AiThresholds.ALWAYS))
+        assertEquals(listOf(ChainStep(0, 6_000_000, half = true), ChainStep(1, 24_000_000)), after)
+        assertEquals(after, AiPages.stepsOf(listOf(0, 1), listOf(fourWithTwo, clean), 2000, 3000))
+    }
+
+    @Test
+    fun aFittedInputIsReducedEvenlyToTheCap() {
+        assertArrayEquals(intArrayOf(2000, 3000), AiPages.fitted(2000, 3000, 2, 24_000_000))
+        assertArrayEquals(intArrayOf(1999, 2999), AiPages.fitted(2000, 3000, 2, 23_999_999))
+        for ((w, h) in listOf(2000 to 3000, 3000 to 4200, 900 to 4109, 1 to 50_000)) {
+            val f = AiPages.fitted(w, h, 4, PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
+            assertTrue("$w x $h", f[0].toLong() * f[1] * 16 <= PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
+            assertTrue("$w x $h: evenly", kotlin.math.abs(f[0].toDouble() / w - f[1].toDouble() / h) < 0.01 || f[0] == 1)
+        }
     }
 
     @Test

@@ -27,7 +27,7 @@ class AiSizeTextTest {
     @Test
     fun defaults() {
         assertEquals(
-            "Upscale pages whose reading size is over 100% of their pixel size. Clean up pages whose reading size is over 50% of their pixel size. Descreen, when chosen, runs at every size.",
+            "Upscale pages whose reading size is over 100% of their pixel size. Clean up pages whose reading size is over 50% of their pixel size. Clean up covers artifact removal and descreen.",
             sentence(100, 50)
         )
     }
@@ -35,7 +35,7 @@ class AiSizeTextTest {
     @Test
     fun upscaleAtTheFloorAndCleanupAlways() {
         assertEquals(
-            "Upscale pages whose reading size is over 50% of their pixel size. Clean up pages at every size. Descreen, when chosen, runs at every size.",
+            "Upscale pages whose reading size is over 50% of their pixel size. Clean up pages at every size. Clean up covers artifact removal and descreen.",
             sentence(50, AiThresholds.ALWAYS)
         )
     }
@@ -43,7 +43,7 @@ class AiSizeTextTest {
     @Test
     fun crossedHandles() {
         assertEquals(
-            "Upscale pages whose reading size is over 60% of their pixel size. Clean up pages whose reading size is over 150% of their pixel size. Descreen, when chosen, runs at every size.",
+            "Upscale pages whose reading size is over 60% of their pixel size. Clean up pages whose reading size is over 150% of their pixel size. Clean up covers artifact removal and descreen.",
             sentence(60, 150)
         )
     }
@@ -51,7 +51,7 @@ class AiSizeTextTest {
     @Test
     fun theEnds() {
         assertEquals(
-            "Upscale pages whose reading size is over 200% of their pixel size. Clean up pages whose reading size is over 25% of their pixel size. Descreen, when chosen, runs at every size.",
+            "Upscale pages whose reading size is over 200% of their pixel size. Clean up pages whose reading size is over 25% of their pixel size. Clean up covers artifact removal and descreen.",
             sentence(200, 25)
         )
     }

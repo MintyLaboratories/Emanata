@@ -53,10 +53,11 @@ object AiChain {
 
     /**
      * What identifies [models]' output: the [ENGINE], then each model's id and its files'
-     * checksums ([AiModel.fingerprint]), so a model replaced never shows pages its old files made.
+     * checksums ([AiModel.fingerprint]), and its 2x choice's after ">" ([ModelCatalog.twoX]),
+     * so a model replaced never shows pages its old files made.
      */
     fun signature(models: List<AiModel>): String =
-        "e$ENGINE;" + models.joinToString(";") { "${it.id}:${it.fingerprint}" }
+        "e$ENGINE;" + models.joinToString(";") { m -> "${m.id}:${m.fingerprint}" + (ModelCatalog.twoX(m)?.let { ">${it.fingerprint}" } ?: "") }
 
     /** [models]' time together for a page ([AiModel.pageMs]). */
     fun pageMs(models: List<AiModel>): Long = models.sumOf { it.pageMs }

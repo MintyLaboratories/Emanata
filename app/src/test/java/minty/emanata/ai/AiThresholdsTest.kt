@@ -49,9 +49,11 @@ class AiThresholdsTest {
     }
 
     @Test
-    fun descreenRunsAtEverySize() {
-        val t = AiThresholds(100, 200)
-        for (pct in listOf(1.0, 25.0, 50.0, 100.0, 300.0)) assertTrue(t.runs(AiStep.DESCREEN, pct))
+    fun descreenFollowsTheCleanupHandle() {
+        val t = AiThresholds(100, 150)
+        for (pct in listOf(1.0, 25.0, 50.0, 100.0, 150.0)) assertFalse("$pct %", t.runs(AiStep.DESCREEN, pct))
+        assertTrue(t.runs(AiStep.DESCREEN, 151.0))
+        assertTrue("always", AiThresholds(100, AiThresholds.ALWAYS).runs(AiStep.DESCREEN, 1.0))
     }
 
     @Test

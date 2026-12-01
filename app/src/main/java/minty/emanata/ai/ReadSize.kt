@@ -180,13 +180,10 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
     /** True when the page is judged at its printed size. */
     val printed: Boolean get() = factor > 1.0
 
-    /**
-     * The [models] of a chain that run at this size under [thresholds] ([AiPages.steps]): the
-     * first judged at [percent], each later one at [percent] over the scale of those before it.
-     */
-    fun steps(models: List<ChainModel>, thresholds: AiThresholds): List<ChainStep> {
+    /** The [models] of a chain that run at this size under [thresholds], their output within [maxOutput] ([AiPages.steps]). */
+    fun steps(models: List<ChainModel>, thresholds: AiThresholds, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): List<ChainStep> {
         val asShown = AiThresholds.shownPercent(shown)
-        return AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor)
+        return AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor, maxOutput)
     }
 
     companion object {
@@ -204,5 +201,9 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
  * What AI last did with a page, for its Page info: it was read at [percent] of its input's side
  * (null: unknown), at its printed size as a [pageClass] page when [printed]; [small] names the
  * models of its chain not run at that size, by their short names ([ModelNames.short]); [why] it kept its plain rendering (null: processed).
+ * Models whose output would pass the output cap: [half] ran as their 2x choice, [reduced] on the page reduced to fit ([ChainStep]).
  */
-data class AiNote(val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<String>, val why: Fallback?)
+data class AiNote(
+    val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<String>, val why: Fallback?,
+    val half: List<String> = emptyList(), val reduced: List<String> = emptyList()
+)

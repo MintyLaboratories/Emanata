@@ -99,10 +99,10 @@ class ReaderAiTest {
     /** Whether battery saver holds AI back, as a reader made by [reader] reads it beside [stop]. */
     private var saving = false
 
-    private fun reader(held: HeldModels? = null): ReaderAi = ReaderAi(
+    private fun reader(held: HeldModels? = null, runtime: InferenceRuntime = this.runtime, limits: PageLimits = PageLimits()): ReaderAi = ReaderAi(
         prefs, { own[it] }, models, store, runtime,
-        { stop }, { downloads += it.id }, threads = 2, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi }, held = held,
-        saving = { saving }
+        { stop }, { downloads += it.id }, threads = 2, limits = limits, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi },
+        held = held, saving = { saving }
     )
 
     /** Installs [m] with each file a synthetic upscaler at the size the catalog says. */
@@ -450,14 +450,16 @@ class ReaderAiTest {
     private val upscales = listOf(upscale)
 
     @Test
-    fun aCleanupIsUnneededAtOrBelowItsHandleButADescreenNever() {
+    fun aCleanupOrDescreenIsUnneededAtOrBelowItsHandle() {
         val cleanup = listOf(ModelCatalog.forStep(AiStep.ARTIFACTS).first())
         assertTrue("shown at half its side", ReaderAi.unneeded(cleanup, target, intArrayOf(80, 120), 40, 60))
         assertFalse(ReaderAi.unneeded(cleanup, target, intArrayOf(78, 117), 40, 60))
         assertFalse("always", ReaderAi.unneeded(cleanup, target, intArrayOf(800, 1200), 40, 60, AiThresholds(cleanupPct = AiThresholds.ALWAYS)))
         val descreen = listOf(ModelCatalog.forStep(AiStep.DESCREEN).first())
-        assertFalse(ReaderAi.unneeded(descreen, target, intArrayOf(800, 1200), 40, 60, AiThresholds(cleanupPct = 200)))
-        assertFalse("a descreen keeps the chain running", ReaderAi.unneeded(cleanup + descreen + upscales, target, intArrayOf(800, 1200), 40, 60))
+        assertTrue("shown at a twentieth of its side", ReaderAi.unneeded(descreen, target, intArrayOf(800, 1200), 40, 60))
+        assertTrue(ReaderAi.unneeded(cleanup + descreen + upscales, target, intArrayOf(800, 1200), 40, 60))
+        assertFalse(ReaderAi.unneeded(descreen, target, intArrayOf(78, 117), 40, 60))
+        assertFalse("always", ReaderAi.unneeded(descreen, target, intArrayOf(800, 1200), 40, 60, AiThresholds(cleanupPct = AiThresholds.ALWAYS)))
     }
 
     @Test
@@ -1278,6 +1280,89 @@ class ReaderAiTest {
         } finally {
             reader.close()
         }
+    }
+
+    /** Opens each model at the scale its file name says (4x where it says so, else 2x), naming each model opened in [opened]. */
+    private class ScaledRuntime : InferenceRuntime {
+        val opened = ArrayList<String>()
+        override val available = true
+
+        override fun gpu() = GpuInfo("Test GPU", 2048, Fp16Modes.ALL, Long.MAX_VALUE)
+
+        override fun open(files: ModelFiles, gpu: Boolean, threads: Int, fp16: Boolean): TileModel {
+            opened += files.param.name
+            return FakeModel(scale = if ("4x" in files.param.name) 4 else 2, reach = 1, onGpu = gpu)
+        }
+    }
+
+    /** Output a 30 x 45 page may make: its 2x output, not its 4x one. */
+    private val twoXCap = PageLimits(maxOutputPixels = 60L * 90)
+
+    @Test
+    fun aModelPastTheOutputCapRunsAsItsTwoXChoiceDownloadedFirst() {
+        val four = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
+        val two = ModelCatalog.twoX(four)!!
+        assertEquals("opencomic-ai-upscale-2x-compact-v2", two.id)
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, four.id)
+        install(four)
+        val scaled = ScaledRuntime()
+        ai.close()
+        ai = reader(runtime = scaled, limits = twoXCap)
+        val b = bookOf()
+        assertEquals(AiOutcome.Later, ai.enhance(b, 0, target, 40, 60) { false })
+        assertEquals("its 2x choice is downloaded", listOf(two.id), downloads)
+        install(two)
+        val made = ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        assertEquals(40, made.bitmap.width)
+        val detail = made.detail!!
+        assertEquals("the 2x output", 60L * 90 * 4, detail.byteCount)
+        detail.release()
+        assertTrue(scaled.opened.toString(), "${two.id}.param" in scaled.opened)
+        assertEquals(listOf(ModelNames.short(four)), ai.note(b, 0)!!.half)
+        assertEquals(emptyList<String>(), ai.note(b, 0)!!.reduced)
+    }
+
+    @Test
+    fun aModelPastTheOutputCapWithoutATwoXChoiceRunsOnAReducedInput() {
+        val lsdir = ModelCatalog.byId("4x-lsdir-compact-c3")!!
+        assertNull(ModelCatalog.twoX(lsdir))
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, lsdir.id)
+        install(lsdir)
+        val scaled = ScaledRuntime()
+        ai.close()
+        ai = reader(runtime = scaled, limits = twoXCap)
+        val b = bookOf()
+        val made = ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
+        assertEquals(40, made.bitmap.width)
+        assertEquals(60, made.bitmap.height)
+        val detail = made.detail!!
+        // 30 x 45 reduced to 15 x 22, then 4x.
+        assertEquals(60L * 88 * 4, detail.byteCount)
+        detail.release()
+        assertEquals(setOf("4xLSDIRCompactC3.param"), scaled.opened.toSet())
+        assertEquals(emptyList<String>(), downloads)
+        assertEquals(listOf(ModelNames.short(lsdir)), ai.note(b, 0)!!.reduced)
+    }
+
+    @Test
+    fun aChainKeepsItsTwoXChoicesOpenToo() {
+        val four = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
+        assertEquals(setOf(four.id, "opencomic-ai-upscale-2x-compact-v2", upscale.id), ReaderAi.runsOf(listOf(four, upscale)))
+        assertEquals(emptySet<String>(), ReaderAi.runsOf(emptyList()))
+    }
+
+    @Test
+    fun aDescreenRunsOnlyAboveTheCleanupHandle() {
+        val descreen = ModelCatalog.forStep(AiStep.DESCREEN).first()
+        own[book] = AiPicks.NONE.with(AiStep.DESCREEN, descreen.id)
+        install(descreen)
+        // 80 x 120 shown at 40 x 60: half its side, at the cleanup handle.
+        val b = bookOf(80, 120)
+        assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Skipped).why)
+        assertEquals("skipped before its decode", 0, b.loads.get())
+        assertEquals(listOf(ModelNames.short(descreen)), ai.note(b, 0)!!.small)
+        thresholds = AiThresholds(cleanupPct = 45)
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
     }
 
     @Test

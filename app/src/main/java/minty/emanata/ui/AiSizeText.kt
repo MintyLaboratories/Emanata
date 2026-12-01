@@ -21,7 +21,7 @@ object AiSizeText {
     /** When upscaling models run under [t]. */
     fun upscale(context: Context, t: AiThresholds): String = context.getString(R.string.ai_sizes_upscale, t.upscalePct)
 
-    /** When cleanup models other than descreen run under [t]. */
+    /** When cleanup models (artifact removal and descreen) run under [t]. */
     fun cleanup(context: Context, t: AiThresholds): String =
         if (t.cleanupPct == AiThresholds.ALWAYS) context.getString(R.string.ai_sizes_cleanup_always)
         else context.getString(R.string.ai_sizes_cleanup, t.cleanupPct)

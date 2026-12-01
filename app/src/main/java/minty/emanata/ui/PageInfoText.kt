@@ -42,7 +42,8 @@ object PageInfoText {
 
     /**
      * What AI last did with a page ([note]), a line each: the size it was read at and why, the
-     * models not needed at that size, and why it shows without AI; "Processed" when none says more.
+     * models not needed at that size, those run at 2x or on a reduced page to keep results within
+     * the output cap, and why it shows without AI; "Processed" when none says more.
      */
     fun ai(context: Context, note: AiNote): String {
         val lines = ArrayList<String>()
@@ -52,7 +53,10 @@ object PageInfoText {
             lines += context.getString(R.string.page_info_ai_read, Math.round(pct).toInt(), how)
         }
         if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.joinToString(", "))
-        note.why?.let(::plainReason)?.let { lines += context.getString(R.string.page_info_ai_plain, context.getString(it, (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt())) }
+        val capMp = (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt()
+        if (note.half.isNotEmpty()) lines += context.getString(R.string.page_info_ai_half, capMp, note.half.joinToString(", "))
+        if (note.reduced.isNotEmpty()) lines += context.getString(R.string.page_info_ai_reduced, capMp, note.reduced.joinToString(", "))
+        note.why?.let(::plainReason)?.let { lines += context.getString(R.string.page_info_ai_plain, context.getString(it, capMp)) }
         if (lines.isEmpty()) lines += context.getString(R.string.page_info_ai_done)
         return lines.joinToString("\n")
     }

@@ -338,7 +338,8 @@ For a book AI processes, it also shows what AI last did with the page:
 
 - its reading size as a share of its pixel size (see *Models by reading size*), and whether as it fits or at print size; a 4000 × 6000 page fit to a 1600 × 2560 screen reads 40%
 - the models not needed at that size
-- why it shows without AI: too slow, results over 32 MP, a model that would not open, and so on
+- the models run at 2x or on a reduced page to keep results within 32 MP
+- why it shows without AI: too slow, a model that would not open, and so on
 
 #### Show alone / Pair with next
 

@@ -33,10 +33,12 @@ object ShareForm {
                 is SharePath.Parsed.Invalid -> return Result.Invalid(p.problem)
                 is SharePath.Parsed.Valid -> p.path
             }
-            ShareKind.WEBDAV, ShareKind.DOCUMENTS -> when (val p = DavUrl.parse(path)) {
+            ShareKind.WEBDAV -> when (val p = DavUrl.parse(path)) {
                 is DavUrl.Parsed.Invalid -> return Result.Invalid(p.problem)
                 is DavUrl.Parsed.Valid -> p.url
             }
+            // Only picking it again in the system's picker changes the folder: an edit keeps it.
+            ShareKind.DOCUMENTS -> previous?.path as? DocTree ?: return Result.Invalid(SharePath.Problem.EMPTY)
         }
         val top = when (parsed) {
             is SharePath -> parsed.share

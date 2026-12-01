@@ -1,7 +1,10 @@
 package minty.emanata.ui
 
 import android.app.Dialog
+import android.content.ActivityNotFoundException
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
@@ -10,6 +13,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
@@ -28,6 +32,7 @@ import minty.emanata.data.LocationSpace
 import minty.emanata.data.Prefs
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareKind
@@ -36,11 +41,12 @@ import minty.emanata.util.AppDispatchers
 
 /**
  * The location picker the app icon crumb opens: every storage root with its icon (a
- * cloud for a WebDAV share), name and free space, the current one highlighted (or a
- * drive just plugged in), then "Add network share…". A share says "Not reachable" (or
- * why it failed) instead of its free space; tapping it tries it again, a long press
- * edits or removes it, or sets its start folder ([Prefs.locationStart]), as a long
- * press on the device does.
+ * cloud for a WebDAV share, a grid for a folder another app serves), name and free
+ * space, the current one highlighted (or a drive just plugged in), then "Add network
+ * share…" and "Add from another app…" (the system's folder picker, [DocTrees]). A share
+ * says "Not reachable" (or why it failed) instead of its free space; tapping it tries it
+ * again, a long press edits or removes it, or sets its start folder
+ * ([Prefs.locationStart]), as a long press on the device does.
  * Tapping a root hands it to the [Host] activity. [update] redraws an open sheet as
  * drives and shares come and go; the sheet comes back after a rotation. Free space
  * is read off the main thread and kept ([LocationSpace]): a share's shows as kept and
@@ -69,6 +75,9 @@ class LocationSheet : BottomSheetDialogFragment() {
     val isShowing: Boolean get() = dialog?.isShowing == true
 
     private val host: Host? get() = activity as? Host
+
+    /** The system's folder picker; what it gives is added as a folder from another app. */
+    private val pickTree = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree -> tree?.let { addTree(it) } }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.sheet_locations, null)
@@ -115,8 +124,14 @@ class LocationSheet : BottomSheetDialogFragment() {
         for (root in roots) {
             val row = inflater.inflate(R.layout.item_location, container, false)
             val share = Remotes.idOf(root.path)
-            val webDav = share != null && Remotes.share(share)?.kind == ShareKind.WEBDAV
-            row.findViewById<ImageView>(R.id.location_icon).setImageResource(if (webDav) R.drawable.ic_cloud else iconOf(root.kind))
+            val kind = share?.let { Remotes.share(it)?.kind }
+            row.findViewById<ImageView>(R.id.location_icon).setImageResource(
+                when (kind) {
+                    ShareKind.WEBDAV -> R.drawable.ic_cloud
+                    ShareKind.DOCUMENTS -> R.drawable.ic_apps
+                    else -> iconOf(root.kind)
+                }
+            )
             row.findViewById<TextView>(R.id.location_name).text = root.name
             val detail = row.findViewById<TextView>(R.id.location_detail)
             if (share != null) {
@@ -145,6 +160,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             container.addView(row)
         }
         container.addView(addRow(inflater, container))
+        container.addView(docsRow(inflater, container))
         cancelSpace()
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
@@ -163,7 +179,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                         showSpace(details[i], free, total)
                     },
                     onFailure = {
-                        details[i].text = context.getString(failureText(it))
+                        details[i].text = context.getString(failureText(it, kindAt(root.path)))
                         details[i].visibility = View.VISIBLE
                     }
                 )
@@ -190,6 +206,36 @@ class LocationSheet : BottomSheetDialogFragment() {
         row.id = R.id.location_add
         row.setOnClickListener { activity?.let { ShareDialog.show(it, null) } }
         return row
+    }
+
+    /** The "Add from another app…" row. */
+    private fun docsRow(inflater: LayoutInflater, container: LinearLayout): View {
+        val row = inflater.inflate(R.layout.item_location, container, false)
+        row.findViewById<ImageView>(R.id.location_icon).setImageResource(R.drawable.ic_apps)
+        row.findViewById<TextView>(R.id.location_name).setText(R.string.docs_add)
+        row.findViewById<View>(R.id.location_detail).visibility = View.GONE
+        row.id = R.id.location_add_docs
+        row.setOnClickListener {
+            try {
+                pickTree.launch(null)
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(requireContext(), R.string.docs_no_picker, Toast.LENGTH_SHORT).show()
+            }
+        }
+        return row
+    }
+
+    /** Adds the folder [tree] the system's picker gave, off the main thread, then tells the [Host]. */
+    private fun addTree(tree: Uri) {
+        val owner = activity ?: return
+        val app = owner.applicationContext
+        owner.lifecycleScope.launch {
+            val added = withContext(NonCancellable + AppDispatchers.io) { runCatching { DocTrees.add(app, tree) } }
+            added.onSuccess { (owner as? Host)?.onSharesChanged() }.onFailure {
+                Log.w(TAG, "Adding a folder from another app failed", it)
+                Toast.makeText(owner, R.string.docs_add_failed, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     /** The device's start folder. */
@@ -243,8 +289,9 @@ class LocationSheet : BottomSheetDialogFragment() {
         val app = owner.applicationContext
         val extra = LayoutInflater.from(owner).inflate(R.layout.dialog_check, null)
         val forget = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.share_remove_library) }
+        val share = Remotes.share(id)
         AlertDialog.Builder(owner)
-            .setTitle(R.string.share_remove_title)
+            .setTitle(if (share?.kind == ShareKind.DOCUMENTS) R.string.docs_remove_title else R.string.share_remove_title)
             .setMessage(getString(R.string.share_remove_msg, root.name))
             .setView(extra)
             .setPositiveButton(R.string.share_remove) { _, _ ->
@@ -253,6 +300,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                     // Closing the share's connection may wait on the network.
                     withContext(NonCancellable + AppDispatchers.io) {
                         ShareStore(app).remove(id)
+                        share?.let { DocTrees.release(app, it) }
                         Prefs(app).setLocationStart(root.path, null)
                         LocationSpace(app).remove(root.path)
                         if (dropLibrary) Library(app).removeListsUnder(root.path)
@@ -291,18 +339,27 @@ class LocationSheet : BottomSheetDialogFragment() {
             StorageRoot.Kind.SHARE -> R.drawable.ic_dns
         }
 
-        /** What a share's row says when asking it failed with [error]. */
-        fun failureText(error: Throwable): Int = when ((error as? RemoteException)?.reason) {
-            RemoteException.Reason.DENIED -> R.string.share_denied
-            RemoteException.Reason.NO_SHARE -> R.string.share_missing
-            else -> R.string.share_unreachable
+        /** How the share holding [path] is reached; null off shares. */
+        fun kindAt(path: String): ShareKind? = Remotes.idOf(path)?.let { Remotes.share(it)?.kind }
+
+        /** What a share's row says when asking it, reached as [kind], failed with [error]. */
+        fun failureText(error: Throwable, kind: ShareKind? = null): Int {
+            val docs = kind == ShareKind.DOCUMENTS
+            return when ((error as? RemoteException)?.reason) {
+                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied else R.string.share_denied
+                RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing else R.string.share_missing
+                else -> R.string.share_unreachable
+            }
         }
 
-        /** What stopped a share, by its name (one argument), when asking it failed with [error]. */
-        fun failureTextNamed(error: Throwable): Int = when ((error as? RemoteException)?.reason) {
-            RemoteException.Reason.DENIED -> R.string.share_denied_named
-            RemoteException.Reason.NO_SHARE -> R.string.share_missing_named
-            else -> R.string.share_unreachable_named
+        /** What stopped a share reached as [kind], by its name (one argument), when asking it failed with [error]. */
+        fun failureTextNamed(error: Throwable, kind: ShareKind? = null): Int {
+            val docs = kind == ShareKind.DOCUMENTS
+            return when ((error as? RemoteException)?.reason) {
+                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied_named else R.string.share_denied_named
+                RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing_named else R.string.share_missing_named
+                else -> R.string.share_unreachable_named
+            }
         }
     }
 }

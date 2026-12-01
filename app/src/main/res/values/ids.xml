@@ -19,6 +19,7 @@
     <item name="page_action_bookmark" type="id" />
     <!-- The location picker's "Add network share…" row. -->
     <item name="location_add" type="id" />
+    <item name="location_add_docs" type="id" />
     <!-- The grid of hidden pages, from "Unhide pages…". -->
     <item name="hidden_pages_grid" type="id" />
     <!-- The selection bar's buttons, added in code, and its Select all. -->

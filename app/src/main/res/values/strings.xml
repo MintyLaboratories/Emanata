@@ -126,6 +126,15 @@
     <string name="share_unreachable_named">%1$s is not reachable</string>
     <string name="share_denied_named">%1$s turned the user name or password down</string>
     <string name="share_missing_named">%1$s is not on its host</string>
+    <string name="docs_add">Add from another app…</string>
+    <string name="docs_add_failed">That folder could not be added</string>
+    <string name="docs_no_picker">No app here can pick a folder</string>
+    <string name="docs_edit_title">Edit folder from another app</string>
+    <string name="docs_remove_title">Remove folder from another app?</string>
+    <string name="docs_denied">No access: add it again</string>
+    <string name="docs_missing">Folder not found</string>
+    <string name="docs_denied_named">%1$s can no longer be read: add it again</string>
+    <string name="docs_missing_named">%1$s is gone</string>
     <string name="retry">Retry</string>
     <string name="pref_network_cache">Network cache</string>
     <string name="pref_network_timeout">Network timeout</string>

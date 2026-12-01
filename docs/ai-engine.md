@@ -180,7 +180,7 @@ Trimming:
 ### When models close
 
 - Models close when no open book runs them.
-- Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup.
+- Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup. Their weights and GPU memory are kept that long on purpose; once the app is on the background list they close at once.
 - Once that book is open, the models it does not run close.
 - All close once the app is on the background list.
 

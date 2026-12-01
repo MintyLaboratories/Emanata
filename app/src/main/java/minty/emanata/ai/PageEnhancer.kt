@@ -675,14 +675,21 @@ class ReaderAi internal constructor(
     companion object {
         private const val TAG = "ReaderAi"
 
-        /** One thread for every reader's AI work, started on first use, below the reader's own decodes: page turns never wait for it. */
-        private val EXECUTOR by lazy {
+        private val executor = lazy {
             Executors.newSingleThreadExecutor { r ->
                 Thread({
                     Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                     r.run()
                 }, "ai-pages").apply { isDaemon = true }
             }
+        }
+
+        /** One thread for every reader's AI work, started on first use, below the reader's own decodes: page turns never wait for it. */
+        private val EXECUTOR by executor
+
+        /** Runs [task] after the AI work queued so far, on its thread; at once when no AI work ever ran. Any thread. */
+        fun afterWork(task: Runnable) {
+            if (executor.isInitialized()) EXECUTOR.execute(task) else task.run()
         }
 
         private val WORKER: CoroutineDispatcher by lazy { EXECUTOR.asCoroutineDispatcher() }

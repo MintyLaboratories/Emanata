@@ -19,6 +19,7 @@ import minty.emanata.reader.Region
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.Target
 import minty.emanata.testing.awaitJob
+import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,7 +39,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.RandomAccessFile
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.random.Random
 
@@ -617,6 +620,26 @@ class ReaderAiTest {
 
     /** Waits for the work queued so far on [ai]'s worker, as closing its models. */
     private fun drain(what: String) = awaitJob(what, CoroutineScope(ai.worker).launch {})
+
+    @Test
+    fun aTaskAfterTheAiWorkRunsOnceThePageInProgressEnds() {
+        val started = CountDownLatch(1)
+        val page = CountDownLatch(1)
+        CoroutineScope(ai.worker).launch {
+            started.countDown()
+            page.await()
+        }
+        val ran = AtomicBoolean()
+        try {
+            awaitUntil("the page started") { started.count == 0L }
+            ReaderAi.afterWork { ran.set(true) }
+            assertFalse("waits for the page", ran.get())
+        } finally {
+            // The AI thread is every reader's: never left blocked.
+            page.countDown()
+        }
+        awaitUntil("the task after the page") { ran.get() }
+    }
 
     @Test
     fun closingClosesTheModelsAndOpensNoneAfter() {

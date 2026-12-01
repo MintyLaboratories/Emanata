@@ -14,6 +14,7 @@ import minty.emanata.App
 import minty.emanata.data.BookId
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
+import minty.emanata.reader.Half
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.ProcessedDetail
 import minty.emanata.reader.Region
@@ -434,6 +435,23 @@ class ReaderAiTest {
         val note = ai.note(b, 0)!!
         assertEquals(53.8, note.percent!!, 0.5)
         assertEquals("the cleanup runs at the 50 % handle", listOf(upscale).map(ModelNames::short), note.small)
+    }
+
+    @Test
+    fun aHalfSpreadCroppedAtItsDecodeIsJudgedAgainstItsHalf() {
+        install(upscale)
+        ppi = 500.0
+        ai.close()
+        ai = reader()
+        // A 7600 x 6000 spread with 5 % margins shown alone as its left page: about 3450 x 5430, shown 1848 wide (54 %).
+        // A US page printed 16.8 cm wide on a 500 ppi screen is 3307 px: 96 % of the half, zoomed in to read it;
+        // the whole spread's crop would print at 48 %, less than it shows.
+        val b = Book(7600, 6000, "id:${book.hex}", margin = 0.05)
+        ai.enhance(b, 0, tablet.copy(autoCrop = true, half = Half.LEFT), 1848, 2918) { false }
+        assertEquals("judged once decoded", 1, b.loads.get())
+        val note = ai.note(b, 0)!!
+        assertTrue(note.printed)
+        assertEquals(96.0, note.percent!!, 0.5)
     }
 
     @Test

@@ -110,8 +110,9 @@ internal object DeJpeg {
 
     /**
      * Where [src]'s 8 x 8 grid lies for luma steps [q]: the block offset and turn under which
-     * its DCT coefficients sit closest to whole multiples of their steps; null when none stands
-     * out, or the steps are too fine to matter ([MIN_STEP]).
+     * its DCT coefficients sit closest to whole multiples of their steps, black and white let
+     * past their limits ([unclipped]); null when none stands out, or the steps are too fine to
+     * matter ([MIN_STEP]).
      */
     fun grid(src: Bitmap, q: FloatArray): Grid? {
         val w = src.width
@@ -125,7 +126,7 @@ internal object DeJpeg {
         val count = Array(turns.size) { IntArray(64) }
         val block = FloatArray(64)
         val coef = FloatArray(64)
-        val tmp = FloatArray(64)
+        val work = Array(4) { FloatArray(64) }
         for (clipped in booleanArrayOf(false, true)) {
             for (win in windows) {
                 if (win.clipped != clipped) continue
@@ -134,8 +135,8 @@ internal object DeJpeg {
                     val px = phase % 8
                     for (r in 0 until 8) System.arraycopy(win.luma, (py + r) * 16 + px, block, r * 8, 8)
                     for (i in 0 until 64) block[i] -= 128f
-                    fdct(block, coef, tmp)
                     for ((o, steps) in turns.withIndex()) {
+                        unclipped(block, steps, coef, work)
                         for (k in 1 until 64) {
                             val s = steps[k]
                             val c = abs(coef[k])
@@ -161,14 +162,43 @@ internal object DeJpeg {
         return Grid(best.second / 8, best.second % 8, turns[best.first].copyOf())
     }
 
+    /** Rounds of [unclipped]. */
+    private const val UNCLIP_ROUNDS = 4
+
+    /**
+     * The DCT of [block] (level-shifted luma) into [coef], its pixels at black or white let past
+     * the limit: a decoder clips what the quantized block overshoots, which moves every
+     * coefficient off its step. Each round requantizes with [q], and the clipped pixels take the
+     * requantized block's values where they lie beyond the limit (projections onto both sets).
+     * [work]: four scratch blocks.
+     */
+    private fun unclipped(block: FloatArray, q: FloatArray, coef: FloatArray, work: Array<FloatArray>) {
+        val (b, rec, x, tmp) = work
+        fdct(block, coef, tmp)
+        if (block.none { it <= -127.5f || it >= 126.5f }) return
+        System.arraycopy(block, 0, b, 0, 64)
+        repeat(UNCLIP_ROUNDS) {
+            for (k in 0 until 64) rec[k] = round(coef[k] / q[k]) * q[k]
+            idct(rec, x, tmp)
+            for (i in 0 until 64) {
+                if (block[i] <= -127.5f) b[i] = min(x[i], -128f)
+                else if (block[i] >= 126.5f) b[i] = max(x[i], 127f)
+            }
+            fdct(b, coef, tmp)
+        }
+    }
+
     /** Fewest coefficients a grid is judged by. */
     private const val MIN_SAMPLES = 200
 
-    /** Largest mean distance from a whole multiple of the step, in steps, at the grid found: about 0.25 off the grid. */
-    private const val MAX_RESIDUAL = 0.15
+    /**
+     * Largest mean distance from a whole multiple of the step, in steps, at the grid found: on
+     * test pages 0.01 to 0.05 there, 0.19 to 0.26 off the grid or on a page resized.
+     */
+    private const val MAX_RESIDUAL = 0.1
 
     /** Largest share of the other offsets' median distance the grid found may have. */
-    private const val MAX_RATIO = 0.6
+    private const val MAX_RATIO = 0.5
 
     /** Windows read to find the grid, at most. */
     private const val WINDOWS = 512

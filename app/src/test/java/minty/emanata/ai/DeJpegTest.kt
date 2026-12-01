@@ -143,6 +143,20 @@ class DeJpegTest {
     }
 
     @Test
+    fun cleansBlackInkOnWhitePaperClippedAtBothEnds() {
+        val clean = ink()
+        for (quality in intArrayOf(50, 70, 85)) {
+            val bytes = jpeg(clean, quality)
+            val page = Decoders.decode(bytes, Target())
+            val out = DeJpeg.filter(page, JpegTables.parse(bytes)!!, gray = GrayPages.isGray(page), threads = 2)
+            assertNotNull("q$quality: grid found", out)
+            val before = psnr(clean, page)
+            val after = psnr(clean, out!!)
+            assertTrue("q$quality: $before -> $after dB", after > before + MIN_GAIN)
+        }
+    }
+
+    @Test
     fun theSameOnOneThreadAsOnMany() {
         val bytes = jpeg(tall(), 70)
         val page = Decoders.decode(bytes, Target())
@@ -201,6 +215,41 @@ class DeJpegTest {
                 textSize = h * 0.09f
             }
             c.drawText("WHAT A NIGHT!", w * 0.06f, h * 0.35f, text)
+            return b
+        }
+
+        /** Manga-like ink: pure black lines, lettering and a dot screen on pure white. */
+        fun ink(w: Int = W, h: Int = H): Bitmap {
+            val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val c = Canvas(b)
+            c.drawColor(Color.WHITE)
+            val dots = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK }
+            var y = h * 0.55f
+            while (y < h * 0.95f) {
+                var x = w * 0.5f
+                while (x < w * 0.95f) {
+                    c.drawCircle(x, y, 1.3f, dots)
+                    x += 5f
+                }
+                y += 5f
+            }
+            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                style = Paint.Style.STROKE
+                strokeWidth = 2f
+            }
+            c.drawCircle(w * 0.3f, h * 0.35f, h * 0.22f, ink)
+            c.drawLine(w * 0.05f, h * 0.95f, w * 0.45f, h * 0.55f, ink)
+            val path = Path().apply {
+                moveTo(w * 0.55f, h * 0.1f)
+                cubicTo(w * 0.9f, h * 0.0f, w * 0.6f, h * 0.4f, w * 0.95f, h * 0.45f)
+            }
+            c.drawPath(path, ink)
+            val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.BLACK
+                textSize = h * 0.1f
+            }
+            c.drawText("DON'T!", w * 0.15f, h * 0.38f, text)
             return b
         }
 

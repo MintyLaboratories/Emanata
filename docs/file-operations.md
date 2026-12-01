@@ -274,6 +274,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 - It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages."
 - **Skip hidden pages** (off each time) leaves out the pages hidden with Hide this page. That part can't be reversed.
+- **Embed metadata** and **Review…**: see [Embed metadata](#embed-metadata).
 
 ## Make compatible
 
@@ -334,7 +335,7 @@ Lossy re-encoding is the one step that changes pixels. The dialog says so, and t
 
 Solid RAR and 7z archives, told from their headers, unpack every page before the one asked for. So they are slow to jump around in and never read for seam checks.
 
-- With **Suggest repacking solid archives** (Settings → Library, on by default), opening one on the device offers **Repack as CBZ** (with In place) or **Not now**.
+- With **Suggest repacking solid archives** (Settings → Library, on by default), opening one on the device offers **Repack as CBZ** (with In place and Embed metadata) or **Not now**.
 - The answer is kept for that book by its Book ID.
 - Repacking from there closes the reader; the operation shows in the library.
 
@@ -393,6 +394,27 @@ Compact, Make compatible and Repack as CBZ write their new file the same way.
 | --- | --- |
 | Off | Beside the book: `Book.cbz`, or `Book (compacted).cbz` / `Book (compatible).cbz` / `Book (repacked).cbz` when taken |
 | On | It replaces the book once fully written and checked. A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`, its old file removed |
+
+### Embed metadata
+
+Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer) has an **Embed metadata** checkbox. It starts as **Embed metadata when converting** (Settings → Library, off by default) says, and each dialog's choice is kept there.
+
+Checked, the new file gets a ComicInfo.xml (made when there is none) with:
+- `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
+- `Type="FrontCover"` on a cover you chose.
+- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen cover and your spread choices, each page by its new name, bound to a hash of the pages. Other readers ignore it.
+
+What goes in, unreviewed:
+- The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.
+- Else the direction detection found when the book was last opened: in Emanata's element only, marked unconfirmed.
+- For Pack: the folder's own direction, else its parent's.
+
+**Review…** opens the Embed dialog on top, a book at a time:
+- The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
+- The cover you chose and your spread choices, each with a switch.
+- Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
+- **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** confirms the books after it: a direction you picked applies to each; one left as offered stays each book's own.
+- **Cancel** keeps the books confirmed before it.
 
 ### What the new file takes over
 

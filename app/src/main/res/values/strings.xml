@@ -1163,6 +1163,7 @@
     <string name="ai_model_metered">%1$s · download skipped on a metered connection; choose it again to download</string>
     <string name="ai_model_blocked">%1$s · download blocked on a metered connection</string>
     <string name="ai_model_large">%1$s · large download on a metered connection; choose it again to download</string>
+    <string name="ai_model_unconfirmed">%1$s · waiting for your OK; choose it again to download</string>
     <string name="ai_chain_of">%1$s: %2$s</string>
     <string name="ai_chain_manga">Manga</string>
     <string name="ai_chain_manga_desc">Black-and-white pages with dot patterns. Books read right to left use it unless set otherwise in the reader</string>
@@ -1186,6 +1187,7 @@
     <string name="cover_text_conversion_ppocr">A third party\'s ncnn conversion with fp16 weights; its weights file is from the PaddleOCR-ncnn-CPP v0.3.0 release archive (MIT License).</string>
     <string name="cover_text_in_use">In use</string>
     <string name="cover_text_ppocr_missing">Not downloaded yet (%1$s): it downloads the first time a wraparound cover needs it to tell its front or reading direction. Until then, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
+    <string name="cover_text_ppocr_missing_ask">Not downloaded yet (%1$s): tap Download to download it. Until then, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
     <string name="cover_text_ppocr_downloading">Downloading, %1$d%%. Until it is done, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
     <string name="cover_text_ppocr_failed">%1$s. Until it is downloaded, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
     <string name="ai_models_intro">Models download when chosen in Settings or here, and run on this device only.</string>
@@ -1239,6 +1241,16 @@
     <string name="ai_download_failed_metered">Skipped on a metered connection. Tap Download to download anyway</string>
     <string name="ai_download_failed_blocked">Blocked on a metered connection. See Settings › Network</string>
     <string name="ai_download_failed_large">Large download on a metered connection. Tap Download again to download anyway</string>
+    <string name="ai_download_failed_unconfirmed">Waiting for your OK. Tap Download to download</string>
+    <plurals name="ai_download_ask_title">
+        <item quantity="one">Download AI model?</item>
+        <item quantity="other">Download %1$d AI models?</item>
+    </plurals>
+    <string name="ai_download_ask_msg">%1$s: %2$s from the internet. To stop asking, see Settings › AI processing › AI model downloads.</string>
+    <string name="not_now">Not now</string>
+    <string name="pref_model_ask">AI model downloads</string>
+    <string name="model_ask_ask">Ask before each download of a model or the cover text detector</string>
+    <string name="model_ask_never">Never ask: models download when chosen, the cover text detector when a cover needs it</string>
     <string name="ai_model_info">%1$s\n\nBy %2$s, under the %3$s.\nSource: %4$s\nDownloaded unchanged from: %5$s</string>
     <string name="ai_models_used">Models take %1$s</string>
     <string name="ai_import">Import a model…</string>
@@ -1561,6 +1573,14 @@
         <item>block</item>
         <item>ask</item>
         <item>allow</item>
+    </string-array>
+    <string-array name="model_ask_entries">
+        <item>Ask before each download</item>
+        <item>Never ask</item>
+    </string-array>
+    <string-array name="model_ask_values" translatable="false">
+        <item>ask</item>
+        <item>never</item>
     </string-array>
     <string-array name="metered_warn_entries">
         <item>25 MB</item>

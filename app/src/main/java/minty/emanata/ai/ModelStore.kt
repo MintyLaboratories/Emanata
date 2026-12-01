@@ -178,7 +178,10 @@ enum class DownloadFailure {
     BLOCKED,
 
     /** Not started: asked for, larger than the large-book size on this metered connection; asked for again, it downloads. */
-    LARGE
+    LARGE,
+
+    /** Not started: the user did not confirm it while "AI model downloads" asks ([minty.emanata.net.NetRules.askModels]). */
+    UNCONFIRMED
 }
 
 /** Thrown by [ModelDownloader.download] when a download cannot finish. */

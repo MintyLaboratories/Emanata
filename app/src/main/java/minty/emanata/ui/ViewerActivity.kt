@@ -4307,7 +4307,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 picker.flush()
                 if (!picks.any) return@setOnDismissListener
                 for (m in picks.passedOver(picker.picked, aiChosenIds(target))) ModelDownloads.delete(aiModels, m)
-                (Models.byId(picker.picked) as? FileSet)?.let { m -> if (!aiModels.installed(m)) ModelDownloads.start(aiModels, m) }
+                (Models.byId(picker.picked) as? FileSet)?.let(::downloadPicked)
                 followDownloads.run()
             }
             .showKeepingFullscreen()
@@ -4343,10 +4343,13 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 prefs.aiEnabled = false
             }
         }
-        if (download) (Models.byId(id) as? FileSet)?.let { m -> if (!aiModels.installed(m)) ModelDownloads.start(aiModels, m) }
+        if (download) (Models.byId(id) as? FileSet)?.let(::downloadPicked)
         aiChanged()
         followDownloads.run()
     }
+
+    /** Downloads picked model [m] unless in place, asking first while "AI model downloads" asks ([DownloadAsk]). */
+    private fun downloadPicked(m: FileSet) = DownloadAsk.start(this, prefs, aiModels, listOf(m), answered = followDownloads::run) { it.showKeepingFullscreen() }
 
     /**
      * Reads the books' AI chains again; the pages shown go through the new chain when this

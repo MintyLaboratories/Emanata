@@ -156,6 +156,7 @@ object ModelText {
             DownloadFailure.METERED -> R.string.ai_download_failed_metered
             DownloadFailure.BLOCKED -> R.string.ai_download_failed_blocked
             DownloadFailure.LARGE -> R.string.ai_download_failed_large
+            DownloadFailure.UNCONFIRMED -> R.string.ai_download_failed_unconfirmed
         }
     )
 
@@ -168,6 +169,7 @@ object ModelText {
             state is DownloadState.Failed && state.failure == DownloadFailure.METERED -> context.getString(R.string.ai_model_metered, name)
             state is DownloadState.Failed && state.failure == DownloadFailure.BLOCKED -> context.getString(R.string.ai_model_blocked, name)
             state is DownloadState.Failed && state.failure == DownloadFailure.LARGE -> context.getString(R.string.ai_model_large, name)
+            state is DownloadState.Failed && state.failure == DownloadFailure.UNCONFIRMED -> context.getString(R.string.ai_model_unconfirmed, name)
             state is DownloadState.Failed -> context.getString(R.string.ai_model_failed, name)
             else -> context.getString(R.string.ai_model_missing, name)
         }
@@ -236,8 +238,8 @@ object ModelText {
         return info + "\n\n" + context.getString(R.string.cover_text_conversion_ppocr)
     }
 
-    /** PP-OCR's model: [installed], else its download's [state] (null: none asked for yet). */
-    data class DetectorFiles(val installed: Boolean, val state: DownloadState? = null)
+    /** PP-OCR's model: [installed], else its download's [state] (null: none asked for yet); [asks]: "AI model downloads" asks first. */
+    data class DetectorFiles(val installed: Boolean, val state: DownloadState? = null, val asks: Boolean = false)
 
     /** The row of the cover text detector, PP-OCR, its model as [files] tell (null: not known yet, so no status and no button). */
     fun coverText(context: Context, files: DetectorFiles? = DetectorFiles(true)): CoverTextRow {
@@ -250,7 +252,10 @@ object ModelText {
             is DownloadState.Failed -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_failed, failure(context, d.failure)), download = true)
             null -> CoverTextRow(
                 title, details,
-                context.getString(R.string.cover_text_ppocr_missing, size(context, ModelCatalog.TEXT_DETECTOR.bytes)), download = true
+                context.getString(
+                    if (files.asks) R.string.cover_text_ppocr_missing_ask else R.string.cover_text_ppocr_missing, size(context, ModelCatalog.TEXT_DETECTOR.bytes)
+                ),
+                download = true
             )
         }
     }
@@ -513,7 +518,7 @@ class ModelsActivity : AppCompatActivity() {
         val installed = withContext(AppDispatchers.io) { models.filter { store.installed(it) }.map { it.id }.toSet() }
         val used = withContext(AppDispatchers.io) { store.bytesUsed() }
         val detector = ModelCatalog.TEXT_DETECTOR
-        detectorFiles = ModelText.DetectorFiles(withContext(AppDispatchers.io) { store.installed(detector) }, d.states[detector.id])
+        detectorFiles = ModelText.DetectorFiles(withContext(AppDispatchers.io) { store.installed(detector) }, d.states[detector.id], prefs.modelAsk)
         showCoverText()
         findViewById<TextView>(R.id.models_used).text = getString(R.string.ai_models_used, ModelText.size(this, used))
         val simple = prefs.keepSimple
@@ -545,7 +550,8 @@ class ModelsActivity : AppCompatActivity() {
                     status.text = ModelText.failure(this, s.failure)
                     progress.isVisible = false
                     action.setText(R.string.ai_download)
-                    action.setOnClickListener { ModelDownloads.start(store, m) }
+                    // A Download tap is the user's OK.
+                    action.setOnClickListener { ModelDownloads.start(store, m, confirmed = true) }
                 }
                 null -> {
                     progress.isVisible = false
@@ -557,7 +563,7 @@ class ModelsActivity : AppCompatActivity() {
                     } else {
                         status.isVisible = false
                         action.setText(R.string.ai_download)
-                        action.setOnClickListener { ModelDownloads.start(store, m) }
+                        action.setOnClickListener { ModelDownloads.start(store, m, confirmed = true) }
                     }
                 }
             }

@@ -435,6 +435,13 @@
                 android:name="advanced"
                 android:value="true" />
         </SwitchPreferenceCompat>
+        <!-- Models and the cover text detector alike, so not under AI processing's switch. -->
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/model_ask_entries"
+            app:entryValues="@array/model_ask_values"
+            app:key="pref_model_downloads"
+            app:title="@string/pref_model_ask" />
         <Preference
             app:key="ai_models"
             app:persistent="false"

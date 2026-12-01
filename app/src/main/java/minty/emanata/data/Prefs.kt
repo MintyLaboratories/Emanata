@@ -534,7 +534,7 @@ class Prefs(context: Context) {
         set(v) = put(KEY_SLOW_SKIP, NetSkip.format(v))
 
     /** Every network choice together. */
-    val netRules: NetRules get() = NetRules(meteredSkip, slowSkip, meteredNone, meteredStart, meteredWarnMb)
+    val netRules: NetRules get() = NetRules(meteredSkip, slowSkip, meteredNone, meteredStart, meteredWarnMb, modelAsk)
 
     /** "None": every transfer on a metered connection is blocked, background or user-started ([meteredUse]). */
     val meteredNone: Boolean get() = bool(KEY_METERED_NONE, false)
@@ -566,6 +566,11 @@ class Prefs(context: Context) {
         set(v) = put(KEY_METERED_WARN_MB, v.toString())
 
     // ---------------------------------------------------------------- AI processing
+
+    /** "AI model downloads": true (default, "Ask before each download") asks before each download the user did not just confirm; false: never asks. */
+    var modelAsk: Boolean
+        get() = str(KEY_MODEL_ASK, MODEL_ASK) != MODEL_NEVER
+        set(v) = put(KEY_MODEL_ASK, if (v) MODEL_ASK else MODEL_NEVER)
 
     /** Pages go through the models chosen per step ([aiModel]); off by default. */
     var aiEnabled: Boolean
@@ -841,6 +846,9 @@ class Prefs(context: Context) {
         private const val KEY_SAVER_SCANS = "pref_saver_scans"
         private const val KEY_SAVER_AI = "pref_saver_ai"
         const val KEY_AI = "pref_ai"
+        const val KEY_MODEL_ASK = "pref_model_downloads"
+        const val MODEL_ASK = "ask"
+        const val MODEL_NEVER = "never"
         private const val KEY_AI_DOT = "pref_ai_dot"
         const val KEY_AI_UPSCALE_ABOVE = "pref_ai_upscale_above"
         const val KEY_AI_CLEANUP_ABOVE = "pref_ai_cleanup_above"
@@ -865,7 +873,7 @@ class Prefs(context: Context) {
             KEY_TOOLBAR_BUTTONS, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_AI, KEY_AI_DOT,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
-            KEY_METERED_NONE, KEY_METERED_START
+            KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
 
         /** The Language setting's values (`locale_values`). */

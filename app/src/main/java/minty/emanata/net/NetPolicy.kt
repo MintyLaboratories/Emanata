@@ -105,14 +105,17 @@ enum class MeteredUse(val key: String) {
 /**
  * What is skipped on a metered connection ([metered]) and on a slow share ([slow]); [meteredNone]:
  * every transfer on a metered connection is blocked, background or user-started; [started]: what
- * an action the user starts does on a metered connection otherwise, asking above [largeMb].
+ * an action the user starts does on a metered connection otherwise, asking above [largeMb];
+ * [askModels]: "AI model downloads" asks before each model or detector download the user did not
+ * just confirm (minty.emanata.ai.ModelDownloads).
  */
 data class NetRules(
     val metered: Set<NetSkip> = METERED_DEFAULT,
     val slow: Set<NetSkip> = SLOW_DEFAULT,
     val meteredNone: Boolean = false,
     val started: MeteredStart = MeteredStart.ASK,
-    val largeMb: Int = LARGE_MB_DEFAULT
+    val largeMb: Int = LARGE_MB_DEFAULT,
+    val askModels: Boolean = true
 ) {
     /** The bytes above which [MeteredStart.ASK] asks. */
     val largeBytes: Long get() = largeMb.toLong() * 1_000_000

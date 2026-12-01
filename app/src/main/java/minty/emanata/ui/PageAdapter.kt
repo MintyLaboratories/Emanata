@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import minty.emanata.BuildConfig
 import minty.emanata.R
 import minty.emanata.ai.AiOutcome
 import minty.emanata.ai.AiQueue
@@ -1499,6 +1500,7 @@ class PageAdapter(
             // the main thread, after the bind asking for it has asked for the rest of its item.
             scope.launch(AppDispatchers.mainQueued) {
                 if (pending[key] === entry) pending.remove(key)
+                if (BuildConfig.TRACES && error != null) Log.d(AHEAD_TAG, "page $pageIndex decode stopped")
                 if (error == null) {
                     onLoaded?.invoke(pageIndex)
                     ReadProbes.current?.decoded(pageIndex)
@@ -1661,12 +1663,14 @@ class PageAdapter(
         aiPaused = true
         sample?.excluded = true
         ai?.pause()
+        if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "paused")
     }
 
     /** Goes on with AI work from [pauseAi], from the page read. */
     fun resumeAi() {
         aiPaused = false
         ai?.resume()
+        if (BuildConfig.TRACES) Log.d(AHEAD_TAG, "resumed")
     }
 
     /** The item read now, whose pages go through AI first; [NO_PAGE] before [reading] says. */
@@ -1900,6 +1904,39 @@ class PageAdapter(
         details.trim()
         madeFrom.keys.retainAll { details.made(it) }
         if (keys.isNotEmpty() || ai != null) queueOf(e).want(keys)
+        if (BuildConfig.TRACES) traceAhead(e, keys)
+    }
+
+    /** What [traceAhead] logged last. */
+    private var aheadLogged: String? = null
+
+    /**
+     * Logs (debug and bench builds) why the next screen is or is not worked on, when that
+     * changes: the pages wanted, the next screen's pages cached or not, the read-ahead
+     * decodes and auto-crop measures it waits on, and the queue's state.
+     */
+    private fun traceAhead(e: PageEnhancer, keys: List<PageKey>) {
+        // Read without touching the cache's order.
+        val cached = cache.snapshot().keys
+        val next = strip.parts(readingAt + 1).filterNotNull().filter { it.page < end }.map { part ->
+            val key = keyFor(part)
+            val state = when {
+                key == null -> "unkeyed"
+                key in processed -> "processed"
+                key in cached -> "cached"
+                pending[key] != null -> "decoding"
+                else -> "absent"
+            }
+            "${part.page}:$state"
+        }
+        val ahead = partsAhead(readingAt).filter(::decoding).map { it.page }
+        val held = AiHold.of(readSource()?.let { e.pageMs(it) } ?: 0L, pace.gapsMs, pace.dwellMs) > 0
+        val queue = ai?.describe(keys) { it.page } ?: "no queue"
+        val line = "read $readingAt wants ${keys.map { it.page }} next $next ahead decoding $ahead measuring ${measuring.sorted()} " +
+            "paused=$aiPaused held=$held $queue"
+        if (line == aheadLogged) return
+        aheadLogged = line
+        Log.d(AHEAD_TAG, line)
     }
 
     /**
@@ -2062,6 +2099,9 @@ class PageAdapter(
 
     companion object {
         private const val TAG = "PageAdapter"
+
+        /** The log tag of [traceAhead]'s lines. */
+        private const val AHEAD_TAG = "AiAhead"
         private const val NO_PAGE = PageLayout.NONE
 
         /** Margin past the reader's pace before AI work is asked for again ([rethinkAi]). */

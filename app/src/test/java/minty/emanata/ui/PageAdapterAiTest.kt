@@ -32,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.io.IOException
 import java.time.Duration
 import java.util.Collections
@@ -536,6 +537,37 @@ class PageAdapterAiTest {
             held.countDown()
         }
     }
+
+    @Test
+    fun debugBuildsLogWhyTheNextPageWaitsAndWhenItGoes() {
+        val source = Source(4, plain)
+        val held = CountDownLatch(1).also { source.held[2] = it }
+        val loaded = ArrayList<Int>()
+        try {
+            val (adapter, rv) = loadingReader(source, preload = 2, loaded = loaded)
+            idleUntil("page 1 read ahead") { 1 in loaded }
+            adapter.reading(0)
+            idleUntil("page 0 shown processed") { colorAt(rv, 0) == processed }
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(aheadLines().last().startsWith("read 0 wants [] next [1:cached] ahead decoding [2] "))
+            adapter.pauseAi()
+            assertEquals("paused", aheadLines().last())
+            adapter.resumeAi()
+            assertEquals("resumed", aheadLines().last())
+            held.countDown()
+            idleUntil("page 1 processed") { enhancer.asked.size >= 2 }
+            settled(adapter)
+            assertTrue(aheadLines().any { it.startsWith("read 0 wants [1] next [1:cached] ahead decoding [] ") })
+            assertTrue(aheadLines().last().startsWith("read 0 wants [] next [1:processed] "))
+            assertTrue("a line is logged only when it changes", aheadLines().zipWithNext().none { (a, b) -> a == b })
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    /** What the adapter logged of why the next page waits (debug and bench builds). */
+    private fun aheadLines(): List<String> = ShadowLog.getLogsForTag("AiAhead").map { it.msg }
 
     @Test
     fun aPageReadAheadStoppedLetsTheNextPageGoOn() {

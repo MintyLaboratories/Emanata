@@ -256,4 +256,39 @@ class FileActionsEmbedTest {
         val own = context.getString(R.string.direction_info, context.getString(R.string.reading_ltr), context.getString(R.string.direction_source_folder))
         assertEquals(own, again.findViewById<TextView>(R.id.embed_direction_source)!!.text.toString())
     }
+
+    @Test
+    fun theCoverAndSpreadsGoOnlyWhenKeptAndConvertedFieldsShow() {
+        val a = File(tmp.root, "A.cbz")
+        java.util.zip.ZipOutputStream(a.outputStream()).use { zip ->
+            repeat(3) {
+                zip.putNextEntry(java.util.zip.ZipEntry("0${it + 1}.jpg"))
+                zip.write(ByteArray(400) { b -> (b * 3 + it).toByte() })
+                zip.closeEntry()
+            }
+            zip.setComment("""{"ComicBookInfo/1.0": {"series": "From CBI", "issue": "4"}}""")
+        }
+        library.setCoverPage(ref(a), 2)
+        library.setSpreadOverrides(ref(a), minty.emanata.data.SpreadOverrides(alone = setOf(0), paired = setOf(1)))
+        actions.rebuild(listOf(a.absolutePath), FileJobs.Rebuild.REPACK)
+        val sheet = latest()
+        val embed = review(sheet)
+        val cover = embed.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.embed_cover)!!
+        assertEquals(context.getString(R.string.embed_cover, 3), cover.text.toString())
+        val spreads = embed.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.embed_spreads)!!
+        val res = context.resources
+        val parts = res.getQuantityString(R.plurals.embed_spreads_alone, 1, 1) + ", " + res.getQuantityString(R.plurals.embed_spreads_paired, 1, 1)
+        assertEquals(context.getString(R.string.embed_spreads, parts), spreads.text.toString())
+        val fields = embed.findViewById<TextView>(R.id.embed_fields)!!
+        assertEquals(View.VISIBLE, fields.visibility)
+        assertTrue(fields.text.toString(), fields.text.toString().endsWith(context.getString(R.string.embed_field, "Series", "From CBI") + "\n" + context.getString(R.string.embed_field, "Number", "4")))
+        cover.isChecked = false
+        embed.confirm()
+        sheet.confirm()
+        settle()
+        val data = repackedInfo(a)!!.emanata!!
+        assertNull(data.cover)
+        assertEquals(setOf("01.jpg"), data.alone)
+        assertEquals(listOf("02.jpg" to "03.jpg"), data.pairs)
+    }
 }

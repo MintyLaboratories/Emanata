@@ -99,6 +99,12 @@ class ReaderAiJpegCleanupTest {
         val before = DeJpegTest.psnr(clean, plain)
         val after = DeJpegTest.psnr(clean, done.bitmap)
         assertTrue("$before -> $after dB", after > before + DeJpegTest.MIN_GAIN)
+        val chromaBefore = DeJpegTest.chromaPsnr(clean, plain)
+        val chromaAfter = DeJpegTest.chromaPsnr(clean, done.bitmap)
+        assertTrue("chroma: $chromaBefore -> $chromaAfter dB", chromaAfter > chromaBefore + DeJpegTest.CHROMA_GAIN)
+        for ((name, at) in DeJpegTest.FILLS) {
+            assertEquals("$name: hue", 0.0, DeJpegTest.angle(DeJpegTest.hue(clean, at), DeJpegTest.hue(done.bitmap, at)), DeJpegTest.MAX_HUE_TURN)
+        }
     }
 
     @Test

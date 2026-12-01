@@ -92,6 +92,68 @@ class DeJpegTest {
     }
 
     @Test
+    fun colorFollowsTheDrawingAndFillsKeepTheirHue() {
+        val clean = art()
+        for (quality in intArrayOf(50, 85)) {
+            val bytes = jpeg(clean, quality)
+            val page = Decoders.decode(bytes, Target())
+            val out = DeJpeg.filter(page, JpegTables.parse(bytes)!!, gray = false, threads = 2)!!
+            val before = chromaPsnr(clean, page)
+            val after = chromaPsnr(clean, out)
+            assertTrue("q$quality chroma: $before -> $after dB", after > before + CHROMA_GAIN)
+            for ((name, at) in FILLS) {
+                val want = hue(clean, at)
+                val got = hue(out, at)
+                assertEquals("q$quality $name: hue", 0.0, angle(want, got), MAX_HUE_TURN)
+                assertEquals("q$quality $name: saturation", 1.0, magnitude(got) / magnitude(want), MAX_SATURATION_CHANGE)
+            }
+        }
+    }
+
+    @Test
+    fun eachBlockStaysWithinTheStepsTheFileStored() {
+        // Gray, so the output's luma is the filter's own, rounded to a byte.
+        val bytes = jpeg(gray(art()), 50)
+        val page = Decoders.decode(bytes, Target())
+        val q = JpegTables.parse(bytes)!!
+        val out = DeJpeg.filter(page, q, gray = true)!!
+        val decoded = pixels(page)
+        val cleaned = pixels(out)
+        val a = FloatArray(64)
+        val b = FloatArray(64)
+        val fa = FloatArray(64)
+        val fb = FloatArray(64)
+        val tmp = FloatArray(64)
+        var checked = 0
+        var outside = 0
+        var moved = 0
+        for (by in 0..H - 8 step 8) for (bx in 0..W - 8 step 8) {
+            var clipped = false
+            for (r in 0 until 8) for (c in 0 until 8) {
+                val i = (by + r) * W + bx + c
+                a[r * 8 + c] = luma(decoded[i]).toFloat() - 128f
+                val v = cleaned[i] and 0xFF
+                if (v == 0 || v == 255) clipped = true
+                b[r * 8 + c] = v - 128f
+            }
+            // Black or white is cut off at the byte's limits, outside the filter.
+            if (clipped) continue
+            DeJpeg.fdct(a, fa, tmp)
+            DeJpeg.fdct(b, fb, tmp)
+            for (k in 0 until 64) {
+                val s = q.luma[k]
+                val m = Math.round(fa[k] / s) * s
+                checked++
+                if (kotlin.math.abs(fb[k] - m) > 0.5f * s + ROUNDING) outside++
+                if (kotlin.math.abs(fb[k] - fa[k]) > 1f) moved++
+            }
+        }
+        assertTrue("blocks checked: $checked", checked >= 64 * 100)
+        assertTrue("coefficients changed: $moved", moved >= checked / 20)
+        assertEquals("coefficients outside their step", 0, outside)
+    }
+
+    @Test
     fun findsTheGridOfACroppedPageAndCleansIt() {
         val clean = art()
         val bytes = jpeg(clean, 50)
@@ -279,5 +341,63 @@ class DeJpegTest {
         }
 
         private fun luma(p: Int): Double = 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
+
+        /** Least gain in chroma PSNR (Cb and Cr), in dB: 1.1 and 1.4 on the test page at q50 and q85. */
+        const val CHROMA_GAIN = 0.5
+
+        /** Most a fill's hue may turn, in degrees. */
+        const val MAX_HUE_TURN = 8.0
+
+        /** Most a fill's saturation may change, as a share. */
+        const val MAX_SATURATION_CHANGE = 0.15
+
+        /** Most a coefficient strays past its step from rounding the output to bytes. */
+        const val ROUNDING = 1.5f
+
+        /** Inside [art]'s red and green fills, away from its lines. */
+        val FILLS = listOf(
+            "red" to intArrayOf((W * 0.75).toInt(), (H * 0.3).toInt()),
+            "green" to intArrayOf((W * 0.8).toInt(), (H * 0.75).toInt())
+        )
+
+        /** JFIF Cb and Cr of [p], less 128. */
+        private fun chroma(p: Int): DoubleArray {
+            val r = ((p shr 16) and 0xFF).toDouble()
+            val g = ((p shr 8) and 0xFF).toDouble()
+            val b = (p and 0xFF).toDouble()
+            return doubleArrayOf(-0.168736 * r - 0.331264 * g + 0.5 * b, 0.5 * r - 0.418688 * g - 0.081312 * b)
+        }
+
+        /** PSNR of Cb and Cr together of [b] against [ref], in dB. */
+        fun chromaPsnr(ref: Bitmap, b: Bitmap): Double {
+            val p = pixels(ref)
+            val q = pixels(b)
+            var se = 0.0
+            for (i in p.indices) {
+                val x = chroma(p[i])
+                val y = chroma(q[i])
+                se += (x[0] - y[0]) * (x[0] - y[0]) + (x[1] - y[1]) * (x[1] - y[1])
+            }
+            return 10 * log10(255.0 * 255.0 / (se / (2 * p.size)))
+        }
+
+        /** Mean Cb and Cr (less 128) of the 9 x 9 pixels of [b] around [at] (x, y). */
+        fun hue(b: Bitmap, at: IntArray): DoubleArray {
+            val m = DoubleArray(2)
+            for (dy in -4..4) for (dx in -4..4) {
+                val c = chroma(b.getPixel(at[0] + dx, at[1] + dy))
+                m[0] += c[0] / 81
+                m[1] += c[1] / 81
+            }
+            return m
+        }
+
+        fun magnitude(c: DoubleArray): Double = sqrt(c[0] * c[0] + c[1] * c[1])
+
+        /** The angle between chroma [a] and [b], in degrees. */
+        fun angle(a: DoubleArray, b: DoubleArray): Double {
+            val d = Math.toDegrees(kotlin.math.atan2(b[1], b[0]) - kotlin.math.atan2(a[1], a[0]))
+            return ((d + 540) % 360) - 180
+        }
     }
 }

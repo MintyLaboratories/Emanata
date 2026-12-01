@@ -9,6 +9,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.AiStep
 import minty.emanata.ai.FakeModel
 import minty.emanata.ai.FakeRuntime
 import minty.emanata.ai.ModelCatalog
@@ -64,6 +65,8 @@ class PageAdapterAiStoredDetailTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         prefs = Prefs(context)
         prefs.aiEnabled = true
+        // The upscaler alone: its pages are PNGs, which no artifact removal needs.
+        prefs.setAiModel(AiStep.ARTIFACTS, null)
         models = ModelStore(tmp.newFolder("models"))
         val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
         for (f in upscale.files) {

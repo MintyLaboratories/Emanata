@@ -92,14 +92,14 @@ class ModelsActivityTest {
         }
     }
 
-    /** The rows of models with files: the catalog's in order, its shader chains, then the imported ones. */
-    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).drop(BuiltInModels.all.size)
+    /** The rows of the catalog's single models in order, its shader chains, then the imported ones. */
+    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).drop(BuiltInModels.all.size + ModelCatalog.jpegLevels.size)
 
     private fun open(): ModelsActivity {
         val activity = Robolectric.buildActivity(ModelsActivity::class.java).setup().get()
         // The state shows once read off the main thread.
         idleUntil("every model row's state") {
-            rows(activity).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
+            allRows(activity).drop(BuiltInModels.all.size).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
                 allRows(activity).take(BuiltInModels.all.size).all { it.findViewById<TextView>(R.id.status).text.isNotEmpty() }
         }
         return activity
@@ -141,6 +141,21 @@ class ModelsActivityTest {
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
         assertTrue(text, text.startsWith(ModelText.details(activity, m)) && text.contains("nothing to download"))
         assertEquals(View.GONE, row.findViewById<View>(R.id.model_info_link).visibility)
+    }
+
+    @Test
+    fun theWaifu2xArtSetFollowsTheBuiltInFilterMarkedDefaultToDownload() {
+        val activity = open()
+        val row = allRows(activity)[BuiltInModels.all.size]
+        val m = ModelCatalog.VGG7_AUTO
+        assertEquals("waifu2x art, auto", row.findViewById<TextView>(R.id.title).text.toString())
+        assertTrue(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
+        assertEquals(activity.getString(R.string.ai_download), row.findViewById<MaterialButton>(R.id.action).text.toString())
+        row.performClick()
+        val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
+        assertTrue(text, text.startsWith(m.name + "\n" + ModelText.details(activity, m)))
+        assertTrue(text, text.contains("nagadomi") && text.contains(ModelCatalog.HOSTED_REPOSITORY) && text.contains(ModelText.size(activity, m.bytes)))
+        assertEquals(View.VISIBLE, row.findViewById<View>(R.id.model_info_link).visibility)
     }
 
     @Test

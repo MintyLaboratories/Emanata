@@ -4,6 +4,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
 import minty.emanata.data.ReadingDirection
+import minty.emanata.reader.DirectionDetection
 
 /** The user's choices for a book that are embedded in it ([BookMetadata]), from the library. */
 object EmbedChoices {
@@ -27,6 +28,28 @@ object EmbedChoices {
             alone = spreads.alone.mapNotNullTo(HashSet(), ::name),
             pairedWithNext = spreads.paired.mapNotNullTo(HashSet(), ::name)
         )
+    }
+
+    /**
+     * What "Embed metadata" embeds for book [id] unreviewed: [of]'s choices, and when they hold
+     * no direction, the one [detected] (unvetted, unless it was read from vetted embedded data).
+     */
+    fun best(library: Library, id: BookId?, folder: String?, pageNames: List<String>, detected: DirectionDetection.Detected?): BookMetadata {
+        val choices = if (id != null) of(library, id, folder, pageNames) else BookMetadata()
+        if (choices.direction != null || detected == null) return choices
+        val vetted = detected.source == DirectionDetection.Source.EMBEDDED
+        return choices.copy(direction = BookMetadata.Direction(detected.direction, BookMetadata.From.DETECTED, vetted))
+    }
+
+    /**
+     * What "Embed metadata" embeds for the folder of loose images at [folder] as it is packed:
+     * its own direction, which becomes the book's, else that of [parent], the folder whose
+     * layout the reader applies (null when it applies none).
+     */
+    fun ofFolder(library: Library, folder: String, parent: String?): BookMetadata {
+        val direction = library.folderLayout(folder)?.direction(BookMetadata.From.BOOK)
+            ?: parent?.let { library.folderLayout(it)?.direction(BookMetadata.From.FOLDER) }
+        return BookMetadata(direction)
     }
 
     private fun FolderLayout.direction(from: BookMetadata.From): BookMetadata.Direction? =

@@ -622,6 +622,31 @@
     <string name="compact_in_place_hint">Replaces each book once its new file is written and checked; .cbr, .cb7 and .cbt books become .cbz. Off, the new file goes beside it.</string>
     <string name="compact_skip_hidden">Skip hidden pages</string>
     <string name="compact_skip_hidden_hint">Skipped pages are gone from the new file; this part can\'t be reversed.</string>
+    <string name="embed_metadata">Embed metadata</string>
+    <string name="embed_review">Review…</string>
+    <string name="embed_metadata_hint">Writes the reading direction, cover and spread choices into each new file\'s ComicInfo.xml. What you don\'t review is marked unconfirmed.</string>
+    <string name="embed_title">Embed metadata</string>
+    <string name="embed_title_of">Embed metadata (%1$d of %2$d)</string>
+    <string name="embed_direction">Reading direction</string>
+    <string name="embed_direction_none">Don\'t embed a direction</string>
+    <string name="embed_source_detected">detected from %1$s</string>
+    <string name="embed_source_none">No direction set or detected</string>
+    <string name="embed_cover">Cover: page %1$d</string>
+    <string name="embed_cover_source">Chosen for this book</string>
+    <string name="embed_spreads">Spread choices: %1$s</string>
+    <string name="embed_spreads_source">Set for this book</string>
+    <plurals name="embed_spreads_alone">
+        <item quantity="one">%1$d page shown alone</item>
+        <item quantity="other">%1$d pages shown alone</item>
+    </plurals>
+    <plurals name="embed_spreads_paired">
+        <item quantity="one">%1$d page paired with the next</item>
+        <item quantity="other">%1$d pages paired with the next</item>
+    </plurals>
+    <string name="embed_fields">From ComicBookInfo in the ZIP comment, moved into ComicInfo.xml on every Convert:\n%1$s</string>
+    <string name="embed_field">%1$s: %2$s</string>
+    <string name="embed_rest">Use these answers for the rest</string>
+    <string name="embed_confirm">Confirm</string>
     <!-- %1$d: how many books; %2$s: how much smaller, as "120 MB". -->
     <plurals name="compacted_count">
         <item quantity="one">Compacted %1$d book, saved %2$s</item>
@@ -1329,6 +1354,8 @@
     <string name="pref_thumbs">Show page thumbnails</string>
     <string name="pref_suggest_repack">Suggest repacking solid archives</string>
     <string name="pref_suggest_repack_desc">Solid RAR and 7z archives are slow to jump around in. When one opens, offer to repack it as CBZ.</string>
+    <string name="pref_embed_metadata">Embed metadata when converting</string>
+    <string name="pref_embed_metadata_desc">Convert sheets start with Embed metadata checked: the reading direction, cover and spread choices go into each new file\'s ComicInfo.xml. Each sheet\'s choice is kept here.</string>
     <string name="view_browse">Browse view</string>
     <string name="view_favorites">Favorites view</string>
     <string name="view_history">History view</string>

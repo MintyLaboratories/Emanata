@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.content.Context
+import minty.emanata.BuildConfig
 import minty.emanata.compact.AndroidImages
 import minty.emanata.compact.CompactWorkers
 import minty.emanata.compact.Compactor
@@ -32,6 +33,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.files.PagePlan
 import minty.emanata.files.Transfer
+import minty.emanata.meta.BookMetadata
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
@@ -47,6 +49,7 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.nio.file.FileAlreadyExistsException
+import java.time.LocalDate
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executor
@@ -67,6 +70,9 @@ internal class FileJobs(
     private val pageWork: () -> PageWork? = ::platformPages
 ) {
     private val app = context.applicationContext
+
+    /** What "Embed metadata" embeds unreviewed. */
+    private val sources = EmbedSources(app, library, prefs)
 
     /** Books' data on its way to their rebuilt files ([recover]). */
     internal val handovers = Handovers(File(app.filesDir, HANDOVERS))
@@ -91,6 +97,13 @@ internal class FileJobs(
         val unusual: List<String> = emptyList(),
         val unusualToo: Boolean = false
     )
+
+    /**
+     * "Embed metadata" for a Convert run: what was confirmed in the Embed dialog, by the path
+     * of each book or folder reviewed, embedded as vetted; the rest embed what [EmbedSources]
+     * gives: the user's choices as they are and, without a direction chosen, the one detected, unvetted.
+     */
+    class Embed(val reviewed: Map<String, BookMetadata> = emptyMap())
 
     /**
      * What is at each of [paths] as they are chosen, looked up at once beside the queue: a
@@ -384,15 +397,16 @@ internal class FileJobs(
         inPlace: Boolean,
         skipHidden: Boolean,
         chosen: Future<List<Result<Node?>>>,
-        p: FileWork.Progress
-    ): FileWork.Outcome = rebuild(paths, if (compatible) Rebuild.COMPATIBLE else Rebuild.COMPACT, inPlace, skipHidden, chosen, p)
+        p: FileWork.Progress,
+        embed: Embed? = null
+    ): FileWork.Outcome = rebuild(paths, if (compatible) Rebuild.COMPATIBLE else Rebuild.COMPACT, inPlace, skipHidden, chosen, p, embed = embed)
 
     /**
      * Rebuilds the books at [paths] on the device one at a time ([Compactor]) as [how] says.
      * Goes on past one that fails; one no longer what was [chosen] ([look]) is left alone, as
      * is one whose mark says it had this done already ([OutputMarks]) unless pages are left
      * out. Everything kept for each book follows its new file, which takes the book's place
-     * when [inPlace]; [skipHidden] leaves its hidden pages out. Tells the seconds each book
+     * when [inPlace]; [skipHidden] leaves its hidden pages out; [embed] embeds metadata. Tells the seconds each book
      * is expected to take as [forecast] says (worked out now without one), and learns this
      * device's speeds from each book it works through ([ConvertRates]).
      */
@@ -403,7 +417,8 @@ internal class FileJobs(
         skipHidden: Boolean,
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
-        forecast: Future<List<Double>>? = null
+        forecast: Future<List<Double>>? = null,
+        embed: Embed? = null
     ): FileWork.Outcome {
         // Repacking copies every file as it is: no page is made anew.
         val pages = if (how == Rebuild.REPACK) null else pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, paths.size)
@@ -483,7 +498,10 @@ internal class FileJobs(
                         book, convert, inPlace, how.suffix, hidden, smallerOnly = how == Rebuild.COMPACT,
                         cost = pages?.let { it::memoryFor } ?: { it.size.toLong() }, placer = placer,
                         always = how == Rebuild.REPACK, mustConvert = { how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
-                        meter = meter
+                        meter = meter,
+                        embed = embed?.let { e ->
+                            embedding { names -> e.reviewed[path] ?: sources.book(path, id, names) }
+                        }
                     )
                     val open = {
                         (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw IOException("Not an archive: ${book.name}"))
@@ -533,7 +551,7 @@ internal class FileJobs(
      * folder goes. Goes on past one that fails; one no longer what was [chosen] ([look]), or
      * holding more than images now, is left alone.
      */
-    fun pack(plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress): FileWork.Outcome {
+    fun pack(plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null): FileWork.Outcome {
         val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, plans.size) else null
         val rates = ConvertRates.get(app)
         val op = packOp(compacted)
@@ -614,7 +632,10 @@ internal class FileJobs(
                         dotFolders = plan.unusualToo, keepBoth = ::keepBoth,
                         // Compacted as Compact would: not offered Compact again.
                         marks = if (compacted) listOf(OutputMarks.Operation.PACK, OutputMarks.Operation.COMPACT) else listOf(OutputMarks.Operation.PACK),
-                        meter = meter
+                        meter = meter,
+                        embed = embed?.let { e ->
+                            embedding { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
+                        }
                     )
                     val began = System.nanoTime()
                     val result = compactor.run(request, { FolderReader(files, dir) }, progress) as? Compactor.Result.Rebuilt
@@ -647,6 +668,10 @@ internal class FileJobs(
         return failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone, summary()) }
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
     }
+
+    /** "Embed metadata" written by this app today, embedding what [metadata] gives for a book's page names. */
+    private fun embedding(metadata: (List<String>) -> BookMetadata) =
+        Compactor.Embedding("Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString(), metadata)
 
     /**
      * Where [plan]'s new file goes in [parent], and whether over the file there: as planned,

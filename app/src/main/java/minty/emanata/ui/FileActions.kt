@@ -68,6 +68,9 @@ internal class FileActions(
     /** The operations' work, holding nothing of this screen; lambdas queued take it as a local. */
     private val jobs = FileJobs(activity, library, prefs)
 
+    /** What "Embed metadata" offers in the Embed dialog. */
+    private val sources = EmbedSources(activity, library, prefs)
+
     private val planning = ArrayList<Job>()
 
     /** Every planning of an operation this screen started (Pack, Paste and their questions), ended or not. */
@@ -164,7 +167,8 @@ internal class FileActions(
      * Rebuilds the books at [paths] as [how] says once confirmed: compacts them losslessly,
      * makes their pages in formats few readers open ones every reader opens, or repacks
      * them as CBZ. The dialog says how long it takes ([TimeText]), warns, and offers In place
-     * (remembered, shared by all three) and, for Compact, Skip hidden pages (off each time).
+     * (remembered, shared by all three), for Compact Skip hidden pages (off each time), and
+     * Embed metadata with Review ([EmbedRow]).
      * One queued operation, a book at a time; [onConfirmed] runs as it is queued.
      */
     fun rebuild(paths: List<String>, how: FileJobs.Rebuild, onConfirmed: () -> Unit = {}) {
@@ -178,6 +182,7 @@ internal class FileActions(
         val view = compactOptions(activity, prefs, skipHidden = how == FileJobs.Rebuild.COMPACT)
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val skip = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)
+        val embed = EmbedRow(activity, view, prefs, sources, paths, folders = false)
         // Books are listed for it only while the dialog shows, or once confirmed.
         val asked = AtomicBoolean(true)
         val forecast = jobs.forecast(paths, how) { asked.get() }
@@ -202,7 +207,7 @@ internal class FileActions(
                 prefs.compactInPlace = inPlace.isChecked
                 onConfirmed()
                 val skipHidden = how == FileJobs.Rebuild.COMPACT && skip.isChecked
-                startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast)
+                startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embed.confirmed())
                 // Asked once, as the first operation starts: operations show their progress there while the app is away.
                 notificationAsk.once()
             }
@@ -216,7 +221,7 @@ internal class FileActions(
     /**
      * Packs [folders], each holding images only, into a `.cbz` beside it once confirmed: its
      * images as they are, or with [compacted] made smaller losslessly (warned as Compact is),
-     * saying how long it takes ([TimeText]).
+     * saying how long it takes ([TimeText]), with Embed metadata and Review ([EmbedRow]).
      * Asks once for all holding unusual files ([PackFolders.isUnusual]) whether to pack them
      * too, and once for all whose `.cbz` name is taken: Replace, Keep both, or Skip them. One
      * queued operation, a folder at a time; [onConfirmed] runs as the dialog is confirmed.
@@ -227,7 +232,8 @@ internal class FileActions(
         else activity.resources.getQuantityString(R.plurals.pack_title, folders.size, folders.size)
         val message = activity.getString(if (folders.size == 1) R.string.pack_message_one else R.string.pack_message) +
             if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
-        val view = activity.layoutInflater.inflate(R.layout.dialog_estimate, null)
+        val view = compactOptions(activity, prefs, skipHidden = false, inPlace = false)
+        val embed = EmbedRow(activity, view, prefs, sources, folders.map { it.absolutePath }, folders = true)
         // Folders are listed for it only while the dialog shows.
         val asked = AtomicBoolean(true)
         TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(folders.map { it.absolutePath }, compacted) { asked.get() })
@@ -238,7 +244,8 @@ internal class FileActions(
             .setPositiveButton(if (compacted) R.string.more_pack_compacted else R.string.more_pack) { _, _ ->
                 asked.set(false)
                 onConfirmed()
-                launchPlan { planPack(folders, compacted) }
+                val embedding = embed.confirmed()
+                launchPlan { planPack(folders, compacted, embedding) }
             }
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
             .setOnCancelListener { asked.set(false) }
@@ -246,9 +253,9 @@ internal class FileActions(
     }
 
     /** Packs [folders], asking first about their unusual files, then about the `.cbz` names taken beside them. */
-    private suspend fun planPack(folders: List<File>, compacted: Boolean) {
+    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?) {
         val unusual = withContext(AppDispatchers.io) { folders.associateWith { PackFolders.of(it).unusual } }
-        if (unusual.values.all { it.isEmpty() }) return planPack(folders, compacted, unusual, false)
+        if (unusual.values.all { it.isEmpty() }) return planPack(folders, compacted, embed, unusual, false)
         val list = withContext(AppDispatchers.io) {
             unusual.filterValues { it.isNotEmpty() }.entries.joinToString("\n") { (dir, files) ->
                 val names = files.joinToString(", ") { unusualLabel(it) }
@@ -258,8 +265,8 @@ internal class FileActions(
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { planPack(folders, compacted, unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { planPack(folders, compacted, unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -272,7 +279,7 @@ internal class FileActions(
     }
 
     /** Packs [folders] with their [unusual] files when [unusualToo], asking first about the `.cbz` names taken beside them. */
-    private suspend fun planPack(folders: List<File>, compacted: Boolean, unusual: Map<File, List<File>>, unusualToo: Boolean) {
+    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?, unusual: Map<File, List<File>>, unusualToo: Boolean) {
         fun plan(dir: File, name: String, replace: Boolean = false, over: Node? = null) =
             FileJobs.PackPlan(dir.absolutePath, name, replace, over, unusual[dir].orEmpty().map { it.name }, unusualToo)
         val there = withContext(AppDispatchers.io) {
@@ -280,7 +287,7 @@ internal class FileActions(
         }
         val plans = folders.filter { there[it] == null }.map { plan(it, packName(it)) }
         val clashes = folders.filter { there[it] != null }
-        if (clashes.isEmpty()) return startPack(plans, compacted)
+        if (clashes.isEmpty()) return startPack(plans, compacted, embed)
         fun keepBoth(dir: File) = Transfer.keepBothName(packName(dir), false) { File(dir.parentFile, it).exists() }
         AlertDialog.Builder(activity).apply {
             setTitle(
@@ -290,25 +297,25 @@ internal class FileActions(
             // A folder of that name is never replaced: it would go, with everything in it.
             if (clashes.none { there[it]?.isDirectory == true }) {
                 setPositiveButton(R.string.clash_replace) { _, _ ->
-                    startPack(plans + clashes.map { plan(it, packName(it), replace = true, over = there[it]) }, compacted)
+                    startPack(plans + clashes.map { plan(it, packName(it), replace = true, over = there[it]) }, compacted, embed)
                 }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ ->
                 launchPlan {
                     val kept = withContext(AppDispatchers.io) { clashes.map { plan(it, keepBoth(it)) } }
-                    startPack(plans + kept, compacted)
+                    startPack(plans + kept, compacted, embed)
                 }
             }
-            setNegativeButton(R.string.clash_skip) { _, _ -> startPack(plans, compacted) }
+            setNegativeButton(R.string.clash_skip) { _, _ -> startPack(plans, compacted, embed) }
         }.show()
     }
 
     /** Queues packing as [plans] say, in the order the folders were selected. */
-    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean) {
+    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed?) {
         val first = plans.firstOrNull() ?: return
         val jobs = this.jobs
         val chosen = jobs.look(plans.map { it.folder })
-        start(FileWork.Kind.PACK, File(first.folder).name, plans.size) { p -> jobs.pack(plans, compacted, chosen, p) }
+        start(FileWork.Kind.PACK, File(first.folder).name, plans.size) { p -> jobs.pack(plans, compacted, chosen, p, embed) }
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */
@@ -634,12 +641,17 @@ internal class FileActions(
 
     companion object {
         /**
-         * The options of a rebuild's dialog: In place, as last chosen, and when [skipHidden]
-         * Skip hidden pages (off each time) with its note.
+         * The options of a Convert sheet: when [inPlace] In place, as last chosen; when
+         * [skipHidden] Skip hidden pages (off each time); each with its note; and the Embed
+         * metadata row, for [EmbedRow] to wire.
          */
-        fun compactOptions(activity: AppCompatActivity, prefs: Prefs, skipHidden: Boolean): View {
+        fun compactOptions(activity: AppCompatActivity, prefs: Prefs, skipHidden: Boolean, inPlace: Boolean = true): View {
             val view = activity.layoutInflater.inflate(R.layout.dialog_compact, null)
             view.findViewById<MaterialSwitch>(R.id.compact_in_place).isChecked = prefs.compactInPlace
+            if (!inPlace) {
+                view.findViewById<View>(R.id.compact_in_place).visibility = View.GONE
+                view.findViewById<View>(R.id.compact_in_place_hint).visibility = View.GONE
+            }
             if (!skipHidden) {
                 view.findViewById<View>(R.id.compact_skip_hidden).visibility = View.GONE
                 view.findViewById<View>(R.id.compact_skip_hidden_hint).visibility = View.GONE
@@ -649,7 +661,8 @@ internal class FileActions(
 
         /**
          * Queues rebuilding the books at [paths] as [how] says through [jobs], in place when
-         * [inPlace], each book expected to take what [forecast] says (worked out as it starts without one).
+         * [inPlace], each book expected to take what [forecast] says (worked out as it starts without one),
+         * embedding metadata as [embed] says.
          */
         fun startRebuild(
             jobs: FileJobs,
@@ -657,11 +670,12 @@ internal class FileActions(
             how: FileJobs.Rebuild,
             inPlace: Boolean,
             skipHidden: Boolean = false,
-            forecast: Future<List<Double>>? = null
+            forecast: Future<List<Double>>? = null,
+            embed: FileJobs.Embed? = null
         ) {
             val first = paths.firstOrNull() ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast) }
+            FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed) }
         }
     }
 }

@@ -445,6 +445,14 @@ class Prefs(context: Context) {
         get() = bool(KEY_COMPACT_IN_PLACE, false)
         set(v) = put(KEY_COMPACT_IN_PLACE, v)
 
+    /**
+     * True when Convert sheets start with "Embed metadata" checked: the setting, and each
+     * sheet's checkbox as last confirmed.
+     */
+    var embedMetadata: Boolean
+        get() = bool(KEY_EMBED_METADATA, false)
+        set(v) = put(KEY_EMBED_METADATA, v)
+
     /** Offer to repack a solid archive as CBZ when it opens in the reader. */
     var suggestRepack: Boolean
         get() = bool(KEY_SUGGEST_REPACK, true)
@@ -778,6 +786,7 @@ class Prefs(context: Context) {
         const val KEY_HANDED = "pref_handed"
         private const val KEY_COMPACT_IN_PLACE = "pref_compact_in_place"
         private const val KEY_SUGGEST_REPACK = "pref_suggest_repack"
+        private const val KEY_EMBED_METADATA = "pref_embed_metadata"
         const val HANDED_LEFT = "left"
         const val HANDED_RIGHT = "right"
         private const val KEY_GROUP_FAVORITES = "pref_group_favorites"
@@ -830,7 +839,7 @@ class Prefs(context: Context) {
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS,
-            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_AI, KEY_AI_DOT,
+            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
 

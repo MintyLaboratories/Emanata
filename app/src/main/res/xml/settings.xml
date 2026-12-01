@@ -511,6 +511,11 @@
             app:key="pref_suggest_repack"
             app:summary="@string/pref_suggest_repack_desc"
             app:title="@string/pref_suggest_repack" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_embed_metadata"
+            app:summary="@string/pref_embed_metadata_desc"
+            app:title="@string/pref_embed_metadata" />
         <ListPreference
             app:defaultValue="2:3"
             app:entries="@array/cover_shape_entries"

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A rebuild: how long it takes, In place, and for Compact Skip hidden pages, each with its note, under the dialog's message. -->
+<!-- A Convert sheet: how long it takes, In place, for Compact Skip hidden pages, and Embed metadata with Review, each with its note, under the dialog's message. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
@@ -28,6 +28,7 @@
             android:text="@string/compact_in_place" />
 
         <TextView
+            android:id="@+id/compact_in_place_hint"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/compact_in_place_hint"
@@ -48,6 +49,37 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/compact_skip_hidden_hint"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/convert_embed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/embed_metadata" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/convert_embed_review"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/embed_review" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/convert_embed_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/embed_metadata_hint"
             android:textAppearance="?attr/textAppearanceBodySmall"
             android:textColor="?attr/colorOnSurfaceVariant" />
     </LinearLayout>

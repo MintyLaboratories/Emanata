@@ -394,7 +394,7 @@ Artifact removal's default: a classical filter that cleans JPEG block edges and 
 
 - JPEG pages only: the file's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
 - Decoded at full size only: a page past 8 MP, reduced for the chain, skips it.
-- The file's 8 x 8 grid is found in the decoded pixels: the offset (and quarter turn) under which the luma's DCT coefficients sit closest to whole multiples of the file's steps. A crop, a half of a spread or a turned page still fits. A page with no clear grid (resized, color-managed, or not from that file) is left alone.
+- The file's 8 x 8 grid is found in the decoded pixels: the offset (and quarter turn) under which the luma's DCT coefficients sit closest to whole multiples of the file's steps, pure black and white first let past the limits the decoder clipped them to. A crop, a half of a spread or a turned page still fits. A page with no clear grid (resized, color-managed, or not from that file) is left alone.
 - Not run: lossless, hierarchical or 12-bit JPEG, CMYK, RGB-stored JPEG, and files whose four lowest-frequency luma steps average below 2.
 - It follows the cleanup threshold, as every artifact remover does.
 

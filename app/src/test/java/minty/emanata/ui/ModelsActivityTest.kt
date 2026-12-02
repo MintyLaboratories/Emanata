@@ -158,12 +158,12 @@ class ModelsActivityTest {
     }
 
     @Test
-    fun theWaifu2xArtSetFollowsTheBuiltInFilterMarkedDefaultToDownload() {
+    fun theWaifu2xArtSetFollowsTheBuiltInFilterToDownload() {
         val activity = open()
         val row = allRows(activity)[BuiltInModels.all.size]
         val m = ModelCatalog.VGG7_AUTO
         assertEquals("waifu2x art, auto", row.findViewById<TextView>(R.id.title).text.toString())
-        assertTrue(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
+        assertFalse(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
         assertEquals(activity.getString(R.string.ai_download), row.findViewById<MaterialButton>(R.id.action).text.toString())
         row.performClick()
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()

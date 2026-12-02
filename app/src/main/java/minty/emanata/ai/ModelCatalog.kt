@@ -439,14 +439,10 @@ object ModelCatalog {
     /** The model Upscale runs until another is chosen: the fastest that works well. */
     const val DEFAULT_UPSCALE = "waifu2x-upconv7-2x"
 
-    /** The model Artifact removal runs until another is chosen: waifu2x vgg_7 art at the level of each page's JPEG quality. */
-    val DEFAULT_ARTIFACTS: String get() = VGG7_AUTO.id
-
-    /** The model [step] runs until another is chosen; null for none. */
+    /** The model [step] runs until another is chosen; null for none (Artifact removal and Descreen). */
     fun defaultFor(step: AiStep): String? = when (step) {
         AiStep.UPSCALE -> DEFAULT_UPSCALE
-        AiStep.ARTIFACTS -> DEFAULT_ARTIFACTS
-        AiStep.DESCREEN -> null
+        AiStep.ARTIFACTS, AiStep.DESCREEN -> null
     }
 
     /** True for a model a step runs until another is chosen ([defaultFor]). */

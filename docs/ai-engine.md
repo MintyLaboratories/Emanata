@@ -214,7 +214,7 @@ AI models are downloaded on demand, never bundled, all fetched unchanged at a pi
 In both catalogs:
 
 - Each entry has its step (artifact removal, descreen, upscale), scale, size, license, URL and SHA-256.
-- `tools/models/check_catalog.py` downloads every file of both catalogs and checks its size and SHA-256. It prints both for new files.
+- `tools/models/check_catalog.py` downloads every file of both catalogs and checks its size and SHA-256, including files whose names the catalog builds in code (each level of a set). `--list` lists them without downloading. It prints size and SHA-256 for new files.
 
 ### Storage and download
 
@@ -445,7 +445,7 @@ An Artifact removal choice: a classical filter that cleans JPEG block edges and 
 
 Classes: `JpegLevelModel`, `JpegQuality`, `ModelCatalog`.
 
-Artifact removal's default: waifu2x vgg_7 art (MIT, nagadomi), its four noise levels converted to ncnn for this app, the level picked for each page from its file's quality.
+An Artifact removal choice: waifu2x vgg_7 art (MIT, nagadomi), its four noise levels converted to ncnn for this app, the level picked for each page from its file's quality.
 
 - The quality: the IJG quality (1 to 100) whose luma table is nearest the file's, from the steps the encoder did not clamp. Other encoders' tables get the IJG quality of the same coarseness.
 - The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. On PC tests these levels did best at qualities 85, 70 and 50.

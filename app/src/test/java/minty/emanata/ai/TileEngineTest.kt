@@ -65,6 +65,26 @@ class TileEngineTest {
         assertTrue(model.inputs.all { it.width == 40 && it.height == 40 })
     }
 
+    /** [inner], compiled for one tile size, as LiteRT compiles a model for one input shape. */
+    private class OneSize(val inner: FakeModel, override val fixedSize: Int) : TileModel by inner
+
+    @Test
+    fun aModelOfOneTileSizeRunsOnlyAtThatSize() {
+        val inner = FakeModel(scale = 1, reach = 3)
+        val model = OneSize(inner, 48)
+        val g = ModelProbe.measure(inner)
+        assertThrows(IllegalArgumentException::class.java) { Session(model, g, 64) }
+        val s = Session(model, g, 48, pick = { _, _ -> 32 })
+        assertEquals("a page's pick does not shrink it", 48, s.sizeFor(300, 400))
+        inner.inputs.clear()
+        val src = page(97, 61)
+        val out = TileEngine.run(s, src).bitmap
+        assertNotNull(out)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(out!!))
+        assertTrue(inner.inputs.isNotEmpty())
+        assertTrue(inner.inputs.all { it.width == 48 && it.height == 48 })
+    }
+
     @Test
     fun cancelingStopsBetweenTiles() {
         val model = FakeModel()

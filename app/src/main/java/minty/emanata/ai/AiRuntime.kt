@@ -89,8 +89,9 @@ data class GpuInfo(val name: String, val budgetMb: Int, val fp16Modes: Fp16Modes
 /**
  * A model's ncnn files, and how it reads and writes pixels: input channels are 8-bit values
  * times [inScale], output channels times [outScale] are 8-bit values (0..1 in and out by default).
+ * [tflite]: the same model for LiteRT, compiled for one tile size ([TileModel.fixedSize]); null when there is none.
  */
-data class ModelFiles(val param: File, val bin: File, val inScale: Float = 1f / 255, val outScale: Float = 255f)
+data class ModelFiles(val param: File, val bin: File, val inScale: Float = 1f / 255, val outScale: Float = 255f, val tflite: File? = null)
 
 /**
  * A model opened on the GPU or the CPU. Runs one tile at a time: [TileEngine] holds its lock
@@ -98,6 +99,9 @@ data class ModelFiles(val param: File, val bin: File, val inScale: Float = 1f / 
  */
 internal interface TileModel : AutoCloseable {
     val onGpu: Boolean
+
+    /** The one tile size it runs, for a runtime that compiles a model for one input shape; null for any size. */
+    val fixedSize: Int? get() = null
 
     /**
      * Runs the model on [input] of [src] (an RGB tile; pixels outside [src] repeat its nearest

@@ -65,7 +65,8 @@ class DecodeException(
  * JPEG XL decodes natively into the bitmap ([JxlPages]), else with jxl-coder, and AVIF
  * with libavif ([Avif]) on every API level,
  * TIFF with the built-in [Tiff] (its cap reduction is point sampling, DCT scaling for
- * JPEG strips and tiles). Other formats use [ImageDecoder] on API 28+, with
+ * JPEG strips and tiles), JPEG 2000 with OpenJPEG ([Jp2], whose cap reduction skips
+ * resolution levels). Other formats use [ImageDecoder] on API 28+, with
  * [BitmapFactory] below that, the reader's pages on [PlatformPages]' cores.
  */
 object Decoders {
@@ -88,6 +89,7 @@ object Decoders {
                     kind == ImageKind.JXL -> decodeJxl(bytes, sampled.capPixels, standIn = sampled != target)
                     kind == ImageKind.AVIF -> decodeAvif(bytes, sampled)
                     kind == ImageKind.TIFF -> decodeTiff(Tiff.ByteInput(bytes), sampled.capPixels)
+                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels)
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
                         decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels)
                     }
@@ -133,8 +135,8 @@ object Decoders {
     fun decode(input: InputStream, target: Target): Bitmap = decode(BitmapUtils.readCapped(input), target)
 
     /**
-     * Streams [file] to the platform decoder; JPEG XL, AVIF, and any image below API 28,
-     * is read whole first, as is one on a share.
+     * Streams [file] to the platform decoder; JPEG XL, AVIF, JPEG 2000, and any image below
+     * API 28, is read whole first, as is one on a share.
      */
     fun decode(file: File, target: Target): Bitmap = Calibrator.working { decodeFile(file, target) }
 
@@ -147,7 +149,7 @@ object Decoders {
         if (kind == ImageKind.TIFF) {
             return reported(kind) { fit(RandomAccessFile(file, "r").use { decodeTiff(Tiff.FileInput(it), sampled.capPixels) }, sampled, source) }
         }
-        if (kind == ImageKind.JXL || kind == ImageKind.AVIF || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+        if (kind == ImageKind.JXL || kind == ImageKind.AVIF || kind == ImageKind.JP2 || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
             return file.inputStream().use { decode(it, target) }
         }
         return reported(kind) {
@@ -287,6 +289,7 @@ object Decoders {
         ImageKind.JXL -> jxlSize(bytes)
         ImageKind.AVIF -> Avif.size(bytes)
         ImageKind.TIFF -> Tiff.size(Tiff.ByteInput(bytes))
+        ImageKind.JP2 -> Jp2.size(bytes)
         else -> platformSize(bytes)
     }
 
@@ -295,7 +298,7 @@ object Decoders {
     /**
      * Like [size] on an image's first [ImageHeaders.PREFIX_BYTES] alone, without reading
      * the rest of [input]: null when they do not tell, so the caller reads it whole.
-     * JPEG, PNG and JPEG XL headers are parsed here, AVIF metadata by libavif; other
+     * JPEG, PNG, JPEG XL and JPEG 2000 headers are parsed here, AVIF metadata by libavif; other
      * formats go to the platform's header pass, which needs only their start too. TIFF
      * is left to the whole read. A JPEG's frame header usually lies in its first
      * [JPEG_HEADER_BYTES], read first.
@@ -315,12 +318,13 @@ object Decoders {
                 ImageKind.JXL -> ImageHeaders.jxlSize(bytes)
                 ImageKind.AVIF -> Avif.size(bytes, complete = n < head.size)
                 ImageKind.TIFF -> null
+                ImageKind.JP2 -> Jp2.size(bytes)
                 else -> platformSize(bytes)
             }
         }.getOrNull()
     }
 
-    /** Like [size] on bytes, reading only the first [ImageHeaders.PREFIX_BYTES] unless a JPEG XL header or AVIF metadata lies beyond. */
+    /** Like [size] on bytes, reading only the first [ImageHeaders.PREFIX_BYTES] unless a JPEG XL or JPEG 2000 header or AVIF metadata lies beyond. */
     fun size(file: File): IntArray? = runCatching {
         if (file is RemoteFile) return size(Remotes.readBytes(file.path))
         val head = readPrefix(file, ImageHeaders.PREFIX_BYTES)
@@ -330,6 +334,7 @@ object Decoders {
             ImageKind.AVIF -> Avif.size(head, complete = head.size < ImageHeaders.PREFIX_BYTES)
                 ?: file.inputStream().use { Avif.size(BitmapUtils.readCapped(it)) }
             ImageKind.TIFF -> RandomAccessFile(file, "r").use { Tiff.size(Tiff.FileInput(it)) }
+            ImageKind.JP2 -> Jp2.size(head) ?: file.inputStream().use { Jp2.size(BitmapUtils.readCapped(it)) }
             else -> platformSize(file)
         }
     }.getOrNull()

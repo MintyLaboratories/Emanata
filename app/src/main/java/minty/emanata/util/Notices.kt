@@ -154,6 +154,14 @@ object Notices {
             note = "libc++abi and libunwind, bundled in jxl-coder; libc++, libc++abi and the OpenMP runtime, linked into the app's ncnn library."
         ),
         Notice(
+            "JP2ForAndroid", BSD_2, "https://github.com/ThalesGroup/JP2ForAndroid", listOf("jp2forandroid.txt"),
+            listOf("io.github.michaldvorak-gemalto:jp2-android"), note = "Decodes JPEG 2000 pages."
+        ),
+        Notice(
+            "OpenJPEG", BSD_2, "https://github.com/uclouvain/openjpeg", listOf("openjpeg.txt"),
+            note = "Version 2.5.4, bundled in JP2ForAndroid. Its license grants no patent rights."
+        ),
+        Notice(
             "libavif", BSD_2, "https://github.com/AOMediaCodec/libavif", listOf("libavif.txt"),
             note = "Built from source for AVIF pages, with parts of libyuv (BSD 3-Clause License, in the same text)."
         ),

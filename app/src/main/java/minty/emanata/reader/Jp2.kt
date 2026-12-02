@@ -1,0 +1,188 @@
+package minty.emanata.reader
+
+import android.graphics.Bitmap
+import androidx.annotation.VisibleForTesting
+import com.gemalto.jp2.JP2Decoder
+import java.util.concurrent.Semaphore
+
+/**
+ * JPEG 2000 pages (JP2 and JPX files, bare codestreams) through OpenJPEG as JP2ForAndroid
+ * bundles it. The library decodes whole images only, into a Java `int[]` it then copies
+ * into the bitmap, so a decode holds its pixels twice, once on the Java heap. Past the cap
+ * or [heapPixels], it skips the image's finest resolution levels: OpenJPEG's own
+ * power-of-two reduction, which also skips their decoding work.
+ */
+object Jp2 {
+    /**
+     * What a codestream's main header says: the image size, the fewest wavelet [levels] of
+     * any component (the most resolutions a decode can skip), whether any component uses
+     * the irreversible 9/7 wavelet, which is always [lossy], and the fewest bits per sample
+     * of any component ([depth]).
+     */
+    class Header(val width: Int, val height: Int, val levels: Int, val lossy: Boolean, val depth: Int)
+
+    /**
+     * Decodes [bytes] skipping its [reduce] finest resolution levels; null when OpenJPEG
+     * cannot. Tests stand in for it: OpenJPEG does not load on the JVM.
+     */
+    @VisibleForTesting
+    internal var openJpeg: (ByteArray, Int) -> Bitmap? = { bytes, reduce -> JP2Decoder(bytes).setSkipResolutions(reduce).decode() }
+
+    /** Most pixels one decode holds on the Java heap: a quarter of the heap, at 4 bytes each. */
+    @VisibleForTesting
+    internal var heapPixels: () -> Long = { Runtime.getRuntime().maxMemory() / 16 }
+
+    /** Decodes running at once, bounding the heap their pixel arrays take. */
+    private val gate = Semaphore(2)
+
+    /**
+     * [bytes] decoded whole, skipping as few resolution levels as brings it within
+     * [capPixels] and [heapPixels], as far as its levels allow. Throws [DecodeException]
+     * when it does not decode, still exceeds [heapPixels] at its smallest, or has a
+     * component under 8 bits per sample: the library's JNI then returns an uninitialized
+     * image and crashes the app.
+     */
+    fun decode(bytes: ByteArray, capPixels: Long): Bitmap {
+        val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image")
+        if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported")
+        val heap = heapPixels()
+        val reduce = reduceFor(header.width, header.height, minOf(capPixels, heap)).coerceAtMost(header.levels)
+        val w = reduced(header.width, reduce)
+        val h = reduced(header.height, reduce)
+        if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        gate.acquireUninterruptibly()
+        try {
+            return openJpeg(bytes, reduce) ?: throw DecodeException("Could not decode this JP2 image")
+        } finally {
+            gate.release()
+        }
+    }
+
+    /** Levels to skip so a [w] x [h] image holds at most [capPixels]: the power of two of [Decoders.capSample]. */
+    internal fun reduceFor(w: Int, h: Int, capPixels: Long): Int = Integer.numberOfTrailingZeros(Decoders.capSample(w, h, capPixels))
+
+    /** A [side] long at full resolution, with [reduce] levels skipped, as OpenJPEG rounds it. */
+    internal fun reduced(side: Int, reduce: Int): Int = ((side.toLong() + (1L shl reduce) - 1) shr reduce).toInt()
+
+    /**
+     * `[width, height]` from the image header box of a JP2 or JPX file, else from the
+     * codestream's SIZ marker; null when [bytes] end before either.
+     */
+    fun size(bytes: ByteArray): IntArray? {
+        val layout = layout(bytes) ?: return null
+        return (layout.ihdr ?: layout.codestream.takeIf { it >= 0 }?.let { siz(bytes, it) })?.takeIf { it[0] > 0 && it[1] > 0 }
+    }
+
+    /** The main header of the codestream in [bytes]; null when not found whole. */
+    fun header(bytes: ByteArray): Header? {
+        val start = layout(bytes)?.codestream?.takeIf { it >= 0 } ?: return null
+        val size = siz(bytes, start) ?: return null
+        if (size[0] <= 0 || size[1] <= 0) return null
+        var components = 0
+        var depth = -1
+        var levels = -1
+        var lossy = false
+        var at = start + 2
+        while (at + 4 <= bytes.size) {
+            if (bytes[at] != 0xFF.toByte()) return null
+            val marker = bytes[at + 1].toInt() and 0xFF
+            if (marker == SOT || marker == EOC) break
+            val length = be16(bytes, at + 2)
+            if (length < 2 || at + 2 + length > bytes.size) return null
+            when (marker) {
+                SIZ -> {
+                    components = be16(bytes, at + 38)
+                    // Ssiz per component: bit depth less one in its low 7 bits, the high bit for signed.
+                    if (components == 0 || at + 40 + 3 * components > at + 2 + length) return null
+                    depth = (0 until components).minOf { (bytes[at + 40 + 3 * it].toInt() and 0x7F) + 1 }
+                }
+                COD, COC -> {
+                    // COC names its component in one byte, two past 256 components.
+                    val spcod = if (marker == COD) at + 9 else at + 5 + (if (components < 257) 1 else 2)
+                    if (spcod + 5 > at + 2 + length) return null
+                    val level = bytes[spcod].toInt() and 0xFF
+                    levels = if (levels < 0) level else minOf(levels, level)
+                    if (bytes[spcod + 4].toInt() == 0) lossy = true
+                }
+            }
+            at += 2 + length
+        }
+        if (levels < 0 || depth < 0) return null
+        return Header(size[0], size[1], levels, lossy, depth)
+    }
+
+    private const val SIZ = 0x51
+    private const val COD = 0x52
+    private const val COC = 0x53
+    private const val SOT = 0x90
+    private const val EOC = 0xD9
+
+    /** Where a file's parts lie: its image header box's size, if seen, and where its codestream starts (-1 when past [bytes]). */
+    private class Layout(val ihdr: IntArray?, val codestream: Int)
+
+    /** The [Layout] of a bare codestream or of a JP2 or JPX file's top-level boxes; null for other bytes or broken boxes. */
+    private fun layout(bytes: ByteArray): Layout? {
+        if (ImageKind.sniff(bytes) != ImageKind.JP2) return null
+        if (bytes[0] == 0xFF.toByte()) return Layout(null, 0)
+        var ihdr: IntArray? = null
+        var at = 0L
+        while (at + 8 <= bytes.size) {
+            val box = box(bytes, at) ?: return null
+            when (box.type) {
+                "jp2h" -> ihdr = ihdrIn(bytes, box.content, box.end)
+                "jp2c" -> return Layout(ihdr, box.content.toInt())
+            }
+            at = box.end
+        }
+        return Layout(ihdr, -1)
+    }
+
+    /** The image header box's height and width among the boxes of [bytes] from [from] to [end], as `[width, height]`. */
+    private fun ihdrIn(bytes: ByteArray, from: Long, end: Long): IntArray? {
+        var at = from
+        val stop = minOf(end, bytes.size.toLong())
+        while (at + 8 <= stop) {
+            val box = box(bytes, at) ?: return null
+            if (box.type == "ihdr") {
+                if (box.content + 8 > stop) return null
+                val h = be32(bytes, box.content.toInt())
+                val w = be32(bytes, box.content.toInt() + 4)
+                return if (w in 1..Int.MAX_VALUE && h in 1..Int.MAX_VALUE) intArrayOf(w.toInt(), h.toInt()) else null
+            }
+            at = box.end
+        }
+        return null
+    }
+
+    private class Box(val type: String, val content: Long, val end: Long)
+
+    /** The box at [at]: its type, where its content starts and where it ends (a length of 0 runs to the end of the file). */
+    private fun box(bytes: ByteArray, at: Long): Box? {
+        val i = at.toInt()
+        var length = be32(bytes, i)
+        val type = String(bytes, i + 4, 4, Charsets.ISO_8859_1)
+        var header = 8
+        if (length == 1L) {
+            if (i + 16 > bytes.size) return Box(type, at + 16, Long.MAX_VALUE)
+            length = (be32(bytes, i + 8) shl 32) or be32(bytes, i + 12)
+            header = 16
+        } else if (length == 0L) {
+            return Box(type, at + 8, Long.MAX_VALUE)
+        }
+        if (length < header) return null
+        return Box(type, at + header, at + length)
+    }
+
+    /** `[width, height]` from the SIZ marker that must follow the codestream's start at [start]. */
+    private fun siz(bytes: ByteArray, start: Int): IntArray? {
+        if (start + 24 > bytes.size) return null
+        if (be16(bytes, start) != 0xFF4F || be16(bytes, start + 2) != 0xFF51) return null
+        val w = be32(bytes, start + 8) - be32(bytes, start + 16)
+        val h = be32(bytes, start + 12) - be32(bytes, start + 20)
+        return if (w in 1..Int.MAX_VALUE && h in 1..Int.MAX_VALUE) intArrayOf(w.toInt(), h.toInt()) else null
+    }
+
+    private fun be16(b: ByteArray, at: Int): Int = ((b[at].toInt() and 0xFF) shl 8) or (b[at + 1].toInt() and 0xFF)
+
+    private fun be32(b: ByteArray, at: Int): Long = (be16(b, at).toLong() shl 16) or be16(b, at + 2).toLong()
+}

@@ -77,7 +77,10 @@ object BookUris {
         "heif" to "image/heif",
         "jxl" to "image/jxl",
         "tif" to "image/tiff",
-        "tiff" to "image/tiff"
+        "tiff" to "image/tiff",
+        "jp2" to "image/jp2",
+        "j2k" to "image/j2c",
+        "jpx" to "image/jpx"
     )
 }
 

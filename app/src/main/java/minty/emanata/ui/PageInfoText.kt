@@ -38,6 +38,7 @@ object PageInfoText {
         ImageKind.HEIF -> "HEIF"
         ImageKind.JXL -> "JPEG XL"
         ImageKind.TIFF -> "TIFF"
+        ImageKind.JP2 -> "JPEG 2000"
     }
 
     /**

@@ -66,8 +66,8 @@ internal object LiteRt : InferenceRuntime {
                 val model = CompiledModel.create(file.path, options, env)
                 val inputs = model.createInputBuffers()
                 val outputs = model.createOutputBuffers()
-                val inSide = side(inputs.single().readFloat().size)
-                val outSide = side(outputs.single().readFloat().size)
+                val inSide = inputs.singleOrNull()?.let { side(it.readFloat().size) }
+                val outSide = outputs.singleOrNull()?.let { side(it.readFloat().size) }
                 if (inSide == null || outSide == null) {
                     Log.w(TAG, "${file.name}: not one square RGB input and output")
                     (inputs + outputs).forEach { it.close() }

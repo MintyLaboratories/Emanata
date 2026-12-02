@@ -166,13 +166,13 @@ object ModelText {
     }
 
     /**
-     * The fallback upscaler's choices ([Prefs.aiFallback]): none, then the 2x upscalers a picker
-     * offers ([Models.offered]), imported ones first, as [choices] lists them.
+     * The fallback upscaler's choices ([Prefs.aiFallback]): none, the main upscaler anyway, then
+     * the 2x upscalers a picker offers ([Models.offered]), imported ones first, as [choices] lists them.
      */
     fun fallbacks(context: Context, keepSimple: Boolean, current: String?): Pair<List<CharSequence>, List<String>> {
         val models = Models.offered(AiStep.UPSCALE, keepSimple, current, PageTimes.of(context)::estimate).filter { it.scale == 2 }
-        return (listOf<CharSequence>(context.getString(R.string.ai_fallback_none)) + models.map { ModelNames.short(it) }) to
-            (listOf(Prefs.AI_NONE) + models.map { it.id })
+        val fixed = listOf<CharSequence>(context.getString(R.string.ai_fallback_none), context.getString(R.string.ai_fallback_main))
+        return (fixed + models.map { ModelNames.short(it) }) to (listOf(Prefs.AI_NONE, Prefs.AI_FALLBACK_MAIN) + models.map { it.id })
     }
 
     fun failure(context: Context, f: DownloadFailure): String = context.getString(

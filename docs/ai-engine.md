@@ -69,7 +69,7 @@ The fallback upscaler, one for the manga chain and one for everything else (Sett
 | --- | --- |
 | None, skip (default) | Nothing: the upscaler is left out; the chain's other models still run |
 | A 2x model (from the catalog, or imported) | That model in the upscaler's place, downloaded when first needed |
-| Run main upscaler anyway (slow!) | The upscaler itself on the whole page |
+| Run main upscaler anyway (slow!) | The upscaler itself on the whole page, its output reduced to 32 MP as it is made |
 
 - A fallback whose own output passes 32 MP has it reduced as it is made: each tile's output is resampled into a 32 MP page before the next tile runs (`TileEngine.Shrink`), so no full-size output is ever held. Tiles keep wider margins so the resampler never reads past what a tile computed; the result matches resampling the whole output at once.
 - A 4x model passes 32 MP on pages over about 2.1 MP, a 3x one over about 3.7 MP, a 2x one over about 8.4 MP.

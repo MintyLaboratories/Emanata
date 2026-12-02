@@ -298,6 +298,7 @@ A spread prints at the height of the book's pages.
 | Choice | What happens |
 |---|---|
 | None, skip (default) | The page is not upscaled; its other steps still run. Page info says why. |
+| Run main upscaler anyway (slow!) | The chosen upscaler runs on the whole page; its result is reduced to 32 MP as it is made. Takes as long as the full-size result would. |
 | A 2× model | That model upscales the page instead, downloaded when first needed. Its result is reduced to 32 MP where it would pass it. |
 
 - Only 2× models are offered: a 3× result passes 32 MP from pages of about 3.7 MP.

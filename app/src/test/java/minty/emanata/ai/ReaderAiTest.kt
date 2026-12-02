@@ -12,6 +12,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import minty.emanata.App
 import minty.emanata.data.BookId
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Half
@@ -833,6 +835,16 @@ class ReaderAiTest {
         } finally {
             app.close()
         }
+    }
+
+    @Test
+    fun theAppsReaderRanksZoomDetailsByEachClosedBooksBookmarkInTheLibrary() {
+        val closed = BookId(0xc1)
+        Library(context).addHistory(HistoryItem("/books/c.cbz", "c", 3, 9, 1L, closed))
+        val app = appReader()
+        assertEquals("a book not open now keeps its history page", 3, app.store.bookmarks()[closed.hex])
+        Library(context).addHistory(HistoryItem("/books/c.cbz", "c", 5, 9, 2L, closed))
+        assertEquals("read as the library keeps it now", 5, app.store.bookmarks()[closed.hex])
     }
 
     /** Waits for the work queued so far on [ai]'s worker, as closing its models. */

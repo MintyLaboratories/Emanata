@@ -127,7 +127,7 @@ class App : Application() {
                 File(cacheDir, "crop_src.png").takeIf { it.lastModified() < cutoff }?.delete()
                 Thumbs.trim(this)
                 PreviewStore.trim(PreviewStore.dirIn(cacheDir))
-                ProcessedStore.trim(ProcessedStore.dirIn(cacheDir), marks = runCatching { ProcessedStore.marksOf(Library(this)) }.getOrDefault(emptyMap()))
+                ProcessedStore.trimIn(cacheDir, { Library(this) })
                 PageSizes.trim(PageSizes.dirIn(cacheDir))
                 PageSeams.trim(PageSeams.dirIn(cacheDir))
                 NestedArchives.trim(NestedArchives.dirIn(cacheDir))

@@ -116,7 +116,7 @@ class ReaderAi internal constructor(
     private val prefs: Prefs,
     private val ownPicks: (BookId) -> AiPicks?,
     private val models: ModelStore,
-    private val store: ProcessedStore,
+    internal val store: ProcessedStore,
     private val runtime: InferenceRuntime,
     private val gate: () -> Fallback?,
     private val download: (AiModel) -> Unit,

@@ -264,8 +264,11 @@ class ProcessedStore(
         }.onFailure { part.delete() }
     }
 
+    /** Each book's bookmark by its files' prefix as [trim] ranks details now: the library's ([marks]), then the pages read now ([reading]). */
+    internal fun bookmarks(): Map<String, Int> = runCatching(marks).getOrDefault(emptyMap()) + live
+
     /** [trim] of this store, with the bookmarks as read now. */
-    private fun trimNow() = trim(dir, maxBytes, marks = runCatching(marks).getOrDefault(emptyMap()) + live)
+    private fun trimNow() = trim(dir, maxBytes, marks = bookmarks())
 
     private fun fileOf(key: String) = File(dir, CacheFiles.nameOf(key, key, ends = '|') + codec.ext)
 
@@ -294,6 +297,10 @@ class ProcessedStore(
             val hidden = library.hiddenAll().byId
             return library.history().associate { it.id.hex to HiddenPages.toBook(it.page, hidden[it.id].orEmpty()) }
         }
+
+        /** [trim] of the store in [cacheDir] at startup, details ranked by the bookmarks in [library] ([marksOf]); by none if it does not read. */
+        fun trimIn(cacheDir: File, library: () -> Library, maxBytes: Long = MAX_BYTES, free: Long = freeOn(dirIn(cacheDir))) =
+            trim(dirIn(cacheDir), maxBytes, free = free, marks = runCatching { marksOf(library()) }.getOrDefault(emptyMap()))
 
         /** The most of the store's limit ([limit]) zoom details take: the pages shown keep the rest. */
         const val DETAIL_SHARE = 0.5

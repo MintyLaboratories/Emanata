@@ -55,8 +55,8 @@ class ProcessedStoreTest {
     private val target = Target(40, 60)
     private val chain = AiChain.signature(listOf(ModelCatalog.forStep(AiStep.UPSCALE).first()))
 
-    private fun key(book: BookId = a, index: Int = 0, signature: String = chain, run: String = "r0") =
-        ProcessedStore.keyOf("id:${book.hex}", index, "p$index.jpg", target, 40, 60, signature, run)
+    private fun key(book: BookId = a, index: Int = 0, signature: String = chain, run: String = "r0", bookKey: String = "id:${book.hex}") =
+        ProcessedStore.keyOf(bookKey, index, "p$index.jpg", target, 40, 60, signature, run)
 
     @Test
     fun aPageIsReadBackExactly() {
@@ -296,12 +296,13 @@ class ProcessedStoreTest {
         assertTrue(dir.list()!!.isEmpty())
     }
 
-    /** Pages [indices] of book [a] stored with their zoom details in [store], the first written least recently. */
-    private fun detailsOf(store: ProcessedStore, dir: File, vararg indices: Int) {
+    /** Pages [indices] of the book keyed [book] stored with their zoom details in [store], the first written least recently. */
+    private fun detailsOf(store: ProcessedStore, dir: File, vararg indices: Int, book: String = "id:${a.hex}") {
         for ((n, i) in indices.withIndex()) {
-            store.put(key(index = i), page(40, 60, seed = i))
-            store.putDetail(key(index = i), LeasedDetail(page(80, 120, seed = i)))
-            val name = CacheFiles.nameOf(key(index = i), key(index = i), ends = '|')
+            val key = key(index = i, bookKey = book)
+            store.put(key, page(40, 60, seed = i))
+            store.putDetail(key, LeasedDetail(page(80, 120, seed = i)))
+            val name = CacheFiles.nameOf(key, key, ends = '|')
             detailFiles(dir).filter { it.name.startsWith(name) }.forEach { it.setLastModified(2_000_000L + n * 1000) }
         }
         dir.listFiles()!!.filter { it !in detailFiles(dir) }.forEach { it.setLastModified(1_000_000L) }
@@ -322,6 +323,23 @@ class ProcessedStoreTest {
         assertEquals("one before and one after the bookmark stay", listOf(1, 3), (0..4).filter { store.hasDetail(key(index = it)) })
         // Room for one: the page after the bookmark stays before the one as far before it.
         ProcessedStore.trim(dir, 3 * largestDetail(dir), free = Long.MAX_VALUE / 4, marks = marks)
+        assertEquals(listOf(3), (0..4).filter { store.hasDetail(key(index = it)) })
+        assertTrue("pages stay", listOf(0, 1, 3, 4).all { store.has(key(index = it)) })
+    }
+
+    @Test
+    fun theStartupTrimKeepsTheDetailsNearestAClosedBooksBookmarkInTheLibrary() {
+        val cacheDir = tmp.newFolder("cache")
+        val dir = ProcessedStore.dirIn(cacheDir)
+        val store = ProcessedStore(dir, PngPageCodec, now, maxBytes = Long.MAX_VALUE)
+        detailsOf(store, dir, 0, 1, 3, 4)
+        val library = Library(ApplicationProvider.getApplicationContext())
+        library.addHistory(HistoryItem("/books/a.cbz", "a", 2, 9, 1L, a))
+        // Details may take half: room for two of four; by age alone, 3 and 4 would stay.
+        ProcessedStore.trimIn(cacheDir, { library }, maxBytes = 5 * largestDetail(dir), free = Long.MAX_VALUE / 4)
+        assertEquals("one before and one after the bookmark stay", listOf(1, 3), (0..4).filter { store.hasDetail(key(index = it)) })
+        // A library that does not read still lets the store trim.
+        ProcessedStore.trimIn(cacheDir, { error("unreadable") }, maxBytes = 3 * largestDetail(dir), free = Long.MAX_VALUE / 4)
         assertEquals(listOf(3), (0..4).filter { store.hasDetail(key(index = it)) })
         assertTrue("pages stay", listOf(0, 1, 3, 4).all { store.has(key(index = it)) })
     }

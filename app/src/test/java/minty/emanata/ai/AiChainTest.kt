@@ -144,4 +144,10 @@ class AiChainTest {
         assertFalse("another order", AiChain.signature(listOf(first(AiStep.ARTIFACTS), m)) == AiChain.signature(listOf(m, first(AiStep.ARTIFACTS))))
         assertEquals("e${AiChain.ENGINE};", AiChain.signature(emptyList()))
     }
+
+    @Test
+    fun theEngineVersionCoversModelsRunOnWholePages() {
+        // Pages kept from version 2 and below ran pages over 8 MP reduced, under the same run keys.
+        assertTrue(AiChain.ENGINE >= 4)
+    }
 }

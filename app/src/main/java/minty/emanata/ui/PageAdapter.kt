@@ -1001,6 +1001,13 @@ class PageAdapter(
         remake(key)
     }
 
+    /** Tells [enhancer] that [key]'s page was zoomed in: its book's zoom details are kept on disk from now on ([PageEnhancer.zoomed]). */
+    private fun zoomedIn(key: PageKey) {
+        val e = enhancer ?: return
+        val chapter = strip.chapterOf(key.page)
+        if (key.page >= chapter.first) e.zoomed(chapter.value.source, key.page - chapter.first)
+    }
+
     /** Has the models make [key]'s processed detail again ([wantDetail]). */
     private fun remake(key: PageKey) {
         remakes += key
@@ -1077,6 +1084,7 @@ class PageAdapter(
                 detailKey, keptKeys(holder), loader(), { frozen(it.render(region, width, height, linear, zoomScaling)) }, zoom = true, done = done
             )
             wantDetail(key)
+            zoomedIn(key)
             return { job.cancel() }
         }
 
@@ -1755,6 +1763,12 @@ class PageAdapter(
         endSample()
         readingAt = position
         pace.turned(position)
+        enhancer?.let { e ->
+            strip.parts(position).firstOrNull { it != null && it.page < end }?.let { p ->
+                val chapter = strip.chapterOf(p.page)
+                e.reading(chapter.value.source, p.page - chapter.first)
+            }
+        }
         startSample(position)
         wantAi()
     }

@@ -59,6 +59,16 @@ interface PageEnhancer {
     fun chainKey(source: PageSource): String? = null
 
     /**
+     * Says page [index] of [source] was zoomed in: from now on, in this run and later ones, the
+     * zoom details of its book's pages made are kept on disk, starting with this page's if still
+     * held. Cheap; main thread.
+     */
+    fun zoomed(source: PageSource, index: Int) {}
+
+    /** Says the reader is at page [index] of [source]: the zoom details on disk nearest it are kept longest. Cheap; main thread. */
+    fun reading(source: PageSource, index: Int) {}
+
+    /**
      * Whether models run on page [index] of [source] shown as [target] at [width] x [height]: false
      * when it is kept on disk ([stored]) or no model of its chain runs at that size; null while
      * unknown. Cheap; main thread; reads no page.
@@ -643,7 +653,7 @@ class ReaderAi internal constructor(
                 // A page made again for its detail is on disk already, unless it was let go of since.
                 key?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
                 val detail = run.detail?.let(::LeasedDetail)
-                if (key != null && detail != null) store.putDetail(key, detail)
+                if (key != null && detail != null) keepDetail(source, index, key, detail)
                 val ms = clock() - t0
                 val signature = AiChain.signature(chain)
                 val ran = AiPages.runKey(steps, chainModels)
@@ -656,6 +666,42 @@ class ReaderAi internal constructor(
         } finally {
             input.recycle()
         }
+    }
+
+    /** A zoom detail made and not written, as its book was not zoomed in yet: its page's store [key] and the [detail]. */
+    private class Unwritten(val key: String, val detail: LeasedDetail)
+
+    /** The last [UNWRITTEN] details made of books not zoomed in, by [placeOf]: written if their book is zoomed in while they are held ([zoomed]). */
+    private val unwritten = object : LinkedHashMap<String, Unwritten>() {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Unwritten>?) = size > UNWRITTEN
+    }
+
+    /** Writes [detail], page [index]'s of [source] kept under [key], when its book was zoomed in ([ProcessedStore.zoomed]); else holds it in [unwritten]. */
+    private fun keepDetail(source: PageSource, index: Int, key: String, detail: LeasedDetail) {
+        val book = source.bookKey ?: return
+        synchronized(unwritten) {
+            if (store.zoomed(book)) store.putDetail(key, detail) else unwritten[placeOf(source, index)] = Unwritten(key, detail)
+        }
+    }
+
+    override fun zoomed(source: PageSource, index: Int) {
+        val book = source.bookKey ?: return
+        if (source.isVector || chainFor(book).isEmpty()) return
+        synchronized(unwritten) {
+            store.markZoomed(book)
+            val prefix = "$book|"
+            val held = unwritten.entries.filter { it.key.startsWith(prefix) }
+            if (held.isEmpty()) return
+            held.forEach { unwritten.remove(it.key) }
+            // The page zoomed first: writes past the few waiting are skipped.
+            val zoomedAt = placeOf(source, index)
+            for (e in held.sortedBy { if (it.key == zoomedAt) 0 else 1 }) store.putDetail(e.value.key, e.value.detail)
+        }
+    }
+
+    override fun reading(source: PageSource, index: Int) {
+        val book = source.bookKey ?: return
+        store.reading(book, HiddenPages.bookIndex(source, index))
     }
 
     /** The models that run in place of [chain]'s at its [steps]: 2x choices ([ChainStep.half]) and fallbacks ([ChainStep.fallback]). */
@@ -871,6 +917,7 @@ class ReaderAi internal constructor(
     /** Lets the models go for good ([releaseModels]), after any page in progress, also one opening now; none opens after. */
     override fun close() {
         closed = true
+        synchronized(unwritten) { unwritten.clear() }
         releaseModels()
     }
 
@@ -927,6 +974,9 @@ class ReaderAi internal constructor(
          * (on the reference tablet waifu2x took 5.2 s a page there against 3.4 s alone, cool).
          */
         const val WARM = 2.5
+
+        /** Zoom details of books not zoomed in held for a zoom at most ([zoomed]): the pages near the one read. */
+        const val UNWRITTEN = 8
 
         /** The longest a page may take, however slow its chain. */
         const val MAX_TIMEOUT_MS = 120_000L
@@ -1065,7 +1115,7 @@ class ReaderAi internal constructor(
             val models = ModelStore.of(app)
             val prefs = Prefs(app)
             return ReaderAi(
-                prefs, library::aiPicks, models, ProcessedStore(ProcessedStore.dirIn(app.cacheDir)), LibNcnn,
+                prefs, library::aiPicks, models, ProcessedStore(ProcessedStore.dirIn(app.cacheDir), marks = { ProcessedStore.marksOf(library) }), LibNcnn,
                 AiConditions.gate(app),
                 { m -> if (m is FileSet && ModelDownloads.mayStartBySelf(ModelDownloads.state.value, m.id)) ModelDownloads.start(models, m, optional = true) },
                 memory = { ModelMemory.of(app) },

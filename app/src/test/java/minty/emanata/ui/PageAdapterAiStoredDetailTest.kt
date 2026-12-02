@@ -41,7 +41,7 @@ import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
-/** The reader's own AI ([ReaderAi]) and disk store behind a reader: a page read back from disk zooms from the model's output with no model run. */
+/** The reader's own AI ([ReaderAi]) and disk store behind a reader: a book zoomed in keeps its pages' model outputs on disk, and a page read back from disk zooms from it with no model run. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -101,8 +101,8 @@ class PageAdapterAiStoredDetailTest {
     }
 
     /** A reader's AI as the app makes one, on a store of [pages], its model tinting every pixel; [runs] counts the model's tiles. */
-    private fun readerAi(runs: AtomicInteger): ReaderAi = ReaderAi(
-        prefs, { null }, models, ProcessedStore(pages, PngPageCodec, Executor { it.run() }),
+    private fun readerAi(runs: AtomicInteger, store: ProcessedStore = ProcessedStore(pages, PngPageCodec, Executor { it.run() })): ReaderAi = ReaderAi(
+        prefs, { null }, models, store,
         FakeRuntime(make = { onGpu, _ -> FakeModel(onGpu = onGpu, tint = tint, onRun = { runs.incrementAndGet() }) }),
         { null }, {}, threads = 2
     )
@@ -117,9 +117,9 @@ class PageAdapterAiStoredDetailTest {
         layout(0, 0, w, h)
     }
 
-    private fun image(rv: RecyclerView): ZoomImageView? = (rv.findViewHolderForAdapterPosition(0) as? PageAdapter.PageHolder)?.images?.get(0)
+    private fun image(rv: RecyclerView, item: Int = 0): ZoomImageView? = (rv.findViewHolderForAdapterPosition(item) as? PageAdapter.PageHolder)?.images?.get(0)
 
-    private fun shownColor(rv: RecyclerView): Int? = middle((image(rv)?.drawable as? BitmapDrawable)?.bitmap)
+    private fun shownColor(rv: RecyclerView, item: Int = 0): Int? = middle((image(rv, item)?.drawable as? BitmapDrawable)?.bitmap)
 
     /** Opens [book] in a reader at 60 x 90 processed by [ai], until page 0 shows processed. */
     private fun open(book: Book, ai: ReaderAi): Pair<PageAdapter, RecyclerView> {
@@ -138,25 +138,48 @@ class PageAdapterAiStoredDetailTest {
         return adapter to rv
     }
 
-    /** The middle of a tile rendered for a zoom on page 0, as its view asks for one. */
-    private fun tileColor(rv: RecyclerView): Int {
+    /** The middle of a tile rendered for a zoom on page [item], as its view asks for one. */
+    private fun tileColor(rv: RecyclerView, item: Int = 0): Int {
         var tile: Bitmap? = null
-        image(rv)!!.detailSource!!.render(Region(0.25, 0.25, 0.5, 0.5), 60, 90) { tile = it }
+        image(rv, item)!!.detailSource!!.render(Region(0.25, 0.25, 0.5, 0.5), 60, 90) { tile = it }
         idleUntil("the tile") { tile != null }
         return middle(tile)!!
+    }
+
+    @Test
+    fun theOutputsOnDiskNearestThePageReadAreKeptLongest() {
+        // Room for two outputs of a plain color, a block each, and the pages.
+        val store = ProcessedStore(pages, PngPageCodec, Executor { it.run() }, maxBytes = 22_000)
+        val ai = readerAi(AtomicInteger(), store)
+        val (adapter, rv) = open(Book(), ai)
+        rv.scrollToPosition(1)
+        rv.layOut(60, 90)
+        adapter.reading(1)
+        idleUntil("pages 0 to 2 made") { pages.listFiles().orEmpty().count { it.isFile && it !in details() } == 3 }
+        assertEquals(0, details().size)
+        // Zoomed at page 1: its output is written first, then pages 0 and 2.
+        tileColor(rv, 1)
+        val kept = { (0..2).filter { i -> details().any { it.name.contains(".$i" + ProcessedStore.DETAIL_MARK + ".") } } }
+        idleUntil("two outputs on disk") { kept().size == 2 }
+        assertEquals("the one written first stays: it is the page read", listOf(1, 2), kept())
+        adapter.release()
+        ai.close()
     }
 
     private fun details(): List<File> = pages.listFiles().orEmpty().filter { it.name.contains(ProcessedStore.DETAIL_MARK + ".") }
 
     @Test
-    fun aPageReadBackFromDiskZoomsFromTheModelsOutputWithNoModelRun() {
+    fun aBookZoomedInKeepsItsOutputsOnDiskAndAPageReadBackZoomsFromItWithNoModelRun() {
         val made = AtomicInteger()
         val first = readerAi(made)
         val book = Book()
-        val (adapter, _) = open(book, first)
-        // Pages 0 and 1 made, each with its output kept on disk.
-        awaitUntil("both pages' outputs on disk") { details().size == 2 }
+        val (adapter, rv) = open(book, first)
+        awaitUntil("pages 0 and 1 made") { pages.listFiles().orEmpty().count { it.isFile && it !in details() } == 2 }
         assertTrue(made.get() > 0)
+        assertEquals("a book never zoomed in keeps no output on disk", 0, details().size)
+        // Zoomed in: the outputs held are written, and those made from now on.
+        tileColor(rv)
+        awaitUntil("both pages' outputs on disk") { details().size == 2 }
         adapter.release()
         first.close()
 

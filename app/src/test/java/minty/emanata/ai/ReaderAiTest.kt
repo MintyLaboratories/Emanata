@@ -22,6 +22,7 @@ import minty.emanata.reader.Scaling
 import minty.emanata.reader.Target
 import minty.emanata.testing.awaitJob
 import minty.emanata.testing.awaitUntil
+import minty.emanata.util.CacheFiles
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -98,7 +99,8 @@ class ReaderAiTest {
     private var saving = false
 
     private fun reader(
-        held: HeldModels? = null, runtime: InferenceRuntime = this.runtime, limits: PageLimits = PageLimits(), blocked: (AiModel) -> Boolean = { false }
+        held: HeldModels? = null, runtime: InferenceRuntime = this.runtime, limits: PageLimits = PageLimits(), blocked: (AiModel) -> Boolean = { false },
+        store: ProcessedStore = this.store
     ): ReaderAi = ReaderAi(
         prefs, { own[it] }, models, store, runtime,
         { stop }, { downloads += it.id }, threads = 2, limits = limits, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi },
@@ -190,6 +192,8 @@ class ReaderAiTest {
         val s = upscale.scale
         assertNull("none unless asked for", (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).detail)
         val other = bookOf(id = BookId(0xcc))
+        // Zoomed in: its details are kept on disk.
+        ai.zoomed(other, 0)
         val made = ai.enhance(other, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done
         val detail = made.detail!!
         assertTrue(detail is ProcessedDetail)
@@ -224,6 +228,7 @@ class ReaderAiTest {
     fun aRemakeMakesAPageKeptOnDiskWithoutItsDetailAgainAndKeepsItsDetailThen() {
         install(upscale)
         val b = bookOf()
+        ai.zoomed(b, 0)
         assertFalse((ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).stored)
         val again = ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE, remake = true) { false } as AiOutcome.Done
         assertFalse(again.stored)
@@ -243,6 +248,7 @@ class ReaderAiTest {
     fun aPageKeptWithItsDetailIsReadBackWithNoModelAndOneKeptWithoutItIsNot() {
         install(upscale)
         val b = bookOf()
+        ai.zoomed(b, 0)
         assertFalse("nothing kept yet", ai.keepsDetail(b, 0, target, 40, 60))
         assertNull(ai.readBack(b, 0, target, 40, 60, Long.MAX_VALUE))
         ai.enhance(b, 0, target, 40, 60) { false }
@@ -265,6 +271,7 @@ class ReaderAiTest {
     fun aDetailThatDoesNotReadIsMadeAgainAtTheNextRemake() {
         install(upscale)
         val b = bookOf()
+        ai.zoomed(b, 0)
         (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail!!.release()
         val back = (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail!!
         val file = store.dir.listFiles()!!.single { it.name.contains(ProcessedStore.DETAIL_MARK + ".") }
@@ -275,6 +282,58 @@ class ReaderAiTest {
         assertFalse(again.stored)
         assertEquals("made again", 2, b.loads.get())
         again.detail!!.release()
+    }
+
+    /** Makes page [index] of [b] with its zoom detail through [reader], letting the detail go once made. */
+    private fun makeWithDetail(b: Book, index: Int, reader: ReaderAi = ai) =
+        (reader.enhance(b, index, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail!!.release()
+
+    @Test
+    fun aBooksZoomDetailsGoToDiskOnlyOnceItIsZoomedInFromTheHeldOneOnAndInLaterRuns() {
+        install(upscale)
+        val b = bookOf()
+        val held = (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Done).detail!!
+        assertFalse("a book never zoomed in keeps none on disk", ai.keepsDetail(b, 0, target, 40, 60))
+        assertTrue("its page is kept", ai.stored(b, 0, target, 40, 60))
+        val other = bookOf(id = BookId(0xcc))
+        makeWithDetail(other, 0)
+        ai.zoomed(b, 0)
+        assertTrue("the zoomed page's detail still held is written", ai.keepsDetail(b, 0, target, 40, 60))
+        held.release()
+        makeWithDetail(b, 1)
+        assertTrue("and every one made after", ai.keepsDetail(b, 1, target, 40, 60))
+        // A detail let go of before the zoom is not written.
+        ai.zoomed(other, 0)
+        assertFalse(ai.keepsDetail(other, 0, target, 40, 60))
+        val unzoomed = bookOf(id = BookId(0xdd))
+        makeWithDetail(unzoomed, 0)
+        assertFalse("another book keeps none", ai.keepsDetail(unzoomed, 0, target, 40, 60))
+        // A later run of the app remembers the zoom.
+        ai.close()
+        ai = reader(store = ProcessedStore(store.dir, PngPageCodec, Executor { it.run() }))
+        makeWithDetail(b, 2)
+        assertTrue(ai.keepsDetail(b, 2, target, 40, 60))
+    }
+
+    @Test
+    fun theZoomDetailsOnDiskNearestThePageReadAreKeptLongest() {
+        install(upscale)
+        val b = bookOf()
+        // The size of a detail on disk, from a book written alike.
+        val probe = ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() })
+        val first = reader(store = probe)
+        first.zoomed(b, 0)
+        for (i in 0..2) makeWithDetail(b, i, first)
+        first.close()
+        val one = probe.dir.listFiles()!!.filter { it.name.contains(ProcessedStore.DETAIL_MARK + ".") }.maxOf { CacheFiles.onDisk(it) }
+        // Details may take half of the store: two of three.
+        val small = ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }, maxBytes = 5 * one)
+        ai.close()
+        ai = reader(store = small)
+        ai.zoomed(b, 0)
+        ai.reading(b, 0)
+        for (i in 0..2) makeWithDetail(b, i)
+        assertEquals("read at page 0: the last page made, farthest, goes", listOf(0, 1), (0..2).filter { ai.keepsDetail(b, it, target, 40, 60) })
     }
 
     private fun pixelsOf(b: Bitmap): IntArray = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }

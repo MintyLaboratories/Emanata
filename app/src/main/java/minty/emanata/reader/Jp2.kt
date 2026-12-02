@@ -15,10 +15,11 @@ import java.util.concurrent.Semaphore
 object Jp2 {
     /**
      * What a codestream's main header says: the image size, the fewest wavelet [levels] of
-     * any component (the most resolutions a decode can skip), and whether any component
-     * uses the irreversible 9/7 wavelet, which is always [lossy].
+     * any component (the most resolutions a decode can skip), whether any component uses
+     * the irreversible 9/7 wavelet, which is always [lossy], and the fewest bits per sample
+     * of any component ([depth]).
      */
-    class Header(val width: Int, val height: Int, val levels: Int, val lossy: Boolean)
+    class Header(val width: Int, val height: Int, val levels: Int, val lossy: Boolean, val depth: Int)
 
     /**
      * Decodes [bytes] skipping its [reduce] finest resolution levels; null when OpenJPEG
@@ -37,10 +38,13 @@ object Jp2 {
     /**
      * [bytes] decoded whole, skipping as few resolution levels as brings it within
      * [capPixels] and [heapPixels], as far as its levels allow. Throws [DecodeException]
-     * when it does not decode, or still exceeds [heapPixels] at its smallest.
+     * when it does not decode, still exceeds [heapPixels] at its smallest, or has a
+     * component under 8 bits per sample: the library's JNI then returns an uninitialized
+     * image and crashes the app.
      */
     fun decode(bytes: ByteArray, capPixels: Long): Bitmap {
         val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image")
+        if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported")
         val heap = heapPixels()
         val reduce = reduceFor(header.width, header.height, minOf(capPixels, heap)).coerceAtMost(header.levels)
         val w = reduced(header.width, reduce)
@@ -75,6 +79,7 @@ object Jp2 {
         val size = siz(bytes, start) ?: return null
         if (size[0] <= 0 || size[1] <= 0) return null
         var components = 0
+        var depth = -1
         var levels = -1
         var lossy = false
         var at = start + 2
@@ -85,7 +90,12 @@ object Jp2 {
             val length = be16(bytes, at + 2)
             if (length < 2 || at + 2 + length > bytes.size) return null
             when (marker) {
-                SIZ -> components = be16(bytes, at + 38)
+                SIZ -> {
+                    components = be16(bytes, at + 38)
+                    // Ssiz per component: bit depth less one in its low 7 bits, the high bit for signed.
+                    if (components == 0 || at + 40 + 3 * components > at + 2 + length) return null
+                    depth = (0 until components).minOf { (bytes[at + 40 + 3 * it].toInt() and 0x7F) + 1 }
+                }
                 COD, COC -> {
                     // COC names its component in one byte, two past 256 components.
                     val spcod = if (marker == COD) at + 9 else at + 5 + (if (components < 257) 1 else 2)
@@ -97,8 +107,8 @@ object Jp2 {
             }
             at += 2 + length
         }
-        if (levels < 0) return null
-        return Header(size[0], size[1], levels, lossy)
+        if (levels < 0 || depth < 0) return null
+        return Header(size[0], size[1], levels, lossy, depth)
     }
 
     private const val SIZ = 0x51

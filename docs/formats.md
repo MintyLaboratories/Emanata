@@ -74,7 +74,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - Past the 50 MP cap or a quarter of the Java heap, a decode skips the image's finest resolution levels, which halves each side per level and skips their work too. An image still past a quarter of the heap at its coarsest level does not open.
 - Zoom detail is decoded whole too: the library has no region decoding at this version.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB. ICC profiles are ignored: colors are taken as sRGB.
-- Samples deeper than 8 bits are cut to 8. Images under 8 bits per sample (bilevel scans) do not decode.
+- Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
 
 ## Scaling
 

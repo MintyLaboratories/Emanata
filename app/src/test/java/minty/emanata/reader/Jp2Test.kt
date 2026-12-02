@@ -188,6 +188,26 @@ class Jp2Test {
         assertFalse(e.transient)
     }
 
+    /** [bytes] with component [component] of its codestream's SIZ marker set to [bits] per sample. */
+    private fun withDepth(bytes: ByteArray, component: Int, bits: Int): ByteArray {
+        val siz = (0 until bytes.size - 3).first { bytes[it] == 0xFF.toByte() && bytes[it + 1] == 0x4F.toByte() && bytes[it + 2] == 0xFF.toByte() && bytes[it + 3] == 0x51.toByte() } + 2
+        return bytes.copyOf().also { it[siz + 40 + 3 * component] = (bits - 1).toByte() }
+    }
+
+    @Test
+    fun samplesUnder8BitsAreRefusedBeforeOpenJpeg() {
+        assertEquals(8, Jp2.header(jp2)!!.depth)
+        for ((bytes, bits) in listOf(withDepth(j2k, 0, 1) to 1, withDepth(j2k, 0, 7) to 7, withDepth(jp2, 2, 4) to 4)) {
+            assertEquals(bits, Jp2.header(bytes)!!.depth)
+            val e = decodeFailure { Decoders.decode(bytes, Target.NATIVE) }
+            assertEquals("JP2 images under 8 bits per sample are not supported", e.message)
+        }
+        assertEquals("OpenJPEG never called", emptyList<Pair<Int, Int>>(), calls)
+        // Deeper samples still go through.
+        Decoders.decode(withDepth(j2k, 0, 12), Target.NATIVE)
+        assertEquals(1, calls.size)
+    }
+
     @Test
     fun missingLibraryIsReportedNotThrown() {
         // The JVM has no OpenJPEG: the real decoder fails to load.

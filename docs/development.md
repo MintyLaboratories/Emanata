@@ -194,6 +194,9 @@ See its KDoc for the extras. Each line it writes carries the cpuset of the threa
 
 - `--es do a3` times one model or shader chain closely (memory sampled through every page, the median of several cancels).
 - `--es do a3psnr` compares a shader chain with its ncnn twin.
+- `--es engines gpu,litert --es tflite <file>` runs the same model through LiteRT on the GPU as well, in the same session: check (against ncnn's CPU output, with PSNR), time, limits and sustain (energy). LiteRT is in debug and bench builds only.
+
+`tools/litert/convert.py` makes that `.tflite` from an OpenComic AI compact v2 model's ncnn files, for one tile size (384 px by default), and checks it against the ncnn graph. Push the file to the device; it is not hosted. Its tests run with `py -m unittest discover tools/litert` (NumPy only).
 
 On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, debug build in the foreground, plugged in but not charging), a 2x compact upscaler (OpenComic AI upscale 2x compact v2) took a synthetic 1000x1500 page to 2000x3000 (medians of 5 pages):
 

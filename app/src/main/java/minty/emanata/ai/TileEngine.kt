@@ -80,7 +80,7 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
  * page's width and height, at most [size] ([sizeFor]); with [tooLarge], its size was chosen
  * past the default by timing ([TileTuning]) and can be given up ([shrink]); with [paced], it
  * hears how its pages ran ([heard]). Closing it closes the model; a run in progress then falls
- * back.
+ * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size.
  */
 internal class Session(
     val model: TileModel,
@@ -93,10 +93,12 @@ internal class Session(
 ) : AutoCloseable {
     init {
         require(TilePlan.fits(size, geometry)) { "Tile $size too small for margin ${geometry.margin}" }
+        model.fixedSize?.let { require(it == size) { "Model runs $it px tiles only, not $size" } }
     }
 
-    /** The tile size for a [width] x [height] page: [pick]'s within [size] when it fits, else [size]. */
-    fun sizeFor(width: Int, height: Int): Int = pick?.invoke(width, height)?.takeIf { it <= size && TilePlan.fits(it, geometry) } ?: size
+    /** The tile size for a [width] x [height] page: [pick]'s within [size] when it fits, else [size]; always [size] for a model of one size. */
+    fun sizeFor(width: Int, height: Int): Int =
+        if (model.fixedSize != null) size else pick?.invoke(width, height)?.takeIf { it <= size && TilePlan.fits(it, geometry) } ?: size
 
     /**
      * After a run failed: remembers [size] as too large on this device when it was chosen past

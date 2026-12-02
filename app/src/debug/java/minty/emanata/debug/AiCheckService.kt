@@ -32,6 +32,7 @@ import minty.emanata.ai.GlesShaders
 import minty.emanata.ai.GrayPages
 import minty.emanata.ai.ImportState
 import minty.emanata.ai.LibNcnn
+import minty.emanata.ai.LiteRt
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelDownloader
 import minty.emanata.ai.ModelFiles
@@ -72,9 +73,15 @@ import kotlin.math.max
  * Only the shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.AiCheckService
- *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|all] [--es engines gpu,cpu]
+ *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|all] [--es engines gpu,cpu[,litert]]
  *  [--es tiles 128,192,256,384, or auto for the size it chose] [--es size 1000x1500] [--es small 300x420] [--ei reps 3] [--ei cooldown 10] [--ef cool <headroom>] [--ez fp16 true]
- *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false]`
+ *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--es tflite <.tflite of the same model>]`
+ *
+ * `engines` may also name `litert`: the same model through LiteRT on the GPU ([LiteRt]), from
+ * `tflite`, a conversion for one tile size (`tools/litert/convert.py`, pushed to the device
+ * beside the model). Its geometry is measured through ncnn on the CPU; check, time, limits and
+ * sustain run it at its one tile size, in the order `engines` gives, so `--es engines gpu,litert`
+ * times both, or measures both one's energy, in the same session. Lines name it `litert`.
  *
  * or, for every model in a folder: `--es do survey --es dir <folder, searched for .param files> [--es size 1000x1500]
  *  [--ei cap 120] [--ef cool 0.85] [--ez fp16 true] [--ei threads 4]`
@@ -193,7 +200,10 @@ class AiCheckService : Service() {
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         val what = intent?.getStringExtra("do") ?: "all"
         val param = intent?.getStringExtra("model")?.let(::File)
-        val engines = (intent?.getStringExtra("engines") ?: "gpu,cpu").split(',').map { it.trim() == "gpu" }
+        val engineNames = (intent?.getStringExtra("engines") ?: "gpu,cpu").split(',').map { it.trim() }
+        // ncnn's engines: GPU or CPU.
+        val engines = engineNames.filter { it != LITERT }.map { it == "gpu" }
+        val tflite = intent?.getStringExtra("tflite")?.let(::File)
         val tiles = (intent?.getStringExtra("tiles") ?: "128,192,256,384").split(',').mapNotNull { it.trim().toIntOrNull() }
         val size = (intent?.getStringExtra("size") ?: "1000x1500").split('x').mapNotNull { it.toIntOrNull() }
         val small = (intent?.getStringExtra("small") ?: "300x420").split('x').mapNotNull { it.toIntOrNull() }
@@ -272,27 +282,33 @@ class AiCheckService : Service() {
                 }
                 require(param != null && param.isFile) { "no model at $param" }
                 require(size.size == 2 && small.size == 2) { "unreadable size" }
-                val files = ModelFiles(param, File(param.path.removeSuffix(".param") + ".bin"))
+                if (LITERT in engineNames) require(tflite != null && tflite.isFile) { "no LiteRT model at $tflite" }
+                val files = ModelFiles(param, File(param.path.removeSuffix(".param") + ".bin"), tflite = tflite)
                 log(
                     JSONObject().put("model", param.name).put("loaded", LibNcnn.available)
                         .put("gpu", LibNcnn.gpu()?.let { JSONObject().put("name", it.name).put("budgetMb", it.budgetMb).put("fp16", it.fp16).put("maxBufferMb", it.maxBufferBytes shr 20) })
                         .put("soc", if (Build.VERSION.SDK_INT >= 31) Build.SOC_MODEL else JSONObject.NULL)
                         .put("threads", threads).put("graphicsMb", graphicsKb() / 1024).put("rssMb", rssKb() / 1024)
                         .put("conditions", conditions()).put("state", state())
+                        .put("litert", if (LITERT in engineNames) JSONObject().put("loaded", LiteRt.available).put("gpu", LiteRt.gpuLoaded).put("model", tflite?.name) else JSONObject.NULL)
                 )
-                for (gpu in engines) {
+                for (engine in engineNames) {
+                    val litert = engine == LITERT
+                    val gpu = litert || engine == "gpu"
                     val t0 = SystemClock.elapsedRealtime()
-                    val tuning = if (tune && gpu) tuningFor(param) else null
-                    val session = Sessions.open(LibNcnn, files, threads, gpu = gpu, fp16 = fp16, tuning = tuning)
+                    val tuning = if (tune && gpu && !litert) tuningFor(param) else null
+                    liteRun = litert
+                    val session = if (litert) openLiteRt(files, threads, fp16) else Sessions.open(LibNcnn, files, threads, gpu = gpu, fp16 = fp16, tuning = tuning)
                     val openMs = SystemClock.elapsedRealtime() - t0
+                    val name = if (litert) LITERT else if (gpu) "gpu" else "cpu"
                     if (session == null) {
-                        log(JSONObject().put("open", if (gpu) "gpu" else "cpu").put("failed", true))
+                        log(JSONObject().put("open", name).put("failed", true))
                         continue
                     }
                     session.use { s ->
                         val g = s.geometry
                         log(
-                            JSONObject().put("open", if (gpu) "gpu" else "cpu").put("onGpu", s.model.onGpu).put("ms", openMs)
+                            JSONObject().put("open", name).put("onGpu", s.model.onGpu).put("ms", openMs)
                                 .put("scale", g.scale).put("trim", g.trim).put("context", g.context).put("margin", g.margin).put("tile", s.size).put("fp16", s.fp16)
                                 .put("tuned", tuning?.let { t -> keptChoice(t, s.fp16) } ?: JSONObject.NULL)
                         )
@@ -301,8 +317,9 @@ class AiCheckService : Service() {
                         if (what == "limits" || what == "all") limits(s, size[0], size[1])
                         if (what == "sustain") sustain(s, size[0], size[1], seconds, rounds, cooldown, cool, idle)
                     }
-                    log(JSONObject().put("closed", if (gpu) "gpu" else "cpu").put("graphicsMb", graphicsKb() / 1024).put("rssMb", rssKb() / 1024))
+                    log(JSONObject().put("closed", name).put("graphicsMb", graphicsKb() / 1024).put("rssMb", rssKb() / 1024))
                 }
+                liteRun = false
                 if ((what == "check" || what == "all") && engines.containsAll(listOf(true, false))) gpuAgainstCpu(files, fp16, threads, small[0], small[1])
             } catch (t: Throwable) {
                 log(JSONObject().put("failed", "${t.javaClass.simpleName}: ${t.message}"))
@@ -332,7 +349,8 @@ class AiCheckService : Service() {
 
     /**
      * Tiled output at each size against one tile covering the whole page on the CPU in fp32
-     * (no GPU buffer limit, no fp16 rounding): the largest and mean difference.
+     * (no GPU buffer limit, no fp16 rounding, ncnn): the largest and mean difference, and the
+     * PSNR ([psnr]). A model of one tile size runs at that size only.
      */
     private fun seams(s: Session, files: ModelFiles, threads: Int, w: Int, h: Int) {
         val page = SyntheticPage.draw(w, h)
@@ -340,13 +358,49 @@ class AiCheckService : Service() {
             val whole = Session(cpu.model, cpu.geometry, max(page.width, page.height) + 2 * cpu.geometry.margin)
             TileEngine.run(whole, page, UNLIMITED).bitmap?.let { b -> pixels(b).also { b.recycle() } }
         } ?: return log(JSONObject().put("seams", "reference failed"))
-        for (size in (listOf(64, 96, 128, 192, 256) + s.size).distinct().filter { TilePlan.fits(it, s.geometry) }) {
+        val sizes = s.model.fixedSize?.let { listOf(it) } ?: (listOf(64, 96, 128, 192, 256) + s.size).distinct().filter { TilePlan.fits(it, s.geometry) }
+        for (size in sizes) {
             val got = TileEngine.run(Session(s.model, s.geometry, size), page).bitmap ?: continue
-            val d = diff(ref, pixels(got))
+            val px = pixels(got)
+            val d = diff(ref, px)
+            log(
+                JSONObject().put("seams", engineOf(s)).put("fp16", s.fp16).put("tile", size).put("maxDiff", d.max).put("meanDiff", Stats.round1(d.mean * 100) / 100).put("over2", d.over2)
+                    .put("psnr", psnr(px, ref, got.width, got.height, 0))
+            )
             got.recycle()
-            log(JSONObject().put("seams", if (s.model.onGpu) "gpu" else "cpu").put("fp16", s.fp16).put("tile", size).put("maxDiff", d.max).put("meanDiff", Stats.round1(d.mean * 100) / 100).put("over2", d.over2))
         }
         page.recycle()
+    }
+
+    /**
+     * PSNR of [a] against [b] (both [w] x [h]) over RGB (`psnrRgb`) and BT.601 luma (`psnrY`),
+     * and the largest channel difference, without [border] pixels on each side; 999 when equal.
+     */
+    private fun psnr(a: IntArray, b: IntArray, w: Int, h: Int, border: Int): JSONObject {
+        val shifts = intArrayOf(16, 8, 0)
+        val luma = doubleArrayOf(0.299, 0.587, 0.114)
+        var se = 0.0
+        var sy = 0.0
+        var n = 0L
+        var worst = 0
+        for (y in border until h - border) for (x in border until w - border) {
+            val i = y * w + x
+            var ya = 0.0
+            var yb = 0.0
+            for (k in 0..2) {
+                val ca = (a[i] shr shifts[k]) and 0xFF
+                val cb = (b[i] shr shifts[k]) and 0xFF
+                val d = ca - cb
+                se += d * d
+                worst = max(worst, abs(d))
+                ya += luma[k] * ca
+                yb += luma[k] * cb
+            }
+            sy += (ya - yb) * (ya - yb)
+            n++
+        }
+        fun db(mse: Double) = if (mse == 0.0) 999.0 else Stats.round1(10 * log10(255.0 * 255.0 / mse) * 100) / 100
+        return JSONObject().put("psnrRgb", db(se / (3 * max(n, 1L)))).put("psnrY", db(sy / max(n, 1L))).put("maxDiff", worst)
     }
 
     /** The GPU's output against the CPU's on one page at one tile size. */
@@ -366,9 +420,10 @@ class AiCheckService : Service() {
 
     // ------------------------------------------------------------------ time
 
+    /** Per tile size of [sizes] that fits (a model of one size: that one), [reps] pages after a warm-up. */
     private fun time(s: Session, sizes: List<Int>, w: Int, h: Int, reps: Int, cooldown: Int, cool: Float?) {
         val page = SyntheticPage.draw(w, h)
-        for (size in sizes.filter { TilePlan.fits(it, s.geometry) }) {
+        for (size in s.model.fixedSize?.let { listOf(it) } ?: sizes.filter { TilePlan.fits(it, s.geometry) }) {
             if (cooldown > 0) Thread.sleep(cooldown * 1000L)
             val waitedS = cool?.let { coolDown(it, COOL_TIME_MAX_S) } ?: 0L
             val session = Session(s.model, s.geometry, size)
@@ -404,7 +459,7 @@ class AiCheckService : Service() {
                 tiles = run.stats.planned
             }
             log(
-                JSONObject().put("time", if (s.model.onGpu) "gpu" else "cpu").put("tile", size).put("page", "${w}x$h").put("tiles", tiles).put("cooledS", waitedS)
+                JSONObject().put("time", engineOf(s)).put("tile", size).put("page", "${w}x$h").put("tiles", tiles).put("cooledS", waitedS)
                     .put("warmUpMs", warmMs).put("pageMs", Stats.summary(pages)).put("tileMs", Stats.summary(tileMs))
                     .put("rssMb", JSONObject().put("before", rssBefore / 1024).put("peak", peakRss / 1024).put("after", rssKb() / 1024))
                     .put("graphicsPeakMb", peakGraphics / 1024).put("graphicsAfterMb", graphicsKb() / 1024)
@@ -424,7 +479,7 @@ class AiCheckService : Service() {
         val t0 = SystemClock.elapsedRealtime()
         val full = AiPages.render(s, page, plan, Scaling.DEFAULT)
         val fullMs = SystemClock.elapsedRealtime() - t0
-        save(full.bitmap, "ai-${if (s.model.onGpu) "gpu" else "cpu"}.png")
+        save(full.bitmap, "ai-${engineOf(s)}.png")
         val limit = fullMs * 2 / 5
         val t1 = SystemClock.elapsedRealtime()
         val short = AiPages.render(s, page, plan, Scaling.DEFAULT, limits = PageLimits(timeoutMs = limit))
@@ -433,7 +488,7 @@ class AiCheckService : Service() {
         val same = diff(pixels(lanczos), pixels(short.bitmap)).max
         save(lanczos, "lanczos.png")
         log(
-            JSONObject().put("timeout", if (s.model.onGpu) "gpu" else "cpu").put("fullMs", fullMs).put("limitMs", limit)
+            JSONObject().put("timeout", engineOf(s)).put("fullMs", fullMs).put("limitMs", limit)
                 .put("fallback", short.run.fallback?.name ?: JSONObject.NULL).put("tilesRun", short.run.stats.tiles)
                 .put("of", short.run.stats.planned).put("returnedMs", shortMs).put("maxDiffFromLanczos", same)
         )
@@ -451,7 +506,7 @@ class AiCheckService : Service() {
                 done >= 3
             }, onTile = { d, _, _ -> done = d; if (canceledAt != 0L) tilesAfter++ })
         } catch (e: CancellationException) {
-            log(JSONObject().put("cancel", if (s.model.onGpu) "gpu" else "cpu").put("tilesRun", done).put("stopMs", SystemClock.elapsedRealtime() - canceledAt).put("totalMs", SystemClock.elapsedRealtime() - t2))
+            log(JSONObject().put("cancel", engineOf(s)).put("tilesRun", done).put("stopMs", SystemClock.elapsedRealtime() - canceledAt).put("totalMs", SystemClock.elapsedRealtime() - t2))
         }
         page.recycle()
     }
@@ -467,7 +522,7 @@ class AiCheckService : Service() {
         val page = SyntheticPage.draw(w, h)
         val gate = AiConditions.gate(this)
         val meter = EnergyMeter(this)
-        val engine = if (s.model.onGpu) "gpu" else "cpu"
+        val engine = engineOf(s)
         val runs = EnergyRuns.Rounds()
         try {
             for (round in 0 until rounds) {
@@ -1052,33 +1107,7 @@ class AiCheckService : Service() {
             val pb = pixels(b)
             val ow = a.width
             val oh = a.height
-            val shifts = intArrayOf(16, 8, 0)
-            val luma = doubleArrayOf(0.299, 0.587, 0.114)
-            fun stats(border: Int): JSONObject {
-                var se = 0.0
-                var sy = 0.0
-                var n = 0L
-                var worst = 0
-                for (y in border until oh - border) for (x in border until ow - border) {
-                    val i = y * ow + x
-                    var ya = 0.0
-                    var yb = 0.0
-                    for (k in 0..2) {
-                        val ca = (pa[i] shr shifts[k]) and 0xFF
-                        val cb = (pb[i] shr shifts[k]) and 0xFF
-                        val d = ca - cb
-                        se += d * d
-                        worst = max(worst, abs(d))
-                        ya += luma[k] * ca
-                        yb += luma[k] * cb
-                    }
-                    sy += (ya - yb) * (ya - yb)
-                    n++
-                }
-                fun db(mse: Double) = if (mse == 0.0) 999.0 else Stats.round1(10 * log10(255.0 * 255.0 / mse) * 100) / 100
-                return JSONObject().put("psnrRgb", db(se / (3 * n))).put("psnrY", db(sy / n)).put("maxDiff", worst)
-            }
-            log(line.put("whole", stats(0)).put("inner16", stats(16 * ow / w)))
+            log(line.put("whole", psnr(pa, pb, ow, oh, 0)).put("inner16", psnr(pa, pb, ow, oh, 16 * ow / w)))
         }
         a?.recycle()
         b?.recycle()
@@ -1256,9 +1285,37 @@ class AiCheckService : Service() {
 
     @Volatile private var ncnnTid: Int? = null
 
-    /** The thread running the models: ncnn's worker, else (shader chains, or before the worker starts) the check's own. */
-    private fun runnerTid(): Int =
-        if (shaderRun) checkTid else DeviceClocks.threadNamed(ROOT, NCNN_THREAD, ncnnTid)?.also { ncnnTid = it } ?: checkTid
+    /** Whether the model runs through LiteRT ([LiteRt.THREAD]), not ncnn. */
+    @Volatile private var liteRun = false
+
+    @Volatile private var liteTid: Int? = null
+
+    /** The thread running the models: ncnn's or LiteRT's worker, else (shader chains, or before the worker starts) the check's own. */
+    private fun runnerTid(): Int = when {
+        shaderRun -> checkTid
+        liteRun -> DeviceClocks.threadNamed(ROOT, LiteRt.THREAD, liteTid)?.also { liteTid = it } ?: checkTid
+        else -> DeviceClocks.threadNamed(ROOT, NCNN_THREAD, ncnnTid)?.also { ncnnTid = it } ?: checkTid
+    }
+
+    /** How lines name [s]'s engine: `litert` while LiteRT runs, else ncnn's `gpu` or `cpu`. */
+    private fun engineOf(s: Session): String = if (liteRun) LITERT else if (s.model.onGpu) "gpu" else "cpu"
+
+    /**
+     * [files]' LiteRT model ([ModelFiles.tflite]) on the GPU, in fp16 when [fp16], as a session
+     * at its one tile size, with the geometry ncnn measures on [threads] CPU threads; null when
+     * either does not open or the tile leaves no core.
+     */
+    private fun openLiteRt(files: ModelFiles, threads: Int, fp16: Boolean): Session? {
+        val geometry = Sessions.open(LibNcnn, files, threads, gpu = false)?.use { it.geometry } ?: return null
+        val model = LiteRt.open(files, gpu = true, threads = threads, fp16 = fp16) ?: return null
+        val size = model.fixedSize ?: return null.also { model.close() }
+        if (!TilePlan.fits(size, geometry)) {
+            log(JSONObject().put("open", LITERT).put("tile", size).put("margin", geometry.margin).put("fits", false))
+            model.close()
+            return null
+        }
+        return Session(model, geometry, size, fp16 = fp16 && model.onGpu)
+    }
 
     private fun clocksNow(): DeviceClocks.Snapshot = DeviceClocks.read(ROOT, runnerTid())
 
@@ -1292,5 +1349,8 @@ class AiCheckService : Service() {
 
         /** The name of [LibNcnn]'s worker thread, which runs every ncnn call. */
         const val NCNN_THREAD = "ai-ncnn"
+
+        /** The engine name of LiteRT in `engines` and in lines. */
+        const val LITERT = "litert"
     }
 }

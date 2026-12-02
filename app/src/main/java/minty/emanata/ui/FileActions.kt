@@ -33,6 +33,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
+import minty.emanata.util.Formats
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Future
@@ -218,6 +219,38 @@ internal class FileActions(
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
             .setOnCancelListener { asked.set(false) }
             .show()
+    }
+
+    // ------------------------------------------------------------------ embed
+
+    /**
+     * "Convert › Embed metadata" for the books at [paths]: the ZIP ones step through the Embed
+     * dialog, and those confirmed are written in place ([FileJobs.embedInPlace]); the others
+     * (CBR, CB7, CBT) are pointed to Repack as CBZ, whose sheet embeds. [onConfirmed] runs as
+     * anything is queued or offered.
+     */
+    fun embed(paths: List<String>, onConfirmed: () -> Unit = {}) {
+        val (zips, others) = paths.partition { Formats.ext(File(it).name) in Formats.ZIP }
+        fun pointToRepack() {
+            if (others.isEmpty()) return
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.embed_repack_title)
+                .setMessage(activity.getString(R.string.embed_repack_message, others.joinToString("\n") { File(it).name }))
+                .setPositiveButton(R.string.more_repack) { _, _ -> rebuild(others, FileJobs.Rebuild.REPACK, onConfirmed) }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+        if (zips.isEmpty()) return pointToRepack()
+        EmbedReview(activity, sources).show(zips, folders = false) { confirmed ->
+            if (confirmed.isNotEmpty()) {
+                onConfirmed()
+                val jobs = this.jobs
+                val queued = zips.filter { it in confirmed }
+                val chosen = jobs.look(queued)
+                start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p) }
+            }
+            pointToRepack()
+        }
     }
 
     // ------------------------------------------------------------------ pack
@@ -525,6 +558,7 @@ internal class FileActions(
                 FileWork.Kind.DELETE -> activity.resources.getQuantityString(R.plurals.deleted_format, outcome.count, outcome.count)
                 FileWork.Kind.RENAME -> activity.getString(R.string.renamed)
                 FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.REPACK -> rebuilt(status.kind, outcome)
+                FileWork.Kind.EMBED -> embedded(outcome)
                 FileWork.Kind.PACK -> packed(outcome)
             }
             is FileWork.Outcome.Canceled -> canceled(status.kind, outcome)
@@ -577,6 +611,13 @@ internal class FileActions(
         return withInfoKept(text, summary)
     }
 
+    /** What embedding metadata in place did: how many books, and those whose ComicInfo.xml could not be read. */
+    private fun embedded(outcome: FileWork.Outcome.Done): String {
+        val count = outcome.count
+        val text = if (count == 0) activity.getString(R.string.embed_nothing) else activity.resources.getQuantityString(R.plurals.embedded_count, count, count)
+        return withInfoKept(text, outcome.summary)
+    }
+
     /** What packing folders did: how many, the bytes Pack compacted saved, and the new files named anew as their name was taken. */
     private fun packed(outcome: FileWork.Outcome.Done): String {
         var text = activity.resources.getQuantityString(R.plurals.packed_count, outcome.count, outcome.count)
@@ -624,6 +665,7 @@ internal class FileActions(
                 FileWork.Kind.COMPATIBLE -> R.plurals.compatible_part
                 FileWork.Kind.PACK -> R.plurals.packed_part
                 FileWork.Kind.REPACK -> R.plurals.repacked_part
+                FileWork.Kind.EMBED -> R.plurals.embedded_part
             },
             count, done, count
         )

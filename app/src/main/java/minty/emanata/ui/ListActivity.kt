@@ -2598,6 +2598,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
             MoreAction.MAKE_COMPATIBLE -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPATIBLE)
             MoreAction.REPACK_CBZ -> rebuild(entries.filter { canRebuild(it) && (it.isDir || SelectionActions.repackable(it.name)) }, FileJobs.Rebuild.REPACK)
+            MoreAction.EMBED_METADATA -> books(entries.filter(::canRebuild)) { paths -> fileActions.embed(paths) { endSelection() } }
             MoreAction.PACK, MoreAction.PACK_COMPACTED ->
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
@@ -2617,10 +2618,16 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
 
     /**
      * Rebuilds as [how] says the books among [entries] and every book inside the folders
-     * among them (for Repack, those that are not ZIP), once asked; the spinner shows while
-     * folders are searched.
+     * among them (for Repack, those that are not ZIP), once asked.
      */
-    private fun rebuild(entries: List<BookEntry>, how: FileJobs.Rebuild) {
+    private fun rebuild(entries: List<BookEntry>, how: FileJobs.Rebuild) =
+        books(entries, { how != FileJobs.Rebuild.REPACK || SelectionActions.repackable(it) }) { paths -> fileActions.rebuild(paths, how) { endSelection() } }
+
+    /**
+     * Gives [then] the books among [entries] and every book inside the folders among them
+     * that [keep] takes; the spinner shows while folders are searched.
+     */
+    private fun books(entries: List<BookEntry>, keep: (String) -> Boolean = { true }, then: (List<String>) -> Unit) {
         if (rebuildWalk?.isActive == true) return
         rebuildWalk = lifecycleScope.launch {
             val books = entries.filter { !it.isDir }.map { it.file }
@@ -2632,14 +2639,13 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders) { !isActive } }
-                        .filter { how != FileJobs.Rebuild.REPACK || SelectionActions.repackable(it) }
+                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }
             }
             if (paths.isEmpty()) return@launch toast(R.string.rebuild_no_books)
-            fileActions.rebuild(paths, how) { endSelection() }
+            then(paths)
         }
     }
 

@@ -21,6 +21,9 @@ enum class MoreAction(val key: String) {
     PACK("pack"),
     PACK_COMPACTED("pack_compacted"),
 
+    /** ZIP books written in place; CBR, CB7 and CBT ones point to Repack as CBZ. */
+    EMBED_METADATA("embed_metadata"),
+
     /** History only. */
     REMOVE_FROM_HISTORY("remove_from_history"),
 
@@ -34,11 +37,11 @@ enum class MoreAction(val key: String) {
         /** Shown unless turned off: all but Peek. */
         val SHOWN_BY_DEFAULT: Set<MoreAction> = entries.toSet() - PEEK
 
-        /** The items that write each book selected anew. */
-        val REBUILDS: Set<MoreAction> = setOf(COMPACT, MAKE_COMPATIBLE, REPACK_CBZ)
+        /** The items that write each book selected anew, or its metadata in place. */
+        val REBUILDS: Set<MoreAction> = setOf(COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, EMBED_METADATA)
 
         /** The items that write a new book, which the menu holds together under "Convert ›" when two or more of them apply. */
-        val CONVERT_GROUP: Set<MoreAction> = setOf(PACK, PACK_COMPACTED, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ)
+        val CONVERT_GROUP: Set<MoreAction> = setOf(PACK, PACK_COMPACTED, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, EMBED_METADATA)
     }
 }
 

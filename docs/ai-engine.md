@@ -450,9 +450,13 @@ An Artifact removal choice: a classical filter that cleans JPEG block edges and 
 
 1. Luma: the mean of 16 shifted 8 x 8 DCTs (every second pixel each way), each dropping AC coefficients below 0.4 times their step.
 2. A 7 x 7 bilateral filter: range sigma 1.5 times the mean of the four lowest-frequency luma steps, spatial sigma 2.5.
-3. Each coefficient on the file's grid is put back into the step the file stored (quantization constraint).
-4. Chroma follows the cleaned luma through a guided filter (radius 1; regularization 64 for subsampled chroma, 16 for full).
-5. Gray pages stay gray.
+3. The filtered luma is kept only beside ink and in plain areas, so texture (grain, painted or hatched backgrounds) keeps its detail:
+   - Beside ink: within 3 px of a step of at least 20 between neighbors of a 5 x 5 mean of the luma, so grain does not count; feathered by a 5 x 5 mean.
+   - Plain: the standard deviation of step 1's luma over 7 x 7 is at most 3 (in full), falling to nothing at 8.
+   - Elsewhere the luma stays as decoded.
+4. Each coefficient on the file's grid is put back into the step the file stored (quantization constraint).
+5. Chroma follows the cleaned luma through a guided filter (radius 1; regularization 64 for subsampled chroma, 16 for full).
+6. Gray pages stay gray.
 
 - Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
 - Its pages are keyed by its version, so a change to the filter never shows pages made the old way.

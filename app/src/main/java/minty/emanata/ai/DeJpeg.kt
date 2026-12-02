@@ -19,10 +19,10 @@ import kotlin.math.sqrt
  * file was quantized with ([JpegTables]), on the CPU. Own code from published ideas: luma averaged
  * over [SHIFTS] grid shifts of an 8 x 8 DCT dropping AC coefficients below [SPP_THRESHOLD] times
  * their step (Nosratinia 2001), then a 7 x 7 bilateral filter (range sigma [RANGE] times the mean
- * of the four lowest-frequency steps, spatial sigma [SPATIAL]), then each coefficient on the
- * file's own grid put back into the step the file stored (a projection onto the quantization
- * constraint, as in POCS); chroma follows the cleaned luma by a guided filter (He et al., radius 1,
- * [EPS_SUBSAMPLED] or [EPS_FULL]).
+ * of the four lowest-frequency steps, spatial sigma [SPATIAL]) taken only beside ink and in plain
+ * areas, so texture keeps its grain, then each coefficient on the file's own grid put back into
+ * the step the file stored (a projection onto the quantization constraint, as in POCS); chroma
+ * follows the cleaned luma by a guided filter (He et al., radius 1, [EPS_SUBSAMPLED] or [EPS_FULL]).
  *
  * Runs only on a page decoded at full size: the file's 8 x 8 grid is found in the pixels
  * ([grid]), so a crop or a turn by quarter turns still fits, and a page reduced, enlarged or of
@@ -43,6 +43,27 @@ internal object DeJpeg {
 
     /** The bilateral filter's radius: a 7 x 7 window, its corners left out. */
     const val RADIUS = 3
+
+    /** Radius of the mean the decoded luma is read through to find ink edges: 5 x 5. */
+    const val EDGE_BLUR = 2
+
+    /** Smallest step between side neighbors of that mean that marks an ink edge, in luma codes. */
+    const val EDGE_STEP = 20f
+
+    /** How far beside an ink edge the bilateral filter is taken in full, in pixels (a square). */
+    const val EDGE_REACH = 3
+
+    /** Radius of the mean that feathers the edge weight: 5 x 5. */
+    const val EDGE_FEATHER = 2
+
+    /** Radius of the window whose standard deviation tells plain areas: 7 x 7 (the bilateral filter's reach). */
+    const val FLAT_RADIUS = RADIUS
+
+    /** At or below this standard deviation (luma codes) an area is plain: the bilateral filter is taken in full. */
+    const val FLAT_LOW = 3f
+
+    /** From this standard deviation an area is texture: left as decoded unless beside ink. */
+    const val FLAT_HIGH = 8f
 
     /** The guided filter's regularization for chroma stored at reduced resolution. */
     const val EPS_SUBSAMPLED = 64f
@@ -310,6 +331,17 @@ internal object DeJpeg {
         }
     }
 
+    /** Sums of [src] from [si] over [r] columns each side (edge columns repeated), for [w] columns, into [dst] from [di]. */
+    private fun boxRow(src: FloatArray, si: Int, dst: FloatArray, di: Int, w: Int, r: Int) {
+        var s = 0.0
+        for (d in -r..r) s += src[si + d.coerceIn(0, w - 1)]
+        dst[di] = s.toFloat()
+        for (x in 1 until w) {
+            s += src[si + min(x + r, w - 1)] - src[si + max(x - r - 1, 0)]
+            dst[di + x] = s.toFloat()
+        }
+    }
+
     /** [i] mirrored into 0 until [n] without repeating the edge (dcb|abcd|cba). */
     private fun reflect101(i: Int, n: Int): Int = when {
         n == 1 -> 0
@@ -384,6 +416,13 @@ internal object DeJpeg {
         private var spp = FloatArray(0)
         private var bil = FloatArray(0)
         private var clean = FloatArray(0)
+        private var weight = FloatArray(0)
+        private var rowSum = FloatArray(0)
+        private var rowSquares = FloatArray(0)
+        private var blurred = FloatArray(0)
+        private var strong = FloatArray(0)
+        private var dilated = FloatArray(0)
+        private var columnSums = DoubleArray(0)
 
         private fun floats(a: FloatArray, n: Int): FloatArray = if (a.size >= n) a else FloatArray(n)
 
@@ -418,7 +457,8 @@ internal object DeJpeg {
             r1 = max(r1, f1 - j.padT)
             readLuma(r0, r1)
             shifted(a, b, g0, g1, r0)
-            bilateral(f0, f1, g0)
+            weights(f0, f1, g0, r0)
+            bilateral(f0, f1, g0, r0)
             project(q0, q1, f0, f1, r0)
             write(o0, o1, f0, r0)
         }
@@ -487,8 +527,171 @@ internal object DeJpeg {
             for (i in 0 until rows * w) spp[i] *= k
         }
 
-        /** The bilateral filter of [spp] (from grid row [g0]) over grid rows [f0] until [f1], into [bil]; mirrored at the image's edges. */
-        private fun bilateral(f0: Int, f1: Int, g0: Int) {
+        /**
+         * How much of the bilateral filter each pixel of grid rows [f0] until [f1] takes, into [weight]: the
+         * larger of [edgeWeights] (beside ink) and [flatWeights] (plain areas); 0 leaves texture as decoded.
+         */
+        private fun weights(f0: Int, f1: Int, g0: Int, r0: Int) {
+            val n = (f1 - f0) * job.w
+            weight = floats(weight, n)
+            edgeWeights(f0 - job.padT, f1 - job.padT, r0)
+            flatWeights(f0, f1, g0)
+        }
+
+        /**
+         * Into [weight]: 1 within [EDGE_REACH] px of a pixel whose step to a side neighbor is at least
+         * [EDGE_STEP] on a 5 x 5 mean of the decoded luma (so grain is no edge), then a 5 x 5 mean.
+         * Image rows [y0] until [y1]; the image's edge rows and columns repeat.
+         */
+        private fun edgeWeights(y0: Int, y1: Int, r0: Int) {
+            val j = job
+            val w = j.w
+            val h = j.h
+            // Rows each pass needs, within the image: the feather's, the dilation's, the steps', the blur's.
+            val dA = max(0, y0 - EDGE_FEATHER)
+            val dB = min(h, y1 + EDGE_FEATHER)
+            val sA = max(0, dA - EDGE_REACH)
+            val sB = min(h, dB + EDGE_REACH)
+            val bA = max(0, sA - 1)
+            val bB = min(h, sB + 1)
+            val lA = max(0, bA - EDGE_BLUR)
+            val lB = min(h, bB + EDGE_BLUR)
+            rowSum = floats(rowSum, (lB - lA) * w)
+            for (y in lA until lB) boxRow(luma, (y - r0) * w, rowSum, (y - lA) * w, w, EDGE_BLUR)
+            blurred = floats(blurred, (bB - bA) * w)
+            boxColumns(rowSum, lA, blurred, bA, bA, bB, EDGE_BLUR, 1f / ((2 * EDGE_BLUR + 1) * (2 * EDGE_BLUR + 1)))
+            // Edge pixels, rows sA until sB.
+            strong = floats(strong, (sB - sA) * w)
+            for (y in sA until sB) {
+                val o = (y - bA) * w
+                val so = (y - sA) * w
+                for (x in 0 until w) {
+                    val c = blurred[o + x]
+                    val edge = (x > 0 && abs(c - blurred[o + x - 1]) >= EDGE_STEP) ||
+                        (x < w - 1 && abs(c - blurred[o + x + 1]) >= EDGE_STEP) ||
+                        (y > 0 && abs(c - blurred[o + x - w]) >= EDGE_STEP) ||
+                        (y < h - 1 && abs(c - blurred[o + x + w]) >= EDGE_STEP)
+                    strong[so + x] = if (edge) 1f else 0f
+                }
+            }
+            // Dilated (any edge pixel within the square), rows dA until dB.
+            rowSum = floats(rowSum, (sB - sA) * w)
+            for (y in sA until sB) boxRow(strong, (y - sA) * w, rowSum, (y - sA) * w, w, EDGE_REACH)
+            dilated = floats(dilated, (dB - dA) * w)
+            boxColumns(rowSum, sA, dilated, dA, dA, dB, EDGE_REACH, 1f, binary = true)
+            // Feathered.
+            for (y in dA until dB) boxRow(dilated, (y - dA) * w, strong, (y - dA) * w, w, EDGE_FEATHER)
+            boxColumns(strong, dA, weight, y0, y0, y1, EDGE_FEATHER, 1f / ((2 * EDGE_FEATHER + 1) * (2 * EDGE_FEATHER + 1)))
+        }
+
+        /**
+         * Raises [weight] to 1 where the standard deviation of [spp] over 7 x 7 is at most [FLAT_LOW],
+         * falling to 0 at [FLAT_HIGH]: plain areas, whose blocks the bilateral filter smooths away.
+         */
+        private fun flatWeights(f0: Int, f1: Int, g0: Int) {
+            val j = job
+            val w = j.w
+            val y0 = f0 - j.padT
+            val y1 = f1 - j.padT
+            val gA = g0 - j.padT
+            val gB = min(j.h, y1 + FLAT_RADIUS)
+            val n = (gB - gA) * w
+            rowSum = floats(rowSum, n)
+            rowSquares = floats(rowSquares, n)
+            val r = FLAT_RADIUS
+            // Sums and sums of squares across, edge columns repeated.
+            for (y in gA until gB) {
+                val o = (y - gA) * w
+                var s1 = 0.0
+                var s2 = 0.0
+                for (d in -r..r) {
+                    val v = spp[o + d.coerceIn(0, w - 1)]
+                    s1 += v
+                    s2 += v * v
+                }
+                rowSum[o] = s1.toFloat()
+                rowSquares[o] = s2.toFloat()
+                for (x in 1 until w) {
+                    val a = spp[o + min(x + r, w - 1)]
+                    val b = spp[o + max(x - r - 1, 0)]
+                    s1 += a - b
+                    s2 += a * a - b * b
+                    rowSum[o + x] = s1.toFloat()
+                    rowSquares[o + x] = s2.toFloat()
+                }
+            }
+            // Down, edge rows repeated; then the weight from the standard deviation.
+            if (columnSums.size < 2 * w) columnSums = DoubleArray(2 * w)
+            val col = columnSums
+            java.util.Arrays.fill(col, 0, 2 * w, 0.0)
+            val last = j.h - 1
+            for (d in -r..r) {
+                val o = ((y0 + d).coerceIn(0, last) - gA) * w
+                for (x in 0 until w) {
+                    col[x] += rowSum[o + x]
+                    col[w + x] += rowSquares[o + x]
+                }
+            }
+            val k = 1f / ((2 * r + 1) * (2 * r + 1))
+            val low2 = FLAT_LOW * FLAT_LOW
+            val high2 = FLAT_HIGH * FLAT_HIGH
+            for (y in y0 until y1) {
+                if (y > y0) {
+                    val add = (min(y + r, last) - gA) * w
+                    val sub = (max(y - r - 1, 0) - gA) * w
+                    for (x in 0 until w) {
+                        col[x] += rowSum[add + x] - rowSum[sub + x]
+                        col[w + x] += rowSquares[add + x] - rowSquares[sub + x]
+                    }
+                }
+                val o = (y - y0) * w
+                for (x in 0 until w) {
+                    if (weight[o + x] >= 1f) continue
+                    val mean = (col[x] * k).toFloat()
+                    val v = (col[w + x] * k).toFloat() - mean * mean
+                    val flat = when {
+                        v <= low2 -> 1f
+                        v >= high2 -> 0f
+                        else -> (FLAT_HIGH - sqrt(v)) / (FLAT_HIGH - FLAT_LOW)
+                    }
+                    if (flat > weight[o + x]) weight[o + x] = flat
+                }
+            }
+        }
+
+        /**
+         * Sums of rows of [src] (its row y at (y - [s0]) x w) over [r] rows each side, the image's edge
+         * rows repeated, times [scale], for image rows [ya] until [yb], into [dst] (row y at (y - [d0]) x w);
+         * with [binary], 1 where the sum is above 0.5 and 0 elsewhere.
+         */
+        private fun boxColumns(src: FloatArray, s0: Int, dst: FloatArray, d0: Int, ya: Int, yb: Int, r: Int, scale: Float, binary: Boolean = false) {
+            if (ya >= yb) return
+            val w = job.w
+            val last = job.h - 1
+            if (columnSums.size < w) columnSums = DoubleArray(w)
+            val col = columnSums
+            java.util.Arrays.fill(col, 0, w, 0.0)
+            for (d in -r..r) {
+                val o = ((ya + d).coerceIn(0, last) - s0) * w
+                for (x in 0 until w) col[x] += src[o + x]
+            }
+            for (y in ya until yb) {
+                if (y > ya) {
+                    val add = (min(y + r, last) - s0) * w
+                    val sub = (max(y - r - 1, 0) - s0) * w
+                    for (x in 0 until w) col[x] += src[add + x] - src[sub + x]
+                }
+                val o = (y - d0) * w
+                if (binary) for (x in 0 until w) dst[o + x] = if (col[x] > 0.5) 1f else 0f
+                else for (x in 0 until w) dst[o + x] = (col[x] * scale).toFloat()
+            }
+        }
+
+        /**
+         * The bilateral filter of [spp] (from grid row [g0]) over grid rows [f0] until [f1], mirrored at the
+         * image's edges, taken by each pixel as far as its [weight] from the decoded luma, into [bil].
+         */
+        private fun bilateral(f0: Int, f1: Int, g0: Int, r0: Int) {
             val j = job
             val w = j.w
             val h = j.h
@@ -504,7 +707,14 @@ internal object DeJpeg {
                 val o = (ay - f0) * w
                 val row = (ay - g0) * w
                 val innerRow = y >= RADIUS && y < h - RADIUS
+                val lumaRow = (y - r0) * w
                 for (x in 0 until w) {
+                    val m = weight[o + x]
+                    val decoded = luma[lumaRow + x]
+                    if (m <= 0f) {
+                        bil[o + x] = decoded
+                        continue
+                    }
                     val at = row + x
                     val center = spp[at]
                     var sw = 0f
@@ -528,7 +738,8 @@ internal object DeJpeg {
                             sv += wt * v
                         }
                     }
-                    bil[o + x] = if (sw > 0f) sv / sw else center
+                    val smooth = if (sw > 0f) sv / sw else center
+                    bil[o + x] = decoded + m * (smooth - decoded)
                 }
             }
         }

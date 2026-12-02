@@ -49,10 +49,19 @@ class PageInfoTextTest {
     }
 
     @Test
-    fun modelsRunAtTwoXOrOnAReducedPageToStayUnderTheCapSaySo() {
+    fun modelsRunAtTwoXOrLeftOutToStayUnderTheCapSaySo() {
         assertEquals(
-            "Reading size: 120% of its pixel size (as it fits the screen)\nRun at 2×, as results stop at 32 MP: OpenComic 4×\nRun on a reduced page, as results stop at 32 MP: LSDIR 4×",
-            ai(AiNote(120.0, false, null, emptyList(), null, half = listOf("OpenComic 4×"), reduced = listOf("LSDIR 4×")))
+            "Reading size: 120% of its pixel size (as it fits the screen)\nRun at 2×, as results stop at 32 MP: OpenComic 4×\n" +
+                "Not upscaled, as results stop at 32 MP and the fallback upscaler is None: LSDIR 4×",
+            ai(AiNote(120.0, false, null, emptyList(), null, half = listOf("OpenComic 4×"), skipped = listOf("LSDIR 4×")))
+        )
+    }
+
+    @Test
+    fun aFallbackRunInItsPlaceOrAShrunkOutputSaysSo() {
+        assertEquals(
+            "Real-ESRGAN 2× run in its place, as results stop at 32 MP: LSDIR 4×\nResults reduced to 32 MP as they were made: Real-ESRGAN 2×",
+            ai(AiNote(null, false, null, emptyList(), null, fallback = listOf("LSDIR 4×"), fallbackName = "Real-ESRGAN 2×", shrunk = listOf("Real-ESRGAN 2×")))
         )
     }
 

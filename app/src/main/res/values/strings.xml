@@ -935,7 +935,9 @@
     <string name="page_info_ai_printed">printed size of a %1$s</string>
     <string name="page_info_ai_small">Not needed at this size: %1$s</string>
     <string name="page_info_ai_half">Run at 2×, as results stop at %1$d MP: %2$s</string>
-    <string name="page_info_ai_reduced">Run on a reduced page, as results stop at %1$d MP: %2$s</string>
+    <string name="page_info_ai_skipped">Not upscaled, as results stop at %1$d MP and the fallback upscaler is None: %2$s</string>
+    <string name="page_info_ai_fallback">%1$s run in its place, as results stop at %2$d MP: %3$s</string>
+    <string name="page_info_ai_shrunk">Results reduced to %1$d MP as they were made: %2$s</string>
     <string name="page_info_ai_plain">Shown without AI: %1$s</string>
     <string name="page_info_ai_done">Processed</string>
     <string name="page_class_manga">manga</string>

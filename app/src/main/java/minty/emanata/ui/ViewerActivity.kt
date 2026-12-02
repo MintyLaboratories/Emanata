@@ -4588,7 +4588,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         readerAi.know(stripAhead?.bookKey, stripAheadId)
         aiKinds()
         syncAiShape()
-        val keep = listOfNotNull(source, stripAhead).flatMapTo(HashSet()) { s -> ReaderAi.runsOf(readerAi.chainFor(s.bookKey)) }
+        val keep = listOfNotNull(source, stripAhead).flatMapTo(HashSet()) { s -> readerAi.runsFor(s.bookKey) }
         readerAi.closeModels(keep)
         followModels(keep.isNotEmpty())
     }

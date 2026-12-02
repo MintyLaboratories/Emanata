@@ -111,14 +111,22 @@ class AiStepsTest {
     }
 
     @Test
-    fun aModelPastTheOutputCapRunsAsItsTwoXChoiceElseOnAReducedInput() {
+    fun aModelPastTheOutputCapRunsAsItsTwoXChoiceElseAsTheFallbackSays() {
         val four = ChainModel(AiStep.UPSCALE, 4)
         val fourWithTwo = ChainModel(AiStep.UPSCALE, 4, half = true)
         // 6 MP: 96 MP at 4x, past the 32 MP cap; 24 MP at 2x.
         val big = Plan(4000, 6000, 0.0, 0.0, 2000.0, 3000.0)
         assertEquals(listOf(ChainStep(0, 6_000_000, half = true)), AiPages.steps(listOf(fourWithTwo), 2000, 3000, big))
-        // Reduced evenly to 1182 x 1773: 33.5 million pixels at 4x, within 32 MP (2^25).
-        assertEquals(listOf(ChainStep(0, 1182L * 1773, reduced = true)), AiPages.steps(listOf(four), 2000, 3000, big))
+        // No 2x choice, the fallback None: left out, never run on a reduced input.
+        val skipped = ArrayList<Int>()
+        assertEquals(emptyList<ChainStep>(), AiPages.steps(listOf(four), 2000, 3000, big, skipped = skipped))
+        assertEquals(listOf(0), skipped)
+        // The upscaler anyway: on the whole input, its output shrunk.
+        assertEquals(listOf(ChainStep(0, 6_000_000, shrunk = true)), AiPages.steps(listOf(four.copy(over = Oversize.Main)), 2000, 3000, big))
+        // A fallback 2x model: as it is where its output fits.
+        val two = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        val withTwo = four.copy(over = Oversize.TwoX(two))
+        assertEquals(listOf(ChainStep(0, 6_000_000, fallback = true)), AiPages.steps(listOf(withTwo), 2000, 3000, big))
         // Within the cap: as it is.
         val small = Plan(2000, 3000, 0.0, 0.0, 1000.0, 1500.0)
         assertEquals(listOf(ChainStep(0, 1_500_000)), AiPages.steps(listOf(fourWithTwo), 1000, 1500, small))
@@ -129,14 +137,40 @@ class AiStepsTest {
     }
 
     @Test
-    fun aFittedInputIsReducedEvenlyToTheCap() {
-        assertArrayEquals(intArrayOf(2000, 3000), AiPages.fitted(2000, 3000, 2, 24_000_000))
-        assertArrayEquals(intArrayOf(1999, 2999), AiPages.fitted(2000, 3000, 2, 23_999_999))
+    fun pastEightMegapixelsEvenTheTwoXChoiceFollowsTheFallback() {
+        // 10 MP: 40 MP at 2x, past the cap; the 1x model after sees the input as it is.
+        val huge = Plan(5000, 8000, 0.0, 0.0, 2500.0, 4000.0)
+        val t = AiThresholds(cleanupPct = AiThresholds.ALWAYS)
+        val fourWithTwo = ChainModel(AiStep.UPSCALE, 4, half = true)
+        val skipped = ArrayList<Int>()
+        assertEquals(listOf(ChainStep(1, 10_000_000)), AiPages.steps(listOf(fourWithTwo, clean), 2500, 4000, huge, t, skipped = skipped))
+        assertEquals(listOf(0), skipped)
+        // A 2x fallback past the cap too: its output shrunk, which the next model sees.
+        val two = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        val steps = AiPages.steps(listOf(fourWithTwo.copy(over = Oversize.TwoX(two)), clean), 2500, 4000, huge, t)
+        val out = AiPages.outputSize(2500, 4000, 2, PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
+        assertEquals(listOf(ChainStep(0, 10_000_000, fallback = true, shrunk = true), ChainStep(1, out[0].toLong() * out[1])), steps)
+    }
+
+    @Test
+    fun anOutputIsReducedEvenlyToTheCap() {
+        assertArrayEquals(intArrayOf(4000, 6000), AiPages.outputSize(2000, 3000, 2, 24_000_000))
+        assertArrayEquals(intArrayOf(3999, 5999), AiPages.outputSize(2000, 3000, 2, 23_999_999))
         for ((w, h) in listOf(2000 to 3000, 3000 to 4200, 900 to 4109, 1 to 50_000)) {
-            val f = AiPages.fitted(w, h, 4, PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
-            assertTrue("$w x $h", f[0].toLong() * f[1] * 16 <= PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
-            assertTrue("$w x $h: evenly", kotlin.math.abs(f[0].toDouble() / w - f[1].toDouble() / h) < 0.01 || f[0] == 1)
+            val f = AiPages.outputSize(w, h, 4, PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
+            assertTrue("$w x $h", f[0].toLong() * f[1] <= PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
+            assertTrue("$w x $h: evenly", kotlin.math.abs(f[0].toDouble() / (4 * w) - f[1].toDouble() / (4 * h)) < 0.01 || f[0] == 1)
         }
+    }
+
+    @Test
+    fun aRunKeyNamesWhatRanInPlaceOfAModelPastTheCap() {
+        val two = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        val models = listOf(ChainModel(AiStep.UPSCALE, 4, over = Oversize.TwoX(two)), clean)
+        assertEquals("r0~${two.id},1", AiPages.runKey(listOf(ChainStep(0, 1, fallback = true), ChainStep(1, 1)), models))
+        assertEquals("r0!", AiPages.runKey(listOf(ChainStep(0, 1, shrunk = true)), listOf(ChainModel(AiStep.UPSCALE, 4, over = Oversize.Main))))
+        assertEquals("r0,1", AiPages.runKey(listOf(ChainStep(0, 1, half = true), ChainStep(1, 1)), models))
+        assertEquals("u80~${two.id}c0@own", AiPages.handles(models, AiThresholds(upscalePct = 80, cleanupPct = AiThresholds.ALWAYS)))
     }
 
     @Test

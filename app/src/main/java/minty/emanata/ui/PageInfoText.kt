@@ -42,8 +42,9 @@ object PageInfoText {
 
     /**
      * What AI last did with a page ([note]), a line each: the size it was read at and why, the
-     * models not needed at that size, those run at 2x or on a reduced page to keep results within
-     * the output cap, and why it shows without AI; "Processed" when none says more.
+     * models not needed at that size, those run at 2x, left out, replaced by the fallback upscaler
+     * or with their results reduced to keep them within the output cap, and why it shows without
+     * AI; "Processed" when none says more.
      */
     fun ai(context: Context, note: AiNote): String {
         val lines = ArrayList<String>()
@@ -55,7 +56,11 @@ object PageInfoText {
         if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.joinToString(", "))
         val capMp = (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt()
         if (note.half.isNotEmpty()) lines += context.getString(R.string.page_info_ai_half, capMp, note.half.joinToString(", "))
-        if (note.reduced.isNotEmpty()) lines += context.getString(R.string.page_info_ai_reduced, capMp, note.reduced.joinToString(", "))
+        if (note.skipped.isNotEmpty()) lines += context.getString(R.string.page_info_ai_skipped, capMp, note.skipped.joinToString(", "))
+        if (note.fallback.isNotEmpty() && note.fallbackName != null) {
+            lines += context.getString(R.string.page_info_ai_fallback, note.fallbackName, capMp, note.fallback.joinToString(", "))
+        }
+        if (note.shrunk.isNotEmpty()) lines += context.getString(R.string.page_info_ai_shrunk, capMp, note.shrunk.joinToString(", "))
         note.why?.let(::plainReason)?.let { lines += context.getString(R.string.page_info_ai_plain, context.getString(it, capMp)) }
         if (lines.isEmpty()) lines += context.getString(R.string.page_info_ai_done)
         return lines.joinToString("\n")

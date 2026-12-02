@@ -221,19 +221,34 @@ class AiChainRunTest {
     }
 
     @Test
-    fun aModelPastTheOutputCapRunsOnItsInputReducedEvenlyToFit() {
+    fun aShrunkStepRunsOnTheWholePageItsOutputReducedToTheCap() {
         val up = FakeModel(scale = 4, reach = 1)
         val src = page(60, 90)
         // Room for the 4x output of half the page's side.
         val limits = PageLimits(maxOutputPixels = 120L * 180)
-        val run = AiPages.chain(listOf(session(up)), src, plan, limits = limits, keepBytes = Long.MAX_VALUE)
+        val steps = listOf(ChainStep(0, 60L * 90, shrunk = true))
+        val run = AiPages.chain(listOf(session(up)), src, plan, limits = limits, steps = steps, keepBytes = Long.MAX_VALUE)
         assertNull(run.fallback)
         val unsharp = Scaling.DEFAULT.unsharpened
-        val half = BitmapUtils.resample(src, Plan(30, 45, 0.0, 0.0, 60.0, 90.0), false, unsharp)
-        val out = bitmapOf(FakeModel.reference(half, 4, 1), 120, 180)
-        assertArrayEquals(pixels(out), pixels(run.detail!!))
-        assertArrayEquals(pixels(BitmapUtils.resample(out, AiPages.scaled(plan, 2), false, unsharp)), pixels(run.bitmap!!))
+        val full = bitmapOf(FakeModel.reference(src, 4, 1), 240, 360)
+        val expected = pixels(BitmapUtils.resample(full, Plan(120, 180, 0.0, 0.0, 240.0, 360.0), false, unsharp))
+        val detail = run.detail!!
+        assertEquals(120, detail.width)
+        val got = pixels(detail)
+        // Away from the page's edges, where a tile's output past the page is the model's, not the edge repeated.
+        for (y in 4 until 176) for (x in 4 until 116) assertEquals("at $x,$y", expected[y * 120 + x], got[y * 120 + x])
         assertFalse(src.isRecycled)
+    }
+
+    @Test
+    fun aConsumingChainLetsItsPageGoOnceAModelReplacedIt() {
+        val src = page(60, 90)
+        val run = AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 1))), src, plan, consume = true)
+        assertNull(run.fallback)
+        assertTrue(src.isRecycled)
+        val kept = page(60, 90)
+        AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 1))), kept, plan, gate = { Fallback.PAUSED }, consume = true)
+        assertFalse("no model ran: the caller's still", kept.isRecycled)
     }
 
     @Test

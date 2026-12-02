@@ -3554,7 +3554,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         if (value == 0) {
             val at = text.lastIndexOf(number)
             if (at >= 0) {
-                text.setSpan(ForegroundColorSpan(getColor(R.color.reader_accent)), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                text.setSpan(ForegroundColorSpan(MaterialColors.getColor(this, R.attr.colorReaderAccent, "brightness")), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 text.setSpan(StyleSpan(Typeface.BOLD), at, at + number.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }

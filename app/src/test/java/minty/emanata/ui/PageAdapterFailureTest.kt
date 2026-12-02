@@ -4,8 +4,10 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.view.ContextThemeWrapper
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
 import minty.emanata.reader.DecodeException
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
@@ -49,7 +51,7 @@ class PageAdapterFailureTest {
         override fun close() {}
     }
 
-    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+    private val context get() = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Application>(), R.style.Theme_Emanata_Viewer)
 
     private fun bindAndWait(adapter: PageAdapter, position: Int): PageAdapter.PageHolder {
         val parent = FrameLayout(context)
@@ -234,7 +236,7 @@ class PageAdapterFailureTest {
 
     @Test
     fun placeholderHasPageShapeAndDraws() {
-        val d = ErrorPageDrawable("Could not load the page", "a/very/long/path/to/page.jxl", "Could not decode this JXL image")
+        val d = ErrorPageDrawable(context, "Could not load the page", "a/very/long/path/to/page.jxl", "Could not decode this JXL image")
         assertTrue(d.intrinsicHeight > d.intrinsicWidth)
         val bitmap = Bitmap.createBitmap(200, 283, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, 200, 283)

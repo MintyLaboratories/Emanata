@@ -4,7 +4,6 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.content.res.Configuration
-import android.graphics.Color
 import android.graphics.Typeface
 import android.text.SpannableStringBuilder
 import android.text.Layout
@@ -25,6 +24,7 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -131,7 +131,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         if (isOpen) return
         val host = activity.findViewById<ViewGroup>(android.R.id.content)
         val root = FrameLayout(activity).apply {
-            setBackgroundColor(SCRIM)
+            setBackgroundColor(ColorUtils.setAlphaComponent(MaterialColors.getColor(this, R.attr.colorScrim), SCRIM_ALPHA))
             isClickable = true
             setOnClickListener { close() }
             contentDescription = activity.getString(R.string.view_ring_close)
@@ -640,8 +640,8 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     internal val ringRadius: Float get() = radius
 
     private companion object {
-        /** Material's scrim: black at 32%. */
-        val SCRIM = Color.argb(82, 0, 0, 0)
+        /** Material's scrim: 32%. */
+        const val SCRIM_ALPHA = 82
         const val BUTTON_DP = 56
         /** Two thirds of the first ring's 112 and 136 dp. */
         const val SPACING_DP = 75f

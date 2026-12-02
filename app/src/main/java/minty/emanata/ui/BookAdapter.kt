@@ -13,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.data.BookEntry
@@ -771,7 +770,7 @@ class BookAdapter(
         val highlighted = item.path == highlightPath
         if (highlighted) {
             card.strokeWidth = (holder.itemView.resources.displayMetrics.density * 2).toInt()
-            card.strokeColor = ContextCompat.getColor(holder.itemView.context, R.color.md_primary)
+            card.strokeColor = MaterialColors.getColor(card, androidx.appcompat.R.attr.colorPrimary)
         } else {
             card.strokeWidth = 0
         }
@@ -799,11 +798,11 @@ class BookAdapter(
         val forms = when {
             item.bookmarkPage >= 0 -> emptyList()
             item.read || folderDone -> {
-                setPill(badge, R.color.md_secondary, R.color.md_on_secondary)
+                setPill(badge, com.google.android.material.R.attr.colorSecondary, com.google.android.material.R.attr.colorOnSecondary)
                 listOf(context.getString(R.string.read_badge))
             }
             hasProgress -> {
-                setPill(badge, R.color.md_primary, R.color.md_on_primary)
+                setPill(badge, androidx.appcompat.R.attr.colorPrimary, com.google.android.material.R.attr.colorOnPrimary)
                 listOf(
                     context.getString(R.string.read_progress, item.progressPage + 1, item.pages),
                     context.getString(R.string.read_percent, BadgeFit.percent(item.progressPage, item.pages))
@@ -825,14 +824,13 @@ class BookAdapter(
         }
     }
 
-    private fun setPill(view: TextView, colorRes: Int, textColorRes: Int) {
-        val context = view.context
+    private fun setPill(view: TextView, role: Int, textRole: Int) {
         view.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = 40f * context.resources.displayMetrics.density
-            setColor(ContextCompat.getColor(context, colorRes))
+            cornerRadius = 40f * view.resources.displayMetrics.density
+            setColor(MaterialColors.getColor(view, role))
         }
-        view.setTextColor(ContextCompat.getColor(context, textColorRes))
+        view.setTextColor(MaterialColors.getColor(view, textRole))
     }
 
     private fun subtitleFor(context: android.content.Context, item: BookEntry): String {

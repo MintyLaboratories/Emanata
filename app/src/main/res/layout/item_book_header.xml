@@ -35,7 +35,7 @@
                 android:layout_height="match_parent"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_history"
-                app:tint="?attr/colorOnPrimaryContainer" />
+                app:tint="?attr/colorIconRecent" />
         </FrameLayout>
 
         <LinearLayout

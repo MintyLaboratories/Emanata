@@ -21,7 +21,7 @@
             android:id="@+id/seek_thumb_0"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:background="@color/seek_placeholder"
+            android:background="?attr/colorReaderPlaceholder"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
 
@@ -29,7 +29,7 @@
             android:id="@+id/seek_thumb_1"
             android:layout_width="0dp"
             android:layout_height="0dp"
-            android:background="@color/seek_placeholder"
+            android:background="?attr/colorReaderPlaceholder"
             android:contentDescription="@null"
             android:scaleType="centerCrop"
             android:visibility="gone" />
@@ -40,7 +40,7 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="@color/reader_on_surface_dim"
+        android:textColor="?attr/colorOnReaderDim"
         android:textSize="13sp"
         tools:text="12" />
 </LinearLayout>

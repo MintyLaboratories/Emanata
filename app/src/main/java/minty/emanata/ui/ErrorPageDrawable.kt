@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.content.Context
 import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
@@ -11,34 +12,37 @@ import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.TextUtils
+import com.google.android.material.color.MaterialColors
+import minty.emanata.R
 
 /**
  * Stands in for a page that could not be decoded: a page-shaped card with a
  * crossed-out frame, [title], the page's [name] and the [reason]. Sized like a
- * portrait page so every fit mode lays it out as one.
+ * portrait page so every fit mode lays it out as one. Colored by [context]'s reader roles.
  */
 class ErrorPageDrawable(
+    context: Context,
     private val title: String,
     private val name: String,
     private val reason: String
 ) : Drawable() {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = CARD }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = role(context, R.attr.colorReaderSurface) }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = LINE
+        color = role(context, R.attr.colorReaderOutline)
         style = Paint.Style.STROKE
         strokeWidth = WIDTH * 0.006f
     }
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = TEXT
+        color = role(context, R.attr.colorOnReaderSurface)
         textSize = WIDTH * 0.06f
         typeface = Typeface.DEFAULT_BOLD
     }
     private val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = TEXT
+        color = role(context, R.attr.colorOnReaderSurface)
         textSize = WIDTH * 0.045f
     }
     private val reasonPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = MUTED
+        color = role(context, R.attr.colorOnReaderSurfaceVariant)
         textSize = WIDTH * 0.04f
     }
     private val textWidth = (WIDTH * 0.8f).toInt()
@@ -111,9 +115,7 @@ class ErrorPageDrawable(
         /** A portrait page: 1:1.414, the ISO paper ratio. */
         const val WIDTH = 1000
         const val HEIGHT = 1414
-        const val CARD = 0xFF262626.toInt()
-        const val LINE = 0xFF5A5A5A.toInt()
-        const val TEXT = 0xFFE0E0E0.toInt()
-        const val MUTED = 0xFF9E9E9E.toInt()
+
+        fun role(context: Context, attr: Int): Int = MaterialColors.getColor(context, attr, "ErrorPageDrawable")
     }
 }

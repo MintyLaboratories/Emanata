@@ -49,7 +49,7 @@
                 android:layout_margin="3dp"
                 android:paddingHorizontal="6dp"
                 android:paddingVertical="1dp"
-                android:textColor="@android:color/white"
+                android:textColor="?attr/colorOnPrimary"
                 android:textSize="9.5sp"
                 android:visibility="gone"
                 tools:text="12/40"
@@ -101,7 +101,7 @@
             android:padding="3dp"
             android:src="@drawable/ic_star"
             android:visibility="gone"
-            app:tint="@color/star_active"
+            app:tint="?attr/colorFavorite"
             tools:visibility="visible" />
     </LinearLayout>
 

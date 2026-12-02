@@ -28,7 +28,7 @@
         android:paddingHorizontal="6dp"
         android:paddingVertical="1dp"
         android:gravity="center"
-        android:textColor="@android:color/white"
+        android:textColor="?attr/colorOnImageScrim"
         android:textSize="11sp"
         tools:text="12" />
 
@@ -42,6 +42,6 @@
         android:importantForAccessibility="no"
         android:src="@drawable/ic_check_circle"
         android:visibility="gone"
-        app:tint="@color/md_primary" />
+        app:tint="?attr/colorSelection" />
 
 </FrameLayout>

@@ -52,12 +52,12 @@ class AiSizeSlider @JvmOverloads constructor(context: Context, attrs: AttributeS
     /** Hears each change by the user; [done] once a drag ends, or on a key or accessibility step. */
     var onChange: ((thresholds: AiThresholds, done: Boolean) -> Unit)? = null
 
-    val upscaleColor = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary, Color.BLUE)
-    val cleanupColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorTertiary, Color.MAGENTA)
-    private val onUpscale = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary, Color.WHITE)
-    private val onCleanup = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnTertiary, Color.WHITE)
-    private val trackColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant, Color.LTGRAY)
-    private val labelColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY)
+    val upscaleColor = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)
+    val cleanupColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorTertiary)
+    private val onUpscale = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnPrimary)
+    private val onCleanup = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnTertiary)
+    private val trackColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceVariant)
+    private val labelColor = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant)
 
     private val density = resources.displayMetrics.density
     private fun dp(v: Float) = v * density

@@ -77,14 +77,25 @@
 
     <color name="reader_card">#F21C1B22</color>
     <color name="reader_on_surface_dim">#B3FFFFFF</color>
+    <color name="reader_bar_fade">#D9000000</color>
+    <color name="on_reader">#FFFFFFFF</color>
 
     <color name="star_active">#F59E0B</color>
 
     <!-- Highlights and tracks over the black reader. -->
     <color name="reader_accent">#FFC0C1FF</color>
     <color name="seek_scrim">#59000000</color>
-    <color name="seek_panel">#E6101014</color>
     <color name="seek_placeholder">#26FFFFFF</color>
     <color name="pill_track">#4DFFFFFF</color>
+
+    <!-- The card standing in for a page that could not be loaded. -->
+    <color name="reader_surface">#FF262626</color>
+    <color name="reader_outline">#FF5A5A5A</color>
+    <color name="on_reader_surface">#FFE0E0E0</color>
+    <color name="on_reader_surface_variant">#FF9E9E9E</color>
+
+    <color name="scrim">#FF000000</color>
+    <color name="image_scrim">#80000000</color>
+    <color name="on_image_scrim">#FFFFFFFF</color>
 
 </resources>

@@ -10,6 +10,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -158,7 +159,7 @@ class SeekPreviewAdapter(
     private fun mark(holder: Holder, on: Boolean) {
         val context = holder.root.context
         holder.frame.background = if (on) ContextCompat.getDrawable(context, R.drawable.bg_seek_current) else null
-        holder.label.setTextColor(ContextCompat.getColor(context, if (on) R.color.reader_accent else R.color.reader_on_surface_dim))
+        holder.label.setTextColor(MaterialColors.getColor(holder.label, if (on) R.attr.colorReaderAccent else R.attr.colorOnReaderDim))
         holder.label.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
     }
 
@@ -212,7 +213,7 @@ class SeekPreviewAdapter(
         val res = slot.image.resources
         val name = source.pageName(page) ?: res.getString(R.string.page_number, page + 1)
         slot.image.scaleType = ImageView.ScaleType.FIT_CENTER
-        slot.image.setImageDrawable(ErrorPageDrawable(res.getString(R.string.error_load), name, ""))
+        slot.image.setImageDrawable(ErrorPageDrawable(slot.image.context, res.getString(R.string.error_load), name, ""))
     }
 
     private fun showRender(slot: Slot, bitmap: Bitmap) {

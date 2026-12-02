@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
@@ -428,6 +429,12 @@ class PageAdapter(
 
     /** Where [gate]'s decoders are taken, one at a time: decodes get them in the order they are asked for. */
     private val inOrder = AppDispatchers.io.limitedParallelism(1)
+
+    /** Where an auto-crop [measure] takes its decoder ([inOrder]); tests swap it. */
+    internal var measureQueue: CoroutineDispatcher = inOrder
+
+    /** Where an auto-crop [measure] decodes; tests swap it. */
+    internal var measureIo: CoroutineDispatcher = AppDispatchers.io
 
     /** The heap limit the page cache is sized by ([cacheBytes], [fitCache]); tests set it. */
     internal var heapBytes: Long = Runtime.getRuntime().maxMemory()
@@ -1322,12 +1329,12 @@ class PageAdapter(
         val seg = chapter.value
         seg.loads.incrementAndGet()
         // Starts at once: it asks for a decoder in call order, and its finally runs even when a
-        // release comes next. It resumes from the IO pool, so posted outside any layout pass.
+        // release comes next.
         scope.launch {
             try {
-                withContext(inOrder) {
+                withContext(measureQueue) {
                     gate.withPermit {
-                        withContext(AppDispatchers.io) {
+                        withContext(measureIo) {
                             runCatching {
                                 Decoders.measuring({ box, w, h -> bounds[page] = PageBounds.Found(box, w, h) }) {
                                     seg.source.loadPage(page - chapter.first, MEASURE).recycle()
@@ -1336,6 +1343,9 @@ class PageAdapter(
                         }
                     }
                 }
+                // Queued on the main thread, so the item can be rebound: an IO part that ends before
+                // this thread suspends goes on at once, inside the bind that asked, mid-layout.
+                withContext(AppDispatchers.mainQueued) {}
             } finally {
                 releaseLoad(seg)
                 measuring.remove(page)

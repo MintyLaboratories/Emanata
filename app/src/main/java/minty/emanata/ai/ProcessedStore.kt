@@ -289,8 +289,18 @@ class ProcessedStore(
         /** The name of a book's mark that it was zoomed in ([markZoomed]), after its files' prefix. */
         internal const val ZOOMED_SUFFIX = "-zoomed"
 
-        /** The page number in a key made by [keyOf]; null when it holds none. */
-        private fun indexOf(key: String): Int? = key.substringAfter('|', "").substringBefore('|').toIntOrNull()
+        /**
+         * The page number in a key made by [keyOf]: the field after its book key, "id:<hex>", or
+         * "<path>|<length>|<modified>" for a book whose ID was not read (BookIds.keyOf); null when it holds none.
+         */
+        private fun indexOf(key: String): Int? =
+            (if (key.startsWith(ID_KEY)) null else NO_ID_KEY.find(key)?.groupValues?.get(1)?.toIntOrNull())
+                ?: key.substringAfter('|', "").substringBefore('|').toIntOrNull()
+
+        private const val ID_KEY = "id:"
+
+        /** A book key without an ID (BookIds.keyOf) and the page number after it, at the start of a key. */
+        private val NO_ID_KEY = Regex("""^.*?\|\d+\|-?\d+\|(\d+)\|""")
 
         /** Each book's bookmark in [library], in its own page numbering, by its files' prefix ([CacheFiles.prefixOf]): for [marks]. */
         fun marksOf(library: Library): Map<String, Int> {

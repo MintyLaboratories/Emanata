@@ -328,6 +328,19 @@ class ProcessedStoreTest {
     }
 
     @Test
+    fun aBookWhoseIdIsNotReadRanksItsDetailsByItsOwnPageNumbers() {
+        // The key a book gets when its ID does not read: its path, length and time.
+        val book = "/books/c.cbz|4096|1700000000000"
+        val dir = File(tmp.root, "pages")
+        val store = ProcessedStore(dir, PngPageCodec, now, maxBytes = Long.MAX_VALUE)
+        detailsOf(store, dir, 0, 1, 3, 4, book = book)
+        store.reading(book, 2)
+        // Details may take half: room for two of four.
+        ProcessedStore.trim(dir, 5 * largestDetail(dir), free = Long.MAX_VALUE / 4, marks = store.bookmarks())
+        assertEquals("one before and one after the page read stay", listOf(1, 3), (0..4).filter { store.hasDetail(key(index = it, bookKey = book)) })
+    }
+
+    @Test
     fun theStartupTrimKeepsTheDetailsNearestAClosedBooksBookmarkInTheLibrary() {
         val cacheDir = tmp.newFolder("cache")
         val dir = ProcessedStore.dirIn(cacheDir)

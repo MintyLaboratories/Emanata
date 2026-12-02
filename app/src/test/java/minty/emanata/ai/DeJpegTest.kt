@@ -219,6 +219,37 @@ class DeJpegTest {
     }
 
     @Test
+    fun matchesTheReferenceImplementation() {
+        // Written by tools/dejpeg/fixtures.py: a generated page, its decode and the numpy reference's output.
+        fun fixture(name: String): ByteArray = javaClass.getResourceAsStream("/dejpeg/$name")!!.use { it.readBytes() }
+        val tables = JpegTables.parse(fixture("page-q50.jpg"))!!
+        val decoded = Decoders.decode(fixture("page-q50-decoded.png"), Target())
+        val reference = Decoders.decode(fixture("page-q50-reference.png"), Target())
+        val out = DeJpeg.filter(decoded, tables, gray = false, threads = 2)!!
+        assertTrue("luma ${psnr(reference, out)} dB", psnr(reference, out) >= PARITY_LUMA)
+        assertTrue("chroma ${chromaPsnr(reference, out)} dB", chromaPsnr(reference, out) >= PARITY_CHROMA)
+        assertTrue("the reference differs from its input", psnr(decoded, reference) < PARITY_LUMA - 10)
+    }
+
+    @Test
+    fun keepsGrainAwayFromInkAndStillCleansBesideIt() {
+        val clean = grain()
+        val bytes = jpeg(clean, 50)
+        val page = Decoders.decode(bytes, Target())
+        val out = DeJpeg.filter(page, JpegTables.parse(bytes)!!, gray = false, threads = 2)!!
+        // Grain: the left half, away from its border.
+        val field = intArrayOf(12, 12, W / 2 - 12, H - 12)
+        val kept = detail(out, field) / detail(page, field)
+        assertTrue("grain kept: $kept", kept >= MIN_GRAIN_KEPT)
+        // Ink on a plain ground: the right half.
+        val right = W / 2 + 8
+        val inkClean = Bitmap.createBitmap(clean, right, 0, W - right, H)
+        val before = psnr(inkClean, Bitmap.createBitmap(page, right, 0, W - right, H))
+        val after = psnr(inkClean, Bitmap.createBitmap(out, right, 0, W - right, H))
+        assertTrue("beside ink: $before -> $after dB", after > before + MIN_GAIN)
+    }
+
+    @Test
     fun theSameOnOneThreadAsOnMany() {
         val bytes = jpeg(tall(), 70)
         val page = Decoders.decode(bytes, Target())
@@ -314,6 +345,54 @@ class DeJpegTest {
             c.drawText("DON'T!", w * 0.15f, h * 0.38f, text)
             return b
         }
+
+        /** Grain (2 x 2 cells of random yellows) on the left half; ink strokes on a plain pale ground on the right. */
+        fun grain(): Bitmap {
+            val b = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888)
+            val r = Random(886)
+            val px = IntArray(W * H)
+            val cells = Array(H / 2 + 1) { IntArray(W / 2 + 1) { r.nextInt(-40, 41) } }
+            for (y in 0 until H) for (x in 0 until W) {
+                px[y * W + x] = if (x < W / 2) {
+                    val d = cells[y / 2][x / 2]
+                    Color.rgb((215 + d).coerceIn(0, 255), (200 + d).coerceIn(0, 255), (120 + d / 2).coerceIn(0, 255))
+                } else Color.rgb(236, 226, 240)
+            }
+            b.setPixels(px, 0, W, 0, 0, W, H)
+            val ink = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.rgb(20, 20, 24)
+                style = Paint.Style.STROKE
+                strokeWidth = 2.5f
+            }
+            val c = Canvas(b)
+            for (i in 0 until 5) c.drawLine(W * 0.56f + i * 18, H * 0.1f, W * 0.62f + i * 14, H * 0.9f, ink)
+            c.drawCircle(W * 0.8f, H * 0.5f, H * 0.25f, ink)
+            return b
+        }
+
+        /** RMS of the luma of [b] less its 3 x 3 mean, over [box] (left, top, right, bottom). */
+        fun detail(b: Bitmap, box: IntArray): Double {
+            val p = pixels(b)
+            var se = 0.0
+            var n = 0
+            for (y in box[1] until box[3]) for (x in box[0] until box[2]) {
+                var m = 0.0
+                for (dy in -1..1) for (dx in -1..1) m += luma(p[(y + dy) * b.width + x + dx]) / 9
+                val d = luma(p[y * b.width + x]) - m
+                se += d * d
+                n++
+            }
+            return sqrt(se / n)
+        }
+
+        /** Least luma PSNR against the reference implementation's output, in dB. */
+        const val PARITY_LUMA = 50.0
+
+        /** Least chroma PSNR against the reference implementation's output, in dB. */
+        const val PARITY_CHROMA = 45.0
+
+        /** Least share of grain detail (luma less its 3 x 3 mean) kept away from ink. */
+        const val MIN_GRAIN_KEPT = 0.9
 
         /** [art] tall enough for several strips. */
         fun tall(): Bitmap = art(97, DeJpeg.STRIP * 2 + 41)

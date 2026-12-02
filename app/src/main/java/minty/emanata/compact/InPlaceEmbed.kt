@@ -45,8 +45,8 @@ class InPlaceEmbed(
     /** Hears each step of writing a book; tests throw from it as if the app stopped there. */
     private val step: (Step) -> Unit = {}
 ) {
-    /** The steps of [write], each heard once done. */
-    enum class Step { SAVED, RENAMED, PART_WRITTEN, WRITTEN, CUT, SYNCED, CHECKED }
+    /** The steps of [write], each heard once done; [DONE] once nothing is kept to undo it. */
+    enum class Step { SAVED, RENAMED, PART_WRITTEN, WRITTEN, CUT, SYNCED, CHECKED, DONE }
 
     /** Why a book is not embedded in place. */
     enum class Why {
@@ -214,6 +214,7 @@ class InPlaceEmbed(
             }
             // Done: nothing to undo any more.
             journal.delete()
+            step(Step.DONE)
         } finally {
             ACTIVE -= journal.absolutePath
         }

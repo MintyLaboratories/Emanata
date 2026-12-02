@@ -247,8 +247,8 @@ class InPlaceEmbedTest {
         zip("None.cbz", pages, comment = "Kept text")
     )
 
-    /** The steps writing [book] goes through: a rename only where a ComicInfo.xml is earlier. */
-    private fun stepsOf(book: File) = InPlaceEmbed.Step.entries.filter { it != InPlaceEmbed.Step.RENAMED || book.name == "First.cbz" }
+    /** The steps writing [book] goes through with something to undo: a rename only where a ComicInfo.xml is earlier. */
+    private fun stepsOf(book: File) = InPlaceEmbed.Step.entries.filter { it != InPlaceEmbed.Step.DONE && (it != InPlaceEmbed.Step.RENAMED || book.name == "First.cbz") }
 
     @Test
     fun aStopAtEveryStepIsUndoneAtTheNextStart() {

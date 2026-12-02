@@ -16,7 +16,8 @@ class Handovers(private val dir: File) {
     /**
      * The data of book [old] at [book] to hand to [new], its rebuilt file at [target]; the
      * book's file [removed] or not; book page `i` is now page [moves]`[i]` of [pageCount];
-     * the pages byte-identical in the new file, whose caches follow them ([same]), none when null.
+     * the pages byte-identical in the new file, whose caches follow them ([same]), none when null;
+     * [namesKept] when the new file names its pages as the book did, its own charset kept.
      */
     class Entry(
         val old: BookId,
@@ -27,6 +28,7 @@ class Handovers(private val dir: File) {
         val moves: IntArray,
         val pageCount: Int,
         val same: BookCaches.SamePages? = null,
+        val namesKept: Boolean = false,
         internal val file: File? = null
     )
 
@@ -41,6 +43,7 @@ class Handovers(private val dir: File) {
             .put("removed", entry.removed)
             .put("moves", JSONArray(entry.moves.toList()))
             .put("pageCount", entry.pageCount)
+            .put("namesKept", entry.namesKept)
         entry.same?.let { same ->
             json.put(
                 "same",
@@ -58,7 +61,7 @@ class Handovers(private val dir: File) {
         }
         val file = File(dir, name)
         if (!temp.renameTo(file)) throw java.io.IOException("Cannot keep ${file.name}")
-        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, file)
+        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, file)
     }
 
     fun remove(entry: Entry) {
@@ -76,7 +79,7 @@ class Handovers(private val dir: File) {
                 Entry(
                     BookId.parse(o.getString("old"))!!, BookId.parse(o.getString("new"))!!, o.getString("book"), o.getString("target"),
                     o.getBoolean("removed"), IntArray(moves.length()) { moves.getInt(it) }, o.getInt("pageCount"),
-                    o.optJSONObject("same")?.let(::samePages), file
+                    o.optJSONObject("same")?.let(::samePages), o.optBoolean("namesKept"), file
                 )
             }.getOrNull()
             if (entry == null) file.delete()

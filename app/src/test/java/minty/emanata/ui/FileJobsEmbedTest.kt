@@ -19,6 +19,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.meta.BookMetadata
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.DirectionDetection
+import minty.emanata.reader.NameCharset
 import minty.emanata.reader.PageSizes
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
@@ -28,6 +29,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -211,6 +213,52 @@ class FileJobsEmbedTest {
         assertEquals(old.id, bookId(book))
         assertTrue(library.isFavorite(old.id))
         assertTrue(File(context.filesDir, "embed-journals").listFiles().isNullOrEmpty())
+    }
+
+    /** A book whose pages are named in Shift_JIS, without the UTF-8 flag. */
+    private fun shiftJis(): Pair<File, List<String>> {
+        val names = listOf("ページ01.png", "ページ02.png", "ページ10.png")
+        val book = File(tmp.root, "Book.cbz")
+        ZipOutputStream(book.outputStream(), charset("Shift_JIS")).use { zip ->
+            for ((name, data) in names.zip(pages.map { it.second })) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return book to names
+    }
+
+    @Test
+    fun theBooksOwnCharsetStaysWithItsNames() {
+        val (book, names) = shiftJis()
+        val old = ref(book)
+        library.setNameCharset(old, "Shift_JIS")
+        embed(book) as FileWork.Outcome.Done
+        val now = bookId(book)
+        assertNotEquals(old.id, now)
+        assertEquals("Shift_JIS", library.nameCharset(now))
+        // Read as the app reads it: the names as they were, in their order.
+        val read = ArchiveReader.open(book, NameCharset.forBook(now, "UTF-8"))!!.use { r -> r.entries.map { it.path }.filter { it.endsWith(".png") } }
+        assertEquals(names, read)
+    }
+
+    @Test
+    fun aBookStoppedBeforeItsDataFollowedKeepsItsCharsetAtTheNextStart() {
+        val (book, _) = shiftJis()
+        val old = ref(book)
+        library.setFavorite(old, true)
+        library.setNameCharset(old, "Shift_JIS")
+        jobs.embedSteps = { if (it == InPlaceEmbed.Step.DONE) throw StoppedHere() }
+        assertThrows(StoppedHere::class.java) { embed(book) }
+        val now = bookId(book)
+        assertNotEquals(old.id, now)
+        assertTrue(library.isFavorite(old.id))
+        // The next start.
+        FileJobs(context, library, Prefs(context)).recover()
+        assertTrue(library.isFavorite(now))
+        assertEquals("Shift_JIS", library.nameCharset(now))
+        assertTrue(jobs.handovers.entries().isEmpty())
     }
 
     private class StoppedHere : Error("Stopped")

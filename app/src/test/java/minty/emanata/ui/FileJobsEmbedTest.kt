@@ -1,0 +1,203 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.compact.Compactor
+import minty.emanata.compact.InPlaceEmbed
+import minty.emanata.compact.OutputMarks
+import minty.emanata.compact.PageWork
+import minty.emanata.data.BookFacts
+import minty.emanata.data.BookFactsCache
+import minty.emanata.data.BookIds
+import minty.emanata.data.Bookmark
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
+import minty.emanata.data.Prefs
+import minty.emanata.data.ReadingDirection
+import minty.emanata.files.FileWork
+import minty.emanata.meta.BookMetadata
+import minty.emanata.reader.ArchiveReader
+import minty.emanata.reader.DirectionDetection
+import minty.emanata.reader.PageSizes
+import minty.emanata.testing.FakeImages
+import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.bookId
+import minty.emanata.testing.ref
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/** "Convert › Embed metadata" as queued: ZIP books written in place, their data following, a stopped write undone at the next start. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class FileJobsEmbedTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var context: Context
+    private lateinit var library: Library
+    private lateinit var jobs: FileJobs
+
+    private object Going : FileWork.Progress {
+        override val alive = true
+
+        override fun report(done: Long, total: Long) = Unit
+
+        override fun stoppable(can: Boolean) = Unit
+
+        override fun item(name: String, index: Int, count: Int) = Unit
+    }
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
+        File(context.filesDir, "embed-journals").deleteRecursively()
+        BookFactsCache.reset()
+        library = Library(context)
+        jobs = FileJobs(context, library, Prefs(context)) { PageWork(FakeJxl(), FakeImages()) }
+    }
+
+    private fun page(n: Int) = ByteArray(4000) { ((it * 5 + n) % 241).toByte() }
+
+    private val pages = listOf("01.png" to page(1), "02.png" to page(2), "10.png" to page(3))
+
+    private val info = "<ComicInfo><Title>Sample</Title></ComicInfo>".toByteArray()
+
+    private fun zip(name: String, entries: List<Pair<String, ByteArray>>): File {
+        val file = File(tmp.root, name)
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for ((path, data) in entries) {
+                zip.putNextEntry(
+                    ZipEntry(path).apply {
+                        method = ZipEntry.STORED
+                        size = data.size.toLong()
+                        crc = CRC32().apply { update(data) }.value
+                    }
+                )
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return file
+    }
+
+    private val rtl = BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK))
+
+    private fun embed(vararg books: File, reviewed: (File) -> BookMetadata = { rtl }): FileWork.Outcome {
+        val paths = books.map { it.absolutePath }
+        return jobs.embedInPlace(paths, books.associate { it.absolutePath to reviewed(it) }, jobs.look(paths), Going)
+    }
+
+    private fun comicInfo(book: File): String = ZipFile(book).use { z -> String(z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes()) }
+
+    @Test
+    fun aZipBookIsWrittenInPlaceAndItsDataFollows() {
+        val book = zip("Book.cbz", listOf("ComicInfo.xml" to info) + pages)
+        val old = ref(book)
+        library.setFavorite(old, true)
+        library.setHiddenPages(old, setOf(1), 3)
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 2, 3, 5, old.id))
+        library.addBookmark(Bookmark(book.absolutePath, book.name, 1, "note", 5, old.id))
+        val names = pages.map { it.first }
+        PageSizes(PageSizes.dirIn(context.cacheDir)).write("id:${old.id.hex}", names, Array(3) { intArrayOf(100 + it, 150) })
+        val facts = BookFacts(3, 2014, DirectionDetection.Detected(ReadingDirection.RTL, DirectionDetection.Source.PUBLISHER))
+        BookFactsCache(context).put(old.id, facts)
+        val time = book.lastModified()
+        val outcome = embed(book) as FileWork.Outcome.Done
+        assertEquals(1, outcome.count)
+        assertEquals(book.absolutePath, outcome.path)
+        assertTrue(outcome.gone.isEmpty())
+        val now = bookId(book)
+        assertNotEquals(old.id, now)
+        assertTrue(comicInfo(book).contains("<Manga>YesAndRightToLeft</Manga>"))
+        assertTrue(comicInfo(book).contains("<Title>Sample</Title>"))
+        ZipFile(book).use { z -> for ((name, bytes) in pages) assertArrayEquals(bytes, z.getInputStream(z.getEntry(name)).readBytes()) }
+        assertEquals(1, ZipInputStream(book.inputStream()).use { z -> generateSequence { z.nextEntry }.count { it.name == "ComicInfo.xml" } })
+        assertEquals(time, book.lastModified())
+        assertTrue(library.isFavorite(now))
+        assertEquals(setOf(1), library.hiddenPages(now))
+        assertEquals(2, library.historyFor(now)!!.page)
+        assertEquals(listOf(1), library.bookmarksFor(now).map { it.page })
+        assertFalse(library.hasData(old.id))
+        // Every page is byte for byte as it was: their caches and the book's facts follow.
+        assertArrayEquals(intArrayOf(101, 150), PageSizes(PageSizes.dirIn(context.cacheDir)).read("id:${now.hex}", names)!![1])
+        assertEquals(facts, BookFactsCache(context).get(now))
+        assertTrue(jobs.handovers.entries().isEmpty())
+        assertEquals(now, BookIds.find(book))
+    }
+
+    @Test
+    fun anUnreadableComicInfoIsNamedAndTheBookLeftAsItWas() {
+        val good = zip("Good.cbz", pages)
+        val bad = zip("Bad.cbz", pages + ("ComicInfo.xml" to "<ComicInfo><Title>".toByteArray()))
+        val before = bad.readBytes()
+        val outcome = embed(good, bad) as FileWork.Outcome.Done
+        assertEquals(1, outcome.count)
+        assertEquals(listOf("Bad.cbz"), outcome.summary!!.infoKept)
+        assertEquals(1, outcome.summary!!.unchanged)
+        assertArrayEquals(before, bad.readBytes())
+        assertTrue(comicInfo(good).contains("YesAndRightToLeft"))
+    }
+
+    @Test
+    fun anotherFormatFailsAndTheRestGoOn() {
+        val rar = File(tmp.root, "Book.cbr").apply { writeBytes(minty.emanata.reader.Fixtures.rar5Bytes(*pages.toTypedArray())) }
+        val good = zip("Good.cbz", pages)
+        val outcome = embed(rar, good) as FileWork.Outcome.Failed
+        assertEquals(1, outcome.done)
+        assertTrue(outcome.error is InPlaceEmbed.Refused)
+        assertTrue(comicInfo(good).contains("YesAndRightToLeft"))
+    }
+
+    @Test
+    fun theMarkSaysEmbedAndKeepsAVerifiedChain() {
+        val book = zip("Book.cbz", pages)
+        assertTrue(OutputMarks.write(book, ByteArray(0), listOf(OutputMarks.Operation.COMPACT), BookIds.xxh3))
+        embed(book) as FileWork.Outcome.Done
+        assertEquals("Emanata", OutputMarks.verified(book, BookIds.xxh3).compactedBy)
+    }
+
+    @Test
+    fun aWriteTheAppStoppedMidwayIsUndoneAtTheNextStartAndTheDataStays() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val old = ref(book)
+        library.setFavorite(old, true)
+        val original = book.readBytes()
+        // As the queued job would, but stopped once the tail is half written.
+        val stopping = InPlaceEmbed(File(context.filesDir, "embed-journals")) { if (it == InPlaceEmbed.Step.PART_WRITTEN) throw StoppedHere() }
+        val plan = ArchiveReader.open(book, "UTF-8")!!.use { stopping.plan(book, it, Compactor.Embedding("T", null) { rtl }) }
+        try {
+            stopping.write(plan)
+        } catch (e: StoppedHere) {
+            // The app is gone.
+        }
+        assertFalse(original.contentEquals(book.readBytes()))
+        // The next start.
+        FileJobs(context, library, Prefs(context)).recover()
+        assertArrayEquals(original, book.readBytes())
+        assertEquals(old.id, bookId(book))
+        assertTrue(library.isFavorite(old.id))
+        assertTrue(File(context.filesDir, "embed-journals").listFiles().isNullOrEmpty())
+    }
+
+    private class StoppedHere : Error("Stopped")
+}

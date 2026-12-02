@@ -975,8 +975,11 @@ class ReaderAi internal constructor(
          */
         const val WARM = 2.5
 
-        /** Zoom details of books not zoomed in held for a zoom at most ([zoomed]): the pages near the one read. */
-        const val UNWRITTEN = 8
+        /**
+         * Zoom details of books not zoomed in held for a zoom at most ([zoomed]): every page the
+         * reader keeps a detail for (seven items, two pages each in a spread).
+         */
+        const val UNWRITTEN = 16
 
         /** The longest a page may take, however slow its chain. */
         const val MAX_TIMEOUT_MS = 120_000L

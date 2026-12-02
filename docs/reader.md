@@ -165,7 +165,7 @@ The fit modes are fit screen, fit width, fit height and stretch.
 - That output is kept for the item read, the one before it and up to five after it.
 - All of it shares one memory budget and is freed when the reader is hidden.
 - Leaving the reader frees all its pages 2 s after the page AI is working on ends: a garbage collection runs then, as an idle library would not start one.
-- The output is also kept on disk with the processed page. A page read back from disk (a book opened again) zooms from it with no model run.
+- Once a book has been zoomed in, the output is also kept on disk with the processed page. A page read back from disk (a book opened again) zooms from it with no model run. Books never zoomed in keep none on disk.
 - The zoomed page keeps its output while zoomed; the other page of a spread lets go of its own first. A zoomed page whose output was let go of reads it back from disk at once; with none on disk, it is made again before any page read ahead.
 
 ### Auto-crop and preloading

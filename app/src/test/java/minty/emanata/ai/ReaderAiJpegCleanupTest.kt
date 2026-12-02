@@ -135,14 +135,13 @@ class ReaderAiJpegCleanupTest {
     }
 
     @Test
-    fun aJpegPageReducedForItsSizeSkipsTheFilter() {
+    fun aJpegPageOverEightMegapixelsIsStillFilteredAtFullSize() {
         prefs.setAiModel(AiStep.UPSCALE, null)
         val book = object : PageSource by Book(listOf(jpeg)) {
-            // Larger than a chain reads: decoded reduced.
             override fun pageSize(index: Int) = intArrayOf(4000, 3000)
         }
         val out = ai.enhance(book, 0, Target(4000, 3000), 4000, 3000) { false }
-        assertEquals(Fallback.UNNEEDED, (out as AiOutcome.Skipped).why)
+        assertTrue("$out", out is AiOutcome.Done)
     }
 
     @Test

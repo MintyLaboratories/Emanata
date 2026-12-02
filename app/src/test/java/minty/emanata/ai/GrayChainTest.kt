@@ -39,7 +39,8 @@ class GrayChainTest {
 
     private fun colorPage(w: Int, h: Int): Bitmap {
         val r = Random(w * 7 + h)
-        return bitmapOf(IntArray(w * h) { 0xFF000000.toInt() or r.nextInt(1 shl 24) }, w, h)
+        // Red at least 64: random colors alone average to gray.
+        return bitmapOf(IntArray(w * h) { 0xFF400000.toInt() or r.nextInt(1 shl 24) }, w, h)
     }
 
     private fun session(model: FakeModel) = Session(model, ModelProbe.measure(model), 48)

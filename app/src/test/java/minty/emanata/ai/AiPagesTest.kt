@@ -32,7 +32,8 @@ class AiPagesTest {
 
     private fun page(w: Int, h: Int): Bitmap {
         val r = Random(w + h)
-        val px = IntArray(w * h) { 0xFF000000.toInt() or r.nextInt(1 shl 24) }
+        // Red at least 64: random colors alone average to gray ([GrayPages]).
+        val px = IntArray(w * h) { 0xFF400000.toInt() or r.nextInt(1 shl 24) }
         return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
             setPixels(px, 0, w, 0, 0, w, h)
             setHasAlpha(false)

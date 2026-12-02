@@ -10,6 +10,7 @@ Which files open, how pages decode and how they are scaled.
 | avif | `ImageSource` | libavif with dav1d, built from source (`app/src/main/cpp`) |
 | jxl | `ImageSource` | libjxl as jxl-coder ships it, through our JNI binding (`jxl_page.c`); jxl-coder itself for images without an sRGB rendering |
 | tif/tiff | `ImageSource` | built-in `Tiff` (strips/tiles; none, PackBits, LZW, Deflate; JPEG via the platform) |
+| jp2/j2k/jpx | `ImageSource` | OpenJPEG 2.5.4 as JP2ForAndroid bundles it (`Jp2`) |
 | zip / cbz | `ArchiveSource` + `ZipReader` | `java.util.zip` |
 | rar / cbr | `ArchiveSource` + `RarReader` | libarchive, built from source from a pinned commit of its fork that reads solid RAR 4 (RAR 4 and 5; see [RAR limits](#rar-limits)) |
 | 7z / cb7 | `ArchiveSource` + `SevenZipReader` | Apache Commons Compress |
@@ -20,7 +21,7 @@ Which files open, how pages decode and how they are scaled.
 
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.
 - Every image, in an archive or not, decodes through `Decoders`, which picks the decoder from the magic bytes (`ImageKind`).
-- PNG, JPEG XL and TIFF sizes come from the header alone (`ImageHeaders`, `Tiff`).
+- PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
 
 ### RAR limits
 
@@ -65,6 +66,15 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - The decode runs on one thread per large core, pinned to those cores (`jxl_runner.c`).
 - It stops between steps once the page is no longer wanted.
 - Two kinds of image go to jxl-coder: those libjxl cannot give in sRGB without a color manager (lossless with an ICC profile), and HDR ones.
+
+### JPEG 2000
+
+- JP2 and JPX files and bare codestreams decode whole, on one thread, through JP2ForAndroid's OpenJPEG.
+- The library hands the pixels over as a Java array before the bitmap, so a decode holds them twice. Two decode at once at most.
+- Past the 50 MP cap or a quarter of the Java heap, a decode skips the image's finest resolution levels, which halves each side per level and skips their work too. An image still past a quarter of the heap at its coarsest level does not open.
+- Zoom detail is decoded whole too: the library has no region decoding at this version.
+- RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB. ICC profiles are ignored: colors are taken as sRGB.
+- Samples deeper than 8 bits are cut to 8. Images under 8 bits per sample (bilevel scans) do not decode.
 
 ## Scaling
 

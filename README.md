@@ -38,7 +38,7 @@ To bring your library across:
 <!-- Screenshot: docs/img/reader-spread.png: two facing pages side by side. -->
 
 - Opens CBZ, CBR, CB7, CBT and PDF files, and folders of images.
-- Reads WebP, JPEG XL, AVIF, TIFF and more: [formats and rendering](docs/formats.md).
+- Reads WebP, JPEG XL, AVIF, TIFF, JPEG 2000 and more: [formats and rendering](docs/formats.md).
 - Left to right, right to left or top to bottom; page by page or as one long strip.
 - Two pages side by side, if you want.
 - Pages are scaled with care, so they stay sharp when you zoom.

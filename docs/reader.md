@@ -6,7 +6,7 @@ Reading a book: layouts, spreads, zoom, tap zones, page tools and chapters.
 
 | Kind | Extensions |
 | --- | --- |
-| Images | `jpg`, `jpeg`, `png`, `gif` (first frame), `bmp`, `webp`, `avif`, `heic`/`heif`, `jxl`, `tif`/`tiff` (first page) |
+| Images | `jpg`, `jpeg`, `png`, `gif` (first frame), `bmp`, `webp`, `avif`, `heic`/`heif`, `jxl`, `tif`/`tiff` (first page), `jp2`/`j2k`/`jpx` (JPEG 2000) |
 | Archives | `zip`/`cbz`, `rar`/`cbr`, `7z`/`cb7`, `tar`/`cbt` |
 | Documents | `pdf` |
 

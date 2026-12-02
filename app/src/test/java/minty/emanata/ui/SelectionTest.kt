@@ -128,6 +128,10 @@ class SelectionTest {
         for (name in listOf("a.cbr", "a.cb7", "a.cbt", "a.rar")) assertTrue(name, MoreAction.REPACK_CBZ in SelectionActions.more(listOf(book(name)), all, any))
         for (name in listOf("a.cbz", "a.zip", "a.pdf")) assertFalse(name, MoreAction.REPACK_CBZ in SelectionActions.more(listOf(book(name)), all, any))
         assertTrue(MoreAction.REPACK_CBZ in SelectionActions.more(listOf(folder("Sub")), all, any))
+        // Embed metadata for every archive and folder it can rebuild: ZIP ones in place, the rest pointed to Repack.
+        for (name in listOf("a.cbz", "a.cbr", "a.cb7")) assertTrue(name, MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book(name)), all, any))
+        assertTrue(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(folder("Sub")), all, any))
+        assertFalse(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book("a.cbz")), all, facts))
     }
 
     @Test

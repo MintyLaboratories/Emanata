@@ -8,6 +8,7 @@ import minty.emanata.R
 import minty.emanata.data.MoreAction.BOOK_INFO
 import minty.emanata.data.MoreAction.COMPACT
 import minty.emanata.data.MoreAction.CONTINUE_READING
+import minty.emanata.data.MoreAction.EMBED_METADATA
 import minty.emanata.data.MoreAction.MAKE_COMPATIBLE
 import minty.emanata.data.MoreAction.MARK_ALL_READ
 import minty.emanata.data.MoreAction.MARK_ALL_UNREAD
@@ -36,7 +37,7 @@ class MoreActionsTest {
     @Test
     fun defaultOffersEveryItemButPeekInTheAgreedOrder() {
         assertEquals(
-            listOf(CONTINUE_READING, MARK_READ, MARK_UNREAD, MARK_ALL_READ, MARK_ALL_UNREAD, SET_STARTUP, SHOW_IN_FOLDER, BOOK_INFO, NAME_CHARSET, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, PACK, PACK_COMPACTED, REMOVE_FROM_HISTORY, REMOVE_BOOKMARK),
+            listOf(CONTINUE_READING, MARK_READ, MARK_UNREAD, MARK_ALL_READ, MARK_ALL_UNREAD, SET_STARTUP, SHOW_IN_FOLDER, BOOK_INFO, NAME_CHARSET, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, PACK, PACK_COMPACTED, EMBED_METADATA, REMOVE_FROM_HISTORY, REMOVE_BOOKMARK),
             MoreActions.DEFAULT.visible
         )
         // Peek is listed, off.

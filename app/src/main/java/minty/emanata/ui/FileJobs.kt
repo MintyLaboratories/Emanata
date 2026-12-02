@@ -805,8 +805,10 @@ internal class FileJobs(
      */
     fun recover() = synchronized(RECOVERY) {
         // Writes in place first: a book put back as it was keeps its old Book ID, so its data stays.
-        InPlaceEmbed.recover(File(app.filesDir, EMBED_JOURNALS))
+        // One still waiting to be put back keeps its data, and its handover, until it is.
+        val waiting = InPlaceEmbed.recover(File(app.filesDir, EMBED_JOURNALS))
         for (e in handovers.entries()) {
+            if (e.target in waiting) continue
             val placed = File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
             if (placed) {
                 if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, e.removed, e.moves, e.pageCount, e.same, e.namesKept)

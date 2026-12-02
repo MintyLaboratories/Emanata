@@ -215,6 +215,33 @@ class FileJobsEmbedTest {
         assertTrue(File(context.filesDir, "embed-journals").listFiles().isNullOrEmpty())
     }
 
+    @Test
+    fun aBookWaitingToBePutBackKeepsItsDataUntilItIs() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val old = ref(book)
+        library.setFavorite(old, true)
+        val original = book.readBytes()
+        // Stopped once written and checked, before the journal went.
+        jobs.embedSteps = { if (it == InPlaceEmbed.Step.CHECKED) throw StoppedHere() }
+        assertThrows(StoppedHere::class.java) { embed(book) }
+        assertFalse(original.contentEquals(book.readBytes()))
+        // The next start, the book not writable for now.
+        assertTrue(book.setWritable(false))
+        try {
+            FileJobs(context, library, Prefs(context)).recover()
+        } finally {
+            book.setWritable(true)
+        }
+        assertTrue(library.isFavorite(old.id))
+        assertEquals(1, jobs.handovers.entries().size)
+        // A later start.
+        FileJobs(context, library, Prefs(context)).recover()
+        assertArrayEquals(original, book.readBytes())
+        assertTrue(library.isFavorite(old.id))
+        assertTrue(jobs.handovers.entries().isEmpty())
+        assertTrue(File(context.filesDir, "embed-journals").listFiles().isNullOrEmpty())
+    }
+
     /** A book whose pages are named in Shift_JIS, without the UTF-8 flag. */
     private fun shiftJis(): Pair<File, List<String>> {
         val names = listOf("ページ01.png", "ページ02.png", "ページ10.png")

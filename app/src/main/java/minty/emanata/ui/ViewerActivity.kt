@@ -898,8 +898,8 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             if ((favoriteBook to favoriteFolder) != favorites) invalidateOptionsMenu()
         }
         watchUpright()
-        // Thresholds moved in Settings: the pages shown go through the models their sizes call for now.
-        if (readerAi.thresholdsMoved()) adapter?.aiChanged()
+        // Thresholds or a fallback upscaler changed in Settings: the pages shown go through the models they call for now.
+        if (readerAi.rulesMoved()) adapter?.aiChanged()
         adapter?.resumeAi()
     }
 
@@ -4457,7 +4457,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
 
     /**
      * Reads the books' AI chains again; the pages shown go through the new chain when this
-     * book's or the next chapter's changed or the AI thresholds moved, else those the shape of
+     * book's or the next chapter's changed or the AI thresholds or a fallback upscaler changed, else those the shape of
      * the book's pages changed ([aiShapes]) through the models they need now ([replan]).
      */
     private fun aiChanged() {
@@ -4466,7 +4466,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         readerAi.refresh()
         aiKinds()
         val reshaped = aiShapes()
-        val moved = readerAi.thresholdsMoved()
+        val moved = readerAi.rulesMoved()
         val after = books.map { readerAi.chainFor(it) }
         val changed = after != before
         // The chain read changed, if only for a moment: whether AI keeps up is judged afresh, the hour too.

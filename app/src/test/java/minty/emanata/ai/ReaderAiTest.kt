@@ -739,13 +739,19 @@ class ReaderAiTest {
     }
 
     @Test
-    fun thresholdsMovedIsHeardOnce() {
-        assertFalse(ai.thresholdsMoved())
+    fun rulesMovedIsHeardOnce() {
+        assertFalse(ai.rulesMoved())
         thresholds = AiThresholds(cleanupPct = 60)
-        assertTrue(ai.thresholdsMoved())
-        assertFalse(ai.thresholdsMoved())
+        assertTrue(ai.rulesMoved())
+        assertFalse(ai.rulesMoved())
         thresholds = AiThresholds()
-        assertTrue(ai.thresholdsMoved())
+        assertTrue(ai.rulesMoved())
+        // Each chain kind's fallback upscaler counts.
+        for (kind in ChainKind.entries) {
+            prefs.setAiFallback(Prefs.AI_FALLBACK_MAIN, kind)
+            assertTrue(kind.key, ai.rulesMoved())
+            assertFalse(kind.key, ai.rulesMoved())
+        }
     }
 
     @Test
@@ -758,9 +764,9 @@ class ReaderAiTest {
             val b = bookOf(2100, 3150)
             val big = Target(1400, 2100)
             assertEquals(Fallback.UNNEEDED, (app.enhance(b, 0, big, 1400, 2100) { false } as AiOutcome.Skipped).why)
-            assertFalse(app.thresholdsMoved())
+            assertFalse(app.rulesMoved())
             prefs.aiThresholds = AiThresholds(upscalePct = 60)
-            assertTrue(app.thresholdsMoved())
+            assertTrue(app.rulesMoved())
             assertEquals("the upscale runs: put off", AiOutcome.Later, app.enhance(b, 0, big, 1400, 2100) { false })
             prefs.aiThresholds = AiThresholds(upscalePct = 70)
             assertEquals(Fallback.UNNEEDED, (app.enhance(b, 0, big, 1400, 2100) { false } as AiOutcome.Skipped).why)

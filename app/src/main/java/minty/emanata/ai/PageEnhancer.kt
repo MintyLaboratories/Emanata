@@ -174,9 +174,9 @@ class ReaderAi internal constructor(
     /** Page sizes read so far, by book key, page and entry ([placeOf]): [stored] decides the models that run from them without a read. */
     private val sizes = ConcurrentHashMap<String, IntArray>()
 
-    /** The thresholds [thresholdsMoved] last saw. */
+    /** The rules [rulesMoved] last saw. */
     @Volatile
-    private var thresholdsSeen: AiThresholds = thresholds()
+    private var rulesSeen: Rules = rules()
 
     /** Models opened so far by model id; a model that would not open maps to none. Worker thread only. */
     private val sessions = HashMap<String, Session?>()
@@ -345,14 +345,20 @@ class ReaderAi internal constructor(
         return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { (rateOf(it) * REFERENCE_MP).toLong() }
     }
 
+    /** What picks the models a page runs besides its chain: the thresholds and each chain kind's fallback upscaler ([Prefs.aiFallback]). */
+    private data class Rules(val thresholds: AiThresholds, val fallbacks: List<String>)
+
+    private fun rules() = Rules(thresholds(), ChainKind.entries.map { prefs.aiFallback(it) })
+
     /**
-     * True when the thresholds moved since this was last asked (or since this was made): pages
-     * shown processed may need other models now. Only the first caller after a move hears it.
+     * True when the thresholds or a fallback upscaler changed since this was last asked (or since
+     * this was made): pages shown processed may need other models now. Only the first caller
+     * after a change hears it.
      */
-    fun thresholdsMoved(): Boolean {
-        val now = thresholds()
-        if (now == thresholdsSeen) return false
-        thresholdsSeen = now
+    fun rulesMoved(): Boolean {
+        val now = rules()
+        if (now == rulesSeen) return false
+        rulesSeen = now
         return true
     }
 

@@ -667,6 +667,9 @@
     <string name="embed_repack_title">Repack as CBZ to embed</string>
     <string name="embed_repack_message">CBR, CB7 and CBT books can\'t take metadata as they are. Repack as CBZ embeds it in the new file.\n\n%1$s</string>
     <string name="embed_nothing">No metadata embedded</string>
+    <string name="embed_refused_not_zip">%1$s isn\'t a ZIP inside; Repack as CBZ embeds metadata in it</string>
+    <string name="embed_refused_encrypted">%1$s holds encrypted files</string>
+    <string name="embed_refused_spanned">%1$s spans several files</string>
     <plurals name="embedded_count">
         <item quantity="one">Embedded metadata in %1$d book</item>
         <item quantity="other">Embedded metadata in %1$d books</item>

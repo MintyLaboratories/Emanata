@@ -63,8 +63,8 @@ class InPlaceEmbed(
         INFO_KEPT
     }
 
-    /** What [plan] throws for a book it leaves as it is. */
-    class Refused(val why: Why, name: String) : IOException("$name: $why")
+    /** What [plan] throws for the book named [book], left as it is. */
+    class Refused(val why: Why, val book: String) : IOException("$book: $why")
 
     /** A local header's name, from its first byte [at]: [old] as found, [new] what replaces it. */
     internal class Rename(val at: Long, val old: ByteArray, val new: ByteArray)
@@ -155,7 +155,8 @@ class InPlaceEmbed(
     /**
      * Writes [plan] into its book, unless the book changed since: what it overwrites kept
      * first, then the renames, the tail, the length, a sync and a check read back; any
-     * failure puts the book back as it was before it is thrown. Keeps the book's time. Blocking.
+     * failure puts the book back as it was before it is thrown (else [recover] does, at the
+     * next start). Keeps the book's time. Blocking.
      */
     fun write(plan: Plan) {
         val book = plan.book
@@ -173,9 +174,12 @@ class InPlaceEmbed(
                 journal.delete()
                 throw e
             }
+            // Set once the book is open for writing: until then there is nothing to put back.
+            var touched = false
             try {
                 step(Step.SAVED)
                 RandomAccessFile(book, "rw").use { raf ->
+                    touched = true
                     for (r in plan.renames) {
                         raf.seek(r.at)
                         raf.write(r.new)
@@ -196,7 +200,15 @@ class InPlaceEmbed(
                 step(Step.CHECKED)
                 if (plan.modified > 0) book.setLastModified(plan.modified)
             } catch (e: Exception) {
-                restore(book, saved)
+                if (touched) {
+                    try {
+                        restore(book, saved)
+                    } catch (r: Exception) {
+                        // The journal stays: the next start tries again.
+                        e.addSuppressed(r)
+                        throw e
+                    }
+                }
                 journal.delete()
                 throw e
             }

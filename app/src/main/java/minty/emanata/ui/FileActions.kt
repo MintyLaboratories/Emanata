@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.PackFolders
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -694,6 +695,14 @@ internal class FileActions(
                 FileProblem.Kind.ALTERED -> R.string.file_altered
             },
             error.name
+        )
+        error is InPlaceEmbed.Refused -> activity.getString(
+            when (error.why) {
+                InPlaceEmbed.Why.ENCRYPTED -> R.string.embed_refused_encrypted
+                InPlaceEmbed.Why.SPANNED -> R.string.embed_refused_spanned
+                else -> R.string.embed_refused_not_zip
+            },
+            error.book
         )
         error is ChangeRefused -> activity.getString(
             when (error.why) {

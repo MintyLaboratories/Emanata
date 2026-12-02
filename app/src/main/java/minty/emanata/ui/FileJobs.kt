@@ -705,6 +705,10 @@ internal class FileJobs(
                 if (failure == null) failure = ChangeRefused(ChangeRefused.Why.IN_READER)
                 continue
             }
+            if (!book.canWrite()) {
+                if (failure == null) failure = ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                continue
+            }
             try {
                 val id = BookIds.find(book)
                 val plan = (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw InPlaceEmbed.Refused(InPlaceEmbed.Why.NOT_ZIP, book.name)).use { reader ->

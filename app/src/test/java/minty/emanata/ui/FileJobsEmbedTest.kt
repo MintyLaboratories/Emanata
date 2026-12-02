@@ -169,6 +169,20 @@ class FileJobsEmbedTest {
     }
 
     @Test
+    fun aBookThatCannotBeWrittenIsRefusedUntouched() {
+        val book = zip("Book.cbz", pages)
+        val before = book.readBytes()
+        assertTrue(book.setWritable(false))
+        try {
+            val outcome = embed(book) as FileWork.Outcome.Failed
+            assertEquals(minty.emanata.net.ChangeRefused.Why.READ_ONLY, (outcome.error as minty.emanata.net.ChangeRefused).why)
+            assertArrayEquals(before, book.readBytes())
+        } finally {
+            book.setWritable(true)
+        }
+    }
+
+    @Test
     fun theMarkSaysEmbedAndKeepsAVerifiedChain() {
         val book = zip("Book.cbz", pages)
         assertTrue(OutputMarks.write(book, ByteArray(0), listOf(OutputMarks.Operation.COMPACT), BookIds.xxh3))

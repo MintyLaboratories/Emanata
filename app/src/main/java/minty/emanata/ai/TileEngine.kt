@@ -2,9 +2,13 @@ package minty.emanata.ai
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import minty.emanata.reader.BitmapUtils
+import minty.emanata.reader.Plan
+import minty.emanata.reader.Scaling
 import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
+import kotlin.math.ceil
 
 /** Why a page kept its plain (Lanczos3) rendering instead of a model's. */
 enum class Fallback {
@@ -161,6 +165,9 @@ internal object TileEngine {
      * [src] through [session]'s model, the output [Geometry.scale] times its size; with [gray]
      * (a gray page), each tile collapsed to gray as it is written ([GrayPages.toGray]); with
      * [gray] null, as [src] is found to be in the read that looks for transparency ([PageRun.gray]).
+     * With [shrinkTo] (`[width, height]`, at most the full output) the output is that size
+     * instead, each tile's output resampled into it by [scaling] as it is made ([Shrink]): no
+     * full-size output is ever held.
      */
     fun run(
         session: Session,
@@ -171,10 +178,12 @@ internal object TileEngine {
         clock: () -> Long = SystemClock::elapsedRealtime,
         hold: () -> Boolean = { false },
         gray: Boolean? = false,
-        onTile: (done: Int, of: Int, ms: Long) -> Unit = { _, _, _ -> }
+        onTile: (done: Int, of: Int, ms: Long) -> Unit = { _, _, _ -> },
+        shrinkTo: IntArray? = null,
+        scaling: Scaling = Scaling.DEFAULT.unsharpened
     ): PageRun = exclusive(canceled) {
         try {
-            runAlone(session, src, limits, canceled, gate, clock, hold, gray, onTile)
+            runAlone(session, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
         } finally {
             session.model.trim()
         }
@@ -193,11 +202,15 @@ internal object TileEngine {
 
     private fun runAlone(
         session: Session, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
-        clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit
+        clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
-        val g = session.geometry
-        val tiles = TilePlan.tiles(src.width, src.height, session.sizeFor(src.width, src.height), g)
+        val size = session.sizeFor(src.width, src.height)
+        val shrink = shrinkTo?.let { Shrink.of(src.width, src.height, session.geometry, it, scaling, size) }
+        if (shrinkTo != null && shrink == null) return PageRun(null, Fallback.TOO_LARGE, RunStats.NONE)
+        // A shrunk run's tiles keep wider margins: the resampler reads past each core.
+        val g = shrink?.geometry ?: session.geometry
+        val tiles = TilePlan.tiles(src.width, src.height, size, g)
         val times = LongArray(tiles.size)
         // Moved on by the time held, which counts toward neither the limit nor the pace.
         var start = clock()
@@ -206,8 +219,8 @@ internal object TileEngine {
         fun stats(done: Int) = RunStats(done, tiles.size, times.copyOf(done), clock() - start)
         fun fallback(why: Fallback, done: Int) = PageRun(null, why, stats(done))
 
-        val outW = src.width.toLong() * g.scale
-        val outH = src.height.toLong() * g.scale
+        val outW = shrink?.width?.toLong() ?: (src.width.toLong() * g.scale)
+        val outH = shrink?.height?.toLong() ?: (src.height.toLong() * g.scale)
         if (outW * outH > limits.maxOutputPixels) return fallback(Fallback.TOO_LARGE, 0)
         gate()?.let { return fallback(it, 0) }
         val read = scan(src, findGray = gray == null, canceled = canceled)
@@ -216,6 +229,13 @@ internal object TileEngine {
         val out = try {
             Bitmap.createBitmap(outW.toInt(), outH.toInt(), Bitmap.Config.ARGB_8888)
         } catch (e: OutOfMemoryError) {
+            return fallback(Fallback.TOO_LARGE, 0)
+        }
+        // A tile's whole output, before it is shrunk into [out].
+        val whole = try {
+            shrink?.let { TilePlan.outputSize(size, g).let { side -> Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888) } }
+        } catch (e: OutOfMemoryError) {
+            out.recycle()
             return fallback(Fallback.TOO_LARGE, 0)
         }
         var kept = false
@@ -235,8 +255,14 @@ internal object TileEngine {
                     }
                 }
                 val t0 = clock()
-                session.model.run(src, t.input, out, t.crop, t.dx, t.dy) ?: return fallback(Fallback.FAILED, i)
-                if (collapse) GrayPages.toGray(out, Box(t.dx, t.dy, t.crop.width, t.crop.height))
+                val written = if (shrink != null && whole != null) {
+                    session.model.run(src, t.input, whole, Box(0, 0, whole.width, whole.height)) ?: return fallback(Fallback.FAILED, i)
+                    shrink.into(whole, t, out)
+                } else {
+                    session.model.run(src, t.input, out, t.crop, t.dx, t.dy) ?: return fallback(Fallback.FAILED, i)
+                    Box(t.dx, t.dy, t.crop.width, t.crop.height)
+                }
+                if (collapse && written != null) GrayPages.toGray(out, written)
                 times[i] = clock() - t0
                 onTile(i + 1, tiles.size, times[i])
             }
@@ -245,6 +271,64 @@ internal object TileEngine {
             return PageRun(out, null, stats(tiles.size), collapse)
         } finally {
             if (!kept) out.recycle()
+            whole?.recycle()
+        }
+    }
+
+    /**
+     * A run's output reduced evenly to [width] x [height], [fx] x [fy] of its full size, tile by
+     * tile: each output pixel is resampled by [scaling] from the one tile whose core holds its
+     * center; the tiles' wider [geometry] keeps the filter's reach inside each tile's output.
+     */
+    class Shrink private constructor(
+        val width: Int, val height: Int, private val fx: Double, private val fy: Double, val geometry: Geometry, private val scaling: Scaling
+    ) {
+        /**
+         * Tile [t]'s [whole] output (its input times the scale, less the trim) resampled into
+         * [out] at the pixels whose centers its core holds; the box written, null for none.
+         */
+        fun into(whole: Bitmap, t: Tile, out: Bitmap): Box? {
+            val x0 = first(t.dx, fx)
+            val x1 = first(t.dx + t.crop.width, fx).coerceAtMost(width)
+            val y0 = first(t.dy, fy)
+            val y1 = first(t.dy + t.crop.height, fy).coerceAtMost(height)
+            if (x1 <= x0 || y1 <= y0) return null
+            // Where the tile's output starts in the full-size output.
+            val ox = t.dx - t.crop.x
+            val oy = t.dy - t.crop.y
+            val plan = Plan(x1 - x0, y1 - y0, x0 / fx - ox, y0 / fy - oy, (x1 - x0) / fx, (y1 - y0) / fy)
+            val piece = BitmapUtils.resample(whole, plan, false, scaling)
+            try {
+                val px = IntArray(piece.width * piece.height)
+                piece.getPixels(px, 0, piece.width, 0, 0, piece.width, piece.height)
+                out.setPixels(px, 0, piece.width, x0, y0, piece.width, piece.height)
+            } finally {
+                piece.recycle()
+            }
+            return Box(x0, y0, x1 - x0, y1 - y0)
+        }
+
+        companion object {
+            /** The first output pixel whose center maps to full-size position [at] or past it, at [f] of full size. */
+            private fun first(at: Int, f: Double): Int = ceil(at * f - 0.5 - 1e-9).toInt().coerceAtLeast(0)
+
+            /**
+             * The shrink of a [w] x [h] input's output by [geometry] to [to] (`[width, height]`) in
+             * tiles of [size]; null when [to] is empty or larger than the full output, or tiles of
+             * [size] keep no core with the wider margins.
+             */
+            fun of(w: Int, h: Int, geometry: Geometry, to: IntArray, scaling: Scaling, size: Int): Shrink? {
+                val fullW = w.toLong() * geometry.scale
+                val fullH = h.toLong() * geometry.scale
+                if (to[0] <= 0 || to[1] <= 0 || to[0] > fullW || to[1] > fullH) return null
+                val fx = to[0].toDouble() / fullW
+                val fy = to[1].toDouble() / fullH
+                // Full-size output pixels the filter reads past a core, then the input pixels that make them.
+                val reach = ceil(scaling.filter.radius / minOf(fx, fy)).toInt() + 1
+                val wider = Geometry(geometry.scale, geometry.trim, geometry.context + (reach + geometry.scale - 1) / geometry.scale)
+                if (!TilePlan.fits(size, wider)) return null
+                return Shrink(to[0], to[1], fx, fy, wider, scaling)
+            }
         }
     }
 

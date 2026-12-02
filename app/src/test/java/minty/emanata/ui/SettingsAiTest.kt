@@ -110,10 +110,10 @@ class SettingsAiTest {
     }
 
     @Test
-    fun aiIsOffByDefaultWithWaifu2xArtAndAnUpscaler() {
+    fun aiIsOffByDefaultWithOnlyAnUpscaler() {
         val prefs = Prefs(context)
         assertFalse(prefs.aiEnabled)
-        assertEquals(ModelCatalog.VGG7_AUTO.id, prefs.aiModel(AiStep.ARTIFACTS))
+        assertNull(prefs.aiModel(AiStep.ARTIFACTS))
         assertNull(prefs.aiModel(AiStep.DESCREEN))
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE))
         assertTrue(prefs.saverAi)
@@ -123,7 +123,7 @@ class SettingsAiTest {
         PreferenceManager.setDefaultValues(context, R.xml.settings, true)
         val written = Prefs(context)
         assertFalse(written.aiEnabled)
-        assertEquals(ModelCatalog.VGG7_AUTO.id, written.aiModel(AiStep.ARTIFACTS))
+        assertNull(written.aiModel(AiStep.ARTIFACTS))
         assertNull(written.aiModel(AiStep.DESCREEN))
         assertEquals(ModelCatalog.DEFAULT_UPSCALE, written.aiModel(AiStep.UPSCALE))
         assertTrue(written.saverAi)
@@ -352,7 +352,7 @@ class SettingsAiTest {
         prefs.setAiModel(AiStep.ARTIFACTS, ModelCatalog.forStep(AiStep.ARTIFACTS)[0].id)
         val fragment = settings()
         // Manga's chain first, then Everything else's, each by step.
-        val chosen = listOf<AiModel>(ModelCatalog.VGG7_AUTO, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!, ModelCatalog.forStep(AiStep.ARTIFACTS)[0])
+        val chosen = listOf<AiModel>(ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!, ModelCatalog.forStep(AiStep.ARTIFACTS)[0])
         fragment.findPreference<TwoStatePreference>(Prefs.KEY_AI)!!.performClick()
         idle()
         assertTrue(prefs.aiEnabled)
@@ -762,10 +762,10 @@ class SettingsAiTest {
     }
 
     @Test
-    fun bothDefaultChainsStartWithWaifu2xArtAndTheDefaultUpscaler() {
+    fun bothDefaultChainsStartWithOnlyTheDefaultUpscaler() {
         val prefs = Prefs(context)
         for (kind in ChainKind.entries) {
-            assertEquals(ModelCatalog.VGG7_AUTO.id, prefs.aiModel(AiStep.ARTIFACTS, kind))
+            assertNull(prefs.aiModel(AiStep.ARTIFACTS, kind))
             assertNull(prefs.aiModel(AiStep.DESCREEN, kind))
             assertEquals(ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE, kind))
         }

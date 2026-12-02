@@ -467,17 +467,15 @@ class ViewerActivityAiChoicesTest {
         val sheet = ReaderSheet(viewer)
         val bar = sheet.view<AiLoadBar>(R.id.ai_load_bar)
         val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
-        // The default artifact removal counts in every default chain.
-        val cleanup = ModelCatalog.VGG7_AUTO.pageMs
-        assertEquals(cleanup + upscale.pageMs, bar.pageMs)
-        assertEquals(AiLoadBar.describe(context, cleanup + upscale.pageMs), bar.contentDescription)
+        assertEquals(upscale.pageMs, bar.pageMs)
+        assertEquals(AiLoadBar.describe(context, upscale.pageMs), bar.contentDescription)
         assertFalse("dimmed while AI processing is off", bar.isEnabled)
         pickOpenComic(viewer, sheet)
         assertTrue(bar.isEnabled)
-        assertEquals(cleanup + ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
+        assertEquals(ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!.pageMs, bar.pageMs)
         // Manga's chain, still the default one.
         sheet.tap(R.id.btn_ai_manga)
-        assertEquals(cleanup + upscale.pageMs, bar.pageMs)
+        assertEquals(upscale.pageMs, bar.pageMs)
         // This book's own, with nothing picked.
         Prefs(context).aiEnabled = false
         sheet.tap(R.id.btn_ai_book)

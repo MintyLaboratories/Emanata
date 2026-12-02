@@ -72,8 +72,6 @@ class ReaderAiTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         prefs = Prefs(context)
         prefs.aiEnabled = true
-        // Upscalers' runs: the default JPEG cleanup has its own tests (ReaderAiJpegCleanupTest).
-        for (kind in ChainKind.entries) prefs.setAiModel(AiStep.ARTIFACTS, null, kind)
         models = ModelStore(tmp.newFolder("models"))
         ai = reader()
     }

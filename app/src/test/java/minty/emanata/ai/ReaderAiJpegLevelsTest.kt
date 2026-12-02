@@ -141,12 +141,14 @@ class ReaderAiJpegLevelsTest {
     }
 
     @Test
-    fun artifactRemovalRunsItUntilAnotherIsChosen() {
+    fun artifactRemovalRunsItOnlyOnceChosen() {
+        assertEquals("a pick stays", auto.id, Prefs(context).aiModel(AiStep.ARTIFACTS))
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        assertEquals(auto.id, Prefs(context).aiModel(AiStep.ARTIFACTS))
-        for (kind in ChainKind.entries) assertEquals(auto, AiPicks.of(Prefs(context), kind).models.first())
-        assertTrue(ModelCatalog.isDefault(auto.id))
-        assertFalse(ModelCatalog.isDefault(BuiltInModels.JPEG_CLEANUP.id))
+        for (kind in ChainKind.entries) {
+            assertNull(Prefs(context).aiModel(AiStep.ARTIFACTS, kind))
+            assertTrue(AiPicks.of(Prefs(context), kind).models.none { it.step == AiStep.ARTIFACTS })
+        }
+        for (m in Models.forStep(AiStep.ARTIFACTS)) assertFalse(m.id, ModelCatalog.isDefault(m.id))
     }
 
     @Test

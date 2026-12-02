@@ -56,4 +56,7 @@
     <attr name="colorReaderOutline" format="color" />
     <attr name="colorOnReaderSurface" format="color" />
     <attr name="colorOnReaderSurfaceVariant" format="color" />
+    <attr name="colorOpEmbed" format="color" />
+    <attr name="colorOnOpEmbed" format="color" />
+    <attr name="colorOpEmbedRing" format="color" />
 </resources>

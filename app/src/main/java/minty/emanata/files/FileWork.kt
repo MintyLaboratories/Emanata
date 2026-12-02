@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicLong
  * and [acknowledge]s each outcome once it has shown it.
  */
 object FileWork {
-    enum class Kind { COPY, MOVE, DELETE, RENAME, COMPACT, COMPATIBLE, PACK, REPACK }
+    enum class Kind { COPY, MOVE, DELETE, RENAME, COMPACT, COMPATIBLE, PACK, REPACK, EMBED }
 
     /**
      * What rebuilding books did beyond their count: bytes [saved] (less than 0 when they

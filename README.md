@@ -61,6 +61,7 @@ To bring your library across:
 - Make books smaller without changing a pixel (Compact).
 - Convert books so every reader opens them (Make compatible).
 - Turn folders of images into CBZ books (Pack).
+- Write reading direction, cover and spread choices into books' ComicInfo.xml (Embed metadata).
 - Find duplicate books.
 - Back up your library and settings to a file.
 

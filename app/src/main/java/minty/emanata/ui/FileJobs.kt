@@ -7,6 +7,7 @@ import minty.emanata.compact.CompactWorkers
 import minty.emanata.compact.Compactor
 import minty.emanata.compact.FolderReader
 import minty.emanata.compact.Handovers
+import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.LibJxl
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
@@ -76,6 +77,9 @@ internal class FileJobs(
 
     /** Books' data on its way to their rebuilt files ([recover]). */
     internal val handovers = Handovers(File(app.filesDir, HANDOVERS))
+
+    /** Hears each step of writing a book in place ([InPlaceEmbed.Step]); tests throw from it as if the app stopped there. */
+    internal var embedSteps: (InPlaceEmbed.Step) -> Unit = {}
 
     /**
      * An item to paste under [name], over what has that name there when [replace]: the item
@@ -669,6 +673,81 @@ internal class FileJobs(
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
     }
 
+    /**
+     * "Convert › Embed metadata": embeds in place, one at a time, what [reviewed] says for each
+     * ZIP book on the device at its path ([InPlaceEmbed]): its pages untouched, its tail written
+     * anew. Goes on past one that fails; one no longer what was [chosen] ([look]), open in the
+     * reader, on a share or served by another app is left alone. Everything kept for each book
+     * follows its new Book ID, its own charset and the caches of every page too. A book whose
+     * ComicInfo.xml cannot be read is left as it is and named ([FileWork.Summary.infoKept]).
+     */
+    fun embedInPlace(paths: List<String>, reviewed: Map<String, BookMetadata>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress): FileWork.Outcome {
+        recover()
+        val seen = settled(chosen)
+        val embedder = InPlaceEmbed(File(app.filesDir, EMBED_JOURNALS), step = embedSteps)
+        var done = 0
+        var unchanged = 0
+        var last: String? = null
+        val infoKept = ArrayList<String>()
+        var failure: Exception? = null
+        fun summary() = FileWork.Summary(0, unchanged, infoKept = infoKept)
+        for ((i, path) in paths.withIndex()) {
+            if (!p.alive) return FileWork.Outcome.Canceled(done, paths.size, summary = summary())
+            val book = File(path)
+            if (paths.size > 1) p.item(book.name, i, paths.size)
+            // Only files on the device: a share's or another app's are never written in place.
+            if (Remotes.isRemote(path)) {
+                if (failure == null) failure = ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                continue
+            }
+            changed(path, seen?.getOrNull(i))?.let {
+                if (failure == null) failure = it
+                continue
+            }
+            if (OpenBooks.isOpen(path)) {
+                if (failure == null) failure = ChangeRefused(ChangeRefused.Why.IN_READER)
+                continue
+            }
+            if (!book.canWrite()) {
+                if (failure == null) failure = ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                continue
+            }
+            try {
+                val id = BookIds.find(book)
+                val plan = (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw InPlaceEmbed.Refused(InPlaceEmbed.Why.NOT_ZIP, book.name)).use { reader ->
+                    embedder.plan(book, reader, embedding { names -> reviewed[path] ?: sources.book(path, id, names) })
+                }
+                // Every page stays byte for byte, under its name and in its place.
+                val count = plan.pages.size
+                val moves = IntArray(count) { it }
+                val same = if (count > 0) BookCaches.SamePages(moves.copyOf(), plan.pages, plan.pages) else null
+                OpenBooks.unlessOpen(path) {
+                    val newId = embedder.newId(plan)
+                    // Kept on the device until the data has followed, should the app stop in between.
+                    val handover = id?.takeIf { it != newId }?.let { handovers.add(Handovers.Entry(it, newId, path, path, false, moves, count, same, namesKept = true)) }
+                    embedder.write(plan)
+                    follow(path, id, newId, path, false, moves, count, same, namesKept = true)
+                    handover?.let(handovers::remove)
+                }
+                done++
+                last = path
+            } catch (e: InPlaceEmbed.Refused) {
+                if (e.why == InPlaceEmbed.Why.INFO_KEPT) {
+                    unchanged++
+                    infoKept += book.name
+                } else if (failure == null) {
+                    failure = e
+                }
+            } catch (e: CancellationException) {
+                return FileWork.Outcome.Canceled(done, paths.size, summary = summary())
+            } catch (e: Exception) {
+                if (failure == null) failure = e
+            }
+        }
+        return failure?.let { FileWork.Outcome.Failed(it, done + unchanged, paths.size, summary = summary()) }
+            ?: FileWork.Outcome.Done(last, count = done, summary = summary())
+    }
+
     /** "Embed metadata" written by this app today, embedding what [metadata] gives for a book's page names. */
     private fun embedding(metadata: (List<String>) -> BookMetadata) =
         Compactor.Embedding("Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString(), metadata)
@@ -725,10 +804,14 @@ internal class FileJobs(
      * their data followed it, to those files; each once.
      */
     fun recover() = synchronized(RECOVERY) {
+        // Writes in place first: a book put back as it was keeps its old Book ID, so its data stays.
+        // One still waiting to be put back keeps its data, and its handover, until it is.
+        val waiting = InPlaceEmbed.recover(File(app.filesDir, EMBED_JOURNALS))
         for (e in handovers.entries()) {
+            if (e.target in waiting) continue
             val placed = File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
             if (placed) {
-                if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, e.removed, e.moves, e.pageCount, e.same)
+                if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, e.removed, e.moves, e.pageCount, e.same, e.namesKept)
                 else followCaches(e.book, e.old, e.new, e.target, e.removed, e.moves, e.same)
             }
             handovers.remove(e)
@@ -738,17 +821,17 @@ internal class FileJobs(
     /**
      * Hands everything kept for the book at [path] (Book ID [old]) to its rebuilt file at
      * [target] (Book ID [new]): book page `i` is now page [moves]`[i]` of [pageCount], its own
-     * charset dropped (the new file names its pages in UTF-8), and what is cached for its
-     * pages [same] finds identical ([followCaches]). When the book's own file went
-     * ([removed]), picks waiting follow the new file.
+     * charset dropped (the new file names its pages in UTF-8) unless [namesKept] (written in
+     * place, its names as they were), and what is cached for its pages [same] finds identical
+     * ([followCaches]). When the book's own file went ([removed]), picks waiting follow the new file.
      */
-    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?) {
+    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false) {
         val replaced = followCaches(path, old, new, target, removed, moves, same)
         if (replaced) BookIds.removed(path)
         val ref = BookRef(new, target)
         if (old != null && old != ref.id) {
             library.carryOver(old, ref, moves, pageCount)
-            library.setNameCharset(ref, null)
+            if (!namesKept) library.setNameCharset(ref, null)
             if (replaced) LikenessStore(app).remove(listOf(old))
         } else {
             library.seen(ref)
@@ -831,6 +914,9 @@ internal class FileJobs(
 
         /** Under the app's files: books' data on its way to their rebuilt files. */
         const val HANDOVERS = "handovers"
+
+        /** Under the app's files: what undoes a book's in-place write the app stopped midway ([InPlaceEmbed]). */
+        const val EMBED_JOURNALS = "embed-journals"
 
         /** Held while handing data over, so two never hand over one book. */
         val RECOVERY = Any()

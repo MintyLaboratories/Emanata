@@ -148,7 +148,7 @@ object SelectionActions {
                 MoreAction.BOOK_INFO -> book != null
                 MoreAction.NAME_CHARSET -> book != null && !facts.keepSimple && facts.charsetApplies(book)
                 MoreAction.PEEK -> one != null && facts.canPeek(one)
-                MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE -> entries.any(facts.rebuildable)
+                MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA -> entries.any(facts.rebuildable)
                 MoreAction.REPACK_CBZ -> entries.any { facts.rebuildable(it) && (it.isDir || repackable(it.name)) }
                 // With books selected too it shows, turned off with the reason.
                 MoreAction.PACK, MoreAction.PACK_COMPACTED -> folders.isNotEmpty() && folders.all { facts.packable(it) }

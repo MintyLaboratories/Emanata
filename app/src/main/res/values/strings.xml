@@ -496,6 +496,7 @@
     <string name="file_compacting">Compacting</string>
     <string name="file_making_compatible">Making compatible</string>
     <string name="file_repacking">Repacking</string>
+    <string name="file_embedding">Embedding metadata</string>
     <string name="file_amount">%1$s of %2$s</string>
     <string name="file_copied">Copied</string>
     <string name="file_moved">Moved</string>
@@ -606,6 +607,10 @@
         <item quantity="one">Repacking %1$d book</item>
         <item quantity="other">Repacking %1$d books</item>
     </plurals>
+    <plurals name="op_embedding">
+        <item quantity="one">Embedding metadata in %1$d book</item>
+        <item quantity="other">Embedding metadata in %1$d books</item>
+    </plurals>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
     <string name="rebuild_no_books">No books on the device in the folders selected</string>
@@ -659,6 +664,20 @@
     <string name="embed_field">%1$s: %2$s</string>
     <string name="embed_rest">Use these answers for the rest</string>
     <string name="embed_confirm">Confirm</string>
+    <string name="embed_repack_title">Repack as CBZ to embed</string>
+    <string name="embed_repack_message">CBR, CB7 and CBT books can\'t take metadata as they are. Repack as CBZ embeds it in the new file.\n\n%1$s</string>
+    <string name="embed_nothing">No metadata embedded</string>
+    <string name="embed_refused_not_zip">%1$s isn\'t a ZIP inside; Repack as CBZ embeds metadata in it</string>
+    <string name="embed_refused_encrypted">%1$s holds encrypted files</string>
+    <string name="embed_refused_spanned">%1$s spans several files</string>
+    <plurals name="embedded_count">
+        <item quantity="one">Embedded metadata in %1$d book</item>
+        <item quantity="other">Embedded metadata in %1$d books</item>
+    </plurals>
+    <plurals name="embedded_part">
+        <item quantity="one">Embedded metadata in %1$d of %2$d book</item>
+        <item quantity="other">Embedded metadata in %1$d of %2$d books</item>
+    </plurals>
     <!-- %1$d: how many books; %2$s: how much smaller, as "120 MB". -->
     <plurals name="compacted_count">
         <item quantity="one">Compacted %1$d book, saved %2$s</item>

@@ -329,4 +329,43 @@ class FileActionsEmbedTest {
         assertEquals(setOf("01.jpg"), data.alone)
         assertEquals(listOf("02.jpg" to "03.jpg"), data.pairs)
     }
+
+    /** The Embed dialog once shown, the menu item's first. */
+    private fun awaitFirstEmbed(): AlertDialog {
+        idleUntil("the Embed dialog shown") { ShadowDialog.getLatestDialog().let { it?.isShowing == true && it.findViewById<View>(R.id.embed_direction) != null } }
+        return latest()
+    }
+
+    @Test
+    fun theMenuItemWritesAZipBookInPlaceOnceConfirmed() {
+        val a = book("A.cbz", 1)
+        val b = book("B.cbz", 2)
+        val untouched = b.readBytes()
+        actions.embed(listOf(a.absolutePath, b.absolutePath))
+        val first = awaitFirstEmbed()
+        first.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
+        first.confirm()
+        // The second is canceled: only the one confirmed is written.
+        val second = awaitEmbed(first)
+        second.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        settle()
+        assertEquals(listOf("A.cbz", "B.cbz"), tmp.root.list()!!.sorted())
+        val info = ZipFile(a).use { z -> ComicInfo.parse(z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes()) }!!
+        assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
+        assertEquals(BookMetadata.From.BOOK, info.emanata!!.direction!!.from)
+        assertTrue(untouched.contentEquals(b.readBytes()))
+    }
+
+    @Test
+    fun otherFormatsArePointedToRepack() {
+        val rar = File(tmp.root, "C.cbr").apply { writeBytes(Fixtures.rar5Bytes(entry("01.jpg", ByteArray(300) { 4 }))) }
+        actions.embed(listOf(rar.absolutePath))
+        val pointer = latest()
+        assertEquals(context.getString(R.string.embed_repack_title), pointer.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+        pointer.confirm()
+        val sheet = latest()
+        assertNotSame(pointer, sheet)
+        assertEquals(context.getString(R.string.repack_title_one, "C.cbr"), sheet.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+        assertEquals(View.VISIBLE, sheet.box().visibility)
+    }
 }

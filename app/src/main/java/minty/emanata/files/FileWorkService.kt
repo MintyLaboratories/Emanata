@@ -158,6 +158,7 @@ class FileWorkService : Service() {
             FileWork.Kind.COMPATIBLE -> R.string.file_making_compatible
             FileWork.Kind.PACK -> R.string.file_packing
             FileWork.Kind.REPACK -> R.string.file_repacking
+            FileWork.Kind.EMBED -> R.string.file_embedding
             else -> R.string.file_copying
         }
 
@@ -167,6 +168,7 @@ class FileWorkService : Service() {
             FileWork.Kind.COMPACT -> R.drawable.ic_compress
             FileWork.Kind.COMPATIBLE -> R.drawable.ic_unfold_more
             FileWork.Kind.PACK, FileWork.Kind.REPACK -> R.drawable.ic_archive
+            FileWork.Kind.EMBED -> R.drawable.ic_edit
             else -> R.drawable.ic_content_copy
         }
 

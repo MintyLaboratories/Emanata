@@ -30,6 +30,7 @@ object MoreActionsDialog {
         MoreAction.REPACK_CBZ -> R.string.more_repack
         MoreAction.PACK -> R.string.more_pack
         MoreAction.PACK_COMPACTED -> R.string.more_pack_compacted
+        MoreAction.EMBED_METADATA -> R.string.embed_metadata
         MoreAction.REMOVE_FROM_HISTORY -> R.string.more_remove_history
         MoreAction.REMOVE_BOOKMARK -> R.string.more_remove_bookmark
         MoreAction.PEEK -> R.string.menu_peek
@@ -48,6 +49,7 @@ object MoreActionsDialog {
         MoreAction.COMPACT -> R.drawable.ic_compress
         MoreAction.MAKE_COMPATIBLE -> R.drawable.ic_unfold_more
         MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.REPACK_CBZ -> R.drawable.ic_archive
+        MoreAction.EMBED_METADATA -> R.drawable.ic_edit
         MoreAction.REMOVE_FROM_HISTORY -> R.drawable.ic_playlist_remove
         MoreAction.REMOVE_BOOKMARK -> R.drawable.ic_bookmark_remove
         MoreAction.PEEK -> R.drawable.ic_visibility

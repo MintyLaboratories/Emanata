@@ -315,6 +315,15 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")      // WebDAV network shares
     // PDF uses the platform android.graphics.pdf.PdfRenderer (no dependency)
 
+    // LiteRT, a second AI engine timed beside ncnn by AiCheckService (debug and bench builds only;
+    // Apache-2.0). Without its dependencies: Guava, lifecycle and Play AI packs serve only its
+    // model download and NPU selection, which the compiled-model path does not use.
+    for (conf in listOf("debugImplementation", "benchImplementation")) {
+        for (artifact in listOf("litert", "litert-api", "litert-gpu")) {
+            conf("com.google.ai.edge.litert:$artifact:2.3.2") { isTransitive = false }
+        }
+    }
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
     testImplementation("androidx.test:core-ktx:1.6.1")

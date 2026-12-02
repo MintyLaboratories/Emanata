@@ -17,3 +17,8 @@
 -dontwarn org.ietf.jgss.**
 -dontwarn javax.el.**
 -dontwarn org.bouncycastle.**
+# LiteRT (debug and bench builds only): its native code creates and calls these by name; its model
+# download and NPU selection classes refer to libraries left out of the build
+-keep class com.google.ai.edge.litert.** { *; }
+-keep class org.tensorflow.lite.** { *; }
+-dontwarn com.google.ai.edge.litert.**

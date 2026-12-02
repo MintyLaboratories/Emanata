@@ -134,6 +134,14 @@ class NoticesTest {
     }
 
     @Test
+    fun liteRtShipsInDebugAndBenchBuildsOnly() {
+        assertTrue(shippedArtifacts().none { it.startsWith("com.google.ai.edge.litert:") })
+        val line = thirdParty.lines().single { it.contains("[LiteRT](") }
+        assertTrue(line.startsWith("Debug and bench builds only, not release builds:"))
+        assertTrue(line.contains("Apache-2.0"))
+    }
+
+    @Test
     fun noGooglePlayServicesOrMlKitShips() {
         val google = listOf("com.google.android.gms:", "com.google.mlkit:", "com.google.firebase:", "com.google.android.datatransport:", "com.google.android.odml:")
         val shipped = shippedArtifacts().filter { a -> google.any { a.startsWith(it) } }

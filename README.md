@@ -69,7 +69,7 @@ To bring your library across:
 <!-- Screenshot: docs/img/ai-settings.png: Settings → AI processing with its two chains. -->
 
 - Off until you turn it on.
-- Upscales pages, removes dot patterns and cleans up compression artifacts.
+- Upscales pages. Removes dot patterns and cleans up compression artifacts once you pick a model for those steps.
 - Runs on your device. The models are not in the app: they download when needed, asking first by default. A quick JPEG cleanup is built in.
 - Tells you when it can't keep up with your reading pace.
 

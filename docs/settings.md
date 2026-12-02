@@ -95,8 +95,8 @@ There are two default chains:
 
 Each chain has a model per step, or none. The steps run in this order:
 
-1. Artifact removal (waifu2x art by default in both chains, [its strength by each page's JPEG quality](ai-engine.md#waifu2x-art-by-jpeg-quality); [Quick JPEG cleanup](ai-engine.md#quick-jpeg-cleanup) is built in)
-2. Descreening
+1. Artifact removal (none by default in both chains; choices include [Quick JPEG cleanup](ai-engine.md#quick-jpeg-cleanup), built in, and [waifu2x art](ai-engine.md#waifu2x-art-by-jpeg-quality), its strength by each page's JPEG quality)
+2. Descreening (none by default)
 3. Upscaling (waifu2x UpConv7 2× by default in both chains)
 
 Only a choice is stored, so a step never chosen follows a later default.

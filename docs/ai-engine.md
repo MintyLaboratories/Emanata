@@ -29,6 +29,7 @@ Classes: `ReaderAi`, `AiQueue`.
 - A page none of whose models would run is skipped before it is decoded.
 - Vector books and pages drawn in bands are not processed. A zoom renders their detail from the plain page.
 - Pages must be readable `ARGB_8888` and opaque. The pixels are read when the bitmap says it has alpha.
+- No model runs on a reduced page. Pages over 32 MP (what the page shows of it, after a box or half) are not processed; Page info says they are too large.
 - Output is capped at 32 MP. See [Output over 32 MP](#output-over-32-mp).
 
 ### Which models run at which size
@@ -43,7 +44,7 @@ Classes: `ReaderAi`, `AiQueue`.
 The display size is the side of the reading size over the side of the page, times the scale of the models before it (`Judged`).
 
 - The reading size (`ReadSize`) is the shown size, or the printed size of the book's `PageClass` past a 1.15x zoom.
-- The page's side is its own, after any crop, not the 8 MP input the models get: the plain page is drawn from every source pixel (up to 50 MP), so a reduced page is not upscaled where its source already has the pixels.
+- The page's side is its own, after any crop: the models get the page at full size, as the plain page is drawn from every source pixel.
 - The size is decided for each render at its size.
 
 The reader tells each open book's class (`BookShape`) as its direction, ComicInfo and page sizes become known. When the class changes:
@@ -55,23 +56,37 @@ When the thresholds move, the reader shows its pages again through the models th
 
 ### Output over 32 MP
 
-A model whose output of the page would pass 32 MP (`AiPages.steps`, `PageLimits.maxOutputPixels`) still runs:
+No model runs on a reduced input. A model whose output of the page would pass 32 MP (`AiPages.steps`, `PageLimits.maxOutputPixels`) runs as follows:
 
 | Model | Runs |
 | --- | --- |
-| 3x or 4x with a 2x of the same network (OpenComic Upscale Fast v2, Real-ESRGAN AnimeVideo v3) | That 2x model in its place, downloaded when first needed (`ModelCatalog.twoX`) |
-| Any other (LSDIR 4x, an imported model) | On its input reduced evenly until its output fits (`AiPages.fitted`) |
+| 3x or 4x with a 2x of the same network (OpenComic Upscale Fast v2, Real-ESRGAN AnimeVideo v3), where the 2x output fits | That 2x model in its place, downloaded when first needed (`ModelCatalog.twoX`) |
+| Any other: no 2x of its own (LSDIR 4x, an imported model), its 2x download failed, or even the 2x output passes 32 MP (pages over about 8.4 MP) | As the chain's fallback upscaler says (`Prefs.aiFallback`, `Oversize`) |
 
-- With the 8 MP input, a 4x model passes 32 MP on pages over about 2.1 MP, a 3x one over about 3.7 MP.
-- The page waits while the 2x model downloads, as for any model of its chain. It stays open beside the chain's models.
-- Page info names the models run either way (`AiNote.half`, `AiNote.reduced`).
+The fallback upscaler, one for the manga chain and one for everything else (Settings › AI processing, advanced):
+
+| Choice | Runs |
+| --- | --- |
+| None, skip (default) | Nothing: the upscaler is left out; the chain's other models still run |
+| A 2x model (from the catalog, or imported) | That model in the upscaler's place, downloaded when first needed |
+| Run main upscaler anyway (slow!) | The upscaler itself on the whole page |
+
+- A fallback whose own output passes 32 MP has it reduced as it is made: each tile's output is resampled into a 32 MP page before the next tile runs (`TileEngine.Shrink`), so no full-size output is ever held. Tiles keep wider margins so the resampler never reads past what a tile computed; the result matches resampling the whole output at once.
+- A 4x model passes 32 MP on pages over about 2.1 MP, a 3x one over about 3.7 MP, a 2x one over about 8.4 MP.
+- The page waits while a 2x model downloads, as for any model of its chain. It stays open beside the chain's models.
+- Processed pages are kept by the models that ran: a fallback run is kept apart from the upscaler's own and from other fallbacks', so changing the setting makes those pages again.
+- Page info names the models run at 2x, left out, replaced by the fallback, or with their output reduced (`AiNote`).
 
 ### How a page is processed
 
-1. The page is decoded again at full detail (up to 8 MP).
-2. It runs through the models its display size calls for, in turn (`AiPages.steps`, `AiPages.chain`).
+1. The page is decoded again at full size.
+2. It runs through the models its display size calls for, in turn (`AiPages.steps`, `AiPages.chain`). Each model's output replaces its input, which is let go of at once.
 3. The result is resampled to exactly the plain page's size and crop, so it swaps in without a jump.
 4. It replaces the plain page in the page cache.
+
+Pages over 8 MP get the same page time as any other; when their models take longer than readers turn pages, "AI can't keep up" says so.
+
+Memory of a 23 MP page (4000 x 5750, 92 MB as ARGB): the decode and one model's output at a time, about 185 MB, plus the zoom detail kept (within its budget) and the models' tile buffers. A 4x model run anyway on it holds the 92 MB page and its 128 MB output reduced to 32 MP, about 220 MB.
 
 The model's buffers are freed after every page.
 
@@ -425,7 +440,7 @@ An Artifact removal choice: a classical filter that cleans JPEG block edges and 
 ### Which pages
 
 - JPEG pages only: the file's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.
-- Decoded at full size only: a page past 8 MP, reduced for the chain, skips it.
+- Decoded at full size, as every page models run on is.
 - The file's 8 x 8 grid is found in the decoded pixels: the offset (and quarter turn) under which the luma's DCT coefficients sit closest to whole multiples of the file's steps, pure black and white first let past the limits the decoder clipped them to. A crop, a half of a spread or a turned page still fits. A page with no clear grid (resized, color-managed, or not from that file) is left alone.
 - Not run: lossless, hierarchical or 12-bit JPEG, CMYK, RGB-stored JPEG, and files whose four lowest-frequency luma steps average below 2.
 - It follows the cleanup threshold, as every artifact remover does.
@@ -449,7 +464,7 @@ An Artifact removal choice: waifu2x vgg_7 art (MIT, nagadomi), its four noise le
 
 - The quality: the IJG quality (1 to 100) whose luma table is nearest the file's, from the steps the encoder did not clamp. Other encoders' tables get the IJG quality of the same coarseness.
 - The level: noise 0 from quality 80, 1 from 60, 2 from 40, 3 below; 1 for other formats and JPEGs whose header does not read. On PC tests these levels did best at qualities 85, 70 and 50.
-- The file's header is read once, before the decode, unless the page's size already rules the step out. A page past 8 MP, reduced for the chain, still runs it at its file's level.
+- The file's header is read once, before the decode, unless the page's size already rules the step out.
 - The four levels download together, 4.6 MB, into one folder. Each runs as its own session, opened from there.
 - Each level is also offered alone ("waifu2x art 0" to "3"), on one picker row with the automatic choice.
 - Its pages are keyed by the levels' files and the version of the rule, so a change to either never shows pages made the old way.

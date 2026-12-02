@@ -115,18 +115,31 @@ class FileActionsEmbedTest {
         BookFactsCache(context).put(bookId(book), BookFacts(3, 0, DirectionDetection.Detected(dir, DirectionDetection.Source.COVER)))
 
     @Test
-    fun theBoxStartsAsTheSettingAndIsRemembered() {
+    fun theBoxStartsAsLastConfirmedInAnySheet() {
         val a = book("A.cbz", 1)
+        val folder = File(tmp.root, "Pages").apply { mkdirs(); File(this, "01.jpg").writeBytes(ByteArray(500)) }
         actions.rebuild(listOf(a.absolutePath), FileJobs.Rebuild.REPACK)
         val sheet = latest()
         assertFalse(sheet.box().isChecked)
         assertEquals(View.VISIBLE, sheet.findViewById<View>(R.id.convert_embed_review)!!.visibility)
         sheet.box().isChecked = true
         sheet.confirm()
-        assertTrue(prefs.embedMetadata)
         settle()
+        // Confirmed in Repack: Compact starts checked; unchecked there but cancelled, Pack still starts checked.
+        actions.rebuild(listOf(a.absolutePath), FileJobs.Rebuild.COMPACT)
+        val compact = latest()
+        assertTrue(compact.box().isChecked)
+        compact.box().isChecked = false
+        compact.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        actions.pack(listOf(folder), compacted = false)
+        val pack = latest()
+        assertTrue(pack.box().isChecked)
+        // Unchecked and confirmed in Pack: Repack starts unchecked.
+        pack.box().isChecked = false
+        pack.confirm()
+        idleUntil("the folder packed") { File(tmp.root, "Pages.cbz").exists() && FileWork.operations.value.isEmpty() }
         actions.rebuild(listOf(a.absolutePath), FileJobs.Rebuild.REPACK)
-        assertTrue(latest().box().isChecked)
+        assertFalse(latest().box().isChecked)
     }
 
     @Test

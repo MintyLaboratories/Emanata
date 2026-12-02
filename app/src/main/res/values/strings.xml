@@ -1420,8 +1420,6 @@ Built into the app; nothing to download. Runs on the CPU, using the compression 
     <string name="pref_thumbs">Show page thumbnails</string>
     <string name="pref_suggest_repack">Suggest repacking solid archives</string>
     <string name="pref_suggest_repack_desc">Solid RAR and 7z archives are slow to jump around in. When one opens, offer to repack it as CBZ.</string>
-    <string name="pref_embed_metadata">Embed metadata when converting</string>
-    <string name="pref_embed_metadata_desc">Convert sheets start with Embed metadata checked: the reading direction, cover and spread choices go into each new file\'s ComicInfo.xml. Each sheet\'s choice is kept here.</string>
     <string name="view_browse">Browse view</string>
     <string name="view_favorites">Favorites view</string>
     <string name="view_history">History view</string>

@@ -364,6 +364,7 @@
           Two default chains, each a header, a picker per step, then its load estimate: a book runs one (ChainKind)
           unless it has its own.
           Entries come from the model catalog; only choices are stored, no defaults (SettingsFragment).
+          Each upscaler's fallback past the output cap: None by default, its 2x choices from the catalog and imported models.
         -->
         <minty.emanata.ui.AiChainPreference
             app:dependency="pref_ai"
@@ -390,6 +391,15 @@
             app:dependency="pref_ai"
             app:key="pref_ai_manga_upscale"
             app:title="@string/pref_ai_upscale" />
+        <ListPreference
+            app:defaultValue="none"
+            app:dependency="pref_ai"
+            app:key="pref_ai_manga_upscale_fallback"
+            app:title="@string/pref_ai_fallback">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </ListPreference>
         <minty.emanata.ui.AiLoadPreference
             app:dependency="pref_ai"
             app:key="ai_load_manga" />
@@ -418,6 +428,15 @@
             app:dependency="pref_ai"
             app:key="pref_ai_upscale"
             app:title="@string/pref_ai_upscale" />
+        <ListPreference
+            app:defaultValue="none"
+            app:dependency="pref_ai"
+            app:key="pref_ai_upscale_fallback"
+            app:title="@string/pref_ai_fallback">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </ListPreference>
         <minty.emanata.ui.AiLoadPreference
             app:dependency="pref_ai"
             app:key="ai_load_other" />

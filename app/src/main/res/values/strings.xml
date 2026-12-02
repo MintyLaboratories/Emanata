@@ -954,7 +954,9 @@
     <string name="page_info_ai_printed">printed size of a %1$s</string>
     <string name="page_info_ai_small">Not needed at this size: %1$s</string>
     <string name="page_info_ai_half">Run at 2×, as results stop at %1$d MP: %2$s</string>
-    <string name="page_info_ai_reduced">Run on a reduced page, as results stop at %1$d MP: %2$s</string>
+    <string name="page_info_ai_skipped">Not upscaled, as results stop at %1$d MP and the fallback upscaler is None: %2$s</string>
+    <string name="page_info_ai_fallback">%1$s run in its place, as results stop at %2$d MP: %3$s</string>
+    <string name="page_info_ai_shrunk">Results reduced to %1$d MP as they were made: %2$s</string>
     <string name="page_info_ai_plain">Shown without AI: %1$s</string>
     <string name="page_info_ai_done">Processed</string>
     <string name="page_class_manga">manga</string>
@@ -1196,6 +1198,10 @@
     <string name="pref_ai_artifacts">Artifact removal</string>
     <string name="pref_ai_descreen">Descreen</string>
     <string name="pref_ai_upscale">Upscale</string>
+    <string name="pref_ai_fallback">Fallback upscaler for large pages</string>
+    <string name="pref_ai_fallback_desc">For pages already too large to upscale: the upscaled result would pass %1$d MP, and the upscaler has no smaller 2× version that fits. Pages are never reduced first.</string>
+    <string name="ai_fallback_none">None, skip</string>
+    <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
     <string name="pref_ai_sizes_desc">Reading size: a page as it fits the screen, or at print size if the screen is too small to read it without zooming.</string>

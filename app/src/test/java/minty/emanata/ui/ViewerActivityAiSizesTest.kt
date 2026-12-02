@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
 import minty.emanata.ai.AiThresholds
+import minty.emanata.ai.ChainKind
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.reader.Fixtures
@@ -27,7 +28,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** The reader back from Settings: pages shown go through the models their sizes call for under the stored handles. */
+/** The reader back from Settings: pages shown go through the models their sizes call for under the stored handles and fallback upscalers. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ViewerActivityAiSizesTest {
@@ -90,6 +91,29 @@ class ViewerActivityAiSizesTest {
         controller.start().resume()
         idle()
         assertEquals(2, rebinds.count)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun aFallbackUpscalerChangedWhileAwayProcessesTheShownPagesAnew() {
+        val controller = open()
+        val adapter = controller.get().findViewById<ViewPager2>(R.id.viewer_pager).adapter!!
+        val rebinds = Rebinds(adapter).also { adapter.registerAdapterDataObserver(it) }
+
+        // Each chain kind's fallback, changed in Settings while the book stays open.
+        for ((i, kind) in ChainKind.entries.withIndex()) {
+            controller.pause().stop()
+            prefs.setAiFallback(Prefs.AI_FALLBACK_MAIN, kind)
+            controller.start().resume()
+            idle()
+            assertEquals(kind.key, i + 1, rebinds.count)
+        }
+
+        // Away and back with nothing changed: nothing to do again.
+        controller.pause().stop()
+        controller.start().resume()
+        idle()
+        assertEquals(ChainKind.entries.size, rebinds.count)
         controller.pause().stop().destroy()
     }
 }

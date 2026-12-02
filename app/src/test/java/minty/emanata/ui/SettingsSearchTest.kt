@@ -12,6 +12,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
+import minty.emanata.ai.ChainKind
 import minty.emanata.data.Prefs
 import minty.emanata.data.WidePages
 import org.junit.Assert.assertEquals
@@ -170,6 +171,20 @@ class SettingsSearchTest {
         val ai = context.getString(R.string.pref_cat_ai)
         assertEquals(ai + SettingsSearch.PLACE_SEPARATOR + context.getString(R.string.ai_chain_manga), places["pref_ai_manga_artifacts"])
         assertEquals(ai + SettingsSearch.PLACE_SEPARATOR + context.getString(R.string.ai_chain_other), places["pref_ai_artifacts"])
+    }
+
+    @Test
+    fun theFallbackUpscalersAreFoundByTheirPurposeUnderTheirChains() {
+        val (controller, fragment) = open()
+        Prefs(context).keepSimple = false
+        search(controller.get(), "large pages")
+        val places = fragment.shownResults().filter { it.key.endsWith("_fallback") }.associate { it.key to it.place }
+        val ai = context.getString(R.string.pref_cat_ai)
+        assertEquals(ai + SettingsSearch.PLACE_SEPARATOR + context.getString(R.string.ai_chain_manga), places[Prefs.fallbackKey(ChainKind.MANGA)])
+        assertEquals(ai + SettingsSearch.PLACE_SEPARATOR + context.getString(R.string.ai_chain_other), places[Prefs.fallbackKey(ChainKind.OTHER)])
+        // By its summary too.
+        search(controller.get(), "never reduced")
+        assertTrue(fragment.shownResults().any { it.key == Prefs.fallbackKey() })
     }
 
     @Test

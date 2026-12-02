@@ -148,6 +148,12 @@ class AiChainTest {
     /** Engine 3 finds gray pages by mean chroma, so pages processed under engine 2 get new keys. */
     @Test
     fun theEngineVersionCoversTheMeanChromaGrayTest() {
-        assertEquals("e3;", AiChain.signature(emptyList()))
+        assertTrue(AiChain.ENGINE >= 3)
+    }
+
+    @Test
+    fun theEngineVersionCoversModelsRunOnWholePages() {
+        // Pages kept from version 2 and below ran pages over 8 MP reduced, under the same run keys.
+        assertTrue(AiChain.ENGINE >= 4)
     }
 }

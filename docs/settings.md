@@ -262,7 +262,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 ### Models by reading size
 
-**Models by reading size** (Settings → AI processing, advanced) is one slider with two handles on a page's reading size. The reading size is given as a share of the page's pixel size (its side, of the part left after a crop). Pages over 8 MP are reduced before the models run, but are still judged by their own pixels, which their plain page is drawn from (a source over 50 MP is first sampled down, see [Scaling](formats.md#scaling)).
+**Models by reading size** (Settings → AI processing, advanced) is one slider with two handles on a page's reading size. The reading size is given as a share of the page's pixel size (its side, of the part left after a crop). Models run on the page at full size, never reduced; pages over 32 MP are left without AI.
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|
@@ -271,7 +271,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 - The handles may cross. A sentence under the slider says what they do.
 - Descreen follows the cleanup handle, like artifact removal.
-- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when it has one, else on the page reduced to fit (see [How AI processing runs](ai-engine.md#output-over-32-mp)).
+- A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when that fits, else as *Fallback upscaler for large pages* says (see [How AI processing runs](ai-engine.md#output-over-32-mp)).
 - With Keep it simple on, sizes set away from the defaults show in the AI processing switch's summary.
 
 #### Reading size
@@ -290,6 +290,21 @@ The printed size comes from the screen's physical pixels per inch (never from DP
 | US comics | The rest | 16.8 cm |
 
 A spread prints at the height of the book's pages.
+
+### Fallback upscaler for large pages
+
+**Fallback upscaler for large pages** (Settings → AI processing, advanced; one under each chain's Upscale) is for pages already too large to upscale: the upscaled result would pass 32 MP, and the upscaler has no smaller 2× version of its own that fits. Pages are never reduced before a model runs.
+
+| Choice | What happens |
+|---|---|
+| None, skip (default) | The page is not upscaled; its other steps still run. Page info says why. |
+| Run main upscaler anyway (slow!) | The chosen upscaler runs on the whole page; its result is reduced to 32 MP as it is made. Takes as long as the full-size result would. |
+| A 2× model | That model upscales the page instead, downloaded when first needed. Its result is reduced to 32 MP where it would pass it. |
+
+- Only 2× models are offered: a 3× result passes 32 MP from pages of about 3.7 MP.
+- A 4× upscaler reaches 32 MP from pages of about 2.1 MP; any upscaler, its 2× version included, from about 8.4 MP.
+- A 2× version whose download failed counts as none.
+- Changing it makes the pages it applies to again.
 
 ### AI indicator
 

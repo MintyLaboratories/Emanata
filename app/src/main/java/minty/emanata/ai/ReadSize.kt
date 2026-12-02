@@ -172,18 +172,23 @@ data class ReadSize(val shape: BookShape, val ppi: Double) {
 internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit: Double, val factor: Double, val read: ReadSize?) {
     /**
      * The read size as a percentage of the page's own side (of its crop), not of the chain
-     * input's: a page reduced to [ReaderAi.MAX_INPUT_PIXELS] for the models has more pixels
-     * than they see, and its plain rendering shows them all.
+     * input's, which may be smaller when the page is decoded reduced (no model runs on such a
+     * page: [ReaderAi.MAX_INPUT_PIXELS]).
      */
     val percent: Double get() = fit * 100.0 * factor
 
     /** True when the page is judged at its printed size. */
     val printed: Boolean get() = factor > 1.0
 
-    /** The [models] of a chain that run at this size under [thresholds], their output within [maxOutput] ([AiPages.steps]). */
-    fun steps(models: List<ChainModel>, thresholds: AiThresholds, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): List<ChainStep> {
+    /**
+     * The [models] of a chain that run at this size under [thresholds], their output within
+     * [maxOutput] ([AiPages.steps]); the upscalers left out for it go to [skipped].
+     */
+    fun steps(
+        models: List<ChainModel>, thresholds: AiThresholds, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS, skipped: MutableList<Int>? = null
+    ): List<ChainStep> {
         val asShown = AiThresholds.shownPercent(shown)
-        return AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor, maxOutput)
+        return AiPages.steps(models, inputW, inputH, shown, thresholds, if (asShown > 0) percent / asShown else factor, maxOutput, skipped)
     }
 
     companion object {
@@ -201,9 +206,12 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
  * What AI last did with a page, for its Page info: it was read at [percent] of its input's side
  * (null: unknown), at its printed size as a [pageClass] page when [printed]; [small] names the
  * models of its chain not run at that size, by their short names ([ModelNames.short]); [why] it kept its plain rendering (null: processed).
- * Models whose output would pass the output cap: [half] ran as their 2x choice, [reduced] on the page reduced to fit ([ChainStep]).
+ * Models whose output would pass the output cap ([ChainStep]): [half] ran as their 2x choice; [skipped] were left out, the
+ * fallback setting saying so; [fallback] had the fallback 2x model, [fallbackName], run in their place; [shrunk] had
+ * their output (or the fallback's) reduced to the cap as it was made.
  */
 data class AiNote(
     val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<String>, val why: Fallback?,
-    val half: List<String> = emptyList(), val reduced: List<String> = emptyList()
+    val half: List<String> = emptyList(), val skipped: List<String> = emptyList(), val fallback: List<String> = emptyList(),
+    val fallbackName: String? = null, val shrunk: List<String> = emptyList()
 )

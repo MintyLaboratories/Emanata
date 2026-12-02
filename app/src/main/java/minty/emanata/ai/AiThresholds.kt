@@ -65,8 +65,8 @@ data class AiThresholds(val upscalePct: Int = UPSCALE_DEFAULT, val cleanupPct: I
          * The one size measure every threshold uses: the side-length percentage at which a page
          * shows as [plan], on its larger axis (100: shown at its own size), for a model whose
          * input is [scale] times the plan's source (the models before it enlarged it). The reader
-         * judges a page against its own pixels, not those of the chain input reduced to
-         * [ReaderAi.MAX_INPUT_PIXELS] ([Judged.percent]).
+         * judges a page against its own pixels, not those of the chain input where it is
+         * decoded reduced ([ReaderAi.inputOf], [Judged.percent]).
          */
         fun shownPercent(plan: Plan, scale: Int = 1): Double = shownPercent(plan, scale.toDouble())
 

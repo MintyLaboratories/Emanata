@@ -2,6 +2,9 @@ package minty.emanata.ai
 
 import android.app.Application
 import android.graphics.Bitmap
+import minty.emanata.reader.BitmapUtils
+import minty.emanata.reader.Plan
+import minty.emanata.reader.Scaling
 import minty.emanata.testing.awaitUntil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -210,6 +213,39 @@ class TileEngineTest {
         val run = TileEngine.run(s, page(200, 200), gate = { if (done >= 2) Fallback.PAUSED else null }, onTile = { d, _, _ -> done = d })
         assertEquals(Fallback.PAUSED, run.fallback)
         assertEquals(2, run.stats.tiles)
+    }
+
+    @Test
+    fun aShrunkRunMatchesTheWholeOutputResampledAtOnce() {
+        // Sizes whose pixel centers never land halfway between source pixels, where rounding may pick either.
+        for (padded in listOf(true, false)) for ((scale, to) in listOf(4 to intArrayOf(150, 94), 2 to intArrayOf(169, 107), 1 to intArrayOf(60, 38))) {
+            val model = FakeModel(scale = scale, reach = 3, padded = padded)
+            val src = page(97, 61)
+            val run = TileEngine.run(session(model), src, PageLimits(maxOutputPixels = to[0].toLong() * to[1]), shrinkTo = to)
+            val out = run.bitmap
+            assertNotNull("fell back: ${run.fallback}", out)
+            assertEquals(to[0], out!!.width)
+            assertEquals(to[1], out.height)
+            val fullW = 97 * scale
+            val fullH = 61 * scale
+            val full = Bitmap.createBitmap(fullW, fullH, Bitmap.Config.ARGB_8888).apply {
+                setPixels(FakeModel.reference(src, scale, 3), 0, fullW, 0, 0, fullW, fullH)
+            }
+            val plan = Plan(to[0], to[1], 0.0, 0.0, fullW.toDouble(), fullH.toDouble())
+            val expected = pixels(BitmapUtils.resample(full, plan, false, Scaling.DEFAULT.unsharpened))
+            val got = pixels(out)
+            // Away from the page's edges, where a tile's output past the page is the model's, not the edge repeated.
+            val edge = 4
+            for (y in edge until to[1] - edge) for (x in edge until to[0] - edge) {
+                assertEquals("padded=$padded x$scale at $x,$y", expected[y * to[0] + x], got[y * to[0] + x])
+            }
+        }
+    }
+
+    @Test
+    fun aShrinkLargerThanTheFullOutputFallsBack() {
+        val run = TileEngine.run(session(FakeModel(scale = 2)), page(50, 40), shrinkTo = intArrayOf(101, 80))
+        assertEquals(Fallback.TOO_LARGE, run.fallback)
     }
 
     @Test

@@ -67,9 +67,9 @@ object SettingsSearch {
         return found.sortedBy { (_, inTitle) -> if (inTitle) 0 else 1 }.map { it.first }
     }
 
-    /** The keys of the AI steps' pickers, each to its chain. */
+    /** The keys of the AI steps' pickers and fallback upscalers, each to its chain. */
     private val PICKERS: Map<String, ChainKind> =
-        ChainKind.entries.flatMap { kind -> AiStep.entries.map { Prefs.aiKey(it, kind) to kind } }.toMap()
+        ChainKind.entries.flatMap { kind -> AiStep.entries.map { Prefs.aiKey(it, kind) to kind } + (Prefs.fallbackKey(kind) to kind) }.toMap()
 
     /**
      * Every titled setting in [screen], in order, whether shown or not: one outside a section has

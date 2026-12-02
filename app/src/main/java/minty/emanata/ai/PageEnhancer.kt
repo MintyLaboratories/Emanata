@@ -92,12 +92,12 @@ interface PageEnhancer {
 /**
  * The reader's AI processing: each book's chain ([AiChain.forBook]: its own picks, else the
  * default chain of its [ChainKind]), models opened once as [Session]s and kept until closed ([closeModels]), pages kept on disk
- * ([ProcessedStore]). A page is processed from its full-detail decode (at most
- * [MAX_INPUT_PIXELS]) and resampled to exactly the plain page's size, so it swaps in without
+ * ([ProcessedStore]). A page is processed from its full-size decode (pages past the output cap,
+ * [MAX_INPUT_PIXELS], are skipped) and resampled to exactly the plain page's size, so it swaps in without
  * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
  * on disk beside the page ([ProcessedStore.putDetail]). Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
  * model is still downloading ([download] starts one missing, unless its download failed: a pick
- * or Settings starts that again); skips pages of vector books,
+ * or Settings starts that again; a 2x choice whose download failed counts as none, [blocked]); skips pages of vector books,
  * pages drawn in bands, and pages read at a size where no model of the chain runs
  * ([thresholds], read for each page: [AiPages.steps]): the size a page shows at, or its printed
  * size where reading it takes zooming in ([ReadSize], from each book's [shape] and [ppi]).
@@ -131,7 +131,9 @@ class ReaderAi internal constructor(
     /** Where the models this reader lets go are held a while for the next reader ([releaseModels]); null: closed at once. */
     private val held: HeldModels? = null,
     /** True while battery saver holds AI back, as [gate] reads it; false: [gate] stops for heat alone. */
-    private val saving: () -> Boolean = { false }
+    private val saving: () -> Boolean = { false },
+    /** True when a model is not downloaded and its download failed or is held: a 2x choice so blocked counts as none. */
+    private val blocked: (AiModel) -> Boolean = { false }
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -172,9 +174,9 @@ class ReaderAi internal constructor(
     /** Page sizes read so far, by book key, page and entry ([placeOf]): [stored] decides the models that run from them without a read. */
     private val sizes = ConcurrentHashMap<String, IntArray>()
 
-    /** The thresholds [thresholdsMoved] last saw. */
+    /** The rules [rulesMoved] last saw. */
     @Volatile
-    private var thresholdsSeen: AiThresholds = thresholds()
+    private var rulesSeen: Rules = rules()
 
     /** Models opened so far by model id; a model that would not open maps to none. Worker thread only. */
     private val sessions = HashMap<String, Session?>()
@@ -256,12 +258,12 @@ class ReaderAi internal constructor(
         val before = ReadSize(was, now.ppi)
         val thresholds = thresholds()
         val size = sizes[placeOf(source, index)]
+        val models = modelsOf(source.bookKey, chain)
         if (size != null) {
-            val old = runKeyOf(chain, target, size, width, height, thresholds, before)
-            val new = runKeyOf(chain, target, size, width, height, thresholds, now)
+            val old = runKeyOf(chain, target, size, width, height, thresholds, before, models, limits)
+            val new = runKeyOf(chain, target, size, width, height, thresholds, now, models, limits)
             if (old != null || new != null) return old != new
         }
-        val models = chain.map(ChainModel::of)
         return AiPages.handles(models, thresholds, before) != AiPages.handles(models, thresholds, now)
     }
 
@@ -290,6 +292,31 @@ class ReaderAi internal constructor(
         return chain
     }
 
+    /**
+     * What runs in place of an upscaler of the book keyed [book] past the output cap with no 2x
+     * choice that fits: its chain kind's fallback setting ([Prefs.aiFallback]); a 2x model not
+     * downloaded whose download is [blocked], or no longer there, as none.
+     */
+    internal fun oversizeOf(book: String?): Oversize = when (val v = prefs.aiFallback(kindOf(book))) {
+        Prefs.AI_NONE -> Oversize.Skip
+        Prefs.AI_FALLBACK_MAIN -> Oversize.Main
+        else -> Models.byId(v)?.takeIf { it.step == AiStep.UPSCALE && it.scale == 2 && (!blocked(it) || models.installed(it)) }
+            ?.let { Oversize.TwoX(it) } ?: Oversize.Skip
+    }
+
+    /** [chain], the chain of the book keyed [book], as the step decisions see it: with its fallback ([oversizeOf]) and 2x choices not [blocked]. */
+    private fun modelsOf(book: String?, chain: List<AiModel>): List<ChainModel> {
+        val over = oversizeOf(book)
+        return chain.map { ChainModel.of(it, over) { m -> blocked(m) && !models.installed(m) } }
+    }
+
+    /** The ids of the models the book keyed [book] may run: [runsOf] its chain, and its fallback 2x model ([oversizeOf]). */
+    fun runsFor(book: String?): Set<String> {
+        val chain = chainFor(book)
+        if (chain.isEmpty()) return emptySet()
+        return runsOf(chain) + listOfNotNull((oversizeOf(book) as? Oversize.TwoX)?.model?.id)
+    }
+
     override fun enhances(source: PageSource): Boolean = !source.isVector && chainFor(source.bookKey).isNotEmpty()
 
     override fun chainKey(source: PageSource): String? =
@@ -300,7 +327,8 @@ class ReaderAi internal constructor(
         if (chain.isEmpty() || source.isVector || stored(source, index, target, width, height)) return false
         // Called on the main thread: a page size not read yet is not read here.
         val size = sizes[placeOf(source, index)] ?: return null
-        return planned(chain, target.copy(scaling = target.scaling.unsharpened), size, width, height, thresholds(), readSize(source.bookKey))?.isNotEmpty()
+        val plain = target.copy(scaling = target.scaling.unsharpened)
+        return planned(chain, plain, size, width, height, thresholds(), readSize(source.bookKey), modelsOf(source.bookKey, chain), limits)?.isNotEmpty()
     }
 
     /** What [heldBack] says. */
@@ -317,14 +345,20 @@ class ReaderAi internal constructor(
         return lastRuns[signature]?.let { pageTimes["$signature|$it"] } ?: chain.sumOf { (rateOf(it) * REFERENCE_MP).toLong() }
     }
 
+    /** What picks the models a page runs besides its chain: the thresholds and each chain kind's fallback upscaler ([Prefs.aiFallback]). */
+    private data class Rules(val thresholds: AiThresholds, val fallbacks: List<String>)
+
+    private fun rules() = Rules(thresholds(), ChainKind.entries.map { prefs.aiFallback(it) })
+
     /**
-     * True when the thresholds moved since this was last asked (or since this was made): pages
-     * shown processed may need other models now. Only the first caller after a move hears it.
+     * True when the thresholds or a fallback upscaler changed since this was last asked (or since
+     * this was made): pages shown processed may need other models now. Only the first caller
+     * after a change hears it.
      */
-    fun thresholdsMoved(): Boolean {
-        val now = thresholds()
-        if (now == thresholdsSeen) return false
-        thresholdsSeen = now
+    fun rulesMoved(): Boolean {
+        val now = rules()
+        if (now == rulesSeen) return false
+        rulesSeen = now
         return true
     }
 
@@ -346,9 +380,10 @@ class ReaderAi internal constructor(
         fun keeps(run: String) = keyOf(source, index, target, width, height, chain, run)?.let(has) == true
         // Called on the main thread: a page size not read yet is not read here.
         val size = sizes[placeOf(source, index)]
-        if (size != null) return runKeyOf(chain, target, size, width, height, thresholds, read)?.let(::keeps) == true
+        val models = modelsOf(source.bookKey, chain)
+        if (size != null) return runKeyOf(chain, target, size, width, height, thresholds, read, models, limits)?.let(::keeps) == true
         // Any copy the chain's models may have made: the run is not known without the page's size.
-        return runKeys(chain.size).any(::keeps) || keeps(AiPages.handles(chain.map(ChainModel::of), thresholds, read))
+        return runKeys(chain.size).any(::keeps) || keeps(AiPages.handles(models, thresholds, read))
     }
 
     override fun readBack(source: PageSource, index: Int, target: Target, width: Int, height: Int, detailBytes: Long): AiOutcome.Done? {
@@ -356,7 +391,7 @@ class ReaderAi internal constructor(
         if (chain.isEmpty() || source.isVector || detailBytes <= 0) return null
         val t0 = clock()
         val plain = target.copy(scaling = target.scaling.unsharpened)
-        val keyed = keyed(source, index, plain, width, height, chain, chain.map(ChainModel::of), thresholds(), readSize(source.bookKey))
+        val keyed = keyed(source, index, plain, width, height, chain, modelsOf(source.bookKey, chain), thresholds(), readSize(source.bookKey))
         val key = keyed.key ?: return null
         if (keyed.planned?.isEmpty() == true) return null
         val detail = store.detail(key, detailBytes) ?: return null
@@ -370,8 +405,12 @@ class ReaderAi internal constructor(
         return AiOutcome.Done(page, stored = true, ms = ms, detail = ProcessedDetail(detail))
     }
 
-    /** Page [index] as [enhanceNow] keys it before any decode: its [size], judged as [sizes], the models [planned] to run (null while its size is unknown) and its store [key]. */
-    private class Keyed(val size: IntArray?, val sizes: Judged?, val planned: List<ChainStep>?, val key: String?)
+    /**
+     * Page [index] as [enhanceNow] keys it before any decode: its [size], judged as [sizes], the
+     * models [planned] to run (null while its size is unknown; none when [tooLarge]), the
+     * upscalers [skipped] for the output cap, and its store [key].
+     */
+    private class Keyed(val size: IntArray?, val sizes: Judged?, val planned: List<ChainStep>?, val key: String?, val tooLarge: Boolean, val skipped: List<Int>)
 
     /** [Keyed] for page [index] of [source] shown as [target] (unsharpened) at [width] x [height], [chain] running at [thresholds]. */
     private fun keyed(
@@ -380,10 +419,12 @@ class ReaderAi internal constructor(
     ): Keyed {
         val size = sizeOf(source, index)
         // Decided before the decode, from the page's size, so the key names the models that run: thresholds that run the same ones share it.
-        val sizes = size?.let { judge(target, it, width, height, read) }
-        val planned = sizes?.steps(chainModels, thresholds, limits.maxOutputPixels)
-        val runKey = planned?.let { p -> AiPages.runKey(p.map { it.index }) } ?: AiPages.handles(chainModels, thresholds, read)
-        return Keyed(size, sizes, planned, keyOf(source, index, target, width, height, chain, runKey))
+        val sizes = size?.let { judge(target, it, width, height, read, limits.maxOutputPixels) }
+        val tooLarge = tooLarge(target, size, limits.maxOutputPixels)
+        val skipped = ArrayList<Int>()
+        val planned = if (tooLarge) emptyList() else sizes?.steps(chainModels, thresholds, limits.maxOutputPixels, skipped)
+        val runKey = planned?.let { AiPages.runKey(it, chainModels) } ?: AiPages.handles(chainModels, thresholds, read)
+        return Keyed(size, sizes, planned, keyOf(source, index, target, width, height, chain, runKey), tooLarge, skipped)
     }
 
     /**
@@ -430,10 +471,16 @@ class ReaderAi internal constructor(
         return outcome
     }
 
-    /** What [enhanceNow] judged of a page: its sizes as the thresholds see them, and the models that run; null each while unknown. */
+    /**
+     * What [enhanceNow] judged of a page: its sizes as the thresholds see them, and the models
+     * that run; null each while unknown. The chain's [models] as the steps saw them, and the
+     * upscalers [skipped] for the output cap.
+     */
     private class Judgment {
         var sizes: Judged? = null
         var steps: List<ChainStep>? = null
+        var models: List<ChainModel> = emptyList()
+        var skipped: List<Int> = emptyList()
     }
 
     /** What [outcome] of a page [judged] says for its Page info, [chain] running on it; null when there is nothing new to say (put off). */
@@ -445,11 +492,17 @@ class ReaderAi internal constructor(
         }
         if (chain.isEmpty()) return null
         val sizes = judged.sizes
+        val skipped = judged.skipped.filter { it in chain.indices }
         val ran = judged.steps?.mapTo(HashSet()) { it.index }
-        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran }.map(ModelNames::short)
+        // Upscalers left out for the output cap say so on a line of their own.
+        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran && i !in skipped }.map(ModelNames::short)
         val steps = judged.steps.orEmpty()
         fun named(which: (ChainStep) -> Boolean) = steps.filter(which).map { ModelNames.short(chain[it.index]) }
-        return AiNote(sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half }, named { it.reduced })
+        val fallback = steps.firstOrNull { it.fallback }?.let { (judged.models.getOrNull(it.index)?.over as? Oversize.TwoX)?.model }
+        return AiNote(
+            sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half },
+            skipped.map { ModelNames.short(chain[it]) }, named { it.fallback }, fallback?.let(ModelNames::short), named { it.shrunk }
+        )
     }
 
     /** [enhance], calling [onModels] once models are sure to run, as each opens, and before the chain runs; what it judged goes to [judged]. */
@@ -464,12 +517,16 @@ class ReaderAi internal constructor(
         val t0 = clock()
         val thresholds = thresholds()
         val read = readSize(source.bookKey)
-        val chainModels = chain.map(ChainModel::of)
+        val chainModels = modelsOf(source.bookKey, chain)
+        judged.models = chainModels
         val keyed = keyed(source, index, target, width, height, chain, chainModels, thresholds, read)
         val size = keyed.size
         judged.sizes = keyed.sizes
+        // No model runs on a page decoded reduced: the 1x ones would see fewer pixels than it has.
+        if (keyed.tooLarge) return AiOutcome.Skipped(Fallback.TOO_LARGE)
         val planned = keyed.planned
         judged.steps = planned
+        judged.skipped = keyed.skipped
         if (planned != null && planned.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
         val key = keyed.key
         // Kept pages show even while paused, as those processed in memory do: a read costs about a plain decode, no GPU.
@@ -502,7 +559,7 @@ class ReaderAi internal constructor(
                 else -> m.levelFor(header.value)
             }
         }
-        missing(chain + halvesOf(chain, planned.orEmpty()))?.let { return it }
+        missing(chain + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
         if (!filterOnly && whole && filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) tables = header.value
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
@@ -519,21 +576,25 @@ class ReaderAi internal constructor(
         val input = Urgency.later {
             Cancellation.during(canceled) {
                 Decoders.measuring({ box, w, h -> crop = target.copy(box = box).area(w, h) }) {
-                    source.loadPage(index, target.detail(size, MAX_INPUT_PIXELS * 4))
+                    source.loadPage(index, inputOf(target, size))
                 }
             }
         }
         try {
             val plan = target.plan(input.width.toDouble(), input.height.toDouble())
             if (target.banded && Target.bands(plan)) return AiOutcome.Skipped(Fallback.TOO_LARGE)
-            val readable = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false)
+            val cap = limits.maxOutputPixels
+            // A page whose size was not known before: decoded at full size, which may be past what a model may take.
+            if (input.width.toLong() * input.height > cap) return AiOutcome.Skipped(Fallback.TOO_LARGE)
+            // The decode is let go of as soon as it is copied: the chain holds as few full pages as it can.
+            val readable = if (input.config == Bitmap.Config.ARGB_8888) input else input.copy(Bitmap.Config.ARGB_8888, false).also { input.recycle() }
             try {
                 val shownPlan = plan.copy(width = width, height = height)
-                val cap = limits.maxOutputPixels
                 val sized = planned?.let { p -> AiPages.stepsOf(p.map { it.index }, chainModels, readable.width, readable.height, cap) }
                     ?: decoded(readable.width, readable.height, shownPlan, sourceOf(target, size, crop, readable.width, readable.height), read).let { j ->
                         judged.sizes = j
-                        j.steps(chainModels, thresholds, cap)
+                        val skipped = ArrayList<Int>()
+                        j.steps(chainModels, thresholds, cap, skipped).also { judged.skipped = skipped }
                     }
                 // Judged by size: a filter skipped for the page's format is no model left out for its size.
                 judged.steps = sized
@@ -543,18 +604,17 @@ class ReaderAi internal constructor(
                 val filters = if (jpeg == null) emptyMap() else filtering.associateWith {
                     PageFilter { page, gray, stop -> DeJpeg.filter(page, jpeg, gray, threads, stop) }
                 }
-                // The models that run each step: a step's 2x choice where its own output would pass the cap.
+                // The models that run each step: a step's 2x choice or the fallback 2x model where its own output would pass the cap.
                 val runs = running.toMutableList()
                 val runSessions = opened.toMutableList()
                 for (s in steps) {
-                    if (s.half) {
-                        val two = ModelCatalog.twoX(chain[s.index]) ?: continue
-                        missing(listOf(two))?.let { return it }
-                        runs[s.index] = two
-                        runSessions[s.index] = session(two, canceled, held, onModels) ?: return unopened(two)
+                    alternateOf(chain, chainModels, s)?.let { alt ->
+                        missing(listOf(alt))?.let { return it }
+                        runs[s.index] = alt
+                        runSessions[s.index] = session(alt, canceled, held, onModels) ?: return unopened(alt)
+                        Log.i(TAG, "page $index: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
                     }
-                    if (s.half) Log.i(TAG, "page $index: ${runs[s.index].id} in place of ${chain[s.index].id}, output capped at $cap px")
-                    if (s.reduced) Log.i(TAG, "page $index: ${runs[s.index].id} on its input reduced to ${s.pixels} px, output capped at $cap px")
+                    if (s.shrunk) Log.i(TAG, "page $index: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
                 }
                 onModels()
                 val run = Urgency.later {
@@ -565,7 +625,7 @@ class ReaderAi internal constructor(
                             learn(runs[i], px, stats)
                             runSessions[i]?.heard(stats)
                         },
-                        steps = steps, keepBytes = detailBytes, filters = filters
+                        steps = steps, keepBytes = detailBytes, filters = filters, consume = true
                     )
                 }
                 val out = run.bitmap ?: return when (run.fallback) {
@@ -586,7 +646,7 @@ class ReaderAi internal constructor(
                 if (key != null && detail != null) store.putDetail(key, detail)
                 val ms = clock() - t0
                 val signature = AiChain.signature(chain)
-                val ran = AiPages.runKey(steps.map { it.index })
+                val ran = AiPages.runKey(steps, chainModels)
                 pageTimes.merge("$signature|$ran", ms) { old, now -> (old + now) / 2 }
                 lastRuns[signature] = ran
                 return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let(::ProcessedDetail))
@@ -598,9 +658,19 @@ class ReaderAi internal constructor(
         }
     }
 
-    /** The 2x choices ([ModelCatalog.twoX]) that run in place of [chain]'s models at its [steps] ([ChainStep.half]). */
-    private fun halvesOf(chain: List<AiModel>, steps: List<ChainStep>): List<AiModel> =
-        steps.filter { it.half }.mapNotNull { ModelCatalog.twoX(chain[it.index]) }
+    /** The models that run in place of [chain]'s at its [steps]: 2x choices ([ChainStep.half]) and fallbacks ([ChainStep.fallback]). */
+    private fun alternatesOf(chain: List<AiModel>, models: List<ChainModel>, steps: List<ChainStep>): List<AiModel> =
+        steps.mapNotNull { alternateOf(chain, models, it) }
+
+    /**
+     * What runs step [s] in place of its model of [chain] (seen as [models]): its 2x choice
+     * ([ModelCatalog.twoX]) or the fallback 2x model ([Oversize.TwoX]); null for the model itself.
+     */
+    private fun alternateOf(chain: List<AiModel>, models: List<ChainModel>, s: ChainStep): AiModel? = when {
+        s.half -> ModelCatalog.twoX(chain[s.index])
+        s.fallback -> (models.getOrNull(s.index)?.over as? Oversize.TwoX)?.model
+        else -> null
+    }
 
     /** The page put off while a model of [needed] is not downloaded, its download started ([download]); null when all are. */
     private fun missing(needed: List<AiModel>): AiOutcome? {
@@ -619,10 +689,10 @@ class ReaderAi internal constructor(
     }
 
     /**
-     * True when a [size] page is decoded for [target] at its full size ([MAX_INPUT_PIXELS]), as
+     * True when a [size] page is decoded for [target] at its full size ([inputOf]), as
      * built-in filters need; a [size] unknown is judged by the filter itself ([DeJpeg.grid]).
      */
-    private fun decodedWhole(target: Target, size: IntArray?): Boolean = target.detail(size, MAX_INPUT_PIXELS * 4).width <= 0
+    private fun decodedWhole(target: Target, size: IntArray?): Boolean = inputOf(target, size).width <= 0
 
     /** The tables of page [index] of [source] when it is a JPEG; null otherwise, or when its file cannot be read. */
     private fun tablesOf(source: PageSource, index: Int): JpegTables? =
@@ -873,26 +943,47 @@ class ReaderAi internal constructor(
         /** [m]'s milliseconds per megapixel on the reference tablet, started cool. */
         fun priorRate(m: AiModel): Double = m.pageMs / REFERENCE_MP
 
-        /** Largest page a chain reads, reduced evenly to fit: 32 MB of ARGB. */
-        const val MAX_INPUT_PIXELS = 8_000_000L
+        /**
+         * Largest page models run on, at the output cap ([PageLimits.DEFAULT_MAX_OUTPUT_PIXELS]):
+         * 128 MB of ARGB. A larger one is decoded reduced to fit, and no model runs on it
+         * ([tooLarge]): none runs on fewer pixels than its page has.
+         */
+        const val MAX_INPUT_PIXELS = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS
 
         /**
          * The sizes the thresholds judge a [size] page shown as [target] lays it out at [width] x
          * [height] by, read as [read] says (null: as it shows); null when unknown: before an
          * auto-crop finds its box (the crop changes the size), or for a size that tells nothing.
          * Measured against the page's own pixels ([Judged.percent]); its steps count the pixels
-         * of the chain's input, the page reduced to [MAX_INPUT_PIXELS] as [enhance] decodes it.
+         * of the chain's input, the page as [enhance] decodes it (reduced past [maxInput]).
          */
-        internal fun judge(target: Target, size: IntArray, width: Int, height: Int, read: ReadSize? = null): Judged? {
+        internal fun judge(target: Target, size: IntArray, width: Int, height: Int, read: ReadSize? = null, maxInput: Long = MAX_INPUT_PIXELS): Judged? {
             if ((target.autoCrop && target.box == null) || size[0] <= 0 || size[1] <= 0 || width <= 0 || height <= 0) return null
             val a = target.area(size[0], size[1])
             val w = (a[2] - a[0]).toDouble()
             val h = (a[3] - a[1]).toDouble()
             if (w <= 0 || h <= 0) return null
-            val input = target.detail(size, MAX_INPUT_PIXELS * 4).plan(w, h)
+            val input = inputOf(target, size, maxInput).plan(w, h)
             val shown = target.plan(input.width.toDouble(), input.height.toDouble()).copy(width = width, height = height)
             return Judged.of(input.width, input.height, shown, w, h, read)
         }
+
+        /**
+         * True when what [target] shows of a [size] page (its box and half, [Target.area]; all
+         * of it while an auto-crop is not found) is past [maxInput] pixels: no model runs on it.
+         */
+        internal fun tooLarge(target: Target, size: IntArray?, maxInput: Long = MAX_INPUT_PIXELS): Boolean {
+            if (size == null || size[0] <= 0 || size[1] <= 0) return false
+            val a = target.area(size[0], size[1])
+            return (a[2] - a[0]).toLong() * (a[3] - a[1]) > maxInput
+        }
+
+        /**
+         * The decode of a [size] page models run on, as [target] shows it: at full size, or one
+         * [tooLarge] reduced evenly to [maxInput] pixels of the whole page ([Target.detail]).
+         */
+        internal fun inputOf(target: Target, size: IntArray?, maxInput: Long = MAX_INPUT_PIXELS): Target =
+            target.detail(size, if (tooLarge(target, size, maxInput)) maxInput * 4 else Long.MAX_VALUE)
 
         /**
          * [judge] for a page decoded to a [w] x [h] input shown as [shown] (in its pixels), its
@@ -915,25 +1006,31 @@ class ReaderAi internal constructor(
         }
 
         /**
-         * The input's pixels per source pixel of a [size] page decoded for [target] at full
-         * detail ([Target.detail]): its even reduction to [MAX_INPUT_PIXELS], 1 when unknown.
+         * The input's pixels per source pixel of a [size] page decoded for [target] ([inputOf]):
+         * 1 at full size or when unknown, below for a page reduced ([tooLarge]).
          * A crop shrinks less, so with one this is below the real scale and the source seems
          * as large as the whole page: [sourceOf] uses the crop where the decode tells it.
          */
         internal fun inputScale(target: Target, size: IntArray?): Double {
             if (size == null || size[0] <= 0) return 1.0
-            val d = target.detail(size, MAX_INPUT_PIXELS * 4)
+            val d = inputOf(target, size)
             return if (d.width <= 0) 1.0 else minOf(1.0, d.width.toDouble() / size[0])
         }
 
         /**
-         * The models of [chain] that run ([AiPages.steps] under [thresholds]) on a [size] page
-         * shown as [target] lays it out at [width] x [height], read as [read] says, each with its
-         * input's pixels; null when unknown ([judge]).
+         * The models of [chain] (seen as [models]) that run ([AiPages.steps] under [thresholds]) on
+         * a [size] page shown as [target] lays it out at [width] x [height], read as [read] says,
+         * within [limits]' output cap, each with its input's pixels; none on a page [tooLarge];
+         * null when unknown ([judge]).
          */
         internal fun planned(
-            chain: List<AiModel>, target: Target, size: IntArray, width: Int, height: Int, thresholds: AiThresholds = AiThresholds(), read: ReadSize? = null
-        ): List<ChainStep>? = judge(target, size, width, height, read)?.steps(chain.map(ChainModel::of), thresholds)
+            chain: List<AiModel>, target: Target, size: IntArray, width: Int, height: Int, thresholds: AiThresholds = AiThresholds(), read: ReadSize? = null,
+            models: List<ChainModel> = chain.map(ChainModel::of), limits: PageLimits = PageLimits()
+        ): List<ChainStep>? {
+            val cap = limits.maxOutputPixels
+            if (tooLarge(target, size, cap)) return emptyList()
+            return judge(target, size, width, height, read, cap)?.steps(models, thresholds, cap)
+        }
 
         /** True when no model of [chain] runs on a [size] page shown as [target] lays it out at [width] x [height] ([planned]): nothing to do. */
         internal fun unneeded(
@@ -942,8 +1039,9 @@ class ReaderAi internal constructor(
 
         /** The models of [chain] that run on such a page ([planned]) as a processed page's key part ([AiPages.runKey]); null when unknown. */
         internal fun runKeyOf(
-            chain: List<AiModel>, target: Target, size: IntArray, width: Int, height: Int, thresholds: AiThresholds, read: ReadSize? = null
-        ): String? = planned(chain, target, size, width, height, thresholds, read)?.let { p -> AiPages.runKey(p.map { it.index }) }
+            chain: List<AiModel>, target: Target, size: IntArray, width: Int, height: Int, thresholds: AiThresholds, read: ReadSize? = null,
+            models: List<ChainModel> = chain.map(ChainModel::of), limits: PageLimits = PageLimits()
+        ): String? = planned(chain, target, size, width, height, thresholds, read, models, limits)?.let { AiPages.runKey(it, models) }
 
         /** The key parts ([AiPages.runKey]) of every set of models a chain of [n] may run, none aside. */
         internal fun runKeys(n: Int): List<String> =
@@ -977,7 +1075,8 @@ class ReaderAi internal constructor(
                 times = PageTimes.of(app),
                 ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
                 held = held(),
-                saving = AiConditions.saving(app)
+                saving = AiConditions.saving(app),
+                blocked = { m -> ModelDownloads.state.value.states[m.id] is DownloadState.Failed }
             )
         }
     }

@@ -41,6 +41,7 @@ import minty.emanata.ai.FileSet
 import minty.emanata.ai.ModelDownloads
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
+import minty.emanata.ai.PageLimits
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.UserModels
 import minty.emanata.data.BookCaches
@@ -815,6 +816,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         fun chosen(step: AiStep, value: Any?): AiModel? =
             (value as? String)?.let(Models::byId)?.takeIf { it.step == step }
         fun allChosen() = ChainKind.entries.flatMap { kind -> AiStep.entries.mapNotNull { chosen(it, prefs.aiModel(it, kind)) } }.distinct()
+        val fallbacks = ChainKind.entries.mapNotNull { kind -> findPreference<ListPreference>(Prefs.fallbackKey(kind)) }
         fillAi = { keepSimple ->
             for ((_, step, pref) in pickers) {
                 val (entries, values) = ModelText.choices(context, step, keepSimple, pref.value)
@@ -822,6 +824,21 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 pref.entryValues = values.toTypedArray()
                 // A model no longer there (dropped from the catalog, or an imported one deleted) reads as none.
                 if (pref.findIndexOfValue(pref.value) < 0) pref.value = Prefs.AI_NONE
+            }
+            for (pref in fallbacks) {
+                val (entries, values) = ModelText.fallbacks(context, keepSimple, pref.value)
+                pref.entries = entries.toTypedArray()
+                pref.entryValues = values.toTypedArray()
+                if (pref.findIndexOfValue(pref.value) < 0) pref.value = Prefs.AI_NONE
+            }
+        }
+        val capMp = (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt()
+        for (pref in fallbacks) {
+            pref.summaryProvider = Preference.SummaryProvider<ListPreference> { p -> "${p.entry}\n${getString(R.string.pref_ai_fallback_desc, capMp)}" }
+            // A 2x model chosen downloads as one picked for a step does.
+            pref.setOnPreferenceChangeListener { _, value ->
+                if (prefs.aiEnabled) (Models.byId(value as? String) as? FileSet)?.let { DownloadAsk.start(context, prefs, store, listOf(it)) }
+                true
             }
         }
         for ((kind, step, pref) in pickers) {

@@ -621,6 +621,15 @@ class Prefs(context: Context) {
     /** Sets [step]'s model in [kind]'s default chain to model id [id], or none for null. */
     fun setAiModel(step: AiStep, id: String?, kind: ChainKind = ChainKind.OTHER) = put(aiKey(step, kind), id ?: AI_NONE)
 
+    /**
+     * What upscales a page of a book running [kind]'s chain where its upscaler's output would pass
+     * the output cap and no 2x choice fits ([minty.emanata.ai.Oversize]): [AI_NONE] (left out, the
+     * default), [AI_FALLBACK_MAIN] (the upscaler anyway, its output reduced), or a 2x model's id.
+     */
+    fun aiFallback(kind: ChainKind = ChainKind.OTHER): String = sp.getString(fallbackKey(kind), null)?.takeIf { it.isNotEmpty() } ?: AI_NONE
+
+    fun setAiFallback(value: String, kind: ChainKind = ChainKind.OTHER) = put(fallbackKey(kind), value)
+
     /** The display sizes at which the chain's models run: the AI setting's two handles, each kept in its range. */
     var aiThresholds: AiThresholds
         get() = AiThresholds.of(
@@ -893,6 +902,12 @@ class Prefs(context: Context) {
         fun aiKey(step: AiStep, kind: ChainKind = ChainKind.OTHER) =
             if (kind == ChainKind.OTHER) "pref_ai_${step.key}" else "pref_ai_${kind.key}_${step.key}"
 
+        /** [Prefs.aiFallback]'s choice of the upscaler itself, its output reduced. */
+        const val AI_FALLBACK_MAIN = "main"
+
+        /** The key of [kind]'s fallback upscaler ([aiFallback]). */
+        fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
+
         private val KNOWN_KEYS = setOf(
             KEY_KEEP_SIMPLE, KEY_THEME, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
@@ -907,7 +922,7 @@ class Prefs(context: Context) {
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
             KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK
-        ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
+        ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } + fallbackKey(kind) } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
 
         /** The Language setting's values (`locale_values`). */
         internal val LOCALES = listOf("system", "en-US")

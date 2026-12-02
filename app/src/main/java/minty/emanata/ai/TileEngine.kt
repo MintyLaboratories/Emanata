@@ -254,31 +254,25 @@ internal object TileEngine {
     /**
      * Reads [src] once, [SCAN_ROWS] rows at a time, each until settled: its alpha when [alpha]
      * (at once opaque when it says it has none; decoders mark opaque RGBA pages as having alpha),
-     * whether it is gray ([GrayPages.isGray]) when [findGray]. A translucent page stops the read.
+     * whether it is gray ([GrayPages.Finder]) when [findGray]. A translucent page stops the read.
      * Throws [CancellationException] once [canceled], checked between reads.
      */
     fun scan(src: Bitmap, findGray: Boolean, alpha: Boolean = src.hasAlpha(), canceled: () -> Boolean = { false }): PageScan {
-        var alphaLeft = alpha
         var gray = findGray
         val w = src.width
         val h = src.height
         if (w <= 0 || h <= 0) return PageScan(true, gray)
+        val finder = GrayPages.Finder(w)
         val rows = IntArray(w * minOf(SCAN_ROWS, h))
         var y = 0
-        while (y < h && (alphaLeft || gray)) {
+        while (y < h && (alpha || gray)) {
             if (canceled()) throw CancellationException("AI page canceled")
             val n = minOf(SCAN_ROWS, h - y)
             src.getPixels(rows, 0, w, 0, y, w, n)
-            for (i in 0 until w * n) {
-                val p = rows[i]
-                if (alphaLeft && p ushr 24 != 0xFF) return PageScan(opaque = false, gray = false)
-                if (gray && !GrayPages.isGray(p)) {
-                    gray = false
-                    if (!alphaLeft) break
-                }
-            }
+            if (alpha) for (i in 0 until w * n) if (rows[i] ushr 24 != 0xFF) return PageScan(opaque = false, gray = false)
+            if (gray) gray = finder.add(rows, n)
             y += n
         }
-        return PageScan(opaque = true, gray = gray)
+        return PageScan(opaque = true, gray = gray && finder.gray())
     }
 }

@@ -45,7 +45,10 @@ object OutputMarks {
         REPACK("repack", 1),
 
         /** A folder of loose images made a book. */
-        PACK("pack", 1);
+        PACK("pack", 1),
+
+        /** Metadata embedded in place ([InPlaceEmbed]): the pages as they were. */
+        EMBED("embed", 1);
 
         /** Emanata's entry for this operation. */
         val entry: Entry get() = Entry(TOOL, verb, version)

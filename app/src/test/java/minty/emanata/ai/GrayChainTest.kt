@@ -39,7 +39,8 @@ class GrayChainTest {
 
     private fun colorPage(w: Int, h: Int): Bitmap {
         val r = Random(w * 7 + h)
-        return bitmapOf(IntArray(w * h) { 0xFF000000.toInt() or r.nextInt(1 shl 24) }, w, h)
+        // Red at least 64: random colors alone average to gray.
+        return bitmapOf(IntArray(w * h) { 0xFF400000.toInt() or r.nextInt(1 shl 24) }, w, h)
     }
 
     private fun session(model: FakeModel) = Session(model, ModelProbe.measure(model), 48)
@@ -116,12 +117,31 @@ class GrayChainTest {
     }
 
     @Test
-    fun aPageWithOneColoredPixelIsNotCollapsed() {
+    fun aPageWithAColoredAreaIsNotCollapsed() {
         val px = pixels(grayPage(60, 90))
-        px[px.size / 2] = 0xFF204060.toInt()
+        for (y in 30 until 50) for (x in 20 until 40) px[y * 60 + x] = 0xFFC81E1E.toInt()
         val src = bitmapOf(px, 60, 90)
         val run = AiPages.render(session(FakeModel(scale = 2, reach = 1, tint = TINT)), src, plan)
         assertFalse(GrayPages.isGray(run.bitmap))
+    }
+
+    @Test
+    fun aScanWithChromaNoiseIsCollapsedAndASepiaScanIsNot() {
+        val s = session(FakeModel(scale = 2, reach = 1, tint = TINT))
+        val r = Random(11)
+        val gray = pixels(grayPage(60, 90)).map { it and 0xFF }
+        fun page(dr: Int, db: Int, noise: Int) = bitmapOf(
+            gray.map { v ->
+                fun c(d: Int) = (v + d + r.nextInt(-noise, noise + 1)).coerceIn(0, 255)
+                0xFF000000.toInt() or (c(dr) shl 16) or (c(0) shl 8) or c(db)
+            }.toIntArray(), 60, 90
+        )
+        val noisy = TileEngine.run(s, page(0, 0, 6), gray = null)
+        assertTrue(noisy.gray)
+        assertEquals(0, GrayPages.spread(noisy.bitmap!!))
+        val sepia = TileEngine.run(s, page(6, -10, 6), gray = null)
+        assertFalse(sepia.gray)
+        assertTrue(GrayPages.spread(sepia.bitmap!!) > TINT)
     }
 
     @Test
@@ -183,8 +203,9 @@ class GrayChainTest {
         assertTrue(TileEngine.scan(grayPage(20, h), findGray = true, canceled = counting).gray)
         assertEquals(4, reads)
         reads = 0
+        // A colored area in the first rows read.
         val px = pixels(grayPage(20, h))
-        px[3] = 0xFF102030.toInt()
+        for (i in 0 until 20 * 16) px[i] = 0xFFC81E1E.toInt()
         assertFalse(TileEngine.scan(bitmapOf(px, 20, h), findGray = true, canceled = counting).gray)
         assertEquals(1, reads)
         reads = 0

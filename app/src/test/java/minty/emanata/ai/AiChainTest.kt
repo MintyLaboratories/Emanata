@@ -144,4 +144,10 @@ class AiChainTest {
         assertFalse("another order", AiChain.signature(listOf(first(AiStep.ARTIFACTS), m)) == AiChain.signature(listOf(m, first(AiStep.ARTIFACTS))))
         assertEquals("e${AiChain.ENGINE};", AiChain.signature(emptyList()))
     }
+
+    /** Engine 3 finds gray pages by mean chroma, so pages processed under engine 2 get new keys. */
+    @Test
+    fun theEngineVersionCoversTheMeanChromaGrayTest() {
+        assertEquals("e3;", AiChain.signature(emptyList()))
+    }
 }

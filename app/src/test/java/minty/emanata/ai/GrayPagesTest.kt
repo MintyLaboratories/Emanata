@@ -41,41 +41,127 @@ class GrayPagesTest {
         assertTrue(GrayPages.isGray(bitmapOf(IntArray(9) { gray(255) }, 3, 3)))
     }
 
-    @Test
-    fun oneColoredPixelMakesAPageColor() {
-        val px = grayPage(40, 50)
-        // The last pixel read, two codes apart in blue only.
-        px[px.size - 1] = gray(100) + 2
-        val page = bitmapOf(px, 40, 50)
-        assertFalse(GrayPages.isGray(page))
-        assertEquals(2, GrayPages.spread(page))
+    /** [px] with each channel of each pixel moved by a code from [r] in [-noise, noise], kept within 0..255. */
+    private fun chromaNoise(px: IntArray, noise: Int, r: Random) = IntArray(px.size) { i ->
+        fun c(shift: Int) = (((px[i] shr shift) and 0xFF) + r.nextInt(-noise, noise + 1)).coerceIn(0, 255) shl shift
+        (px[i] and 0xFF000000.toInt()) or c(16) or c(8) or c(0)
+    }
+
+    /** [px] with red moved by [dr] and blue by [db], kept within 0..255. */
+    private fun tinted(px: IntArray, dr: Int, db: Int) = IntArray(px.size) { i ->
+        val v = px[i] and 0xFF
+        0xFF000000.toInt() or ((v + dr).coerceIn(0, 255) shl 16) or (v shl 8) or (v + db).coerceIn(0, 255)
+    }
+
+    /** [px] (a [w]-wide page) with an [aw] x [ah] area at ([x], [y]) set to [color]. */
+    private fun withArea(px: IntArray, w: Int, x: Int, y: Int, aw: Int, ah: Int, color: Int) = px.copyOf().also {
+        for (j in y until y + ah) for (i in x until x + aw) it[j * w + i] = color
     }
 
     @Test
-    fun aPixelIsGrayWhenItsChannelsAreAtMostACodeApart() {
-        for (v in 0..255) assertTrue(GrayPages.isGray(gray(v, a = v)))
-        // A code apart, as a decoder's color conversion rounds a gray pixel.
-        for (c in intArrayOf(0xFF010000.toInt(), 0xFF000001.toInt(), 0xFF7F7F80.toInt(), 0xFF807F80.toInt(), 0xFFACADAC.toInt())) {
-            assertTrue(Integer.toHexString(c), GrayPages.isGray(c))
-        }
-        for (c in intArrayOf(0xFF020000.toInt(), 0xFF000200.toInt(), 0xFF000002.toInt(), 0xFF7E7F80.toInt(), 0xFF204060.toInt())) {
-            assertFalse(Integer.toHexString(c), GrayPages.isGray(c))
-        }
+    fun singleColoredPixelsAreNoiseButAColoredAreaIsColor() {
+        val w = 200
+        val h = 150
+        val px = grayPage(w, h)
+        px[px.size - 1] = 0xFF0000FF.toInt()
+        px[w * 70 + 90] = 0xFFFF0000.toInt()
+        val page = bitmapOf(px, w, h)
+        assertTrue(GrayPages.isGray(page))
+        assertEquals(0xFF, GrayPages.spread(page))
+        // A small saturated title: 16 x 16, in one block.
+        assertFalse(GrayPages.isGray(bitmapOf(withArea(px, w, 70, 70, 16, 16, RED), w, h)))
+        // A pastel area, 48 x 48.
+        assertFalse(GrayPages.isGray(bitmapOf(withArea(px, w, 10, 10, 48, 48, PASTEL), w, h)))
     }
 
     @Test
-    fun aTintedOrChromaNoisyScanIsColor() {
-        val px = grayPage(40, 50)
-        // A warm paper tint: red two codes up, blue one down.
-        val tinted = IntArray(px.size) { i -> gray((px[i] and 0xFF).coerceIn(1, 253)) + 0x020000 - 1 }
-        assertFalse(GrayPages.isGray(bitmapOf(tinted, 40, 50)))
-        // Chroma noise of up to two codes per channel, as a color JPEG of a gray page carries.
-        val r = Random(7)
-        val noisy = IntArray(px.size) { i ->
-            val v = (px[i] and 0xFF).coerceIn(2, 253)
-            0xFF000000.toInt() or ((v + r.nextInt(-2, 3)) shl 16) or ((v + r.nextInt(-2, 3)) shl 8) or (v + r.nextInt(-2, 3))
+    fun colorAreasThatCancelOverThePageAreColor() {
+        val w = 256
+        val h = 256
+        val blue = 0xFF305AC8.toInt()
+        val orange = 0xFFC8963C.toInt()
+        val px = withArea(withArea(grayPage(w, h), w, 0, 0, 64, 64, blue), w, 64, 0, 64, 64, orange)
+        assertFalse(GrayPages.isGray(bitmapOf(px, w, h)))
+    }
+
+    @Test
+    fun chromaNoiseOfAScanIsGray() {
+        val w = 300
+        val h = 200
+        // Up to 12 codes per channel, past what a scan of a black-and-white page carries.
+        val page = bitmapOf(chromaNoise(grayPage(w, h), 12, Random(7)), w, h)
+        assertTrue(GrayPages.spread(page) > 12)
+        assertTrue(GrayPages.isGray(page))
+    }
+
+    @Test
+    fun colorFringesAroundLinesAreGray() {
+        val w = 250
+        val h = 192
+        // White paper with black vertical lines 3 pixels wide, some split by a block's edge; the
+        // scanner's red shifted a pixel right, blue a pixel left.
+        val line = IntArray(w) { x -> if ((x + 1) % 32 < 3 && x > 0) 10 else 245 }
+        val px = IntArray(w * h) { i ->
+            val x = i % w
+            val r = line[(x - 1).coerceAtLeast(0)]
+            val b = line[(x + 1).coerceAtMost(w - 1)]
+            0xFF000000.toInt() or (r shl 16) or (line[x] shl 8) or b
         }
-        assertFalse(GrayPages.isGray(bitmapOf(noisy, 40, 50)))
+        val page = bitmapOf(px, w, h)
+        assertEquals(235, GrayPages.spread(page))
+        assertTrue(GrayPages.isGray(page))
+    }
+
+    @Test
+    fun aSteadyTintIsColorButACodeOffIsGray() {
+        val w = 160
+        val h = 130
+        val px = grayPage(w, h).map { gray((it and 0xFF).coerceIn(4, 251)) }.toIntArray()
+        // A decoder's gray profile rounds a channel a code off.
+        assertTrue(GrayPages.isGray(bitmapOf(tinted(px, 1, 0), w, h)))
+        assertTrue(GrayPages.isGray(bitmapOf(tinted(px, 0, -1), w, h)))
+        // A faint warm paper tint: red two codes up, blue one down.
+        assertFalse(GrayPages.isGray(bitmapOf(tinted(px, 2, -1), w, h)))
+        assertFalse(GrayPages.isGray(bitmapOf(tinted(px, 0, 2), w, h)))
+        // Sepia under scan noise.
+        assertFalse(GrayPages.isGray(bitmapOf(chromaNoise(tinted(px, 4, -4), 8, Random(3)), w, h)))
+    }
+
+    @Test
+    fun aSliverOfColorAtTheRightAndBottomEdgesIsNotABlock() {
+        // 64 + 4 pixels: the last blocks are 4 pixels wide or tall.
+        val w = GrayPages.BLOCK * 3 + 4
+        val h = GrayPages.BLOCK * 2 + 4
+        val px = grayPage(w, h)
+        val right = withArea(px, w, w - 4, 0, 4, 40, RED)
+        assertTrue(GrayPages.isGray(bitmapOf(right, w, h)))
+        val bottom = withArea(px, w, 0, h - 4, 40, 4, RED)
+        assertTrue(GrayPages.isGray(bitmapOf(bottom, w, h)))
+        // Filling that edge block's part of the page is color.
+        assertFalse(GrayPages.isGray(bitmapOf(withArea(px, w, w - 4, 0, 4, GrayPages.BLOCK, RED), w, h)))
+    }
+
+    @Test
+    fun theFinderJudgesRowsTheSameInAnyChunks() {
+        val w = 150
+        val h = 170
+        val pages = listOf(
+            grayPage(w, h), withArea(grayPage(w, h), w, 100, 130, 20, 20, RED), tinted(grayPage(w, h).map { gray((it and 0xFF).coerceIn(4, 251)) }.toIntArray(), 3, 0)
+        )
+        for (px in pages) {
+            val whole = GrayPages.Finder(w).run { add(px, h); gray() }
+            for (chunk in intArrayOf(1, 7, 64, 100)) {
+                val f = GrayPages.Finder(w)
+                var y = 0
+                while (y < h) {
+                    val n = minOf(chunk, h - y)
+                    f.add(px.copyOfRange(y * w, (y + n) * w), n)
+                    y += n
+                }
+                assertEquals("chunks of $chunk", whole, f.gray())
+            }
+        }
+        assertEquals(listOf(true, false, false), pages.map { GrayPages.isGray(bitmapOf(it, w, h)) })
     }
 
     @Test
@@ -146,5 +232,10 @@ class GrayPagesTest {
         GrayPages.toGray(b)
         assertTrue(GrayPages.isGray(b))
         assertArrayEquals(px.map(GrayPages::luma).toIntArray(), pixels(b))
+    }
+
+    private companion object {
+        val RED = 0xFFC81E1E.toInt()
+        val PASTEL = 0xFFEBD7D7.toInt()
     }
 }

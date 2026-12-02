@@ -1,36 +1,111 @@
 package minty.emanata.ai
 
 import android.graphics.Bitmap
+import kotlin.math.abs
 
 /**
  * Keeps black-and-white pages black and white through AI models. Models get RGB (three equal
  * planes on a gray page) and may tint their output; on a page whose source is gray, each model's
  * output is collapsed back to gray as its tiles are written ([TileEngine.run]), before the
- * next model or the resampling reads it. Color pages are left as the models make them, and so
- * is a scan of a black-and-white page with a paper tint or chroma noise over [TOLERANCE]: only
- * sources neutral within a code are found gray.
+ * next model or the resampling reads it. Color pages are left as the models make them.
+ *
+ * A page is gray when its chroma averages to about zero over the page and over each block
+ * ([Finder]); single pixels may differ. Chroma noise of a scanned or color-encoded
+ * black-and-white page averages out; a paper tint (sepia) is a steady offset and keeps its color,
+ * and so does a colored area such as a title.
  */
 object GrayPages {
     /** Rows read at a time. */
     private const val ROWS = 16
 
-    /**
-     * Most a gray page's pixel may have between its red, green and blue: a one-channel file with
-     * a gray color profile decodes into RGB with channels rounded a code apart.
-     */
-    const val TOLERANCE = 1
+    /** Side, in pixels, of the square blocks whose chroma must average out ([Finder]). */
+    const val BLOCK = 64
 
     /**
-     * True when [page] is gray: every pixel's red, green and blue within [TOLERANCE]. A
-     * one-channel source (gray JPEG, PNG, JPEG XL) is, as its decoder writes the channel to all
-     * three; a color file of a gray page is when its chroma is neutral. Read up to its first
-     * colored pixel; a chain finds it in the read that looks for transparency ([TileEngine.scan]).
-     * Translucent pixels count by their color channels alone.
+     * Most a gray page's red and blue may average from its green over the whole page, in codes:
+     * a one-channel file with a gray color profile decodes with a channel a code off; a steady
+     * tint of two codes is color.
+     */
+    const val PAGE_MEAN = 1.5
+
+    /**
+     * Most a gray page's red and blue may average from its green over a [BLOCK] block, in codes.
+     * A scanner's color fringes around lines (red on one side, cyan on the other) cancel within
+     * a block but not where a block's edge splits them; a colored area of about 200 pixels
+     * (saturated) or 1,600 (pastel) within a block is color.
+     */
+    const val BLOCK_MEAN = 8.0
+
+    /**
+     * True when [page] is gray ([Finder]). A one-channel source (gray JPEG, PNG, JPEG XL) is, as
+     * its decoder writes the channel to all three. Read up to its first colored block; a chain
+     * finds it in the read that looks for transparency ([TileEngine.scan]). Translucent pixels
+     * count by their color channels alone.
      */
     fun isGray(page: Bitmap): Boolean = TileEngine.scan(page, findGray = true, alpha = false).gray
 
-    /** True when [argb]'s red, green and blue are within [TOLERANCE]; at once when equal. */
-    fun isGray(argb: Int): Boolean = ((argb xor (argb ushr 8)) and 0xFFFF) == 0 || spreadOf(argb) <= TOLERANCE
+    /**
+     * Finds whether a [width]-pixel-wide page is gray from its rows, read top to bottom ([add]):
+     * its red minus green and blue minus green average within [PAGE_MEAN] codes over the page
+     * and within [BLOCK_MEAN] over each [BLOCK]-square block. Blocks cut by the right and bottom
+     * edges are measured against a whole block's area, so a sliver of color there does not count
+     * as a colored block.
+     */
+    class Finder(private val width: Int) {
+        private val across = (width + BLOCK - 1) / BLOCK
+        private val red = LongArray(across)
+        private val blue = LongArray(across)
+        private var bandRows = 0
+        private var pageRed = 0L
+        private var pageBlue = 0L
+        private var pixels = 0L
+
+        /** False once a block was found colored; the page's mean is judged only by [gray]. */
+        var possible = true
+            private set
+
+        /** Adds the first [n] rows of ARGB [rows], [width] pixels each; false once the page is found colored. */
+        fun add(rows: IntArray, n: Int): Boolean {
+            var r = 0
+            while (r < n && possible) {
+                val row = r * width
+                for (b in 0 until across) {
+                    var dr = 0
+                    var db = 0
+                    for (i in row + b * BLOCK until row + minOf(width, (b + 1) * BLOCK)) {
+                        val p = rows[i]
+                        val g = (p shr 8) and 0xFF
+                        dr += ((p shr 16) and 0xFF) - g
+                        db += (p and 0xFF) - g
+                    }
+                    red[b] += dr
+                    blue[b] += db
+                }
+                pixels += width
+                if (++bandRows == BLOCK) endBand()
+                r++
+            }
+            return possible
+        }
+
+        /** True when the rows added were a gray page; ends a band left part-read. */
+        fun gray(): Boolean {
+            if (bandRows > 0) endBand()
+            return possible && abs(pageRed) <= PAGE_MEAN * pixels && abs(pageBlue) <= PAGE_MEAN * pixels
+        }
+
+        private fun endBand() {
+            val most = BLOCK_MEAN * BLOCK * BLOCK
+            for (b in 0 until across) {
+                if (abs(red[b]) > most || abs(blue[b]) > most) possible = false
+                pageRed += red[b]
+                pageBlue += blue[b]
+                red[b] = 0
+                blue[b] = 0
+            }
+            bandRows = 0
+        }
+    }
 
     /**
      * The largest difference between a pixel's red, green and blue over [page] (ARGB_8888):

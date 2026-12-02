@@ -103,7 +103,7 @@ class DecodedGrayPagesTest {
         for (gamma in intArrayOf(GAMMA_1_0, GAMMA_2_2)) {
             val icc = grayProfile(gamma)
             for (page in listOf(decoded(grayPng(icc)), decoded(grayJpeg(icc)))) {
-                assertTrue("gamma ${'$'}gamma", GrayPages.spread(page) <= GrayPages.TOLERANCE)
+                assertTrue("gamma ${'$'}gamma", GrayPages.spread(page) <= 1)
                 assertTrue("gamma ${'$'}gamma", GrayPages.isGray(page))
             }
         }
@@ -120,11 +120,11 @@ class DecodedGrayPagesTest {
     }
 
     @Test
-    fun aColorPixelInAColorFileIsNotGray() {
+    fun aColoredAreaInAColorFileIsNotGray() {
         val out = ByteArrayOutputStream()
         Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).apply {
             eraseColor(0xFF808080.toInt())
-            setPixel(5, 5, 0xFF204060.toInt())
+            for (y in 5 until 15) for (x in 5 until 15) setPixel(x, y, 0xFF204060.toInt())
         }.compress(Bitmap.CompressFormat.PNG, 100, out)
         assertFalse(GrayPages.isGray(decoded(out.toByteArray())))
     }

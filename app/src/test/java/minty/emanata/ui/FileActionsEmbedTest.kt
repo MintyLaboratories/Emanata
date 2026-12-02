@@ -125,7 +125,7 @@ class FileActionsEmbedTest {
         sheet.box().isChecked = true
         sheet.confirm()
         settle()
-        // Confirmed in Repack: Compact starts checked; unchecked there but cancelled, Pack still starts checked.
+        // Confirmed in Repack: Compact starts checked; unchecked there but canceled, Pack still starts checked.
         actions.rebuild(listOf(a.absolutePath), FileJobs.Rebuild.COMPACT)
         val compact = latest()
         assertTrue(compact.box().isChecked)

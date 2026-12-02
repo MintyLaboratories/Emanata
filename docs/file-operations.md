@@ -33,7 +33,7 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 | Show in folder | Except from that folder itself |
 | Book info | One book, without opening it |
 | Filename charset | One book, advanced |
-| **Convert ›** | A submenu holding every action that writes a new book; a lone one shows as itself |
+| **Convert ›** | A submenu holding every action that writes a book anew; a lone one shows as itself |
 | Peek | Off by default |
 
 Settings → **Selection menu (⋮)** shows, hides and reorders them like the toolbar buttons.
@@ -45,8 +45,9 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 | **Pack**, **Pack compacted** | Folders on the device | Unless each folder holds images only; also when books are selected too |
 | **Losslessly compact**, **Make compatible** | Books on the device | Where nothing selected can be written, or where each book's mark says it had that done already |
 | **Repack as CBZ** | CBR, CB7 and CBT books on the device | The same |
+| **Embed metadata** | Books on the device | Where nothing selected can be written |
 
-- For Losslessly compact, Make compatible and Repack as CBZ, a folder gives every book inside it and its subfolders.
+- For Losslessly compact, Make compatible, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders.
 - These three run whether or not the device is charging.
 
 ### Floating button
@@ -425,6 +426,22 @@ What goes in, unreviewed:
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
 - **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).
 - **Cancel** keeps the books confirmed before it.
+
+### Embed metadata in place
+
+**Convert › Embed metadata** writes the same data into the book itself, with no new file:
+- It opens the Embed dialog for each CBZ or ZIP book. Only the books you confirm are written; Cancel skips the rest.
+- CBR, CB7 and CBT books can't take it as they are: a dialog lists them and offers **Repack as CBZ**, whose sheet has Embed metadata.
+- Books on shares and folders served by other apps are not offered it.
+
+How the book is written:
+- The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
+- An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so readers that read front to back find one ComicInfo.xml.
+- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts.
+- The book keeps its date. Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
+- Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
+
+Everything kept for the book follows it, as for any book written in place below. Every page is the same, so page sizes, seams, previews and the book's facts follow too.
 
 ### What the new file takes over
 

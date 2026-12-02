@@ -437,7 +437,7 @@ What goes in, unreviewed:
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so readers that read front to back find one ComicInfo.xml.
-- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts.
+- Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date. Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
 - Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
 

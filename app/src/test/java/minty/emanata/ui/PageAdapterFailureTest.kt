@@ -4,8 +4,10 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
+import android.view.ContextThemeWrapper
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
 import minty.emanata.reader.DecodeException
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
@@ -49,7 +51,7 @@ class PageAdapterFailureTest {
         override fun close() {}
     }
 
-    private val context get() = ApplicationProvider.getApplicationContext<Application>()
+    private val context get() = ContextThemeWrapper(ApplicationProvider.getApplicationContext<Application>(), R.style.Theme_Emanata_Viewer)
 
     private fun bindAndWait(adapter: PageAdapter, position: Int): PageAdapter.PageHolder {
         val parent = FrameLayout(context)

@@ -2,8 +2,10 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.view.ContextThemeWrapper
 import android.view.View
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -16,7 +18,7 @@ import org.robolectric.annotation.Config
 class CropViewTest {
 
     private fun view(w: Int, h: Int, bitmapW: Int, bitmapH: Int): CropView =
-        CropView(ApplicationProvider.getApplicationContext<Application>()).apply {
+        CropView(ContextThemeWrapper(ApplicationProvider.getApplicationContext<Application>(), R.style.Theme_Emanata)).apply {
             setBitmap(Bitmap.createBitmap(bitmapW, bitmapH, Bitmap.Config.ARGB_8888))
             measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
             layout(0, 0, w, h)

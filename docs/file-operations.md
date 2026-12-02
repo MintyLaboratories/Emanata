@@ -441,7 +441,7 @@ How the book is written:
 - The book keeps its date. Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
 - Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
 
-Everything kept for the book follows it, as for any book written in place below. Every page is the same, so page sizes, seams, previews and the book's facts follow too.
+Everything kept for the book follows it, as for any book written in place below, its file name charset too: its pages keep their names. Every page is the same, so page sizes, seams, previews and the book's facts follow too.
 
 ### What the new file takes over
 

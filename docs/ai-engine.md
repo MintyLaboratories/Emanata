@@ -214,7 +214,7 @@ AI models are downloaded on demand, never bundled, all fetched unchanged at a pi
 In both catalogs:
 
 - Each entry has its step (artifact removal, descreen, upscale), scale, size, license, URL and SHA-256.
-- `tools/models/check_catalog.py` downloads every file of both catalogs and checks its size and SHA-256. It prints both for new files.
+- `tools/models/check_catalog.py` downloads every file of both catalogs and checks its size and SHA-256, including files whose names the catalog builds in code (each level of a set). `--list` lists them without downloading. It prints size and SHA-256 for new files.
 
 ### Storage and download
 

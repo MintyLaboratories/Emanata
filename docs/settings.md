@@ -257,7 +257,7 @@ The reader's sheet shows the load estimate of the chain the book runs under its 
 Processed pages are kept on disk with the models' full-size output for zooms.
 
 - The limit is up to 1 GB and a tenth of the free space.
-- The zoom outputs take at most half of it.
+- The zoom outputs take at most half of it. They are written only for books you have zoomed in, and those nearest each book's bookmark are kept longest.
 - Clear cache clears it.
 
 ### Models by reading size

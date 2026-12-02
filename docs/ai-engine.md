@@ -184,7 +184,8 @@ Held details:
 
 On disk:
 
-- Each detail is also written to disk beside its processed page, as reduced.
+- Each detail is also written to disk beside its processed page, as reduced, once its book has been zoomed in. A book never zoomed in writes none.
+- The first zoom of a book (a zoom held still, past the fit) is remembered for that book, also after a restart. The details of the book still held are written then, the zoomed page's first.
 - At most two writes wait, each holding its bitmap. One past that, or one that fails, is not kept.
 - A page read back from disk brings its detail along. The detail is read from disk at its first zoom (reduced again if its share is smaller now) and counted in the budget from the start.
 - A zoomed processed page whose detail was let go of reads it back from disk at once, off the AI thread, so it never waits on a page being made (`PageEnhancer.readBack`).
@@ -205,6 +206,7 @@ Trimming:
 
 - Pages are trimmed least recently read first to 1 GB and a tenth of the free space.
 - Zoom details are trimmed first, to half of that, and go with their page.
+- Details farthest from their book's bookmark go first: the page open now for the book being read, else the page its history keeps. A page after the bookmark stays before one as far before it. Details of books with no bookmark go first; ties go least recently read first.
 
 ### When models close
 

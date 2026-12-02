@@ -297,6 +297,32 @@ class SettingsAiTest {
         assertFalse(asked("anime4k-a-m"))
     }
 
+    @Test
+    fun eachChainsFallbackUpscalerOffersNoneThenTheTwoXUpscalersAndDownloadsAPick() {
+        Prefs(context).aiEnabled = true
+        val fragment = settings()
+        for (kind in ChainKind.entries) {
+            val pref = fragment.findPreference<ListPreference>(Prefs.fallbackKey(kind))!!
+            assertEquals(Prefs.AI_NONE, pref.value)
+            assertEquals(Prefs.AI_NONE, Prefs(context).aiFallback(kind))
+            assertEquals(context.getString(R.string.ai_fallback_none), pref.entries[0].toString())
+            val models = pref.entryValues.drop(1).map { Models.byId(it.toString())!! }
+            assertTrue(models.isNotEmpty())
+            assertTrue("only 2x upscalers", models.all { it.step == AiStep.UPSCALE && it.scale == 2 })
+            assertTrue(models.any { it.id == "opencomic-ai-upscale-2x-compact-v2" })
+            assertTrue(pref.summary.toString().startsWith(context.getString(R.string.ai_fallback_none) + "\n"))
+        }
+        val pref = fragment.findPreference<ListPreference>(Prefs.fallbackKey(ChainKind.MANGA))!!
+        val two = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        if (pref.callChangeListener(two.id)) pref.value = two.id
+        idle()
+        assertEquals(two.id, Prefs(context).aiFallback(ChainKind.MANGA))
+        assertEquals(Prefs.AI_NONE, Prefs(context).aiFallback(ChainKind.OTHER))
+        downloadAsk(two).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertTrue(ModelDownloads.state.value.states.containsKey(two.id))
+    }
+
     /** The dialog asking before [models] download, checked to name them and their size. */
     private fun downloadAsk(vararg models: AiModel): AlertDialog {
         val ask = ShadowDialog.getLatestDialog() as AlertDialog

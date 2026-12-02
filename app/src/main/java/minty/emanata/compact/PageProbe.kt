@@ -2,6 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
+import minty.emanata.reader.Jp2
 import minty.emanata.reader.Tiff
 import java.io.IOException
 import java.util.zip.InflaterInputStream
@@ -106,7 +107,7 @@ object PageProbe {
         return false
     }
 
-    /** Width and height of a page by its header: PNG, JPEG, JPEG XL, BMP, WebP, TIFF, AVIF or HEIF; null when unknown. */
+    /** Width and height of a page by its header: PNG, JPEG, JPEG XL, BMP, WebP, TIFF, AVIF, HEIF or JPEG 2000; null when unknown. */
     fun sizeOf(bytes: ByteArray): IntArray? = when (ImageKind.sniff(bytes)) {
         ImageKind.AVIF, ImageKind.HEIF -> isoSize(bytes)
         ImageKind.PNG -> ImageHeaders.pngSize(bytes)
@@ -115,6 +116,7 @@ object PageProbe {
         ImageKind.BMP -> if (bytes.size >= 26) intArrayOf(le32(bytes, 18), Math.abs(le32(bytes, 22))) else null
         ImageKind.WEBP -> webpSize(bytes)
         ImageKind.TIFF -> runCatching { Tiff.page(Tiff.ByteInput(bytes)).let { intArrayOf(it.width, it.height) } }.getOrNull()
+        ImageKind.JP2 -> Jp2.size(bytes)
         else -> null
     }?.takeIf { it[0] > 0 && it[1] > 0 }
 

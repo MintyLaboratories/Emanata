@@ -182,6 +182,7 @@ class ConvertEstimate(private val rates: WorkRates) {
             "heic", "heif" -> ImageKind.HEIF
             "jxl" -> ImageKind.JXL
             "tif", "tiff" -> ImageKind.TIFF
+            "jp2", "j2k", "jpx" -> ImageKind.JP2
             else -> null
         }
     }

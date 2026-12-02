@@ -32,6 +32,8 @@ Third-party components, bundled or downloaded, keep their own licenses. The app 
 | libpng with APNG patch (in jxl-coder) | PNG Reference Library License v2 |
 | [Eigen](https://gitlab.com/libeigen/eigen) (in jxl-coder) | MPL-2.0 |
 | Android NDK cpufeatures (in jxl-coder) | BSD-2-Clause |
+| [JP2ForAndroid](https://github.com/ThalesGroup/JP2ForAndroid) | BSD-2-Clause |
+| [OpenJPEG](https://github.com/uclouvain/openjpeg) 2.5.4 (in JP2ForAndroid); its license grants no patent rights | BSD-2-Clause |
 | [libavif](https://github.com/AOMediaCodec/libavif), with parts of libyuv | BSD-2-Clause (libyuv: BSD-3-Clause) |
 | [dav1d](https://code.videolan.org/videolan/dav1d) | BSD-2-Clause |
 | [xxHash](https://github.com/Cyan4973/xxHash) | BSD-2-Clause |

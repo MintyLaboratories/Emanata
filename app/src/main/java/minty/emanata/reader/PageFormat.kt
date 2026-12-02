@@ -4,7 +4,7 @@ import minty.emanata.compact.PageProbe
 
 /**
  * What a page's bytes are, for Page info: its [kind]; whether it is [lossless] (null where
- * its bytes do not tell: GIF, JPEG XL); a [progressive] JPEG; an [animated] image; and how
+ * its bytes do not tell: GIF, JPEG XL, JPEG 2000 on the reversible wavelet); a [progressive] JPEG; an [animated] image; and how
  * many [layers] a layered AVIF holds (0 for none).
  */
 data class PageFormat(
@@ -25,6 +25,7 @@ data class PageFormat(
             ImageKind.AVIF -> PageFormat(kind, avifLossless(bytes), animated = PageProbe.isoSequence(bytes), layers = AvifPreview.layers(bytes))
             ImageKind.HEIF -> PageFormat(kind, false, animated = PageProbe.isoSequence(bytes))
             ImageKind.GIF, ImageKind.JXL -> PageFormat(kind, null)
+            ImageKind.JP2 -> PageFormat(kind, if (Jp2.header(bytes)?.lossy == true) false else null)
             null -> PageFormat(null, null)
         }
 

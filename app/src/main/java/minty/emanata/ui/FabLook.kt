@@ -57,7 +57,8 @@ internal data class FabLook(val icon: Int, val label: Int, val background: Int, 
             FileWork.Kind.COMPACT -> R.attr.colorOpCompactRing
             FileWork.Kind.COMPATIBLE -> R.attr.colorOpCompatibleRing
             FileWork.Kind.PACK -> R.attr.colorOpPackRing
-            FileWork.Kind.REPACK, FileWork.Kind.EMBED -> R.attr.colorOpRepackRing
+            FileWork.Kind.REPACK -> R.attr.colorOpRepackRing
+            FileWork.Kind.EMBED -> R.attr.colorOpEmbedRing
         }
 
         /** A bubble waiting its turn: gray, whatever it will do. */
@@ -74,7 +75,6 @@ internal data class FabLook(val icon: Int, val label: Int, val background: Int, 
         private val PACK = FabLook(R.drawable.ic_archive, R.string.more_pack, R.attr.colorOpPack, R.attr.colorOnOpPack)
         private val REPACK = FabLook(R.drawable.ic_archive, R.string.more_repack, R.attr.colorOpRepack, R.attr.colorOnOpRepack)
 
-        /** Repack's colors: both only write what a book holds anew, its pages as they are. */
-        private val EMBED = FabLook(R.drawable.ic_edit, R.string.embed_metadata, R.attr.colorOpRepack, R.attr.colorOnOpRepack)
+        private val EMBED = FabLook(R.drawable.ic_edit, R.string.embed_metadata, R.attr.colorOpEmbed, R.attr.colorOnOpEmbed)
     }
 }

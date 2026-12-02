@@ -13,4 +13,7 @@
     <attr name="colorOpRepack" format="color" />
     <attr name="colorOnOpRepack" format="color" />
     <attr name="colorOpRepackRing" format="color" />
+    <attr name="colorOpEmbed" format="color" />
+    <attr name="colorOnOpEmbed" format="color" />
+    <attr name="colorOpEmbedRing" format="color" />
 </resources>

@@ -55,6 +55,9 @@
     <color name="op_repack">#9A3412</color>
     <color name="op_on_repack">#FFEDD5</color>
     <color name="op_repack_ring">#FDBA74</color>
+    <color name="op_embed">#5B21B6</color>
+    <color name="op_on_embed">#EDE9FE</color>
+    <color name="op_embed_ring">#C4B5FD</color>
 
     <color name="ai_load_light">#4ADE80</color>
     <color name="ai_load_moderate">#FACC15</color>

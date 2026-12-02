@@ -55,6 +55,9 @@
         <item name="colorOpRepack">@color/op_repack</item>
         <item name="colorOnOpRepack">@color/op_on_repack</item>
         <item name="colorOpRepackRing">@color/op_repack_ring</item>
+        <item name="colorOpEmbed">@color/op_embed</item>
+        <item name="colorOnOpEmbed">@color/op_on_embed</item>
+        <item name="colorOpEmbedRing">@color/op_embed_ring</item>
 
         <item name="colorSurfaceInverse">@color/md_inverse_surface</item>
         <item name="colorOnSurfaceInverse">@color/md_inverse_on_surface</item>

@@ -65,4 +65,12 @@ class PrefsBackupKeysTest {
         prefs.importAll(saved)
         assertEquals(emptyList<String>(), keys.filter { !sp.contains(it) })
     }
+
+    @Test
+    fun theRememberedEmbedChoiceStillComesBackFromABackup() {
+        val prefs = Prefs(context)
+        prefs.importAll(mapOf("pref_embed_metadata" to true))
+        assertTrue(prefs.embedMetadata)
+        assertEquals(true, prefs.exportAll()["pref_embed_metadata"])
+    }
 }

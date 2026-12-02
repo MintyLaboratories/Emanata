@@ -452,10 +452,7 @@ class Prefs(context: Context) {
         get() = bool(KEY_COMPACT_IN_PLACE, false)
         set(v) = put(KEY_COMPACT_IN_PLACE, v)
 
-    /**
-     * True when Convert sheets start with "Embed metadata" checked: the setting, and each
-     * sheet's checkbox as last confirmed.
-     */
+    /** True when Convert sheets start with "Embed metadata" checked: the box as last confirmed in any sheet. No setting shows it. */
     var embedMetadata: Boolean
         get() = bool(KEY_EMBED_METADATA, false)
         set(v) = put(KEY_EMBED_METADATA, v)

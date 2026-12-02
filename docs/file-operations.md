@@ -407,7 +407,7 @@ Compact, Make compatible and Repack as CBZ write their new file the same way.
 
 ### Embed metadata
 
-Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer) has an **Embed metadata** checkbox. It starts as **Embed metadata when converting** (Settings → Library, off by default) says, and each dialog's choice is kept there.
+Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer) has an **Embed metadata** checkbox. It starts as last confirmed in any of them (unchecked at first).
 
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.

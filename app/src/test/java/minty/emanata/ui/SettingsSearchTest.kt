@@ -113,6 +113,14 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun theEmbedChoiceIsNoSetting() {
+        val (controller, fragment) = open()
+        assertNull(fragment.findPreference<Preference>("pref_embed_metadata"))
+        search(controller.get(), "embed metadata")
+        assertTrue(fragment.shownResults().map { it.key }.toString(), fragment.shownResults().none { it.key == "pref_embed_metadata" })
+    }
+
+    @Test
     fun saysWhenNothingMatches() {
         val (controller, fragment) = open()
         search(controller.get(), "zzqx")

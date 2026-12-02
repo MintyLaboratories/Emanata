@@ -304,6 +304,57 @@ class InPlaceEmbedTest {
     }
 
     @Test
+    fun aBookThatCannotBePutBackYetWaitsForTheNextStart() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val original = book.readBytes()
+        val e = embedder { if (it == InPlaceEmbed.Step.WRITTEN) throw Crash() }
+        assertThrows(Crash::class.java) { embed(book, e) }
+        val half = book.readBytes()
+        assertTrue(book.setWritable(false))
+        try {
+            assertEquals(setOf(book.absolutePath), InPlaceEmbed.recover(journals))
+            assertArrayEquals(half, book.readBytes())
+            assertEquals(1, journals.listFiles()!!.size)
+        } finally {
+            book.setWritable(true)
+        }
+        assertEquals(emptySet<String>(), InPlaceEmbed.recover(journals))
+        assertArrayEquals(original, book.readBytes())
+        assertEquals(0, journals.listFiles()!!.size)
+    }
+
+    @Test
+    fun aBookNotThereNowIsPutBackOnceItIsBack() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val original = book.readBytes()
+        val e = embedder { if (it == InPlaceEmbed.Step.WRITTEN) throw Crash() }
+        assertThrows(Crash::class.java) { embed(book, e) }
+        // Its storage not mounted, say.
+        val away = File(tmp.newFolder("away"), book.name)
+        assertTrue(book.renameTo(away))
+        assertEquals(setOf(book.absolutePath), InPlaceEmbed.recover(journals))
+        assertEquals(1, journals.listFiles()!!.size)
+        assertTrue(away.renameTo(book))
+        InPlaceEmbed.recover(journals)
+        assertArrayEquals(original, book.readBytes())
+        assertEquals(0, journals.listFiles()!!.size)
+    }
+
+    @Test
+    fun aBookWaitingToBePutBackIsNotWrittenAgain() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val original = book.readBytes()
+        val e = embedder { if (it == InPlaceEmbed.Step.SAVED) throw Crash() }
+        assertThrows(Crash::class.java) { embed(book, e) }
+        assertThrows(IOException::class.java) { embed(book) }
+        assertArrayEquals(original, book.readBytes())
+        assertEquals(1, journals.listFiles()!!.size)
+        InPlaceEmbed.recover(journals)
+        embed(book)
+        assertTrue(String(read(book, "ComicInfo.xml")).contains("YesAndRightToLeft"))
+    }
+
+    @Test
     fun aWriteUnderWayIsNotUndone() {
         val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
         lateinit var during: ByteArray

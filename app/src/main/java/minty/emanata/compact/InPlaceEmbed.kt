@@ -161,6 +161,8 @@ class InPlaceEmbed(
     fun write(plan: Plan) {
         val book = plan.book
         if (book.length() != plan.length || book.lastModified() != plan.modified) throw IOException("${book.name} changed")
+        // A write stopped earlier is undone first ([recover]): another on top would be undone with it.
+        if (waiting(journals, book)) throw IOException("${book.name} waits to be put back")
         val saved = RandomAccessFile(book, "r").use { raf ->
             Saved(book.absolutePath, plan.modified, plan.length, plan.from, guard(raf, plan.from, emptyList()), regions(raf, plan))
         }
@@ -489,21 +491,41 @@ class InPlaceEmbed(
 
         /**
          * Undoes the writes the app stopped midway, kept in [journals]: each book put back as it
-         * was, unless it is gone or another file is there now (then left alone). A journal not
-         * fully written goes: its book was never written. Blocking.
+         * was, unless another file is there now (then left alone). A journal not fully written
+         * goes: its book was never written. One whose book is not there now (its storage not
+         * mounted, say) or cannot be put back yet stays for the next call. Returns the paths of
+         * the books still waiting. Blocking.
          */
-        fun recover(journals: File) {
+        fun recover(journals: File): Set<String> {
+            val waiting = HashSet<String>()
             val files = journals.listFiles { f -> f.name.endsWith(SUFFIX) }.orEmpty()
             for (file in files) {
                 if (file.absolutePath in ACTIVE) continue
-                val saved = runCatching { read(file) }.getOrNull()
-                if (saved != null) runCatching {
-                    val book = File(saved.path)
-                    if (book.isFile && book.length() >= saved.from && same(book, saved)) restore(book, saved)
+                val saved = try {
+                    read(file)
+                } catch (e: IOException) {
+                    continue
                 }
-                file.delete()
+                val done = saved == null || runCatching {
+                    val book = File(saved.path)
+                    when {
+                        !book.exists() -> false
+                        !book.isFile || book.length() < saved.from || !same(book, saved) -> true
+                        else -> {
+                            restore(book, saved)
+                            true
+                        }
+                    }
+                }.getOrDefault(false)
+                if (done) file.delete() else saved?.let { waiting += it.path }
             }
+            return waiting
         }
+
+        /** True when a journal in [journals] not under way in this process waits to put [book] back. */
+        private fun waiting(journals: File, book: File): Boolean =
+            journals.listFiles { f -> f.name.endsWith(SUFFIX) && f.absolutePath !in ACTIVE }.orEmpty()
+                .any { runCatching { read(it)?.path == book.absolutePath }.getOrDefault(false) }
 
         /** The journal in [file]; null when it is not fully written. */
         private fun read(file: File): Saved? {

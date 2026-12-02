@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import minty.emanata.compact.LibJxl
 import minty.emanata.data.BookId
+import minty.emanata.data.Library
 import minty.emanata.reader.BitmapDetail
+import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.JxlPages
 import minty.emanata.reader.LeasedDetail
@@ -117,25 +119,59 @@ object PngPageCodec : PageCodec {
  * it shows, named after the book ([CacheFiles.nameOf]) so [forget] finds all of one book's,
  * and a hash of its key ([keyOf]): the book, page, size and crop shown, the chain with its
  * models' versions, and which of its models ran, so nothing stale is ever read. Beside a page,
- * its zoom detail ([putDetail]): the models' output at full size, as the reader kept it.
- * Kept under [maxBytes], and a tenth of the
+ * its zoom detail ([putDetail]): the models' output at full size, as the reader kept it, for
+ * books zoomed in ([zoomed]). Kept under [maxBytes], and a tenth of the
  * space it and the free space take together ([limit]), by dropping the least recently read
- * first, zoom details within [DETAIL_SHARE] of that, every [trimEvery] writes, every detail
- * written and at startup. Writes run on [writer], off the AI thread; a file appears whole or
- * not at all.
+ * first, zoom details within [DETAIL_SHARE] of that, farthest from their book's bookmark first
+ * ([marks], [reading]), every [trimEvery] writes, every detail written and at startup. Writes
+ * run on [writer], off the AI thread; a file appears whole or not at all.
  */
 class ProcessedStore(
     val dir: File,
     private val codec: PageCodec = PageCodec.best,
     private val writer: Executor = WRITER,
     private val maxBytes: Long = MAX_BYTES,
-    private val trimEvery: Int = TRIM_EVERY
+    private val trimEvery: Int = TRIM_EVERY,
+    /** Each book's bookmark as the library keeps it: its page by its files' prefix ([CacheFiles.prefixOf]); see [marksOf]. */
+    private val marks: () -> Map<String, Int> = { emptyMap() }
 ) {
     /** Keys handed to [put] whose file is not written yet, and those of details ([detailKeyOf]). */
     private val pending: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())
 
     /** Details handed to [putDetail] and not written yet, each holding its bitmap meanwhile. */
     private val detailWrites = AtomicInteger()
+
+    /** The page each book is read at now ([reading]), by its files' prefix: ahead of [marks]. */
+    private val live = ConcurrentHashMap<String, Int>()
+
+    /** Books known zoomed in ([markZoomed]), by their files' prefix. */
+    private val zoomedBooks: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** Says the book keyed [book] is read at its page [index] (its own numbering): details nearest it are trimmed last. */
+    fun reading(book: String, index: Int) {
+        live[CacheFiles.prefixOf(book, '|')] = index
+    }
+
+    /** True once a page of the book keyed [book] was zoomed in ([markZoomed]), in this run or before: its details are written. */
+    fun zoomed(book: String): Boolean {
+        val prefix = CacheFiles.prefixOf(book, '|')
+        if (prefix in zoomedBooks) return true
+        return zoomedFileOf(prefix).isFile.also { if (it) zoomedBooks += prefix }
+    }
+
+    /** Remembers that a page of the book keyed [book] was zoomed in ([zoomed]); written in the background. */
+    fun markZoomed(book: String) {
+        val prefix = CacheFiles.prefixOf(book, '|')
+        if (!zoomedBooks.add(prefix)) return
+        writer.execute {
+            runCatching {
+                dir.mkdirs()
+                zoomedFileOf(prefix).createNewFile()
+            }
+        }
+    }
+
+    private fun zoomedFileOf(prefix: String) = File(dir, prefix + ZOOMED_SUFFIX)
 
     /** True when [key] has a page, written or on its way. */
     fun has(key: String): Boolean = key in pending || fileOf(key).isFile
@@ -162,7 +198,7 @@ class ProcessedStore(
         writer.execute {
             try {
                 write(detailFileOf(key), detail.bitmap, "processed detail write")
-                trim(dir, maxBytes)
+                trimNow()
             } finally {
                 detail.release()
                 pending.remove(pend)
@@ -210,7 +246,7 @@ class ProcessedStore(
         writer.execute {
             try {
                 write(fileOf(key), page)
-                if (WRITES.incrementAndGet() % trimEvery == 0) trim(dir, maxBytes)
+                if (WRITES.incrementAndGet() % trimEvery == 0) trimNow()
             } finally {
                 pending.remove(key)
             }
@@ -228,10 +264,14 @@ class ProcessedStore(
         }.onFailure { part.delete() }
     }
 
+    /** [trim] of this store, with the bookmarks as read now. */
+    private fun trimNow() = trim(dir, maxBytes, marks = runCatching(marks).getOrDefault(emptyMap()) + live)
+
     private fun fileOf(key: String) = File(dir, CacheFiles.nameOf(key, key, ends = '|') + codec.ext)
 
-    /** The file of [key]'s zoom detail: its page's name, marked [DETAIL_MARK]. */
-    private fun detailFileOf(key: String) = File(dir, CacheFiles.nameOf(key, key, ends = '|') + DETAIL_MARK + codec.ext)
+    /** The file of [key]'s zoom detail: its page's name, its page number ([indexOf]) and [DETAIL_MARK]. */
+    private fun detailFileOf(key: String) =
+        File(dir, CacheFiles.nameOf(key, key, ends = '|') + indexOf(key)?.let { ".$it" }.orEmpty() + DETAIL_MARK + codec.ext)
 
     private fun detailKeyOf(key: String) = key + DETAIL_MARK
 
@@ -240,8 +280,20 @@ class ProcessedStore(
         private const val PART_SUFFIX = ".part"
         private const val STALE_PART_MS = 10L * 60 * 1000
 
-        /** What a zoom detail's file name has after its page's name, before the extension. */
+        /** What a zoom detail's file name has after its page's name and number, before the extension. */
         internal const val DETAIL_MARK = ".full"
+
+        /** The name of a book's mark that it was zoomed in ([markZoomed]), after its files' prefix. */
+        internal const val ZOOMED_SUFFIX = "-zoomed"
+
+        /** The page number in a key made by [keyOf]; null when it holds none. */
+        private fun indexOf(key: String): Int? = key.substringAfter('|', "").substringBefore('|').toIntOrNull()
+
+        /** Each book's bookmark in [library], in its own page numbering, by its files' prefix ([CacheFiles.prefixOf]): for [marks]. */
+        fun marksOf(library: Library): Map<String, Int> {
+            val hidden = library.hiddenAll().byId
+            return library.history().associate { it.id.hex to HiddenPages.toBook(it.page, hidden[it.id].orEmpty()) }
+        }
 
         /** The most of the store's limit ([limit]) zoom details take: the pages shown keep the rest. */
         const val DETAIL_SHARE = 0.5
@@ -301,33 +353,59 @@ class ProcessedStore(
 
         /**
          * Keeps [dir] under [maxBytes] and its [limit] with [free] bytes free, least recently
-         * read first, zoom details within [DETAIL_SHARE] of it first; details whose page is gone,
-         * and partial writes left by an earlier run, go too.
+         * read first, zoom details within [DETAIL_SHARE] of it first, farthest from their book's
+         * bookmark in [marks] first ([distance]); details whose page is gone or whose name holds
+         * no page number, and partial writes left by an earlier run, go too. Books' zoomed marks stay.
          */
-        fun trim(dir: File, maxBytes: Long = MAX_BYTES, now: Long = System.currentTimeMillis(), free: Long = freeOn(dir)) {
+        fun trim(
+            dir: File, maxBytes: Long = MAX_BYTES, now: Long = System.currentTimeMillis(), free: Long = freeOn(dir),
+            marks: Map<String, Int> = emptyMap()
+        ) {
             val files = dir.listFiles() ?: return
             files.filter { it.name.endsWith(PART_SUFFIX) && it.lastModified() < now - STALE_PART_MS }.forEach { it.delete() }
             val held = files.sumOf { if (it.isFile) it.length() else 0L }
             val limit = limit(held, free, maxBytes)
-            trimDetails(files.filter { it.isFile && isDetail(it) }, (limit * DETAIL_SHARE).toLong())
-            CacheFiles.trim(dir, limit) { it.name.endsWith(PART_SUFFIX) }
-            dir.listFiles()?.filter { it.isFile && isDetail(it) && !pageOf(it).isFile }?.forEach { it.delete() }
+            trimDetails(files.filter { it.isFile && isDetail(it) }, (limit * DETAIL_SHARE).toLong(), marks)
+            CacheFiles.trim(dir, limit) { it.name.endsWith(PART_SUFFIX) || it.name.endsWith(ZOOMED_SUFFIX) }
+            dir.listFiles()?.filter { it.isFile && isDetail(it) && (!pageOf(it).isFile || detailIndexOf(it) == null) }?.forEach { it.delete() }
         }
 
-        /** Deletes the least recently read of [details] until those left take at most [maxBytes] on disk. */
-        private fun trimDetails(details: List<File>, maxBytes: Long) {
+        /**
+         * Deletes [details] until those left take at most [maxBytes] on disk: farthest from their
+         * book's bookmark in [marks] first ([distance]), least recently read first among equals.
+         */
+        private fun trimDetails(details: List<File>, maxBytes: Long, marks: Map<String, Int>) {
             runCatching {
-                val used = details.map { Triple(it, CacheFiles.onDisk(it), it.lastModified()) }
-                var total = used.sumOf { it.second }
-                for ((file, bytes, _) in used.sortedBy { it.third }) {
+                class Used(val file: File, val bytes: Long, val at: Long, val far: Int)
+                val used = details.map {
+                    Used(it, CacheFiles.onDisk(it), it.lastModified(), distance(detailIndexOf(it), marks[it.name.substringBefore('-')]))
+                }
+                var total = used.sumOf { it.bytes }
+                for (u in used.sortedWith(compareByDescending<Used> { it.far }.thenBy { it.at })) {
                     if (total <= maxBytes) break
-                    if (file.delete()) total -= bytes
+                    if (u.file.delete()) total -= u.bytes
                 }
             }
         }
 
+        /**
+         * How far page [index] is from its book's bookmark [mark], as the details kept are ranked:
+         * nearest first, a page after the bookmark before the one as far before it; unknown farthest.
+         */
+        internal fun distance(index: Int?, mark: Int?): Int {
+            if (index == null || mark == null) return Int.MAX_VALUE
+            val d = index.toLong() - mark
+            return (if (d > 0) 2 * d - 1 else -2 * d).coerceAtMost(Int.MAX_VALUE - 1L).toInt()
+        }
+
+        /** The page number in a zoom detail's [file] name ([detailFileOf]); null for none. */
+        private fun detailIndexOf(file: File): Int? = file.name.substringBeforeLast('.').removeSuffix(DETAIL_MARK).substringAfterLast('.', "").toIntOrNull()
+
         /** The page file a zoom detail's [file] belongs to. */
-        private fun pageOf(file: File): File = File(file.parentFile, file.name.replace("$DETAIL_MARK.", "."))
+        private fun pageOf(file: File): File = File(file.parentFile, file.name.replace(DETAIL_NAME, "."))
+
+        /** A zoom detail's page number and [DETAIL_MARK] in its file name, with the dot before the extension. */
+        private val DETAIL_NAME = Regex("""(\.\d+)?${Regex.escape(DETAIL_MARK)}\.""")
 
         /** Bytes free to the app on [dir]'s disk; unknown counts as plenty. */
         private fun freeOn(dir: File): Long = runCatching { dir.usableSpace }.getOrDefault(0L).takeIf { it > 0 } ?: Long.MAX_VALUE / 4

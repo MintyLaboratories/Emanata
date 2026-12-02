@@ -2,7 +2,11 @@ package minty.emanata.ai
 
 import android.app.Application
 import android.graphics.Bitmap
+import androidx.test.core.app.ApplicationProvider
 import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
 import minty.emanata.reader.BitmapDetail
 import minty.emanata.reader.LeasedDetail
 import minty.emanata.reader.Region
@@ -290,6 +294,98 @@ class ProcessedStoreTest {
         assertFalse(store.hasDetail(key(index = 2)))
         ProcessedStore.forget(dir, a)
         assertTrue(dir.list()!!.isEmpty())
+    }
+
+    /** Pages [indices] of book [a] stored with their zoom details in [store], the first written least recently. */
+    private fun detailsOf(store: ProcessedStore, dir: File, vararg indices: Int) {
+        for ((n, i) in indices.withIndex()) {
+            store.put(key(index = i), page(40, 60, seed = i))
+            store.putDetail(key(index = i), LeasedDetail(page(80, 120, seed = i)))
+            val name = CacheFiles.nameOf(key(index = i), key(index = i), ends = '|')
+            detailFiles(dir).filter { it.name.startsWith(name) }.forEach { it.setLastModified(2_000_000L + n * 1000) }
+        }
+        dir.listFiles()!!.filter { it !in detailFiles(dir) }.forEach { it.setLastModified(1_000_000L) }
+    }
+
+    /** The bytes on disk of the largest of [dir]'s zoom details. */
+    private fun largestDetail(dir: File) = detailFiles(dir).maxOf { CacheFiles.onDisk(it) }
+
+    @Test
+    fun zoomDetailsFarthestFromTheirBooksBookmarkGoFirstAPageAfterItBeforeOneAsFarBefore() {
+        val dir = File(tmp.root, "pages")
+        val store = ProcessedStore(dir, PngPageCodec, now, maxBytes = Long.MAX_VALUE)
+        detailsOf(store, dir, 0, 1, 3, 4)
+        // Details may take half: room for two of four.
+        val maxBytes = 5 * largestDetail(dir)
+        val marks = mapOf(a.hex to 2)
+        ProcessedStore.trim(dir, maxBytes, free = Long.MAX_VALUE / 4, marks = marks)
+        assertEquals("one before and one after the bookmark stay", listOf(1, 3), (0..4).filter { store.hasDetail(key(index = it)) })
+        // Room for one: the page after the bookmark stays before the one as far before it.
+        ProcessedStore.trim(dir, 3 * largestDetail(dir), free = Long.MAX_VALUE / 4, marks = marks)
+        assertEquals(listOf(3), (0..4).filter { store.hasDetail(key(index = it)) })
+        assertTrue("pages stay", listOf(0, 1, 3, 4).all { store.has(key(index = it)) })
+    }
+
+    @Test
+    fun theBookmarkTheStoreIsToldOfAndTheOneReadNowRankItsDetails() {
+        val dir = File(tmp.root, "pages")
+        val marks = mapOf(a.hex to 0)
+        val probe = ProcessedStore(File(tmp.root, "probe"), PngPageCodec, now)
+        detailsOf(probe, probe.dir, 0, 1, 2)
+        // Details may take half: room for two of three.
+        val maxBytes = 5 * largestDetail(probe.dir)
+        val store = ProcessedStore(dir, PngPageCodec, now, maxBytes = maxBytes, marks = { marks })
+        // Written in order with the library's bookmark at 0: the last written, farthest, goes.
+        detailsOf(store, dir, 0, 1, 2)
+        assertEquals(listOf(0, 1), (0..2).filter { store.hasDetail(key(index = it)) })
+        // Read at page 2 now, ahead of the library's bookmark: the next write keeps the pages nearest it.
+        store.reading("id:${a.hex}", 2)
+        store.putDetail(key(index = 2), LeasedDetail(page(80, 120, seed = 2)))
+        assertEquals(listOf(1, 2), (0..2).filter { store.hasDetail(key(index = it)) })
+    }
+
+    @Test
+    fun aDetailWithoutItsPageNumberIsDropped() {
+        val store = ProcessedStore(tmp.root, PngPageCodec, now)
+        store.put(key(), page(40, 60))
+        store.putDetail(key(), LeasedDetail(page(80, 120)))
+        val file = detailFiles(tmp.root).single()
+        val unnumbered = File(tmp.root, CacheFiles.nameOf(key(), key(), ends = '|') + ProcessedStore.DETAIL_MARK + PngPageCodec.ext)
+        assertTrue(file.copyTo(unnumbered).isFile)
+        ProcessedStore.trim(tmp.root)
+        assertFalse(unnumbered.exists())
+        assertTrue(store.hasDetail(key()))
+    }
+
+    @Test
+    fun aBookZoomedInIsRememberedThroughTrimsUntilItsCachesAreForgotten() {
+        val store = ProcessedStore(tmp.root, PngPageCodec, now)
+        val book = "id:${a.hex}"
+        assertFalse(store.zoomed(book))
+        store.markZoomed(book)
+        assertTrue(store.zoomed(book))
+        assertFalse("another book is not", store.zoomed("id:${b.hex}"))
+        store.put(key(), page(40, 60))
+        assertTrue("a later run knows it", ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
+        ProcessedStore.trim(tmp.root, free = 0)
+        assertFalse("pages trimmed", store.has(key()))
+        assertTrue(ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
+        ProcessedStore.forget(tmp.root, a)
+        assertFalse(ProcessedStore(tmp.root, PngPageCodec, now).zoomed(book))
+    }
+
+    @Test
+    fun aBookmarkIsKeptInTheBooksOwnPageNumbers() {
+        assertEquals(0, ProcessedStore.distance(5, 5))
+        assertEquals(1, ProcessedStore.distance(6, 5))
+        assertEquals(2, ProcessedStore.distance(4, 5))
+        assertEquals(Int.MAX_VALUE, ProcessedStore.distance(null, 5))
+        assertEquals(Int.MAX_VALUE, ProcessedStore.distance(5, null))
+        val library = Library(ApplicationProvider.getApplicationContext())
+        val ref = BookRef(a, "/books/a.cbz")
+        library.setHiddenPages(ref, setOf(1), 10)
+        library.addHistory(HistoryItem(ref.path, "a", 3, 9, 1L, a))
+        assertEquals("shown page 3 is the book's page 4 with page 1 hidden", mapOf(a.hex to 4), ProcessedStore.marksOf(library))
     }
 
     @Test

@@ -13,4 +13,47 @@
     <attr name="colorOpRepack" format="color" />
     <attr name="colorOnOpRepack" format="color" />
     <attr name="colorOpRepackRing" format="color" />
+
+    <!-- Library type icons and the Recent row. -->
+    <attr name="colorIconFolder" format="color" />
+    <attr name="colorIconArchive" format="color" />
+    <attr name="colorIconPdf" format="color" />
+    <attr name="colorIconImage" format="color" />
+    <attr name="colorIconRecent" format="color" />
+    <attr name="colorIconRecentContainer" format="color" />
+
+    <!-- Status: favorites, the selection check mark, the AI load bar and the AI indicator. -->
+    <attr name="colorFavorite" format="color" />
+    <attr name="colorSelection" format="color" />
+    <attr name="colorOnSelection" format="color" />
+    <attr name="colorAiLoadLight" format="color" />
+    <attr name="colorAiLoadModerate" format="color" />
+    <attr name="colorAiLoadHeavy" format="color" />
+    <attr name="colorAiDot" format="color" />
+    <attr name="colorAiDotOutline" format="color" />
+
+    <!-- Scrims: opaque black that code fades, and the small one behind labels on images. -->
+    <attr name="colorScrim" format="color" />
+    <attr name="colorImageScrim" format="color" />
+    <attr name="colorOnImageScrim" format="color" />
+
+    <!-- The reader's chrome over the page, whatever the app theme. -->
+    <attr name="colorReaderBackground" format="color" />
+    <attr name="colorReaderBar" format="color" />
+    <attr name="colorReaderBarFade" format="color" />
+    <attr name="colorReaderCard" format="color" />
+    <attr name="colorOnReader" format="color" />
+    <attr name="colorOnReaderDim" format="color" />
+    <attr name="colorReaderAccent" format="color" />
+    <attr name="colorReaderPrimary" format="color" />
+    <attr name="colorReaderTrack" format="color" />
+    <attr name="colorReaderPlaceholder" format="color" />
+    <attr name="colorReaderSeekScrim" format="color" />
+    <attr name="colorReaderNightOverlay" format="color" />
+    <attr name="colorReaderAutoProgress" format="color" />
+    <!-- The card standing in for a page that could not be loaded. -->
+    <attr name="colorReaderSurface" format="color" />
+    <attr name="colorReaderOutline" format="color" />
+    <attr name="colorOnReaderSurface" format="color" />
+    <attr name="colorOnReaderSurfaceVariant" format="color" />
 </resources>

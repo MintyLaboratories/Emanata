@@ -5,7 +5,7 @@
     android:id="@+id/viewer_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/reader_bg">
+    android:background="?attr/colorReaderBackground">
 
     <androidx.viewpager2.widget.ViewPager2
         android:id="@+id/viewer_pager"
@@ -24,7 +24,7 @@
         android:id="@+id/night_overlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/night_overlay"
+        android:background="?attr/colorReaderNightOverlay"
         android:clickable="false"
         android:visibility="gone" />
 
@@ -33,7 +33,7 @@
         android:layout_width="match_parent"
         android:layout_height="2dp"
         android:layout_gravity="bottom"
-        android:background="@color/auto_progress"
+        android:background="?attr/colorReaderAutoProgress"
         android:scaleX="0"
         android:visibility="gone" />
 
@@ -53,7 +53,7 @@
         android:id="@+id/seek_scrim"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@color/seek_scrim"
+        android:background="?attr/colorReaderSeekScrim"
         android:clickable="true"
         android:focusable="false"
         android:visibility="gone" />
@@ -65,10 +65,10 @@
         android:background="@drawable/bg_reader_top"
         android:theme="@style/ThemeOverlay.Emanata.Reader"
         app:navigationIcon="@drawable/ic_back"
-        app:navigationIconTint="@android:color/white"
+        app:navigationIconTint="?attr/colorOnReader"
         app:popupTheme="@style/ThemeOverlay.Emanata.Popup"
-        app:subtitleTextColor="@color/reader_on_surface_dim"
-        app:titleTextColor="@android:color/white" />
+        app:subtitleTextColor="?attr/colorOnReaderDim"
+        app:titleTextColor="?attr/colorOnReader" />
 
     <LinearLayout
         android:id="@+id/viewer_bottom"
@@ -96,7 +96,7 @@
                 android:maxWidth="96dp"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/reader_on_surface_dim"
+                android:textColor="?attr/colorOnReaderDim"
                 android:textSize="11sp"
                 tools:text="Ch. 1044" />
 
@@ -114,7 +114,7 @@
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:minWidth="@dimen/reader_indicator_min_w"
-                android:textColor="@android:color/white"
+                android:textColor="?attr/colorOnReader"
                 android:textSize="12sp"
                 tools:text="4 / 24" />
         </LinearLayout>
@@ -135,7 +135,7 @@
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_skip_previous"
-                app:tint="@android:color/white" />
+                app:tint="?attr/colorOnReader" />
 
             <ImageButton
                 android:id="@+id/btn_prev_page"
@@ -147,7 +147,7 @@
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_chevron_left"
-                app:tint="@android:color/white" />
+                app:tint="?attr/colorOnReader" />
 
             <ImageButton
                 android:id="@+id/btn_pages"
@@ -159,7 +159,7 @@
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_grid_view"
-                app:tint="@android:color/white" />
+                app:tint="?attr/colorOnReader" />
 
             <ImageButton
                 android:id="@+id/btn_next_page"
@@ -171,7 +171,7 @@
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_chevron_right"
-                app:tint="@android:color/white" />
+                app:tint="?attr/colorOnReader" />
 
             <ImageButton
                 android:id="@+id/btn_next_chapter"
@@ -183,7 +183,7 @@
                 android:padding="10dp"
                 android:scaleType="centerInside"
                 android:src="@drawable/ic_skip_next"
-                app:tint="@android:color/white" />
+                app:tint="?attr/colorOnReader" />
         </LinearLayout>
     </LinearLayout>
 
@@ -193,7 +193,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom"
-        android:background="@color/seek_panel"
+        android:background="?attr/colorReaderBar"
         android:clipToPadding="false"
         android:overScrollMode="never"
         android:paddingHorizontal="@dimen/space_2"
@@ -217,7 +217,7 @@
             android:id="@+id/brightness_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:textColor="@android:color/white"
+            android:textColor="?attr/colorOnReader"
             android:textSize="15sp"
             tools:text="Brightness +12" />
 
@@ -235,7 +235,7 @@
         android:layout_gravity="top|center_horizontal"
         android:layout_margin="@dimen/end_card_margin"
         android:visibility="gone"
-        app:cardBackgroundColor="@color/reader_card"
+        app:cardBackgroundColor="?attr/colorReaderCard"
         app:cardCornerRadius="@dimen/corner_lg"
         app:cardElevation="0dp"
         tools:visibility="visible">
@@ -252,7 +252,7 @@
                 android:layout_height="44dp"
                 android:contentDescription="@null"
                 android:src="@drawable/ic_check_circle"
-                app:tint="@color/star_active" />
+                app:tint="?attr/colorFavorite" />
 
             <TextView
                 android:id="@+id/end_title"
@@ -261,7 +261,7 @@
                 android:layout_marginTop="@dimen/space_3"
                 android:text="@string/chapter_end_title"
                 android:textAppearance="@style/TextAppearance.Emanata.ItemTitle"
-                android:textColor="@android:color/white" />
+                android:textColor="?attr/colorOnReader" />
 
             <TextView
                 android:id="@+id/end_subtitle"
@@ -269,7 +269,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_1"
                 android:gravity="center"
-                android:textColor="@color/reader_on_surface_dim"
+                android:textColor="?attr/colorOnReaderDim"
                 android:textSize="13sp"
                 tools:text="You finished “Chapter 1044”." />
 
@@ -286,7 +286,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/open_prev_chapter"
-                android:textColor="@color/reader_on_surface_dim" />
+                android:textColor="?attr/colorOnReaderDim" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/end_close"
@@ -294,7 +294,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/close"
-                android:textColor="@color/reader_on_surface_dim" />
+                android:textColor="?attr/colorOnReaderDim" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -309,7 +309,7 @@
         android:paddingHorizontal="@dimen/space_5"
         android:paddingVertical="@dimen/space_3"
         android:text="@string/hint_prev_chapter"
-        android:textColor="@android:color/white"
+        android:textColor="?attr/colorOnReader"
         android:textSize="15sp"
         android:visibility="gone" />
 
@@ -327,7 +327,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:layout_marginTop="64dp"
-        android:textColor="@android:color/white"
+        android:textColor="?attr/colorOnReader"
         android:visibility="gone" />
 
     <!-- Said while a book or page on a network share has shown nothing for a while; its spinner hides beside viewer_progress. -->
@@ -350,14 +350,14 @@
             android:layout_width="16dp"
             android:layout_height="16dp"
             android:layout_marginEnd="@dimen/space_2"
-            android:indeterminateTint="@color/reader_on_surface_dim" />
+            android:indeterminateTint="?attr/colorOnReaderDim" />
 
         <TextView
             android:id="@+id/viewer_share_wait_text"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/network_waiting"
-            android:textColor="@color/reader_on_surface_dim"
+            android:textColor="?attr/colorOnReaderDim"
             android:textSize="13sp" />
     </LinearLayout>
 

@@ -6,7 +6,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
-import androidx.core.content.ContextCompat
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 
 /**
@@ -15,9 +15,9 @@ import minty.emanata.R
  */
 class SignedBar @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.pill_track) }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, android.R.color.white) }
-    private val zero = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ContextCompat.getColor(context, R.color.reader_accent) }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MaterialColors.getColor(this@SignedBar, R.attr.colorReaderTrack) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MaterialColors.getColor(this@SignedBar, R.attr.colorOnReader) }
+    private val zero = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MaterialColors.getColor(this@SignedBar, R.attr.colorReaderAccent) }
     private val rect = RectF()
 
     var value = 0

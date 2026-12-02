@@ -4,5 +4,5 @@
     android:shape="rectangle">
     <stroke
         android:width="@dimen/seek_frame_pad"
-        android:color="@color/reader_accent" />
+        android:color="?attr/colorReaderAccent" />
 </shape>

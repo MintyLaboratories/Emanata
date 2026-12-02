@@ -33,10 +33,10 @@ class AiLoadBarTest {
     }
 
     @Test
-    fun eachLevelHasItsColor() {
-        assertEquals(R.color.ai_load_light, AiLoadBar.colorOf(AiLoad.Level.LIGHT))
-        assertEquals(R.color.ai_load_moderate, AiLoadBar.colorOf(AiLoad.Level.MODERATE))
-        assertEquals(R.color.ai_load_heavy, AiLoadBar.colorOf(AiLoad.Level.HEAVY))
+    fun eachLevelHasItsRole() {
+        assertEquals(R.attr.colorAiLoadLight, AiLoadBar.colorOf(AiLoad.Level.LIGHT))
+        assertEquals(R.attr.colorAiLoadModerate, AiLoadBar.colorOf(AiLoad.Level.MODERATE))
+        assertEquals(R.attr.colorAiLoadHeavy, AiLoadBar.colorOf(AiLoad.Level.HEAVY))
     }
 
     @Test

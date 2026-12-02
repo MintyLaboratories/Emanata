@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -107,7 +109,7 @@ class ThumbAdapter(
         val isMarked = marked(position)
         if (position == currentPage || isMarked) {
             holder.image.strokeWidth = context.resources.displayMetrics.density * (if (isMarked) 4f else 2f)
-            holder.image.strokeColor = androidx.core.content.ContextCompat.getColorStateList(context, R.color.md_primary)
+            holder.image.strokeColor = ColorStateList.valueOf(MaterialColors.getColor(holder.image, R.attr.colorSelection))
         } else {
             holder.image.strokeWidth = 0f
         }
@@ -176,7 +178,7 @@ class ThumbAdapter(
         val res = holder.itemView.resources
         val name = source.pageName(position) ?: res.getString(R.string.page_number, position + 1)
         holder.image.scaleType = ImageView.ScaleType.FIT_CENTER
-        holder.image.setImageDrawable(ErrorPageDrawable(res.getString(R.string.error_load), name, ""))
+        holder.image.setImageDrawable(ErrorPageDrawable(holder.itemView.context, res.getString(R.string.error_load), name, ""))
     }
 
     /**

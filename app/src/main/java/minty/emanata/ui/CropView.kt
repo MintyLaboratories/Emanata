@@ -3,7 +3,6 @@ package minty.emanata.ui
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
@@ -11,6 +10,9 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import androidx.core.graphics.ColorUtils
+import com.google.android.material.color.MaterialColors
+import minty.emanata.R
 import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Plan
 import kotlin.math.roundToInt
@@ -36,14 +38,14 @@ class CropView @JvmOverloads constructor(
     private var lastX = 0f
     private var lastY = 0f
 
-    private val dimPaint = Paint().apply { color = 0x99000000.toInt() }
+    private val dimPaint = Paint().apply { color = ColorUtils.setAlphaComponent(MaterialColors.getColor(this@CropView, R.attr.colorScrim), DIM_ALPHA) }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = MaterialColors.getColor(this@CropView, R.attr.colorOnReader)
         style = Paint.Style.STROKE
         strokeWidth = 4f
     }
     private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
+        color = MaterialColors.getColor(this@CropView, R.attr.colorOnReader)
         style = Paint.Style.FILL
     }
 
@@ -214,6 +216,8 @@ class CropView @JvmOverloads constructor(
     }
 
     companion object {
+        /** The dim outside the crop: the scrim at 60%. */
+        private const val DIM_ALPHA = 0x99
         private const val HANDLE_NONE = 0
         private const val HANDLE_MOVE = 1
         private const val HANDLE_TL = 2

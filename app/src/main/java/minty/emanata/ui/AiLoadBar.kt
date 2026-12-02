@@ -6,7 +6,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
-import androidx.core.content.ContextCompat
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.AiLoad
@@ -30,7 +29,7 @@ class AiLoadBar @JvmOverloads constructor(context: Context, attrs: AttributeSet?
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val track = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest, 0x33808080)
+    private val track = MaterialColors.getColor(this, com.google.android.material.R.attr.colorSurfaceContainerHighest)
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
@@ -56,7 +55,7 @@ class AiLoadBar @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         if (fraction <= 0f) return
         // At least a dot, so a light chain still shows.
         val fill = maxOf(h, w * fraction)
-        paint.color = ContextCompat.getColor(context, colorOf(AiLoad.level(pageMs)))
+        paint.color = MaterialColors.getColor(this, colorOf(AiLoad.level(pageMs)))
         if (!isEnabled) paint.alpha = DISABLED_ALPHA
         // Drawn from the start side, as text reads.
         if (layoutDirection == LAYOUT_DIRECTION_RTL) rect.set(paddingLeft + w - fill, paddingTop.toFloat(), paddingLeft + w, paddingTop + h)
@@ -72,11 +71,11 @@ class AiLoadBar @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     companion object {
         private const val DISABLED_ALPHA = 97
 
-        /** The color of [level]'s fill. */
+        /** The theme role of [level]'s fill. */
         fun colorOf(level: AiLoad.Level): Int = when (level) {
-            AiLoad.Level.LIGHT -> R.color.ai_load_light
-            AiLoad.Level.MODERATE -> R.color.ai_load_moderate
-            AiLoad.Level.HEAVY -> R.color.ai_load_heavy
+            AiLoad.Level.LIGHT -> R.attr.colorAiLoadLight
+            AiLoad.Level.MODERATE -> R.attr.colorAiLoadModerate
+            AiLoad.Level.HEAVY -> R.attr.colorAiLoadHeavy
         }
 
         /** What TalkBack reads for a chain of [ms]: its level in plain words. */

@@ -60,6 +60,44 @@
         <item name="colorOnSurfaceInverse">@color/md_inverse_on_surface</item>
         <item name="colorPrimaryInverse">@color/md_inverse_primary</item>
 
+        <item name="colorIconFolder">@color/md_primary</item>
+        <item name="colorIconArchive">@color/md_secondary</item>
+        <item name="colorIconPdf">@color/md_error</item>
+        <item name="colorIconImage">@color/md_tertiary</item>
+        <item name="colorIconRecent">@color/md_on_primary_container</item>
+        <item name="colorIconRecentContainer">@color/md_primary_container</item>
+
+        <item name="colorFavorite">@color/star_active</item>
+        <item name="colorSelection">@color/md_primary</item>
+        <item name="colorOnSelection">@color/md_on_primary</item>
+        <item name="colorAiLoadLight">@color/ai_load_light</item>
+        <item name="colorAiLoadModerate">@color/ai_load_moderate</item>
+        <item name="colorAiLoadHeavy">@color/ai_load_heavy</item>
+        <item name="colorAiDot">@color/ai_dot_fill</item>
+        <item name="colorAiDotOutline">@color/ai_dot_outline</item>
+
+        <item name="colorScrim">@color/scrim</item>
+        <item name="colorImageScrim">@color/image_scrim</item>
+        <item name="colorOnImageScrim">@color/on_image_scrim</item>
+
+        <item name="colorReaderBackground">@color/reader_bg</item>
+        <item name="colorReaderBar">@color/reader_bar</item>
+        <item name="colorReaderBarFade">@color/reader_bar_fade</item>
+        <item name="colorReaderCard">@color/reader_card</item>
+        <item name="colorOnReader">@color/on_reader</item>
+        <item name="colorOnReaderDim">@color/reader_on_surface_dim</item>
+        <item name="colorReaderAccent">@color/reader_accent</item>
+        <item name="colorReaderPrimary">@color/md_primary_container</item>
+        <item name="colorReaderTrack">@color/pill_track</item>
+        <item name="colorReaderPlaceholder">@color/seek_placeholder</item>
+        <item name="colorReaderSeekScrim">@color/seek_scrim</item>
+        <item name="colorReaderNightOverlay">@color/night_overlay</item>
+        <item name="colorReaderAutoProgress">@color/auto_progress</item>
+        <item name="colorReaderSurface">@color/reader_surface</item>
+        <item name="colorReaderOutline">@color/reader_outline</item>
+        <item name="colorOnReaderSurface">@color/on_reader_surface</item>
+        <item name="colorOnReaderSurfaceVariant">@color/on_reader_surface_variant</item>
+
         <item name="shapeAppearanceSmallComponent">@style/Shape.Emanata.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/Shape.Emanata.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/Shape.Emanata.Large</item>

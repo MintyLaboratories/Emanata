@@ -54,7 +54,7 @@
                     android:layout_margin="6dp"
                     android:paddingHorizontal="6dp"
                     android:paddingVertical="1dp"
-                    android:textColor="@android:color/white"
+                    android:textColor="?attr/colorOnPrimary"
                     android:textSize="9.5sp"
                     android:visibility="gone"
                     tools:text="12/40"
@@ -71,7 +71,7 @@
                     android:padding="5dp"
                     android:src="@drawable/ic_cloud_off"
                     android:visibility="gone"
-                    app:tint="@android:color/white"
+                    app:tint="?attr/colorOnImageScrim"
                     tools:visibility="visible" />
 
                 <ImageView
@@ -85,7 +85,7 @@
                     android:padding="4dp"
                     android:src="@drawable/ic_star"
                     android:visibility="gone"
-                    app:tint="@color/star_active"
+                    app:tint="?attr/colorFavorite"
                     tools:visibility="visible" />
             </minty.emanata.ui.CoverBox>
         </minty.emanata.ui.CoverFrame>

@@ -1439,7 +1439,7 @@ class PageAdapter(
         image.detailSource = null
         val res = image.resources
         val name = failure.name ?: res.getString(R.string.page_number, failure.index + 1)
-        image.setImageDrawable(ErrorPageDrawable(res.getString(R.string.error_load), name, failure.reason))
+        image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, failure.reason))
         image.setFitMode(fitOf(pageOf[image] ?: NO_PAGE))
         holder.shown[slot] = NO_PAGE
         holder.rough[slot] = false

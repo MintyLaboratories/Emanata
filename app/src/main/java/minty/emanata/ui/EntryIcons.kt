@@ -1,7 +1,7 @@
 package minty.emanata.ui
 
 import android.content.Context
-import androidx.core.content.ContextCompat
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.BookEntry
 import minty.emanata.data.EntryType
@@ -16,14 +16,14 @@ object EntryIcons {
         else -> R.drawable.ic_file
     }
 
-    fun tintFor(context: Context, item: BookEntry): Int = ContextCompat.getColor(
-        context,
-        when {
-            item.isDir -> R.color.md_primary
-            item.type == EntryType.PDF -> R.color.md_error
-            item.type == EntryType.ARCHIVE -> R.color.md_secondary
-            item.type == EntryType.IMAGE -> R.color.md_tertiary
-            else -> R.color.md_on_surface_variant
-        }
-    )
+    /** The theme role [item]'s icon is tinted with. */
+    fun tintRoleFor(item: BookEntry): Int = when {
+        item.isDir -> R.attr.colorIconFolder
+        item.type == EntryType.PDF -> R.attr.colorIconPdf
+        item.type == EntryType.ARCHIVE -> R.attr.colorIconArchive
+        item.type == EntryType.IMAGE -> R.attr.colorIconImage
+        else -> com.google.android.material.R.attr.colorOnSurfaceVariant
+    }
+
+    fun tintFor(context: Context, item: BookEntry): Int = MaterialColors.getColor(context, tintRoleFor(item), "EntryIcons")
 }

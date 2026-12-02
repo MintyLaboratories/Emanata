@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
@@ -58,7 +57,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
     /** True in debuggable builds, the only ones that time and log how the grid fills ([logFill]). */
     private val debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
-    private val scrim = View(context).apply { setBackgroundColor(Color.BLACK) }
+    private val scrim = View(context).apply { setBackgroundColor(MaterialColors.getColor(this, R.attr.colorScrim)) }
     private val card = FrameLayout(context)
     private val grid = RecyclerView(context)
     private val spinner = ProgressBar(context)

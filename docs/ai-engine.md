@@ -77,10 +77,11 @@ The model's buffers are freed after every page.
 
 ### Gray pages
 
-A page's source is gray when every pixel's red, green and blue are within a code (`GrayPages`).
+A page's source is gray when its chroma averages to about zero (`GrayPages`): red and blue each average within 1.5 codes of green over the page, and within 8 codes over each 64-pixel block. Single pixels may differ.
 
 - On a gray page each model's output is collapsed to gray (luma) before the next model or the resampling reads it, so no model adds color to it.
-- A scan with a paper tint or chroma noise counts as color and keeps what the models make.
+- Chroma noise and color fringes of a scanned black-and-white page average out, so the scan counts as gray.
+- A paper tint (sepia) is a steady offset and counts as color, as does a colored area in a block (a title, a panel); these keep what the models make.
 
 ### Queue order
 

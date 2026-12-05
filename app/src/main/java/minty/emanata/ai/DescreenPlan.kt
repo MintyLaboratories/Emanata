@@ -68,14 +68,27 @@ internal object DescreenPlan {
     const val SIG_MESH = 0.35
     const val SIG_DENSE = 0.5
 
-    /** Most taps of a segment the erode and dilate programs hold. */
+    /**
+     * Gaussians whose result is only thresholded (the claim, mesh and dense tones, the rounding
+     * of R, the sparse remnants' density) are cut at 3 sigmas, not the prototype's 4: the weight
+     * past 3 sigmas is 0.3 % of the whole.
+     */
+    const val MASK_TRUNCATE = 3.0
+
+    /** Most taps of a segment. */
     const val MAX_TAPS = 24
+
+    /** Most 2 x 2 gathers of a segment the erode and dilate programs hold. */
+    const val MAX_GATHERS = 12
 
     /** Most directions of the line mask. */
     const val MAX_DIRS = 8
 
     /** Most weights of a Gaussian (half and center) the programs hold. */
     const val MAX_WEIGHTS = 100
+
+    /** Most vec4s of bilinear tap pairs ([pairs]) the programs hold: two pairs each. */
+    const val MAX_PAIRS = 26
 
     enum class Format(val bytes: Int) { RGBA8(4), R8(1), R16F(2), RG16F(4), RGBA16F(8), RGBA32F(16) }
 
@@ -164,6 +177,36 @@ internal object DescreenPlan {
         return taps.map { intArrayOf((it shr 32).toInt(), it.toInt()) }
     }
 
+    /**
+     * 2 x 2 blocks covering [taps] (dx, dy), as few as a greedy cover finds: each the block's top
+     * left (dx, dy) and a mask of the taps it holds, in textureGather's order (bit 0: x, y + 1;
+     * 1: x + 1, y + 1; 2: x + 1, y; 3: x, y).
+     */
+    fun gathers(taps: List<IntArray>): List<IntArray> {
+        val left = taps.map { it[0] to it[1] }.toMutableSet()
+        val out = ArrayList<IntArray>()
+        fun maskAt(x: Int, y: Int): Int {
+            var m = 0
+            if ((x to y + 1) in left) m = m or 1
+            if ((x + 1 to y + 1) in left) m = m or 2
+            if ((x + 1 to y) in left) m = m or 4
+            if ((x to y) in left) m = m or 8
+            return m
+        }
+        while (left.isNotEmpty()) {
+            val (x, y) = left.minWith(compareBy({ it.second }, { it.first }))
+            // The tap as the block's top left, or its top right, or its bottom left or right: the block holding most taps.
+            val best = listOf(x to y, x - 1 to y, x to y - 1, x - 1 to y - 1).maxBy { (bx, by) -> Integer.bitCount(maskAt(bx, by)) }
+            val m = maskAt(best.first, best.second)
+            out += intArrayOf(best.first, best.second, m)
+            if (m and 1 != 0) left -= best.first to best.second + 1
+            if (m and 2 != 0) left -= best.first + 1 to best.second + 1
+            if (m and 4 != 0) left -= best.first + 1 to best.second
+            if (m and 8 != 0) left -= best.first to best.second
+        }
+        return out
+    }
+
     /** A Gaussian's radius and weights from the center out, as scipy cuts it at [truncate] sigmas. */
     fun gauss(sigma: Double, truncate: Double): Pair<Int, FloatArray> {
         val r = (truncate * sigma + 0.5).toInt()
@@ -173,6 +216,33 @@ internal object DescreenPlan {
         val out = FloatArray(MAX_WEIGHTS)
         for (i in 0..r) out[i] = (w[i] / sum).toFloat()
         return r to out
+    }
+
+    /**
+     * A Gaussian's taps ([gauss]: radius [r], weights [w] from the center out) merged in pairs of
+     * neighbors, each one bilinear read at the pair's weighted offset: (offset, weight) per pair,
+     * two pairs per vec4, and the count. A sampler clamped at the edges reads them as the taps
+     * clamped one by one would.
+     */
+    fun pairs(r: Int, w: FloatArray): Pair<FloatArray, Int> {
+        val out = ArrayList<Float>()
+        fun add(o: Double, weight: Double) {
+            out += o.toFloat()
+            out += weight.toFloat()
+        }
+        add(0.0, w[0].toDouble())
+        var i = 1
+        while (i <= r) {
+            val a = w[i].toDouble()
+            val b = if (i + 1 <= r) w[i + 1].toDouble() else 0.0
+            val o = i + b / (a + b)
+            add(o, a + b)
+            add(-o, a + b)
+            i += 2
+        }
+        val n = out.size / 2
+        require(n <= 2 * MAX_PAIRS) { "too many pairs: $n" }
+        return FloatArray(4 * MAX_PAIRS).also { a -> out.forEachIndexed { j, v -> a[j] = v } } to n
     }
 
     /** The horizontal reach of a disc of radius [r] (the prototype's, x^2 + y^2 <= r^2 + 1e-6), and its squared radius. */
@@ -227,6 +297,12 @@ internal object DescreenPlan {
         return out
     }
 
+    /** What [tile] does first and the same for any screens of a [w] x [h] page as its one tile: the luma pass, its texture ids as there. */
+    fun prelude(w: Int, h: Int): Tile {
+        val t = tile(w, h, 0, 0, w, h, listOf(Screen(REGION_MIN_P, 45.0)), Format.RGBA32F)
+        return Tile(0, 0, w, h, t.core, t.passes.take(1), t.source, t.passes[0].outputs[0])
+    }
+
     /**
      * The passes of one [w] x [h] tile whose page is the rectangle [px0], [py0] to [px1], [py1]
      * in its pixels (the page's edges: what lies past them counts as the prototype's borders).
@@ -242,29 +318,33 @@ internal object DescreenPlan {
         }
         var acc: Tex? = null
         var result: Tex? = null
+        val k = tex(w, h, Format.R16F)
+        pass("luma", "luma", listOf("uSrc" to src), listOf(k), emptyMap())
         for ((n, s) in screens.withIndex()) {
             val p = s.period
             val a = Math.toRadians(s.angle)
             val tag = "screen $n"
             // Line mask.
             val dirs = directions(s.angle)
-            val taps = IntArray(MAX_DIRS * MAX_TAPS * 2)
-            val counts = IntArray(MAX_DIRS)
-            for ((d, deg) in dirs.withIndex()) {
-                val seg = segment(SEG * p, deg)
-                require(seg.size <= MAX_TAPS) { "segment too long: ${seg.size}" }
-                counts[d] = seg.size
-                for ((j, t) in seg.withIndex()) {
-                    taps[(d * MAX_TAPS + j) * 2] = t[0]
-                    taps[(d * MAX_TAPS + j) * 2 + 1] = t[1]
+            val segs = dirs.map { segment(SEG * p, it) }
+            // Erosion takes min over a segment, the dilation max over it reflected: each read as 2 x 2 gathers.
+            fun gatherU(reflect: Boolean): Map<String, Value> {
+                val g = FloatArray(MAX_DIRS * MAX_GATHERS * 4)
+                val counts = IntArray(MAX_DIRS)
+                for ((d, seg) in segs.withIndex()) {
+                    val blocks = gathers(if (reflect) seg.map { intArrayOf(-it[0], -it[1]) } else seg)
+                    require(blocks.size <= MAX_GATHERS) { "segment too long: ${blocks.size} gathers" }
+                    counts[d] = blocks.size
+                    for ((j, b) in blocks.withIndex()) for (c in 0 until 3) g[(d * MAX_GATHERS + j) * 4 + c] = b[c].toFloat()
                 }
+                return mapOf("uGather" to Value.fv(g, 4), "uGatherCount" to Value.iv(counts, 1), "uDirs" to Value.i(dirs.size))
             }
-            val segU = mapOf("uTap" to Value.iv(taps, 4), "uCount" to Value.iv(counts, 1), "uDirs" to Value.i(dirs.size))
-            val e0 = tex(w, h, Format.RGBA16F)
-            val e1 = tex(w, h, Format.RGBA16F)
-            pass("erode", "$tag erode", listOf("uSrc" to src), listOf(e0, e1), segU)
-            val mask = tex(w, h, Format.R16F, linear = true)
-            pass("dilate", "$tag line mask", listOf("uE0" to e0, "uE1" to e1), listOf(mask), segU)
+            val e0 = tex(w, h, Format.RGBA8)
+            val e1 = tex(w, h, Format.RGBA8)
+            pass("erode", "$tag erode", listOf("uK" to k), listOf(e0, e1), gatherU(false))
+            // M in red (read bilinearly by the rules), K in green.
+            val mask = tex(w, h, Format.RG16F, linear = true)
+            pass("dilate", "$tag line mask", listOf("uK" to k, "uE0" to e0, "uE1" to e1), listOf(mask), gatherU(true))
             // Demodulation, on a reduced grid.
             val step = demod(p)
             val off = step / 2
@@ -273,15 +353,16 @@ internal object DescreenPlan {
             val f1 = floatArrayOf((cos(a) / p).toFloat(), (sin(a) / p).toFloat())
             val f2 = floatArrayOf((-sin(a) / p).toFloat(), (cos(a) / p).toFloat())
             val (rd, wd) = gauss(SIG_D * p, 3.0)
-            val dh = List(3) { tex(wr, h, Format.RGBA16F) }
+            val dh = List(3) { tex(wr, h, Format.RGBA16F, linear = true) }
+            val (pd, nd) = pairs(rd, wd)
             pass(
-                "demod_h", "$tag demodulate", listOf("uSrc" to src, "uM" to mask), dh,
+                "demod_h", "$tag demodulate", listOf("uKM" to mask), dh,
                 mapOf("uF1" to Value.fv(f1, 2), "uF2" to Value.fv(f2, 2), "uR" to Value.i(rd), "uW" to Value.fv(wd, 4), "uStep" to Value.i(step), "uOff" to Value.i(off))
             )
             val dv = List(3) { tex(wr, hr, Format.RGBA16F, linear = true) }
             pass(
                 "demod_v", "$tag demodulate V", listOf("uA" to dh[0], "uB" to dh[1], "uC" to dh[2]), dv,
-                mapOf("uR" to Value.i(rd), "uW" to Value.fv(wd, 4), "uStep" to Value.i(step), "uOff" to Value.i(off), "uRows" to Value.i(h))
+                mapOf("uPairs" to Value.fv(pd, 4), "uPairCount" to Value.i(nd), "uStep" to Value.i(step), "uOff" to Value.i(off), "uRows" to Value.i(h))
             )
             val m2 = tex(w, h, Format.R16F)
             val lat = tex(w, h, Format.RGBA16F)
@@ -296,7 +377,7 @@ internal object DescreenPlan {
             val blendU = mapOf("uFirst" to Value.i(if (acc == null) 1 else 0), "uFinal" to Value.i(if (last) 1 else 0))
             if (p < REGION_MIN_P) {
                 val (rt, wt) = gauss(SIG_T * p, 3.0)
-                val (rc, wc) = gauss(p, 4.0)
+                val (rc, wc) = gauss(p, MASK_TRUNCATE)
                 val gu = mapOf("uRt" to Value.i(rt), "uWt" to Value.fv(wt, 4), "uRc" to Value.i(rc), "uWc" to Value.fv(wc, 4))
                 val t0 = tex(w, h, Format.RGBA16F)
                 val t1 = tex(w, h, Format.R16F)
@@ -317,14 +398,14 @@ internal object DescreenPlan {
         tex: (Int, Int, Format, Boolean) -> Tex, pass: (String, String, List<Pair<String, Tex>>, List<Tex>, Map<String, Value>) -> Unit
     ) {
         val (ra, wa) = gauss(0.7, 4.0)
-        val (rb, wb) = gauss(SIG_MESH * p, 4.0)
-        val (rc, wc) = gauss(SIG_DENSE * p, 4.0)
+        val (rb, wb) = gauss(SIG_MESH * p, MASK_TRUNCATE)
+        val (rc, wc) = gauss(SIG_DENSE * p, MASK_TRUNCATE)
         val (reachC, discC) = disc(RHO * p)
         val (reachN, discN) = disc(NEAR * p)
         val (reachS, discS) = disc(SMALL * p)
         val (reachG, discG) = disc(GATE_CLOSE * p)
         val (reachE, discE) = disc(EDGE * p)
-        val (rr, wr) = gauss(SIG_R * p, 4.0)
+        val (rr, wr) = gauss(SIG_R * p, MASK_TRUNCATE)
         val blurs = mapOf(
             "uRa" to Value.i(ra), "uWa" to Value.fv(wa, 4), "uRb" to Value.i(rb), "uWb" to Value.fv(wb, 4), "uRc" to Value.i(rc), "uWc" to Value.fv(wc, 4),
             "uReach" to Value.i(reachC), "uDisc2" to Value.f(discC)
@@ -369,11 +450,17 @@ internal object DescreenPlan {
         pass("region_l", "$tag region antialias V", listOf("uSrc" to src, "uM2" to m2, "uK" to k, "uFlags" to flags, "uFlags2" to flags2, "uFlags3" to flags3), listOf(t), aa)
         val (rt, wt) = gauss(SIG_T * p, 3.0)
         val (ro, wo) = gauss(1.5, 4.0)
-        val (rs, ws) = gauss(SIG_S * p, 4.0)
+        val (rs, ws) = gauss(SIG_S * p, MASK_TRUNCATE)
         val toneU = mapOf("uRt" to Value.i(rt), "uWt" to Value.fv(wt, 4), "uRo" to Value.i(ro), "uWo" to Value.fv(wo, 4), "uRs" to Value.i(rs), "uWs" to Value.fv(ws, 4))
-        val th = List(3) { tex(w, h, Format.RGBA16F, false) }
+        val th = listOf(tex(w, h, Format.RGBA16F, true), tex(w, h, Format.RGBA16F, true), tex(w, h, Format.R16F, true))
         pass("tone_h", "$tag tone", listOf("uT" to t), th, toneU)
-        pass("tone_v", "$tag tone V", blendIn + listOf("uT" to t, "uLat" to lat, "uH0" to th[0], "uH1" to th[1], "uH2" to th[2]), listOf(out), toneU + blendU)
+        val (pt, nt) = pairs(rt, wt)
+        val (po, no) = pairs(ro, wo)
+        val (ps, ns) = pairs(rs, ws)
+        val pairU = mapOf(
+            "uPt" to Value.fv(pt, 4), "uPtCount" to Value.i(nt), "uPo" to Value.fv(po, 4), "uPoCount" to Value.i(no), "uPs" to Value.fv(ps, 4), "uPsCount" to Value.i(ns)
+        )
+        pass("tone_v", "$tag tone V", blendIn + listOf("uT" to t, "uLat" to lat, "uH0" to th[0], "uH1" to th[1], "uH2" to th[2]), listOf(out), pairU + blendU)
     }
 
     /** Debug: the plan as JSON (textures, passes, uniforms), for running it off the device. */

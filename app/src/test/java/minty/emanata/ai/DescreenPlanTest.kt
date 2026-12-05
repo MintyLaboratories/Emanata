@@ -24,7 +24,29 @@ class DescreenPlanTest {
         assertEquals(listOf(-5 to 2, -4 to 1, -3 to 1, -2 to 1, -1 to 0, 0 to 0, 1 to -1, 2 to -1, 3 to -1, 4 to -2), taps(22.5))
         assertEquals(listOf(-4 to -2, -3 to -1, -2 to -1, -1 to -1, 0 to 0, 1 to 0, 2 to 1, 3 to 1, 4 to 1, 5 to 2), taps(157.5))
         // The longest segment, at the longest period searched, fits the programs.
-        for (d in 0 until 8) assertTrue(DescreenPlan.segment(0.65 * ScreenFinder.MAX_PERIOD, d * 22.5).size <= DescreenPlan.MAX_TAPS)
+        for (d in 0 until 8) {
+            val seg = DescreenPlan.segment(0.65 * ScreenFinder.MAX_PERIOD, d * 22.5)
+            assertTrue(seg.size <= DescreenPlan.MAX_TAPS)
+            assertTrue(DescreenPlan.gathers(seg).size <= DescreenPlan.MAX_GATHERS)
+        }
+    }
+
+    @Test
+    fun gathersCoverEachTapOnce() {
+        for (deg in listOf(0.0, 22.5, 67.5, 90.0, 112.5, 157.5)) {
+            val seg = DescreenPlan.segment(0.65 * p, deg)
+            val covered = ArrayList<Pair<Int, Int>>()
+            for ((x, y, m) in DescreenPlan.gathers(seg).map { Triple(it[0], it[1], it[2]) }) {
+                if (m and 1 != 0) covered += x to y + 1
+                if (m and 2 != 0) covered += x + 1 to y + 1
+                if (m and 4 != 0) covered += x + 1 to y
+                if (m and 8 != 0) covered += x to y
+            }
+            assertEquals(seg.map { it[0] to it[1] }.toSet(), covered.toSet())
+            assertEquals(seg.size, covered.size)
+            // Neighbors share a gather: about half as many reads as taps.
+            assertTrue("$deg: ${DescreenPlan.gathers(seg).size} of ${seg.size}", DescreenPlan.gathers(seg).size * 2 <= seg.size + 2)
+        }
     }
 
     @Test
@@ -56,16 +78,17 @@ class DescreenPlanTest {
     }
 
     @Test
-    fun aRegionScreenRunsNineteenPassesAFineOneSeven() {
+    fun aRegionScreenRunsNineteenPassesAFineOneSevenAfterTheLuma() {
         val coarse = DescreenPlan.tiles(300, 200, listOf(Screen(p, 45.0)), Long.MAX_VALUE, 4096).single()
-        assertEquals(19, coarse.passes.size)
+        assertEquals(20, coarse.passes.size)
+        assertEquals("luma", coarse.passes.first().program)
         assertEquals("tone_v", coarse.passes.last().program)
         assertEquals(DescreenPlan.Format.RGBA8, coarse.result.format)
         val fine = DescreenPlan.tiles(300, 200, listOf(Screen(4.0, 45.0)), Long.MAX_VALUE, 4096).single()
-        assertEquals(7, fine.passes.size)
+        assertEquals(8, fine.passes.size)
         assertEquals("plain_v", fine.passes.last().program)
         val two = DescreenPlan.tiles(300, 200, listOf(Screen(5.33, 0.0), Screen(p, 45.0)), Long.MAX_VALUE, 4096).single()
-        assertEquals(38, two.passes.size)
+        assertEquals(39, two.passes.size)
         // The first screen blends into the float accumulator, the last into the 8-bit result.
         val blends = two.passes.filter { it.program == "tone_v" }
         assertEquals(DescreenPlan.Format.RGBA32F, blends[0].outputs.single().format)

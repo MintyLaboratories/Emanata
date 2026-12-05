@@ -1,7 +1,7 @@
 package minty.emanata.ai
 
 /**
- * GLSL ES 3.00 fragment shaders of Emanata Quick Descreen ([DescreenPlan] lists the passes and
+ * GLSL ES 3.10 fragment shaders of Emanata Quick Descreen ([DescreenPlan] lists the passes and
  * their uniforms). Each pass draws one triangle over its output, as [VERTEX] places it; pixels
  * are addressed with texelFetch, clamped to the tile (the prototype's "nearest" edges), except
  * where a pass reads between pixels (bilinear, clamped by the sampler). Flags are bit sets in R8
@@ -13,14 +13,14 @@ internal object DescreenShaders {
     const val FAR = 250
 
     /** A triangle over the whole output, from the vertex index alone. */
-    const val VERTEX = """#version 300 es
+    const val VERTEX = """#version 310 es
 void main() {
   vec2 p = vec2(float((gl_VertexID & 1) << 2), float((gl_VertexID & 2) << 1));
   gl_Position = vec4(p - 1.0, 0.0, 1.0);
 }
 """
 
-    private const val COMMON = """#version 300 es
+    private const val COMMON = """#version 310 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -36,24 +36,41 @@ uint bitsAt(sampler2D s, ivec2 p) { return uint(texelFetch(s, cl(p), 0).r * 255.
 bool has(uint b, uint f) { return (b & f) != 0u; }
 float reachAt(sampler2D s, ivec2 p, int c) { return floor(texelFetch(s, cl(p), 0)[c] * 255.0 + 0.5); }
 #define WT(A, i) A[(i) >> 2][(i) & 3]
+vec4 maskOf(float bits) { int m = int(bits); return vec4(float(m & 1), float((m >> 1) & 1), float((m >> 2) & 1), float((m >> 3) & 1)); }
+#define PAIR(A, j) (((j) & 1) == 0 ? A[(j) >> 1].xy : A[(j) >> 1].zw)
+const vec2 DIR16[8] = vec2[8](vec2(1.0, 0.0), vec2(0.9238795, 0.3826834), vec2(0.7071068, 0.7071068), vec2(0.3826834, 0.9238795),
+  vec2(0.0, 1.0), vec2(-0.3826834, 0.9238795), vec2(-0.7071068, 0.7071068), vec2(-0.9238795, 0.3826834));
+const vec2 DIR8[8] = vec2[8](vec2(1.0, 0.0), vec2(0.7071068, 0.7071068), vec2(0.0, 1.0), vec2(-0.7071068, 0.7071068),
+  vec2(-1.0, 0.0), vec2(-0.7071068, -0.7071068), vec2(0.0, -1.0), vec2(0.7071068, -0.7071068));
 """
 
-    /** Grayscale erosion of K = 1 - luma along each direction's segment ([DescreenPlan.segment]). */
-    private const val ERODE = """
+    /** K = 1 - luma, once per tile. */
+    private const val LUMA = """
 uniform sampler2D uSrc;
-uniform ivec4 uTap[96];
-uniform int uCount[8];
+out vec4 oK;
+void main() {
+  oK = vec4(lumaK(uSrc, ivec2(gl_FragCoord.xy)), 0.0, 0.0, 0.0);
+}
+"""
+
+    /** Grayscale erosion of K along each direction's segment ([DescreenPlan.segment]), its taps read in 2 x 2 gathers ([DescreenPlan.gathers]). */
+    private const val ERODE = """
+uniform sampler2D uK;
+uniform vec4 uGather[96];
+uniform int uGatherCount[8];
 uniform int uDirs;
 layout(location = 0) out vec4 o0;
 layout(location = 1) out vec4 o1;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 size = vec2(uSize);
   vec4 a = vec4(0.0), b = vec4(0.0);
   for (int d = 0; d < uDirs; d++) {
     float m = 2.0;
-    for (int j = 0; j < uCount[d]; j++) {
-      ivec4 t = uTap[d * 12 + (j >> 1)];
-      m = min(m, lumaK(uSrc, p + ((j & 1) == 0 ? t.xy : t.zw)));
+    for (int j = 0; j < uGatherCount[d]; j++) {
+      vec4 g = uGather[d * 12 + j];
+      vec4 t = mix(vec4(2.0), textureGather(uK, (vec2(p) + g.xy + 1.0) / size, 0), maskOf(g.z));
+      m = min(m, min(min(t.x, t.y), min(t.z, t.w)));
     }
     if (d < 4) a[d] = m; else b[d - 4] = m;
   }
@@ -62,26 +79,37 @@ void main() {
 }
 """
 
-    /** Dilation by the same segments (the openings), their largest, and the line mask M. */
+    /** Dilation by the same segments reflected (the openings), their largest, and the line mask M; K passed on beside it. */
     private const val DILATE = """
+uniform sampler2D uK;
 uniform sampler2D uE0;
 uniform sampler2D uE1;
-uniform ivec4 uTap[96];
-uniform int uCount[8];
+uniform vec4 uGather[96];
+uniform int uGatherCount[8];
 uniform int uDirs;
 out vec4 oM;
+vec4 gatherE(int d, vec2 uv) {
+  if (d == 0) return textureGather(uE0, uv, 0);
+  if (d == 1) return textureGather(uE0, uv, 1);
+  if (d == 2) return textureGather(uE0, uv, 2);
+  if (d == 3) return textureGather(uE0, uv, 3);
+  if (d == 4) return textureGather(uE1, uv, 0);
+  if (d == 5) return textureGather(uE1, uv, 1);
+  if (d == 6) return textureGather(uE1, uv, 2);
+  return textureGather(uE1, uv, 3);
+}
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  vec2 size = vec2(uSize);
   float line = 0.0;
   for (int d = 0; d < uDirs; d++) {
-    for (int j = 0; j < uCount[d]; j++) {
-      ivec4 t = uTap[d * 12 + (j >> 1)];
-      ivec2 q = cl(p - ((j & 1) == 0 ? t.xy : t.zw));
-      float e = d < 4 ? texelFetch(uE0, q, 0)[d] : texelFetch(uE1, q, 0)[d - 4];
-      line = max(line, e);
+    for (int j = 0; j < uGatherCount[d]; j++) {
+      vec4 g = uGather[d * 12 + j];
+      vec4 t = mix(vec4(-1.0), gatherE(d, (vec2(p) + g.xy + 1.0) / size), maskOf(g.z));
+      line = max(line, max(max(t.x, t.y), max(t.z, t.w)));
     }
   }
-  oM = vec4(ss(0.3, 0.7, line), 0.0, 0.0, 0.0);
+  oM = vec4(ss(0.3, 0.7, line), texelFetch(uK, p, 0).r, 0.0, 0.0);
 }
 """
 
@@ -90,8 +118,7 @@ void main() {
      * column: (wK cos, wK sin) at f1 and f2, the same of plain K, and (w, wK, K), w = 1 - M.
      */
     private const val DEMOD_H = """
-uniform sampler2D uSrc;
-uniform sampler2D uM;
+uniform sampler2D uKM;
 uniform vec2 uF1;
 uniform vec2 uF2;
 uniform int uR;
@@ -101,21 +128,31 @@ uniform int uOff;
 layout(location = 0) out vec4 oA;
 layout(location = 1) out vec4 oB;
 layout(location = 2) out vec4 oC;
+vec4 carriers(vec2 p) {
+  vec2 ph = 2.0 * PI * fract(vec2(dot(uF1, p), dot(uF2, p)));
+  return vec4(cos(ph.x), sin(ph.x), cos(ph.y), sin(ph.y));
+}
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
   int cx = q.x * uStep + uOff;
   vec4 A = vec4(0.0), B = vec4(0.0);
   vec3 C = vec3(0.0);
+  // Inside the tile the carriers turn by a fixed step from tap to tap; at its edges taps are clamped, and so are their phases.
+  bool inside = cx - uR >= 0 && cx + uR < uSize.x;
+  vec4 cs = carriers(vec2(float(cx - uR), float(q.y)));
+  vec2 r1 = vec2(cos(2.0 * PI * uF1.x), sin(2.0 * PI * uF1.x));
+  vec2 r2 = vec2(cos(2.0 * PI * uF2.x), sin(2.0 * PI * uF2.x));
   for (int i = -uR; i <= uR; i++) {
     ivec2 p = cl(ivec2(cx + i, q.y));
     float w = WT(uW, abs(i));
-    float k = lumaK(uSrc, p);
-    float m = 1.0 - texelFetch(uM, p, 0).r;
-    vec2 ph = 2.0 * PI * fract(vec2(dot(uF1, vec2(p)), dot(uF2, vec2(p))));
-    vec4 cs = vec4(cos(ph.x), sin(ph.x), cos(ph.y), sin(ph.y));
-    A += (w * m * k) * cs;
-    B += (w * k) * cs;
+    vec2 km = texelFetch(uKM, p, 0).rg;
+    float k = km.g;
+    float m = 1.0 - km.r;
+    vec4 c = inside ? cs : carriers(vec2(p));
+    A += (w * m * k) * c;
+    B += (w * k) * c;
     C += w * vec3(m, m * k, k);
+    cs = vec4(cs.x * r1.x - cs.y * r1.y, cs.x * r1.y + cs.y * r1.x, cs.z * r2.x - cs.w * r2.y, cs.z * r2.y + cs.w * r2.x);
   }
   oA = A;
   oB = B;
@@ -123,13 +160,16 @@ void main() {
 }
 """
 
-    /** The vertical Gaussian of [DEMOD_H]'s channels, every [uStep]-th row. */
+    /**
+     * The vertical Gaussian of [DEMOD_H]'s channels, every [uStep]-th row: taps in pairs, each
+     * pair one bilinear read between two rows ([DescreenPlan.pairs]).
+     */
     private const val DEMOD_V = """
 uniform sampler2D uA;
 uniform sampler2D uB;
 uniform sampler2D uC;
-uniform int uR;
-uniform vec4 uW[25];
+uniform vec4 uPairs[26];
+uniform int uPairCount;
 uniform int uStep;
 uniform int uOff;
 uniform int uRows;
@@ -138,14 +178,15 @@ layout(location = 1) out vec4 oB;
 layout(location = 2) out vec4 oC;
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
-  int cy = q.y * uStep + uOff;
+  float x = (float(q.x) + 0.5) / float(textureSize(uA, 0).x);
+  float y = float(q.y * uStep + uOff) + 0.5;
   vec4 A = vec4(0.0), B = vec4(0.0), C = vec4(0.0);
-  for (int i = -uR; i <= uR; i++) {
-    ivec2 p = ivec2(q.x, clamp(cy + i, 0, uRows - 1));
-    float w = WT(uW, abs(i));
-    A += w * texelFetch(uA, p, 0);
-    B += w * texelFetch(uB, p, 0);
-    C += w * texelFetch(uC, p, 0);
+  for (int j = 0; j < uPairCount; j++) {
+    vec2 ow = PAIR(uPairs, j);
+    vec2 uv = vec2(x, (y + ow.x) / float(uRows));
+    A += ow.y * texture(uA, uv);
+    B += ow.y * texture(uB, uv);
+    C += ow.y * texture(uC, uv);
   }
   oA = A;
   oB = B;
@@ -222,8 +263,7 @@ void main() {
       float rr = r + 1.5;
       float best = 0.0;
       for (int i = 0; i < 8; i++) {
-        float th = float(i) * PI / 8.0;
-        vec2 d = vec2(cos(th), sin(th));
+        vec2 d = DIR16[i];
         float ed = dot(e, d);
         float root = sqrt(max(ed * ed - e2 + rr * rr, 0.0));
         float fw = max(-ed + root, 0.0);
@@ -239,8 +279,7 @@ void main() {
       float best = hd(l.up) < rh ? 1.0 : 0.0;
       int n = int(ceil(1.5 * uP));
       for (int i = 0; i < 8; i++) {
-        float th = float(i) * PI / 8.0;
-        vec2 d = vec2(cos(th), sin(th));
+        vec2 d = DIR16[i];
         vec2 s = vec2(d.x * uAxis.x + d.y * uAxis.y, -d.x * uAxis.y + d.y * uAxis.x) / uP;
         float side[2];
         for (int g = 0; g < 2; g++) {
@@ -493,10 +532,7 @@ void main() {
   bool ink = kbAt(c, 0) >= 0.15;
   bool meshk = has(f, 8u);
   float mx = 0.0;
-  for (int i = 0; i < 8; i++) {
-    float th = float(i) * PI / 4.0;
-    mx = max(mx, kbAt(c + ring * vec2(cos(th), sin(th)), 1));
-  }
+  for (int i = 0; i < 8; i++) mx = max(mx, kbAt(c + ring * DIR8[i], 1));
   bool light = t <= 0.45 && gap >= 1.0;
   ink = ink && (!light || mx < 0.45);
   meshk = meshk && !light;
@@ -713,34 +749,40 @@ void main() {
 }
 """
 
-    /** Tone, vertical, and the compose: out K = M2 K + (1 - M2) (R tone + (1 - R) K), sparse remnants smoothed. */
+
+    /** Tone, vertical (taps in bilinear pairs, as [DEMOD_V]), and the compose: out K = M2 K + (1 - M2) (R tone + (1 - R) K), sparse remnants smoothed. */
     private const val TONE_V = """
 uniform sampler2D uT;
 uniform sampler2D uLat;
 uniform sampler2D uH0;
 uniform sampler2D uH1;
 uniform sampler2D uH2;
-uniform int uRt;
-uniform vec4 uWt[25];
-uniform int uRo;
-uniform vec4 uWo[25];
-uniform int uRs;
-uniform vec4 uWs[25];
+uniform vec4 uPt[26];
+uniform int uPtCount;
+uniform vec4 uPo[26];
+uniform int uPoCount;
+uniform vec4 uPs[26];
+uniform int uPsCount;
 void main() {
   ivec2 p = ivec2(gl_FragCoord.xy);
+  float x = (float(p.x) + 0.5) / float(uSize.x);
+  float y = float(p.y) + 0.5;
+  float h = float(uSize.y);
   vec4 a = vec4(0.0), b = vec4(0.0);
   float c = 0.0;
-  int r = max(uRt, max(uRo, uRs));
-  for (int i = -r; i <= r; i++) {
-    ivec2 q = cl(p + ivec2(0, i));
-    int n = abs(i);
-    if (n <= uRt) {
-      float g = WT(uWt, n);
-      a += g * texelFetch(uH0, q, 0);
-      b.xy += g * texelFetch(uH1, q, 0).xy;
-    }
-    if (n <= uRo) b.zw += WT(uWo, n) * texelFetch(uH1, q, 0).zw;
-    if (n <= uRs) c += WT(uWs, n) * texelFetch(uH2, q, 0).r;
+  for (int j = 0; j < uPtCount; j++) {
+    vec2 ow = PAIR(uPt, j);
+    vec2 uv = vec2(x, (y + ow.x) / h);
+    a += ow.y * texture(uH0, uv);
+    b.xy += ow.y * texture(uH1, uv).xy;
+  }
+  for (int j = 0; j < uPoCount; j++) {
+    vec2 ow = PAIR(uPo, j);
+    b.zw += ow.y * texture(uH1, vec2(x, (y + ow.x) / h)).zw;
+  }
+  for (int j = 0; j < uPsCount; j++) {
+    vec2 ow = PAIR(uPs, j);
+    c += ow.y * texture(uH2, vec2(x, (y + ow.x) / h)).r;
   }
   vec4 v = texelFetch(uT, p, 0);
   float ra = v.x;
@@ -763,6 +805,7 @@ void main() {
 """
 
     private val bodies = mapOf(
+        "luma" to LUMA,
         "erode" to ERODE,
         "dilate" to DILATE,
         "demod_h" to DEMOD_H,

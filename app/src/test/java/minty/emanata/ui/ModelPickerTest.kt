@@ -94,7 +94,10 @@ class ModelPickerTest {
         assertTrue(all.containsAll(listOf("Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×")))
         // Slow ones last.
         assertEquals("LSDIR 4×", all.last())
-        assertEquals(listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "waifu2x art", "OpenComic"), rows(picker(AiStep.ARTIFACTS)).map(::name))
+        assertEquals(
+            listOf("None", "Anime4K Restore", "Anime4K Restore Soft", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "waifu2x art", "OpenComic"),
+            rows(picker(AiStep.ARTIFACTS)).map(::name)
+        )
         assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))
         // Every catalog model has a short name of its own, unique in its step.
         for (step in AiStep.entries) {
@@ -125,7 +128,7 @@ class ModelPickerTest {
         val rows = PickerRows.of(AiStep.UPSCALE, keepSimple = true, current = null, noneName = "None")
         // Every shader family on one row, each of its levels behind a slider; CuNNy's and ArtCNN's sizes, and the waifu2x denoise strengths, on three more.
         val families = rows.filter { it.family }
-        assertEquals(ShaderCatalog.all.map { it.level.family }.distinct().size + 3, families.size)
+        assertEquals(ShaderCatalog.forStep(AiStep.UPSCALE).map { it.level.family }.distinct().size + 3, families.size)
         val cunny = rows.first { it.name == "CuNNy 2×" }
         assertEquals(ModelCatalog.CUNNY_LEVELS, cunny.levelNames)
         assertEquals("cunny-8x32-ds-rp", cunny.models[cunny.firstLevel].id)

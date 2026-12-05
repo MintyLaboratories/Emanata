@@ -114,7 +114,10 @@ class UserModelsTest {
         assertEquals(up, Models.byId("user-1"))
         assertEquals(ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE), Models.byId(ModelCatalog.DEFAULT_UPSCALE))
         assertEquals(ModelCatalog.forStep(AiStep.UPSCALE) + ShaderCatalog.forStep(AiStep.UPSCALE) + up, Models.forStep(AiStep.UPSCALE))
-        assertEquals(BuiltInModels.forStep(AiStep.ARTIFACTS) + ModelCatalog.jpegLevels + ModelCatalog.forStep(AiStep.ARTIFACTS) + clean, Models.forStep(AiStep.ARTIFACTS))
+        assertEquals(
+            BuiltInModels.forStep(AiStep.ARTIFACTS) + ModelCatalog.jpegLevels + ModelCatalog.forStep(AiStep.ARTIFACTS) + ShaderCatalog.forStep(AiStep.ARTIFACTS) + clean,
+            Models.forStep(AiStep.ARTIFACTS)
+        )
         assertEquals(ModelCatalog.VGG7_AUTO, Models.byId(ModelCatalog.VGG7_AUTO.id))
         // Slow or not, an imported model is offered while keeping it simple.
         import("user-3", "Slow one", AiStep.UPSCALE, pageMs = 60_000)

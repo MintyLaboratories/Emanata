@@ -109,11 +109,11 @@ class ReaderAiTest {
         held = held, saving = { saving }, blocked = blocked
     )
 
-    /** Installs [m] with each file a synthetic upscaler at the size the catalog says. */
+    /** Installs [m] with each file a synthetic upscaler (a cleaner at 1x) at the size the catalog says. */
     private fun install(m: ShaderModel) {
         models.dir(m).mkdirs()
         for (f in m.files) {
-            val text = (FakeShaderFiles.UPSCALER + "\n//").toByteArray()
+            val text = ((if (m.scale == 1) FakeShaderFiles.CLEANER else FakeShaderFiles.UPSCALER) + "\n//").toByteArray()
             File(models.dir(m), f.name).writeBytes(text + ByteArray(f.bytes.toInt() - text.size) { ' '.code.toByte() })
             File(models.dir(m), f.name + ModelStore.STAMP).writeText(f.sha256)
         }
@@ -468,6 +468,30 @@ class ReaderAiTest {
             assertEquals(40, made.bitmap.width)
             assertEquals(60, made.bitmap.height)
             assertEquals("its three files, one chain", 6, shaders.chains.single().programs.size)
+            assertTrue("ncnn untouched", runtime.opened.isEmpty())
+            assertTrue((reader.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).stored)
+        } finally {
+            reader.close()
+        }
+    }
+
+    @Test
+    fun aRestoreRunsAt1xInArtifactRemovalOnTheShaderRuntime() {
+        val restore = ShaderCatalog.byId("anime4k-restore-soft-m")!!
+        own[book] = AiPicks.NONE.with(AiStep.ARTIFACTS, restore.id)
+        val shaders = FakeShaders().also { shaders = it }
+        val reader = reader()
+        try {
+            val b = bookOf()
+            assertTrue(reader.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Later)
+            assertEquals(listOf(restore.id), downloads)
+            install(restore)
+            val made = reader.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done
+            assertEquals(40, made.bitmap.width)
+            assertEquals(60, made.bitmap.height)
+            val chain = shaders.chains.single()
+            assertEquals("its own size out", 1, chain.scale)
+            assertEquals(listOf("feature", "clean"), chain.programs.map { it.pass.desc })
             assertTrue("ncnn untouched", runtime.opened.isEmpty())
             assertTrue((reader.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Done).stored)
         } finally {

@@ -31,7 +31,7 @@ internal class FakeShaders(
     override fun key(chain: ShaderChain): String = GlesShaders.cacheName(listOf("fake"), chain.sources).removeSuffix(".programs")
 }
 
-/** Synthetic shader files: a 2x upscaler of two passes. */
+/** Synthetic shader files: a 2x upscaler and a 1x cleaner, of two passes each. */
 internal object FakeShaderFiles {
     val UPSCALER = """
         //!DESC feature
@@ -46,6 +46,20 @@ internal object FakeShaderFiles {
         //!SAVE MAIN
         //!WIDTH MAIN.w 2 *
         //!HEIGHT MAIN.h 2 *
+        vec4 hook() { return MAIN_tex(MAIN_pos) + feature_tex(feature_pos); }
+    """.trimIndent()
+
+    val CLEANER = """
+        //!DESC feature
+        //!HOOK MAIN
+        //!BIND HOOKED
+        //!SAVE feature
+        vec4 hook() { return HOOKED_texOff(vec2(1, 0)) - HOOKED_tex(HOOKED_pos); }
+        //!DESC clean
+        //!HOOK MAIN
+        //!BIND MAIN
+        //!BIND feature
+        //!SAVE MAIN
         vec4 hook() { return MAIN_tex(MAIN_pos) + feature_tex(feature_pos); }
     """.trimIndent()
 }

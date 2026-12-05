@@ -7,14 +7,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** The shader chains offered: Anime4K at its pinned release, five families in five levels, under its MIT notice. */
+/** The shader chains offered: Anime4K at its pinned release, seven families in five levels, under its MIT notice. */
 class ShaderCatalogTest {
 
     @Test
     fun everyFamilyComesInEveryLevel() {
         assertEquals(listOf("S", "M", "L", "VL", "UL"), ShaderCatalog.LEVELS)
         val families = ShaderCatalog.all.map { it.level.family }.distinct()
-        assertEquals(listOf("anime4k-a", "anime4k-b", "anime4k-c", "anime4k-upscale", "anime4k-upscale-denoise"), families)
+        assertEquals(
+            listOf("anime4k-a", "anime4k-b", "anime4k-c", "anime4k-upscale", "anime4k-upscale-denoise", "anime4k-restore", "anime4k-restore-soft"),
+            families
+        )
         for (f in families) {
             val levels = ShaderCatalog.family(f)
             assertEquals(f, (0..4).toList(), levels.map { it.level.index })
@@ -26,7 +29,10 @@ class ShaderCatalogTest {
         assertEquals(setOf("cunny-ds", "artcnn-ds"), ModelCatalog.all.mapNotNull { it.level?.family }.toSet())
         assertTrue(families.none { f -> ModelCatalog.all.any { it.level?.family == f } })
         assertEquals(
-            listOf(ModelBlurb.ANIME4K_A, ModelBlurb.ANIME4K_B, ModelBlurb.ANIME4K_C, ModelBlurb.ANIME4K_UPSCALE, ModelBlurb.ANIME4K_UPSCALE_DENOISE),
+            listOf(
+                ModelBlurb.ANIME4K_A, ModelBlurb.ANIME4K_B, ModelBlurb.ANIME4K_C, ModelBlurb.ANIME4K_UPSCALE, ModelBlurb.ANIME4K_UPSCALE_DENOISE,
+                ModelBlurb.ANIME4K_RESTORE, ModelBlurb.ANIME4K_RESTORE_SOFT
+            ),
             families.map { f -> ShaderCatalog.family(f).map { it.blurb }.distinct().single() }
         )
     }
@@ -39,6 +45,13 @@ class ShaderCatalogTest {
         assertEquals(listOf("Anime4K_Clamp_Highlights.glsl", "Anime4K_Upscale_Denoise_CNN_x2_S.glsl"), names("anime4k-c-s"))
         assertEquals(listOf("Anime4K_Upscale_CNN_x2_VL.glsl"), names("anime4k-upscale-vl"))
         assertEquals(listOf("Anime4K_Upscale_Denoise_CNN_x2_L.glsl"), names("anime4k-upscale-denoise-l"))
+        // The restores alone, at every level: the files modes A and B run.
+        for (l in ShaderCatalog.LEVELS) {
+            assertEquals(listOf("Anime4K_Restore_CNN_$l.glsl"), names("anime4k-restore-${l.lowercase()}"))
+            assertEquals(listOf("Anime4K_Restore_CNN_Soft_$l.glsl"), names("anime4k-restore-soft-${l.lowercase()}"))
+            assertEquals(ShaderCatalog.byId("anime4k-a-${l.lowercase()}")!!.files[1], ShaderCatalog.byId("anime4k-restore-${l.lowercase()}")!!.files.single())
+            assertEquals(ShaderCatalog.byId("anime4k-b-${l.lowercase()}")!!.files[1], ShaderCatalog.byId("anime4k-restore-soft-${l.lowercase()}")!!.files.single())
+        }
     }
 
     @Test
@@ -47,8 +60,10 @@ class ShaderCatalogTest {
         assertEquals("https://raw.githubusercontent.com/bloc97/Anime4K/${ShaderCatalog.COMMIT}/glsl/", ShaderCatalog.BASE)
         val byName = HashMap<String, ModelFile>()
         for (m in ShaderCatalog.all) {
-            assertEquals(m.id, AiStep.UPSCALE, m.step)
-            assertEquals(m.id, 2, m.scale)
+            // The restores alone clean at 1x; every other chain upscales 2x.
+            val restore = m.level.family.startsWith("anime4k-restore")
+            assertEquals(m.id, if (restore) AiStep.ARTIFACTS else AiStep.UPSCALE, m.step)
+            assertEquals(m.id, if (restore) 1 else 2, m.scale)
             assertEquals(ModelSource.ANIME4K, m.source)
             assertEquals(m.files.sumOf { it.bytes }, m.bytes)
             for (f in m.files) {
@@ -77,7 +92,7 @@ class ShaderCatalogTest {
     @Test
     fun idsDoNotClashWithTheCatalogsOrTheStores() {
         val ids = ShaderCatalog.all.map { it.id }
-        assertEquals(25, ids.size)
+        assertEquals(35, ids.size)
         assertEquals(ids.size, ids.toSet().size)
         assertTrue(ids.none { ModelCatalog.byId(it) != null })
         for (m in ShaderCatalog.all) assertEquals(m, Models.byId(m.id))
@@ -89,14 +104,23 @@ class ShaderCatalogTest {
     @Test
     fun pickersOfferEveryLevel() {
         assertEquals(25, ShaderCatalog.forStep(AiStep.UPSCALE).size)
-        assertTrue(ShaderCatalog.forStep(AiStep.ARTIFACTS).isEmpty())
+        val restores = ShaderCatalog.forStep(AiStep.ARTIFACTS)
+        assertEquals(listOf("anime4k-restore", "anime4k-restore-soft"), restores.map { it.level.family }.distinct())
+        assertEquals(10, restores.size)
+        assertTrue(ShaderCatalog.forStep(AiStep.DESCREEN).isEmpty())
         for (simple in listOf(true, false)) {
             // Among the ncnn upscalers by speed, before the slow ones.
             val offered = Models.offered(AiStep.UPSCALE, keepSimple = simple, current = null)
             assertEquals("anime4k-upscale-s", offered.first().id)
             val slow = offered.map { it.slow }
             assertEquals(slow.sorted(), slow)
-            assertTrue("kept simple: $simple", offered.containsAll(ShaderCatalog.all))
+            assertTrue("kept simple: $simple", offered.containsAll(ShaderCatalog.forStep(AiStep.UPSCALE)))
+            // Artifact removal offers the restores by speed among its models.
+            val cleanups = Models.offered(AiStep.ARTIFACTS, keepSimple = simple, current = null)
+            assertTrue("kept simple: $simple", cleanups.containsAll(restores))
+            assertEquals("anime4k-restore-s", cleanups.first().id)
+            val times = cleanups.map { it.pageMs }.filter { it > 0 }
+            assertEquals(times.sorted(), times)
         }
     }
 

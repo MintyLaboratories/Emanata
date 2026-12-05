@@ -75,6 +75,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - Zoom detail is decoded whole too: the library has no region decoding at this version.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB. ICC profiles are ignored: colors are taken as sRGB.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
+- Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
 
 ## Scaling
 

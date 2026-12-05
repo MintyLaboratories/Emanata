@@ -1,6 +1,7 @@
 // Host tests of rcas.c (its plain C path): the digest RcasTest.matchesTheNativeHostTestsDigest
 // checks, so both sides give the same pixels; strength 0 changes nothing; any band count
-// gives the same pixels; a rim makes a region match the whole image.
+// gives the same pixels; a rim makes a region match the whole image; no channel leaves the
+// range of the five pixels it reads.
 
 #include <stdint.h>
 #include <stdio.h>
@@ -10,7 +11,7 @@
 #include "rcas.h"
 
 // RcasTest.NATIVE_DIGEST.
-#define DIGEST 0x883E28A7u
+#define DIGEST 0x91273070u
 
 static int failures;
 
@@ -132,12 +133,43 @@ static void a_rim_joins_a_region_to_the_whole(void)
     free(region);
 }
 
+static void channels_stay_within_the_five(void)
+{
+    const int w = 47, h = 31;
+    uint8_t * src = image(w, h);
+    uint8_t * px = image(w, h);
+    sharpen(px, w, h, 1.0f, 2, NULL, NULL, NULL, NULL);
+    int changed = 0;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            const int xs[5] = { x, x - 1, x, x + 1, x }, ys[5] = { y - 1, y, y, y, y + 1 };
+            for (int c = 0; c < 3; c++) {
+                int lo = 255, hi = 0;
+                for (int k = 0; k < 5; k++) {
+                    const int xx = xs[k] < 0 ? 0 : xs[k] >= w ? w - 1 : xs[k];
+                    const int yy = ys[k] < 0 ? 0 : ys[k] >= h ? h - 1 : ys[k];
+                    const int v = src[((size_t)yy * w + xx) * 4 + c];
+                    lo = v < lo ? v : lo;
+                    hi = v > hi ? v : hi;
+                }
+                const int v = px[((size_t)y * w + x) * 4 + c];
+                CHECK(v >= lo && v <= hi);
+                changed += v != src[((size_t)y * w + x) * 4 + c];
+            }
+        }
+    }
+    CHECK(changed > 0);
+    free(src);
+    free(px);
+}
+
 int main(void)
 {
     digest_matches_kotlin();
     strength_zero_changes_nothing();
     any_band_count_gives_the_same_pixels();
     a_rim_joins_a_region_to_the_whole();
+    channels_stay_within_the_five();
     if (failures == 0) printf("rcas: all passed\n");
     return failures == 0 ? 0 : 1;
 }

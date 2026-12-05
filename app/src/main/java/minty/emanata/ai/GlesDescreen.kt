@@ -110,8 +110,22 @@ internal object GlesDescreen : DescreenGpu {
 
     private class Program(val id: Int, val locations: HashMap<String, Int>)
 
+    @Volatile
+    private var heldOff = false
+
+    /** [block] run with the GPU path held off, as failures turn it off (debug checks of the fallback). */
+    fun <T> whileOff(block: () -> T): T {
+        heldOff = true
+        try {
+            return block()
+        } finally {
+            heldOff = false
+        }
+    }
+
     override val unusable: String?
         get() {
+            if (heldOff) return "held off"
             off?.let { return it }
             if (ready == null) {
                 try {

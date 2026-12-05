@@ -47,10 +47,16 @@ class DescreenCheckService : Service() {
         val only = intent?.getStringExtra("only")
         val probe = intent?.getBooleanExtra("probe", false) == true
         val searchOnly = intent?.getBooleanExtra("search", false) == true
+        val stops = intent?.getBooleanExtra("stops", false) == true
         profile = intent?.getBooleanExtra("profile", false) == true
         thread(name = "descreen-check") {
             try {
-                if (probe) probe(only ?: "c01") else if (searchOnly) search(reps, only) else run(reps, only)
+                when {
+                    probe -> probe(only ?: "c01")
+                    searchOnly -> search(reps, only)
+                    stops -> stops(only ?: "p3450")
+                    else -> run(reps, only)
+                }
             } catch (t: Throwable) {
                 log(JSONObject().put("failed", "${t.javaClass.simpleName}: ${t.message}"))
             } finally {
@@ -137,6 +143,43 @@ class DescreenCheckService : Service() {
         }
         File(dir, "index.txt").writeText(index.toString())
         log(JSONObject().put("probed", name))
+    }
+
+    /**
+     * Stops and fallbacks on page [name]: canceled 50 to 1500 ms in (the ms until the filter
+     * throws, and that the next page runs as before), then with the GPU path held off (the page
+     * left as it is, at once).
+     */
+    private fun stops(name: String) {
+        val page = BitmapFactory.decodeFile(File(dir, "in/$name.png").path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 })
+        val threads = Runtime.getRuntime().availableProcessors().coerceAtMost(4)
+        val plain = QuickDescreen.filter(page, threads, { false })
+        val ref = IntArray(page.width * page.height).also { plain?.getPixels(it, 0, page.width, 0, 0, page.width, page.height) }
+        plain?.recycle()
+        for (after in listOf(50L, 150L, 400L, 800L, 1500L)) {
+            val t0 = SystemClock.elapsedRealtime()
+            var stopAt = 0L
+            val o = JSONObject().put("cancelAfterMs", after)
+            try {
+                QuickDescreen.filter(page, threads, {
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - t0 >= after && stopAt == 0L) stopAt = now
+                    stopAt != 0L
+                })?.recycle()
+                o.put("finished", SystemClock.elapsedRealtime() - t0)
+            } catch (e: java.util.concurrent.CancellationException) {
+                o.put("stoppedInMs", SystemClock.elapsedRealtime() - stopAt)
+            }
+            val again = QuickDescreen.filter(page, threads, { false })
+            val px = IntArray(page.width * page.height).also { again?.getPixels(it, 0, page.width, 0, 0, page.width, page.height) }
+            o.put("nextRunSame", again != null && px.contentEquals(ref))
+            again?.recycle()
+            log(o)
+        }
+        val t0 = SystemClock.elapsedRealtime()
+        val off = GlesDescreen.whileOff { QuickDescreen.filter(page, threads, { false }) }
+        log(JSONObject().put("heldOff", off == null).put("heldOffMs", SystemClock.elapsedRealtime() - t0))
+        page.recycle()
     }
 
     /** The screen search alone, native and Kotlin, on every page: the screens each finds (they must agree) and median ms. */

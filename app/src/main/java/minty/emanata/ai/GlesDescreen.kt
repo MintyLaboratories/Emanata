@@ -35,6 +35,16 @@ internal interface DescreenGpu {
      * to [out] (the same layout); false when the GPU failed. Throws [CancellationException] once [canceled].
      */
     fun run(tiles: List<DescreenPlan.Tile>, rgba: ByteBuffer, out: ByteBuffer, width: Int, height: Int, canceled: () -> Boolean, split: DescreenSplit? = null): Boolean
+
+    /**
+     * Starts the page [rgba] holds on its way to the GPU (upload and luma) while the screens are
+     * searched for on the CPU; [run] on the same page as one tile takes it from there, any other
+     * call lets it go. Optional: the default does nothing.
+     */
+    fun prepare(rgba: ByteBuffer, width: Int, height: Int) {}
+
+    /** Lets go of what [prepare] made, as the page needs no run. */
+    fun discard() {}
 }
 
 /** Milliseconds a page spent in each part ([QuickDescreen]): CPU screen search, then upload, passes and readback on the GPU. */
@@ -51,7 +61,7 @@ class DescreenSplit {
 }
 
 /**
- * [DescreenPlan]s on OpenGL ES 3 through an offscreen context of its own, on a thread of its own
+ * [DescreenPlan]s on OpenGL ES 3.1 through an offscreen context of its own, on a thread of its own
  * that keeps it current: made at the first page, reused for every page after. Each pass draws
  * one triangle into its outputs (a framebuffer of up to 3 targets); textures come from a pool
  * by kind and are let go of after each page. Work goes to the GPU in groups of [GROUP] passes,
@@ -143,8 +153,11 @@ internal object GlesDescreen : DescreenGpu {
             }
             check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "context not made current" }
             val major = IntArray(1)
+            val minor = IntArray(1)
             GLES30.glGetIntegerv(GLES30.GL_MAJOR_VERSION, major, 0)
-            check(major[0] >= 3) { "OpenGL ES ${major[0]}" }
+            GLES30.glGetIntegerv(GLES30.GL_MINOR_VERSION, minor, 0)
+            // textureGather needs 3.1.
+            check(major[0] > 3 || (major[0] == 3 && minor[0] >= 1)) { "OpenGL ES ${major[0]}.${minor[0]}" }
             GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, sizes, 0)
             for (f in listOf(DescreenPlan.Format.R16F, DescreenPlan.Format.RG16F, DescreenPlan.Format.RGBA16F, DescreenPlan.Format.R8)) {
                 check(renderable(f)) { "$f not renderable" }
@@ -226,6 +239,42 @@ internal object GlesDescreen : DescreenGpu {
 
     private fun location(p: Program, name: String): Int = p.locations.getOrPut(name) { GLES30.glGetUniformLocation(p.id, name) }
 
+    /** A page uploaded ahead ([prepare]): its buffer, source and luma textures, and the ms it took. GL thread. */
+    private class Prepared(val rgba: ByteBuffer, val width: Int, val height: Int, val textures: HashMap<Int, Int>, val ms: Long)
+
+    private var prepared: Prepared? = null
+
+    override fun prepare(rgba: ByteBuffer, width: Int, height: Int) {
+        if (unusable != null || width > maxSide || height > maxSide) return
+        executor.execute {
+            try {
+                dropPrepared()
+                val t0 = SystemClock.elapsedRealtime()
+                val pre = DescreenPlan.prelude(width, height)
+                val textures = HashMap<Int, Int>()
+                upload(pre, textures, rgba, width)
+                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
+                GLES30.glBindVertexArray(vao)
+                draw(pre.passes.single(), textures)
+                GLES30.glFlush()
+                prepared = Prepared(rgba, width, height, textures, SystemClock.elapsedRealtime() - t0)
+            } catch (e: Exception) {
+                Log.w(TAG, "prepare: $e")
+                dropPrepared()
+            }
+        }
+    }
+
+    override fun discard() {
+        if (ready == true) executor.execute { dropPrepared(); trim() }
+    }
+
+    /** GL thread. */
+    private fun dropPrepared() {
+        prepared?.textures?.values?.forEach { free(it) }
+        prepared = null
+    }
+
     override fun run(tiles: List<DescreenPlan.Tile>, rgba: ByteBuffer, out: ByteBuffer, width: Int, height: Int, canceled: () -> Boolean, split: DescreenSplit?): Boolean {
         if (unusable != null) return false
         val stop = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -259,22 +308,23 @@ internal object GlesDescreen : DescreenGpu {
         val textures = HashMap<Int, Int>()
         val fences = ArrayDeque<Long>()
         try {
+            // A page uploaded ahead serves its only tile: its source and luma are there, the luma pass done.
+            val pre = prepared?.takeIf { p -> tiles.size == 1 && p.rgba === rgba && p.width == tiles[0].width && p.height == tiles[0].height }
+            prepared = null
+            if (pre == null) dropPrepared()
             for (tile in tiles) {
                 if (canceled()) throw CancellationException("descreen canceled")
                 var t0 = SystemClock.elapsedRealtime()
-                Traces.section("descreen upload") {
-                    val src = texture(tile.source, textures)
-                    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, src)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, width)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_PIXELS, tile.left)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_ROWS, tile.top)
-                    rgba.position(0)
-                    GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, tile.width, tile.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, rgba)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, 0)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_PIXELS, 0)
-                    GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_ROWS, 0)
-                    GLES30.glFinish()
+                var first = 0
+                if (pre != null) {
+                    textures.putAll(pre.textures)
+                    first = 1
+                    split?.let { it.upload += pre.ms }
+                } else {
+                    Traces.section("descreen upload") {
+                        upload(tile, textures, rgba, width)
+                        GLES30.glFinish()
+                    }
                 }
                 var t1 = SystemClock.elapsedRealtime()
                 split?.let { it.upload += t1 - t0 }
@@ -282,6 +332,7 @@ internal object GlesDescreen : DescreenGpu {
                     GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
                     GLES30.glBindVertexArray(vao)
                     for ((i, pass) in tile.passes.withIndex()) {
+                        if (i < first) continue
                         val p0 = if (profile != null) SystemClock.elapsedRealtimeNanos() else 0L
                         draw(pass, textures)
                         profile?.let { times ->
@@ -305,22 +356,7 @@ internal object GlesDescreen : DescreenGpu {
                 }
                 t0 = SystemClock.elapsedRealtime()
                 split?.let { it.passes += t0 - t1 }
-                Traces.section("descreen readback") {
-                    val res = textures.getValue(tile.result.id)
-                    GLES30.glFramebufferTexture2D(GLES30.GL_READ_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, res, 0)
-                    GLES30.glReadBuffer(GLES30.GL_COLOR_ATTACHMENT0)
-                    val (cx, cy, cw, ch) = tile.core.toList()
-                    GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 4)
-                    GLES30.glPixelStorei(GLES30.GL_PACK_ROW_LENGTH, width)
-                    GLES30.glPixelStorei(GLES30.GL_PACK_SKIP_PIXELS, tile.left + cx)
-                    GLES30.glPixelStorei(GLES30.GL_PACK_SKIP_ROWS, tile.top + cy)
-                    out.position(0)
-                    GLES30.glReadPixels(cx, cy, cw, ch, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, out)
-                    GLES30.glPixelStorei(GLES30.GL_PACK_ROW_LENGTH, 0)
-                    GLES30.glPixelStorei(GLES30.GL_PACK_SKIP_PIXELS, 0)
-                    GLES30.glPixelStorei(GLES30.GL_PACK_SKIP_ROWS, 0)
-                    check(GLES30.glGetError() == GLES30.GL_NO_ERROR) { "GL error in readback" }
-                }
+                Traces.section("descreen readback") { readback(tile, textures.getValue(tile.result.id), out, width) }
                 t1 = SystemClock.elapsedRealtime()
                 split?.let { it.readback += t1 - t0 }
                 for (id in textures.keys.toList()) textures.remove(id)?.let { free(it) }
@@ -332,6 +368,68 @@ internal object GlesDescreen : DescreenGpu {
             for (tex in textures.values) free(tex)
             trim()
             while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit
+        }
+    }
+
+    /** [tile]'s pixels of the page [rgba] ([width] px rows) into its source texture. */
+    private fun upload(tile: DescreenPlan.Tile, textures: HashMap<Int, Int>, rgba: ByteBuffer, width: Int) {
+        val src = texture(tile.source, textures)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, src)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, width)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_PIXELS, tile.left)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_ROWS, tile.top)
+        rgba.position(0)
+        GLES30.glTexSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, tile.width, tile.height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, rgba)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_ROW_LENGTH, 0)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_PIXELS, 0)
+        GLES30.glPixelStorei(GLES30.GL_UNPACK_SKIP_ROWS, 0)
+    }
+
+    /** The pixel pack buffer the result goes through on its way back, kept while its size holds. */
+    private var pbo = 0
+    private var pboBytes = 0L
+
+    /** [tile]'s core of [result] into [out] (the page's RGBA, [width] px rows), through [pbo]: the GPU lays it out, the CPU only copies. */
+    private fun readback(tile: DescreenPlan.Tile, result: Int, out: ByteBuffer, width: Int) {
+        val (cx, cy, cw, ch) = tile.core.toList()
+        val bytes = cw.toLong() * ch * 4
+        if (pbo == 0) {
+            val ids = IntArray(1)
+            GLES30.glGenBuffers(1, ids, 0)
+            pbo = ids[0]
+        }
+        GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, pbo)
+        if (pboBytes < bytes) {
+            GLES30.glBufferData(GLES30.GL_PIXEL_PACK_BUFFER, bytes.toInt(), null, GLES30.GL_STREAM_READ)
+            pboBytes = bytes
+        }
+        try {
+            GLES30.glFramebufferTexture2D(GLES30.GL_READ_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, result, 0)
+            GLES30.glReadBuffer(GLES30.GL_COLOR_ATTACHMENT0)
+            GLES30.glPixelStorei(GLES30.GL_PACK_ALIGNMENT, 4)
+            GLES30.glReadPixels(cx, cy, cw, ch, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, 0)
+            val mapped = GLES30.glMapBufferRange(GLES30.GL_PIXEL_PACK_BUFFER, 0, bytes.toInt(), GLES30.GL_MAP_READ_BIT) as? ByteBuffer
+                ?: throw IllegalStateException("readback buffer not mapped")
+            try {
+                val row = cw * 4
+                if (cw == width) {
+                    mapped.position(0).limit(bytes.toInt())
+                    out.position((tile.top + cy) * width * 4)
+                    out.put(mapped)
+                } else {
+                    for (r in 0 until ch) {
+                        mapped.limit(r * row + row).position(r * row)
+                        out.position(((tile.top + cy + r) * width + tile.left + cx) * 4)
+                        out.put(mapped)
+                    }
+                }
+            } finally {
+                GLES30.glUnmapBuffer(GLES30.GL_PIXEL_PACK_BUFFER)
+            }
+            check(GLES30.glGetError() == GLES30.GL_NO_ERROR) { "GL error in readback" }
+        } finally {
+            GLES30.glBindBuffer(GLES30.GL_PIXEL_PACK_BUFFER, 0)
         }
     }
 
@@ -442,8 +540,13 @@ internal object GlesDescreen : DescreenGpu {
         kinds[id]?.let { pool.getOrPut(it) { ArrayDeque() }.addLast(id) }
     }
 
-    /** Lets go of every pooled texture. */
+    /** Lets go of every pooled texture and the readback buffer. */
     private fun trim() {
+        if (pbo != 0) {
+            GLES30.glDeleteBuffers(1, intArrayOf(pbo), 0)
+            pbo = 0
+            pboBytes = 0
+        }
         val ids = pool.values.flatten().toIntArray()
         if (ids.isNotEmpty()) GLES30.glDeleteTextures(ids.size, ids, 0)
         ids.forEach { kinds.remove(it) }

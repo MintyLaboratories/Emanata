@@ -19,6 +19,9 @@ internal object QuickDescreen {
     /** GPU memory a tile's textures may hold at once; a larger page runs in tiles. */
     const val MAX_BYTES = 256L shl 20
 
+    /** Texture bytes per page pixel past which a page may run in tiles (one screen takes about 75, two about 95). */
+    private const val PREPARED_BYTES = 110
+
     /**
      * [page] (ARGB_8888) descreened on [gpu]; null when it has no screen or the GPU failed (the
      * page passes on as it is). The screen search runs on [threads] threads; [split] hears the
@@ -38,10 +41,21 @@ internal object QuickDescreen {
         val rgba = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
         page.copyPixelsToBuffer(rgba)
         rgba.rewind()
+        // The upload and the luma pass run on the GPU while the CPU looks for screens.
+        // Only a page that surely runs as one tile: a larger one's tiles are uploaded one by one.
+        if (w.toLong() * h * PREPARED_BYTES <= MAX_BYTES) gpu.prepare(rgba, w, h)
         val t0 = SystemClock.elapsedRealtime()
-        val found = screens ?: Traces.section("descreen screens") { ScreenFinder.find(rgba, w, h, threads, canceled) }
+        val found = try {
+            screens ?: Traces.section("descreen screens") { ScreenFinder.find(rgba, w, h, threads, canceled) }
+        } catch (t: Throwable) {
+            gpu.discard()
+            throw t
+        }
         split?.let { it.screens = SystemClock.elapsedRealtime() - t0 }
-        if (found.isEmpty()) return null
+        if (found.isEmpty()) {
+            gpu.discard()
+            return null
+        }
         val t1 = SystemClock.elapsedRealtime()
         val tiles = DescreenPlan.tiles(w, h, found, MAX_BYTES, gpu.maxSide, gpu.accumulator)
         split?.let {

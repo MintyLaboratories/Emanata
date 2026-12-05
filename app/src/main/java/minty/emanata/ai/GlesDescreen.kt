@@ -145,8 +145,11 @@ internal object GlesDescreen : DescreenGpu {
     private fun setup() {
         if (ready != null) return
         ready = false
+        var display: EGLDisplay? = null
+        var context: EGLContext? = null
+        var surface: EGLSurface? = null
         try {
-            val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             val version = IntArray(2)
             check(display != EGL14.EGL_NO_DISPLAY && EGL14.eglInitialize(display, version, 0, version, 1)) { "no EGL display" }
             val configs = arrayOfNulls<EGLConfig>(1)
@@ -157,10 +160,10 @@ internal object GlesDescreen : DescreenGpu {
             val low = "EGL_IMG_context_priority" in extensions
             val plain = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
             val lowAttrs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_LOW_IMG, EGL14.EGL_NONE)
-            var context: EGLContext = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, if (low) lowAttrs else plain, 0)
+            context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, if (low) lowAttrs else plain, 0)
             if (context == EGL14.EGL_NO_CONTEXT && low) context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, plain, 0)
             check(context != EGL14.EGL_NO_CONTEXT) { "no OpenGL ES 3 context" }
-            var surface: EGLSurface = EGL14.EGL_NO_SURFACE
+            surface = EGL14.EGL_NO_SURFACE
             if ("EGL_KHR_surfaceless_context" !in extensions) {
                 surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
                 check(surface != EGL14.EGL_NO_SURFACE) { "no pbuffer" }
@@ -189,6 +192,12 @@ internal object GlesDescreen : DescreenGpu {
         } catch (e: Exception) {
             off = e.message ?: e.toString()
             Log.w(TAG, "unusable: $off")
+            // Nothing will run on what was made: let it go (the display stays initialized for the app's other users).
+            if (display != null && display != EGL14.EGL_NO_DISPLAY) {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                if (context != null && context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
+                if (surface != null && surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
+            }
         }
     }
 
@@ -307,6 +316,10 @@ internal object GlesDescreen : DescreenGpu {
                     stop.set(true)
                     return false
                 }
+            } catch (e: InterruptedException) {
+                stop.set(true)
+                Thread.currentThread().interrupt()
+                throw CancellationException("descreen interrupted")
             } catch (e: ExecutionException) {
                 val cause = e.cause
                 if (cause is CancellationException) throw cause

@@ -2,7 +2,8 @@
 // the Hann-windowed 128 x 128 luma tile's FFT magnitude, each bin over the median of its
 // frequency ring, a peak in the 2.2 to 16 px band at 0.3 of the strongest and 8 times its ring
 // whose 90 degree rotation is a peak too (0.7 of it); the longest such period wins.
-// The FFTs run over whole rows at once (one butterfly for 128 columns), so they vectorize.
+// The FFTs run over whole rows at once (one butterfly for every column), so they vectorize; two
+// real columns go as one complex, and only half the rows go on to the second FFTs.
 
 #include <jni.h>
 #include <math.h>
@@ -76,10 +77,14 @@ static void tables(void)
     for (int ring = ring_top + 1; ring <= N; ring++) ring_start[ring] = count;
 }
 
+// Lanes of the FFTs along x: rows ky 0 to N / 2, padded.
+#define ROWS (HALF + 4)
+
 typedef struct {
-    float re[N * N];
-    float im[N * N];
+    float re[N * HALF];
+    float im[N * HALF];
     float tmp[N * N];
+    float tmp2[N * ROWS];
     double mag[N * N];
     double sb[N * N];
     double sel[N * N];
@@ -88,17 +93,18 @@ typedef struct {
 
 int screen_scratch_bytes(void) { return (int)sizeof(scratch) + 64; }
 
-// In-place FFT along the rows' index (the first one) of a N x N complex array, every column at once.
-static void fft_rows(float * re, float * im)
+// In-place FFT along the rows' index (the first one) of an N-row complex array, lanes values a
+// row (stride apart), every lane at once.
+static void fft_rows(float * re, float * im, int lanes, int stride)
 {
     for (int i = 0; i < N; i++) {
         const int j = bit_rev[i];
         if (j <= i) continue;
-        float * a = re + i * N;
-        float * b = re + j * N;
-        float * c = im + i * N;
-        float * d = im + j * N;
-        for (int x = 0; x < N; x++) {
+        float * a = re + i * stride;
+        float * b = re + j * stride;
+        float * c = im + i * stride;
+        float * d = im + j * stride;
+        for (int x = 0; x < lanes; x++) {
             float t = a[x];
             a[x] = b[x];
             b[x] = t;
@@ -114,11 +120,11 @@ static void fft_rows(float * re, float * im)
             for (int k = 0; k < half; k++) {
                 const float wr = tw_re[k * step];
                 const float wi = tw_im[k * step];
-                float * __restrict pr = re + (s + k) * N;
-                float * __restrict pi = im + (s + k) * N;
-                float * __restrict qr = re + (s + k + half) * N;
-                float * __restrict qi = im + (s + k + half) * N;
-                for (int x = 0; x < N; x++) {
+                float * __restrict pr = re + (s + k) * stride;
+                float * __restrict pi = im + (s + k) * stride;
+                float * __restrict qr = re + (s + k + half) * stride;
+                float * __restrict qi = im + (s + k + half) * stride;
+                for (int x = 0; x < lanes; x++) {
                     const float tr = qr[x] * wr - qi[x] * wi;
                     const float ti = qr[x] * wi + qi[x] * wr;
                     qr[x] = pr[x] - tr;
@@ -129,14 +135,6 @@ static void fft_rows(float * re, float * im)
             }
         }
     }
-}
-
-static void transpose(float * a, float * tmp)
-{
-    for (int y = 0; y < N; y++) {
-        for (int x = 0; x < N; x++) tmp[x * N + y] = a[y * N + x];
-    }
-    memcpy(a, tmp, sizeof(float) * N * N);
 }
 
 // The k-th smallest of a's first n values (0-based); a reordered so smaller ones come first (Hoare's selection).
@@ -181,34 +179,52 @@ int screen_vote(const uint8_t * rgba, int width, int tx, int ty, void * memory, 
 {
     pthread_once(&tables_once, tables);
     scratch * s = (scratch *)(((uintptr_t)memory + 63) & ~(uintptr_t)63);
-    float * re = s->re;
-    float * im = s->im;
+    // Columns 2j and 2j + 1 of the windowed tile as the real and imaginary parts of one: half the first FFTs.
+    float * zr = s->re;
+    float * zi = s->im;
     double sum = 0;
     for (int y = 0; y < N; y++) {
         const uint8_t * p = rgba + ((size_t)(ty + y) * width + tx) * 4;
         for (int x = 0; x < N; x++) {
             const float v = (p[4 * x] * 0.299f + p[4 * x + 1] * 0.587f + p[4 * x + 2] * 0.114f) / 255.0f;
-            re[y * N + x] = v;
+            s->tmp[y * N + x] = v;
             sum += v;
         }
     }
     const float mean = (float)(sum / (N * N));
     for (int y = 0; y < N; y++) {
-        for (int x = 0; x < N; x++) re[y * N + x] = (re[y * N + x] - mean) * (float)(window_[y] * window_[x]);
+        for (int j = 0; j < HALF; j++) {
+            zr[y * HALF + j] = (s->tmp[y * N + 2 * j] - mean) * (float)(window_[y] * window_[2 * j]);
+            zi[y * HALF + j] = (s->tmp[y * N + 2 * j + 1] - mean) * (float)(window_[y] * window_[2 * j + 1]);
+        }
     }
-    memset(im, 0, sizeof(float) * N * N);
-    // Along y for every x, then along x for every ky: re[kx][ky] after the second.
-    fft_rows(re, im);
-    transpose(re, s->tmp);
-    transpose(im, s->tmp);
-    fft_rows(re, im);
+    fft_rows(zr, zi, HALF, HALF);
+    // Unpacked: F(ky, 2j) = (Z(ky) + conj Z(-ky)) / 2, F(ky, 2j + 1) = (Z(ky) - conj Z(-ky)) / 2i, for ky 0 to N / 2 (a real
+    // input's spectrum mirrors through the origin), laid out x by x for the FFTs along x: g[x][ky].
+    float * gr = s->tmp;
+    float * gi = s->tmp2;
+    for (int ky = 0; ky <= HALF; ky++) {
+        const int my = (N - ky) & (N - 1);
+        for (int j = 0; j < HALF; j++) {
+            const float ar = zr[ky * HALF + j], ai = zi[ky * HALF + j];
+            const float br = zr[my * HALF + j], bi = -zi[my * HALF + j];
+            gr[(2 * j) * ROWS + ky] = (ar + br) / 2;
+            gi[(2 * j) * ROWS + ky] = (ai + bi) / 2;
+            gr[(2 * j + 1) * ROWS + ky] = (ai - bi) / 2;
+            gi[(2 * j + 1) * ROWS + ky] = -(ar - br) / 2;
+        }
+    }
+    fft_rows(gr, gi, HALF + 1, ROWS);
     double * mag = s->mag;
     for (int kx = 0; kx < N; kx++) {
-        for (int ky = 0; ky < N; ky++) {
-            const double a = re[kx * N + ky];
-            const double b = im[kx * N + ky];
+        for (int ky = 0; ky <= HALF; ky++) {
+            const double a = gr[kx * ROWS + ky];
+            const double b = gi[kx * ROWS + ky];
             mag[ky * N + kx] = sqrt(a * a + b * b);
         }
+    }
+    for (int ky = HALF + 1; ky < N; ky++) {
+        for (int kx = 0; kx < N; kx++) mag[ky * N + kx] = mag[(N - ky) * N + ((N - kx) & (N - 1))];
     }
     for (int ring = 0; ring <= ring_top; ring++) {
         const int n = ring_start[ring + 1] - ring_start[ring];

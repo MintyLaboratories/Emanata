@@ -170,6 +170,16 @@ class TileTuningTest {
     }
 
     @Test
+    fun aSizePastTheGpuBufferFailsItsTimingAndEndsTheClimb() {
+        val now = longArrayOf(0)
+        val m = Clocked(FakeModel(bufferAbove = 256), now, ::lightMs)
+        val t = TileTiming.time(m, TileSizing.CANDIDATES, Geometry(2, 0, 5), { now[0] }, { false })
+        assertTrue(t.single { it.size == 384 }.failed)
+        assertFalse(512 in m.widths)
+        assertEquals(256, TileTiming.rank(t, Geometry(2, 0, 5)).first())
+    }
+
+    @Test
     fun aLaterFailureMarksOnlyItsOwnSize() {
         val now = longArrayOf(0)
         // The first run of the second round (192 px, untimed) fails.

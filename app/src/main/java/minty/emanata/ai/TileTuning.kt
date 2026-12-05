@@ -231,7 +231,11 @@ internal object TileTiming {
             }
             model.takePeak()
             val t0 = clock()
-            val ran = model.run(src, Box(0, 0, size, size), dst, Box(0, 0, out, out), 0, 0) != null
+            val ran = try {
+                model.run(src, Box(0, 0, size, size), dst, Box(0, 0, out, out), 0, 0) != null
+            } catch (e: BufferTooLarge) {
+                false
+            }
             val ms = clock() - t0
             peaks[size] = max(peaks[size] ?: 0L, model.takePeak())
             return if (ran) ms else null

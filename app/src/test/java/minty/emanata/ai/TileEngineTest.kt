@@ -349,4 +349,39 @@ class TileEngineTest {
         }
         first.join()
     }
+
+    @Test
+    fun aTilePastTheGpuBufferRunsThePageInSmallerTiles() {
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100)
+        var gaveUp = 0
+        val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128, tooLarge = { gaveUp++ })
+        model.inputs.clear()
+        val src = page(200, 150)
+        val run = TileEngine.run(s, src)
+        assertNotNull("fell back: ${run.fallback}", run.bitmap)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+        assertEquals("one 128 px tile, then 96 px ones", listOf(128) + List(model.inputs.size - 1) { 96 }, model.inputs.map { it.width })
+        assertEquals(96, s.ceiling)
+        assertEquals(96, s.sizeFor(200, 150))
+        assertEquals(1, gaveUp)
+        model.inputs.clear()
+        assertNotNull(TileEngine.run(s, src).bitmap)
+        assertTrue("the next page starts smaller", model.inputs.all { it.width == 96 })
+    }
+
+    @Test
+    fun aTilePastTheGpuBufferAtEverySizeFallsBack() {
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 10)
+        val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128)
+        model.inputs.clear()
+        val run = TileEngine.run(s, page(200, 150))
+        assertNull(run.bitmap)
+        assertEquals(Fallback.FAILED, run.fallback)
+        assertEquals(listOf(128, 96, 64), model.inputs.map { it.width })
+        val inner = FakeModel(scale = 1, reach = 3, bufferAbove = 10)
+        val one = Session(OneSize(inner, 48), ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 48)
+        inner.inputs.clear()
+        assertEquals(Fallback.FAILED, TileEngine.run(one, page(200, 150)).fallback)
+        assertEquals("a model of one size has no smaller", 1, inner.inputs.size)
+    }
 }

@@ -612,7 +612,8 @@ class ReaderAi internal constructor(
                 val steps = if (jpeg != null) sized else sized.filter { it.index !in filtering }
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val filters = if (jpeg == null) emptyMap() else filtering.associateWith {
-                    PageFilter { page, gray, stop -> DeJpeg.filter(page, jpeg, gray, threads, stop) }
+                    val variant = (chain[it] as BuiltInModel).variant
+                    PageFilter { page, gray, stop -> DeJpeg.filter(page, jpeg, gray, threads, stop, variant) }
                 }
                 // The models that run each step: a step's 2x choice or the fallback 2x model where its own output would pass the cap.
                 val runs = running.toMutableList()

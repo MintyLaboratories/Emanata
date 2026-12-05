@@ -144,8 +144,8 @@ class ModelsActivityTest {
     fun theBuiltInFilterLeadsArtifactRemovalSayingBuiltInWithNothingToDownload() {
         val activity = open()
         val row = allRows(activity).first()
-        val m = BuiltInModels.JPEG_CLEANUP
-        assertEquals("Quick JPEG cleanup", row.findViewById<TextView>(R.id.title).text.toString())
+        val m = BuiltInModels.QUICK
+        assertEquals("Emanata Quick", row.findViewById<TextView>(R.id.title).text.toString())
         assertEquals("1×", row.findViewById<TextView>(R.id.subtitle).text.toString())
         assertFalse(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))
         assertEquals(activity.getString(R.string.ai_builtin), row.findViewById<TextView>(R.id.status).text.toString())

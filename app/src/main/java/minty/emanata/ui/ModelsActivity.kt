@@ -141,7 +141,9 @@ object ModelText {
         ModelBlurb.DESCREEN_V2 -> R.string.ai_blurb_descreen_v2
         ModelBlurb.DESCREEN_V3 -> R.string.ai_blurb_descreen_v3
         ModelBlurb.ARTIFACT_REMOVAL -> R.string.ai_blurb_artifact_removal
-        ModelBlurb.JPEG_CLEANUP -> R.string.ai_blurb_jpeg_cleanup
+        ModelBlurb.JPEG_QUICK -> R.string.ai_blurb_jpeg_quick
+        ModelBlurb.JPEG_QUICK_MANGA -> R.string.ai_blurb_jpeg_quick_manga
+        ModelBlurb.JPEG_QUICK_SMOOTH -> R.string.ai_blurb_jpeg_quick_smooth
         ModelBlurb.WAIFU2X_ART -> R.string.ai_blurb_waifu2x_art
         ModelBlurb.WAIFU2X_ART_AUTO -> R.string.ai_blurb_waifu2x_art_auto
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir

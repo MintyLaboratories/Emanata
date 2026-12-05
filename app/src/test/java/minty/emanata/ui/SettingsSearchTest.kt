@@ -174,6 +174,16 @@ class SettingsSearchTest {
     }
 
     @Test
+    fun theQuickFiltersAreFoundByNameUnderBothChains() {
+        val (controller, fragment) = open()
+        for (name in listOf("Emanata Quick Manga", "quick smooth")) {
+            search(controller.get(), name)
+            val keys = fragment.shownResults().map { it.key }
+            assertTrue("$name: $keys", keys.containsAll(listOf("pref_ai_artifacts", "pref_ai_manga_artifacts")))
+        }
+    }
+
+    @Test
     fun theFallbackUpscalersAreFoundByTheirPurposeUnderTheirChains() {
         val (controller, fragment) = open()
         Prefs(context).keepSimple = false

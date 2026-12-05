@@ -2,6 +2,7 @@ package minty.emanata.ai
 
 import android.graphics.Bitmap
 import android.os.SystemClock
+import android.util.Log
 import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Plan
 import minty.emanata.reader.Scaling
@@ -100,9 +101,27 @@ internal class Session(
         model.fixedSize?.let { require(it == size) { "Model runs $it px tiles only, not $size" } }
     }
 
-    /** The tile size for a [width] x [height] page: [pick]'s within [size] when it fits, else [size]; always [size] for a model of one size. */
+    /** The largest tile size runs take: [size], until a feature map past the GPU's largest buffer lowers it ([smaller]). */
+    @Volatile
+    var ceiling: Int = size
+        private set
+
+    /** The tile size for a [width] x [height] page: [pick]'s within [ceiling] when it fits, else [ceiling]; always [size] for a model of one size. */
     fun sizeFor(width: Int, height: Int): Int =
-        if (model.fixedSize != null) size else pick?.invoke(width, height)?.takeIf { it <= size && TilePlan.fits(it, geometry) } ?: size
+        if (model.fixedSize != null) size else pick?.invoke(width, height)?.takeIf { it <= ceiling && TilePlan.fits(it, geometry) } ?: ceiling
+
+    /**
+     * After a run in [failed] px tiles took a feature map past the GPU's largest buffer: runs
+     * take the next smaller of [TileSizing.SIZES] that fits from now on, and a size chosen past
+     * the default is given up ([shrink]). False when none is smaller, or the model runs one size.
+     */
+    fun smaller(failed: Int): Boolean {
+        if (model.fixedSize != null) return false
+        val next = TileSizing.SIZES.filter { it < failed && TilePlan.fits(it, geometry) }.maxOrNull() ?: return false
+        ceiling = minOf(ceiling, next)
+        shrink()
+        return true
+    }
 
     /**
      * After a run failed: remembers [size] as too large on this device when it was chosen past
@@ -128,9 +147,13 @@ internal class Session(
  * - [hold] (the reader turning a page or zooming): waits, the time waited not counted, so
  *   the GPU leaves the reader's frames alone.
  * Output memory is bounded by [PageLimits.maxOutputPixels]; the model's own buffers are freed
- * after every page ([TileModel.trim]), on the GPU and the CPU.
+ * after every page ([TileModel.trim]), on the GPU and the CPU. A tile whose feature map is past
+ * the GPU's largest buffer ([BufferTooLarge]) writes nothing: the page runs again in the next
+ * smaller tiles ([Session.smaller]), and falls back when there are none.
  */
 internal object TileEngine {
+    private const val TAG = "TileEngine"
+
     private val lock = ReentrantLock(true)
 
     /** How often a waiting run checks whether it was canceled. */
@@ -184,11 +207,19 @@ internal object TileEngine {
         shrinkTo: IntArray? = null,
         scaling: Scaling = Scaling.DEFAULT.unsharpened
     ): PageRun = exclusive(canceled) {
-        try {
-            runAlone(session, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
-        } finally {
-            session.model.trim()
+        var run: PageRun? = null
+        while (run == null) {
+            val size = session.sizeFor(src.width, src.height)
+            try {
+                run = runAlone(session, size, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
+            } catch (e: BufferTooLarge) {
+                Log.w(TAG, "$size px tiles: ${e.message}")
+                if (!session.smaller(size)) run = PageRun(null, Fallback.FAILED, RunStats.NONE)
+            } finally {
+                session.model.trim()
+            }
         }
+        run
     }
 
     /** Waits while [hold] says so; throws [CancellationException] once [canceled]. The milliseconds waited by [clock]. */
@@ -203,11 +234,10 @@ internal object TileEngine {
     }
 
     private fun runAlone(
-        session: Session, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
+        session: Session, size: Int, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
         clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
-        val size = session.sizeFor(src.width, src.height)
         val shrink = shrinkTo?.let { Shrink.of(src.width, src.height, session.geometry, it, scaling, size) }
         if (shrinkTo != null && shrink == null) return PageRun(null, Fallback.TOO_LARGE, RunStats.NONE)
         // A shrunk run's tiles keep wider margins: the resampler reads past each core.

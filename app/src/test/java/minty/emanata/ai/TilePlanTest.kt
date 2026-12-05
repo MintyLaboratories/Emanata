@@ -110,4 +110,16 @@ class TilePlanTest {
         assertTrue(TilePlan.fits(76, g))
         assertThrows(IllegalArgumentException::class.java) { TilePlan.tiles(100, 100, 64, g) }
     }
+
+    @Test
+    fun aTileWhoseFeatureMapIsPastTheGpuBufferIsRefused() {
+        val g = Geometry(2, 0, 5)
+        // 64 channels of fp32 at 2x: 256 px tiles take 64 MB, 384 px ones 144 MB.
+        val limit = BufferLimit(128L shl 20, 64, 4)
+        assertEquals(64L shl 20, limit.mapBytes(256, 2))
+        assertTrue(TilePlan.fits(256, g, limit))
+        assertFalse(TilePlan.fits(384, g, limit))
+        assertTrue("no limit given", TilePlan.fits(384, g))
+        assertTrue("fp16 halves it", TilePlan.fits(384, g, limit.copy(elementBytes = 2)))
+    }
 }

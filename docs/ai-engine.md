@@ -524,6 +524,17 @@ An Artifact removal choice: waifu2x vgg_7 art (MIT, nagadomi), its four noise le
 - Its pages are keyed by the levels' files and the version of the rule, so a change to either never shows pages made the old way.
 - The network: 7 unpadded 3 x 3 convolutions, so a tile loses 7 px a side.
 
+## Anime4K Restore alone
+
+Classes: `ShaderCatalog`.
+
+Artifact removal choices: Anime4K's Restore and Restore Soft networks, the ones modes A and B run before upscaling, alone at 1x on the [GPU shader path](#gpu-shader-chains).
+
+- Each in sizes S to UL, on one picker row with a level slider.
+- They clean and slightly thicken lines; they are not a JPEG cleanup.
+- The network alone, without the highlight clamp modes A and B add.
+- Page times: Anime4K Upscale's at the same size (a network of its size on the same pixels), until timed.
+
 ## GPU shader chains
 
 Classes and files: `ShaderHooks`, `ShaderChain`, `ShaderSessions`, `GlesShaders`, `shader_gles.c`.

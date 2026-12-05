@@ -107,6 +107,19 @@ class ScreenFinderTest {
     }
 
     @Test
+    fun aFewStrayCoarserVotesDoNotSwallowAScreen() {
+        fun v(p: Double, a: Double) = doubleArrayOf(p, a)
+        // Two strays just coarser than a 300-vote screen: the first within 10 % of the second, the second of the screen.
+        val votes = List(300) { v(4.76, 45.0) } + v(5.3, 44.0) + v(5.13, 43.8) + List(24) { v(3.28, 0.0) }
+        val s = ScreenFinder.screens(votes)
+        assertEquals(s.toString(), 4.76, s.first().period, 1e-9)
+        // The strays go with it: 5.13 px has the most votes within its reach, 5.3 px among them.
+        assertEquals(302, s.first().votes)
+        // The fine one keeps its own votes, under the 10 % floor here.
+        assertEquals(1, s.size)
+    }
+
+    @Test
     fun nearFlatTilesWithFaintSpecksDoNotVote() {
         // A wide black margin whose faint specks form a coarse lattice above a 4.76 px 45 degree screen.
         val w = 768

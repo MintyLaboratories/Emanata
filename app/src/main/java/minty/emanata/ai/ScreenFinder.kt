@@ -25,8 +25,9 @@ data class Screen(val period: Double, val angle: Double, val votes: Int = 0)
  * [MAX_PERIOD] px band that reaches 0.3 of the tile's strongest and [MIN_PROMINENCE] times its
  * ring, whose 90 degree rotation is a peak too ([MIN_PARTNER] of it); the tile votes for the
  * longest such period (the fundamental, not the diagonal). A near-flat tile ([MIN_CONTRAST])
- * does not vote. Votes within 10 % in period and 10 degrees in angle make a screen, with at least
- * [VOTES] tiles and [VOTE_FLOOR] of the most voted one's, at [SCREEN_MIN_P] px or more.
+ * does not vote. Votes within 10 % in period and 10 degrees in angle make a screen, the densest
+ * first ([screens]), with at least [VOTES] tiles and [VOTE_FLOOR] of the most voted one's, at
+ * [SCREEN_MIN_P] px or more.
  */
 internal object ScreenFinder {
     const val TILE = 128
@@ -194,21 +195,39 @@ internal object ScreenFinder {
         return found.filterNotNull()
     }
 
-    /** [votes] (period, angle 0 to 180) clustered into screens, as [find] says. */
+    /**
+     * [votes] (period, angle 0 to 180) clustered into screens, as [find] says: the vote with the
+     * most votes still free within 10 % of its period and 10 degrees takes them as a screen
+     * (ties: the coarser), until none has [VOTES].
+     */
     fun screens(votes: List<DoubleArray>): List<Screen> {
         val v = votes.map { doubleArrayOf(it[0], it[1] % 90) }
-        val sorted = v.sortedWith(compareByDescending<DoubleArray> { it[0] }.thenByDescending { it[1] })
+        val n = v.size
+        val near = Array(n) { c -> (0 until n).filter { u -> abs(v[c][0] - v[u][0]) <= 0.1 * v[c][0] && angleGap(v[c][1], v[u][1]) <= 10 }.toIntArray() }
+        // The votes whose neighbors each vote is, to count the free ones as votes are taken.
+        val nearOf = Array(n) { ArrayList<Int>() }
+        for (c in 0 until n) for (u in near[c]) nearOf[u] += c
+        val free = IntArray(n) { near[it].size }
+        val taken = BooleanArray(n)
         val out = ArrayList<Screen>()
-        for (c in sorted) {
-            val per = c[0]
-            val ang = c[1]
-            if (out.any { abs(per - it.period) <= 0.1 * it.period && angleGap(ang, it.angle) <= 10 }) continue
-            val grp = v.filter { abs(per - it[0]) <= 0.1 * per && angleGap(ang, it[1]) <= 10 }
-            if (grp.size >= VOTES && per >= SCREEN_MIN_P) out += Screen(median(grp.map { it[0] }), median(grp.map { it[1] }), grp.size)
+        while (true) {
+            var best = -1
+            for (c in 0 until n) {
+                if (taken[c] || v[c][0] < SCREEN_MIN_P) continue
+                val b = if (best < 0) null else v[best]
+                if (b == null || free[c] > free[best] || (free[c] == free[best] && (v[c][0] > b[0] || (v[c][0] == b[0] && v[c][1] > b[1])))) best = c
+            }
+            if (best < 0 || free[best] < VOTES) break
+            val grp = near[best].filter { !taken[it] }
+            out += Screen(median(grp.map { v[it][0] }), median(grp.map { v[it][1] }), grp.size)
+            for (u in grp) {
+                taken[u] = true
+                for (c in nearOf[u]) free[c]--
+            }
         }
         if (out.isEmpty()) return out
         val top = out.maxOf { it.votes }
-        return out.filter { it.votes >= VOTE_FLOOR * top }
+        return out.filter { it.votes >= VOTE_FLOOR * top }.sortedWith(compareByDescending<Screen> { it.period }.thenByDescending { it.angle })
     }
 
     private fun angleGap(a: Double, b: Double): Double = min(abs(a - b), 90 - abs(a - b))

@@ -16,10 +16,11 @@ object Jp2 {
     /**
      * What a codestream's main header says: the image size, the fewest wavelet [levels] of
      * any component (the most resolutions a decode can skip), whether any component uses
-     * the irreversible 9/7 wavelet, which is always [lossy], and the fewest bits per sample
-     * of any component ([depth]).
+     * the irreversible 9/7 wavelet (the COD or COC transform byte 0), which is always [lossy],
+     * else the reversible 5/3 one, and the fewest and most bits per sample of any component
+     * ([depth], [deepest]).
      */
-    class Header(val width: Int, val height: Int, val levels: Int, val lossy: Boolean, val depth: Int)
+    class Header(val width: Int, val height: Int, val levels: Int, val lossy: Boolean, val depth: Int, val deepest: Int = depth)
 
     /**
      * Decodes [bytes] skipping its [reduce] finest resolution levels; null when OpenJPEG
@@ -80,6 +81,7 @@ object Jp2 {
         if (size[0] <= 0 || size[1] <= 0) return null
         var components = 0
         var depth = -1
+        var deepest = -1
         var levels = -1
         var lossy = false
         var at = start + 2
@@ -94,7 +96,9 @@ object Jp2 {
                     components = be16(bytes, at + 38)
                     // Ssiz per component: bit depth less one in its low 7 bits, the high bit for signed.
                     if (components == 0 || at + 40 + 3 * components > at + 2 + length) return null
-                    depth = (0 until components).minOf { (bytes[at + 40 + 3 * it].toInt() and 0x7F) + 1 }
+                    val bits = (0 until components).map { (bytes[at + 40 + 3 * it].toInt() and 0x7F) + 1 }
+                    depth = bits.min()
+                    deepest = bits.max()
                 }
                 COD, COC -> {
                     // COC names its component in one byte, two past 256 components.
@@ -108,7 +112,7 @@ object Jp2 {
             at += 2 + length
         }
         if (levels < 0 || depth < 0) return null
-        return Header(size[0], size[1], levels, lossy, depth)
+        return Header(size[0], size[1], levels, lossy, depth, deepest)
     }
 
     private const val SIZ = 0x51

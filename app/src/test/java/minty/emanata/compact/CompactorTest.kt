@@ -6,6 +6,9 @@ import minty.emanata.meta.PagesHash
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
+import minty.emanata.testing.FakeImages
+import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.Jp2Streams
 import minty.emanata.testing.Xxh3Port
 import org.apache.commons.compress.archivers.sevenz.SevenZMethod
 import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
@@ -469,6 +472,21 @@ class CompactorTest {
         // Alone, the book is left as it is, the page named all the same.
         val alone = zip("Large2.cbz", listOf("1.tif" to tiff))
         assertEquals(listOf("1.tif"), (compatible(alone) as Compactor.Result.Unchanged).failed)
+    }
+
+    @Test
+    fun makeCompatibleTurnsJpeg2000PagesIntoWebp() {
+        val pages = PageWork(FakeJxl(), FakeImages())
+        val source = zip("Scans.cbz", listOf("1.jp2" to Jp2Streams.codestream(30, 20), "2.j2k" to Jp2Streams.codestream(30, 20, reversible = false), "3.jpg" to page(JPG)))
+        val result = Compactor(scratch, 2).run(
+            Compactor.Request(source, pages::compatible, inPlace = false, suffix = "compatible", smallerOnly = false, cost = pages::memoryFor, mustConvert = { PageWork.needsCompatible(it) }),
+            { ArchiveReader.open(source, "UTF-8")!! }, alive
+        ) as Compactor.Result.Rebuilt
+        val out = entries(result.file)
+        assertEquals(listOf("1.webp", "2.webp", "3.jpg"), out.map { it.first })
+        assertEquals("VP8L", String(out[0].second, 12, 4))
+        assertEquals("VP8 ", String(out[1].second, 12, 4))
+        assertArrayEquals(page(JPG), out[2].second)
     }
 
     @Test

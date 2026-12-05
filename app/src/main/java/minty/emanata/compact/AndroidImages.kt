@@ -6,10 +6,11 @@ import android.graphics.ColorSpace
 import android.os.Build
 import minty.emanata.reader.Avif
 import minty.emanata.reader.ImageKind
+import minty.emanata.reader.Jp2
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 
-/** The platform's image codecs ([BitmapFactory], [Bitmap.compress]), and libavif ([Avif]), for compaction. */
+/** The platform's image codecs ([BitmapFactory], [Bitmap.compress]), libavif ([Avif]) and OpenJPEG ([Jp2]), for compaction. */
 object AndroidImages : PlatformImages {
     override fun decode(bytes: ByteArray): Pixels? {
         val options = BitmapFactory.Options().apply {
@@ -72,6 +73,22 @@ object AndroidImages : PlatformImages {
             })
             else -> null
         } ?: return null
+        return rgba(decoded)
+    }
+
+    override fun jp2Pixels(page: ByteArray): Pixels? {
+        val header = Jp2.header(page) ?: return null
+        val decoded = runCatching { Jp2.decode(page, Long.MAX_VALUE) }.getOrNull() ?: return null
+        // Levels skipped for the heap budget: not the whole image.
+        if (decoded.width != header.width || decoded.height != header.height) {
+            decoded.recycle()
+            return null
+        }
+        return rgba(decoded)
+    }
+
+    /** [decoded] as RGBA of 8 bits in sRGB, not premultiplied; recycles it. */
+    private fun rgba(decoded: Bitmap): Pixels? {
         val bitmap = if (decoded.config == Bitmap.Config.ARGB_8888) decoded else decoded.copy(Bitmap.Config.ARGB_8888, false).also { decoded.recycle() } ?: return null
         try {
             val w = bitmap.width

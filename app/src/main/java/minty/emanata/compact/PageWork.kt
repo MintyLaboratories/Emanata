@@ -1,6 +1,7 @@
 package minty.emanata.compact
 
 import minty.emanata.reader.ImageKind
+import minty.emanata.reader.Jp2
 import minty.emanata.reader.Tiff
 
 /** What compaction needs of the platform's image codecs. */
@@ -25,12 +26,18 @@ interface PlatformImages {
      * premultiplied, in sRGB; null where it does not decode.
      */
     fun isoPixels(page: ByteArray): Pixels?
+
+    /**
+     * A JPEG 2000 page decoded whole as RGBA of 8 bits, not premultiplied (samples over 8
+     * bits cut to 8, a color profile ignored); null where it does not decode whole.
+     */
+    fun jp2Pixels(page: ByteArray): Pixels?
 }
 
 /**
  * Each page made anew, or left alone (null). [compact]: the smallest page without a
  * pixel changed, kept only when smaller. [compatible]: a page in a format few readers
- * open (JPEG XL, AVIF, HEIF, TIFF) as one every reader opens. Every page made losslessly is
+ * open (JPEG XL, AVIF, HEIF, TIFF, JPEG 2000) as one every reader opens. Every page made losslessly is
  * checked before it is kept: a JPEG rebuilt byte for byte, or the pixels decoded back the same.
  */
 class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
@@ -81,7 +88,8 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * one, and an AVIF stored lossless ([PageProbe.avifLossless]), as lossless WebP (PNG
      * before Android 11, for 16 bits, for a side too long, and where the WebP does not
      * decode back the same); a lossy JPEG XL, any other AVIF or a HEIF as very-high-quality
-     * WebP ([lossy]); a TIFF as lossless WebP or PNG ([tiffOut]); null for every other
+     * WebP ([lossy]); a TIFF as lossless WebP or PNG ([tiffOut]); a JPEG 2000 by its
+     * wavelet ([jp2Out]); null for every other
      * page. Throws [Unconverted] for one it cannot make so, an animation among them.
      */
     fun compatible(page: ByteArray): Made? {
@@ -90,6 +98,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
             ImageKind.TIFF -> return tiffOut(page)
             ImageKind.AVIF -> return if (PageProbe.avifLossless(page)) losslessIso(page) else reencoded(page)
             ImageKind.HEIF -> return reencoded(page)
+            ImageKind.JP2 -> return jp2Out(page)
             else -> return null
         }
         if (PageProbe.jxlHoldsJpeg(page)) jxl.reconstruct(page)?.let { return Made(it, "jpg") }
@@ -105,6 +114,19 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
     private fun losslessIso(page: ByteArray): Made {
         val pixels = isoPixels(page)
         return losslessWebp(pixels, null) ?: png(reduced(pixels), null) ?: throw Unconverted("Image not converted")
+    }
+
+    /**
+     * A JPEG 2000 page: one of the irreversible 9/7 wavelet (lossy) made [lossy]; a reversible
+     * (5/3) one as lossless WebP, else PNG, [Made.reencoded] when a component has over 8 bits,
+     * which the decoder cuts to 8.
+     */
+    private fun jp2Out(page: ByteArray): Made {
+        val header = Jp2.header(page) ?: throw Unconverted("Unreadable JPEG 2000")
+        val pixels = images.jp2Pixels(page) ?: throw Unconverted("JPEG 2000 not decoded")
+        if (header.lossy) return lossy(pixels, null) ?: throw Unconverted("JPEG 2000 not converted")
+        val made = losslessWebp(pixels, null) ?: png(reduced(pixels), null) ?: throw Unconverted("JPEG 2000 not converted")
+        return if (header.deepest > 8) Made(made.bytes, made.ext, reencoded = true) else made
     }
 
     private fun isoPixels(page: ByteArray): Pixels {
@@ -309,7 +331,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         /** True for a page, by its first bytes, in a format few readers open: one [compatible] makes anew. */
         fun needsCompatible(head: ByteArray): Boolean = ImageKind.sniff(head) in FEW_OPEN
 
-        private val FEW_OPEN = setOf(ImageKind.JXL, ImageKind.TIFF, ImageKind.AVIF, ImageKind.HEIF)
+        private val FEW_OPEN = setOf(ImageKind.JXL, ImageKind.TIFF, ImageKind.AVIF, ImageKind.HEIF, ImageKind.JP2)
 
         /** True when any pixel of RGBA [rgba] (8 bits) is not opaque. */
         fun hasAlpha(rgba: Pixels): Boolean {

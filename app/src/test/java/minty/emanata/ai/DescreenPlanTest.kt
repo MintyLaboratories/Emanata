@@ -50,6 +50,21 @@ class DescreenPlanTest {
     }
 
     @Test
+    fun bilinearPairsReadALinearRampAsTheirTapsDo() {
+        for (sigma in listOf(0.45 * p, p, 1.5)) {
+            val (r, w) = DescreenPlan.gauss(sigma, 3.0)
+            val (packed, n) = DescreenPlan.pairs(r, w)
+            val pairs = (0 until n).map { packed[2 * it].toDouble() to packed[2 * it + 1].toDouble() }
+            assertEquals(1 + 2 * ((r + 1) / 2), n)
+            assertEquals(1.0, pairs.sumOf { it.second }, 1e-6)
+            // f(x) = 3 + 2x around 0: the taps give 3, so do the pairs (bilinear reads are exact on a line).
+            assertEquals(3.0, pairs.sumOf { (o, wt) -> wt * (3 + 2 * o) }, 1e-5)
+            // Each pair stays between its two taps.
+            assertTrue(pairs.all { (o, _) -> kotlin.math.abs(o) <= r })
+        }
+    }
+
+    @Test
     fun gaussiansAreCutAsScipys() {
         val (r, w) = DescreenPlan.gauss(p, 3.0)
         assertEquals(23, r)

@@ -798,15 +798,31 @@ class PageAdapter(
         image.fit()
     }
 
-    /** An item attached again lands its tall page as [landings] says, before it shows. */
+    /** An item attached again shows its pages processed since ([showProcessed]) and lands its tall page as [landings] says, before it shows. */
     override fun onViewAttachedToWindow(holder: PageHolder) {
         super.onViewAttachedToWindow(holder)
+        showProcessed(holder)
         if (landings.isEmpty()) return
         for (image in holder.images) {
             if (image.visibility == View.GONE) continue
             val atBottom = landings.remove(pageOf[image] ?: continue) ?: continue
             image.startAtBottom = atBottom
             image.fit()
+        }
+    }
+
+    /**
+     * Shows the processed bitmap of each page [holder] shows plain: an item bound ahead and kept
+     * off screen misses [enhanced], which reaches only the attached items, and comes back unbound.
+     */
+    private fun showProcessed(holder: PageHolder) {
+        for (slot in holder.images.indices) {
+            val image = holder.images[slot]
+            if (image.visibility == View.GONE) continue
+            val key = (image.detailSource as? SlotDetail)?.key ?: continue
+            if (holder.shown[slot] != key.code || key !in processed) continue
+            val bitmap = cache.get(key) ?: continue
+            if ((image.drawable as? BitmapDrawable)?.bitmap !== bitmap) showBitmap(holder, slot, key, bitmap)
         }
     }
 

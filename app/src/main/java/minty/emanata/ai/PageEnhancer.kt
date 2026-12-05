@@ -147,7 +147,9 @@ class ReaderAi internal constructor(
     /** True while battery saver holds AI back, as [gate] reads it; false: [gate] stops for heat alone. */
     private val saving: () -> Boolean = { false },
     /** True when a model is not downloaded and its download failed or is held: a 2x choice so blocked counts as none. */
-    private val blocked: (AiModel) -> Boolean = { false }
+    private val blocked: (AiModel) -> Boolean = { false },
+    /** What runs Emanata Quick Descreen's passes ([QuickDescreen]). */
+    private val descreen: DescreenGpu = GlesDescreen
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -561,13 +563,15 @@ class ReaderAi internal constructor(
             putOffAside = saving()
             return AiOutcome.Later
         }
-        // The file's header, read once before any decode where a model needs it: built-in filters run on JPEG pages
+        // The file's header, read once before any decode where a model needs it: the JPEG filter runs on JPEG pages
         // decoded at full size only, and models in levels run the level the file's quality calls for.
         val header = lazy { tablesOf(source, index) }
         val whole = decodedWhole(target, size)
-        // A page only built-in filters would run on and that is no such JPEG is skipped before other models download.
+        // Built-in filters run on the whole page, the JPEG ones on JPEG pages only.
         val filtering = chain.indices.filter { chain[it] is BuiltInModel }
-        val filterOnly = planned != null && planned.all { it.index in filtering }
+        val jpegOnly = filtering.filter { (chain[it] as BuiltInModel).jpegOnly }
+        // A page only JPEG filters would run on and that is no such JPEG is skipped before other models download.
+        val filterOnly = planned != null && planned.all { it.index in jpegOnly }
         var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
         // What runs for each model: a model in levels, the level of the page's quality (opened as the others are where it
         // does not run on this page: its usual level, the header unread).
@@ -579,7 +583,7 @@ class ReaderAi internal constructor(
             }
         }
         missing(chain + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
-        if (!filterOnly && whole && filtering.isNotEmpty() && (planned == null || planned.any { it.index in filtering })) tables = header.value
+        if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
         // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
         if (planned != null) onModels()
         val opened = chain.mapIndexed { i, m ->
@@ -618,11 +622,15 @@ class ReaderAi internal constructor(
                 // Judged by size: a filter skipped for the page's format is no model left out for its size.
                 judged.steps = sized
                 val jpeg = tables
-                val steps = if (jpeg != null) sized else sized.filter { it.index !in filtering }
+                val steps = if (jpeg != null) sized else sized.filter { it.index !in jpegOnly }
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
-                val filters = if (jpeg == null) emptyMap() else filtering.associateWith {
-                    PageFilter { page, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(page, jpeg, gray, threads, stop) } }
-                }
+                val filters = filtering.mapNotNull { i ->
+                    when {
+                        chain[i] == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { page, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(page, threads, stop, descreen) } }
+                        jpeg != null -> i to PageFilter { page, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(page, jpeg, gray, threads, stop) } }
+                        else -> null
+                    }
+                }.toMap()
                 // The models that run each step: a step's 2x choice or the fallback 2x model where its own output would pass the cap.
                 val runs = running.toMutableList()
                 val runSessions = opened.toMutableList()
@@ -746,7 +754,7 @@ class ReaderAi internal constructor(
 
     /**
      * True when a [size] page is decoded for [target] at its full size ([inputOf]), as
-     * built-in filters need; a [size] unknown is judged by the filter itself ([DeJpeg.grid]).
+     * the JPEG filter needs; a [size] unknown is judged by the filter itself ([DeJpeg.grid]).
      */
     private fun decodedWhole(target: Target, size: IntArray?): Boolean = inputOf(target, size).width <= 0
 

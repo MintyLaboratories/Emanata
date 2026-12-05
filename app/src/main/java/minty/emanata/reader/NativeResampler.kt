@@ -129,6 +129,17 @@ internal object LibPixels : PixelKernels {
 
     override fun gpuUsable(): Boolean = loaded && nGpuUsable()
 
+    /** Bytes of scratch memory one screen search worker needs ([screenVote]): a direct buffer, reused tile after tile. */
+    fun screenScratchBytes(): Int = nScreenScratchBytes()
+
+    /**
+     * The screen search's vote of the 128 px tile at [tx], [ty] of a page of RGBA bytes [rgba]
+     * (direct), [width] px wide (`screen_find.c`, as [minty.emanata.ai.ScreenFinder] votes): true
+     * with [out] = (period, angle 0 to 180 degrees) when it holds a dot lattice.
+     */
+    fun screenVote(rgba: java.nio.ByteBuffer, width: Int, tx: Int, ty: Int, scratch: java.nio.ByteBuffer, out: DoubleArray): Boolean =
+        nScreenVote(rgba, width, tx, ty, scratch, out)
+
     /**
      * Pins the calling thread to [cores] (bit n = core n), or ends its pin for every core's bit
      * (-1); the cores it could use before, 0 when refused or a pin is in effect (pins never nest).
@@ -224,6 +235,12 @@ internal object LibPixels : PixelKernels {
 
     @JvmStatic
     private external fun nGpuUsable(): Boolean
+
+    @JvmStatic
+    private external fun nScreenScratchBytes(): Int
+
+    @JvmStatic
+    private external fun nScreenVote(rgba: java.nio.ByteBuffer, width: Int, tx: Int, ty: Int, scratch: java.nio.ByteBuffer, out: DoubleArray): Boolean
 }
 
 /**

@@ -83,6 +83,7 @@ enum class ModelBlurb {
     DESCREEN_V3,
     ARTIFACT_REMOVAL,
     JPEG_CLEANUP,
+    QUICK_DESCREEN,
     WAIFU2X_ART,
     WAIFU2X_ART_AUTO,
     LSDIR,

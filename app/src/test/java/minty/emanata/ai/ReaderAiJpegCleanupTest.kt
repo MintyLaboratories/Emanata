@@ -158,4 +158,20 @@ class ReaderAiJpegCleanupTest {
         assertTrue(out is AiOutcome.Done)
         assertEquals(1, book.loads.get())
     }
+
+    @Test
+    fun aJpegPageShownReducedAtFitShowsTheFilterOutputAtThatSize() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        // Two thirds of its side: above the default cleanup handle, fewer pixels than the page.
+        val fit = Target(DeJpegTest.W * 2 / 3, DeJpegTest.H * 2 / 3)
+        val plain = Decoders.decode(jpeg, fit)
+        val done = ai.enhance(Book(listOf(jpeg)), 0, fit, plain.width, plain.height) { false } as AiOutcome.Done
+        assertEquals(plain.width, done.bitmap.width)
+        assertEquals(plain.height, done.bitmap.height)
+        // Against the clean page at the same size: the filter's output, not the plain decode, is what shows at fit.
+        val ref = Decoders.decode(png, fit)
+        val before = DeJpegTest.psnr(ref, plain)
+        val after = DeJpegTest.psnr(ref, done.bitmap)
+        assertTrue("$before -> $after dB", after > before)
+    }
 }

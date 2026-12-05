@@ -114,6 +114,20 @@ class DescreenPlanTest {
     }
 
     @Test
+    fun toneAveragesRunInLinearLightAndMasksOnK() {
+        // The tone passes read the source and convert its luma; the masks read K as drawn.
+        for (name in listOf("plain_h", "plain_v", "region_l")) assertTrue(name, "lightAt(uSrc, " in DescreenShaders.source(name))
+        for (name in listOf("plain_v", "tone_v")) assertTrue(name, "blend(p, 1.0 - toSrgb(" in DescreenShaders.source(name))
+        for (name in listOf("erode", "dilate", "region_a", "region_b")) assertFalse(name, "lightAt(" in DescreenShaders.source(name).substringAfter("void main()"))
+        for (screens in listOf(listOf(Screen(p, 45.0)), listOf(Screen(4.1, 45.0)))) {
+            val t = DescreenPlan.tiles(400, 300, screens, Long.MAX_VALUE, 4096).single()
+            for (pass in t.passes.filter { it.program in setOf("plain_h", "plain_v", "region_l") }) {
+                assertEquals(pass.label, t.source.id, pass.inputs.toMap().getValue("uSrc").id)
+            }
+        }
+    }
+
+    @Test
     fun everyInputIsMadeBeforeItIsReadAndNoPassReadsItsOwnOutput() {
         for (screens in listOf(listOf(Screen(p, 45.0)), listOf(Screen(4.1, 45.0)), listOf(Screen(9.3, 45.0), Screen(5.3, 0.0)))) {
             val t = DescreenPlan.tiles(400, 300, screens, Long.MAX_VALUE, 4096).single()

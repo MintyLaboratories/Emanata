@@ -35,6 +35,9 @@ float lumaK(sampler2D s, ivec2 p) { return 1.0 - dot(texelFetch(s, cl(p), 0).rgb
 uint bitsAt(sampler2D s, ivec2 p) { return uint(texelFetch(s, cl(p), 0).r * 255.0 + 0.5); }
 bool has(uint b, uint f) { return (b & f) != 0u; }
 float reachAt(sampler2D s, ivec2 p, int c) { return floor(texelFetch(s, cl(p), 0)[c] * 255.0 + 0.5); }
+float toLinear(float y) { return y <= 0.04045 ? y / 12.92 : pow((clamp(y, 0.0, 1.0) + 0.055) / 1.055, 2.4); }
+float toSrgb(float v) { v = clamp(v, 0.0, 1.0); return v <= 0.0031308 ? 12.92 * v : 1.055 * pow(v, 1.0 / 2.4) - 0.055; }
+float lightAt(sampler2D s, ivec2 p) { return toLinear(dot(texelFetch(s, cl(p), 0).rgb, vec3(0.299, 0.587, 0.114))); }
 #define WT(A, i) A[(i) >> 2][(i) & 3]
 vec4 maskOf(float bits) { int m = int(bits); return vec4(float(m & 1), float((m >> 1) & 1), float((m >> 2) & 1), float((m >> 3) & 1)); }
 #define PAIR(A, j) (((j) & 1) == 0 ? A[(j) >> 1].xy : A[(j) >> 1].zw)
@@ -303,7 +306,7 @@ void main() {
 """
 
     /**
-     * Fine screens' tone (no region step): horizontal Gaussians of (K(1 - M2), 1 - M2, K, M2) and,
+     * Fine screens' tone (no region step): horizontal Gaussians of (L(1 - M2), 1 - M2, L, M2) and,
      * wider, of the claim (plain K's lattice clear).
      */
     private const val PLAIN_H = """
@@ -325,9 +328,9 @@ void main() {
     ivec2 q = cl(p + ivec2(i, 0));
     int a = abs(i);
     if (a <= uRt) {
-      float k = lumaK(uSrc, q);
+      float l = lightAt(uSrc, q);
       float m = texelFetch(uM2, q, 0).r;
-      t += WT(uWt, a) * vec4(k * (1.0 - m), 1.0 - m, k, m);
+      t += WT(uWt, a) * vec4(l * (1.0 - m), 1.0 - m, l, m);
     }
     if (a <= uRc) c += WT(uWc, a) * ((uint(texelFetch(uLat, q, 0).a + 0.5) & 4u) != 0u ? 1.0 : 0.0);
   }
@@ -355,7 +358,10 @@ void blend(ivec2 p, float kout, float claim) {
 }
 """
 
-    /** [PLAIN_H]'s vertical Gaussians and the compose: tone without lines, plain mean in dense mesh; claimed where plain K's lattice is clear. */
+    /**
+     * [PLAIN_H]'s vertical Gaussians and the compose in linear light, encoded back: tone without
+     * lines, plain mean in dense mesh; claimed where plain K's lattice is clear.
+     */
     private const val PLAIN_V = """
 uniform sampler2D uM2;
 uniform sampler2D uT0;
@@ -375,11 +381,11 @@ void main() {
     if (a <= uRt) t += WT(uWt, a) * texelFetch(uT0, q, 0);
     if (a <= uRc) c += WT(uWc, a) * texelFetch(uT1, q, 0).r;
   }
-  float k = lumaK(uSrc, p);
+  float l = lightAt(uSrc, p);
   float m2 = texelFetch(uM2, p, 0).r;
   float lnorm = t.y > 1e-3 ? t.x / max(t.y, 1e-3) : t.z;
   float lmix = lnorm + (t.z - lnorm) * ss(0.4, 0.7, t.w);
-  blend(p, m2 * k + (1.0 - m2) * lmix, ss(0.3, 0.7, c));
+  blend(p, 1.0 - toSrgb(m2 * l + (1.0 - m2) * lmix), ss(0.3, 0.7, c));
 }
 """
 
@@ -689,7 +695,7 @@ void main() {
 }
 """
 
-    /** Region, vertical: R antialiased; with K, M2 and the sparse dot remnants for the tone. */
+    /** Region, vertical: R antialiased; with L, M2 and the sparse dot remnants for the tone. */
     private const val REGION_L = """
 uniform sampler2D uSrc;
 uniform sampler2D uM2;
@@ -705,12 +711,12 @@ void main() {
   float ra = 0.0;
   for (int i = -uRa; i <= uRa; i++) ra += WT(uWa, abs(i)) * texelFetch(uK, cl(p + ivec2(0, i)), 0).r;
   bool small = has(bitsAt(uFlags, p), 4u) && ra < 0.5 && !has(bitsAt(uFlags3, p), 4u) && has(bitsAt(uFlags2, p), 8u);
-  oOut = vec4(ra, lumaK(uSrc, p), texelFetch(uM2, p, 0).r, small ? 1.0 : 0.0);
+  oOut = vec4(ra, lightAt(uSrc, p), texelFetch(uM2, p, 0).r, small ? 1.0 : 0.0);
 }
 """
 
     /**
-     * Tone, horizontal: over R (rb) without lines, over R, beside R without lines (sparse),
+     * Tone, horizontal, of L: over R (rb) without lines, over R, beside R without lines (sparse),
      * outside R (1.5 px), and the sparse remnants' density.
      */
     private const val TONE_H = """
@@ -732,15 +738,15 @@ void main() {
   for (int i = -r; i <= r; i++) {
     vec4 v = texelFetch(uT, cl(p + ivec2(i, 0)), 0);
     float rb = v.x >= 0.5 ? 1.0 : 0.0;
-    float k = v.y;
+    float l = v.y;
     float w = 1.0 - v.z;
     int n = abs(i);
     if (n <= uRt) {
       float g = WT(uWt, n);
-      a += g * vec4(k * w * rb, w * rb, k * rb, rb);
-      b.xy += g * vec2(k * w * (1.0 - rb), w * (1.0 - rb));
+      a += g * vec4(l * w * rb, w * rb, l * rb, rb);
+      b.xy += g * vec2(l * w * (1.0 - rb), w * (1.0 - rb));
     }
-    if (n <= uRo) b.zw += WT(uWo, n) * vec2(k * (1.0 - rb), 1.0 - rb);
+    if (n <= uRo) b.zw += WT(uWo, n) * vec2(l * (1.0 - rb), 1.0 - rb);
     if (n <= uRs) c += WT(uWs, n) * v.w;
   }
   o0 = a;
@@ -750,7 +756,10 @@ void main() {
 """
 
 
-    /** Tone, vertical (taps in bilinear pairs, as [DEMOD_V]), and the compose: out K = M2 K + (1 - M2) (R tone + (1 - R) K), sparse remnants smoothed. */
+    /**
+     * Tone, vertical (taps in bilinear pairs, as [DEMOD_V]), and the compose in linear light:
+     * out L = M2 L + (1 - M2) (R tone + (1 - R) L), sparse remnants smoothed; encoded back.
+     */
     private const val TONE_V = """
 uniform sampler2D uT;
 uniform sampler2D uLat;
@@ -786,21 +795,21 @@ void main() {
   }
   vec4 v = texelFetch(uT, p, 0);
   float ra = v.x;
-  float k = v.y;
+  float l = v.y;
   float m2 = v.z;
   float rb = ra >= 0.5 ? 1.0 : 0.0;
-  float plain = a.w > 1e-3 ? a.z / max(a.w, 1e-3) : k;
+  float plain = a.w > 1e-3 ? a.z / max(a.w, 1e-3) : l;
   float lnorm = a.y > 1e-3 ? a.x / max(a.y, 1e-3) : plain;
   float mfrac = a.w > 1e-3 ? (a.w - a.y) / max(a.w, 1e-3) : 0.0;
   float lmix = lnorm + (plain - lnorm) * ss(0.4, 0.7, mfrac);
   float ko = b.w > 1e-3 ? b.z / max(b.w, 1e-3) : lmix;
-  float bg = rb > 0.5 ? ko : k;
+  float bg = rb > 0.5 ? ko : l;
   float tone = ra * lmix + (1.0 - ra) * bg;
-  float ls = b.y > 1e-3 ? b.x / max(b.y, 1e-3) : k;
+  float ls = b.y > 1e-3 ? b.x / max(b.y, 1e-3) : l;
   bool lat = (uint(texelFetch(uLat, p, 0).a + 0.5) & 2u) != 0u;
   float sp = lat ? ss(0.0, 0.01, c) * (1.0 - ra) : 0.0;
   tone = tone * (1.0 - sp) + ls * sp;
-  blend(p, m2 * k + (1.0 - m2) * tone, ra);
+  blend(p, 1.0 - toSrgb(m2 * l + (1.0 - m2) * tone), ra);
 }
 """
 

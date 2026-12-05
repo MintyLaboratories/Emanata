@@ -16,7 +16,7 @@ import kotlin.math.sqrt
  * ([ScreenFinder]): the programs of [DescreenShaders] in order, with their textures and uniforms.
  * Pure Kotlin, so the plan is tested on the JVM; [GlesDescreen] runs it.
  *
- * Per screen, coarsest first (prototype "o", F883):
+ * Per screen, coarsest first (prototype "o" with linear light, "p", F883):
  * - line mask M: grayscale openings of K = 1 - luma by segments of [SEG] P in the directions off
  *   the lattice axes ([directions]);
  * - demodulation at the lattice's fundamentals, blurred by [SIG_D] P, on a grid reduced by
@@ -25,6 +25,8 @@ import kotlin.math.sqrt
  * - from [REGION_MIN_P] px, the tone region R (closing of dark pixels, cell check, gate, edge
  *   dots, antialiasing) and the tone over R; below it the plain tone, claimed where the lattice
  *   is clear;
+ * - masks and lattice from K; tone averages and the compose in linear light (luma converted
+ *   where the tone passes read it), encoded back to sRGB;
  * - each pixel goes to the coarsest screen claiming it; unclaimed pixels stay as they are.
  *
  * A page past [tiles]' budget runs in tiles with [margin] px of overlap.

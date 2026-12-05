@@ -216,7 +216,7 @@ class FileJobsCachesTest {
     }
 
     @Test
-    fun aBookWhoseReaderKnowsNoCrcCarriesNothing() {
+    fun aBookWhoseReaderKnowsNoCrcCarriesWhatTheRepackCopied() {
         val old = listOf("1.gif", "2.gif")
         val book = Fixtures.sevenZip(File(tmp.root, "Book.cb7"), "1.gif" to gif(1), "2.gif" to gif(2))
         val id = bookId(book)
@@ -226,12 +226,34 @@ class FileJobsCachesTest {
         val now = bookId(cbz)
         val names = pagesOf(cbz)
         assertEquals(old, names)
-        assertNull(sizes.read(key(now), names))
-        assertNull(seams.read(key(now), names))
-        assertFalse(hasPreview(now, 0, names[0]))
-        assertNull(BookFactsCache(context).get(now))
-        // The old book went, and its caches with it.
+        val read = sizes.read(key(now), names)!!
+        for (i in 0..1) assertArrayEquals(size(i), read[i])
+        assertTrue(seams.read(key(now), names)!!.checked(0))
+        assertTrue(hasPreview(now, 1, names[1]))
+        assertEquals(facts, BookFactsCache(context).get(now))
+        // Moved: the old book went.
         assertNull(sizes.read(key(id), old))
+        assertNull(BookFactsCache(context).get(id))
+    }
+
+    @Test
+    fun compactingARarCarriesOnlyThePagesCopiedAsTheyWere() {
+        val old = listOf("1.jpg", "2.gif", "3.gif")
+        val book = File(tmp.root, "Book.cbr").apply { writeBytes(Fixtures.rar5Bytes(entry("1.jpg", jpeg(1)), entry("2.gif", gif(2)), entry("3.gif", gif(3)))) }
+        val id = bookId(book)
+        cacheFor(id, old)
+        run(book, FileJobs.Rebuild.COMPACT)
+        val now = bookId(book.resolveSibling("Book.cbz"))
+        val names = pagesOf(book.resolveSibling("Book.cbz"))
+        assertEquals(listOf("1.jxl", "2.gif", "3.gif"), names)
+        val read = sizes.read(key(now), names)!!
+        assertNull(read[0])
+        assertArrayEquals(size(1), read[1])
+        assertArrayEquals(size(2), read[2])
+        assertFalse(hasPreview(now, 0, names[0]))
+        assertTrue(hasPreview(now, 2, names[2]))
+        // Not every page the same: the facts are read anew.
+        assertNull(BookFactsCache(context).get(now))
     }
 
     @Test

@@ -146,7 +146,8 @@ class Compactor(
          * [moves]`[i]` of [pageCount] (-1: left out). [removed] is the book's file when it
          * went (in place, under another name); [reencoded] names the pages whose pixels
          * changed, [failed] those kept as they were because they could not be made anew;
-         * [infoKept] when its ComicInfo.xml could not be read and was copied as it was.
+         * [infoKept] when its ComicInfo.xml could not be read and was copied as it was;
+         * [copied] the book pages (by place, from 0) written byte for byte as read.
          */
         class Rebuilt(
             file: File,
@@ -157,7 +158,8 @@ class Compactor(
             val removed: File?,
             val reencoded: List<String>,
             val failed: List<String> = emptyList(),
-            val infoKept: Boolean = false
+            val infoKept: Boolean = false,
+            val copied: Set<Int> = emptySet()
         ) : Result() {
             /** Where the new file is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth]). */
             var file: File = file
@@ -270,7 +272,8 @@ class Compactor(
             val target = request.target ?: if (over) book else File(dir, FlatNames.output(book.name, request.suffix) { n -> File(dir, n).exists() })
             val removed = if (request.inPlace && !over) book else null
             val reencoded = files.indices.filter { pieces[it].made?.reencoded == true }.map { names[it] }
-            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept)
+            val copied = pages.indices.filterTo(HashSet()) { k -> files.indexOf(pages[k]).let { it >= 0 && converted[it].made == null } }
+            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept, copied)
             request.placer.place(result, out) {
                 result.file = place(out, book, target, removed != null, request.replace, request.keepBoth)
                 part = null

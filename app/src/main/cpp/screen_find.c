@@ -1,7 +1,8 @@
 // One tile's vote of the halftone screen search (ScreenFinder in Kotlin, which this matches):
 // the Hann-windowed 128 x 128 luma tile's FFT magnitude, each bin over the median of its
 // frequency ring, a peak in the 2.2 to 16 px band at 0.3 of the strongest and 8 times its ring
-// whose 90 degree rotation is a peak too (0.7 of it); the longest such period wins.
+// whose 90 degree rotation is a peak too (0.7 of it); the longest such period wins. A tile whose
+// luma deviates under 3/255 (flat ink or paper) does not vote.
 // The FFTs run over whole rows at once (one butterfly for every column), so they vectorize; two
 // real columns go as one complex, and only half the rows go on to the second FFTs.
 
@@ -21,6 +22,7 @@
 #define MIN_PROMINENCE 8.0
 #define MIN_SHARE 0.3
 #define MIN_PARTNER 0.7
+#define MIN_CONTRAST (3.0 / 255)
 
 static pthread_once_t tables_once = PTHREAD_ONCE_INIT;
 static double window_[N];
@@ -183,15 +185,19 @@ int screen_vote(const uint8_t * rgba, int width, int tx, int ty, void * memory, 
     float * zr = s->re;
     float * zi = s->im;
     double sum = 0;
+    double squares = 0;
     for (int y = 0; y < N; y++) {
         const uint8_t * p = rgba + ((size_t)(ty + y) * width + tx) * 4;
         for (int x = 0; x < N; x++) {
             const float v = (p[4 * x] * 0.299f + p[4 * x + 1] * 0.587f + p[4 * x + 2] * 0.114f) / 255.0f;
             s->tmp[y * N + x] = v;
             sum += v;
+            squares += (double)v * v;
         }
     }
-    const float mean = (float)(sum / (N * N));
+    const double m = sum / (N * N);
+    if (squares / (N * N) - m * m < MIN_CONTRAST * MIN_CONTRAST) return 0;
+    const float mean = (float)m;
     for (int y = 0; y < N; y++) {
         for (int j = 0; j < HALF; j++) {
             zr[y * HALF + j] = (s->tmp[y * N + 2 * j] - mean) * (float)(window_[y] * window_[2 * j]);

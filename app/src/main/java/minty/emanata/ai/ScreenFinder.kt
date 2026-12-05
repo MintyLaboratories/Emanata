@@ -24,9 +24,9 @@ data class Screen(val period: Double, val angle: Double, val votes: Int = 0)
  * each bin over the median of its frequency ring, has a peak in the [MIN_PERIOD] to
  * [MAX_PERIOD] px band that reaches 0.3 of the tile's strongest and [MIN_PROMINENCE] times its
  * ring, whose 90 degree rotation is a peak too ([MIN_PARTNER] of it); the tile votes for the
- * longest such period (the fundamental, not the diagonal). Votes within 10 % in period and 10
- * degrees in angle make a screen, with at least [VOTES] tiles and [VOTE_FLOOR] of the most voted
- * one's, at [SCREEN_MIN_P] px or more.
+ * longest such period (the fundamental, not the diagonal). A near-flat tile ([MIN_CONTRAST])
+ * does not vote. Votes within 10 % in period and 10 degrees in angle make a screen, with at least
+ * [VOTES] tiles and [VOTE_FLOOR] of the most voted one's, at [SCREEN_MIN_P] px or more.
  */
 internal object ScreenFinder {
     const val TILE = 128
@@ -45,6 +45,9 @@ internal object ScreenFinder {
 
     /** The 90 degree partner's share of the peak: a lattice, not hatching or text. */
     const val MIN_PARTNER = 0.7
+
+    /** A tile's luma standard deviation (0 black to 1 white) under which it does not vote: flat ink or paper, whose faint noise the rings' medians would make a lattice. */
+    const val MIN_CONTRAST = 3.0 / 255
 
     /** Tiles that must agree on a screen. */
     const val VOTES = 2
@@ -233,8 +236,14 @@ internal object ScreenFinder {
         fun vote(luma: Rows, tx: Int, ty: Int): DoubleArray? {
             for (y in 0 until N) luma.read(tx, ty + y, N, values, y * N)
             var sum = 0.0
-            for (v in values) sum += v
-            val mean = (sum / (N * N)).toFloat()
+            var squares = 0.0
+            for (v in values) {
+                sum += v
+                squares += v.toDouble() * v
+            }
+            val m = sum / (N * N)
+            if (squares / (N * N) - m * m < MIN_CONTRAST * MIN_CONTRAST) return null
+            val mean = m.toFloat()
             for (y in 0 until N) {
                 val wy = window[y]
                 for (x in 0 until N) re[y * N + x] = ((values[y * N + x] - mean) * (wy * window[x]).toFloat()).toDouble()

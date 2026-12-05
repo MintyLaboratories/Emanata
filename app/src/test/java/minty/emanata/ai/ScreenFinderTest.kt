@@ -105,10 +105,40 @@ class ScreenFinderTest {
         // One vote is no screen.
         assertTrue(ScreenFinder.screens(listOf(v(7.5, 45.0))).isEmpty())
     }
+
+    @Test
+    fun nearFlatTilesWithFaintSpecksDoNotVote() {
+        // A wide black margin whose faint specks form a coarse lattice above a 4.76 px 45 degree screen.
+        val w = 768
+        val h = 512
+        val screen = Pages.screened(w, h, 4.76, 45.0) { _, _ -> 0.3 }
+        val margin = Pages.specks(w, h, 128.0 / 11, 6.5f / 255)
+        val page = FloatArray(w * h) { if (it / w < 192) margin[it] else screen[it] }
+        val found = ScreenFinder.find(page, w, h)
+        assertTrue(found.toString(), found.none { it.period > 8 })
+        val running = DescreenPlan.running(found)
+        assertEquals(found.toString(), 1, running.size)
+        assertEquals(4.76, running[0].period, 0.2)
+    }
 }
 
 /** Pages for the descreen tests: print screens of round dots, antialiased by 4 x 4 samples. */
 internal object Pages {
+    /** Black (0) [w] x [h] luma with single specks at [level] on a square lattice of [period] px along the axes: a scan's faint noise on solid ink. */
+    fun specks(w: Int, h: Int, period: Double, level: Float): FloatArray {
+        val out = FloatArray(w * h)
+        var y = 0.0
+        while (y < h) {
+            var x = 0.0
+            while (x < w) {
+                out[y.toInt() * w + x.toInt()] = level
+                x += period
+            }
+            y += period
+        }
+        return out
+    }
+
     /**
      * Luma (1 white) of a [w] x [h] page screened at [period] px along axes at [angle] degrees,
      * [tone] (ink coverage 0 to 1) at each pixel; above half the dots merge and holes stay.

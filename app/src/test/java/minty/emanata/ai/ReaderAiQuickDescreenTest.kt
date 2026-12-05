@@ -26,6 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Executor
+import kotlin.math.abs
 
 /**
  * The reader's AI with Emanata Quick Descreen at Descreen: screened pages go to the GPU with the
@@ -66,7 +67,10 @@ class ReaderAiQuickDescreenTest {
         }
 
         /** The period of the first screen the last run planned for, from its passes. */
-        val period: Float get() = runs.last().first().passes.first { it.program == "rules" }.uniforms.getValue("uP").floats!![0]
+        val period: Float get() = periods.first()
+
+        /** The periods of the screens the last run planned for, from their passes, in the order they run. */
+        val periods: List<Float> get() = runs.last().first().passes.filter { it.program == "rules" }.map { it.uniforms.getValue("uP").floats!![0] }
     }
 
     @Before
@@ -85,11 +89,11 @@ class ReaderAiQuickDescreenTest {
     @After
     fun tearDown() = ai.close()
 
-    private class Book(val page: ByteArray) : PageSource {
+    private class Book(val page: ByteArray, val w: Int = W, val h: Int = H) : PageSource {
         override val pageCount get() = 1
         override val bookKey = "id:${BookId(0x5b).hex}"
 
-        override fun pageSize(index: Int) = intArrayOf(W, H)
+        override fun pageSize(index: Int) = intArrayOf(w, h)
 
         override fun pageName(index: Int) = "p$index"
 
@@ -100,9 +104,9 @@ class ReaderAiQuickDescreenTest {
         override fun close() {}
     }
 
-    private fun png(luma: FloatArray): ByteArray {
-        val px = IntArray(W * H) { val v = (luma[it] * 255).toInt(); Color.rgb(v, v, v) }
-        val b = Bitmap.createBitmap(px, W, H, Bitmap.Config.ARGB_8888)
+    private fun png(luma: FloatArray, w: Int = W, h: Int = H): ByteArray {
+        val px = IntArray(w * h) { val v = (luma[it] * 255).toInt(); Color.rgb(v, v, v) }
+        val b = Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888)
         return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
@@ -140,6 +144,19 @@ class ReaderAiQuickDescreenTest {
         assertEquals(w, done.bitmap.width)
         assertEquals(h, done.bitmap.height)
         assertEquals(GRAY, Color.red(done.bitmap.getPixel(w / 2, h / 2)))
+    }
+
+    @Test
+    fun aFineScreenUnderSpeckledBlackMarginsRunsAtFit() {
+        // A 4.76 px 45 degree screen under wide black margins whose faint specks form a coarse lattice, shown reduced at fit.
+        val w = 768
+        val h = 512
+        val screen = Pages.screened(w, h, 4.76, 45.0) { _, _ -> 0.3 }
+        val margin = Pages.specks(w, h, 128.0 / 11, 6.5f / 255)
+        val page = png(FloatArray(w * h) { if (it / w < 192) margin[it] else screen[it] }, w, h)
+        val done = ai.enhance(Book(page, w, h), 0, Target(w * 2 / 3, h * 2 / 3), w * 2 / 3, h * 2 / 3) { false } as AiOutcome.Done
+        assertEquals(listOf(4.76f), gpu.periods.map { if (abs(it - 4.76f) < 0.2f) 4.76f else it })
+        assertEquals(GRAY, Color.red(done.bitmap.getPixel(w / 3, h / 2)))
     }
 
     @Test

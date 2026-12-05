@@ -12,6 +12,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** A print screen: dots [period] px apart along lattice axes at [angle] degrees (0 to 90), found in [votes] tiles. */
 data class Screen(val period: Double, val angle: Double, val votes: Int = 0)
@@ -62,6 +63,9 @@ internal object ScreenFinder {
     /** Radial frequency of each bin, cycles per px. */
     private val rad = DoubleArray(N * N)
 
+    /** The band's bins, row-major. */
+    private val band: IntArray
+
     private val window = DoubleArray(N)
     private val cosT = DoubleArray(HALF)
     private val sinT = DoubleArray(HALF)
@@ -98,6 +102,7 @@ internal object ScreenFinder {
         }
         val top = rings.max()
         ringBins = Array(top + 1) { lists[it]?.toIntArray() ?: IntArray(0) }
+        band = (0 until N * N).filter { ringOf[it] >= 0 }.toIntArray()
     }
 
     /** Frequency of FFT bin [k], cycles per px (numpy's fftfreq). */
@@ -245,7 +250,7 @@ internal object ScreenFinder {
                     colIm[y] = im[y * N + kx]
                 }
                 fft(colRe, colIm)
-                for (ky in 0 until N) mag[ky * N + kx] = hypot(colRe[ky], colIm[ky])
+                for (ky in 0 until N) mag[ky * N + kx] = sqrt(colRe[ky] * colRe[ky] + colIm[ky] * colIm[ky])
             }
             // A real input's spectrum mirrors through the origin.
             for (ky in 0 until N) {
@@ -258,35 +263,67 @@ internal object ScreenFinder {
             for (ring in ringBins.indices) {
                 val bins = ringBins[ring]
                 if (bins.isEmpty()) continue
-                for (j in bins.indices) sortBuf[j] = mag[bins[j]]
-                java.util.Arrays.sort(sortBuf, 0, bins.size)
-                val m = bins.size / 2
-                ringMedian[ring] = (if (bins.size % 2 == 1) sortBuf[m] else (sortBuf[m - 1] + sortBuf[m]) / 2) + 1e-9
+                val n = bins.size
+                for (j in 0 until n) sortBuf[j] = mag[bins[j]]
+                val m = n / 2
+                val upper = select(sortBuf, n, m)
+                // For an even count, the largest of the lower half (all at or below the m-th once it is selected).
+                val median = if (n % 2 == 1) upper else (upper + maxOf(sortBuf, m)) / 2
+                ringMedian[ring] = median + 1e-9
             }
+            // Outside the band sb stays 0.
             var top = 0.0
-            for (i in 0 until N * N) {
-                val ring = ringOf[i]
-                val v = if (ring >= 0) mag[i] / ringMedian[ring] else 0.0
+            for (i in band) {
+                val v = mag[i] / ringMedian[ringOf[i]]
                 sb[i] = v
                 if (v > top) top = v
             }
             val floor = max(MIN_SHARE * top, MIN_PROMINENCE)
             var best: DoubleArray? = null
-            for (iy in 0 until N) {
-                for (ix in 0 until N) {
-                    val i = iy * N + ix
-                    val v = sb[i]
-                    if (ringOf[i] < 0 || v < floor || v < around(iy, ix)) continue
-                    val part = around((N - ix) and (N - 1), iy) / v
-                    val per = 1 / rad[i]
-                    if (part >= MIN_PARTNER && (best == null || per > best[0] + 0.3)) {
-                        var deg = Math.toDegrees(atan2(freq(iy), freq(ix))) % 180
-                        if (deg < 0) deg += 180
-                        best = doubleArrayOf(per, deg)
-                    }
+            for (i in band) {
+                val v = sb[i]
+                if (v < floor) continue
+                val iy = i / N
+                val ix = i % N
+                if (v < around(iy, ix)) continue
+                val part = around((N - ix) and (N - 1), iy) / v
+                val per = 1 / rad[i]
+                if (part >= MIN_PARTNER && (best == null || per > best[0] + 0.3)) {
+                    var deg = Math.toDegrees(atan2(freq(iy), freq(ix))) % 180
+                    if (deg < 0) deg += 180
+                    best = doubleArrayOf(per, deg)
                 }
             }
             return best
+        }
+
+        /** The largest of [a]'s first [n] values. */
+        private fun maxOf(a: DoubleArray, n: Int): Double {
+            var m = a[0]
+            for (i in 1 until n) if (a[i] > m) m = a[i]
+            return m
+        }
+
+        /** The [k]-th smallest of [a]'s first [n] values (0-based), [a] reordered so smaller ones come before it (Hoare's selection). */
+        private fun select(a: DoubleArray, n: Int, k: Int): Double {
+            var lo = 0
+            var hi = n - 1
+            while (hi > lo) {
+                val pivot = a[(lo + hi) ushr 1]
+                var i = lo
+                var j = hi
+                while (i <= j) {
+                    while (a[i] < pivot) i++
+                    while (a[j] > pivot) j--
+                    if (i <= j) {
+                        val t = a[i]; a[i] = a[j]; a[j] = t
+                        i++
+                        j--
+                    }
+                }
+                if (k <= j) hi = j else if (k >= i) lo = i else return a[k]
+            }
+            return a[k]
         }
 
         /** The largest of [sb] over the 3 x 3 bins around ([y], [x]), wrapping. */

@@ -35,6 +35,7 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.BuiltInModel
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DetectorModel
@@ -100,7 +101,7 @@ object ModelText {
         is UserModel -> imported(context, m)
         is BuiltInModel -> context.getString(
             R.string.ai_model_info_builtin, details(context, m),
-            context.getString(if (m.jpegOnly) R.string.ai_builtin_how_jpeg else R.string.ai_builtin_how_descreen)
+            context.getString(if (m == BuiltInModels.QUICK_DESCREEN) R.string.ai_builtin_how_descreen else R.string.ai_builtin_how_jpeg)
         )
     }
 

@@ -28,15 +28,18 @@ object DownloadAsk {
         }
     }
 
-    /** Downloads [models] not in place, asking first for those [asking] names; [show] shows the dialog, [answered] runs once it is answered. */
+    /**
+     * Downloads [models] not in place, asking first for those [asking] names; [show] shows the
+     * dialog, [answered] runs once it is answered. True when it asks.
+     */
     fun start(
         context: Context, prefs: Prefs, store: ModelStore, models: List<FileSet>,
         answered: () -> Unit = {}, show: (AlertDialog.Builder) -> Unit = { it.show() }
-    ) {
+    ): Boolean {
         val missing = models.distinctBy { it.id }.filter { !store.installed(it) }
         val ask = asking(prefs, store, missing)
         for (m in missing) if (m !in ask) ModelDownloads.start(store, m, confirmed = true)
-        if (ask.isEmpty()) return
+        if (ask.isEmpty()) return false
         var ok = false
         show(
             AlertDialog.Builder(context)
@@ -53,5 +56,6 @@ object DownloadAsk {
                     answered()
                 }
         )
+        return true
     }
 }

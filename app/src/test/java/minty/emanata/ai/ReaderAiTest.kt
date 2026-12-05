@@ -372,6 +372,16 @@ class ReaderAiTest {
     }
 
     @Test
+    fun everyModelMissingStartsAtOnceAndIsListedAsStartedHere() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        ai.refresh()
+        assertTrue(ai.enhance(bookOf(), 0, target, 40, 60) { false } is AiOutcome.Later)
+        assertEquals("both asked for, so one dialog can ask for both", setOf(cleanup.id, upscale.id), downloads.toSet())
+        assertEquals(setOf(cleanup.id, upscale.id), ai.started.value)
+    }
+
+    @Test
     fun aPagePutOffForADownloadOrBatterySaverIsHeldBackButNotOneForHeat() {
         val b = bookOf()
         assertFalse(ai.heldBack())

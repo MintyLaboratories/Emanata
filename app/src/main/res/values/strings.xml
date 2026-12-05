@@ -1163,6 +1163,8 @@
     <string name="pref_cat_cache">Storage &amp; cache</string>
 
     <string name="pref_theme">Theme</string>
+    <string name="pref_pure_black">Pure black in dark mode</string>
+    <string name="pref_pure_black_desc">Black backgrounds; cards and sheets stay slightly lighter</string>
     <string name="pref_language">Language</string>
     <string name="pref_charset">Archive filename charset</string>
     <string name="charset_auto">Auto</string>

@@ -383,6 +383,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             AppCompatDelegate.setDefaultNightMode(mode)
             true
         }
+        // Stored once this returns: the screen comes back with it ([PureBlack]), the others as they show again.
+        findPreference<Preference>(Prefs.KEY_PURE_BLACK)?.setOnPreferenceChangeListener { _, _ ->
+            view?.post { activity?.recreate() }
+            true
+        }
 
         findPreference<Preference>("pref_locale")?.setOnPreferenceChangeListener { _, value ->
             Locales.apply(value as String)

@@ -12,6 +12,11 @@
             app:key="pref_theme"
             app:title="@string/pref_theme"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_pure_black"
+            app:summary="@string/pref_pure_black_desc"
+            app:title="@string/pref_pure_black" />
         <ListPreference
             app:defaultValue="system"
             app:entries="@array/locale_entries"

@@ -40,6 +40,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 ## Theme, language and file list
 
 - **Theme:** system / light / dark.
+- **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
 - **Per-app language:** system or English (Simplified, en-US).
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.
 - **File-list options:** title display, status bar, breadcrumb, quick button.

@@ -189,6 +189,28 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun anItemProcessedWhileOffScreenShowsProcessedOnceAttachedAgain() {
+        val (adapter, rv) = reader()
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        val holder = rv.findViewHolderForAdapterPosition(0) as PageAdapter.PageHolder
+        val image = holder.images[0]
+        // Off screen and still bound, as an item laid out ahead is kept: no longer a child the swap reaches.
+        val lm = rv.layoutManager!!
+        lm.detachView(holder.itemView)
+        adapter.reading(0)
+        idleUntil("page 0 processed") { 0 in enhancer.asked }
+        settled(adapter)
+        shadowOf(Looper.getMainLooper()).idle()
+        val color = { (image.drawable as BitmapDrawable).bitmap.let { it.getPixel(it.width / 2, it.height / 2) } }
+        assertEquals(plain, color())
+        // Shown again without a new bind.
+        lm.attachView(holder.itemView)
+        adapter.onViewAttachedToWindow(holder)
+        assertEquals(processed, color())
+        adapter.release()
+    }
+
+    @Test
     fun zoomsSharpenThePlainPageButNotTheProcessedOne() {
         val (adapter, rv) = reader()
         idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }

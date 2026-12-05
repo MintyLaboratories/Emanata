@@ -12,7 +12,7 @@ The settings screen and what each section holds.
 
 ### Keep it simple
 
-**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, they show tagged Advanced.
+**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, their titles show in the accent color.
 
 ### Search
 
@@ -21,7 +21,7 @@ The settings screen and what each section holds.
 - It ignores case and accents, and lists title matches first.
 - Each result shows its section. An AI step also shows its chain.
 - Tapping a result expands its section, scrolls to it and tints it briefly.
-- With Keep it simple on, matching advanced settings are listed, tagged Advanced. The one opened shows without turning anything on.
+- With Keep it simple on, matching advanced settings are listed too. The one opened shows without turning anything on.
 
 ### When changes apply
 
@@ -40,6 +40,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 ## Theme, language and file list
 
 - **Theme:** system / light / dark.
+- **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
 - **Per-app language:** system or English (Simplified, en-US).
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.
 - **File-list options:** title display, status bar, breadcrumb, quick button.
@@ -101,7 +102,7 @@ Each chain has a model per step, or none. The steps run in this order:
 
 Only a choice is stored, so a step never chosen follows a later default.
 
-Artifact removal and descreen are advanced settings. The switch's summary shows both chains, hidden steps included.
+Advanced: Manga's Artifact removal and Everything else's Descreening. The switch's summary shows both chains, hidden steps included.
 
 ### More upscaling choices
 

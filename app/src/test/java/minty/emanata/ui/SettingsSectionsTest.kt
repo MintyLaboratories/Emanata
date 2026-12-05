@@ -12,6 +12,8 @@ import androidx.preference.TwoStatePreference
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
+import minty.emanata.ai.AiStep
+import minty.emanata.ai.ChainKind
 import minty.emanata.data.Prefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,9 +36,11 @@ class SettingsSectionsTest {
 
     private val advanced = listOf(
         "pref_name_charset", "pref_scale_pages", "pref_scale_zoom", "pref_scale_thumbs", "pref_ring_up", "pref_ring_down", "pref_sharpen",
-        "pref_network_timeout", "pref_tall_threshold", "pref_ai_artifacts", "pref_ai_descreen",
-        "pref_ai_manga_artifacts", "pref_ai_manga_descreen", "pref_ai_sizes", "pref_ai_dot"
+        "pref_network_timeout", "pref_tall_threshold", "pref_ai_descreen", "pref_ai_manga_artifacts", "pref_ai_sizes", "pref_ai_dot"
     )
+
+    /** AI steps shown with Keep it simple on. */
+    private val simpleAi = listOf("pref_ai_artifacts", "pref_ai_upscale", "pref_ai_manga_descreen", "pref_ai_manga_upscale")
 
     @Before
     fun setUp() {
@@ -90,6 +94,7 @@ class SettingsSectionsTest {
         assertTrue((fragment.pref("pref_keep_simple") as TwoStatePreference).isChecked)
         assertTrue(fragment.pref("pref_keep_simple").isVisible)
         for (key in advanced) assertFalse(key, fragment.pref(key).isVisible)
+        for (key in simpleAi) assertTrue(key, fragment.pref(key).isVisible)
         assertTrue(fragment.pref("pref_theme").isVisible)
         assertTrue(fragment.pref("pref_linear_light").isVisible)
     }
@@ -104,7 +109,16 @@ class SettingsSectionsTest {
     }
 
     @Test
-    fun turnedOffAdvancedSettingsShowTagged() {
+    fun eachAiStepIsMarkedAdvancedAsTheReaderSheetHidesIt() {
+        val (_, fragment) = open()
+        for (kind in ChainKind.entries) for (step in AiStep.entries) {
+            val pref = fragment.pref(Prefs.aiKey(step, kind))
+            assertEquals(pref.key, AdvancedSettings.aiStep(step, kind), AdvancedSettings.isAdvanced(pref))
+        }
+    }
+
+    @Test
+    fun turnedOffAdvancedSettingsShowInTheTertiaryColorWithoutATag() {
         val (_, fragment) = open()
         fragment.pref("pref_keep_simple").performClick()
         assertFalse(Prefs(context).keepSimple)
@@ -113,8 +127,9 @@ class SettingsSectionsTest {
             val pref = fragment.pref(key)
             assertTrue(key, pref.isVisible)
             val title = pref.title as Spanned
-            assertTrue(title.toString().endsWith(context.getString(R.string.advanced_tag)))
-            assertEquals(1, title.getSpans(0, title.length, TagSpan::class.java).size)
+            // The color is the only mark: no other span, no text added.
+            assertEquals(key, listOf(ForegroundColorSpan::class.java), title.getSpans(0, title.length, Any::class.java).map { it.javaClass })
+            assertEquals(key, title.toString().trim(), title.toString())
             val color = title.getSpans(0, title.length, ForegroundColorSpan::class.java).single().foregroundColor
             // The tertiary color, muted.
             assertEquals(tertiary and 0xFFFFFF, color and 0xFFFFFF)

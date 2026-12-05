@@ -32,6 +32,9 @@
     <attr name="colorAiDot" format="color" />
     <attr name="colorAiDotOutline" format="color" />
 
+    <!-- The library's top bar: the surface, lifted over pure black. -->
+    <attr name="colorBar" format="color" />
+
     <!-- Scrims: opaque black that code fades, and the small one behind labels on images. -->
     <attr name="colorScrim" format="color" />
     <attr name="colorImageScrim" format="color" />

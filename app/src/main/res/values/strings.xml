@@ -958,6 +958,8 @@
     <string name="page_info_ai_fallback">%1$s run in its place, as results stop at %2$d MP: %3$s</string>
     <string name="page_info_ai_shrunk">Results reduced to %1$d MP as they were made: %2$s</string>
     <string name="page_info_ai_plain">Shown without AI: %1$s</string>
+    <string name="page_info_ai_held">Waiting for your OK to download: %1$s</string>
+    <string name="page_info_ai_allow">Allow</string>
     <string name="page_info_ai_done">Processed</string>
     <string name="page_class_manga">manga</string>
     <string name="page_class_web">web comic</string>

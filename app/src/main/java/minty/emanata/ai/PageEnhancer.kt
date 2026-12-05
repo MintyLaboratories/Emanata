@@ -11,6 +11,9 @@ import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
@@ -106,7 +109,7 @@ interface PageEnhancer {
  * [MAX_INPUT_PIXELS], are skipped) and resampled to exactly the plain page's size, so it swaps in without
  * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
  * on disk beside the page ([ProcessedStore.putDetail]). Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
- * model is still downloading ([download] starts one missing, unless its download failed: a pick
+ * model is still downloading ([download] starts those missing, unless its download failed: a pick
  * or Settings starts that again; a 2x choice whose download failed counts as none, [blocked]); skips pages of vector books,
  * pages drawn in bands, and pages read at a size where no model of the chain runs
  * ([thresholds], read for each page: [AiPages.steps]): the size a page shows at, or its printed
@@ -346,6 +349,11 @@ class ReaderAi internal constructor(
     private var putOffAside = false
 
     override fun heldBack(): Boolean = putOffAside
+
+    private val _started = MutableStateFlow<Set<String>>(emptySet())
+
+    /** The ids of the models this reader started downloading itself for its pages: the reader asks the user's OK for those held for it. */
+    val started: StateFlow<Set<String>> = _started
 
     /** The time of a page that runs the models its chain ran on its last page made: pages shown alike run alike. */
     override fun pageMs(source: PageSource): Long {
@@ -718,10 +726,11 @@ class ReaderAi internal constructor(
         else -> null
     }
 
-    /** The page put off while a model of [needed] is not downloaded, its download started ([download]); null when all are. */
+    /** The page put off while a model of [needed] is not downloaded, the downloads of all those missing started ([download], listed in [started]); null when all are. */
     private fun missing(needed: List<AiModel>): AiOutcome? {
-        val m = needed.firstOrNull { !models.installed(it) } ?: return null
-        download(m)
+        val absent = needed.filter { !models.installed(it) }.ifEmpty { return null }
+        _started.update { s -> s + absent.map { it.id } }
+        absent.forEach(download)
         putOffAside = true
         return AiOutcome.Later
     }

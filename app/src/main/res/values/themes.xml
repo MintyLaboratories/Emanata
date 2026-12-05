@@ -122,7 +122,7 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">true</item>
     </style>
 
-    <!-- Pure black in dark mode (Prefs.pureBlack): changes nothing in light mode. -->
+    <!-- Pure black in dark mode (Prefs.pureBlack): applied in dark mode only; its roles are in values-night. -->
     <style name="ThemeOverlay.Emanata.PureBlack" parent="" />
 
     <!-- The reader is always dark-on-black, whatever the app theme. -->

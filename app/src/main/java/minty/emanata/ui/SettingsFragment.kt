@@ -385,7 +385,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         // Stored once this returns: the screen comes back with it ([PureBlack]), the others as they show again.
         findPreference<Preference>(Prefs.KEY_PURE_BLACK)?.setOnPreferenceChangeListener { _, _ ->
-            view?.post { activity?.recreate() }
+            view?.post { activity?.takeIf { PureBlack.stale(it, prefs) }?.recreate() }
             true
         }
 

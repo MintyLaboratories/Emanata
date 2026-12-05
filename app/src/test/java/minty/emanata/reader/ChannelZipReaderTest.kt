@@ -3,11 +3,18 @@ package minty.emanata.reader
 import minty.emanata.net.RemoteChannel
 import minty.emanata.net.RemoteInput
 import minty.emanata.testing.Waits
+import org.apache.commons.compress.archivers.zip.Zip64Mode
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
+import org.apache.commons.compress.archivers.zip.ZipFile
+import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -88,6 +95,111 @@ class ChannelZipReaderTest {
             }
         } finally {
             pool.shutdownNow()
+        }
+    }
+
+    /**
+     * [bytes] on a share: once [armed], the first read inside each of [meet]'s ranges waits
+     * until one has begun inside each, so reads that take turns never get past it.
+     */
+    private class MeetingShare(private val bytes: ByteArray, private val meet: List<LongRange>) : RemoteInput {
+        override val length: Long = bytes.size.toLong()
+        val begun = CountDownLatch(meet.size)
+        private val seen = ConcurrentHashMap.newKeySet<Int>()
+
+        @Volatile
+        var armed = false
+
+        override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+            if (armed) {
+                val i = meet.indexOfFirst { position in it }
+                if (i >= 0 && seen.add(i)) {
+                    begun.countDown()
+                    if (!begun.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)) throw AssertionError("Read alone at $position")
+                }
+            }
+            if (position >= bytes.size) return -1
+            val n = minOf(count, (bytes.size - position).toInt())
+            System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+            return n
+        }
+
+        override fun close() {}
+    }
+
+    /** Each entry's bytes in [zip], local header to data end, by name. */
+    private fun places(zip: ByteArray): Map<String, LongRange> =
+        ZipFile.builder().setSeekableByteChannel(SeekableInMemoryByteChannel(zip)).get().use { z ->
+            z.entries.asSequence().associate { it.name to (it.localHeaderOffset until it.dataOffset + it.compressedSize) }
+        }
+
+    @Test
+    fun aStoredAndADeflatedEntryReadAtOnceFetchAtTheSameTime() {
+        val random = Random(3)
+        val stored = ByteArray(200_000) { random.nextInt().toByte() }
+        val deflated = ByteArray(300_000) { (it % 97 + it / 5_000).toByte() }
+        val out = ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            zip.putNextEntry(ZipEntry("a.jpg").apply {
+                method = ZipEntry.STORED
+                size = stored.size.toLong()
+                crc = CRC32().apply { update(stored) }.value
+            })
+            zip.write(stored)
+            zip.putNextEntry(ZipEntry("m.jpg"))
+            zip.write(ByteArray(5_000) { 1 })
+            zip.putNextEntry(ZipEntry("b.jpg"))
+            zip.write(deflated)
+            zip.closeEntry()
+        }
+        val bytes = out.toByteArray()
+        val at = places(bytes)
+        val share = MeetingShare(bytes, listOf(at.getValue("a.jpg"), at.getValue("b.jpg")))
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            ChannelZipReader(RemoteChannel(share, readAhead = false), "UTF-8").use { reader ->
+                share.armed = true
+                val start = CountDownLatch(1)
+                val jobs = listOf("a.jpg", "b.jpg").map { name ->
+                    pool.submit(Callable {
+                        start.await()
+                        reader.read(reader.entries.first { it.path == name }) { it.readBytes() }
+                    })
+                }
+                start.countDown()
+                assertArrayEquals(stored, jobs[0].get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+                assertArrayEquals(deflated, jobs[1].get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+                assertEquals(0, share.begun.count)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun entriesWhoseLocalExtraFieldDiffersFromTheDirectorysComeWhole() {
+        val pages = (0 until 4).map { i -> "page $i.jpg" to ByteArray(20_000 + i * 3_000) { (it % (31 + i)).toByte() } }
+        val sink = SeekableInMemoryByteChannel()
+        ZipArchiveOutputStream(sink).use { zip ->
+            zip.setUseZip64(Zip64Mode.Always)
+            for ((i, page) in pages.withIndex()) {
+                val entry = ZipArchiveEntry(page.first)
+                entry.method = if (i % 2 == 0) ZipEntry.STORED else ZipEntry.DEFLATED
+                zip.putArchiveEntry(entry)
+                zip.write(page.second)
+                zip.closeArchiveEntry()
+            }
+        }
+        val bytes = sink.array().copyOf(sink.size().toInt())
+        ZipFile.builder().setSeekableByteChannel(SeekableInMemoryByteChannel(bytes)).get().use { z ->
+            for (e in z.entries) {
+                val at = e.localHeaderOffset.toInt()
+                val local = (bytes[at + 28].toInt() and 0xFF) or ((bytes[at + 29].toInt() and 0xFF) shl 8)
+                assertNotEquals(e.name, e.centralDirectoryExtra.size, local)
+            }
+        }
+        ChannelZipReader(RemoteChannel(SlowShare(bytes, most = 4096), readAhead = false), "UTF-8").use { reader ->
+            for ((name, data) in pages) assertArrayEquals(name, data, reader.read(reader.entries.first { it.path == name }) { it.readBytes() })
         }
     }
 }

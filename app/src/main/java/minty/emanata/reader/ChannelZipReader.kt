@@ -4,19 +4,28 @@ import minty.emanata.net.RemoteChannel
 import org.apache.commons.compress.archivers.zip.UnicodePathExtraField
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipFile
+import java.io.EOFException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.channels.SeekableByteChannel
 import java.nio.charset.Charset
 import java.util.zip.CRC32
+import java.util.zip.Inflater
+import java.util.zip.InflaterInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 
 /**
  * Reads a zip/cbz archive from a channel it closes (a file on a share, in place):
- * the central directory first, then only the entries asked for; an entry's local
- * header is read only when the entry is, under the channel's lock. Commons Compress
- * serializes its streams' reads on that lock, so entries stream concurrently. Names are read as UTF-8, which never fails, or
+ * the central directory first, then only the entries asked for. On a share ([RemoteChannel])
+ * a stored or deflated entry is read at its place with its local header ([openAtPlace]),
+ * apart from the channel's lock, so pages read at once never wait on each other. Other
+ * entries go through Commons Compress: their local header is read under the channel's lock,
+ * on which its streams serialize their reads, and the channel hears of their data as it is
+ * about to be read whole. Names are read as UTF-8, which never fails, or
  * as their Unicode Path extra fields give them, and those not given as Unicode again in
  * the charset [charsetName] gives ([NameCharset.resolve]), as [ZipReader] reads them.
- * A [RemoteChannel] hears of each entry's data as it is about to be read whole.
  */
 class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: String) : ArchiveReader {
     /** The share's file, told of each entry about to be read whole. */
@@ -68,6 +77,7 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
 
     override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T {
         val e = native[entry.index]
+        if (remote != null && atPlace(e)) return openAtPlace(remote, e, entry.path).use(block)
         // Opening a stream reads the entry's local header with a seek and a read of their own,
         // into a buffer the zip shares across entries: both under the lock its streams take.
         val opened = synchronized(channel) { zip.getInputStream(e) }
@@ -78,7 +88,82 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
         }
     }
 
+    /** True when [e] is read at its place ([openAtPlace]): stored or deflated, not encrypted, where the directory says. */
+    private fun atPlace(e: ZipArchiveEntry): Boolean =
+        (e.method == ZipEntry.STORED || e.method == ZipEntry.DEFLATED) && !e.generalPurposeBit.usesEncryption() &&
+            e.localHeaderOffset >= 0 && e.compressedSize >= 0
+
+    /**
+     * [e]'s data read at its place on the share ([RemoteChannel.streamAt]), its local header
+     * with it: no shared position or buffer, so entries opened at once neither wait on nor
+     * spoil each other. Deflated data is inflated as it streams.
+     */
+    private fun openAtPlace(remote: RemoteChannel, e: ZipArchiveEntry, path: String): InputStream {
+        val at = e.localHeaderOffset
+        // The local name and extra field are most often as long as the directory's: header and data in one fetch.
+        val guess = LOCAL_BYTES + (e.rawName?.size ?: 0) + e.centralDirectoryExtra.size
+        val first = remote.streamAt(at, guess + e.compressedSize)
+        val data = try {
+            val head = ByteArray(LOCAL_BYTES)
+            readFully(first, head, path)
+            val b = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
+            if (b.getInt(0) != LOCAL_SIG) throw ZipException("No local header for $path")
+            val skip = (b.getShort(26).toInt() and 0xFFFF) + (b.getShort(28).toInt() and 0xFFFF)
+            if (LOCAL_BYTES + skip == guess) {
+                readFully(first, ByteArray(skip), path)
+                first
+            } else {
+                first.close()
+                remote.streamAt(at + LOCAL_BYTES + skip, e.compressedSize)
+            }
+        } catch (t: Throwable) {
+            first.close()
+            throw t
+        }
+        return if (e.method == ZipEntry.STORED) data else Inflating(data)
+    }
+
+    private fun readFully(stream: InputStream, into: ByteArray, path: String) {
+        var n = 0
+        while (n < into.size) {
+            val r = stream.read(into, n, into.size - n)
+            if (r < 0) throw EOFException("Zip ends inside $path")
+            n += r
+        }
+    }
+
+    /** Inflates raw deflate data from [input]; its inflater is let go on close. */
+    private class Inflating(input: InputStream) : InflaterInputStream(input, Inflater(true), INFLATE_BUFFER_BYTES) {
+        private var ended = false
+
+        // Raw deflate data may need one byte past its end to finish, as java.util.zip.ZipFile gives it.
+        override fun fill() {
+            if (ended) throw EOFException("Deflated data ends early")
+            len = `in`.read(buf, 0, buf.size)
+            if (len < 0) {
+                buf[0] = 0
+                len = 1
+                ended = true
+            }
+            inf.setInput(buf, 0, len)
+        }
+
+        override fun close() {
+            try {
+                super.close()
+            } finally {
+                inf.end()
+            }
+        }
+    }
+
     override fun close() {
         runCatching { zip.close() }
+    }
+
+    private companion object {
+        const val LOCAL_SIG = 0x04034b50
+        const val LOCAL_BYTES = 30
+        const val INFLATE_BUFFER_BYTES = 64 * 1024
     }
 }

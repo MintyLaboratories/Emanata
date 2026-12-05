@@ -1,0 +1,136 @@
+package minty.emanata.data
+
+import android.app.Application
+import android.content.Context
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.data.SearchSites.Problem
+import minty.emanata.util.Backup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** Search sites: presets, validation, order, URLs, storage and backups. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class SearchSitesTest {
+
+    private lateinit var context: Context
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+    }
+
+    private val a = SearchSite("A", "https://a.example/?q={q}")
+    private val b = SearchSite("B", "https://b.example/find/{q}", enabled = false)
+    private val c = SearchSite("C", "http://c.example/s?k={q}&x=1")
+
+    @Test
+    fun presetsStartWithLeagueOfComicGeeksAndLeaveTheLastTwoOff() {
+        val sites = Prefs(context).searchSites
+        assertEquals(SearchSites.PRESETS, sites)
+        assertEquals(
+            listOf("League of Comic Geeks", "ComicVine", "Grand Comics Database", "MangaUpdates", "AniList", "Goodreads", "Internet Archive", "DuckDuckGo"),
+            sites.all.map { it.name }
+        )
+        assertEquals("https://leagueofcomicgeeks.com/search?keyword={q}", sites.all[0].template)
+        assertEquals(listOf("Internet Archive", "DuckDuckGo"), sites.all.filter { !it.enabled }.map { it.name })
+        assertTrue(sites.all.none { "google" in it.template.lowercase() })
+        assertTrue(sites.all.all { SearchSites.templateProblem(it.template) == null })
+    }
+
+    @Test
+    fun aTemplateMustBeHttpOrHttpsWithAHostAndHoldTheQuery() {
+        assertNull(SearchSites.templateProblem("https://x.example/?q={q}"))
+        assertNull(SearchSites.templateProblem("HTTP://x.example/{q}"))
+        assertEquals(Problem.NO_QUERY, SearchSites.templateProblem("https://x.example/?q="))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("ftp://x.example/{q}"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("javascript:alert({q})"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https:///{q}"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("x.example/?q={q}"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://x .example/{q}"))
+    }
+
+    @Test
+    fun aNameMustBeGivenAndUnlikeTheOthers() {
+        val sites = SearchSites(listOf(a, b))
+        assertEquals(Problem.NO_NAME, sites.problem("  ", a.template))
+        assertEquals(Problem.SAME_NAME, sites.problem(" a ", c.template))
+        // A site keeps its own name when edited.
+        assertNull(sites.problem("A", c.template, index = 0))
+        assertEquals(Problem.SAME_NAME, sites.problem("A", c.template, index = 1))
+        assertEquals(Problem.NO_QUERY, sites.problem("C", "https://c.example/"))
+        assertNull(sites.problem("C", c.template))
+    }
+
+    @Test
+    fun theUrlHoldsTheQueryEncoded() {
+        assertEquals("https://a.example/?q=Zorp%20%231%20%26%20%C3%A9t%C3%A9%2Bx", a.url(" Zorp #1 & été+x "))
+        assertEquals("https://b.example/find/a%2Fb", b.url("a/b"))
+        assertEquals("http://c.example/s?k=x&x=1", c.url("x"))
+        assertEquals("https://d.example/x%3F", SearchSite("D", "https://d.example/{q}").url("x?"))
+    }
+
+    @Test
+    fun enabledSitesKeepTheirOrderAndDisabledOnesStayListed() {
+        val sites = SearchSites(listOf(a, b, c))
+        assertEquals(listOf(a, c), sites.enabled)
+        assertEquals(c, sites.enabled("c"))
+        assertNull(sites.enabled("B"))
+        val on = sites.withEnabled(1, true)
+        assertEquals(listOf("A", "B", "C"), on.enabled.map { it.name })
+        assertEquals(listOf("A", "B", "C"), sites.withEnabled(0, false).all.map { it.name })
+    }
+
+    @Test
+    fun sitesAreAddedEditedRemovedAndMoved() {
+        val sites = SearchSites(listOf(a, b))
+        assertEquals(listOf(a, b, c), sites.added(c).all)
+        assertEquals(listOf(c, b), sites.replaced(0, c).all)
+        assertEquals(listOf(b), sites.removed(0).all)
+        val three = SearchSites(listOf(a, b, c))
+        assertEquals(listOf(c, a, b), three.moved(2, 0).all)
+        assertEquals(listOf(b, c, a), three.moved(0, 2).all)
+        assertSame(three, three.moved(1, 1))
+        assertSame(three, three.moved(0, 3))
+    }
+
+    @Test
+    fun storedSitesRoundTripAndEmptyStaysEmpty() {
+        val prefs = Prefs(context)
+        val sites = SearchSites(listOf(c, b))
+        prefs.searchSites = sites
+        assertEquals(sites, Prefs(context).searchSites)
+        prefs.searchSites = SearchSites(emptyList())
+        assertEquals(emptyList<SearchSite>(), Prefs(context).searchSites.all)
+    }
+
+    @Test
+    fun decodingDropsBadSitesAndFallsBackToPresetsOnGarbage() {
+        val json = """[{"name":"A","url":"https://a.example/?q={q}"},{"name":"X","url":"file:///{q}"},{"name":"a","url":"https://z.example/{q}"},""" +
+            """{"url":"https://y.example/{q}"},3,{"name":"B","url":"https://b.example/find/{q}","on":false}]"""
+        assertEquals(listOf(a, b), SearchSites.decode(json).all)
+        assertEquals(SearchSites.PRESETS, SearchSites.decode("not json"))
+        assertEquals(SearchSites.PRESETS, SearchSites.decode(null))
+    }
+
+    @Test
+    fun aBackupCarriesTheSites() {
+        val sites = SearchSites(listOf(b, a, c))
+        Prefs(context).searchSites = sites
+        val json = Backup.export(context, withPasswords = false, deviceId = null)
+        setUp()
+        assertEquals(SearchSites.PRESETS, Prefs(context).searchSites)
+        assertTrue(Backup.import(context, json, deviceId = null))
+        assertEquals(sites, Prefs(context).searchSites)
+    }
+}

@@ -1,0 +1,100 @@
+package minty.emanata.data
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
+import java.net.URLEncoder
+import java.util.Locale
+
+/** A site to search: [name] and a URL [template] holding [SearchSites.QUERY] where the query goes. */
+data class SearchSite(val name: String, val template: String, val enabled: Boolean = true) {
+
+    /** [template] with [query] URL-encoded in place of each `{q}`; a space becomes `%20`, valid in a path and a query. */
+    fun url(query: String): String =
+        template.replace(SearchSites.QUERY, URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20"))
+}
+
+/** The search sites, in order, each enabled or not; a disabled site stays listed. */
+data class SearchSites(val all: List<SearchSite>) {
+
+    /** The enabled sites, in order: what pickers offer. */
+    val enabled: List<SearchSite> get() = all.filter { it.enabled }
+
+    /** The enabled site named [name] (case ignored), or null. */
+    fun enabled(name: String): SearchSite? = enabled.firstOrNull { it.name.equals(name, ignoreCase = true) }
+
+    fun added(site: SearchSite) = SearchSites(all + site)
+
+    fun replaced(index: Int, site: SearchSite) = SearchSites(all.toMutableList().also { it[index] = site })
+
+    fun removed(index: Int) = SearchSites(all.toMutableList().also { it.removeAt(index) })
+
+    fun withEnabled(index: Int, enabled: Boolean) = replaced(index, all[index].copy(enabled = enabled))
+
+    /** The site at [from] moved to [to]; this when either is out of range or they are the same. */
+    fun moved(from: Int, to: Int): SearchSites {
+        if (from == to || from !in all.indices || to !in all.indices) return this
+        return SearchSites(all.toMutableList().also { it.add(to, it.removeAt(from)) })
+    }
+
+    /** Why [name] and [template] cannot be saved as the site at [index] (null for a new one), or null when they can. */
+    fun problem(name: String, template: String, index: Int? = null): Problem? {
+        val n = name.trim()
+        if (n.isEmpty()) return Problem.NO_NAME
+        if (all.withIndex().any { (i, s) -> i != index && s.name.trim().equals(n, ignoreCase = true) }) return Problem.SAME_NAME
+        return templateProblem(template)
+    }
+
+    fun encode(): String = JSONArray().apply {
+        for (s in all) put(JSONObject().put("name", s.name).put("url", s.template).put("on", s.enabled))
+    }.toString()
+
+    enum class Problem { NO_NAME, SAME_NAME, NOT_WEB, NO_QUERY }
+
+    companion object {
+        const val QUERY = "{q}"
+
+        /** The sites a fresh install has, removable like any other. No Google. */
+        val PRESETS = SearchSites(
+            listOf(
+                SearchSite("League of Comic Geeks", "https://leagueofcomicgeeks.com/search?keyword={q}"),
+                SearchSite("ComicVine", "https://comicvine.gamespot.com/search/?q={q}"),
+                SearchSite("Grand Comics Database", "https://www.comics.org/searchNew/?q={q}"),
+                SearchSite("MangaUpdates", "https://www.mangaupdates.com/site/search/result?search={q}"),
+                SearchSite("AniList", "https://anilist.co/search/manga?search={q}"),
+                SearchSite("Goodreads", "https://www.goodreads.com/search?q={q}"),
+                SearchSite("Internet Archive", "https://archive.org/search?query={q}", enabled = false),
+                SearchSite("DuckDuckGo", "https://duckduckgo.com/?q={q}", enabled = false),
+            )
+        )
+
+        /** Why [template] is not a usable URL template, or null: http or https with a host, holding [QUERY]. */
+        fun templateProblem(template: String): Problem? {
+            val t = template.trim()
+            if (QUERY !in t) return Problem.NO_QUERY
+            val uri = runCatching { URI(t.replace(QUERY, "q")) }.getOrNull() ?: return Problem.NOT_WEB
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            if (scheme != "http" && scheme != "https" || uri.host.isNullOrEmpty()) return Problem.NOT_WEB
+            return null
+        }
+
+        /** The sites [encoded] holds, those not usable dropped; [PRESETS] when nothing was stored or it cannot be read. */
+        fun decode(encoded: String?): SearchSites {
+            if (encoded == null) return PRESETS
+            val arr = runCatching { JSONArray(encoded) }.getOrNull() ?: return PRESETS
+            val out = ArrayList<SearchSite>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val name = (o.opt("name") as? String)?.trim() ?: continue
+                val url = (o.opt("url") as? String)?.trim() ?: continue
+                val on = o.opt("on") as? Boolean ?: true
+                if (SearchSites(out).problem(name, url) == null) out += SearchSite(name, url, on)
+            }
+            return SearchSites(out)
+        }
+
+        /** The sites stored in [context]'s settings. */
+        fun of(context: Context): SearchSites = Prefs(context).searchSites
+    }
+}

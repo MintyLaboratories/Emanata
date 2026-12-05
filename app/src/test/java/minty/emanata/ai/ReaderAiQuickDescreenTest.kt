@@ -131,6 +131,18 @@ class ReaderAiQuickDescreenTest {
     }
 
     @Test
+    fun aScreenedPageShownReducedAtFitShowsTheFilterOutputAtThatSize() {
+        // Two thirds of its side: above the default cleanup handle, below the page's own pixels.
+        val w = W * 2 / 3
+        val h = H * 2 / 3
+        val done = ai.enhance(Book(screened), 0, Target(w, h), w, h) { false } as AiOutcome.Done
+        assertEquals(1, gpu.runs.size)
+        assertEquals(w, done.bitmap.width)
+        assertEquals(h, done.bitmap.height)
+        assertEquals(GRAY, Color.red(done.bitmap.getPixel(w / 2, h / 2)))
+    }
+
+    @Test
     fun aPageWithoutAScreenPassesAsItIs() {
         val out = enhance(plain)
         assertEquals(Fallback.UNNEEDED, (out as AiOutcome.Skipped).why)

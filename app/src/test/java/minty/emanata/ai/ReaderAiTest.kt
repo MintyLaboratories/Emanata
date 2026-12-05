@@ -188,6 +188,28 @@ class ReaderAiTest {
     }
 
     @Test
+    fun aOneXModelOnAPageShownReducedAtFitHandsBackItsOutputAtThatSize() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first { it.scale == 1 }
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        install(cleanup)
+        val oneX = FakeRuntime(make = { gpu, _ -> FakeModel(scale = 1, reach = 1, onGpu = gpu) })
+        ai.close()
+        ai = reader(runtime = oneX)
+        // 90 x 135 shown at 60 x 90: two thirds of its side, above the cleanup handle, fewer pixels than the page.
+        val b = bookOf(90, 135)
+        val made = ai.enhance(b, 0, Target(60, 90), 60, 90) { false } as AiOutcome.Done
+        assertEquals(60, made.bitmap.width)
+        assertEquals(90, made.bitmap.height)
+        assertTrue("the model ran on the page", oneX.opened.any { (it as FakeModel).runs.get() > 0 })
+        assertNull("nothing left out at fit", ai.note(b, 0)!!.why)
+        assertEquals(emptyList<String>(), ai.note(b, 0)!!.small)
+        val back = ai.enhance(b, 0, Target(60, 90), 60, 90) { false } as AiOutcome.Done
+        assertTrue("read back at fit too", back.stored)
+        assertTrue(back.bitmap.sameAs(made.bitmap))
+    }
+
+    @Test
     fun aPageMadeKeepsTheModelsFullSizeOutputAsItsDetailAndAPageReadBackTheOneKeptOnDisk() {
         install(upscale)
         val b = bookOf()

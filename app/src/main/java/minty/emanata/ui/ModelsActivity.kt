@@ -98,7 +98,10 @@ object ModelText {
         is JpegLevelModel -> attribution(context, m, m.source)
         is ShaderModel -> attribution(context, m, m.source)
         is UserModel -> imported(context, m)
-        is BuiltInModel -> context.getString(R.string.ai_model_info_builtin, details(context, m))
+        is BuiltInModel -> context.getString(
+            R.string.ai_model_info_builtin, details(context, m),
+            context.getString(if (m.jpegOnly) R.string.ai_builtin_how_jpeg else R.string.ai_builtin_how_descreen)
+        )
     }
 
     /** What a model manager's row of [m] shows once tapped: its full name where its row shows a shorter one, then everything known of it ([info]). */
@@ -142,6 +145,7 @@ object ModelText {
         ModelBlurb.DESCREEN_V3 -> R.string.ai_blurb_descreen_v3
         ModelBlurb.ARTIFACT_REMOVAL -> R.string.ai_blurb_artifact_removal
         ModelBlurb.JPEG_CLEANUP -> R.string.ai_blurb_jpeg_cleanup
+        ModelBlurb.QUICK_DESCREEN -> R.string.ai_blurb_quick_descreen
         ModelBlurb.WAIFU2X_ART -> R.string.ai_blurb_waifu2x_art
         ModelBlurb.WAIFU2X_ART_AUTO -> R.string.ai_blurb_waifu2x_art_auto
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir

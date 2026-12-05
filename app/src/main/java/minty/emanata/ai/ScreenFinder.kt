@@ -1,5 +1,6 @@
 package minty.emanata.ai
 
+import minty.emanata.reader.LibPixels
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
@@ -113,11 +114,33 @@ internal object ScreenFinder {
      * first; empty when there is none. Works on [threads] threads; throws [CancellationException] once [canceled].
      */
     fun find(luma: FloatArray, width: Int, height: Int, threads: Int = 1, canceled: () -> Boolean = { false }): List<Screen> =
-        screens(votes(rowsOf(luma, width), width, height, threads, canceled))
+        screens(votes(width, height, threads, canceled) { kotlinVoter(rowsOf(luma, width)) })
 
-    /** [find] on a page of RGBA bytes ([rgba], [width] x [height]): luma as the prototype takes it, (0.299 R + 0.587 G + 0.114 B) / 255. */
-    fun find(rgba: ByteBuffer, width: Int, height: Int, threads: Int = 1, canceled: () -> Boolean = { false }): List<Screen> =
-        screens(votes(rowsOf(rgba, width), width, height, threads, canceled))
+    /**
+     * [find] on a page of RGBA bytes ([rgba], [width] x [height]): luma as the prototype takes it,
+     * (0.299 R + 0.587 G + 0.114 B) / 255. [native]: tiles vote in the app's native library
+     * (`screen_find.c`, the same votes with single-precision FFTs, several times faster).
+     */
+    fun find(
+        rgba: ByteBuffer, width: Int, height: Int, threads: Int = 1, canceled: () -> Boolean = { false },
+        native: Boolean = rgba.isDirect && LibPixels.loaded
+    ): List<Screen> = screens(votes(width, height, threads, canceled) { if (native) nativeVoter(rgba, width) else kotlinVoter(rowsOf(rgba, width)) })
+
+    /** A worker's vote of the tile at (x, y), or null. */
+    fun interface Voter {
+        fun vote(tx: Int, ty: Int): DoubleArray?
+    }
+
+    private fun kotlinVoter(luma: Rows): Voter {
+        val tile = Tile()
+        return Voter { tx, ty -> tile.vote(luma, tx, ty) }
+    }
+
+    private fun nativeVoter(rgba: ByteBuffer, width: Int): Voter {
+        val scratch = ByteBuffer.allocateDirect(LibPixels.screenScratchBytes())
+        val out = DoubleArray(2)
+        return Voter { tx, ty -> if (LibPixels.screenVote(rgba, width, tx, ty, scratch, out)) out.copyOf() else null }
+    }
 
     /** A page's luma, [n] px of row [y] from column [x] into [out] at [at]. */
     fun interface Rows {
@@ -137,8 +160,8 @@ internal object ScreenFinder {
         }
     }
 
-    /** One vote (period, angle in degrees 0 to 180) per tile of the page that holds a lattice. */
-    fun votes(luma: Rows, width: Int, height: Int, threads: Int = 1, canceled: () -> Boolean = { false }): List<DoubleArray> {
+    /** One vote (period, angle in degrees 0 to 180) per tile of the page that holds a lattice, each worker voting with its own [voter]. */
+    fun votes(width: Int, height: Int, threads: Int = 1, canceled: () -> Boolean = { false }, voter: () -> Voter): List<DoubleArray> {
         val origins = ArrayList<Long>()
         if (width >= N && height >= N) {
             for (ty in 0..height - N step HALF) for (tx in 0..width - N step HALF) origins += (ty.toLong() shl 32) or tx.toLong()
@@ -148,13 +171,13 @@ internal object ScreenFinder {
         val failed = AtomicReference<Throwable?>()
         val work = Runnable {
             try {
-                val tile = Tile()
+                val v = voter()
                 while (failed.get() == null) {
                     val i = next.getAndIncrement()
                     if (i >= origins.size) break
                     if (i % 16 == 0 && canceled()) throw CancellationException("screen search canceled")
                     val o = origins[i]
-                    found[i] = tile.vote(luma, (o and 0xFFFFFFFFL).toInt(), (o ushr 32).toInt())
+                    found[i] = v.vote((o and 0xFFFFFFFFL).toInt(), (o ushr 32).toInt())
                 }
             } catch (t: Throwable) {
                 failed.compareAndSet(null, t)

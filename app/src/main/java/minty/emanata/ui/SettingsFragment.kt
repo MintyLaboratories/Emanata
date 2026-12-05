@@ -626,7 +626,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             for (j in 0 until section.preferenceCount) {
                 val pref = section.getPreference(j)
-                if (AdvancedSettings.isAdvanced(pref)) pref.title = AdvancedSettings.styled(pref.title ?: "", tertiary)
+                if (AdvancedSettings.isAdvanced(pref)) {
+                    val styled = AdvancedSettings.styled(pref.title ?: "", tertiary)
+                    // setTitle skips a title equal as text: clear it first so the color sticks.
+                    pref.title = null
+                    pref.title = styled
+                }
             }
         }
         AdvancedSettings.apply(screen, prefs.keepSimple)

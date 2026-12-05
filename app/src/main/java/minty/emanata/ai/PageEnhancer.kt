@@ -25,6 +25,7 @@ import minty.emanata.reader.Plan
 import minty.emanata.reader.ProcessedDetail
 import minty.emanata.reader.Target
 import minty.emanata.reader.Urgency
+import minty.emanata.util.Traces
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
@@ -612,7 +613,7 @@ class ReaderAi internal constructor(
                 val steps = if (jpeg != null) sized else sized.filter { it.index !in filtering }
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val filters = if (jpeg == null) emptyMap() else filtering.associateWith {
-                    PageFilter { page, gray, stop -> DeJpeg.filter(page, jpeg, gray, threads, stop) }
+                    PageFilter { page, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(page, jpeg, gray, threads, stop) } }
                 }
                 // The models that run each step: a step's 2x choice or the fallback 2x model where its own output would pass the cap.
                 val runs = running.toMutableList()
@@ -743,7 +744,7 @@ class ReaderAi internal constructor(
     /** The tables of page [index] of [source] when it is a JPEG; null otherwise, or when its file cannot be read. */
     private fun tablesOf(source: PageSource, index: Int): JpegTables? =
         try {
-            source.pageBytes(index)?.let(JpegTables::parse)
+            Traces.section("jpeg tables") { source.pageBytes(index)?.let(JpegTables::parse) }
         } catch (e: java.io.IOException) {
             Log.w(TAG, "page $index: header not read (${e.message})")
             null

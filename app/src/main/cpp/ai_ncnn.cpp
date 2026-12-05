@@ -131,12 +131,20 @@ private:
     std::unordered_map<void*, size_t> out;
 };
 
-/** ncnn's GPU blob allocator, counting the buffers and images it hands out in [usage]. */
+/**
+ * ncnn's GPU blob allocator, counting the buffers and images it hands out in [usage], and the
+ * largest buffer asked for since [largest] was last reset.
+ */
 class CountingVkAllocator : public ncnn::VkBlobAllocator {
 public:
     CountingVkAllocator(const ncnn::VulkanDevice* vkdev, Usage* usage) : ncnn::VkBlobAllocator(vkdev), usage(usage) {}
 
+    std::atomic<uint64_t> largest{0};
+
     ncnn::VkBufferMemory* fastMalloc(size_t size) override {
+        uint64_t most = largest.load();
+        while (size > most && !largest.compare_exchange_weak(most, size)) {
+        }
         ncnn::VkBufferMemory* m = ncnn::VkBlobAllocator::fastMalloc(size);
         if (m) usage->add((int64_t) m->capacity);
         return m;
@@ -180,9 +188,27 @@ int64_t gpuBytes() {
     return sum;
 }
 
+/** The largest buffer one shader may address on the GPU: the lesser of maxStorageBufferRange and maxMemoryAllocationSize. */
+uint64_t bufferLimit(const ncnn::GpuInfo& info) {
+    uint64_t buffer = info.physicalDeviceProperties().limits.maxStorageBufferRange;
+    if (info.support_VK_KHR_maintenance3() && ncnn::vkGetPhysicalDeviceProperties2KHR) {
+        VkPhysicalDeviceMaintenance3PropertiesKHR m3{};
+        m3.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES;
+        VkPhysicalDeviceProperties2KHR p2{};
+        p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2_KHR;
+        p2.pNext = &m3;
+        ncnn::vkGetPhysicalDeviceProperties2KHR(info.physicalDevice(), &p2);
+        if (m3.maxMemoryAllocationSize > 0) buffer = std::min<uint64_t>(buffer, m3.maxMemoryAllocationSize);
+    }
+    return buffer;
+}
+
 struct Model {
     // First, so the allocators counting in it go before it.
     Usage usage;
+    /** On the GPU, [bufferLimit]; the largest buffer of the last run. */
+    uint64_t buffer_limit = 0;
+    uint64_t last_largest = 0;
     /** What loading the weights took: the native heap's growth, and on the GPU its heaps' growth. */
     int64_t weights = 0;
     ncnn::Net net;
@@ -244,6 +270,8 @@ constexpr jint OK = 0;
 constexpr jint FAILED_INPUT = -1;
 constexpr jint FAILED_RUN = -2;
 constexpr jint FAILED_OUTPUT = -3;
+// A feature map past the GPU's largest buffer: the output is wrong, so none is written.
+constexpr jint FAILED_BUFFER = -4;
 
 // fp16 modes, as bits (GpuInfo's Fp16Modes on the Kotlin side).
 constexpr jint FP16_STORAGE = 1;
@@ -260,6 +288,16 @@ void place(const Model* m) {
     thread_local int placed = -1;
     const int powersave = m->gpu ? 0 : 2;
     if (placed != powersave && ncnn::set_cpu_powersave(powersave) == 0) placed = powersave;
+}
+
+/** Notes the last run's largest GPU buffer; true, logged, when past what one shader addresses. */
+bool overLimit(Model* m) {
+    if (!m->gpu) return false;
+    m->last_largest = m->blob_vk->largest.load();
+    if (m->last_largest <= m->buffer_limit) return false;
+    LOGW("feature map of %llu bytes past the GPU's largest buffer, %llu bytes", (unsigned long long) m->last_largest,
+         (unsigned long long) m->buffer_limit);
+    return true;
 }
 
 }  // namespace
@@ -286,16 +324,7 @@ Java_minty_emanata_ai_LibNcnn_nGpu(JNIEnv* env, jclass) {
     {
         const ncnn::GpuInfo& info = ncnn::get_gpu_info();
         ncnn::VulkanDevice* vkdev = ncnn::get_gpu_device();
-        uint64_t buffer = info.physicalDeviceProperties().limits.maxStorageBufferRange;
-        if (info.support_VK_KHR_maintenance3() && ncnn::vkGetPhysicalDeviceProperties2KHR) {
-            VkPhysicalDeviceMaintenance3PropertiesKHR m3{};
-            m3.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MAINTENANCE_3_PROPERTIES;
-            VkPhysicalDeviceProperties2KHR p2{};
-            p2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2_KHR;
-            p2.pNext = &m3;
-            ncnn::vkGetPhysicalDeviceProperties2KHR(info.physicalDevice(), &p2);
-            if (m3.maxMemoryAllocationSize > 0) buffer = std::min<uint64_t>(buffer, m3.maxMemoryAllocationSize);
-        }
+        const uint64_t buffer = bufferLimit(info);
         s = std::string(info.device_name()) + "\t" + std::to_string(vkdev ? vkdev->get_heap_budget() : 0) + "\t" +
             std::to_string((info.support_fp16_storage() ? FP16_STORAGE : 0) | (info.support_fp16_packed() ? FP16_PACKED : 0) |
                            (info.support_fp16_arithmetic() ? FP16_ARITHMETIC : 0)) +
@@ -318,6 +347,7 @@ Java_minty_emanata_ai_LibNcnn_nOpen(JNIEnv* env, jclass, jstring param, jstring 
     if (gpu && gpu_acquire()) {
         m->gpu = true;
         m->vkdev = ncnn::get_gpu_device();
+        m->buffer_limit = bufferLimit(ncnn::get_gpu_info());
         m->blob_vk = new CountingVkAllocator(m->vkdev, &m->usage);
         m->staging_vk = new ncnn::VkStagingAllocator(m->vkdev);
         m->net.opt.use_vulkan_compute = true;
@@ -399,12 +429,14 @@ Java_minty_emanata_ai_LibNcnn_nRun(JNIEnv* env, jclass, jlong handle, jobject sr
         ex.set_blob_allocator(&m->blob);
         ex.set_workspace_allocator(&m->workspace);
         if (m->gpu) {
+            m->blob_vk->largest = 0;
             ex.set_blob_vkallocator(m->blob_vk);
             ex.set_workspace_vkallocator(m->blob_vk);
             ex.set_staging_vkallocator(m->staging_vk);
         }
         if (ex.input(m->input.c_str(), in) != 0 || ex.extract(m->output.c_str(), out) != 0) return FAILED_RUN;
     }
+    if (overLimit(m)) return FAILED_BUFFER;
     if (out.empty() || out.dims != 3 || out.c < 3 || out.elempack != 1) return FAILED_RUN;
     jint dims[2] = {out.w, out.h};
     env->SetIntArrayRegion(size, 0, 2, dims);
@@ -468,12 +500,14 @@ Java_minty_emanata_ai_LibNcnn_nMap(JNIEnv* env, jclass, jlong handle, jobject sr
         ex.set_blob_allocator(&m->blob);
         ex.set_workspace_allocator(&m->workspace);
         if (m->gpu) {
+            m->blob_vk->largest = 0;
             ex.set_blob_vkallocator(m->blob_vk);
             ex.set_workspace_vkallocator(m->blob_vk);
             ex.set_staging_vkallocator(m->staging_vk);
         }
         if (ex.input(m->input.c_str(), in) != 0 || ex.extract(m->output.c_str(), out) != 0) return nullptr;
     }
+    if (overLimit(m)) return nullptr;
     if (out.empty() || out.elempack != 1 || out.w <= 0 || out.h <= 0) return nullptr;
     const jsize n = (jsize) out.w * out.h;
     jfloatArray values = env->NewFloatArray(n);
@@ -500,6 +534,12 @@ Java_minty_emanata_ai_LibNcnn_nPeak(JNIEnv*, jclass, jlong handle) {
 JNIEXPORT jlong JNICALL
 Java_minty_emanata_ai_LibNcnn_nWeights(JNIEnv*, jclass, jlong handle) {
     return (jlong) reinterpret_cast<Model*>(handle)->weights;
+}
+
+/** Bytes of the largest GPU buffer the model's last run asked for; 0 on the CPU. */
+JNIEXPORT jlong JNICALL
+Java_minty_emanata_ai_LibNcnn_nLargestBuffer(JNIEnv*, jclass, jlong handle) {
+    return (jlong) reinterpret_cast<Model*>(handle)->last_largest;
 }
 
 /** Frees the buffers a model keeps between runs; its weights stay. */

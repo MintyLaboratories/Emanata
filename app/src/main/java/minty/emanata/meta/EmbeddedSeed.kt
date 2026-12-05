@@ -94,7 +94,7 @@ data class EmbeddedSeed(
          */
         fun of(info: ComicInfo, pageNames: List<String?>, entries: List<ArchiveEntry>, hash: Xxh3): EmbeddedSeed? {
             val data = info.emanata ?: return null
-            val actual = if (data.version == PagesHash.VERSION && data.pages != null) PagesHash.of(entries, hash) else null
+            val actual = if (data.version in PagesHash.KNOWN && data.pages != null) PagesHash.of(entries, hash, data.version) else null
             val bound = actual != null && actual == data.pages
             val sizeOf = HashMap<String, Long>()
             for (e in entries) sizeOf.putIfAbsent(e.path, e.size)

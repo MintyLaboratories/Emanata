@@ -42,7 +42,7 @@ class EmanataDataTest {
     @Test
     fun theElementDeclaresItsNamespaceOnItself() {
         val xml = data.xml()
-        assertTrue(xml, xml.startsWith("<em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\" pages=\"0123456789abcdef\""))
+        assertTrue(xml, xml.startsWith("<em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"2\" pages=\"0123456789abcdef\""))
         // A namespace-aware parser takes the whole document: every prefix is bound.
         var found = 0
         val factory = SAXParserFactory.newInstance().apply { isNamespaceAware = true }

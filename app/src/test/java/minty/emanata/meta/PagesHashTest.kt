@@ -60,7 +60,12 @@ class PagesHashTest {
     @Test
     fun versionOnesPagesAreFixedImagesAndInnerArchives() {
         for (ext in listOf("jpg", "JPEG", "png", "gif", "bmp", "webp", "avif", "heic", "heif", "jxl", "tif", "tiff", "zip", "cbz", "rar", "cbr", "7z", "cb7", "tar", "cbt")) {
-            assertTrue(ext, PagesHash.isPage("a/b.$ext", 1))
+            assertTrue(ext, PagesHash.isPage("a/b.$ext", 1, version = 1))
+            assertTrue(ext, PagesHash.isPage("a/b.$ext", 1, version = 2))
+        }
+        for (ext in listOf("jp2", "J2K", "jpx")) {
+            assertFalse(ext, PagesHash.isPage("a/b.$ext", 1, version = 1))
+            assertTrue(ext, PagesHash.isPage("a/b.$ext", 1, version = 2))
         }
         for (path in listOf("a.pdf", "a.xml", "a.txt", "noext", "a.jpg.bak", ".a.jpg", "x/.y/a.jpg", "__macosx/a.jpg", "a/thumbs.db", "a/")) {
             assertFalse(path, PagesHash.isPage(path, 1))
@@ -68,6 +73,19 @@ class PagesHashTest {
         assertFalse(PagesHash.isPage("a.jpg", 0))
         // An ellipsis is not a dot-file.
         assertTrue(PagesHash.isPage("...Extras/a.jpg", 1))
+    }
+
+    @Test
+    fun versionTwoAddsJpeg2000PagesAndIsWhatNewDataUses() {
+        val pages = listOf(entry("001.jpg"), entry("002.jp2", 30, 9), entry("003.j2k", 40, 8), entry("004.jpx", 50, 6))
+        assertEquals(2, PagesHash.VERSION)
+        assertEquals(listOf("001.jpg"), PagesHash.pages(pages, 1).map { it.path })
+        assertEquals(listOf("001.jpg", "002.jp2", "003.j2k", "004.jpx"), PagesHash.pages(pages).map { it.path })
+        assertEquals(PagesHash.of(pages.take(1), Xxh3Port, 1), PagesHash.of(pages, Xxh3Port, 1))
+        val v2 = "001.jpg\u000010\u00007\u0000002.jp2\u000030\u00009\u0000003.j2k\u000040\u00008\u0000004.jpx\u000050\u00006\u0000".toByteArray()
+        assertEquals(Xxh3Port.hash(v2, v2.size), PagesHash.of(pages, Xxh3Port))
+        // A version with no known page set cannot be hashed.
+        assertTrue(runCatching { PagesHash.of(pages, Xxh3Port, 3) }.isFailure)
     }
 
     @Test

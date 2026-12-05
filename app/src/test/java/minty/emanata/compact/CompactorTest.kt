@@ -336,7 +336,7 @@ class CompactorTest {
               <Pages>
                 <Page Image="0" ImageSize="200" Key="1.jxl" />
               </Pages>
-              <em:Emanata xmlns:em="urn:emanata:meta" v="1" pages="$hash" tool="T">
+              <em:Emanata xmlns:em="urn:emanata:meta" v="2" pages="$hash" tool="T">
                 <em:Book dir="rtl" from="book" vetted="true" />
               </em:Emanata>
             </ComicInfo>

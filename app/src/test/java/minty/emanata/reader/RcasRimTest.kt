@@ -35,9 +35,9 @@ class RcasRimTest {
     /** A window inside the source on every side, shown at 1:1: four strips, top, bottom, left, right. */
     private val window = Resampler.Window(8.0, 6.0, 16.0, 12.0)
 
-    /** Opaque mid grays in a checkerboard: sharpening changes every pixel. */
+    /** Opaque soft vertical stripes 100, 110, 130, 140: the 110 and 130 columns lie between their neighbors, so sharpening changes them in every row. */
     private fun checker(bw: Int, bh: Int): Bitmap =
-        Bitmap.createBitmap(IntArray(bw * bh) { i -> gray(if ((i % bw + i / bw) % 2 == 0) 100 else 140) }, bw, bh, Bitmap.Config.ARGB_8888)
+        Bitmap.createBitmap(IntArray(bw * bh) { i -> gray(intArrayOf(100, 110, 130, 140)[(i % bw) % 4]) }, bw, bh, Bitmap.Config.ARGB_8888)
             .copy(Bitmap.Config.ARGB_8888, true)
 
     private fun gray(v: Int) = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
@@ -162,7 +162,7 @@ class RcasRimTest {
         assertEquals(0, k.ended)
         assertAllFreed(strips, 4)
         val after = pixels(out)
-        assertTrue("sharpened by Kotlin", after.indices.all { after[it] != before[it] })
+        assertTrue("sharpened by Kotlin", after.indices.filter { it % 16 % 4 in 1..2 }.all { after[it] != before[it] })
     }
 
     @Test

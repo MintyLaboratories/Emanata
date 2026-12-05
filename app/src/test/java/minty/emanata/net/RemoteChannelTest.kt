@@ -544,4 +544,56 @@ class RemoteChannelTest {
             }
         }
     }
+
+    @Test
+    fun aStreamAtAPlaceReadsWhileAChannelReadWaitsOnTheShare() {
+        val big = ByteArray(40_000) { (it * 13).toByte() }
+        val stalled = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val input = object : RemoteInput {
+            override val length = big.size.toLong()
+            override fun close() {}
+            override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                // A read at the file's start stalls until the stream elsewhere has come whole.
+                if (position == 0L) {
+                    stalled.countDown()
+                    if (!release.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)) throw AssertionError("The stream waited on the channel's read")
+                }
+                val n = minOf(count, big.size - position.toInt())
+                System.arraycopy(big, position.toInt(), buffer, offset, n)
+                return n
+            }
+        }
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = now)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val blocked = pool.submit<Int> { channel.read(ByteBuffer.allocate(100)) }
+            assertTrue(stalled.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            val got = channel.streamAt(20_000, 15_000).use { it.readBytes() }
+            release.countDown()
+            assertArrayEquals(big.copyOfRange(20_000, 35_000), got)
+            assertEquals(100, blocked.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun aStreamAtAPlaceTakesKeptBytesThenFetchesTheRestInRunsAhead() {
+        val big = ByteArray(40_000) { (it * 11).toByte() }
+        val input = Bytes(big)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = now)
+        channel.seed(30_000, big.copyOfRange(30_000, 31_000))
+        val got = channel.streamAt(30_500, 9_000).use { it.readBytes() }
+        assertArrayEquals(big.copyOfRange(30_500, 39_500), got)
+        // 500 bytes kept; the rest in runs of up to 4096, each fetched ahead while the one before is read.
+        assertEquals(listOf(31_000L to 4096, 35_096L to 4096, 39_192L to 308), input.asked)
+        assertEquals(3, channel.fetches)
+        assertEquals(3, channel.aheads)
+        assertEquals(0L, RemoteChannel.aheadBytes)
+        // Read again, it comes from the runs it kept.
+        assertArrayEquals(big.copyOfRange(31_000, 39_500), channel.streamAt(31_000, 8_500).use { it.readBytes() })
+        assertEquals(3, input.reads)
+    }
 }

@@ -299,6 +299,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 | Lossless JPEG XL | Lossless WebP |
 | AVIF stored lossless (4:4:4 of 8 bits, identity matrix, full range, sRGB) | Lossless WebP |
 | TIFF | Lossless WebP (see below) |
+| JPEG 2000 of the reversible 5/3 wavelet | Lossless WebP (see below) |
 
 For a lossless JPEG XL and a lossless AVIF, the result is checked pixel for pixel, and its color profile is embedded unless sRGB. Lossless WebP needs Android 11+. The page becomes PNG instead:
 
@@ -316,13 +317,24 @@ A TIFF page becomes lossless WebP, checked pixel for pixel, keeping a gray or RG
 - One whose colors the reader converts (CMYK, premultiplied alpha) is stored as the reader shows it and counted as re-encoded.
 - A JPEG-compressed TIFF stays.
 
+### JPEG 2000 pages
+
+The wavelet named in the codestream's main header decides:
+
+- Reversible 5/3: lossless WebP of the decoded pixels, checked pixel for pixel; PNG instead before Android 11, for a side over 16,383 px, and where the WebP does not decode back the same.
+- Irreversible 9/7 (any component): very-high-quality WebP, as other lossy pages below.
+- Samples over 8 bits are cut to 8 by the decoder, so such a page is counted as re-encoded.
+- A color profile is ignored, as when reading: colors are taken as sRGB.
+- A page that does not decode whole (no decoder on the device, under 8 bits per sample, too large for memory) stays, and is counted and listed.
+
 ### Lossy conversions
 
 Other pages in formats few readers open become very-high-quality WebP:
 
 - lossy JPEG XL, which Compact never makes,
 - other AVIF, layered ones too, as their full image,
-- HEIF.
+- HEIF,
+- JPEG 2000 of the 9/7 wavelet.
 
 Such a page becomes JPEG where a side is over 16,383 px, and PNG of the decoded pixels when it is transparent or too long for JPEG too.
 
@@ -414,6 +426,7 @@ Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
 - `Type="FrontCover"` on a cover you chose.
 - Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen cover and your spread choices, each page by its new name, bound to a hash of the pages. Other readers ignore it.
+- The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
 
 What goes in, unreviewed:
 - The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.

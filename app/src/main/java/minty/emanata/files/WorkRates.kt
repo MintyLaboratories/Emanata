@@ -230,8 +230,9 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
          * synthetic 2160x3840 pages: for Compact a JPEG 0.25 s (four side by side), a PNG of
          * flat colors or a lossless WebP 2.9 s (alone, as its pixels take the memory of four), a
          * lossless JPEG XL 13 s and one holding a JPEG 2.3 s; for Make compatible a lossless JPEG
-         * XL 8.3 s and one holding a JPEG 0.1 s. AVIF, HEIF and TIFF are not measured; formats a
-         * step leaves as they are take a glance.
+         * XL 8.3 s and one holding a JPEG 0.1 s. AVIF, HEIF, TIFF and JPEG 2000 are not measured
+         * (JPEG 2000 guessed slower: OpenJPEG decodes on one thread); formats a step leaves as
+         * they are take a glance.
          */
         fun defaultSeconds(step: Step, format: ImageKind?, lossy: Boolean = false): Double = when (step) {
             Step.COMPACT -> when (format) {
@@ -245,6 +246,7 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
                 ImageKind.JXL -> if (lossy) 0.1 else 8.3
                 ImageKind.AVIF, ImageKind.HEIF -> 0.6
                 ImageKind.TIFF -> 1.0
+                ImageKind.JP2 -> 2.0
                 else -> GLANCE
             }
             else -> UNKNOWN_STEP

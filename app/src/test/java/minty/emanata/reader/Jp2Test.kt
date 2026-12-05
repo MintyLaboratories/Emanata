@@ -6,6 +6,7 @@ import minty.emanata.compact.PageProbe
 import minty.emanata.data.FolderReads
 import minty.emanata.files.BookUris
 import minty.emanata.files.ConvertEstimate
+import minty.emanata.testing.Jp2Streams
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.ui.PageInfoText
 import minty.emanata.util.Formats
@@ -141,6 +142,21 @@ class Jp2Test {
         assertEquals(false, PageFormat.of(jp2).lossless)
         assertNull(PageFormat.of(j2k).lossless)
         assertEquals("JPEG 2000", PageInfoText.name(ImageKind.JP2))
+    }
+
+    @Test
+    fun theCodTransformByteTellsReversibleFromLossy() {
+        val reversible = Jp2.header(Jp2Streams.codestream(30, 20))!!
+        assertFalse(reversible.lossy)
+        assertEquals(5, reversible.levels)
+        assertTrue(Jp2.header(Jp2Streams.codestream(30, 20, reversible = false))!!.lossy)
+        // A COC giving one component the 9/7 wavelet makes the image lossy.
+        assertTrue(Jp2.header(Jp2Streams.codestream(30, 20, cocLossy = 1))!!.lossy)
+        // Fewest and most bits of any component.
+        val deep = Jp2.header(Jp2Streams.codestream(30, 20, bits = listOf(8, 12, 8)))!!
+        assertEquals(8, deep.depth)
+        assertEquals(12, deep.deepest)
+        assertEquals(ImageKind.JP2, ImageKind.sniff(Jp2Streams.codestream(30, 20)))
     }
 
     @Test

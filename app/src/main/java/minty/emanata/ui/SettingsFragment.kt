@@ -444,6 +444,16 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
 
+        findPreference<Preference>("search_sites")?.let { pref ->
+            pref.summary = SearchSitesDialog.summary(requireContext(), prefs)
+            pref.setOnPreferenceClickListener {
+                SearchSitesDialog.show(requireContext(), prefs) {
+                    if (isAdded) pref.summary = SearchSitesDialog.summary(requireContext(), prefs)
+                }
+                true
+            }
+        }
+
         findPreference<ListPreference>(Prefs.KEY_FAB_TAP)?.apply {
             val (names, values) = RingOptionsDialog.tapChoices(requireContext())
             entries = names

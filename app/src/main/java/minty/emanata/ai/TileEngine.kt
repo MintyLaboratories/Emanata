@@ -85,7 +85,8 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
  * page's width and height, at most [size] ([sizeFor]); with [tooLarge], its size was chosen
  * past the default by timing ([TileTuning]) and can be given up ([shrink]); with [paced], it
  * hears how its pages ran ([heard]). Closing it closes the model; a run in progress then falls
- * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size.
+ * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size. With
+ * [untiled], a 1x page it says fits runs in one go ([whole]).
  */
 internal class Session(
     val model: TileModel,
@@ -94,7 +95,8 @@ internal class Session(
     val fp16: Boolean = false,
     private val pick: ((Int, Int) -> Int)? = null,
     private val tooLarge: (() -> Unit)? = null,
-    private val paced: ((RunStats) -> Unit)? = null
+    private val paced: ((RunStats) -> Unit)? = null,
+    private val untiled: ((Int, Int) -> Boolean)? = null
 ) : AutoCloseable {
     init {
         require(TilePlan.fits(size, geometry)) { "Tile $size too small for margin ${geometry.margin}" }
@@ -122,6 +124,10 @@ internal class Session(
         shrink()
         return true
     }
+
+    /** True when a [width] x [height] page runs untiled: a 1x model of any tile size whose [untiled] says it fits. */
+    fun whole(width: Int, height: Int): Boolean =
+        geometry.scale == 1 && model.fixedSize == null && untiled?.invoke(width, height) == true
 
     /**
      * After a run failed: remembers [size] as too large on this device when it was chosen past
@@ -242,7 +248,8 @@ internal object TileEngine {
         if (shrinkTo != null && shrink == null) return PageRun(null, Fallback.TOO_LARGE, RunStats.NONE)
         // A shrunk run's tiles keep wider margins: the resampler reads past each core.
         val g = shrink?.geometry ?: session.geometry
-        val tiles = TilePlan.tiles(src.width, src.height, size, g)
+        val tiles = if (shrink == null && session.whole(src.width, src.height)) listOf(TilePlan.whole(src.width, src.height, g))
+        else TilePlan.tiles(src.width, src.height, size, g)
         val times = LongArray(tiles.size)
         // Moved on by the time held, which counts toward neither the limit nor the pace.
         var start = clock()

@@ -834,7 +834,7 @@ class ReaderAi internal constructor(
             is ShaderModel -> models.shaderFiles(m)?.let { files ->
                 ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = memory(), cache = programs, canceled = canceled, hold = held)
             }
-            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = memory(), canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held) }
+            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = memory(), canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held, untiled = (m as? CatalogModel)?.untiled) }
         } ?: Opening.refused(ModelRefusal.NOT_LOADED)
         val s = o.session
         if (s != null) return opened(m, s)

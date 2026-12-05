@@ -320,6 +320,16 @@ A model (`.param`/`.bin`) runs over a page in fixed-size square tiles (`TilePlan
 - Tile cores are whole 8-pixel steps starting at multiples of 8, so GPU kernels working on pixel blocks round each pixel alike in every tile.
 - Tiles keep only pixels that saw all their context.
 
+### Untiled pages
+
+Some 1x models see too far for the usual tiles. The catalog marks them, with their reach (`Untiled`): today OpenComic AI Artifact Removal Balanced v3, reach 120 px (it works at a quarter of the size after a pixel unshuffle).
+
+- The probe takes that reach where it cannot settle its own, instead of refusing the model.
+- On the GPU, a page runs in one go when its working memory fits the share one tile may take: the measured bytes per input pixel (the CPU probe's, or the GPU check's when more) times the page's pixels, also within one GPU buffer.
+- A page past that runs in the largest tiles that fit by the measured bytes per pixel, up to 512 px, with the reach as margin. No tile sizes are timed for these models.
+- An untiled page is one run: a cancel or page turn waits for it to end.
+- On the CPU, such a model always runs in tiles.
+
 ### Opening: the CPU probe
 
 Each model is first opened on the CPU, in fp32, and measured (`ModelProbe`):
@@ -329,7 +339,7 @@ Each model is first opened on the CPU, in fp32, and measured (`ModelProbe`):
 
 A model is refused when:
 
-- Its output still changes 64 pixels from the cut.
+- Its output still changes 64 pixels from the cut, unless the catalog gives its reach ([Untiled pages](#untiled-pages)).
 - Its `.param` has layers mixing the whole tile: global pooling as in Real-CUGAN's squeeze-excitation, reductions, per-image normalization.
 
 Opening is cancelable between runs.

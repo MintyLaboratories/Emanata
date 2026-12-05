@@ -96,6 +96,18 @@ object TilePlan {
         return out
     }
 
+    /**
+     * One tile for a whole [width] x [height] page: its input the page with just enough of its
+     * edge repeated for the model's trim, its output the whole page's.
+     */
+    fun whole(width: Int, height: Int, geometry: Geometry): Tile {
+        require(width > 0 && height > 0) { "Empty page" }
+        val s = geometry.scale
+        val m = (geometry.trim + s - 1) / s
+        val off = m * s - geometry.trim
+        return Tile(Box(-m, -m, width + 2 * m, height + 2 * m), Box(off, off, width * s, height * s), 0, 0)
+    }
+
     /** Output pixels of a [size] input tile: [Geometry.scale] times it, less the trim on both sides. */
     fun outputSize(size: Int, geometry: Geometry): Int = size * geometry.scale - 2 * geometry.trim
 }

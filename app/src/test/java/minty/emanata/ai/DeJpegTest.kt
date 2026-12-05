@@ -232,6 +232,60 @@ class DeJpegTest {
     }
 
     @Test
+    fun eachShippedVariantMatchesTheReferenceImplementation() {
+        // Written by tools/dejpeg/fixtures.py, one reference per variant.
+        fun fixture(name: String): ByteArray = javaClass.getResourceAsStream("/dejpeg/$name")!!.use { it.readBytes() }
+        val tables = JpegTables.parse(fixture("page-q50.jpg"))!!
+        val decoded = Decoders.decode(fixture("page-q50-decoded.png"), Target())
+        val keep = Decoders.decode(fixture("page-q50-reference.png"), Target())
+        for ((variant, name) in listOf(DeJpeg.Variant.HALF to "half", DeJpeg.Variant.MANGA to "manga", DeJpeg.Variant.SMOOTH to "smooth")) {
+            val reference = Decoders.decode(fixture("page-q50-$name.png"), Target())
+            val out = DeJpeg.filter(decoded, tables, gray = false, threads = 2, variant = variant)!!
+            assertTrue("$name luma ${psnr(reference, out)} dB", psnr(reference, out) >= PARITY_LUMA)
+            assertTrue("$name chroma ${chromaPsnr(reference, out)} dB", chromaPsnr(reference, out) >= PARITY_CHROMA)
+            assertTrue("$name differs from the default variant", psnr(keep, reference) < PARITY_LUMA && psnr(reference, out) > psnr(keep, out))
+        }
+    }
+
+    @Test
+    fun theStretchTakes246ToWhiteAndKeepsBlack() {
+        assertEquals(255, DeJpeg.stretched(246))
+        assertEquals(255, DeJpeg.stretched(255))
+        assertEquals(0, DeJpeg.stretched(0))
+        // 123 x 255 / 246 = 127.5: halves round up.
+        assertEquals(128, DeJpeg.stretched(123))
+        for (v in 0..255) assertEquals(minOf(255, kotlin.math.floor(v * 255.0 / 246 + 0.5).toInt()), DeJpeg.stretched(v))
+    }
+
+    @Test
+    fun mangaIsQuickWithTheStretch() {
+        val bytes = jpeg(art(), 50)
+        val page = Decoders.decode(bytes, Target())
+        val q = JpegTables.parse(bytes)!!
+        val quick = pixels(DeJpeg.filter(page, q, gray = false, variant = DeJpeg.Variant.HALF)!!)
+        val manga = pixels(DeJpeg.filter(page, q, gray = false, variant = DeJpeg.Variant.MANGA)!!)
+        val stretched = IntArray(quick.size) { i ->
+            val p = quick[i]
+            (p and 0xFF000000.toInt()) or (DeJpeg.stretched((p shr 16) and 0xFF) shl 16) or (DeJpeg.stretched((p shr 8) and 0xFF) shl 8) or DeJpeg.stretched(p and 0xFF)
+        }
+        assertArrayEquals(stretched, manga)
+        assertTrue("the stretch changed something", !quick.contentEquals(manga))
+    }
+
+    @Test
+    fun smoothSmoothsGrainTheOthersKeep() {
+        val bytes = jpeg(grain(), 50)
+        val page = Decoders.decode(bytes, Target())
+        val q = JpegTables.parse(bytes)!!
+        val field = intArrayOf(12, 12, W / 2 - 12, H - 12)
+        fun kept(v: DeJpeg.Variant) = detail(DeJpeg.filter(page, q, gray = false, variant = v)!!, field) / detail(page, field)
+        val smooth = kept(DeJpeg.Variant.SMOOTH)
+        val half = kept(DeJpeg.Variant.HALF)
+        val keep = kept(DeJpeg.Variant.KEEP)
+        assertTrue("smooth $smooth < half $half < keep $keep", smooth < half && half < keep)
+    }
+
+    @Test
     fun keepsGrainAwayFromInkAndStillCleansBesideIt() {
         val clean = grain()
         val bytes = jpeg(clean, 50)

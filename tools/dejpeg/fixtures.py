@@ -2,7 +2,8 @@
 
 Run by hand from the repository root when the filter changes: py tools/dejpeg/fixtures.py (numpy, scipy, opencv-python, Pillow).
 The page: a soft gradient, a grain field, ink strokes, hatching and a lettered balloon; JPEG quality 50, 4:2:0.
-The test feeds the decode (PNG) and the JPEG's tables to the app's filter and compares with the reference (PNG).
+The test feeds the decode (PNG) and the JPEG's tables to the app's filter and compares with the reference (PNG), one per
+variant: page-q50-reference.png ("keep"), page-q50-<variant>.png for the shipped ones.
 """
 import io
 import pathlib
@@ -48,8 +49,11 @@ def main() -> None:
     qy = np.array(jpg.quantization[0], np.float32).reshape(8, 8)
     decoded = np.asarray(jpg.convert("RGB"))
     Image.fromarray(decoded).save(OUT / "page-q50-decoded.png", optimize=True)
-    out = reference.ycc2rgb(reference.clean(reference.rgb2ycc(decoded), True, qy))
-    Image.fromarray(out).save(OUT / "page-q50-reference.png", optimize=True)
+    for variant, name in (("keep", "reference"), ("half", "half"), ("manga", "manga"), ("smooth", "smooth")):
+        out = reference.ycc2rgb(reference.clean(reference.rgb2ycc(decoded), True, qy, variant))
+        if reference.VARIANTS[variant][5]:
+            out = reference.stretch(out)
+        Image.fromarray(out).save(OUT / f"page-q50-{name}.png", optimize=True)
 
 
 if __name__ == "__main__":

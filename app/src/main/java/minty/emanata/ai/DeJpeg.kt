@@ -80,6 +80,38 @@ internal object DeJpeg {
     /** Below this mean of the four lowest-frequency steps a file is clean enough: nothing is done. */
     const val MIN_STEP = 2f
 
+    /**
+     * How the bilateral output is blended into the page. [masked]: taken only by the edge and flat
+     * weights (else everywhere); outside them the luma stays at [base] of the way from the decoded
+     * luma to the shifted-DCT luma. [spp]: the shifted DCTs' threshold; [edgeStep], [edgeReach]: the
+     * edge weight's. [stretch]: levels 0 to [STRETCH_WHITE] spread to 0 to 255 after.
+     */
+    enum class Variant(val spp: Float, val masked: Boolean, val base: Float, val edgeStep: Float, val edgeReach: Int, val stretch: Boolean) {
+        /** Bilateral everywhere: smooth and thorough. */
+        SMOOTH(SPP_THRESHOLD, false, 0f, EDGE_STEP, EDGE_REACH, false),
+
+        /** Bilateral beside ink and in plain areas; texture as decoded. */
+        KEEP(SPP_THRESHOLD, true, 0f, EDGE_STEP, EDGE_REACH, false),
+
+        /** As [KEEP] with a softer edge mask, texture half way to the shifted-DCT luma. */
+        HALF(SPP_THRESHOLD, true, 0.5f, 16f, 2, false),
+
+        /** As [HALF], the shifted DCTs at 0.3 and texture taken from them in full. */
+        SOFT(0.3f, true, 1f, 16f, 2, false),
+
+        /** [HALF], then the level stretch: manga's grayed whites back to white. */
+        MANGA(SPP_THRESHOLD, true, 0.5f, 16f, 2, true),
+    }
+
+    /** The level the [Variant.stretch] maps to white: v becomes min(255, floor(v x 255 / 246 + 0.5)) in each channel. */
+    const val STRETCH_WHITE = 246
+
+    /** [STRETCH_WHITE]'s stretch by byte. */
+    private val STRETCH = IntArray(256) { min(255, (it * 255 + STRETCH_WHITE / 2) / STRETCH_WHITE) }
+
+    /** Byte [v] after the level stretch ([Variant.stretch]). */
+    fun stretched(v: Int): Int = STRETCH[v]
+
     /** The grid of a page: its first whole 8 x 8 block at ([y], [x]), with the luma steps [q] as the page lies (turned a quarter: transposed). */
     class Grid(val y: Int, val x: Int, val q: FloatArray)
 
@@ -96,12 +128,12 @@ internal object DeJpeg {
      * is not found ([grid]): not decoded at full size, or not from that file. With [gray] the
      * page stays gray. Works on [threads] threads; throws [CancellationException] once [canceled].
      */
-    fun filter(src: Bitmap, tables: JpegTables, gray: Boolean, threads: Int = 1, canceled: () -> Boolean = { false }): Bitmap? {
+    fun filter(src: Bitmap, tables: JpegTables, gray: Boolean, threads: Int = 1, canceled: () -> Boolean = { false }, variant: Variant = Variant.KEEP): Bitmap? {
         if (src.config != Bitmap.Config.ARGB_8888 || src.isRecycled) return null
         val grid = grid(src, tables.luma) ?: return null
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         try {
-            val job = Job(src, out, grid, gray, if (tables.subsampled) EPS_SUBSAMPLED else EPS_FULL)
+            val job = Job(src, out, grid, gray, if (tables.subsampled) EPS_SUBSAMPLED else EPS_FULL, variant)
             val next = AtomicInteger()
             val failed = AtomicReference<Throwable?>()
             val work = Runnable {
@@ -361,7 +393,7 @@ internal object DeJpeg {
      * One page's work: [src] into [out] on [grid]. The page is read in "grid" coordinates: padded
      * by repeating its edges to whole blocks, its first block at 0 ([padT], [padL]), [h8] x [w8].
      */
-    private class Job(val src: Bitmap, val out: Bitmap, grid: Grid, val gray: Boolean, val eps: Float) {
+    private class Job(val src: Bitmap, val out: Bitmap, grid: Grid, val gray: Boolean, val eps: Float, val variant: Variant) {
         val w = src.width
         val h = src.height
         val q = grid.q
@@ -371,7 +403,7 @@ internal object DeJpeg {
         val w8 = (w + padL + 7) / 8 * 8
 
         /** Thresholds of the shifted DCTs, by coefficient; the DC is never dropped. */
-        val drop = FloatArray(64) { if (it == 0) 0f else SPP_THRESHOLD * q[it] }
+        val drop = FloatArray(64) { if (it == 0) 0f else variant.spp * q[it] }
 
         /** The bilateral filter's range weight by |difference| in 1/[LUT_STEPS] of a code. */
         val rangeLut: FloatArray
@@ -529,18 +561,22 @@ internal object DeJpeg {
 
         /**
          * How much of the bilateral filter each pixel of grid rows [f0] until [f1] takes, into [weight]: the
-         * larger of [edgeWeights] (beside ink) and [flatWeights] (plain areas); 0 leaves texture as decoded.
+         * larger of [edgeWeights] (beside ink) and [flatWeights] (plain areas); 0 leaves texture at its base. 1 everywhere unless [Variant.masked].
          */
         private fun weights(f0: Int, f1: Int, g0: Int, r0: Int) {
             val n = (f1 - f0) * job.w
             weight = floats(weight, n)
+            if (!job.variant.masked) {
+                java.util.Arrays.fill(weight, 0, n, 1f)
+                return
+            }
             edgeWeights(f0 - job.padT, f1 - job.padT, r0)
             flatWeights(f0, f1, g0)
         }
 
         /**
-         * Into [weight]: 1 within [EDGE_REACH] px of a pixel whose step to a side neighbor is at least
-         * [EDGE_STEP] on a 5 x 5 mean of the decoded luma (so grain is no edge), then a 5 x 5 mean.
+         * Into [weight]: 1 within [Variant.edgeReach] px of a pixel whose step to a side neighbor is at least
+         * [Variant.edgeStep] on a 5 x 5 mean of the decoded luma (so grain is no edge), then a 5 x 5 mean.
          * Image rows [y0] until [y1]; the image's edge rows and columns repeat.
          */
         private fun edgeWeights(y0: Int, y1: Int, r0: Int) {
@@ -550,8 +586,10 @@ internal object DeJpeg {
             // Rows each pass needs, within the image: the feather's, the dilation's, the steps', the blur's.
             val dA = max(0, y0 - EDGE_FEATHER)
             val dB = min(h, y1 + EDGE_FEATHER)
-            val sA = max(0, dA - EDGE_REACH)
-            val sB = min(h, dB + EDGE_REACH)
+            val reach = j.variant.edgeReach
+            val step = j.variant.edgeStep
+            val sA = max(0, dA - reach)
+            val sB = min(h, dB + reach)
             val bA = max(0, sA - 1)
             val bB = min(h, sB + 1)
             val lA = max(0, bA - EDGE_BLUR)
@@ -567,18 +605,18 @@ internal object DeJpeg {
                 val so = (y - sA) * w
                 for (x in 0 until w) {
                     val c = blurred[o + x]
-                    val edge = (x > 0 && abs(c - blurred[o + x - 1]) >= EDGE_STEP) ||
-                        (x < w - 1 && abs(c - blurred[o + x + 1]) >= EDGE_STEP) ||
-                        (y > 0 && abs(c - blurred[o + x - w]) >= EDGE_STEP) ||
-                        (y < h - 1 && abs(c - blurred[o + x + w]) >= EDGE_STEP)
+                    val edge = (x > 0 && abs(c - blurred[o + x - 1]) >= step) ||
+                        (x < w - 1 && abs(c - blurred[o + x + 1]) >= step) ||
+                        (y > 0 && abs(c - blurred[o + x - w]) >= step) ||
+                        (y < h - 1 && abs(c - blurred[o + x + w]) >= step)
                     strong[so + x] = if (edge) 1f else 0f
                 }
             }
             // Dilated (any edge pixel within the square), rows dA until dB.
             rowSum = floats(rowSum, (sB - sA) * w)
-            for (y in sA until sB) boxRow(strong, (y - sA) * w, rowSum, (y - sA) * w, w, EDGE_REACH)
+            for (y in sA until sB) boxRow(strong, (y - sA) * w, rowSum, (y - sA) * w, w, reach)
             dilated = floats(dilated, (dB - dA) * w)
-            boxColumns(rowSum, sA, dilated, dA, dA, dB, EDGE_REACH, 1f, binary = true)
+            boxColumns(rowSum, sA, dilated, dA, dA, dB, reach, 1f, binary = true)
             // Feathered.
             for (y in dA until dB) boxRow(dilated, (y - dA) * w, strong, (y - dA) * w, w, EDGE_FEATHER)
             boxColumns(strong, dA, weight, y0, y0, y1, EDGE_FEATHER, 1f / ((2 * EDGE_FEATHER + 1) * (2 * EDGE_FEATHER + 1)))
@@ -689,7 +727,7 @@ internal object DeJpeg {
 
         /**
          * The bilateral filter of [spp] (from grid row [g0]) over grid rows [f0] until [f1], mirrored at the
-         * image's edges, taken by each pixel as far as its [weight] from the decoded luma, into [bil].
+         * image's edges, taken by each pixel as far as its [weight] from its base ([Variant.base]), into [bil].
          */
         private fun bilateral(f0: Int, f1: Int, g0: Int, r0: Int) {
             val j = job
@@ -700,6 +738,7 @@ internal object DeJpeg {
             val weights = j.tapWeights
             val lut = j.rangeLut
             val last = lut.size - 1
+            val mix = j.variant.base
             // Offsets of the taps in [spp] away from the image's edges.
             val inner = IntArray(weights.size) { taps[2 * it] * w + taps[2 * it + 1] }
             for (ay in f0 until f1) {
@@ -710,12 +749,12 @@ internal object DeJpeg {
                 val lumaRow = (y - r0) * w
                 for (x in 0 until w) {
                     val m = weight[o + x]
-                    val decoded = luma[lumaRow + x]
+                    val at = row + x
+                    val base = luma[lumaRow + x].let { if (mix > 0f) it + mix * (spp[at] - it) else it }
                     if (m <= 0f) {
-                        bil[o + x] = decoded
+                        bil[o + x] = base
                         continue
                     }
-                    val at = row + x
                     val center = spp[at]
                     var sw = 0f
                     var sv = 0f
@@ -739,7 +778,7 @@ internal object DeJpeg {
                         }
                     }
                     val smooth = if (sw > 0f) sv / sw else center
-                    bil[o + x] = decoded + m * (smooth - decoded)
+                    bil[o + x] = base + m * (smooth - base)
                 }
             }
         }
@@ -813,6 +852,10 @@ internal object DeJpeg {
                     val alpha = pixels[(y0 + i - r0) * w + x] and 0xFF000000.toInt()
                     out[i * w + x] = alpha or (byte(yv + 1.402f * v) shl 16) or (byte(yv - 0.344136f * u - 0.714136f * v) shl 8) or byte(yv + 1.772f * u)
                 }
+            }
+            if (j.variant.stretch) for (i in out.indices) {
+                val p = out[i]
+                out[i] = (p and 0xFF000000.toInt()) or (STRETCH[(p shr 16) and 0xFF] shl 16) or (STRETCH[(p shr 8) and 0xFF] shl 8) or STRETCH[p and 0xFF]
             }
             synchronized(j.out) { j.out.setPixels(out, 0, w, 0, y0, w, rows) }
         }

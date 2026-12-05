@@ -204,7 +204,7 @@ uniform vec2 uF2;
 uniform float uP;
 uniform vec2 uAxis;
 uniform float uDStep;
-uniform float uDOff;
+uniform vec2 uDOff;
 uniform vec2 uDSize;
 struct Lat { vec2 u; vec2 up; float tone; float conf; float confp; float bk; float bw; };
 float wrapc(float d) { return d - floor(d + 0.5); }

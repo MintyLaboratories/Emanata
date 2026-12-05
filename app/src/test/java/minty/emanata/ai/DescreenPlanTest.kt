@@ -158,6 +158,10 @@ class DescreenPlanTest {
             // The page's edges as the passes see them, in the tile's pixels.
             val page = t.passes[0].uniforms.getValue("uPage").ints!!
             assertArrayEquals(intArrayOf(0, -t.top, w, h - t.top), page)
+            // The demodulation samples the page's own grid in every tile, so tiles join as the whole page would.
+            val step = DescreenPlan.demodStep(p)
+            val rows = t.passes.first { it.program == "demod_v" }.uniforms.getValue("uOff").ints!![0]
+            assertEquals(step / 2, Math.floorMod(t.top + rows, step))
         }
         assertTrue(covered.all { it == 1 })
     }

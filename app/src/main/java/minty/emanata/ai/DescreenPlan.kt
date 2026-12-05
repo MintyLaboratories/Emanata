@@ -347,9 +347,11 @@ internal object DescreenPlan {
             pass("dilate", "$tag line mask", listOf("uK" to k, "uE0" to e0, "uE1" to e1), listOf(mask), gatherU(true))
             // Demodulation, on a reduced grid.
             val step = demod(p)
-            val off = step / 2
-            val wr = (w - 1 - off) / step + 1
-            val hr = (h - 1 - off) / step + 1
+            // Samples on the page's grid (x, y = step / 2 mod step), so tiles of a page sample as the whole page does.
+            val offX = Math.floorMod(step / 2 + px0, step)
+            val offY = Math.floorMod(step / 2 + py0, step)
+            val wr = (w - 1 - offX) / step + 1
+            val hr = (h - 1 - offY) / step + 1
             val f1 = floatArrayOf((cos(a) / p).toFloat(), (sin(a) / p).toFloat())
             val f2 = floatArrayOf((-sin(a) / p).toFloat(), (cos(a) / p).toFloat())
             val (rd, wd) = gauss(SIG_D * p, 3.0)
@@ -357,18 +359,18 @@ internal object DescreenPlan {
             val (pd, nd) = pairs(rd, wd)
             pass(
                 "demod_h", "$tag demodulate", listOf("uKM" to mask), dh,
-                mapOf("uF1" to Value.fv(f1, 2), "uF2" to Value.fv(f2, 2), "uR" to Value.i(rd), "uW" to Value.fv(wd, 4), "uStep" to Value.i(step), "uOff" to Value.i(off))
+                mapOf("uF1" to Value.fv(f1, 2), "uF2" to Value.fv(f2, 2), "uR" to Value.i(rd), "uW" to Value.fv(wd, 4), "uStep" to Value.i(step), "uOff" to Value.i(offX))
             )
             val dv = List(3) { tex(wr, hr, Format.RGBA16F, linear = true) }
             pass(
                 "demod_v", "$tag demodulate V", listOf("uA" to dh[0], "uB" to dh[1], "uC" to dh[2]), dv,
-                mapOf("uPairs" to Value.fv(pd, 4), "uPairCount" to Value.i(nd), "uStep" to Value.i(step), "uOff" to Value.i(off), "uRows" to Value.i(h))
+                mapOf("uPairs" to Value.fv(pd, 4), "uPairCount" to Value.i(nd), "uStep" to Value.i(step), "uOff" to Value.i(offY), "uRows" to Value.i(h))
             )
             val m2 = tex(w, h, Format.R16F)
             val lat = tex(w, h, Format.RGBA16F)
             val latU = mapOf(
                 "uF1" to Value.fv(f1, 2), "uF2" to Value.fv(f2, 2), "uP" to Value.f(p.toFloat()), "uAxis" to Value.f(cos(a).toFloat(), sin(a).toFloat()),
-                "uDStep" to Value.f(step.toFloat()), "uDOff" to Value.f(off.toFloat()), "uDSize" to Value.f(wr.toFloat(), hr.toFloat())
+                "uDStep" to Value.f(step.toFloat()), "uDOff" to Value.f(offX.toFloat(), offY.toFloat()), "uDSize" to Value.f(wr.toFloat(), hr.toFloat())
             )
             pass("rules", "$tag lattice rules", listOf("uM" to mask, "uDA" to dv[0], "uDB" to dv[1], "uDC" to dv[2]), listOf(m2, lat), latU)
             val last = n == screens.lastIndex

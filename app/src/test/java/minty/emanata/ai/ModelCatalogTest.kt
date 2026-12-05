@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -254,6 +255,7 @@ class ModelCatalogTest {
         assertEquals(ModelBlurb.DESCREEN_V2, blurbOf("opencomic-ai-descreen-hard-compact-v2"))
         assertEquals(ModelBlurb.DESCREEN_V3, blurbOf("opencomic-ai-descreen-hard-fast-v3-256"))
         assertEquals(ModelBlurb.ARTIFACT_REMOVAL, blurbOf("opencomic-ai-artifact-removal-compact-v2"))
+        assertEquals(ModelBlurb.ARTIFACT_REMOVAL_V3, blurbOf("opencomic-ai-artifact-removal-balanced-v3-ps"))
         for (size in ModelCatalog.CUNNY_LEVELS) assertEquals(ModelBlurb.CUNNY, blurbOf("cunny-$size-ds-rp"))
         for (size in ModelCatalog.ARTCNN_LEVELS) assertEquals(ModelBlurb.ARTCNN, blurbOf("artcnn-${size.lowercase()}-ds"))
         assertEquals(ModelBlurb.LSDIR, blurbOf("4x-lsdir-compact-c3"))
@@ -271,5 +273,23 @@ class ModelCatalogTest {
         // Both descreens stay in the catalog; the slow v3 waits for advanced settings.
         assertEquals(listOf("opencomic-ai-descreen-hard-compact-v2"), ModelCatalog.offered(AiStep.DESCREEN, true, null).map { it.id })
         assertEquals(2, ModelCatalog.offered(AiStep.DESCREEN, false, null).size)
+    }
+
+    @Test
+    fun balancedV3RunsUntiledWithItsReachAndIsNoDefault() {
+        val m = ModelCatalog.byId("opencomic-ai-artifact-removal-balanced-v3-ps")!!
+        assertEquals(AiStep.ARTIFACTS, m.step)
+        assertEquals(1, m.scale)
+        assertEquals(ModelSource.OPENCOMIC, m.source)
+        assertEquals(Untiled(reach = 120), m.untiled)
+        assertEquals(ModelCatalog.BASE + "artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.bin", m.bin.url)
+        assertEquals(8_435_508L + 34_114L, m.bytes)
+        // Estimated at 0.46 times Fast v2's page, so listed before it.
+        assertTrue(m.pageMs < ModelCatalog.byId("opencomic-ai-artifact-removal-compact-v2")!!.pageMs)
+        assertFalse(m.slow)
+        assertNull(ModelCatalog.defaultFor(AiStep.ARTIFACTS))
+        assertTrue(m in ModelCatalog.offered(AiStep.ARTIFACTS, keepSimple = true, current = null))
+        // Only it runs untiled.
+        assertEquals(listOf(m), ModelCatalog.all.filter { it.untiled != null })
     }
 }

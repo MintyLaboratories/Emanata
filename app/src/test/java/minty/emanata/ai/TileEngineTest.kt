@@ -68,6 +68,53 @@ class TileEngineTest {
         assertTrue(model.inputs.all { it.width == 40 && it.height == 40 })
     }
 
+    @Test
+    fun anUntiledSessionRunsAPageThatFitsInOneGo() {
+        val model = FakeModel(scale = 1, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 130 * 211 })
+        val src = page(130, 211)
+        // The model on the whole page at once: black past the page's edge, as its own padding gives.
+        val whole = Bitmap.createBitmap(130, 211, Bitmap.Config.ARGB_8888)
+        model.run(src, Box(0, 0, 130, 211), whole, Box(0, 0, 130, 211), 0, 0)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertEquals(listOf(Box(0, 0, 130, 211)), model.inputs)
+        assertEquals(1, run.stats.planned)
+        assertArrayEquals(pixels(whole), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun anUntiledSessionTilesAPageThatDoesNotFit() {
+        val model = FakeModel(scale = 1, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        val src = page(130, 211)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertTrue(model.inputs.size > 1)
+        assertTrue(model.inputs.all { it.width == 48 && it.height == 48 })
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun anUntiledModelWithATrimReadsJustThatMuchPastThePage() {
+        val model = FakeModel(scale = 1, reach = 3, padded = false)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
+        val src = page(97, 61)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertEquals(listOf(Box(-3, -3, 103, 67)), model.inputs)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun anUpscalerNeverRunsUntiled() {
+        val model = FakeModel(scale = 2, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
+        model.inputs.clear()
+        TileEngine.run(s, page(130, 211))
+        assertTrue(model.inputs.all { it.width == 48 })
+    }
+
     /** [inner], compiled for one tile size, as LiteRT compiles a model for one input shape. */
     private class OneSize(val inner: FakeModel, override val fixedSize: Int) : TileModel by inner
 

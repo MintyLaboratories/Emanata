@@ -476,6 +476,47 @@ class SessionsTest {
     }
 
     @Test
+    fun aModelWithTheCatalogsReachIsMeasuredNotRefused() {
+        // Reach 70 px: past what the probe settles (a quarter of its longest strip).
+        val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000) })
+        assertEquals(ModelRefusal.REACH, Sessions.attempt(runtime, fakeFiles(tmp.root), threads = 4).refusal)
+    }
+
+    /** A 1x model of reach 70 at 1000 working bytes per input pixel, opened as the catalog marks it untiled, on a GPU giving a tile 300 MB. */
+    private fun untiled(): Session {
+        val runtime = FakeRuntime(gpu = gpu(budgetMb = 1200), make = { onGpu, _ -> FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000) })
+        return Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, untiled = Untiled(reach = 120))!!
+    }
+
+    @Test
+    fun anUntiledModelRunsAPageThatFitsInOneGo() {
+        val s = untiled()
+        assertTrue(s.model.onGpu)
+        assertEquals(120, s.geometry.margin)
+        // 400 x 600 at 1000 bytes a pixel: 240 MB, within the 300 MB.
+        val model = s.model as FakeModel
+        model.inputs.clear()
+        val run = TileEngine.run(s, ModelProbe.content(400, 600, ModelProbe.Pattern.NOISE))
+        assertNotNull(run.bitmap)
+        assertEquals(listOf(Box(0, 0, 400, 600)), model.inputs)
+    }
+
+    @Test
+    fun anUntiledModelTilesAPagePastItsMemoryWithTheCatalogsReachAsMargin() {
+        val s = untiled()
+        // The largest tile within 300 MB, its margin the catalog's reach.
+        assertEquals(512, s.size)
+        // 600 x 600: 360 MB, past the 300 MB.
+        val model = s.model as FakeModel
+        model.inputs.clear()
+        val src = ModelProbe.content(600, 600, ModelProbe.Pattern.NOISE)
+        val run = TileEngine.run(s, src)
+        assertNotNull(run.bitmap)
+        assertEquals(TilePlan.tiles(600, 600, 512, Geometry(1, 0, 120)).map { it.input }, model.inputs)
+        assertTrue(model.inputs.all { it.width == 512 && it.height == 512 })
+    }
+
+    @Test
     fun aModelMayTakeAnEighthOfMemoryAndHalfOfWhatIsFree() {
         assertEquals(1L shl 30, ModelMemory.budget(8L shl 30, 3L shl 30))
         assertEquals(512L shl 20, ModelMemory.budget(8L shl 30, 1L shl 30))

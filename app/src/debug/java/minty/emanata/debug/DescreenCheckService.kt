@@ -45,6 +45,7 @@ class DescreenCheckService : Service() {
         val reps = intent?.getIntExtra("reps", 3)?.coerceIn(1, 50) ?: 3
         val only = intent?.getStringExtra("only")
         val probe = intent?.getBooleanExtra("probe", false) == true
+        profile = intent?.getBooleanExtra("profile", false) == true
         thread(name = "descreen-check") {
             try {
                 if (probe) probe(only ?: "c01") else run(reps, only)
@@ -59,6 +60,7 @@ class DescreenCheckService : Service() {
     }
 
     private val dir: File get() = File(getExternalFilesDir(null), "descreen")
+    private var profile = false
     private val out: File get() = File(dir, "out/results.jsonl")
 
     private fun run(reps: Int, only: String?) {
@@ -89,6 +91,13 @@ class DescreenCheckService : Service() {
                     log(JSONObject().put("page", name).put("first", ms).put("split", split.toString()))
                 }
                 if (result == null) result = r else r?.recycle()
+            }
+            if (profile) {
+                val times = LinkedHashMap<String, Long>()
+                GlesDescreen.profile = times
+                QuickDescreen.filter(page, threads, { false }, screens = screens)?.recycle()
+                GlesDescreen.profile = null
+                log(JSONObject().put("page", name).put("profileMs", JSONObject(times.mapValues { (_, ns) -> Stats.round1(ns / 1e6) })))
             }
             result?.let { b ->
                 File(dir, "out/$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }

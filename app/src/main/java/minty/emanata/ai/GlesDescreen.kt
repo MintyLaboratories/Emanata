@@ -78,10 +78,7 @@ internal object GlesDescreen : DescreenGpu {
     private var off: String? = null
     private var failures = 0
 
-    /** GL thread state. */
-    private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
-    private var context: EGLContext = EGL14.EGL_NO_CONTEXT
-    private var surface: EGLSurface = EGL14.EGL_NO_SURFACE
+    /** GL thread state; EGL14 is touched only there (JVM tests have none), its context current on that thread for good. */
     private var vao = 0
     private var fbo = 0
     private var vertex = 0
@@ -92,6 +89,10 @@ internal object GlesDescreen : DescreenGpu {
 
     @Volatile
     private var ready: Boolean? = null
+
+    /** Debug checks: nanoseconds by program, each pass finished before the next (slower in all). */
+    @Volatile
+    var profile: MutableMap<String, Long>? = null
 
     /** Debug checks: hears each pass's outputs, read back as float RGBA, after the pass ran (slow). */
     @Volatile
@@ -121,7 +122,7 @@ internal object GlesDescreen : DescreenGpu {
         if (ready != null) return
         ready = false
         try {
-            display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+            val display: EGLDisplay = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
             val version = IntArray(2)
             check(display != EGL14.EGL_NO_DISPLAY && EGL14.eglInitialize(display, version, 0, version, 1)) { "no EGL display" }
             val configs = arrayOfNulls<EGLConfig>(1)
@@ -132,9 +133,10 @@ internal object GlesDescreen : DescreenGpu {
             val low = "EGL_IMG_context_priority" in extensions
             val plain = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
             val lowAttrs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL_CONTEXT_PRIORITY_LEVEL_IMG, EGL_CONTEXT_PRIORITY_LOW_IMG, EGL14.EGL_NONE)
-            context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, if (low) lowAttrs else plain, 0)
+            var context: EGLContext = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, if (low) lowAttrs else plain, 0)
             if (context == EGL14.EGL_NO_CONTEXT && low) context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, plain, 0)
             check(context != EGL14.EGL_NO_CONTEXT) { "no OpenGL ES 3 context" }
+            var surface: EGLSurface = EGL14.EGL_NO_SURFACE
             if ("EGL_KHR_surfaceless_context" !in extensions) {
                 surface = EGL14.eglCreatePbufferSurface(display, configs[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
                 check(surface != EGL14.EGL_NO_SURFACE) { "no pbuffer" }
@@ -280,7 +282,12 @@ internal object GlesDescreen : DescreenGpu {
                     GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
                     GLES30.glBindVertexArray(vao)
                     for ((i, pass) in tile.passes.withIndex()) {
+                        val p0 = if (profile != null) SystemClock.elapsedRealtimeNanos() else 0L
                         draw(pass, textures)
+                        profile?.let { times ->
+                            GLES30.glFinish()
+                            times.merge(pass.program, SystemClock.elapsedRealtimeNanos() - p0, Long::plus)
+                        }
                         probe?.let { hear -> probeNow(pass, i, textures, hear) }
                         for (t in pass.inputs.map { it.second } + pass.outputs) {
                             if (tile.lastUse[t.id] == i && t.id != tile.result.id && t.id != tile.source.id) release(t, textures)
@@ -291,6 +298,8 @@ internal object GlesDescreen : DescreenGpu {
                             while (fences.size > 1) await(fences.removeFirst(), canceled)
                         }
                     }
+                    fences.addLast(GLES30.glFenceSync(GLES30.GL_SYNC_GPU_COMMANDS_COMPLETE, 0))
+                    GLES30.glFlush()
                     while (fences.isNotEmpty()) await(fences.removeFirst(), canceled)
                     check(GLES30.glGetError() == GLES30.GL_NO_ERROR) { "GL error in passes" }
                 }

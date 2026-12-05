@@ -150,11 +150,15 @@ internal object DescreenPlan {
     /** Textures of one kind stand in for each other in a pool. */
     fun kind(t: Tex): String = "${t.width}x${t.height}:${t.format}:${t.linear}"
 
-    /** The screens that run, coarsest first: extra screens under [REGION_MIN_P] are left out (often dense hatching voting as a screen). */
+    /**
+     * The screens that run, coarsest first: the coarsest, the most voted (the first of equals) and
+     * those at [REGION_MIN_P] or more; other screens under it are left out (often dense hatching voting as a screen).
+     */
     fun running(screens: List<Screen>): List<Screen> {
         val s = screens.sortedWith(compareByDescending<Screen> { it.period }.thenByDescending { it.angle })
         if (s.size <= 1) return s
-        return listOf(s[0]) + s.drop(1).filter { it.period >= REGION_MIN_P }
+        val top = s.maxBy { it.votes }
+        return s.filterIndexed { i, it -> i == 0 || it === top || it.period >= REGION_MIN_P }
     }
 
     /** The lattice directions the line mask skips: those within 12 degrees of the screen's axes. */

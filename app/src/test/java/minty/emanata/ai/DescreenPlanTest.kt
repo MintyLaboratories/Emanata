@@ -93,6 +93,14 @@ class DescreenPlanTest {
     }
 
     @Test
+    fun theMostVotedScreenRunsThoughFinerThanACoarserOne() {
+        val s = listOf(Screen(5.5, 0.0, 40), Screen(4.76, 45.0, 300), Screen(3.4, 0.0, 35))
+        assertEquals(listOf(5.5, 4.76), DescreenPlan.running(s).map { it.period })
+        // A coarse stray under 5 px stays first; the most voted runs after it.
+        assertEquals(listOf(4.9, 4.1), DescreenPlan.running(listOf(Screen(4.1, 45.0, 200), Screen(4.9, 0.0, 30))).map { it.period })
+    }
+
+    @Test
     fun aRegionScreenRunsNineteenPassesAFineOneSevenAfterTheLuma() {
         val coarse = DescreenPlan.tiles(300, 200, listOf(Screen(p, 45.0)), Long.MAX_VALUE, 4096).single()
         assertEquals(20, coarse.passes.size)

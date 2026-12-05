@@ -475,7 +475,7 @@ A Descreen choice, never a default: print halftone dots taken out classically, w
 - A tile votes for the longest period (2.2-16 px) whose peak reaches 0.3 of the tile's strongest and 8 times its ring, and whose 90° rotation is a peak too (0.7 of it): a dot lattice, not hatching or text.
 - A near-flat tile (luma deviating under 3/255) does not vote: faint noise on solid ink or paper would look like a lattice once each ring is divided by its median.
 - Votes within 10 % in period and 10° in angle make a screen, the densest first: the vote with the most free votes in its reach takes them, so a few stray coarser votes cannot split a screen. 2 tiles at least, and 10 % of the most voted screen's votes. Screens under 2.5 px are dropped.
-- Coarsest screen first; extra screens under 5 px are left out (often dense hatching voting as a screen).
+- Coarsest screen first. The coarsest, the most voted and those from 5 px run; other screens under 5 px are left out (often dense hatching voting as a screen).
 - Native code with single-precision FFTs over whole rows, on the reader's CPU threads; Kotlin where the library is not loaded (the same votes).
 
 ### The passes (GPU)

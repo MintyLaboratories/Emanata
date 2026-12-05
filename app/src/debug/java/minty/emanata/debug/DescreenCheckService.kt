@@ -20,6 +20,7 @@ import minty.emanata.ai.DescreenSplit
 import minty.emanata.ai.GlesDescreen
 import minty.emanata.ai.QuickDescreen
 import minty.emanata.ai.Screen
+import minty.emanata.ai.ScreenFinder
 import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
@@ -45,10 +46,11 @@ class DescreenCheckService : Service() {
         val reps = intent?.getIntExtra("reps", 3)?.coerceIn(1, 50) ?: 3
         val only = intent?.getStringExtra("only")
         val probe = intent?.getBooleanExtra("probe", false) == true
+        val searchOnly = intent?.getBooleanExtra("search", false) == true
         profile = intent?.getBooleanExtra("profile", false) == true
         thread(name = "descreen-check") {
             try {
-                if (probe) probe(only ?: "c01") else run(reps, only)
+                if (probe) probe(only ?: "c01") else if (searchOnly) search(reps, only) else run(reps, only)
             } catch (t: Throwable) {
                 log(JSONObject().put("failed", "${t.javaClass.simpleName}: ${t.message}"))
             } finally {
@@ -135,6 +137,31 @@ class DescreenCheckService : Service() {
         }
         File(dir, "index.txt").writeText(index.toString())
         log(JSONObject().put("probed", name))
+    }
+
+    /** The screen search alone, native and Kotlin, on every page: the screens each finds (they must agree) and median ms. */
+    private fun search(reps: Int, only: String?) {
+        val threads = Runtime.getRuntime().availableProcessors().coerceAtMost(4)
+        val files = File(dir, "in").listFiles { f -> f.name.endsWith(".png") }.orEmpty().sortedBy { it.name }.filter { only == null || it.name.startsWith(only) }
+        for (f in files) {
+            val page = BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }) ?: continue
+            val rgba = java.nio.ByteBuffer.allocateDirect(page.byteCount)
+            page.copyPixelsToBuffer(rgba)
+            val o = JSONObject().put("page", f.name.removeSuffix(".png"))
+            for (native in listOf(true, false)) {
+                val times = ArrayList<Long>()
+                var found: List<Screen> = emptyList()
+                for (i in 0..reps) {
+                    val t0 = SystemClock.elapsedRealtime()
+                    found = ScreenFinder.find(rgba, page.width, page.height, threads, native = native)
+                    if (i > 0) times += SystemClock.elapsedRealtime() - t0
+                }
+                val key = if (native) "native" else "kotlin"
+                o.put(key, found.joinToString { "%.4f/%.2f/%d".format(it.period, it.angle, it.votes) }).put("${key}Ms", times.sorted()[times.size / 2])
+            }
+            log(o)
+            page.recycle()
+        }
     }
 
     private fun thermal(): Int =

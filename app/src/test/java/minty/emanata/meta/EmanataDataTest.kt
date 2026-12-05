@@ -96,7 +96,7 @@ class EmanataDataTest {
         val xml = "<ComicInfo><em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\">" +
             "<x:Book xmlns:x=\"urn:someone:else\" dir=\"ltr\" vetted=\"true\" /><Alone k=\"a.jpg\" />" +
             "</em:Emanata></ComicInfo>"
-        assertEquals(EmanataData(), ComicInfo.parse(xml).emanata)
+        assertEquals(EmanataData(version = 1), ComicInfo.parse(xml).emanata)
     }
 
     @Test

@@ -168,7 +168,7 @@ class ComicInfoSpliceTest {
   <Pages>
     <Page Image="0" ImageSize="10" Key="1.jpg" />
   </Pages>
-  <em:Emanata xmlns:em="urn:emanata:meta" v="1">
+  <em:Emanata xmlns:em="urn:emanata:meta" v="2">
     <em:Book dir="rtl" from="book" vetted="true" />
   </em:Emanata>
   <x:Emanata xmlns:x="urn:other">keep</x:Emanata>

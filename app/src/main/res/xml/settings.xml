@@ -382,11 +382,7 @@
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_manga_descreen"
-            app:title="@string/pref_ai_descreen">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </ListPreference>
+            app:title="@string/pref_ai_descreen" />
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_manga_upscale"
@@ -411,11 +407,7 @@
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_artifacts"
-            app:title="@string/pref_ai_artifacts">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </ListPreference>
+            app:title="@string/pref_ai_artifacts" />
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_descreen"

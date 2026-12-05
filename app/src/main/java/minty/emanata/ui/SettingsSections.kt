@@ -1,14 +1,10 @@
 package minty.emanata.ui
 
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
-import android.text.style.ReplacementSpan
 import android.util.AttributeSet
 import android.view.View
 import androidx.core.graphics.ColorUtils
@@ -17,6 +13,8 @@ import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
 import minty.emanata.R
+import minty.emanata.ai.AiStep
+import minty.emanata.ai.ChainKind
 
 /** A settings section with a larger header. */
 open class SectionCategory @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) :
@@ -71,7 +69,7 @@ class CollapsibleCategory @JvmOverloads constructor(context: Context, attrs: Att
 /**
  * Settings marked advanced in the settings XML with `<extra android:name="advanced"
  * android:value="true" />`: hidden while Keep it simple is on, otherwise shown with
- * their title in the theme's tertiary color, muted, and a small "Advanced" tag.
+ * their title in the theme's tertiary color, muted.
  */
 object AdvancedSettings {
     const val EXTRA = "advanced"
@@ -81,16 +79,18 @@ object AdvancedSettings {
     /** How far the tertiary color is muted: its opacity. */
     const val MUTED_ALPHA = 0.8f
 
-    /** [title] in [color], muted, followed by the tag [tag]. */
-    fun styled(title: CharSequence, tag: String, color: Int, density: Float): CharSequence {
+    /** [title] in [color], muted. */
+    fun styled(title: CharSequence, color: Int): CharSequence {
         val muted = ColorUtils.setAlphaComponent(color, (MUTED_ALPHA * 255).toInt())
         val out = SpannableStringBuilder(title)
         out.setSpan(ForegroundColorSpan(muted), 0, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        out.append("  ")
-        val start = out.length
-        out.append(tag)
-        out.setSpan(TagSpan(muted, density), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return out
+    }
+
+    /** True for the AI steps Keep it simple hides, as marked in the settings XML: Manga's Artifact removal, Everything else's Descreen. */
+    fun aiStep(step: AiStep, kind: ChainKind): Boolean = when (kind) {
+        ChainKind.MANGA -> step == AiStep.ARTIFACTS
+        ChainKind.OTHER -> step == AiStep.DESCREEN
     }
 
     /**
@@ -106,44 +106,5 @@ object AdvancedSettings {
                 pref.isVisible = !collapsed && !(simple && isAdvanced(pref))
             }
         }
-    }
-}
-
-/** Its text smaller, in an outlined pill of [color]. */
-class TagSpan(private val color: Int, private val density: Float) : ReplacementSpan() {
-    private fun textPaint(paint: Paint) = Paint(paint).apply {
-        textSize = paint.textSize * SIZE
-        color = this@TagSpan.color
-    }
-
-    override fun getSize(paint: Paint, text: CharSequence, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
-        // The pill fits in the line as the text around it sizes it.
-        fm?.let { paint.getFontMetricsInt(it) }
-        return (textPaint(paint).measureText(text, start, end) + 2 * PAD_X * density).toInt()
-    }
-
-    override fun draw(canvas: Canvas, text: CharSequence, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val small = textPaint(paint)
-        val width = small.measureText(text, start, end)
-        val metrics = small.fontMetrics
-        val height = metrics.descent - metrics.ascent
-        val middle = y + (paint.fontMetrics.ascent + paint.fontMetrics.descent) / 2
-        val box = RectF(x, middle - height / 2 - PAD_Y * density, x + width + 2 * PAD_X * density, middle + height / 2 + PAD_Y * density)
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = STROKE * density
-            color = this@TagSpan.color
-        }
-        val radius = box.height() / 2
-        box.inset(stroke.strokeWidth / 2, stroke.strokeWidth / 2)
-        canvas.drawRoundRect(box, radius, radius, stroke)
-        canvas.drawText(text, start, end, x + PAD_X * density, middle - (metrics.ascent + metrics.descent) / 2, small)
-    }
-
-    private companion object {
-        const val SIZE = 0.7f
-        const val PAD_X = 6f
-        const val PAD_Y = 1f
-        const val STROKE = 1f
     }
 }

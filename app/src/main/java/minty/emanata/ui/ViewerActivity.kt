@@ -4288,7 +4288,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
      * Shows the AI picks this book runs, each model's download state, whose picks they are, their
      * load estimate under them and a heavy chain's note ([ModelText.slowNote]); following a
      * default chain, which one and whether the book or its folder picked it. With Keep it simple
-     * on, the advanced steps show only when a model is picked there, as in Settings' summary.
+     * on, the chain's advanced step ([AdvancedSettings.aiStep]) shows only when a model is picked there, as in Settings' summary.
      */
     private fun syncAi(view: View) {
         val own = aiOwn()
@@ -4299,7 +4299,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             val m = Models.byId(picks.id(step))?.takeIf { it.step == step }
             val button = view.findViewById<MaterialButton>(id)
             button.text = ModelText.choice(this, m, m != null && aiModels.installed(m), m?.let { states[it.id] })
-            val shown = step == AiStep.UPSCALE || !prefs.keepSimple || m != null
+            val shown = !AdvancedSettings.aiStep(step, kind) || !prefs.keepSimple || m != null
             button.visibility = if (shown) View.VISIBLE else View.GONE
             aiLabels[step]?.let { view.findViewById<View>(it).visibility = button.visibility }
         }
@@ -4335,7 +4335,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     private fun refused(models: List<AiModel>): List<String> =
         models.mapNotNull { m -> readerAi.refusal(m.id)?.let { ModelText.refused(this, m, it) } }
 
-    /** The label above each advanced step's picker. */
+    /** The label above each step's picker that can be hidden. */
     private val aiLabels = mapOf(AiStep.ARTIFACTS to R.id.sheet_ai_artifacts_label, AiStep.DESCREEN to R.id.sheet_ai_descreen_label)
 
     /** Gives this book its own AI picks, starting from its default chain's, or hands it back to the default. */

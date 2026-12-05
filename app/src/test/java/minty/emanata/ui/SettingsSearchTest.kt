@@ -130,7 +130,7 @@ class SettingsSearchTest {
     }
 
     @Test
-    fun anAdvancedSettingIsFoundUnderKeepItSimpleTaggedAndOpensWithoutTurningAnythingOn() {
+    fun anAdvancedSettingIsFoundUnderKeepItSimpleAndOpensWithoutTurningAnythingOn() {
         val (controller, fragment) = open()
         assertTrue(Prefs(context).keepSimple)
         assertFalse(fragment.pref("pref_sharpen").isVisible)
@@ -138,9 +138,7 @@ class SettingsSearchTest {
         val found = fragment.shownResults().single()
         assertEquals("pref_sharpen", found.key)
         assertTrue(found.advanced)
-        assertTrue(found.title.toString().endsWith(context.getString(R.string.advanced_tag)))
-        // The tag is no text to match: searching for it finds no advanced setting by it.
-        assertEquals(context.getString(R.string.pref_sharpen), found.plainTitle)
+        assertEquals(context.getString(R.string.pref_sharpen), found.title.toString())
 
         val list = resultsList(fragment)
         list.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1920, View.MeasureSpec.EXACTLY))
@@ -153,13 +151,6 @@ class SettingsSearchTest {
         // Other advanced settings stay hidden.
         assertFalse(fragment.pref("pref_scale_pages").isVisible)
         assertEquals("pref_sharpen", fragment.flashing)
-    }
-
-    @Test
-    fun searchingForTheTagAloneFindsNoAdvancedSettingByIt() {
-        val (controller, fragment) = open()
-        search(controller.get(), context.getString(R.string.advanced_tag))
-        assertFalse(fragment.shownResults().any { it.key == "pref_sharpen" })
     }
 
     @Test

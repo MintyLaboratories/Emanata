@@ -7,7 +7,6 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.text.Spanned
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -26,14 +25,13 @@ import java.text.Normalizer
 import java.util.Locale
 
 /**
- * A setting as search finds it: [title] as Settings shows it (an advanced one tagged), [plainTitle],
+ * A setting as search finds it: [title] as Settings shows it (an advanced one colored),
  * [summary] and a list's [options] (one per line) as it is matched, and [place], the section it is
  * in (an AI step also its chain).
  */
 data class SettingEntry(
     val key: String,
     val title: CharSequence,
-    val plainTitle: String,
     val summary: String,
     val place: String,
     val advanced: Boolean,
@@ -60,7 +58,7 @@ object SettingsSearch {
         val words = fold(query).split(SPACES).filter { it.isNotEmpty() }
         if (words.isEmpty()) return emptyList()
         val found = entries.mapNotNull { entry ->
-            val title = fold(entry.plainTitle)
+            val title = fold(entry.title)
             val all = title + "\n" + fold(entry.summary) + "\n" + fold(entry.options)
             if (words.all { it in all }) entry to words.all { it in title } else null
         }
@@ -100,13 +98,7 @@ object SettingsSearch {
         val title = pref.title?.takeIf { it.isNotBlank() } ?: return null
         val summary = runCatching { pref.summary?.toString() }.getOrNull().orEmpty()
         val options = (pref as? ListPreference)?.entries?.joinToString("\n").orEmpty()
-        return SettingEntry(key, title, plainTitle(title), summary, place, AdvancedSettings.isAdvanced(pref), options)
-    }
-
-    /** [title] without the tag [AdvancedSettings.styled] adds. */
-    fun plainTitle(title: CharSequence): String {
-        val tag = (title as? Spanned)?.let { s -> s.getSpans(0, s.length, TagSpan::class.java).minOfOrNull { s.getSpanStart(it) } }
-        return (if (tag != null) title.subSequence(0, tag) else title).toString().trim()
+        return SettingEntry(key, title, summary, place, AdvancedSettings.isAdvanced(pref), options)
     }
 }
 

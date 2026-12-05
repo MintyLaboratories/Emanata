@@ -12,7 +12,7 @@ The settings screen and what each section holds.
 
 ### Keep it simple
 
-**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, they show tagged Advanced.
+**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, their titles show in the accent color.
 
 ### Search
 
@@ -21,7 +21,7 @@ The settings screen and what each section holds.
 - It ignores case and accents, and lists title matches first.
 - Each result shows its section. An AI step also shows its chain.
 - Tapping a result expands its section, scrolls to it and tints it briefly.
-- With Keep it simple on, matching advanced settings are listed, tagged Advanced. The one opened shows without turning anything on.
+- With Keep it simple on, matching advanced settings are listed too. The one opened shows without turning anything on.
 
 ### When changes apply
 
@@ -101,7 +101,7 @@ Each chain has a model per step, or none. The steps run in this order:
 
 Only a choice is stored, so a step never chosen follows a later default.
 
-Artifact removal and descreen are advanced settings. The switch's summary shows both chains, hidden steps included.
+Advanced: Manga's Artifact removal and Everything else's Descreening. The switch's summary shows both chains, hidden steps included.
 
 ### More upscaling choices
 

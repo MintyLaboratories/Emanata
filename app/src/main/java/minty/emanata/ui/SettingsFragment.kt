@@ -608,8 +608,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun setUpSections(prefs: Prefs) {
         val screen = preferenceScreen
         val tertiary = MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorTertiary, 0)
-        val tag = getString(R.string.advanced_tag)
-        val density = resources.displayMetrics.density
         val collapsed = prefs.collapsedSettings
         for (i in 0 until screen.preferenceCount) {
             val section = screen.getPreference(i) as? PreferenceGroup ?: continue
@@ -623,7 +621,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             for (j in 0 until section.preferenceCount) {
                 val pref = section.getPreference(j)
-                if (AdvancedSettings.isAdvanced(pref)) pref.title = AdvancedSettings.styled(pref.title ?: "", tag, tertiary, density)
+                if (AdvancedSettings.isAdvanced(pref)) pref.title = AdvancedSettings.styled(pref.title ?: "", tertiary)
             }
         }
         AdvancedSettings.apply(screen, prefs.keepSimple)

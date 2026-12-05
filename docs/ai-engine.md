@@ -485,7 +485,7 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 2. Demodulation at the lattice's two fundamentals, Gaussian sigma P, on a grid of P / 3 px read back bilinearly: each pixel's nearest dot center, the tone without lines, the lattice's clarity.
 3. Lattice rules: dots touching a line leave M unless the line goes on past the dot; in mid and dark tones the holes of the mesh decide. The result is M2.
 4. From 5 px periods, the tone region R: dark pixels closed by a disc of 0.8 P; a cell check (a dot where the lattice predicts one, isolated in light tones); rounded; gated to areas with clear dots within 2 P or dense dark areas with a clear lattice; dark dot pixels at its edge joined; antialiased.
-5. The tone: a Gaussian (0.45 P) of K over R without lines, the plain mean in a dense mesh; out K = M2 K + (1 - M2) (R tone + (1 - R) K). Below 5 px: the tone over the whole page, claimed where plain K's lattice is clear.
+5. The tone, in linear light (the eye blends unresolved dots as light, so the tone matches the screen's brightness): a Gaussian (0.45 P) of linear luma L over R without lines, the plain mean in a dense mesh; out L = M2 L + (1 - M2) (R tone + (1 - R) L), encoded back to sRGB. Masks, lattice and region come from K as drawn. Below 5 px: the tone over the whole page, claimed where plain K's lattice is clear.
 6. Each pixel goes to the coarsest screen that claims it.
 
 - About 20 passes a screen, half-float textures, masks as bit sets; a page past 256 MB of textures runs in tiles of full rows with 13 P + 24 px of overlap.

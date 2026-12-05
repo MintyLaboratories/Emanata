@@ -34,7 +34,7 @@ object BuiltInModels {
      * The classical descreen ([QuickDescreen]), GPU passes after a screen search on the CPU, at
      * Descreen. A page with no print screen, or where the GPU cannot run it, passes as it is.
      */
-    val QUICK_DESCREEN = BuiltInModel("quick-descreen", "Emanata Quick Descreen", AiStep.DESCREEN, pageMs = 200, version = 1, blurb = ModelBlurb.QUICK_DESCREEN)
+    val QUICK_DESCREEN = BuiltInModel("quick-descreen", "Emanata Quick Descreen", AiStep.DESCREEN, pageMs = 200, version = 2, blurb = ModelBlurb.QUICK_DESCREEN)
 
     val all: List<BuiltInModel> = listOf(JPEG_CLEANUP, QUICK_DESCREEN)
 

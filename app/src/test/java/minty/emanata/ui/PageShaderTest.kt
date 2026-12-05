@@ -146,6 +146,30 @@ class PageShaderTest {
     }
 
     @Test
+    fun sharpeningAtOneToOneMatchesTheCpuAndStaysWithinTheFive() {
+        // A light tone of 200 with a dark dot of 60 and a vertical ink line of 30.
+        val w = 20
+        val h = 11
+        val src = IntArray(w * h) { i ->
+            val v = when {
+                i % w == 5 && i / w == 5 -> 60
+                i % w == 12 -> 30
+                else -> 200
+            }
+            (0xFF shl 24) or (v * 0x010101)
+        }
+        val got = shaded(shader(sharpen = true), src, w, h, 1f, w, h, amount = 1f)
+        assertTrue(innerDiff(sharpenedCpu(src, w, h, 1f), got, w) <= 1)
+        val at = { x: Int, y: Int -> src[y.coerceIn(0, h - 1) * w + x.coerceIn(0, w - 1)] and 0xFF }
+        for (y in 1 until h - 1) for (x in 1 until w - 1) {
+            val five = listOf(at(x, y - 1), at(x - 1, y), at(x, y), at(x + 1, y), at(x, y + 1))
+            assertTrue("($x, $y)", (got[y * w + x] and 0xFF) in five.min()..five.max())
+        }
+        assertEquals(60, got[5 * w + 5] and 0xFF)
+        assertEquals(200, got[5 * w + 11] and 0xFF)
+    }
+
+    @Test
     fun sharpeningAtZeroIsThePlainEnlargement() {
         val w = 16
         val h = 12

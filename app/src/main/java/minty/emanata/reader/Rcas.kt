@@ -21,8 +21,9 @@ import kotlin.math.min
  * - halved where the center stands out from all four neighbors as noise does (RCAS's
  *   denoise: luma `R / 2 + G + B / 2`, its high-pass against its range).
  *
- * The limiter keeps results inside 0..255, not inside the neighbors' range: a dark dot on a
- * lighter ground gets darker than any of its neighbors, as sharpening means.
+ * Each channel's result is then kept within the least and greatest of its five values, so
+ * sharpening never overshoots the pixels it reads: no halos, and a dark dot on a lighter
+ * ground stays as dark as it was.
  *
  * Values are 8-bit codes held as floats (RCAS's peak 1 is 255 here), in fp32 like the
  * native pass, with exact divisions (AMD's reference approximates some). A divisor that
@@ -82,9 +83,9 @@ object Rcas {
         val lobeB = lobe(bB, dB, eB, fB, hB)
         val lobe = max(-LIMIT, min(max(lobeR, max(lobeG, lobeB)), 0f)) * amount * nz
         val div = 4f * lobe + 1f
-        val r = (lobe * (bR + dR + fR + hR) + eR) / div
-        val g = (lobe * (bG + dG + fG + hG) + eG) / div
-        val bl = (lobe * (bB + dB + fB + hB) + eB) / div
+        val r = inside((lobe * (bR + dR + fR + hR) + eR) / div, bR, dR, eR, fR, hR)
+        val g = inside((lobe * (bG + dG + fG + hG) + eG) / div, bG, dG, eG, fG, hG)
+        val bl = inside((lobe * (bB + dB + fB + hB) + eB) / div, bB, dB, eB, fB, hB)
         return (0xFF shl 24) or (code(r) shl 16) or (code(g) shl 8) or code(bl)
     }
 
@@ -100,6 +101,10 @@ object Rcas {
         val hitMax = if (mn < 255f) (255f - max(mx, e)) / (4f * mn - 1020f) else -1f
         return max(-hitMin, hitMax)
     }
+
+    /** [v] kept within the least and greatest of one channel's five values. */
+    private fun inside(v: Float, b: Float, d: Float, e: Float, f: Float, h: Float): Float =
+        min(max(v, min(min(min(b, d), min(f, h)), e)), max(max(max(b, d), max(f, h)), e))
 
     private fun code(v: Float): Int = (min(max(v, 0f), 255f) + 0.5f).toInt()
 

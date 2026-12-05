@@ -64,17 +64,65 @@ class RcasTest {
     }
 
     @Test
-    fun matchesAmdsReferenceWithinOneCode() {
+    fun matchesAmdsReferenceKeptInsideTheFiveWithinOneCode() {
         for (strength in listOf(10, 50, 87, 100)) {
             val amount = Rcas.amount(strength)
             var worst = 0
             for (x in crosses()) {
                 val got = channels(Rcas.pixel(x[0], x[1], x[2], x[3], x[4], amount))
                 val want = reference(unit(x[0]), unit(x[1]), unit(x[2]), unit(x[3]), unit(x[4]), amount.toDouble())
-                for (c in 0..2) worst = max(worst, abs(got[c] - Math.round(want[c] * 255).toInt()))
+                val five = x.map { channels(it) }
+                for (c in 0..2) {
+                    val kept = (want[c] * 255).coerceIn(five.minOf { it[c] }.toDouble(), five.maxOf { it[c] }.toDouble())
+                    worst = max(worst, abs(got[c] - Math.round(kept).toInt()))
+                }
             }
             assertTrue("$strength %: off by $worst", worst <= 1)
         }
+    }
+
+    @Test
+    fun everyChannelStaysWithinTheFivePixelsItReads() {
+        for (x in crosses()) {
+            val got = channels(Rcas.pixel(x[0], x[1], x[2], x[3], x[4], 1f))
+            val five = x.map { channels(it) }
+            for (c in 0..2) assertTrue("${x.joinToString { Integer.toHexString(it) }}", got[c] in five.minOf { it[c] }..five.maxOf { it[c] })
+        }
+    }
+
+    /** A light tone of 200 with a dark dot of 60 and a vertical ink line of 30, then a soft step from 120 over 140 and 200 to 230. */
+    private fun dotAndLine(w: Int, h: Int): IntArray = IntArray(w * h) { i ->
+        val x = i % w
+        val y = i / w
+        val v = when {
+            x == 5 && y == 5 -> 60
+            x == 12 -> 30
+            x in 16..17 -> 120
+            x == 18 -> 140
+            x == 19 -> 200
+            x >= 20 -> 230
+            else -> 200
+        }
+        (0xFF shl 24) or (v * 0x010101)
+    }
+
+    @Test
+    fun aDarkDotAndALineEdgeStayWithinTheirNeighborhoodAtFullStrength() {
+        val w = 26
+        val h = 11
+        val src = dotAndLine(w, h)
+        val got = sharpened(src, w, h, Rcas.amount(100), bands = 3, threads = 2)
+        val at = { xx: Int, yy: Int -> src[yy.coerceIn(0, h - 1) * w + xx.coerceIn(0, w - 1)] and 0xFF }
+        for (y in 0 until h) for (x in 0 until w) {
+            val five = listOf(at(x, y - 1), at(x - 1, y), at(x, y), at(x + 1, y), at(x, y + 1))
+            for (c in channels(got[y * w + x])) assertTrue("($x, $y): $c outside $five", c in five.min()..five.max())
+        }
+        // The dot and the line keep their darkness; the light beside them stays as light as its tone.
+        assertEquals(60, got[5 * w + 5] and 0xFF)
+        assertEquals(30, got[5 * w + 12] and 0xFF)
+        assertEquals(200, got[5 * w + 11] and 0xFF)
+        // The soft step still steepens.
+        assertTrue(got[5 * w + 18] and 0xFF < 140)
     }
 
     @Test
@@ -87,20 +135,15 @@ class RcasTest {
     }
 
     @Test
-    fun limitsAreRcassOwnNotTheNeighborsRange() {
+    fun loneDotsKeepTheirValue() {
         val gray = { v: Int -> (0xFF shl 24) or (v * 0x010101) }
-        // A dark dot on a lighter ground: sharpened below every neighbor, as far as RCAS's limit allows.
-        val dot = Rcas.pixel(gray(128), gray(128), gray(102), gray(128), gray(128), 1f) and 0xFF
-        assertTrue("$dot", dot < 102)
-        // Pure black and white neighbors: the dot's result stays inside 0..255 on both sides.
+        // A dark dot on a lighter ground, a bright one among black, a dark one among white: each
+        // is already its five's extreme, so none moves.
+        assertEquals(102, Rcas.pixel(gray(128), gray(128), gray(102), gray(128), gray(128), 1f) and 0xFF)
+        assertEquals(200, Rcas.pixel(gray(0), gray(0), gray(200), gray(0), gray(0), 1f) and 0xFF)
+        assertEquals(40, Rcas.pixel(gray(255), gray(255), gray(40), gray(255), gray(255), 1f) and 0xFF)
         assertEquals(0, Rcas.pixel(gray(0), gray(0), gray(0), gray(0), gray(0), 1f) and 0xFF)
         assertEquals(255, Rcas.pixel(gray(255), gray(255), gray(255), gray(255), gray(255), 1f) and 0xFF)
-        // A lone bright pixel among black ones: no limit binds below, so it brightens (by half, as
-        // noise), within 255; a lone dark one among white ones darkens within 0.
-        val bright = Rcas.pixel(gray(0), gray(0), gray(200), gray(0), gray(0), 1f) and 0xFF
-        assertTrue("$bright", bright in 201..255)
-        val dark = Rcas.pixel(gray(255), gray(255), gray(40), gray(255), gray(255), 1f) and 0xFF
-        assertTrue("$dark", dark in 0..39)
         // Flat color never changes, whatever the strength.
         for (v in listOf(0, 1, 77, 254, 255)) assertEquals(gray(v), Rcas.pixel(gray(v), gray(v), gray(v), gray(v), gray(v), 1f))
     }
@@ -128,11 +171,11 @@ class RcasTest {
     @Test
     fun strongerSharpensMoreOnAnEdge() {
         val gray = { v: Int -> (0xFF shl 24) or (v * 0x010101) }
-        // The darker side of an edge: its right neighbor is light.
-        val at = { s: Int -> Rcas.pixel(gray(60), gray(60), gray(60), gray(200), gray(60), Rcas.amount(s)) and 0xFF }
+        // A soft edge: the center sits a little above its dark left neighbor, far below its light right one.
+        val at = { s: Int -> Rcas.pixel(gray(80), gray(60), gray(80), gray(200), gray(80), Rcas.amount(s)) and 0xFF }
         val values = listOf(0, 25, 50, 75, 100).map(at)
-        assertEquals(60, values.first())
-        assertTrue("$values", values.zipWithNext().all { (a, b) -> b <= a } && values.last() < 60)
+        assertEquals(80, values.first())
+        assertTrue("$values", values.zipWithNext().all { (a, b) -> b <= a } && values.last() < 75 && values.last() >= 60)
     }
 
     private fun noise(w: Int, h: Int, seed: Int): IntArray {
@@ -230,6 +273,6 @@ class RcasTest {
 
     private companion object {
         /** FNV-1a 32 of [matchesTheNativeHostTestsDigest]'s results; `rcas_test.c` holds the same. */
-        const val NATIVE_DIGEST = 0x883E28A7.toInt()
+        const val NATIVE_DIGEST = 0x91273070.toInt()
     }
 }

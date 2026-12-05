@@ -100,6 +100,8 @@ The [GPU path](#gpu-path) and [per-device calibration](#per-device-calibration) 
 
 **Sharpen after scaling** is an advanced setting, 0-100 %, off by default. It applies RCAS, the sharpening pass of AMD FidelityFX Super Resolution 1 (MIT).
 
+It never overshoots neighboring pixels: each channel of a result stays between the least and greatest of the five pixels it reads (itself and its four neighbors). It steepens soft edges but adds no halos, and never darkens a dot or line beyond its own value.
+
 ### What is sharpened
 
 - Every page and zoom detail just resampled, in place.

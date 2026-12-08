@@ -14,11 +14,14 @@ import org.junit.After
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import kotlin.random.Random
 
 class RemoteChannelTest {
 
@@ -542,6 +545,209 @@ class RemoteChannelTest {
                 assertArrayEquals(kind, page, got)
                 assertTrue("$kind: ${input.reads - before} reads", input.reads - before <= 2)
             }
+        }
+    }
+
+    @Test
+    fun aStreamAtAPlaceReadsWhileAChannelReadWaitsOnTheShare() {
+        val big = ByteArray(40_000) { (it * 13).toByte() }
+        val stalled = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val input = object : RemoteInput {
+            override val length = big.size.toLong()
+            override fun close() {}
+            override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                // A read at the file's start stalls until the stream elsewhere has come whole.
+                if (position == 0L) {
+                    stalled.countDown()
+                    if (!release.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)) throw AssertionError("The stream waited on the channel's read")
+                }
+                val n = minOf(count, big.size - position.toInt())
+                System.arraycopy(big, position.toInt(), buffer, offset, n)
+                return n
+            }
+        }
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = now)
+        val pool = Executors.newSingleThreadExecutor()
+        try {
+            val blocked = pool.submit<Int> { channel.read(ByteBuffer.allocate(100)) }
+            assertTrue(stalled.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            val got = channel.streamAt(20_000, 15_000).use { it.readBytes() }
+            release.countDown()
+            assertArrayEquals(big.copyOfRange(20_000, 35_000), got)
+            assertEquals(100, blocked.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+        } finally {
+            release.countDown()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun aStreamAtAPlaceTakesKeptBytesThenFetchesTheRestInRunsAhead() {
+        val big = ByteArray(40_000) { (it * 11).toByte() }
+        val input = Bytes(big)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = now)
+        channel.seed(30_000, big.copyOfRange(30_000, 31_000))
+        val got = channel.streamAt(30_500, 9_000).use { it.readBytes() }
+        assertArrayEquals(big.copyOfRange(30_500, 39_500), got)
+        // 500 bytes kept; the rest in runs of up to 4096, each fetched ahead while the one before is read.
+        assertEquals(listOf(31_000L to 4096, 35_096L to 4096, 39_192L to 308), input.asked)
+        assertEquals(3, channel.fetches)
+        assertEquals(3, channel.aheads)
+        assertEquals(0L, RemoteChannel.aheadBytes)
+        // Read again, it comes from the runs it kept.
+        assertArrayEquals(big.copyOfRange(31_000, 39_500), channel.streamAt(31_000, 8_500).use { it.readBytes() })
+        assertEquals(3, input.reads)
+    }
+
+    @Test
+    fun aStreamAtAPlaceFetchesNothingAheadThatKeptRunsHold() {
+        val big = ByteArray(10_000) { (it * 7).toByte() }
+        val input = Bytes(big)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = now)
+        channel.seed(2_000, big.copyOfRange(2_000, 6_000))
+        assertArrayEquals(big, channel.streamAt(0, 10_000).use { it.readBytes() })
+        // The first run fetched now; the next ahead from where the kept bytes end.
+        assertEquals(listOf(0L to 4096, 6_000L to 4000), input.asked)
+    }
+
+    @Test
+    fun aTrimLetsAStreamAtAPlaceGoOfAllButTheLatestRun() {
+        val input = Bytes(data)
+        val channel = RemoteChannel(input, minBlock = 1000, maxBlock = 1000, readAhead = false)
+        for (at in listOf(0L, 3000L, 6000L)) channel.streamAt(at, 1000).use { it.readBytes() }
+        assertEquals(3, channel.fetches)
+        RemoteChannel.trim()
+        assertArrayEquals(data.copyOfRange(6000, 6010), channel.streamAt(6000, 10).use { it.readBytes() })
+        assertEquals(3, channel.fetches)
+        assertArrayEquals(data.copyOfRange(0, 10), channel.streamAt(0, 10).use { it.readBytes() })
+        assertEquals(4, channel.fetches)
+    }
+
+    /** [bytes] on a share read from any thread, each read logged; each read lets other threads run first, as a share's wait would. */
+    private class SharedBytes(private val bytes: ByteArray) : RemoteInput {
+        val asked = ConcurrentLinkedQueue<Pair<Long, Int>>()
+        override val length: Long = bytes.size.toLong()
+
+        override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+            asked += position to count
+            Thread.yield()
+            if (position >= bytes.size) return -1
+            val n = minOf(count.toLong(), bytes.size - position).toInt()
+            System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+            return n
+        }
+
+        override fun close() {}
+    }
+
+    /** [stream] read to its end in pieces of random length, or only its first half when [half]. */
+    private fun readOut(stream: java.io.InputStream, random: Random, wanted: Int, half: Boolean): ByteArray {
+        val out = ByteArrayOutputStream()
+        val piece = ByteArray(5_000)
+        while (!half || out.size() < wanted / 2) {
+            val n = if (random.nextInt(8) == 0) stream.read().also { if (it >= 0) out.write(it) }.let { if (it < 0) -1 else 1 }
+            else stream.read(piece, 0, random.nextInt(1, piece.size)).also { if (it > 0) out.write(piece, 0, it) }
+            if (n < 0) break
+            // Reads elsewhere get a turn while a run is held.
+            Thread.yield()
+        }
+        return out.toByteArray()
+    }
+
+    @Test
+    fun streamsAtPlacesAndChannelReadsAtOnceComeWholeThroughTrims() {
+        // Small against the reads, so streams often take runs the channel fetched, and those runs' arrays are often reused.
+        val big = Random(11).let { r -> ByteArray(160_000) { r.nextInt().toByte() } }
+        val threads = 8
+        val pool = Executors.newFixedThreadPool(threads)
+        val background = Executors.newFixedThreadPool(4)
+        val budget = RemoteChannel.aheadBytes
+        try {
+            repeat(8) { round ->
+                // Few runs kept, so readers keep letting go of each other's runs and the channel reuses their arrays.
+                val channel = RemoteChannel(SharedBytes(big), minBlock = 1024, maxBlock = 8192, maxCached = 32_768, background = background)
+                val start = CountDownLatch(1)
+                val jobs = (0 until threads).map { t ->
+                    pool.submit(Callable {
+                        val r = Random(round * threads + t)
+                        start.await()
+                        repeat(100) { i ->
+                            if (t == 0 && i % 7 == 0) RemoteChannel.trim()
+                            val at = r.nextInt(big.size)
+                            val length = r.nextInt(1, 40_000)
+                            val until = minOf(big.size, at + length)
+                            val half = r.nextInt(5) == 0
+                            val got = if (t % 4 == 3) {
+                                // Channel reads, some inside a span about to be read whole, as Commons Compress's streams read.
+                                val dst = ByteBuffer.allocate(until - at)
+                                synchronized(channel) {
+                                    if (r.nextBoolean()) channel.expect(at.toLong(), (until - at).toLong())
+                                    channel.position(at.toLong())
+                                    while (dst.hasRemaining() && channel.read(dst) > 0) Unit
+                                }
+                                dst.array()
+                            } else {
+                                channel.streamAt(at.toLong(), length.toLong()).use { readOut(it, r, until - at, half) }
+                            }
+                            val want = big.copyOfRange(at, at + if (half && t % 4 != 3) got.size else until - at)
+                            assertArrayEquals("round $round, thread $t, read $i at $at", want, got)
+                        }
+                    })
+                }
+                start.countDown()
+                for (job in jobs) job.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+                channel.close()
+                assertEquals("round $round", budget, RemoteChannel.aheadBytes)
+            }
+        } finally {
+            pool.shutdownNow()
+            background.shutdownNow()
+        }
+    }
+
+    @Test
+    fun streamsAtPlacesReadAgainAskNothingWhileTheirRunsAreKeptAndAgainAfterATrim() {
+        val random = Random(5)
+        val big = ByteArray(300_000) { random.nextInt().toByte() }
+        val input = SharedBytes(big)
+        val pool = Executors.newFixedThreadPool(6)
+        val background = Executors.newFixedThreadPool(4)
+        try {
+            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 8192, maxCached = 1L shl 20, background = background)
+            /** Reads [spans] at once, each through a stream of its own. */
+            fun readAtOnce(spans: List<IntRange>) {
+                val start = CountDownLatch(1)
+                val jobs = spans.map { span ->
+                    pool.submit(Callable {
+                        start.await()
+                        span to channel.streamAt(span.first.toLong(), (span.last + 1 - span.first).toLong()).use { it.readBytes() }
+                    })
+                }
+                start.countDown()
+                for (job in jobs) {
+                    val (span, got) = job.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+                    assertArrayEquals("$span", big.copyOfRange(span.first, span.last + 1), got)
+                }
+            }
+            // Entries side by side, read at once, cover the file.
+            val cuts = listOf(0) + List(11) { random.nextInt(1, big.size) }.sorted() + big.size
+            readAtOnce(cuts.zipWithNext { a, b -> a until b }.filter { !it.isEmpty() })
+            val asked = input.asked.size
+            // Read again at other places, alone and at once: all of it is kept.
+            readAtOnce(List(20) { random.nextInt(big.size - 50_000).let { at -> at until at + random.nextInt(1, 50_000) } })
+            for (at in listOf(0, 77_777, 299_000)) {
+                assertArrayEquals(big.copyOfRange(at, minOf(big.size, at + 40_000)), channel.streamAt(at.toLong(), 40_000).use { it.readBytes() })
+            }
+            assertEquals(input.asked.toList().drop(asked).toString(), asked, input.asked.size)
+            // Once memory runs low, a stream keeps only the latest run: the file read again is asked for again.
+            RemoteChannel.trim()
+            assertArrayEquals(big, channel.streamAt(0, big.size.toLong()).use { it.readBytes() })
+            assertTrue(input.asked.size > asked)
+            channel.close()
+        } finally {
+            pool.shutdownNow()
+            background.shutdownNow()
         }
     }
 }

@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
@@ -18,9 +19,14 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
+import java.util.concurrent.TimeUnit
 
 /** Search sites' icons: the site's favicon, an icon its home page links to, DuckDuckGo's when asked; kept and noted. */
 class SiteIconsTest {
+    private companion object {
+        const val HOST = "site.example"
+    }
 
     @get:Rule
     val tmp = TemporaryFolder()
@@ -35,6 +41,9 @@ class SiteIconsTest {
 
     /** Bodies sent without a length, in chunks. */
     private var chunked = false
+
+    /** How long the server waits before answering. */
+    private var slowMs = 0L
     private val asked = ArrayList<String>()
 
     private lateinit var dir: File
@@ -53,12 +62,18 @@ class SiteIconsTest {
                 synchronized(asked) { asked += path }
                 moved[path]?.let { return MockResponse().setResponseCode(302).setHeader("Location", it) }
                 val body = pages[path] ?: return MockResponse().setResponseCode(404)
-                return if (chunked) MockResponse().setChunkedBody(Buffer().write(body), 4096) else MockResponse().setBody(Buffer().write(body))
+                return (if (chunked) MockResponse().setChunkedBody(Buffer().write(body), 4096) else MockResponse().setBody(Buffer().write(body)))
+                    .setHeadersDelay(slowMs, TimeUnit.MILLISECONDS)
             }
         }
         server.start()
         dir = tmp.newFolder("icons")
-        origin = server.url("/").toString().trimEnd('/')
+        // Every name reaches the test server.
+        val loopback = object : Dns {
+            override fun lookup(hostname: String) = listOf(InetAddress.getLoopbackAddress())
+        }
+        SiteIcons.client = { OkHttpClient.Builder().dns(loopback).build() }
+        origin = "http://$HOST:${server.port}"
         SiteIcons.ddgBase = server.url("/ddg/").toString()
     }
 
@@ -67,6 +82,7 @@ class SiteIconsTest {
         server.shutdown()
         SiteIcons.ddgBase = "https://icons.duckduckgo.com/ip3/"
         SiteIcons.client = client
+        SiteIcons.fetchMs = SiteIcons.FETCH_MS
     }
 
     @Test
@@ -91,7 +107,7 @@ class SiteIconsTest {
 
     @Test
     fun aLinkedIconComesBeforeDuckDuckGo() {
-        val host = server.url("/").host
+        val host = HOST
         pages["/"] = "<link rel=apple-touch-icon href=/t.png>".toByteArray()
         pages["/t.png"] = image("touch")
         pages["/ddg/$host.ico"] = image("ddg")
@@ -101,7 +117,7 @@ class SiteIconsTest {
 
     @Test
     fun duckDuckGoIsAskedOnlyWhenAllowedAndLast() {
-        val host = server.url("/").host
+        val host = HOST
         pages["/ddg/$host.ico"] = image("ddg")
         assertNull(SiteIcons.fetch(dir, origin, ddg = false, decodes))
         assertTrue(asked.none { it.startsWith("/ddg/") })
@@ -168,9 +184,9 @@ class SiteIconsTest {
 
     @Test
     fun onlyTheSitesOwnPlacesAreAskedForNoPathOrQueryOfTheUsers() {
-        val site = minty.emanata.data.SearchSite("S", server.url("/private/path").toString() + "?q={q}&name=secret")
+        val site = minty.emanata.data.SearchSite("S", "$origin/private/path?q={q}&name=secret")
         assertNull(SiteIcons.fetch(dir, site.origin!!, ddg = true, decodes))
-        val host = server.url("/").host
+        val host = HOST
         assertEquals(listOf("/favicon.ico", "/", "/ddg/$host.ico"), asked)
     }
 
@@ -185,6 +201,45 @@ class SiteIconsTest {
         assertEquals(listOf("/favicon.ico"), asked)
         assertTrue(dir.listFiles().orEmpty().isEmpty())
         assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
+    }
+
+    @Test
+    fun aSlowSiteIsLeftWhenItsTimeIsUpAndAskedAgainLater() {
+        SiteIcons.fetchMs = 300
+        slowMs = 3_000
+        pages["/favicon.ico"] = image("fav")
+        pages["/"] = "<link rel=icon href=/a.png>".toByteArray()
+        val start = System.nanoTime()
+        assertNull(SiteIcons.fetch(dir, origin, ddg = true, decodes))
+        val tookMs = (System.nanoTime() - start) / 1_000_000
+        assertTrue("took $tookMs ms", tookMs < 1_500)
+        assertEquals(listOf("/favicon.ico"), asked)
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+        assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
+    }
+
+    @Test
+    fun duckDuckGoIsNeverAskedForTheUsersOwnNetwork() {
+        for (host in listOf("shelf", "box.local", "box.lan", "x.home.arpa", "nas.internal", "192.0.2.1", "0x7f.1", "2001:db8::1", "[2001:db8::1]")) {
+            assertFalse(host, SiteIcons.askDdg(host))
+        }
+        for (host in listOf("x.example", "www.comics.org", "anilist.co", "localhost.example")) assertTrue(host, SiteIcons.askDdg(host))
+        // A site at an address, and one with a single-label name.
+        val ip = InetAddress.getLoopbackAddress().hostAddress
+        for (o in listOf("http://$ip:${server.port}", "http://shelf:${server.port}")) {
+            asked.clear()
+            assertNull(o, SiteIcons.fetch(dir, o, ddg = true, decodes))
+            assertEquals(o, listOf("/favicon.ico", "/"), asked)
+        }
+    }
+
+    @Test
+    fun anIconIsReturnedEvenWhenItCannotBeKept() {
+        val file = tmp.newFile("not-a-folder")
+        pages["/favicon.ico"] = image("fav")
+        assertArrayEquals(image("fav"), SiteIcons.fetch(file, origin, ddg = false, decodes))
+        pages.clear()
+        assertNull(SiteIcons.fetch(File(file, "sub"), origin, ddg = false, decodes))
     }
 
     @Test

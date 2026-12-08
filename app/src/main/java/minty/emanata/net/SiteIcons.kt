@@ -1,6 +1,7 @@
 package minty.emanata.net
 
 import androidx.annotation.VisibleForTesting
+import okhttp3.Call
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
@@ -27,6 +28,10 @@ object SiteIcons {
 
     /** The longest one site's fetch may take, all its requests together; what is left is asked for next time. */
     const val FETCH_MS = 30_000L
+
+    /** [FETCH_MS]; tests shorten it. */
+    @VisibleForTesting
+    internal var fetchMs = FETCH_MS
 
     /** Icon links tried from a home page. */
     private const val MAX_LINKS = 3
@@ -86,41 +91,62 @@ object SiteIcons {
 
     /**
      * Fetches [origin]'s icon (blocking) and keeps it in [dir]: `/favicon.ico`, then the icons its
-     * home page links to, then, when [ddg], DuckDuckGo's for its host; only bytes [decodes] accepts
-     * count. Only the origin is asked for: no path, query or name of the user's. Each request runs
-     * only while [may] (the network rules) and within [FETCH_MS] of the start. Returns the icon, or
-     * null. Without any, notes that none was found, unless a request got no answer or was not
-     * made: the next fetch tries again.
+     * home page links to, then, when [ddg] and the host is public ([askDdg]), DuckDuckGo's for it;
+     * only bytes [decodes] accepts count. Only the origin is asked for: no path, query or name of
+     * the user's. Each request starts only while [may] (the network rules), and all end within
+     * [FETCH_MS] of the start. Returns the icon, or null. Without any, notes that none was found,
+     * unless a request got no answer or was not made: the next fetch tries again. Failing to keep
+     * the icon or the note on disk loses only that.
      */
     fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
         val base = "$origin/".toHttpUrlOrNull() ?: return null
-        val until = System.nanoTime() + FETCH_MS * 1_000_000
-        val go = { System.nanoTime() - until < 0 && may() }
+        val until = System.nanoTime() + fetchMs * 1_000_000
+        val left = { (until - System.nanoTime()).takeIf { it > 0 && may() } }
         var failed = false
-        fun icon(url: HttpUrl): ByteArray? = when (val got = get(url, MAX_ICON_BYTES, cut = false, go)) {
+        fun icon(url: HttpUrl): ByteArray? = when (val got = get(url, MAX_ICON_BYTES, cut = false, left)) {
             is Got.Bytes -> got.bytes.takeIf(decodes)
             Got.Missing -> null
             Got.Failed -> null.also { failed = true }
         }
-        fun linked(): List<HttpUrl> = when (val got = get(base, MAX_PAGE_BYTES, cut = true, go)) {
+        fun linked(): List<HttpUrl> = when (val got = get(base, MAX_PAGE_BYTES, cut = true, left)) {
             is Got.Bytes -> linkedIcons(base, got.bytes)
             Got.Missing -> emptyList()
             Got.Failed -> emptyList<HttpUrl>().also { failed = true }
         }
         val found = base.resolve("/favicon.ico")?.let(::icon)
             ?: linked().firstNotNullOfOrNull(::icon)
-            ?: if (ddg) "$ddgBase${base.host}.ico".toHttpUrlOrNull()?.let(::icon) else null
-        dir.mkdirs()
+            ?: if (ddg && askDdg(base.host)) "$ddgBase${base.host}.ico".toHttpUrlOrNull()?.let(::icon) else null
         val key = keyOf(origin)
         if (found != null) {
             val tmp = File(dir, "$key$ICON.tmp")
-            tmp.writeBytes(found)
-            if (!tmp.renameTo(File(dir, key + ICON))) tmp.delete()
-            File(dir, key + NONE).delete()
+            runCatching {
+                dir.mkdirs()
+                tmp.writeBytes(found)
+                if (!tmp.renameTo(File(dir, key + ICON))) tmp.delete()
+                File(dir, key + NONE).delete()
+            }.onFailure { tmp.delete() }
         } else if (!failed) {
-            File(dir, key + NONE).writeText(if (ddg) ASKED_DDG else "")
+            runCatching {
+                dir.mkdirs()
+                File(dir, key + NONE).writeText(if (ddg) ASKED_DDG else "")
+            }
         }
         return found
+    }
+
+    private val NUMERIC_LABEL = Regex("[0-9]+|0[xX][0-9A-Fa-f]*")
+    private val PRIVATE_SUFFIXES = listOf("local", "localhost", "lan", "home", "home.arpa", "internal", "intranet", "corp", "private")
+
+    /**
+     * True when DuckDuckGo may be asked for [host]'s icon: a public name. Not for an IP address (a
+     * last label of digits is read as one, as browsers do), a name without a dot, or a private
+     * suffix (`.local`, `.lan`, `.home.arpa`…): those are the user's own network, which DuckDuckGo
+     * cannot know and should not learn.
+     */
+    internal fun askDdg(host: String): Boolean {
+        val h = host.lowercase(Locale.ROOT).removeSuffix(".")
+        if (':' in h || '.' !in h || NUMERIC_LABEL.matches(h.substringAfterLast('.'))) return false
+        return PRIVATE_SUFFIXES.none { h == it || h.endsWith(".$it") }
     }
 
     /** The icons [base]'s home page [page] links to, at most [MAX_LINKS], SVG left out. */
@@ -152,10 +178,19 @@ object SiteIcons {
 
     /**
      * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing];
-     * [Got.Missing] for an error status or an empty body; [Got.Failed], with no request, unless [go].
+     * [Got.Missing] for an error status or an empty body. [left] gives the nanoseconds the request
+     * may take (its call timeout, when shorter than the client's), or null: then [Got.Failed], with no request.
      */
-    private fun get(url: HttpUrl, max: Int, cut: Boolean, go: () -> Boolean): Got = if (!go()) Got.Failed else try {
-        client().newCall(Request.Builder().url(url).build()).execute().use { response ->
+    private fun get(url: HttpUrl, max: Int, cut: Boolean, left: () -> Long?): Got {
+        val ns = left() ?: return Got.Failed
+        val call = client().newCall(Request.Builder().url(url).build())
+        val timeout = call.timeout()
+        if (timeout.timeoutNanos() == 0L || timeout.timeoutNanos() > ns) timeout.timeout(ns, TimeUnit.NANOSECONDS)
+        return read(call, max, cut)
+    }
+
+    private fun read(call: Call, max: Int, cut: Boolean): Got = try {
+        call.execute().use { response ->
             val body = response.body
             if (!response.isSuccessful || body == null) return Got.Missing
             if (!cut && body.contentLength() > max) return Got.Missing

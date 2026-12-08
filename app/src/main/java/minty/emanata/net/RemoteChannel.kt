@@ -292,14 +292,18 @@ class RemoteChannel(
         }
     }
 
-    private fun keep(run: Run) = synchronized(keptLock) {
-        runs.add(run)
-        cachedBytes += run.bytes.size
-        // A run let go is no longer copied from ([keptFrom]) once out of the list: its array may be filled again.
-        while (cachedBytes > maxCached && runs.size > 1) {
-            val old = runs.removeAt(0)
-            cachedBytes -= old.bytes.size
-            if (old.reusable) spare = old.bytes
+    /** Keeps [run], letting go of the least recently used past [maxCached]; nothing once closed. */
+    private fun keep(run: Run) {
+        synchronized(keptLock) {
+            if (!open) return
+            runs.add(run)
+            cachedBytes += run.bytes.size
+            // A run let go is no longer copied from ([keptFrom]) once out of the list: its array may be filled again.
+            while (cachedBytes > maxCached && runs.size > 1) {
+                val old = runs.removeAt(0)
+                cachedBytes -= old.bytes.size
+                if (old.reusable) spare = old.bytes
+            }
         }
     }
 

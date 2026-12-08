@@ -123,7 +123,7 @@ object SearchSitesDialog {
         return dialog
     }
 
-    private class Holder(view: View) : RecyclerView.ViewHolder(view) {
+    internal class Holder(view: View) : RecyclerView.ViewHolder(view) {
         val on: CheckBox = view.findViewById(R.id.search_site_on)
         val text: View = view.findViewById(R.id.search_site_text)
         val name: TextView = view.findViewById(R.id.search_site_name)
@@ -131,10 +131,11 @@ object SearchSitesDialog {
         val handle: View = view.findViewById(R.id.search_site_handle)
     }
 
-    private class Rows(private val prefs: Prefs) : RecyclerView.Adapter<Holder>() {
+    internal class Rows(private val prefs: Prefs) : RecyclerView.Adapter<Holder>() {
         var onHandleDown: ((RecyclerView.ViewHolder) -> Unit)? = null
         var onEdit: ((Int) -> Unit)? = null
 
+        /** One drag step: the site at [from] moves to [to], stored at once. */
         fun move(from: Int, to: Int) {
             val sites = prefs.searchSites
             val moved = sites.moved(from, to)

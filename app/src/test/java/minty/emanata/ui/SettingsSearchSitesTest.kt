@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import android.widget.CheckBox
+import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -78,6 +79,14 @@ class SettingsSearchSitesTest {
     }
 
     @Test
+    fun settingsSearchFindsItByAnEnabledSitesName() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Zorblax", "https://z.example/{q}"), SearchSite("Quuxly", "https://q.example/{q}", enabled = false)))
+        val entries = SettingsSearch.index(settings().preferenceScreen)
+        assertEquals(listOf("search_sites"), SettingsSearch.find(entries, "zorblax").map { it.key })
+        assertTrue(SettingsSearch.find(entries, "quuxly").isEmpty())
+    }
+
+    @Test
     fun theSummaryNamesTheEnabledSitesAndACheckboxTurnsOneOff() {
         val fragment = settings()
         val pref = fragment.findPreference<Preference>("search_sites")!!
@@ -90,7 +99,27 @@ class SettingsSearchSitesTest {
         assertEquals(SearchSites.PRESETS.all.size, prefs.searchSites.all.size)
         dialog.dismiss()
         idle()
-        assertFalse(pref.summary.toString().startsWith("League of Comic Geeks"))
+        assertEquals(SearchSites.PRESETS.enabled.drop(1).joinToString(", ") { it.name }, pref.summary.toString())
+    }
+
+    @Test
+    fun draggingASiteDownStoresTheNewOrderAndTheRowsFollow() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}"), SearchSite("C", "https://c.example/{q}")))
+        val fragment = settings()
+        val dialog = open(fragment)
+        val list = dialog.rows()
+        val rows = list.adapter as SearchSitesDialog.Rows
+        // A drag past two rows moves one step at a time.
+        rows.move(0, 1)
+        rows.move(1, 2)
+        assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
+        rows.move(2, 3)
+        assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
+        list.layout(0, 0, 800, 4000)
+        assertEquals(listOf("B", "C", "A"), (0..2).map { list.findViewHolderForAdapterPosition(it)!!.itemView.findViewById<TextView>(R.id.search_site_name).text.toString() })
+        dialog.dismiss()
+        idle()
+        assertEquals("B, C, A", fragment.findPreference<Preference>("search_sites")!!.summary.toString())
     }
 
     @Test

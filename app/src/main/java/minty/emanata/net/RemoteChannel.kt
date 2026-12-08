@@ -360,18 +360,43 @@ class RemoteChannel(
      * from this channel's position and lock: streams read at once never wait on each other's
      * fetches. Bytes a kept run holds come from it; the rest in runs of up to [maxBlock],
      * each asked for at once and kept, the next fetched in the background while one is read
-     * (as inside a span, [fetchAhead]). The stream ends early only where the file does.
+     * (as inside a span, [fetchAhead]), from where the kept runs after it end. The stream ends
+     * early only where the file does.
      */
     fun streamAt(start: Long, length: Long): InputStream {
         ensureOpen()
         require(start >= 0 && length >= 0) { "Span of $length bytes at $start" }
-        return AtStream(minOf(start, size), minOf(size, start + length))
+        val from = minOf(start, size)
+        return AtStream(from, from + minOf(length, size - from))
     }
 
-    /** What a kept run holds from [start] on, up to [end]; null when none holds [start]. Never waits on a fetch. */
-    private fun keptFrom(start: Long, end: Long): ByteArray? = synchronized(keptLock) {
-        val run = runs.lastOrNull { start >= it.start && start < it.end } ?: return null
-        run.bytes.copyOfRange((start - run.start).toInt(), (minOf(end, run.end) - run.start).toInt())
+    /** Part of a kept run's array, [from] until [until]. */
+    private class Slice(val bytes: ByteArray, val from: Int, val until: Int)
+
+    /**
+     * What a kept run holds from [start] on, up to [end], the run then the most recently used;
+     * null when none holds [start]. A stream's own run is shared, never filled again; another's
+     * is copied, as its array may be once let go. Never waits on a fetch.
+     */
+    private fun keptFrom(start: Long, end: Long): Slice? = synchronized(keptLock) {
+        val i = runs.indexOfLast { start >= it.start && start < it.end }
+        if (i < 0) return null
+        val run = runs[i]
+        if (i != runs.lastIndex) runs.add(runs.removeAt(i))
+        val from = (start - run.start).toInt()
+        val until = (minOf(end, run.end) - run.start).toInt()
+        if (run.reusable) Slice(run.bytes.copyOfRange(from, until), 0, until - from) else Slice(run.bytes, from, until)
+    }
+
+    /** Where the kept runs held from [start] on end, at most [end]: [start] when none holds it. */
+    private fun keptTo(start: Long, end: Long): Long = synchronized(keptLock) {
+        var at = start
+        while (at < end) {
+            val reach = runs.maxOfOrNull { if (at >= it.start && at < it.end) it.end else -1L } ?: -1L
+            if (reach <= at) break
+            at = reach
+        }
+        minOf(at, end)
     }
 
     private fun counted(ahead: Boolean) = synchronized(keptLock) {
@@ -379,45 +404,65 @@ class RemoteChannel(
         if (ahead) aheads++
     }
 
-    /** A stream of the file from [at] to [end] ([streamAt]): one run held, the next coming in the background. */
+    /**
+     * A stream of the file from [at] to [end] ([streamAt]): one run held, the next coming in
+     * the background from where the kept runs after it end. Read by one thread at a time.
+     */
     private inner class AtStream(private var at: Long, private val end: Long) : InputStream() {
-        private var run = ByteArray(0)
+        /** The run held: [run] from [used] until [until]. */
+        private var run = NOTHING
         private var used = 0
+        private var until = 0
         private var coming: Ahead? = null
         private var closed = false
 
         override fun read(): Int {
-            if (used >= run.size && !next()) return -1
+            if (used >= until && !next()) return -1
             return run[used++].toInt() and 0xFF
         }
 
         override fun read(b: ByteArray, off: Int, len: Int): Int {
             if (len == 0) return 0
-            if (used >= run.size && !next()) return -1
-            val n = minOf(len, run.size - used)
+            if (used >= until && !next()) return -1
+            val n = minOf(len, until - used)
             System.arraycopy(run, used, b, off, n)
             used += n
             return n
         }
 
-        override fun available(): Int = run.size - used
+        override fun available(): Int = until - used
 
         /** Takes the next run: kept, fetched ahead, else fetched now; false at the end. */
         private fun next(): Boolean {
             if (closed || !open) throw ClosedChannelException()
             if (at >= end) return false
-            val bytes = keptFrom(at, end) ?: (adopt() ?: fetchNow()).also { if (it.isNotEmpty()) keep(Run(at, it, reusable = false)) }
-            if (bytes.isEmpty()) return false
-            run = bytes
-            used = 0
-            at += bytes.size
+            val kept = keptFrom(at, end)
+            if (kept != null) {
+                hold(kept.bytes, kept.from, kept.until)
+            } else {
+                val bytes = adopt() ?: fetchNow()
+                if (bytes.isEmpty()) return false
+                keep(Run(at, bytes, reusable = false))
+                hold(bytes, 0, bytes.size)
+            }
             ahead()
             return true
         }
 
-        /** The run fetched ahead from [at], waited for; null without one or when it failed. */
+        private fun hold(bytes: ByteArray, from: Int, to: Int) {
+            run = bytes
+            used = from
+            until = to
+            at += to - from
+        }
+
+        /**
+         * The run fetched ahead from [at], waited for; null without one, when it failed, or
+         * while it starts further on (the kept runs before it let go meanwhile).
+         */
         private fun adopt(): ByteArray? {
             val a = coming ?: return null
+            if (a.start > at) return null
             coming = null
             BUDGET.addAndGet(-a.length.toLong())
             if (a.start != at) {
@@ -428,18 +473,24 @@ class RemoteChannel(
             return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
 
+        /** A run from [at] up to [maxBlock], ending where a run coming ahead starts. */
         private fun fetchNow(): ByteArray {
-            val length = minOf(end - at, maxBlock.toLong()).toInt()
+            val stop = coming?.start ?: end
+            val length = minOf(stop - at, maxBlock.toLong()).toInt()
             val bytes = ByteArray(length)
             val n = Timing.span("share read ${length / 1024} KB") { fill(at, bytes, length) }
             counted(ahead = false)
             return if (n == length) bytes else bytes.copyOf(n)
         }
 
-        /** Starts fetching the run after the one held, within the budget all channels share and while memory allows. */
+        /**
+         * Starts fetching the run after those kept from [at] on, within the budget all
+         * channels share and while memory allows; none when they reach [end].
+         */
         private fun ahead() {
             if (!readAhead || thrifty || coming != null || at >= end) return
-            val start = at
+            val start = keptTo(at, end)
+            if (start >= end) return
             val length = minOf(end - start, maxBlock.toLong()).toInt()
             if (heapRoom() - length < heapMax() / 4) return
             if (BUDGET.addAndGet(length.toLong()) > MAX_AHEAD_BYTES) {
@@ -466,7 +517,9 @@ class RemoteChannel(
         override fun close() {
             if (closed) return
             closed = true
-            run = ByteArray(0)
+            run = NOTHING
+            used = 0
+            until = 0
             coming?.let { a ->
                 coming = null
                 BUDGET.addAndGet(-a.length.toLong())
@@ -523,6 +576,8 @@ class RemoteChannel(
 
     companion object {
         const val MIN_BLOCK_BYTES = 64 * 1024
+
+        private val NOTHING = ByteArray(0)
 
         /** [seekBlock] while walking headers spread through an archive (rar, tar): a few fit, a page's worth is not fetched with each. */
         const val HEADER_BLOCK_BYTES = 8 * 1024

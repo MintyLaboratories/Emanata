@@ -9,6 +9,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.CatalogModel
@@ -42,6 +43,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowLog
 import java.io.File
 import java.io.RandomAccessFile
 
@@ -181,6 +183,10 @@ class ViewerActivityAiAskTest {
         asked(first.get(), two).getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         idle()
         assertEquals(held, ModelDownloads.state.value.states[two.id])
+        val tried = putOff(1)
+        first.get().findViewById<ViewPager2>(R.id.viewer_pager).setCurrentItem(1, false)
+        idleUntil("page 2 put off for the held 2x") { putOff(1) > tried }
+        idle()
         assertEquals("not asked again in this reader", 1, asks(first.get(), two).size)
         first.pause().stop().destroy()
         idle()
@@ -196,6 +202,9 @@ class ViewerActivityAiAskTest {
         idle()
         assertNotEquals("Allow starts it", held, ModelDownloads.state.value.states[two.id])
     }
+
+    /** How many times the reader's AI put off page [index] so far. */
+    private fun putOff(index: Int) = ShadowLog.getLogsForTag("ReaderAi").count { it.msg == "page $index: put off" }
 
     /** Opens Page info of [viewer]'s first page and returns its dialog. */
     private fun pageInfo(viewer: ViewerActivity): AlertDialog {

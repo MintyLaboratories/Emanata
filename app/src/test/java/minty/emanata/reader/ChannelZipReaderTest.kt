@@ -11,6 +11,7 @@ import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Callable
@@ -98,6 +99,43 @@ class ChannelZipReaderTest {
         }
     }
 
+    @Test
+    fun entriesReadAtOnceWithRunsComingAheadAndTrimsComeWhole() {
+        val (zip, contents) = book(48)
+        val threads = 8
+        val pool = Executors.newFixedThreadPool(threads)
+        val background = Executors.newFixedThreadPool(4)
+        val budget = RemoteChannel.aheadBytes
+        try {
+            repeat(4) { round ->
+                // Kept runs far fewer than the entries read at once, so streams keep letting go of each other's.
+                val channel = RemoteChannel(SlowShare(zip, most = 700), minBlock = 512, maxBlock = 2048, maxCached = 8192, background = background)
+                ChannelZipReader(channel, "UTF-8").use { reader ->
+                    val start = CountDownLatch(1)
+                    val jobs = (0 until threads).map { t ->
+                        pool.submit(Callable {
+                            start.await()
+                            reader.entries.shuffled(Random(round * threads + t)).mapIndexed { i, entry ->
+                                if (t == 0 && i % 5 == 0) RemoteChannel.trim()
+                                entry.path to runCatching { reader.read(entry) { it.readBytes() } }
+                            }
+                        })
+                    }
+                    start.countDown()
+                    for (job in jobs) {
+                        for ((path, got) in job.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)) {
+                            assertArrayEquals(path, contents.getValue(path), got.getOrElse { throw AssertionError("$path: $it", it) })
+                        }
+                    }
+                }
+                assertEquals("bytes coming ahead still counted after round $round", budget, RemoteChannel.aheadBytes)
+            }
+        } finally {
+            pool.shutdownNow()
+            background.shutdownNow()
+        }
+    }
+
     /**
      * [bytes] on a share: once [armed], the first read inside each of [meet]'s ranges waits
      * until one has begun inside each, so reads that take turns never get past it.
@@ -137,23 +175,32 @@ class ChannelZipReaderTest {
     fun aStoredAndADeflatedEntryReadAtOnceFetchAtTheSameTime() {
         val random = Random(3)
         val stored = ByteArray(200_000) { random.nextInt().toByte() }
-        val deflated = ByteArray(300_000) { (it % 97 + it / 5_000).toByte() }
+        // Barely compressible, so its data reaches well past the run the directory's read keeps.
+        val deflated = ByteArray(300_000) { random.nextInt(200).toByte() }
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
-            zip.putNextEntry(ZipEntry("a.jpg").apply {
-                method = ZipEntry.STORED
-                size = stored.size.toLong()
-                crc = CRC32().apply { update(stored) }.value
-            })
-            zip.write(stored)
-            zip.putNextEntry(ZipEntry("m.jpg"))
-            zip.write(ByteArray(5_000) { 1 })
+            fun putStored(name: String, data: ByteArray) {
+                zip.putNextEntry(ZipEntry(name).apply {
+                    method = ZipEntry.STORED
+                    size = data.size.toLong()
+                    crc = CRC32().apply { update(data) }.value
+                })
+                zip.write(data)
+            }
+            // Fillers keep both entries out of the runs fetched for the file's ends.
+            putStored("first.jpg", ByteArray(RemoteChannel.MIN_BLOCK_BYTES * 2) { 1 })
+            putStored("a.jpg", stored)
             zip.putNextEntry(ZipEntry("b.jpg"))
             zip.write(deflated)
+            putStored("last.jpg", ByteArray(RemoteChannel.MIN_BLOCK_BYTES * 2) { 2 })
             zip.closeEntry()
         }
         val bytes = out.toByteArray()
         val at = places(bytes)
+        val ends = RemoteChannel.MIN_BLOCK_BYTES.toLong()
+        for (name in listOf("a.jpg", "b.jpg")) {
+            assertTrue(name, at.getValue(name).first >= ends && at.getValue(name).last < bytes.size - 2 * ends)
+        }
         val share = MeetingShare(bytes, listOf(at.getValue("a.jpg"), at.getValue("b.jpg")))
         val pool = Executors.newFixedThreadPool(2)
         try {

@@ -476,10 +476,12 @@ class SessionsTest {
     }
 
     @Test
-    fun aModelWithTheCatalogsReachIsMeasuredNotRefused() {
+    fun aReachPastTheProbesIsRefusedUnlessTheCatalogGivesIt() {
         // Reach 70 px: past what the probe settles (a quarter of its longest strip).
         val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000) })
         assertEquals(ModelRefusal.REACH, Sessions.attempt(runtime, fakeFiles(tmp.root), threads = 4).refusal)
+        val s = Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, untiled = Untiled(reach = 120))!!
+        assertEquals(120, s.geometry.margin)
     }
 
     /** A 1x model of reach 70 at 1000 working bytes per input pixel, opened as the catalog marks it untiled, on a GPU giving a tile 300 MB. */

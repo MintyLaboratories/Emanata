@@ -90,6 +90,16 @@ class SiteIconsTest {
     }
 
     @Test
+    fun aLinkedIconComesBeforeDuckDuckGo() {
+        val host = server.url("/").host
+        pages["/"] = "<link rel=apple-touch-icon href=/t.png>".toByteArray()
+        pages["/t.png"] = image("touch")
+        pages["/ddg/$host.ico"] = image("ddg")
+        assertArrayEquals(image("touch"), SiteIcons.fetch(dir, origin, ddg = true, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/t.png"), asked)
+    }
+
+    @Test
     fun duckDuckGoIsAskedOnlyWhenAllowedAndLast() {
         val host = server.url("/").host
         pages["/ddg/$host.ico"] = image("ddg")

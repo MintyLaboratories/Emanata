@@ -597,10 +597,14 @@ class RemoteChannelTest {
         }
         channel.expect(0, 20_000)
         val dst = ByteBuffer.allocate(4096)
-        channel.read(dst)
-        assertTrue(streamed)
-        assertArrayEquals(big.copyOfRange(0, 4096), dst.array())
-        channel.close()
+        try {
+            channel.read(dst)
+            assertTrue(streamed)
+            assertArrayEquals(big.copyOfRange(0, 4096), dst.array())
+        } finally {
+            // Frees the shared budget of the runs coming ahead even when the bytes are wrong.
+            channel.close()
+        }
     }
 
     @Test

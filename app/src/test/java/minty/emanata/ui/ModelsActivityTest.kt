@@ -96,8 +96,7 @@ class ModelsActivityTest {
         }
     }
 
-    /** Every model row, in screen order; not the cover text detector's. */
-    /** Every model's row, the built-in filters' first (Artifact removal's card leads). */
+    /** Every model row in screen order, card by card; not the cover text detector's. */
     private fun allRows(activity: ModelsActivity): List<View> {
         val list = activity.findViewById<LinearLayout>(R.id.models_list)
         return (0 until list.childCount).map { list.getChildAt(it) }.filter { it.id != R.id.cover_text_card }.flatMap { v ->
@@ -106,7 +105,6 @@ class ModelsActivityTest {
         }
     }
 
-    /** The rows of the catalog's single models in order, its shader chains, then the imported ones. */
     /** The catalog's single models' rows and those after them: built-in filters and sets in levels left out, wherever their step puts them. */
     private fun rows(activity: ModelsActivity): List<View> = allRows(activity).filter { title(it) !in firstRows }
 
@@ -115,6 +113,13 @@ class ModelsActivityTest {
     private val builtIn: Set<String> get() = BuiltInModels.all.map(ModelNames::short).toSet()
 
     private fun title(row: View) = row.findViewById<TextView>(R.id.title).text.toString()
+
+    /** The row of the model with [id]: rows follow [Models.forStep], step by step. */
+    private fun row(activity: ModelsActivity, id: String): View {
+        val at = AiStep.entries.flatMap { Models.forStep(it) }.indexOfFirst { it.id == id }
+        assertTrue(id, at >= 0)
+        return allRows(activity)[at]
+    }
 
     private fun open(): ModelsActivity {
         val activity = Robolectric.buildActivity(ModelsActivity::class.java).setup().get()
@@ -143,7 +148,7 @@ class ModelsActivityTest {
             assertEquals(ModelText.blurb(activity, m), blurb.text.toString())
             assertEquals(m.id, blurb.text.isNotEmpty(), blurb.visibility == View.VISIBLE)
         }
-        val waifu2x = rows[BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.indexOfFirst { it.id == ModelCatalog.DEFAULT_UPSCALE }]
+        val waifu2x = row(activity, ModelCatalog.DEFAULT_UPSCALE)
         assertEquals("Faithful, fast and reliable clarity improvement; does little for blurry art or jagged lines (default)", waifu2x.findViewById<TextView>(R.id.blurb).text.toString())
     }
 
@@ -195,9 +200,9 @@ class ModelsActivityTest {
     @Test
     fun keepingItSimpleShowsEveryLevelOfEachShaderFamily() {
         assertTrue(Prefs(context).keepSimple)
-        val rows = rows(open()).drop(ModelCatalog.all.size)
-        for ((m, row) in ShaderCatalog.all.zip(rows)) {
-            assertEquals(m.id, !m.slow, row.visibility == View.VISIBLE)
+        val activity = open()
+        for (m in ShaderCatalog.all) {
+            assertEquals(m.id, !m.slow, row(activity, m.id).visibility == View.VISIBLE)
         }
     }
 
@@ -206,11 +211,11 @@ class ModelsActivityTest {
         assertTrue(Prefs(context).keepSimple)
         val kept = ModelCatalog.byId("realesr-animevideov3-x2")!!
         install(kept)
-        val rows = rows(open())
-        for ((m, row) in ModelCatalog.all.zip(rows)) {
-            assertEquals(m.id, !m.slow || m == kept, row.visibility == View.VISIBLE)
+        val activity = open()
+        for (m in ModelCatalog.all) {
+            assertEquals(m.id, !m.slow || m == kept, row(activity, m.id).visibility == View.VISIBLE)
         }
-        assertTrue(rows[ModelCatalog.all.indexOf(kept)].findViewById<TextView>(R.id.blurb).text.endsWith("Slow (~11 s per page)"))
+        assertTrue(row(activity, kept.id).findViewById<TextView>(R.id.blurb).text.endsWith("Slow (~11 s per page)"))
     }
 
     @Test
@@ -247,7 +252,7 @@ class ModelsActivityTest {
     fun aTapShowsFullNameSizeLicenseAndSourceUnderTheRowAnotherHidesThem() {
         val activity = open()
         val m = ModelCatalog.all.last()
-        val row = rows(activity)[ModelCatalog.all.size - 1]
+        val row = row(activity, m.id)
         val info = row.findViewById<View>(R.id.model_info)
         assertEquals(View.GONE, info.visibility)
         row.performClick()
@@ -263,7 +268,7 @@ class ModelsActivityTest {
         row.performClick()
         assertEquals(View.GONE, info.visibility)
         // A shader chain names its own repository.
-        val chain = rows(activity).last()
+        val chain = row(activity, ShaderCatalog.all.last().id)
         chain.performClick()
         val said = chain.findViewById<TextView>(R.id.model_info_text).text.toString()
         assertTrue(said, said.contains("bloc97") && said.contains(ShaderCatalog.REPOSITORY) && !said.contains(ModelCatalog.REPOSITORY))

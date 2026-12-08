@@ -159,6 +159,8 @@ object ModelText {
         ModelBlurb.ANIME4K_C -> R.string.ai_blurb_anime4k_c
         ModelBlurb.ANIME4K_UPSCALE -> R.string.ai_blurb_anime4k_upscale
         ModelBlurb.ANIME4K_UPSCALE_DENOISE -> R.string.ai_blurb_anime4k_upscale_denoise
+        ModelBlurb.ANIME4K_RESTORE -> R.string.ai_blurb_anime4k_restore
+        ModelBlurb.ANIME4K_RESTORE_SOFT -> R.string.ai_blurb_anime4k_restore_soft
     }
 
     /**

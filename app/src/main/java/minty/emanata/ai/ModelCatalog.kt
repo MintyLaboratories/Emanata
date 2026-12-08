@@ -95,7 +95,9 @@ enum class ModelBlurb {
     ANIME4K_B,
     ANIME4K_C,
     ANIME4K_UPSCALE,
-    ANIME4K_UPSCALE_DENOISE
+    ANIME4K_UPSCALE_DENOISE,
+    ANIME4K_RESTORE,
+    ANIME4K_RESTORE_SOFT
 }
 
 /** One file of a model: stored as [name], downloaded from [url], [bytes] long with SHA-256 [sha256] (lowercase hex). */

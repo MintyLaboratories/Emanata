@@ -1305,6 +1305,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_blurb_anime4k_c">A balance of detail and cleanup for clean or lightly compressed art; does little for blurry art</string>
     <string name="ai_blurb_anime4k_upscale">For clean art, keeping the most detail; sharpens compression artifacts too</string>
     <string name="ai_blurb_anime4k_upscale_denoise">For lightly noisy art, like Anime4K C; a little less crisp and clean</string>
+    <string name="ai_blurb_anime4k_restore">Cleans and slightly thickens lines, keeping them sharp; not a JPEG cleanup</string>
+    <string name="ai_blurb_anime4k_restore_soft">Cleans and slightly thickens lines, softer than Restore; not a JPEG cleanup</string>
     <string name="ai_model_default">%1$s (default)</string>
     <string name="ai_model_slow">Slow (~%1$d s per page)</string>
     <string name="ai_rating_speed">Speed</string>

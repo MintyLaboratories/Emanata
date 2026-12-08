@@ -248,7 +248,7 @@ ArtCNN, CuNNy and Anime4K:
 
 - ArtCNN C4F32 DS 2x and CuNNy 8x32 DS 2x (GPU fp16) took 2.0 s (8 px margin, 54 tiles) and 2.9 s (17 px margin, 70 tiles) in 192 px tiles, and 1.53 s and 1.45 s in the 512 px and 384 px tiles the tablet picks for them; their catalog times are the latter.
 - Their lighter sizes are estimated until measured, from those tile times, a tile's fixed cost of about 25 ms and their work per pixel: CuNNy faster to 4x32 0.49 to 0.98 s, ArtCNN C4F16 0.73 s.
-- Anime4K's times (`ShaderCatalog`) are warm upper bounds, from one run of all 25 chains back to back.
+- Anime4K's times (`ShaderCatalog`) are warm upper bounds, from one run of all 25 2x chains back to back. Restore and Restore Soft alone (1x) take Upscale's times at the same size until timed.
 
 Findings:
 
@@ -286,7 +286,7 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | CuNNy DS 2x: faster, fast, 4x12, 4x16, 4x24, 4x32, 8x32 (mpv shaders, converted to ncnn for this app) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | catalog |
 | CuNNy DS 2x: 2x12, 3x12 (between fast and 4x12 in size) | LGPL-3.0-or-later | [CuNNy](https://github.com/funnyplanter/CuNNy) | not converted: the seven sizes above step about twice in work each |
 | ArtCNN C4F16 DS and C4F32 DS 2x (ONNX, converted to ncnn for this app) | MIT | [ArtCNN](https://github.com/Artoriuz/ArtCNN) | catalog |
-| Anime4K v4.0.1 2x (GLSL shaders run on the GPU): modes A, B and C, Upscale, Upscale + Denoise, each in sizes S to UL | MIT | [Anime4K](https://github.com/bloc97/Anime4K) | catalog (`ShaderCatalog`) |
+| Anime4K v4.0.1 (GLSL shaders run on the GPU): modes A, B and C, Upscale, Upscale + Denoise (2x); Restore, Restore Soft (1x); each in sizes S to UL | MIT | [Anime4K](https://github.com/bloc97/Anime4K) | catalog (`ShaderCatalog`) |
 | HFA2k, LSDIR Plus C, Nomos 8k SC, Nomos Web Photo (4x) | CC BY 4.0 | [Helaman's models](https://github.com/Phhofm/models) | not run: as large as x4plus Anime |
 | WTP ColorDS 4x | CC BY 4.0 | [OpenModelDB](https://openmodeldb.info/models/4x-WTP-ColorDS) | the system ended the app while it checked the model (past 1.8 GB resident) |
 | NMKD Jaywreck3 Lite and Soft Lite | WTFPL | [OpenModelDB](https://openmodeldb.info/models/1x-NMKD-Jaywreck3-Lite) | too slow: 61 and 77 s |

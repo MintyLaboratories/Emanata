@@ -29,6 +29,12 @@ class SiteIconsTest {
 
     /** What each path answers; anything else is not found. */
     private val pages = HashMap<String, ByteArray>()
+
+    /** Paths that redirect, to where. */
+    private val moved = HashMap<String, String>()
+
+    /** Bodies sent without a length, in chunks. */
+    private var chunked = false
     private val asked = ArrayList<String>()
 
     private lateinit var dir: File
@@ -45,8 +51,9 @@ class SiteIconsTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path!!
                 synchronized(asked) { asked += path }
+                moved[path]?.let { return MockResponse().setResponseCode(302).setHeader("Location", it) }
                 val body = pages[path] ?: return MockResponse().setResponseCode(404)
-                return MockResponse().setBody(Buffer().write(body))
+                return if (chunked) MockResponse().setChunkedBody(Buffer().write(body), 4096) else MockResponse().setBody(Buffer().write(body))
             }
         }
         server.start()
@@ -110,6 +117,63 @@ class SiteIconsTest {
         SiteIcons.client = { OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build() }
         assertNull(SiteIcons.fetch(dir, origin, ddg = true, decodes))
         assertTrue(dir.listFiles()!!.isEmpty())
+        assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
+    }
+
+    @Test
+    fun anIconOverTheCapIsNotUsedAndAPageOverItIsCut() {
+        pages["/"] = ("<link rel=icon href=/a.png>" + " ".repeat(SiteIcons.MAX_PAGE_BYTES) + "<link rel=icon href=/b.png>").toByteArray()
+        pages["/a.png"] = image("a")
+        pages["/b.png"] = image("b")
+        val fits = image("y".repeat(SiteIcons.MAX_ICON_BYTES - 3))
+        // With a length and without one (chunked).
+        for (chunks in listOf(false, true)) {
+            chunked = chunks
+            dir.listFiles()!!.forEach { it.delete() }
+            asked.clear()
+            pages["/favicon.ico"] = image("x".repeat(SiteIcons.MAX_ICON_BYTES - 2))
+            assertArrayEquals("chunked $chunks", image("a"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+            assertEquals(listOf("/favicon.ico", "/", "/a.png"), asked)
+            // At the cap is used.
+            pages["/favicon.ico"] = fits
+            dir.listFiles()!!.forEach { it.delete() }
+            assertArrayEquals("chunked $chunks", fits, SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        }
+    }
+
+    @Test
+    fun redirectsAreFollowedOnlyToWebAddresses() {
+        moved["/favicon.ico"] = "/real.ico"
+        pages["/real.ico"] = image("real")
+        assertArrayEquals(image("real"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        dir.listFiles()!!.forEach { it.delete() }
+        asked.clear()
+        for (to in listOf("file:///etc/hosts", "content://x/y", "javascript:alert(1)", "ftp://x.example/i.ico")) {
+            moved["/favicon.ico"] = to
+            moved["/"] = to
+            assertNull(to, SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        }
+        assertEquals(List(4) { listOf("/favicon.ico", "/") }.flatten(), asked)
+    }
+
+    @Test
+    fun onlyTheSitesOwnPlacesAreAskedForNoPathOrQueryOfTheUsers() {
+        val site = minty.emanata.data.SearchSite("S", server.url("/private/path").toString() + "?q={q}&name=secret")
+        assertNull(SiteIcons.fetch(dir, site.origin!!, ddg = true, decodes))
+        val host = server.url("/").host
+        assertEquals(listOf("/favicon.ico", "/", "/ddg/$host.ico"), asked)
+    }
+
+    @Test
+    fun nothingIsAskedWhileTheRulesSayNoAndAStopMidwayLeavesNoNote() {
+        assertNull(SiteIcons.fetch(dir, origin, ddg = true, decodes) { false })
+        assertTrue(asked.isEmpty())
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
+        // Allowed for the first request only: the rest are not made, and the site is asked again later.
+        var left = 1
+        assertNull(SiteIcons.fetch(dir, origin, ddg = false, decodes) { left-- > 0 })
+        assertEquals(listOf("/favicon.ico"), asked)
+        assertTrue(dir.listFiles().orEmpty().isEmpty())
         assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
     }
 

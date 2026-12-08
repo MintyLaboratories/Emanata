@@ -21,9 +21,12 @@ object SiteIcons {
     /** How long a site found without an icon is left alone. */
     const val RETRY_MS = 7L * 24 * 60 * 60 * 1000
 
-    /** The most bytes an icon may have, and the most of a home page read for its icon links. */
+    /** The most bytes an icon may have (a larger one is not used), and the most of a home page read for its icon links. */
     const val MAX_ICON_BYTES = 256 * 1024
     const val MAX_PAGE_BYTES = 256 * 1024
+
+    /** The longest one site's fetch may take, all its requests together; what is left is asked for next time. */
+    const val FETCH_MS = 30_000L
 
     /** Icon links tried from a home page. */
     private const val MAX_LINKS = 3
@@ -38,7 +41,10 @@ object SiteIcons {
     @VisibleForTesting
     internal var ddgBase = "https://icons.duckduckgo.com/ip3/"
 
-    /** Redirects followed, also from https to http (an icon is checked before it is kept); a stalled site fails after 10 s. */
+    /**
+     * Redirects followed to http and https addresses only (OkHttp's rule), also from https to http (an
+     * icon is checked before it is kept); a stalled request fails after 10 s, any request after 20 s.
+     */
     private val defaultClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
@@ -81,19 +87,28 @@ object SiteIcons {
     /**
      * Fetches [origin]'s icon (blocking) and keeps it in [dir]: `/favicon.ico`, then the icons its
      * home page links to, then, when [ddg], DuckDuckGo's for its host; only bytes [decodes] accepts
-     * count. Returns the icon, or null. Without any, notes that none was found, unless a request
-     * got no answer: the next fetch tries again.
+     * count. Only the origin is asked for: no path, query or name of the user's. Each request runs
+     * only while [may] (the network rules) and within [FETCH_MS] of the start. Returns the icon, or
+     * null. Without any, notes that none was found, unless a request got no answer or was not
+     * made: the next fetch tries again.
      */
-    fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean): ByteArray? {
+    fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
         val base = "$origin/".toHttpUrlOrNull() ?: return null
+        val until = System.nanoTime() + FETCH_MS * 1_000_000
+        val go = { System.nanoTime() - until < 0 && may() }
         var failed = false
-        fun icon(url: HttpUrl): ByteArray? = when (val got = get(url, MAX_ICON_BYTES)) {
+        fun icon(url: HttpUrl): ByteArray? = when (val got = get(url, MAX_ICON_BYTES, cut = false, go)) {
             is Got.Bytes -> got.bytes.takeIf(decodes)
             Got.Missing -> null
             Got.Failed -> null.also { failed = true }
         }
+        fun linked(): List<HttpUrl> = when (val got = get(base, MAX_PAGE_BYTES, cut = true, go)) {
+            is Got.Bytes -> linkedIcons(base, got.bytes)
+            Got.Missing -> emptyList()
+            Got.Failed -> emptyList<HttpUrl>().also { failed = true }
+        }
         val found = base.resolve("/favicon.ico")?.let(::icon)
-            ?: linkedIcons(base).firstNotNullOfOrNull(::icon)
+            ?: linked().firstNotNullOfOrNull(::icon)
             ?: if (ddg) "$ddgBase${base.host}.ico".toHttpUrlOrNull()?.let(::icon) else null
         dir.mkdirs()
         val key = keyOf(origin)
@@ -108,11 +123,9 @@ object SiteIcons {
         return found
     }
 
-    /** The icons [base]'s home page links to, at most [MAX_LINKS], SVG left out; none when it cannot be read. */
-    private fun linkedIcons(base: HttpUrl): List<HttpUrl> {
-        val page = (get(base, MAX_PAGE_BYTES) as? Got.Bytes)?.bytes ?: return emptyList()
-        return iconLinks(String(page, Charsets.UTF_8)).mapNotNull { base.resolve(it) }.distinct().take(MAX_LINKS)
-    }
+    /** The icons [base]'s home page [page] links to, at most [MAX_LINKS], SVG left out. */
+    private fun linkedIcons(base: HttpUrl, page: ByteArray): List<HttpUrl> =
+        iconLinks(String(page, Charsets.UTF_8)).mapNotNull { base.resolve(it) }.distinct().take(MAX_LINKS)
 
     private val LINK = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val ATTR = Regex("([A-Za-z-]+)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)")
@@ -137,13 +150,17 @@ object SiteIcons {
         return icons + touch
     }
 
-    /** [url]'s body, at most [max] bytes (a longer one is cut there); [Got.Missing] for an error status or an empty body. */
-    private fun get(url: HttpUrl, max: Int): Got = try {
+    /**
+     * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing];
+     * [Got.Missing] for an error status or an empty body; [Got.Failed], with no request, unless [go].
+     */
+    private fun get(url: HttpUrl, max: Int, cut: Boolean, go: () -> Boolean): Got = if (!go()) Got.Failed else try {
         client().newCall(Request.Builder().url(url).build()).execute().use { response ->
             val body = response.body
             if (!response.isSuccessful || body == null) return Got.Missing
+            if (!cut && body.contentLength() > max) return Got.Missing
             val source = body.source()
-            source.request(max.toLong())
+            if (source.request(max + 1L) && !cut) return Got.Missing
             val bytes = source.buffer.let { it.readByteArray(minOf(it.size, max.toLong())) }
             if (bytes.isEmpty()) Got.Missing else Got.Bytes(bytes)
         }

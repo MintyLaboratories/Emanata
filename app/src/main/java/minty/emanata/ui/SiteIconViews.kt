@@ -61,7 +61,7 @@ object SiteIconViews {
             scope.launch {
                 val bitmap = withContext(AppDispatchers.io) {
                     SiteIcons.kept(dir, origin)?.let(::decode)
-                        ?: if (mayFetch() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg) { decode(it) != null }?.let(::decode) else null
+                        ?: if (mayFetch() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg, { decode(it) != null }, ::mayFetch)?.let(::decode) else null
                 }
                 if (bitmap != null) {
                     bitmaps[origin] = bitmap
@@ -74,7 +74,30 @@ object SiteIconViews {
     /** True while a fetch nobody asked for may use the network. */
     private fun mayFetch(): Boolean = Metered.now() != Metered.Verdict.OFFLINE && NetPolicy.may(NetWork.OTHER)
 
-    private fun decode(bytes: ByteArray): Bitmap? = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
+    /** The longest side an icon is decoded at (shown at 24 dp); a larger one is sampled down. */
+    private const val SHOWN_PX = 256
+
+    /** The longest side an icon may have; a larger one is not decoded. */
+    private const val MAX_SIDE = 4096
+
+    /** The power-of-two sample that brings a [width] × [height] icon to at most [SHOWN_PX] a side; null when it is not decoded. */
+    @VisibleForTesting
+    internal fun sampleFor(width: Int, height: Int): Int? {
+        if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE) return null
+        var sample = 1
+        while (maxOf(width, height) / sample > SHOWN_PX) sample *= 2
+        return sample
+    }
+
+    /** [bytes] as an icon, its size read first: sampled down to [SHOWN_PX], null when over [MAX_SIDE] or not an image. */
+    @VisibleForTesting
+    internal fun decode(bytes: ByteArray): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        sampleFor(bounds.outWidth, bounds.outHeight)?.let { sample ->
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
 
     /** True while icons are read or fetched. */
     @VisibleForTesting

@@ -28,7 +28,6 @@ VARIANTS = {
     "smooth": (SPP_THRESHOLD, False, 0.0, EDGE_STEP, EDGE_REACH, False),
     "keep": (SPP_THRESHOLD, True, 0.0, EDGE_STEP, EDGE_REACH, False),
     "half": (SPP_THRESHOLD, True, 0.5, 16.0, 2, False),
-    "soft": (0.3, True, 1.0, 16.0, 2, False),
     "manga": (SPP_THRESHOLD, True, 0.5, 16.0, 2, True),
 }
 

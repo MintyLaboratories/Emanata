@@ -97,9 +97,6 @@ internal object DeJpeg {
         /** As [KEEP] with a softer edge mask, texture half way to the shifted-DCT luma. */
         HALF(SPP_THRESHOLD, true, 0.5f, 16f, 2, false),
 
-        /** As [HALF], the shifted DCTs at 0.3 and texture taken from them in full. */
-        SOFT(0.3f, true, 1f, 16f, 2, false),
-
         /** [HALF], then the level stretch: manga's grayed whites back to white. */
         MANGA(SPP_THRESHOLD, true, 0.5f, 16f, 2, true),
     }

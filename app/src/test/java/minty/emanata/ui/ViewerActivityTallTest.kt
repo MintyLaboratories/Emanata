@@ -334,6 +334,48 @@ class ViewerActivityTallTest {
         assertTrue("$presses presses", presses > 3)
     }
 
+    /** Presses [step] until the reader asks to open another file (at most 50 times); that file's intent. */
+    private fun ViewerActivity.untilOpened(step: ViewerActivity.() -> Unit): Intent {
+        repeat(50) {
+            step()
+            shadowOf(this).nextStartedActivity?.let { return it }
+        }
+        throw AssertionError("no file opened")
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun aTallLooseImageReadOnThenGoneBackToInPlaceLandsAtItsBottomAndTheNextBackScrollsIt() {
+        prefs.volumeKeys = true
+        val images = listOf(140, 1000, 140).mapIndexed { i, h -> File(dir, "img${i + 1}.png").apply { writeBytes(TestImages.png(100, h)) } }
+        val controller = Robolectric.buildActivity(
+            ViewerActivity::class.java,
+            Intent(ApplicationProvider.getApplicationContext(), ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, images[1].absolutePath)
+        ).setup()
+        val viewer = controller.get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        fun showing(height: Int) = progress.visibility != View.VISIBLE &&
+            viewer.shownImage().drawable?.let { it.intrinsicHeight * 100 == it.intrinsicWidth * height } == true
+        idleUntil("the tall image shown, no question") { asked() == null && showing(1000) }
+        // Read through it to the next image; the reader reloads in place (singleTop), as on the device.
+        val nextImage = viewer.untilOpened { next() }
+        assertEquals(images[2].absolutePath, nextImage.getStringExtra(ViewerActivity.EXTRA_PATH))
+        controller.newIntent(nextImage)
+        idleUntil("the next image shown") { showing(140) }
+        viewer.back()
+        val backTo = shadowOf(viewer).nextStartedActivity
+        assertEquals(images[1].absolutePath, backTo?.getStringExtra(ViewerActivity.EXTRA_PATH))
+        controller.newIntent(backTo)
+        idleUntil("the tall image shown again") { showing(1000) }
+        val (top, bottom) = viewer.shownTop()
+        assertEquals(bottom, top, 1f)
+        // The next back scrolls it up instead of leaving it.
+        viewer.back()
+        assertNull(shadowOf(viewer).nextStartedActivity)
+        assertTrue("scrolled up from ${viewer.shownTop().first}", viewer.shownTop().first > top + 1f)
+        assertEquals(images[0].absolutePath, viewer.untilOpened { back() }.getStringExtra(ViewerActivity.EXTRA_PATH))
+    }
+
     @Test
     fun aTallPageKeptAsideLandsAtItsBottomSwipedBackAndItsTopSwipedOn() {
         // Opened on the tall page, which stays bound off screen while the next one shows.

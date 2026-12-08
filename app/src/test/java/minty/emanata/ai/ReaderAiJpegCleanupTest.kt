@@ -114,10 +114,10 @@ class ReaderAiJpegCleanupTest {
         prefs.setAiModel(AiStep.UPSCALE, null)
         val plain = Decoders.decode(jpeg, Target())
         val tables = JpegTables.parse(jpeg)!!
-        for (m in BuiltInModels.all) {
+        for (m in BuiltInModels.forStep(AiStep.ARTIFACTS)) {
             prefs.setAiModel(AiStep.ARTIFACTS, m.id)
             val done = ai.enhance(Book(listOf(jpeg)), 0, target, DeJpegTest.W, DeJpegTest.H) { false } as AiOutcome.Done
-            val want = DeJpeg.filter(plain, tables, gray = false, variant = m.variant)!!
+            val want = DeJpeg.filter(plain, tables, gray = false, variant = m.variant!!)!!
             assertArrayEquals(m.id, DeJpegTest.pixels(want), DeJpegTest.pixels(done.bitmap))
         }
     }
@@ -127,7 +127,10 @@ class ReaderAiJpegCleanupTest {
         prefs.setAiModel(AiStep.ARTIFACTS, "quick-jpeg-cleanup")
         assertEquals(BuiltInModels.QUICK, AiChain.chosen(prefs).first())
         assertEquals("Emanata Quick", BuiltInModels.QUICK.name)
-        assertEquals(listOf("builtin3", "builtin4", "builtin1"), BuiltInModels.all.map { it.fingerprint })
+        // The old filter's pages (builtin2) are not Emanata Quick's; each filter's pages have a chain key of their own.
+        assertEquals("builtin3", BuiltInModels.QUICK.fingerprint)
+        val keys = BuiltInModels.all.map { AiChain.signature(listOf(it)) }
+        assertEquals(keys.distinct(), keys)
     }
 
     @Test
@@ -179,5 +182,21 @@ class ReaderAiJpegCleanupTest {
         val out = ai.enhance(book, 0, shown, DeJpegTest.W * 2, DeJpegTest.H * 2) { false }
         assertTrue(out is AiOutcome.Done)
         assertEquals(1, book.loads.get())
+    }
+
+    @Test
+    fun aJpegPageShownReducedAtFitShowsTheFilterOutputAtThatSize() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        // Two thirds of its side: above the default cleanup handle, fewer pixels than the page.
+        val fit = Target(DeJpegTest.W * 2 / 3, DeJpegTest.H * 2 / 3)
+        val plain = Decoders.decode(jpeg, fit)
+        val done = ai.enhance(Book(listOf(jpeg)), 0, fit, plain.width, plain.height) { false } as AiOutcome.Done
+        assertEquals(plain.width, done.bitmap.width)
+        assertEquals(plain.height, done.bitmap.height)
+        // Against the clean page at the same size: the filter's output, not the plain decode, is what shows at fit.
+        val ref = Decoders.decode(png, fit)
+        val before = DeJpegTest.psnr(ref, plain)
+        val after = DeJpegTest.psnr(ref, done.bitmap)
+        assertTrue("$before -> $after dB", after > before)
     }
 }

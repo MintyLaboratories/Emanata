@@ -7,6 +7,19 @@
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>
 
+    <!-- Pure black in dark mode (Prefs.pureBlack): black backgrounds, surfaces on lifted near-blacks. -->
+    <style name="ThemeOverlay.Emanata.PureBlack" parent="">
+        <item name="android:windowBackground">@color/pure_black</item>
+        <item name="android:colorBackground">@color/pure_black</item>
+        <item name="colorSurface">@color/pure_black</item>
+        <item name="colorSurfaceContainerLowest">@color/pure_black</item>
+        <item name="colorSurfaceContainerLow">@color/pure_black_container_low</item>
+        <item name="colorSurfaceContainer">@color/pure_black_container</item>
+        <item name="colorSurfaceContainerHigh">@color/pure_black_container_high</item>
+        <item name="colorSurfaceContainerHighest">@color/pure_black_container_highest</item>
+        <item name="colorBar">@color/pure_black_container_low</item>
+    </style>
+
     <style name="Theme.Emanata.Viewer" parent="Theme.Emanata">
         <item name="android:windowBackground">@color/reader_bg</item>
     </style>

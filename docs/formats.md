@@ -75,6 +75,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - Zoom detail is decoded whole too: the library has no region decoding at this version.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB. ICC profiles are ignored: colors are taken as sRGB.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
+- Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
 
 ## Scaling
 
@@ -98,6 +99,8 @@ The [GPU path](#gpu-path) and [per-device calibration](#per-device-calibration) 
 ## Sharpen after scaling
 
 **Sharpen after scaling** is an advanced setting, 0-100 %, off by default. It applies RCAS, the sharpening pass of AMD FidelityFX Super Resolution 1 (MIT).
+
+It never overshoots neighboring pixels: each channel of a result stays between the least and greatest of the five pixels it reads (itself and its four neighbors). It steepens soft edges but adds no halos, and never darkens a dot or line beyond its own value.
 
 ### What is sharpened
 

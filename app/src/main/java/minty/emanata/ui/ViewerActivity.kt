@@ -73,10 +73,12 @@ import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.BookShape
 import minty.emanata.ai.ChainKind
+import minty.emanata.ai.DownloadFailure
 import minty.emanata.ai.DownloadState
 import minty.emanata.ai.Downloads
 import minty.emanata.ai.FileSet
 import minty.emanata.ai.ModelDownloads
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
 import minty.emanata.ai.PageClass
@@ -173,6 +175,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -645,6 +648,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         library = Library(this)
         settings = SettingsRepository.get(this)
         readerAi = ReaderAi.of(this)
+        followStarted()
         setContentView(R.layout.activity_viewer)
         bindViews()
         applied = settings.readerNow()
@@ -4288,7 +4292,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
      * Shows the AI picks this book runs, each model's download state, whose picks they are, their
      * load estimate under them and a heavy chain's note ([ModelText.slowNote]); following a
      * default chain, which one and whether the book or its folder picked it. With Keep it simple
-     * on, the advanced steps show only when a model is picked there, as in Settings' summary.
+     * on, the chain's advanced step ([AdvancedSettings.aiStep]) shows only when a model is picked there, as in Settings' summary.
      */
     private fun syncAi(view: View) {
         val own = aiOwn()
@@ -4299,7 +4303,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             val m = Models.byId(picks.id(step))?.takeIf { it.step == step }
             val button = view.findViewById<MaterialButton>(id)
             button.text = ModelText.choice(this, m, m != null && aiModels.installed(m), m?.let { states[it.id] })
-            val shown = step == AiStep.UPSCALE || !prefs.keepSimple || m != null
+            val shown = !AdvancedSettings.aiStep(step, kind) || !prefs.keepSimple || m != null
             button.visibility = if (shown) View.VISIBLE else View.GONE
             aiLabels[step]?.let { view.findViewById<View>(it).visibility = button.visibility }
         }
@@ -4335,7 +4339,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     private fun refused(models: List<AiModel>): List<String> =
         models.mapNotNull { m -> readerAi.refusal(m.id)?.let { ModelText.refused(this, m, it) } }
 
-    /** The label above each advanced step's picker. */
+    /** The label above each step's picker that can be hidden. */
     private val aiLabels = mapOf(AiStep.ARTIFACTS to R.id.sheet_ai_artifacts_label, AiStep.DESCREEN to R.id.sheet_ai_descreen_label)
 
     /** Gives this book its own AI picks, starting from its default chain's, or hands it back to the default. */
@@ -4453,7 +4457,57 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     }
 
     /** Downloads picked model [m] unless in place, asking first while "AI model downloads" asks ([DownloadAsk]). */
-    private fun downloadPicked(m: FileSet) = DownloadAsk.start(this, prefs, aiModels, listOf(m), answered = followDownloads::run) { it.showKeepingFullscreen() }
+    private fun downloadPicked(m: FileSet) {
+        if (DownloadAsk.start(this, prefs, aiModels, listOf(m), answered = followDownloads::run) { it.showKeepingFullscreen() }) askedModels += m.id
+    }
+
+    /** Models this reader asked the user's OK for, each once: one held after Not now stays held until the next reader. */
+    private val askedModels = HashSet<String>()
+
+    /** True while the dialog [askStarted] showed is up. */
+    private var askingStarted = false
+
+    /** The models this reader started itself ([ReaderAi.started]) that wait for the user's OK, in [d]. */
+    private fun heldStarted(d: Downloads = ModelDownloads.state.value): List<FileSet> =
+        readerAi.started.value.filter { unconfirmed(d, it) }.mapNotNull { Models.byId(it) as? FileSet }
+
+    private fun unconfirmed(d: Downloads, id: String) = (d.states[id] as? DownloadState.Failed)?.failure == DownloadFailure.UNCONFIRMED
+
+    /**
+     * While "AI model downloads" asks, asks the user's OK in one dialog for the models this reader
+     * started for its pages and holds for it, each once ([askedModels]).
+     */
+    private fun askStarted() {
+        if (askingStarted || isFinishing || !prefs.modelAsk) return
+        val held = heldStarted().filter { it.id !in askedModels && !aiModels.installed(it) }
+        if (held.isEmpty()) return
+        askedModels += held.map { it.id }
+        askingStarted = DownloadAsk.start(this, prefs, aiModels, held, answered = {
+            askingStarted = false
+            followDownloads.run()
+            askStarted()
+        }) { it.showKeepingFullscreen() }
+    }
+
+    /** Asks for the models this reader starts itself as they come to wait for the user's OK ([askStarted]). */
+    private fun followStarted() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(readerAi.started, ModelDownloads.state) { started, d -> started.filterTo(HashSet()) { unconfirmed(d, it) } }
+                    .distinctUntilChanged()
+                    .collect { askStarted() }
+            }
+        }
+    }
+
+    /** The models the open book's page [src] waits for that are held for the user's OK: its chain's, and those this reader started. */
+    private fun heldFor(src: PageSource): List<FileSet> {
+        val d = ModelDownloads.state.value
+        return (readerAi.runsFor(src.bookKey) + readerAi.started.value)
+            .filter { unconfirmed(d, it) }
+            .mapNotNull { Models.byId(it) as? FileSet }
+            .filter { !aiModels.installed(it) }
+    }
 
     /**
      * Reads the books' AI chains again; the pages shown go through the new chain when this
@@ -5156,11 +5210,25 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             if (!src.isVector) size?.let { row(R.string.page_info_pixels, getString(R.string.page_info_pixels_value, it[0], it[1])) }
             row(R.string.page_info_format, if (src.isVector) getString(R.string.page_format_pdf) else PageInfoText.format(this@ViewerActivity, format))
             bytes?.let { row(R.string.page_info_bytes, FileUtils.formatSize(this@ViewerActivity, it)) }
-            if (readerAi.enhances(src)) readerAi.note(src, page)?.let { row(R.string.page_info_ai, PageInfoText.ai(this@ViewerActivity, it)) }
+            val enhances = readerAi.enhances(src)
+            val held = if (enhances) heldFor(src) else emptyList()
+            val ai = listOfNotNull(
+                (if (enhances) readerAi.note(src, page) else null)?.let { PageInfoText.ai(this@ViewerActivity, it) },
+                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.joinToString(", ") { (it as? AiModel)?.let(ModelNames::short) ?: it.id }) }
+            )
+            if (ai.isNotEmpty()) row(R.string.page_info_ai, ai.joinToString("\n"))
             AlertDialog.Builder(this@ViewerActivity)
                 .setTitle(getString(R.string.page_actions_title, page + 1))
                 .setMessage(text)
                 .setPositiveButton(R.string.close, null)
+                .apply {
+                    // One tap gives the OK a download dialog would: the download starts, metered rules applying.
+                    if (held.isNotEmpty()) setNeutralButton(R.string.page_info_ai_allow) { _, _ ->
+                        for (m in held) ModelDownloads.start(aiModels, m, confirmed = true)
+                        askedModels += held.map { it.id }
+                        followDownloads.run()
+                    }
+                }
                 .showKeepingFullscreen()
         }
     }

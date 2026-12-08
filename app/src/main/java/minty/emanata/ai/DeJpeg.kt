@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import android.graphics.Bitmap
+import minty.emanata.util.Traces
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -130,7 +131,7 @@ internal object DeJpeg {
      */
     fun filter(src: Bitmap, tables: JpegTables, gray: Boolean, threads: Int = 1, canceled: () -> Boolean = { false }, variant: Variant = Variant.KEEP): Bitmap? {
         if (src.config != Bitmap.Config.ARGB_8888 || src.isRecycled) return null
-        val grid = grid(src, tables.luma) ?: return null
+        val grid = Traces.section("quick grid") { grid(src, tables.luma) } ?: return null
         val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
         try {
             val job = Job(src, out, grid, gray, if (tables.subsampled) EPS_SUBSAMPLED else EPS_FULL, variant)
@@ -445,6 +446,11 @@ internal object DeJpeg {
         private var pixels = IntArray(0)
         private var luma = FloatArray(0)
         private var ext = FloatArray(0)
+        private var vertical = FloatArray(0)
+        private var plane = FloatArray(0)
+        private var aPlane = FloatArray(0)
+        private var bPlane = FloatArray(0)
+        private var columnSides = IntArray(0)
         private var spp = FloatArray(0)
         private var bil = FloatArray(0)
         private var clean = FloatArray(0)
@@ -528,28 +534,34 @@ internal object DeJpeg {
             val bottom = g1 - a
             val left = 8 + j.padL
             val right = left + w
-            for (shift in SHIFTS) {
-                var by = shift[0]
+            // By vertical shift: a block row's column DCTs, the same sums each block's own fdct makes, serve
+            // all four horizontal shifts; each pixel still adds its shifts in the order of [SHIFTS].
+            vertical = floats(vertical, 8 * ew)
+            val v = vertical
+            for (sy in 0 until 8 step 2) {
+                var by = sy
                 while (by + 8 <= n) {
                     if (by + 8 > top && by < bottom) {
-                        var bx = shift[1]
-                        while (bx + 8 <= ew) {
-                            if (bx + 8 > left && bx < right) {
-                                for (r in 0 until 8) System.arraycopy(ext, (by + r) * ew + bx, block, r * 8, 8)
-                                fdct(block, coef, tmp)
-                                for (k in 1 until 64) if (abs(coef[k]) < j.drop[k]) coef[k] = 0f
-                                idct(coef, block, tmp)
-                                val ry0 = max(by, top)
-                                val ry1 = min(by + 8, bottom)
-                                val cx0 = max(bx, left)
-                                val cx1 = min(bx + 8, right)
-                                for (ry in ry0 until ry1) {
-                                    val o = (ry - top) * w - left
-                                    val bo = (ry - by) * 8 - bx
-                                    for (cx in cx0 until cx1) spp[o + cx] += block[bo + cx]
+                        for (c in 0 until ew) forward(ext, by * ew + c, ew, v, c, ew)
+                        for (sx in 0 until 8 step 2) {
+                            var bx = sx
+                            while (bx + 8 <= ew) {
+                                if (bx + 8 > left && bx < right) {
+                                    for (u in 0 until 8) forward(v, u * ew + bx, 1, coef, u * 8, 1)
+                                    for (k in 1 until 64) if (abs(coef[k]) < j.drop[k]) coef[k] = 0f
+                                    idct(coef, block, tmp)
+                                    val ry0 = max(by, top)
+                                    val ry1 = min(by + 8, bottom)
+                                    val cx0 = max(bx, left)
+                                    val cx1 = min(bx + 8, right)
+                                    for (ry in ry0 until ry1) {
+                                        val o = (ry - top) * w - left
+                                        val bo = (ry - by) * 8 - bx
+                                        for (cx in cx0 until cx1) spp[o + cx] += block[bo + cx]
+                                    }
                                 }
+                                bx += 8
                             }
-                            bx += 8
                         }
                     }
                     by += 8
@@ -872,53 +884,87 @@ internal object DeJpeg {
             val ya = max(0, y0 - 1)
             val yb = min(h, y0 + rows + 1)
             val n = yb - ya
-            val av = FloatArray(n * w)
-            val bv = FloatArray(n * w)
-            for (y in ya until yb) for (x in 0 until w) {
-                var mi = 0f
-                var mp = 0f
-                var mip = 0f
-                var mii = 0f
-                for (dy in -1..1) {
-                    val yy = reflect(y + dy, h)
-                    val io = (yy + j.padT - f0) * w
-                    val po = (yy - r0) * w
-                    for (dx in -1..1) {
-                        val xx = reflect(x + dx, w)
-                        val i = clean[io + xx]
-                        val p = chroma(pixels[po + xx], channel)
-                        mi += i
-                        mp += p
-                        mip += i * p
-                        mii += i * i
-                    }
+            // The chroma of the rows read (one beyond a and b each side), each pixel once.
+            val ca = max(0, ya - 1)
+            val cb = min(h, yb + 1)
+            plane = floats(plane, (cb - ca) * w)
+            val p = plane
+            for (y in ca until cb) {
+                val po = (y - r0) * w
+                val o = (y - ca) * w
+                for (x in 0 until w) p[o + x] = chroma(pixels[po + x], channel)
+            }
+            val left = sides(w)
+            aPlane = floats(aPlane, n * w)
+            bPlane = floats(bPlane, n * w)
+            val av = aPlane
+            val bv = bPlane
+            val shift = j.padT - f0
+            for (y in ya until yb) {
+                val up = reflect(y - 1, h)
+                val down = reflect(y + 1, h)
+                val io0 = (up + shift) * w
+                val io1 = (y + shift) * w
+                val io2 = (down + shift) * w
+                val po0 = (up - ca) * w
+                val po1 = (y - ca) * w
+                val po2 = (down - ca) * w
+                for (x in 0 until w) {
+                    val xl = left[x]
+                    val xr = left[w + x]
+                    var mi = 0f
+                    var mp = 0f
+                    var mip = 0f
+                    var mii = 0f
+                    var i = clean[io0 + xl]; var c = p[po0 + xl]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io0 + x]; c = p[po0 + x]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io0 + xr]; c = p[po0 + xr]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io1 + xl]; c = p[po1 + xl]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io1 + x]; c = p[po1 + x]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io1 + xr]; c = p[po1 + xr]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io2 + xl]; c = p[po2 + xl]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io2 + x]; c = p[po2 + x]; mi += i; mp += c; mip += i * c; mii += i * i
+                    i = clean[io2 + xr]; c = p[po2 + xr]; mi += i; mp += c; mip += i * c; mii += i * i
+                    mi /= 9f
+                    mp /= 9f
+                    mip /= 9f
+                    mii /= 9f
+                    val a = (mip - mi * mp) / (mii - mi * mi + j.eps)
+                    av[(y - ya) * w + x] = a
+                    bv[(y - ya) * w + x] = mp - a * mi
                 }
-                mi /= 9f
-                mp /= 9f
-                mip /= 9f
-                mii /= 9f
-                val a = (mip - mi * mp) / (mii - mi * mi + j.eps)
-                av[(y - ya) * w + x] = a
-                bv[(y - ya) * w + x] = mp - a * mi
             }
             val out = FloatArray(rows * w)
-            for (i in 0 until rows) {
-                val y = y0 + i
+            for (r in 0 until rows) {
+                val y = y0 + r
+                val o0 = (reflect(y - 1, h) - ya) * w
+                val o1 = (y - ya) * w
+                val o2 = (reflect(y + 1, h) - ya) * w
+                val io = (y + shift) * w
                 for (x in 0 until w) {
+                    val xl = left[x]
+                    val xr = left[w + x]
                     var ma = 0f
                     var mb = 0f
-                    for (dy in -1..1) {
-                        val o = (reflect(y + dy, h) - ya) * w
-                        for (dx in -1..1) {
-                            val xx = reflect(x + dx, w)
-                            ma += av[o + xx]
-                            mb += bv[o + xx]
-                        }
-                    }
-                    out[i * w + x] = ma / 9f * clean[(y + j.padT - f0) * w + x] + mb / 9f
+                    ma += av[o0 + xl]; mb += bv[o0 + xl]
+                    ma += av[o0 + x]; mb += bv[o0 + x]
+                    ma += av[o0 + xr]; mb += bv[o0 + xr]
+                    ma += av[o1 + xl]; mb += bv[o1 + xl]
+                    ma += av[o1 + x]; mb += bv[o1 + x]
+                    ma += av[o1 + xr]; mb += bv[o1 + xr]
+                    ma += av[o2 + xl]; mb += bv[o2 + xl]
+                    ma += av[o2 + x]; mb += bv[o2 + x]
+                    ma += av[o2 + xr]; mb += bv[o2 + xr]
+                    out[r * w + x] = ma / 9f * clean[io + x] + mb / 9f
                 }
             }
             return out
+        }
+
+        /** Column left of each of [w] columns, then right of each, mirrored at the edges as [reflect]. */
+        private fun sides(w: Int): IntArray {
+            if (columnSides.size != 2 * w) columnSides = IntArray(2 * w) { if (it < w) reflect(it - 1, w) else reflect(it - w + 1, w) }
+            return columnSides
         }
     }
 

@@ -18,6 +18,15 @@ data class Geometry(val scale: Int, val trim: Int, val context: Int) {
 }
 
 /**
+ * The largest buffer one GPU shader addresses ([maxBytes]), and a model's largest feature map:
+ * [channels] values of [elementBytes] per output pixel of a tile.
+ */
+data class BufferLimit(val maxBytes: Long, val channels: Int, val elementBytes: Int) {
+    /** Bytes of the largest feature map of a [size] tile at [scale]. */
+    fun mapBytes(size: Int, scale: Int): Long = TileSizing.largestMap(size, channels, scale, elementBytes)
+}
+
+/**
  * One tile of a page: the model reads [input] (which may reach past the page, whose edge
  * pixels repeat), and output window [crop] goes to the output page at ([dx], [dy]).
  */
@@ -46,8 +55,12 @@ object TilePlan {
         return if (room <= 0) room else room / ALIGN * ALIGN
     }
 
-    /** True when tiles of [size] keep at least [MIN_CORE] pixels of core for [geometry]. */
-    fun fits(size: Int, geometry: Geometry): Boolean = core(size, geometry) >= MIN_CORE
+    /**
+     * True when tiles of [size] keep at least [MIN_CORE] pixels of core for [geometry], and
+     * their largest feature map is within [limit] when given.
+     */
+    fun fits(size: Int, geometry: Geometry, limit: BufferLimit? = null): Boolean =
+        core(size, geometry) >= MIN_CORE && (limit == null || limit.mapBytes(size, geometry.scale) <= limit.maxBytes)
 
     /**
      * Where cores of [core] pixels start along an axis of [length], at multiples of [align]

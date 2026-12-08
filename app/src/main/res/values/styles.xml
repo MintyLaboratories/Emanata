@@ -70,7 +70,7 @@
 
     <style name="Widget.Emanata.Toolbar" parent="Widget.Material3.Toolbar">
         <item name="titleTextAppearance">@style/TextAppearance.Emanata.AppTitle</item>
-        <item name="android:background">?attr/colorSurface</item>
+        <item name="android:background">?attr/colorBar</item>
     </style>
 
     <!-- ================= Reader settings sheet ================= -->

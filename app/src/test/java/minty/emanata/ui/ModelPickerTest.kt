@@ -95,7 +95,7 @@ class ModelPickerTest {
         // Slow ones last.
         assertEquals("LSDIR 4×", all.last())
         assertEquals(listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "waifu2x art", "OpenComic"), rows(picker(AiStep.ARTIFACTS)).map(::name))
-        assertEquals(listOf("None", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))
+        assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))
         // Every catalog model has a short name of its own, unique in its step.
         for (step in AiStep.entries) {
             val single = ModelCatalog.forStep(step).filter { it.level == null }

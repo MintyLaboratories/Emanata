@@ -157,6 +157,14 @@ class SessionsTest {
     }
 
     @Test
+    fun aTilePastTheGpuBufferGetsTheNextSmallerSize() {
+        val runtime = FakeRuntime(make = { gpu, _ -> FakeModel(onGpu = gpu, bufferAbove = if (gpu) 150 else Int.MAX_VALUE) })
+        val s = Sessions.open(runtime, fakeFiles(tmp.root), threads = 4)!!
+        assertTrue(s.model.onGpu)
+        assertEquals(128, s.size)
+    }
+
+    @Test
     fun aGpuWithPackedFp16OnlyTriesFp16() {
         val packed = Fp16Modes(storage = false, packed = true, arithmetic = false)
         val runtime = FakeRuntime(gpu = GpuInfo("Test GPU", 2048, packed, Long.MAX_VALUE))

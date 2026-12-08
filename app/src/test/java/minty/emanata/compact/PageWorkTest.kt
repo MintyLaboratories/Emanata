@@ -2,6 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.Jp2Streams
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -199,6 +200,39 @@ class PageWorkTest {
         assertEquals("png", own.ext)
         assertEquals(4, Png.decode(own.bytes)!!.channels)
         assertNotNull(PageProbe.pngIcc(own.bytes))
+    }
+
+    @Test
+    fun jpeg2000PagesBecomeWebpByTheirWavelet() {
+        val reversible = Jp2Streams.codestream(30, 20)
+        assertTrue(PageWork.needsCompatible(reversible))
+        // Reversible (5/3): lossless WebP of the decoded pixels.
+        val lossless = work.compatible(reversible)!!
+        assertEquals("webp", lossless.ext)
+        assertFalse(lossless.reencoded)
+        assertEquals("VP8L", String(lossless.bytes, 12, 4))
+        assertTrue(images.jp2Pixels(reversible)!!.same(images.decode(lossless.bytes)))
+        // Irreversible (9/7), in COD or a COC: very-high-quality lossy WebP.
+        for (page in listOf(Jp2Streams.codestream(30, 20, reversible = false), Jp2Streams.codestream(30, 20, cocLossy = 2))) {
+            val lossy = work.compatible(page)!!
+            assertEquals("webp", lossy.ext)
+            assertTrue(lossy.reencoded)
+            assertEquals("VP8 ", String(lossy.bytes, 12, 4))
+        }
+        // Without lossless WebP, or where it decodes back otherwise: PNG, gray as it is.
+        for (other in listOf(PageWork(jxl, FakeImages(losslessWebp = false)), PageWork(jxl, FakeImages().apply { badWebp = true }))) {
+            val png = other.compatible(reversible)!!
+            assertEquals("png", png.ext)
+            assertFalse(png.reencoded)
+            assertEquals(1, Png.decode(png.bytes)!!.channels)
+        }
+        // Over 8 bits: cut to 8 by the decoder, so no longer as stored.
+        assertTrue(work.compatible(Jp2Streams.codestream(30, 20, bits = listOf(12, 12, 12)))!!.reencoded)
+        // Undecodable (no OpenJPEG, too large for the heap) or unreadable: stays and says so.
+        assertThrows(PageWork.Unconverted::class.java) { PageWork(jxl, FakeImages().apply { decodesJp2 = false }).compatible(reversible) }
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(reversible.copyOf(20)) }
+        // Compact leaves them alone.
+        assertNull(work.compact(reversible))
     }
 
     @Test

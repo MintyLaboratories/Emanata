@@ -11,6 +11,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
+import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
@@ -246,6 +247,29 @@ class FileJobsRepackTest {
         run(book, FileJobs.Rebuild.COMPACT, inPlace = true, skipHidden = true) as FileWork.Outcome.Done
         assertTrue(ZipFile(book).use { it.comment }.startsWith("[i: Emanata:compact-partial:v1 | "))
         assertEquals("Emanata", OutputMarks.verified(book, BookIds.xxh3).compactedBy)
+    }
+
+    @Test
+    fun skippingHiddenPagesLeavesAFindableComicInfoInLineWithThePages() {
+        // Two pages named 01 prefix every name under a folder; the ComicInfo.xml is in one of them.
+        val stale = "<ComicInfo><Series>S</Series><PageCount>3</PageCount><Pages>" +
+            (0..2).joinToString("") { "<Page Image=\"$it\" ImageSize=\"3004\" ImageWidth=\"1000\" ImageHeight=\"1500\" />" } + "</Pages></ComicInfo>"
+        val book = Fixtures.zip(
+            File(tmp.root, "Book.cbz"),
+            entry("a/01.jpg", jpeg(1)), entry("a/02.jpg", jpeg(2)), entry("b/01.jpg", jpeg(3)), entry("a/ComicInfo.xml", stale.toByteArray())
+        )
+        library.setHiddenPages(ref(book), setOf(1), 3)
+        run(book, FileJobs.Rebuild.COMPACT, inPlace = true, skipHidden = true) as FileWork.Outcome.Done
+        val got = entries(book)
+        assertEquals(listOf("a_01.jxl", "b_01.jxl", "ComicInfo.xml"), got.map { it.first })
+        val info = ArchiveReader.open(book, "UTF-8")!!.use { ComicInfo.read(it) }!!
+        assertEquals("S", info.fields.toMap()["Series"])
+        assertEquals(2, info.pageCount)
+        assertEquals(listOf("a_01.jxl", "b_01.jxl"), info.pages.map { it.key })
+        assertEquals(listOf(0, 1), info.pages.map { it.image })
+        // Sizes of the re-encoded pages: their new bytes; pixel sizes not known now are dropped.
+        assertEquals(got.take(2).map { it.second.size.toString() }, info.pages.map { it.attribute("ImageSize") })
+        assertEquals(listOf(null, null), info.pages.map { it.attribute("ImageWidth") })
     }
 
     @Test

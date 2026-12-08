@@ -107,14 +107,21 @@ class ModelsActivityTest {
     }
 
     /** The rows of the catalog's single models in order, its shader chains, then the imported ones. */
-    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).drop(BuiltInModels.all.size + ModelCatalog.jpegLevels.size)
+    /** The catalog's single models' rows and those after them: built-in filters and sets in levels left out, wherever their step puts them. */
+    private fun rows(activity: ModelsActivity): List<View> = allRows(activity).filter { title(it) !in firstRows }
+
+    private val firstRows: Set<String> get() = (BuiltInModels.all + ModelCatalog.jpegLevels).map(ModelNames::short).toSet()
+
+    private val builtIn: Set<String> get() = BuiltInModels.all.map(ModelNames::short).toSet()
+
+    private fun title(row: View) = row.findViewById<TextView>(R.id.title).text.toString()
 
     private fun open(): ModelsActivity {
         val activity = Robolectric.buildActivity(ModelsActivity::class.java).setup().get()
         // The state shows once read off the main thread.
         idleUntil("every model row's state") {
-            allRows(activity).drop(BuiltInModels.all.size).all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
-                allRows(activity).take(BuiltInModels.all.size).all { it.findViewById<TextView>(R.id.status).text.isNotEmpty() }
+            allRows(activity).filter { title(it) !in builtIn }.all { it.findViewById<MaterialButton>(R.id.action).text.isNotEmpty() } &&
+                allRows(activity).filter { title(it) in builtIn }.all { it.findViewById<TextView>(R.id.status).text.isNotEmpty() }
         }
         return activity
     }
@@ -158,9 +165,22 @@ class ModelsActivityTest {
     }
 
     @Test
+    fun theQuickDescreenLeadsDescreenBuiltInOnTheGpu() {
+        val activity = open()
+        val row = allRows(activity).single { title(it) == "Emanata Quick Descreen" }
+        assertEquals(allRows(activity).indexOf(row), Models.forStep(AiStep.ARTIFACTS).size)
+        assertEquals(activity.getString(R.string.ai_builtin), row.findViewById<TextView>(R.id.status).text.toString())
+        assertEquals(View.GONE, row.findViewById<View>(R.id.action).visibility)
+        assertTrue(row.findViewById<TextView>(R.id.blurb).text.startsWith("Quick classical descreen"))
+        row.performClick()
+        val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
+        assertTrue(text, text.contains("nothing to download") && text.contains("GPU") && !text.contains("JPEG"))
+    }
+
+    @Test
     fun theWaifu2xArtSetFollowsTheBuiltInFilterToDownload() {
         val activity = open()
-        val row = allRows(activity)[BuiltInModels.all.size]
+        val row = allRows(activity)[Models.forStep(AiStep.ARTIFACTS).indexOf(ModelCatalog.VGG7_AUTO)]
         val m = ModelCatalog.VGG7_AUTO
         assertEquals("waifu2x art, auto", row.findViewById<TextView>(R.id.title).text.toString())
         assertFalse(row.findViewById<TextView>(R.id.blurb).text.endsWith("(default)"))

@@ -59,6 +59,11 @@ class Prefs(context: Context) {
         get() = str(KEY_THEME, "system")
         set(v) = put(KEY_THEME, v)
 
+    /** Pure black backgrounds in dark mode ([minty.emanata.ui.PureBlack]). */
+    var pureBlack: Boolean
+        get() = bool(KEY_PURE_BLACK, false)
+        set(v) = put(KEY_PURE_BLACK, v)
+
     var localeTag: String
         get() = str(KEY_LOCALE, "system")
         set(v) = put(KEY_LOCALE, v)
@@ -782,6 +787,7 @@ class Prefs(context: Context) {
 
         private const val KEY_KEEP_SIMPLE = "pref_keep_simple"
         private const val KEY_THEME = "pref_theme"
+        const val KEY_PURE_BLACK = "pref_pure_black"
         private const val KEY_LOCALE = "pref_locale"
         private const val KEY_CHARSET = "pref_name_charset"
         private const val KEY_FULLSCREEN = "pref_fullscreen"
@@ -909,7 +915,7 @@ class Prefs(context: Context) {
         fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
 
         private val KNOWN_KEYS = setOf(
-            KEY_KEEP_SIMPLE, KEY_THEME, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
+            KEY_KEEP_SIMPLE, KEY_THEME, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
             KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,

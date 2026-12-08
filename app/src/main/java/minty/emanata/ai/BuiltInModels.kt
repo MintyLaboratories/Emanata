@@ -1,10 +1,11 @@
 package minty.emanata.ai
 
 /**
- * A filter the app runs itself on the CPU, with nothing to download: [name] for people, at
- * [step], 1x. [pageMs]: estimated for a 1000 x 1500 page on the reference tablet until
- * measured. [version] keys the pages it made ([fingerprint]), unique across the built-in filters:
- * a change to a filter takes a number none has used. [variant]: how [DeJpeg] runs.
+ * A filter the app runs itself, with nothing to download: [name] for people, at [step], 1x, on
+ * the whole page. [variant]: the [DeJpeg] filter it runs, on JPEG pages decoded at full size only
+ * ([jpegOnly]; the file's tables tell it how); null for others. [pageMs]: estimated for a
+ * 1000 x 1500 page on the reference tablet until measured. [version] keys the pages it made with
+ * its [id] ([fingerprint]): a change to the filter bumps it.
  */
 data class BuiltInModel internal constructor(
     override val id: String,
@@ -13,9 +14,11 @@ data class BuiltInModel internal constructor(
     override val pageMs: Long,
     val version: Int,
     val blurb: ModelBlurb,
-    internal val variant: DeJpeg.Variant
+    internal val variant: DeJpeg.Variant? = null
 ) : AiModel {
     override val scale: Int get() = 1
+
+    val jpegOnly: Boolean get() = variant != null
 
     override val bytes: Long get() = 0
 
@@ -25,20 +28,26 @@ data class BuiltInModel internal constructor(
 /** The filters built into the app. */
 object BuiltInModels {
     /*
-     * The light de-JPEG filters ([DeJpeg]), at Artifact removal. They run only on JPEG pages
-     * decoded at full size; other pages skip them.
+     * The light de-JPEG filters ([DeJpeg]), on the CPU, at Artifact removal. They run only on
+     * JPEG pages decoded at full size; other pages skip them.
      */
 
     /** Little blur: texture half cleaned. Keeps the id of the single filter it replaced, so a pick of that one is this one. */
     val QUICK = BuiltInModel("quick-jpeg-cleanup", "Emanata Quick", AiStep.ARTIFACTS, pageMs = 400, version = 3, blurb = ModelBlurb.JPEG_QUICK, variant = DeJpeg.Variant.HALF)
 
     /** [QUICK] with manga's grayed whites stretched back to white. */
-    val QUICK_MANGA = BuiltInModel("quick-jpeg-manga", "Emanata Quick Manga", AiStep.ARTIFACTS, pageMs = 400, version = 4, blurb = ModelBlurb.JPEG_QUICK_MANGA, variant = DeJpeg.Variant.MANGA)
+    val QUICK_MANGA = BuiltInModel("quick-jpeg-manga", "Emanata Quick Manga", AiStep.ARTIFACTS, pageMs = 400, version = 1, blurb = ModelBlurb.JPEG_QUICK_MANGA, variant = DeJpeg.Variant.MANGA)
 
     /** Smooths everything: for simple, heavily artifacted art. */
     val QUICK_SMOOTH = BuiltInModel("quick-jpeg-smooth", "Emanata Quick Smooth", AiStep.ARTIFACTS, pageMs = 400, version = 1, blurb = ModelBlurb.JPEG_QUICK_SMOOTH, variant = DeJpeg.Variant.SMOOTH)
 
-    val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_SMOOTH)
+    /**
+     * The classical descreen ([QuickDescreen]), GPU passes after a screen search on the CPU, at
+     * Descreen. A page with no print screen, or where the GPU cannot run it, passes as it is.
+     */
+    val QUICK_DESCREEN = BuiltInModel("quick-descreen", "Emanata Quick Descreen", AiStep.DESCREEN, pageMs = 200, version = 3, blurb = ModelBlurb.QUICK_DESCREEN)
+
+    val all: List<BuiltInModel> = listOf(QUICK, QUICK_MANGA, QUICK_SMOOTH, QUICK_DESCREEN)
 
     fun byId(id: String?): BuiltInModel? = all.firstOrNull { it.id == id }
 

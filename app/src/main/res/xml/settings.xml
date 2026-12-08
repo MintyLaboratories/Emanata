@@ -12,6 +12,11 @@
             app:key="pref_theme"
             app:title="@string/pref_theme"
             app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_pure_black"
+            app:summary="@string/pref_pure_black_desc"
+            app:title="@string/pref_pure_black" />
         <ListPreference
             app:defaultValue="system"
             app:entries="@array/locale_entries"
@@ -382,11 +387,7 @@
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_manga_descreen"
-            app:title="@string/pref_ai_descreen">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </ListPreference>
+            app:title="@string/pref_ai_descreen" />
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_manga_upscale"
@@ -411,11 +412,7 @@
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_artifacts"
-            app:title="@string/pref_ai_artifacts">
-            <extra
-                android:name="advanced"
-                android:value="true" />
-        </ListPreference>
+            app:title="@string/pref_ai_artifacts" />
         <ListPreference
             app:dependency="pref_ai"
             app:key="pref_ai_descreen"

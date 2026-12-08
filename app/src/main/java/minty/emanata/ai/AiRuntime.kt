@@ -94,6 +94,13 @@ data class GpuInfo(val name: String, val budgetMb: Int, val fp16Modes: Fp16Modes
 data class ModelFiles(val param: File, val bin: File, val inScale: Float = 1f / 255, val outScale: Float = 255f, val tflite: File? = null)
 
 /**
+ * A GPU run whose largest feature map took [bytes], past the [maxBytes] one shader addresses:
+ * its output would be wrong, so none was written. A smaller tile may fit.
+ */
+class BufferTooLarge(val bytes: Long, val maxBytes: Long) :
+    RuntimeException("A feature map of ${bytes shr 20} MB is past the GPU's largest buffer, ${maxBytes shr 20} MB")
+
+/**
  * A model opened on the GPU or the CPU. Runs one tile at a time: [TileEngine] holds its lock
  * around every use.
  */
@@ -106,7 +113,8 @@ internal interface TileModel : AutoCloseable {
     /**
      * Runs the model on [input] of [src] (an RGB tile; pixels outside [src] repeat its nearest
      * edge); with [dst], writes the output's [crop] to [dst] at ([dx], [dy]), opaque. The
-     * output's size, or null on failure or once closed.
+     * output's size, or null on failure or once closed. Throws [BufferTooLarge] when a GPU
+     * feature map is past the largest buffer it addresses.
      */
     fun run(src: Bitmap, input: Box, dst: Bitmap? = null, crop: Box? = null, dx: Int = 0, dy: Int = 0): Dims?
 
@@ -192,6 +200,9 @@ internal class OneThread(name: String) {
 internal object LibNcnn : InferenceRuntime {
     private const val TAG = "LibNcnn"
 
+    /** nRun's code for a feature map past the GPU's largest buffer. */
+    private const val FAILED_BUFFER = -4
+
     private val worker = OneThread("ai-ncnn")
 
     override val available: Boolean by lazy { worker.run { runCatching { System.loadLibrary("aincnn") }.isSuccess } }
@@ -239,6 +250,7 @@ internal object LibNcnn : InferenceRuntime {
                 handle, src, input.x, input.y, input.width, input.height, files.inScale,
                 dst, c.x, c.y, c.width, c.height, dx, dy, files.outScale, size
             )
+            if (code == FAILED_BUFFER) throw BufferTooLarge(nLargestBuffer(handle), gpuInfo?.maxBufferBytes ?: 0)
             if (code != 0) {
                 Log.w(TAG, "tile $input failed: $code")
                 null
@@ -289,6 +301,9 @@ internal object LibNcnn : InferenceRuntime {
 
     @JvmStatic
     private external fun nMap(handle: Long, src: Bitmap, mean: FloatArray, norm: FloatArray, bgr: Boolean, size: IntArray): FloatArray?
+
+    @JvmStatic
+    private external fun nLargestBuffer(handle: Long): Long
 
     @JvmStatic
     private external fun nTrim(handle: Long)

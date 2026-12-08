@@ -487,7 +487,7 @@ internal class FileJobs(
                             val target = result.file.absolutePath
                             val removed = result.removed != null
                             // Read while the book is still there.
-                            val same = if (id != null && id != newId) runCatching { samePages(listed, part, result.moves) }.getOrNull() else null
+                            val same = if (id != null && id != newId) runCatching { samePages(listed, part, result.moves, result.copied) }.getOrNull() else null
                             // Kept on the device until the data has followed, should the app stop in between.
                             val handover = id?.takeIf { it != newId }
                                 ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same)) }
@@ -889,18 +889,19 @@ internal class FileJobs(
 
         /**
          * The pages of a book whose files its reader lists as [entries] that came out
-         * byte-identical in its rebuilt file [part], book page `i` as page [moves]`[i]`: both
-         * sizes and CRCs known and equal. Null when none is, or the pages do not line up.
+         * byte-identical in its rebuilt file [part], book page `i` as page [moves]`[i]`: sizes
+         * equal, and CRCs equal or, where the reader lists none (RAR, 7z, TAR), the page among
+         * those the rebuild [copied] as read. Null when none is, or the pages do not line up.
          */
-        fun samePages(entries: List<ArchiveEntry>, part: File, moves: IntArray): BookCaches.SamePages? {
+        fun samePages(entries: List<ArchiveEntry>, part: File, moves: IntArray, copied: Set<Int>): BookCaches.SamePages? {
             val old = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
-            if (old.size != moves.size || old.none { it.crc >= 0 }) return null
+            if (old.size != moves.size) return null
             val files = ZipFile(part).use { zip -> zip.entries().asSequence().filter { !it.isDirectory }.toList() }
             val new = Compactor.pagesOf(files.map { it.name to it.size }).map { files[it] }
             val same = old.indices.filter { i ->
                 val a = old[i]
                 val b = new.getOrNull(moves[i])
-                b != null && a.crc >= 0 && a.crc == b.crc && a.size >= 0 && a.size == b.size
+                b != null && a.size >= 0 && a.size == b.size && (if (a.crc >= 0) a.crc == b.crc else i in copied)
             }
             if (same.isEmpty()) return null
             return BookCaches.SamePages(same.toIntArray(), old.map { it.path }, new.map { it.name })

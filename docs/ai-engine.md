@@ -10,13 +10,13 @@ A book's chain (its own picks in the library, else the global ones) is a list of
 | --- | --- | --- | --- |
 | ncnn model | `.param` and `.bin` | GPU through Vulkan, else CPU | [How a model runs](#how-a-model-runs) |
 | Shader chain | mpv-style GLSL hook shaders (Anime4K) | GPU through OpenGL ES 3 | [GPU shader chains](#gpu-shader-chains) |
-| Built-in filter | none: part of the app | CPU | [Emanata Quick](#emanata-quick) |
+| Built-in filter | none: part of the app | CPU; GPU through OpenGL ES 3.1 for the descreen | [Emanata Quick](#emanata-quick), [Emanata Quick Descreen](#emanata-quick-descreen) |
 
 Each model has a step: artifact removal, descreen or upscale.
 
 ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.
 
-Models are downloaded on demand or imported by the user. None is bundled; the built-in filter is code.
+Models are downloaded on demand or imported by the user. None is bundled; the built-in filters are code.
 
 ## AI in the reader
 
@@ -472,6 +472,43 @@ A pick of the former single choice, Quick JPEG cleanup, is Emanata Quick.
 - Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
 - Each choice's pages are keyed by its own version, so a change to a filter never shows pages made the old way.
 - Reference: `tools/dejpeg/reference.py` (numpy, every variant); `tools/dejpeg/fixtures.py` writes the parity fixtures the tests compare with.
+
+## Emanata Quick Descreen
+
+Classes: `QuickDescreen`, `ScreenFinder` (`screen_find.c`), `DescreenPlan`, `DescreenShaders`, `GlesDescreen`.
+
+A Descreen choice, never a default: print halftone dots taken out classically, without a model. Luma is descreened and chroma kept, so gray pages stay gray. A page with no dot screen is left as it is, and so is everything outside a dot tone.
+
+### Finding the screens (CPU)
+
+- Half-overlapping 128 px tiles of luma: Hann window, FFT magnitude, each bin over the median of its frequency ring.
+- A tile votes for the longest period (2.2-16 px) whose peak reaches 0.3 of the tile's strongest and 8 times its ring, and whose 90° rotation is a peak too (0.7 of it): a dot lattice, not hatching or text.
+- A near-flat tile (luma deviating under 3/255) does not vote: faint noise on solid ink or paper would look like a lattice once each ring is divided by its median.
+- Votes within 10 % in period and 10° in angle make a screen, the densest first: the vote with the most free votes in its reach takes them, so a few stray coarser votes cannot split a screen. 2 tiles at least, and 10 % of the most voted screen's votes. Screens under 2.5 px are dropped.
+- Coarsest screen first. The coarsest, the most voted and those from 5 px run; other screens under 5 px are left out (often dense hatching voting as a screen).
+- Native code with single-precision FFTs over whole rows, on the reader's CPU threads; Kotlin where the library is not loaded (the same votes).
+
+### The passes (GPU)
+
+An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low priority where the driver allows. Per screen:
+
+1. Line mask M: grayscale openings of K = 1 - luma by segments of 0.65 P (P the period) in the directions off the lattice axes.
+2. Demodulation at the lattice's two fundamentals, Gaussian sigma P, on a grid of P / 3 px read back bilinearly: each pixel's nearest dot center, the tone without lines, the lattice's clarity.
+3. Lattice rules: dots touching a line leave M unless the line goes on past the dot; in mid and dark tones the holes of the mesh decide. The result is M2.
+4. From 5 px periods, the tone region R: dark pixels closed by a disc of 0.8 P; a cell check (a dot where the lattice predicts one, isolated in light tones); rounded; gated to areas with clear dots within 2 P or dense dark areas with a clear lattice; dark dot pixels at its edge joined; antialiased.
+5. The tone, in linear light (the eye blends unresolved dots as light, so the tone matches the screen's brightness): a Gaussian (0.45 P) of linear luma L over R without lines, the plain mean in a dense mesh; out L = M2 L + (1 - M2) (R tone + (1 - R) L), encoded back to sRGB. Masks, lattice and region come from K as drawn. Below 5 px: the tone over the whole page, claimed where plain K's lattice is clear.
+6. Each pixel goes to the coarsest screen that claims it.
+
+- About 20 passes a screen, half-float textures, masks as bit sets; a page past 256 MB of textures runs in tiles of full rows with 13 P + 24 px of overlap.
+- The upload and the luma pass run while the CPU looks for screens.
+- On the reference tablet: about 0.2 s for a 1000 x 1500 page, 0.5 s for 2000 x 2700, 1.5 s for 3450 x 4913, about a quarter of it the screen search.
+- Its pages are keyed by its version.
+
+### When it cannot run
+
+- No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
+- A page the GPU fails passes as it is; three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts.
+- A canceled page stops within a group of 4 passes.
 
 ## waifu2x art by JPEG quality
 

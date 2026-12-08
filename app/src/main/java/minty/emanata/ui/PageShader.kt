@@ -329,6 +329,7 @@ float4 weight(float4 x) {
         /**
          * [Rcas.pixel] on the GPU, in 0..1 (its peak), each sample put into range and rounded
          * to an 8-bit code first ([code]) as the CPU's resample packs it; premultiplied color.
+         * Each channel is kept within its five samples' least and greatest, as on the CPU.
          */
         private const val RCAS = """
 float4 code(float4 v) {
@@ -366,7 +367,9 @@ float4 rcas(float4 b, float4 d, float4 e, float4 f, float4 h) {
     float lb = rcasLobe(b.b, d.b, e.b, f.b, h.b);
     float lobe = max(-0.1875, min(max(lr, max(lg, lb)), 0.0)) * amount * nz;
     float3 rgb = (lobe * (b.rgb + d.rgb + f.rgb + h.rgb) + e.rgb) / (4.0 * lobe + 1.0);
-    return float4(clamp(rgb, 0.0, 1.0), 1.0);
+    float3 lo = min(min(min(b.rgb, d.rgb), min(f.rgb, h.rgb)), e.rgb);
+    float3 hi = max(max(max(b.rgb, d.rgb), max(f.rgb, h.rgb)), e.rgb);
+    return float4(clamp(rgb, lo, hi), 1.0);
 }
 """
 

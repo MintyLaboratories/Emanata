@@ -168,7 +168,7 @@ class ComicInfoSpliceTest {
   <Pages>
     <Page Image="0" ImageSize="10" Key="1.jpg" />
   </Pages>
-  <em:Emanata xmlns:em="urn:emanata:meta" v="1">
+  <em:Emanata xmlns:em="urn:emanata:meta" v="2">
     <em:Book dir="rtl" from="book" vetted="true" />
   </em:Emanata>
   <x:Emanata xmlns:x="urn:other">keep</x:Emanata>
@@ -186,7 +186,7 @@ class ComicInfoSpliceTest {
         val out = splice(source, embed = Embed(BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED)), EmanataData(tool = "T")))
         assertEquals(
             "<ComicInfo>\n  <PageCount>1</PageCount>\n  <Manga>Yes</Manga>\n  <Pages>\n    <Page Image=\"0\" ImageSize=\"10\" Key=\"1.jpg\" />\n  </Pages>\n" +
-                "  <ty:Foo xmlns:ty=\"t\">f</ty:Foo>\n  <em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"1\" tool=\"T\">\n  </em:Emanata>\n</ComicInfo>",
+                "  <ty:Foo xmlns:ty=\"t\">f</ty:Foo>\n  <em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"2\" tool=\"T\">\n  </em:Emanata>\n</ComicInfo>",
             out
         )
         // A vetted left to right keeps manga, no longer right to left; without embedding, Manga is never touched.

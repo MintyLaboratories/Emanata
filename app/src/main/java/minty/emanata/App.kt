@@ -34,6 +34,7 @@ import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
 import minty.emanata.reader.PreviewStore
 import minty.emanata.ui.FileJobs
+import minty.emanata.ui.PureBlack
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Locales
 import minty.emanata.util.Timing
@@ -47,6 +48,7 @@ class App : Application() {
         val prefs = Prefs(this)
         Library(this).publishNameCharsets()
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
+        PureBlack.register(this)
         Locales.apply(prefs.localeTag)
         ShareSpeeds.init(this)
         Remotes.init(this)

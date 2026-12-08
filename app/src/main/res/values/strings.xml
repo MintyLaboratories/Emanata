@@ -958,6 +958,8 @@
     <string name="page_info_ai_fallback">%1$s run in its place, as results stop at %2$d MP: %3$s</string>
     <string name="page_info_ai_shrunk">Results reduced to %1$d MP as they were made: %2$s</string>
     <string name="page_info_ai_plain">Shown without AI: %1$s</string>
+    <string name="page_info_ai_held">Waiting for your OK to download: %1$s</string>
+    <string name="page_info_ai_allow">Allow</string>
     <string name="page_info_ai_done">Processed</string>
     <string name="page_class_manga">manga</string>
     <string name="page_class_web">web comic</string>
@@ -1110,7 +1112,6 @@
     <string name="pref_saver_ai">Pause AI processing</string>
     <string name="pref_saver_ai_desc">While battery saver is on, no new pages are processed; pages processed before still show</string>
     <string name="pref_keep_simple_desc">Hides advanced options</string>
-    <string name="advanced_tag">Advanced</string>
     <string name="section_collapsed">Collapsed</string>
     <string name="section_expanded">Expanded</string>
     <string name="settings_search">Search settings</string>
@@ -1164,6 +1165,8 @@
     <string name="pref_cat_cache">Storage &amp; cache</string>
 
     <string name="pref_theme">Theme</string>
+    <string name="pref_pure_black">Pure black in dark mode</string>
+    <string name="pref_pure_black_desc">Black backgrounds; cards and sheets stay slightly lighter</string>
     <string name="pref_language">Language</string>
     <string name="pref_charset">Archive filename charset</string>
     <string name="charset_auto">Auto</string>
@@ -1271,12 +1274,15 @@
     <string name="ai_blurb_jpeg_quick">For JPEG pages: quick and passable cleanup with little blur; other pages skip it</string>
     <string name="ai_blurb_jpeg_quick_manga">For manga JPEG pages: quick and effective cleanup, whites kept white; other pages skip it</string>
     <string name="ai_blurb_jpeg_quick_smooth">For simple yet heavily artifacted JPEG pages: quick and thorough cleanup; other pages skip it</string>
+    <string name="ai_blurb_quick_descreen">Quick classical descreen for scanned print with visible dot patterns; leaves art outside dot tones as drawn</string>
     <string name="ai_blurb_waifu2x_art_auto">For JPEG pages: removes blocks and ringing at the strength each page\'s compression calls for; other pages get strength 1</string>
     <string name="ai_blurb_waifu2x_art">Removes JPEG blocks and ringing at one strength, 0 the lightest; faithful</string>
     <string name="ai_model_details_builtin">%1$d× · built in</string>
     <string name="ai_model_info_builtin">%1$s
 
-Built into the app; nothing to download. Runs on the CPU, using the compression steps stored in each JPEG file, on JPEG pages read at their full size only.</string>
+Built into the app; nothing to download. %2$s</string>
+    <string name="ai_builtin_how_jpeg">Runs on the CPU, using the compression steps stored in each JPEG file, on JPEG pages read at their full size only.</string>
+    <string name="ai_builtin_how_descreen">Finds the dot patterns of each page on the CPU, then runs on the GPU; a page without them, or where the GPU cannot run it, is left as it is.</string>
     <string name="ai_builtin">Built in</string>
     <string name="ai_blurb_artifact_removal">For blocky, heavily compressed pages; no visible effect on clean ones</string>
     <string name="ai_blurb_lsdir">Best for restoring heavily artifacted or blurry art; slow, may reimagine detail</string>

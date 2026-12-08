@@ -143,9 +143,21 @@ class EmbeddedSeedTest {
 
     @Test
     fun anotherHashVersionIsNotTrusted() {
-        val s = seed(data.copy(version = 2, sizes = emptyMap()))!!
+        val s = seed(data.copy(version = PagesHash.VERSION + 1, sizes = emptyMap()))!!
         assertFalse(s.bound)
         assertNull(s.cover)
+    }
+
+    @Test
+    fun eachVersionIsCheckedByItsOwnPageSet() {
+        // A JPEG 2000 page counts in version 2 only: changing it leaves version 1 data bound.
+        val withJp2 = entries + ArchiveEntry("007.jp2", 700, 7, 7)
+        val changed = entries + ArchiveEntry("007.jp2", 777, 7, 8)
+        val v1 = data.copy(version = 1, pages = PagesHash.of(withJp2, Xxh3Port, 1), sizes = emptyMap())
+        assertTrue(seed(v1, entries = changed)!!.bound)
+        val v2 = data.copy(version = 2, pages = PagesHash.of(withJp2, Xxh3Port, 2), sizes = emptyMap())
+        assertTrue(seed(v2, entries = withJp2)!!.bound)
+        assertFalse(seed(v2, entries = changed)!!.bound)
     }
 
     @Test

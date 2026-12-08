@@ -190,10 +190,8 @@ object TileSizing {
         measured: Long = 0
     ): List<Int> {
         val per = bytesPerPixel(widest, geometry.scale, measured)
-        val fit = SIZES.filter {
-            it.toLong() * it * per <= budgetBytes && largestMap(it, widest, geometry.scale, elementBytes) <= maxBufferBytes &&
-                TilePlan.fits(it, geometry)
-        }
+        val limit = BufferLimit(maxBufferBytes, widest, elementBytes)
+        val fit = SIZES.filter { it.toLong() * it * per <= budgetBytes && TilePlan.fits(it, geometry, limit) }
         if (fit.isEmpty()) return emptyList()
         val capped = fit.firstOrNull { it <= max }
         val best = if (capped != null && kept(capped, geometry) >= MIN_KEPT) capped else fit.lastOrNull { kept(it, geometry) >= MIN_KEPT } ?: fit.first()
@@ -445,6 +443,10 @@ internal object Sessions {
                             if (slot == null || size <= maxTile || e.reason != ModelRefusal.DOES_NOT_RUN || e.reference) throw e
                             Log.w(TAG, "$name: $precision, $size px tiles fail to run: smaller from now on")
                             slot.failed(size)
+                            continue
+                        } catch (e: BufferTooLarge) {
+                            Log.w(TAG, "$name: $precision, $size px tiles: ${e.message}; trying smaller")
+                            if (slot != null && size > maxTile) slot.failed(size)
                             continue
                         } finally {
                             if (unproven) slot?.trying(0)

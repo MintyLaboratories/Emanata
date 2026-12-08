@@ -33,6 +33,12 @@ static inline float channel_lobe(float b, float d, float e, float f, float h)
     return max_f(-hit_min, hit_max);
 }
 
+// v kept within the least and greatest of one channel's five values (Rcas.inside).
+static inline float inside(float v, float b, float d, float e, float f, float h)
+{
+    return min_f(max_f(v, min_f(min_f(min_f(b, d), min_f(f, h)), e)), max_f(max_f(max_f(b, d), max_f(f, h)), e));
+}
+
 static inline uint32_t code(float v) { return (uint32_t)(min_f(max_f(v, 0.0f), 255.0f) + 0.5f); }
 
 #define R(p) ((float)((p) & 0xFF))
@@ -58,9 +64,9 @@ static uint32_t pixel(uint32_t b, uint32_t d, uint32_t e, uint32_t f, uint32_t h
     const float lb = channel_lobe(B(b), B(d), B(e), B(f), B(h));
     const float lobe = max_f(-LIMIT, min_f(max_f(lr, max_f(lg, lb)), 0.0f)) * amount * nz;
     const float div = 4.0f * lobe + 1.0f;
-    const float r = (lobe * (R(b) + R(d) + R(f) + R(h)) + R(e)) / div;
-    const float g = (lobe * (G(b) + G(d) + G(f) + G(h)) + G(e)) / div;
-    const float bl = (lobe * (B(b) + B(d) + B(f) + B(h)) + B(e)) / div;
+    const float r = inside((lobe * (R(b) + R(d) + R(f) + R(h)) + R(e)) / div, R(b), R(d), R(e), R(f), R(h));
+    const float g = inside((lobe * (G(b) + G(d) + G(f) + G(h)) + G(e)) / div, G(b), G(d), G(e), G(f), G(h));
+    const float bl = inside((lobe * (B(b) + B(d) + B(f) + B(h)) + B(e)) / div, B(b), B(d), B(e), B(f), B(h));
     return code(r) | code(g) << 8 | code(bl) << 16 | 0xFF000000u;
 }
 
@@ -108,7 +114,10 @@ static inline float32x4_t out4(float32x4_t lobe, float32x4_t div, float32x4_t b,
                                float32x4_t h)
 {
     const float32x4_t sum = vaddq_f32(vaddq_f32(vaddq_f32(b, d), f), h);
-    return vdivq_f32(vaddq_f32(vmulq_f32(lobe, sum), e), div);
+    const float32x4_t v = vdivq_f32(vaddq_f32(vmulq_f32(lobe, sum), e), div);
+    const float32x4_t lo = vminq_f32(vminq_f32(vminq_f32(b, d), vminq_f32(f, h)), e);
+    const float32x4_t hi = vmaxq_f32(vmaxq_f32(vmaxq_f32(b, d), vmaxq_f32(f, h)), e);
+    return vminq_f32(vmaxq_f32(v, lo), hi);
 }
 
 // pixel() on four pixels at once.

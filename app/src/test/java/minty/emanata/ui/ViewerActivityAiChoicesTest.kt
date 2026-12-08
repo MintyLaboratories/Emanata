@@ -373,6 +373,22 @@ class ViewerActivityAiChoicesTest {
     }
 
     @Test
+    fun keepItSimpleHidesEachChainsAdvancedStepOnly() {
+        assertTrue(prefs.keepSimple)
+        val sheet = ReaderSheet(open())
+        fun shown(id: Int) = sheet.view<View>(id).visibility == View.VISIBLE
+        // Everything else: Artifact removal shows, Descreen is advanced.
+        assertEquals(R.id.btn_ai_other, kindShown(sheet))
+        assertTrue(shown(R.id.sheet_ai_artifacts) && shown(R.id.sheet_ai_artifacts_label))
+        assertFalse(shown(R.id.sheet_ai_descreen) || shown(R.id.sheet_ai_descreen_label))
+        // Manga: Descreen shows, Artifact removal is advanced.
+        sheet.tap(R.id.btn_ai_manga)
+        assertTrue(shown(R.id.sheet_ai_descreen) && shown(R.id.sheet_ai_descreen_label))
+        assertFalse(shown(R.id.sheet_ai_artifacts) || shown(R.id.sheet_ai_artifacts_label))
+        assertTrue(shown(R.id.sheet_ai_upscale))
+    }
+
+    @Test
     fun aKindPickedForThisBookAloneLeavesItsFolderAlone() {
         val viewer = open()
         val sheet = ReaderSheet(viewer)

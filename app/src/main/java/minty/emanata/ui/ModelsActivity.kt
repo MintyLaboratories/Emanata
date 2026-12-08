@@ -35,6 +35,7 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.BuiltInModel
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DetectorModel
@@ -98,7 +99,10 @@ object ModelText {
         is JpegLevelModel -> attribution(context, m, m.source)
         is ShaderModel -> attribution(context, m, m.source)
         is UserModel -> imported(context, m)
-        is BuiltInModel -> context.getString(R.string.ai_model_info_builtin, details(context, m))
+        is BuiltInModel -> context.getString(
+            R.string.ai_model_info_builtin, details(context, m),
+            context.getString(if (m == BuiltInModels.QUICK_DESCREEN) R.string.ai_builtin_how_descreen else R.string.ai_builtin_how_jpeg)
+        )
     }
 
     /** What a model manager's row of [m] shows once tapped: its full name where its row shows a shorter one, then everything known of it ([info]). */
@@ -144,6 +148,7 @@ object ModelText {
         ModelBlurb.JPEG_QUICK -> R.string.ai_blurb_jpeg_quick
         ModelBlurb.JPEG_QUICK_MANGA -> R.string.ai_blurb_jpeg_quick_manga
         ModelBlurb.JPEG_QUICK_SMOOTH -> R.string.ai_blurb_jpeg_quick_smooth
+        ModelBlurb.QUICK_DESCREEN -> R.string.ai_blurb_quick_descreen
         ModelBlurb.WAIFU2X_ART -> R.string.ai_blurb_waifu2x_art
         ModelBlurb.WAIFU2X_ART_AUTO -> R.string.ai_blurb_waifu2x_art_auto
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir

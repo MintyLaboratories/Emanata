@@ -85,6 +85,7 @@ enum class ModelBlurb {
     JPEG_QUICK,
     JPEG_QUICK_MANGA,
     JPEG_QUICK_SMOOTH,
+    QUICK_DESCREEN,
     WAIFU2X_ART,
     WAIFU2X_ART_AUTO,
     LSDIR,

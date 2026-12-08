@@ -383,6 +383,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             AppCompatDelegate.setDefaultNightMode(mode)
             true
         }
+        // Stored once this returns: the screen comes back with it ([PureBlack]), the others as they show again.
+        findPreference<Preference>(Prefs.KEY_PURE_BLACK)?.setOnPreferenceChangeListener { _, _ ->
+            view?.post { activity?.takeIf { PureBlack.stale(it, prefs) }?.recreate() }
+            true
+        }
 
         findPreference<Preference>("pref_locale")?.setOnPreferenceChangeListener { _, value ->
             Locales.apply(value as String)
@@ -608,8 +613,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun setUpSections(prefs: Prefs) {
         val screen = preferenceScreen
         val tertiary = MaterialColors.getColor(requireContext(), com.google.android.material.R.attr.colorTertiary, 0)
-        val tag = getString(R.string.advanced_tag)
-        val density = resources.displayMetrics.density
         val collapsed = prefs.collapsedSettings
         for (i in 0 until screen.preferenceCount) {
             val section = screen.getPreference(i) as? PreferenceGroup ?: continue
@@ -623,7 +626,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             for (j in 0 until section.preferenceCount) {
                 val pref = section.getPreference(j)
-                if (AdvancedSettings.isAdvanced(pref)) pref.title = AdvancedSettings.styled(pref.title ?: "", tag, tertiary, density)
+                if (AdvancedSettings.isAdvanced(pref)) {
+                    val styled = AdvancedSettings.styled(pref.title ?: "", tertiary)
+                    // setTitle skips a title equal as text: clear it first so the color sticks.
+                    pref.title = null
+                    pref.title = styled
+                }
             }
         }
         AdvancedSettings.apply(screen, prefs.keepSimple)

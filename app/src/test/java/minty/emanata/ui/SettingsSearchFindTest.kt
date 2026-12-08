@@ -7,7 +7,7 @@ import org.junit.Test
 class SettingsSearchFindTest {
 
     private fun entry(key: String, title: String, summary: String = "", options: String = "") =
-        SettingEntry(key, title, title, summary, "Section A", advanced = false, options = options)
+        SettingEntry(key, title, summary, "Section A", advanced = false, options = options)
 
     private val entries = listOf(
         entry("a", "Pause background scans", "Folder facts wait"),

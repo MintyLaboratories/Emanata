@@ -357,10 +357,22 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun openingTheSearchFieldOnFilesAsksNoSite() {
+        val activity = launch()
+        activity.openSearch()
+        idleUntil("the icons asked for") { !SiteIconViews.busy }
+        assertEquals(emptyList<String>(), synchronized(asked) { asked.toList() })
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons asked for") { !SiteIconViews.busy }
+        assertEquals(listOf("a.example", "c.example"), synchronized(asked) { asked.distinct().sorted() })
+    }
+
+    @Test
     fun duckDuckGoIsAskedOnlyWhenTheSettingIsOn() {
         prefs.siteIconsDdg = true
         val activity = launch()
         activity.openSearch()
+        activity.searchPicker!!.performClick()
         idleUntil("the icons asked for") { !SiteIconViews.busy }
         val hosts = synchronized(asked) { asked.toList() }
         assertTrue(hosts.toString(), hosts.containsAll(listOf("a.example", "c.example", "icons.duckduckgo.com")))

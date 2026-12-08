@@ -3296,7 +3296,8 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     /**
      * Searches [site] from now on, or the files listed (null): the button shows where, hidden
      * without an enabled site to pick, and the hint says it. Back to the files, the text typed
-     * filters the list again; to a site, the list shows unfiltered.
+     * filters the list again; to a site, the list shows unfiltered. Only a picked site's icon is
+     * loaded here: opening the field to search files asks no site for anything.
      */
     internal fun searchIn(site: SearchSite?) {
         val view = searchView ?: return
@@ -3310,7 +3311,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         view.queryHint = if (site == null) getString(R.string.search_hint) else getString(R.string.search_site_hint, site.name)
         val filter = if (site == null) view.query?.toString().orEmpty() else ""
         if (filter != query) applyQuery(filter)
-        if (sites.isNotEmpty()) SiteIconViews.load(this, lifecycleScope, sites, prefs.siteIconsDdg) { drawPicker() }
+        if (site != null) SiteIconViews.load(this, lifecycleScope, listOf(site), prefs.siteIconsDdg) { drawPicker() }
     }
 
     /** Shows where the search goes on its button: the folder icon tinted, or the site's own icon. */
@@ -3322,7 +3323,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         searchPopup?.contentView?.let { box -> (0 until (box as ViewGroup).childCount).forEach { WebSearch.icon(box.getChildAt(it)) } }
     }
 
-    /** Lists where to search below [anchor]: Files, then each enabled site; a tap picks one. */
+    /** Lists where to search below [anchor]: Files, then each enabled site with its icon (loaded now); a tap picks one. */
     private fun showSearchTargets(anchor: View) {
         searchPopup?.dismiss()
         val pad = resources.getDimensionPixelSize(R.dimen.space_2)
@@ -3332,7 +3333,8 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
             setPadding(0, pad, 0, pad)
         }
         lateinit var popup: PopupWindow
-        val targets = listOf(WebSearch.Target(null)) + prefs.searchSites.enabled.map { WebSearch.Target(it) }
+        val sites = prefs.searchSites.enabled
+        val targets = listOf(WebSearch.Target(null)) + sites.map { WebSearch.Target(it) }
         WebSearch.rows(box, targets) { target ->
             popup.dismiss()
             searchIn(target.site)
@@ -3349,6 +3351,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         popup.setOnDismissListener { if (searchPopup === popup) searchPopup = null }
         popup.showAsDropDown(anchor)
         searchPopup = popup
+        SiteIconViews.load(this, lifecycleScope, sites, prefs.siteIconsDdg) { drawPicker() }
     }
 
     /** Opens the search field on the files listed and searches them for [text] at once; nothing without the Search button. */

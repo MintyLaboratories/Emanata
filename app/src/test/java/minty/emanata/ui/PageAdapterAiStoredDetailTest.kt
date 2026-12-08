@@ -151,11 +151,14 @@ class PageAdapterAiStoredDetailTest {
         // Room for two outputs of a plain color, a block each, and the pages.
         val store = ProcessedStore(pages, PngPageCodec, Executor { it.run() }, maxBytes = 22_000)
         val ai = readerAi(AtomicInteger(), store)
-        val (adapter, rv) = open(Book(), ai)
+        val book = Book()
+        val (adapter, rv) = open(book, ai)
         rv.scrollToPosition(1)
         rv.layOut(60, 90)
         adapter.reading(1)
-        idleUntil("pages 0 to 2 made") { pages.listFiles().orEmpty().count { it.isFile && it !in details() } == 3 }
+        // Shown processed: each page's run is over, its output held for a zoom, not only its page on disk.
+        idleUntil("pages 0 to 2 processed") { adapter.processedOf(adapter.decoded(book)).map { it.page }.toSet() == setOf(0, 1, 2) }
+        assertEquals(3, pages.listFiles().orEmpty().count { it.isFile && it !in details() })
         assertEquals(0, details().size)
         // Zoomed at page 1: its output is written first, then pages 0 and 2.
         tileColor(rv, 1)

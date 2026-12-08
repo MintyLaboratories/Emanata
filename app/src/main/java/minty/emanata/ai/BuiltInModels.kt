@@ -25,13 +25,12 @@ data class BuiltInModel internal constructor(
     override val fingerprint: String get() = "builtin$version"
 }
 
-/** The filters built into the app. */
+/**
+ * The filters built into the app: at Artifact removal the light de-JPEG filters ([DeJpeg]), on
+ * the CPU, which run only on JPEG pages decoded at full size (other pages skip them); at
+ * Descreen the classical descreen ([QUICK_DESCREEN]).
+ */
 object BuiltInModels {
-    /*
-     * The light de-JPEG filters ([DeJpeg]), on the CPU, at Artifact removal. They run only on
-     * JPEG pages decoded at full size; other pages skip them.
-     */
-
     /** Little blur: texture half cleaned. Keeps the id of the single filter it replaced, so a pick of that one is this one. */
     val QUICK = BuiltInModel("quick-jpeg-cleanup", "Emanata Quick", AiStep.ARTIFACTS, pageMs = 400, version = 3, blurb = ModelBlurb.JPEG_QUICK, variant = DeJpeg.Variant.HALF)
 

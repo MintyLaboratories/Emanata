@@ -12,10 +12,13 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
@@ -123,7 +126,57 @@ class ZipWholeReadTest {
         assertEquals(listOf(1234L, 77L), listed.map { it.compressedSize })
         assertEquals(0L, listed[0].offset)
         assertEquals(listOf(0, 0), listed.map { it.method })
-        ZipReader(file, "UTF-8").use { r -> assertArrayEquals(pages[1].second, r.readWhole(r.entries[1])) }
+        // ZipReader opens it as the format asks: JDK 25's ZipFile refuses a ZIP64 field holding a disk number the header does not mark.
+        val trimmed = File(tmp.root, "z64-trimmed.cbz").apply { writeBytes(trimmedZip64(file.readBytes())) }
+        val stillListed = RandomAccessFile(trimmed, "r").use { ZipNames.entries(it.channel) }
+        assertEquals(listed.map { Triple(it.size, it.compressedSize, it.offset) }, stillListed.map { Triple(it.size, it.compressedSize, it.offset) })
+        ZipReader(trimmed, "UTF-8").use { r -> assertArrayEquals(pages[1].second, r.readWhole(r.entries[1])) }
+    }
+
+    /**
+     * [zip] (no comment, ZIP64 end records) with each central record's ZIP64 field holding only
+     * the values its header marks with sentinels, as the format asks; Commons Compress's
+     * Zip64Mode.Always also adds the disk number. The end records follow the shorter directory.
+     */
+    private fun trimmedZip64(zip: ByteArray): ByteArray {
+        val b = ByteBuffer.wrap(zip).order(ByteOrder.LITTLE_ENDIAN)
+        val locator = zip.size - 22 - 20
+        assertEquals(0x07064b50, b.getInt(locator))
+        val record = b.getLong(locator + 8).toInt()
+        assertEquals(locator - 56, record)
+        val count = b.getLong(record + 32).toInt()
+        val dirAt = b.getLong(record + 48).toInt()
+        assertEquals(record.toLong(), dirAt + b.getLong(record + 40))
+        val dir = ByteArrayOutputStream()
+        var p = dirAt
+        repeat(count) {
+            val name = b.getShort(p + 28).toInt() and 0xFFFF
+            val extra = b.getShort(p + 30).toInt() and 0xFFFF
+            val comment = b.getShort(p + 32).toInt() and 0xFFFF
+            val sentinels = listOf(b.getInt(p + 24), b.getInt(p + 20), b.getInt(p + 42)).count { it == -1 }
+            val disk = if (b.getShort(p + 34).toInt() == -1) 4 else 0
+            val fields = ByteBuffer.allocate(extra).order(ByteOrder.LITTLE_ENDIAN)
+            var at = p + 46 + name
+            while (at < p + 46 + name + extra) {
+                val id = b.getShort(at).toInt() and 0xFFFF
+                val size = b.getShort(at + 2).toInt() and 0xFFFF
+                val keep = if (id == 1) minOf(size, sentinels * 8 + disk) else size
+                fields.putShort(id.toShort()).putShort(keep.toShort()).put(zip, at + 4, keep)
+                at += 4 + size
+            }
+            val header = zip.copyOfRange(p, p + 46 + name)
+            ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN).putShort(30, fields.position().toShort())
+            dir.write(header)
+            dir.write(fields.array(), 0, fields.position())
+            dir.write(zip, p + 46 + name + extra, comment)
+            p += 46 + name + extra + comment
+        }
+        val ends = zip.copyOfRange(record, zip.size)
+        val e = ByteBuffer.wrap(ends).order(ByteOrder.LITTLE_ENDIAN)
+        e.putLong(40, dir.size().toLong())
+        e.putLong(56 + 8, (dirAt + dir.size()).toLong())
+        if (e.getInt(76 + 12) != -1) e.putInt(76 + 12, dir.size())
+        return zip.copyOfRange(0, dirAt) + dir.toByteArray() + ends
     }
 
     @Test

@@ -123,9 +123,6 @@ android {
             // waits, so on a busy machine the app's background readers (similar books, analysis) stall
             // for minutes; Android's scheduler only weighs them less.
             it.jvmArgs("-XX:-UseThreadPriorities")
-            // JDK 25's ZipFile (not 17 or 21) refuses a zip64 field that also holds the disk number while the header's
-            // disk field is not 0xFFFF, as Commons Compress writes in Zip64Mode.Always (test fixtures).
-            it.systemProperty("jdk.util.zip.disableZip64ExtraFieldValidation", "true")
         }
     }
 

@@ -607,4 +607,17 @@ class RemoteChannelTest {
         // The first run fetched now; the next ahead from where the kept bytes end.
         assertEquals(listOf(0L to 4096, 6_000L to 4000), input.asked)
     }
+
+    @Test
+    fun aTrimLetsAStreamAtAPlaceGoOfAllButTheLatestRun() {
+        val input = Bytes(data)
+        val channel = RemoteChannel(input, minBlock = 1000, maxBlock = 1000, readAhead = false)
+        for (at in listOf(0L, 3000L, 6000L)) channel.streamAt(at, 1000).use { it.readBytes() }
+        assertEquals(3, channel.fetches)
+        RemoteChannel.trim()
+        assertArrayEquals(data.copyOfRange(6000, 6010), channel.streamAt(6000, 10).use { it.readBytes() })
+        assertEquals(3, channel.fetches)
+        assertArrayEquals(data.copyOfRange(0, 10), channel.streamAt(0, 10).use { it.readBytes() })
+        assertEquals(4, channel.fetches)
+    }
 }

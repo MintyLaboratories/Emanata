@@ -117,7 +117,7 @@ class RemoteChannel(
     /** The array of the run last let go, for the next run of its length. */
     private var spare: ByteArray? = null
 
-    /** The [TRIMS] this channel has heard of. */
+    /** The [TRIMS] this channel has heard of; under [keptLock]. */
     private var trims = TRIMS.get()
 
     /** Round trips made so far, those ahead included; for tests. Counted under [keptLock] ([counted]). */
@@ -281,12 +281,12 @@ class RemoteChannel(
     private fun arrayOf(length: Int): ByteArray =
         synchronized(keptLock) { spare?.takeIf { it.size == length }?.also { spare = null } } ?: ByteArray(length).also { allocations++ }
 
-    /** Lets go of the kept runs but the latest, and of the spare array, once [trim] was called since the last read. */
+    /** Lets go of the kept runs but the latest, and of the spare array, once [trim] was called since the last read, here or by a stream ([streamAt]). */
     private fun shedOnTrim() {
         val now = TRIMS.get()
-        if (now == trims) return
-        trims = now
         synchronized(keptLock) {
+            if (now == trims) return
+            trims = now
             while (runs.size > 1) cachedBytes -= runs.removeAt(0).bytes.size
             spare = null
         }
@@ -360,8 +360,9 @@ class RemoteChannel(
      * from this channel's position and lock: streams read at once never wait on each other's
      * fetches. Bytes a kept run holds come from it; the rest in runs of up to [maxBlock],
      * each asked for at once and kept, the next fetched in the background while one is read
-     * (as inside a span, [fetchAhead]), from where the kept runs after it end. The stream ends
-     * early only where the file does.
+     * (as inside a span, [fetchAhead]), from where the kept runs after it end. A [trim] sheds
+     * kept runs at the stream's next run as at the channel's next read. The stream ends early
+     * only where the file does.
      */
     fun streamAt(start: Long, length: Long): InputStream {
         ensureOpen()
@@ -435,6 +436,7 @@ class RemoteChannel(
         /** Takes the next run: kept, fetched ahead, else fetched now; false at the end. */
         private fun next(): Boolean {
             if (closed || !open) throw ClosedChannelException()
+            shedOnTrim()
             if (at >= end) return false
             val kept = keptFrom(at, end)
             if (kept != null) {

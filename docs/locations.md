@@ -123,7 +123,7 @@ On WebDAV, books are read with HTTP Range requests. A server without them sends 
 
 - Long reads keep several requests in flight, over a second SMB connection too. One connection's window caps what a link with a long round trip carries.
 - A book streamed front to back has its next parts fetched ahead, only while memory allows. This does not happen while battery saver holds back read-ahead, which also keeps to one connection.
-- Pages read at the same time take turns in shorter runs.
+- Pages of a CBZ read at the same time are fetched side by side. In other books they take turns in shorter runs.
 - Walking an archive's headers stays in small reads.
 
 ### Waiting for a server

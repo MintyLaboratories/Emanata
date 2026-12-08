@@ -126,8 +126,6 @@ class ShaderCatalogTest {
 
     @Test
     fun everyChainTakesAPageWithinTheBudget() {
-        // Cool times, as the catalog's ncnn models have.
-        assertEquals(1.0, ShaderCatalog.WARM, 0.0)
         for (m in ShaderCatalog.all) assertTrue("${m.id}: ${m.pageMs} ms", m.pageMs in 1..ModelCatalog.MAX_PAGE_MS)
         for (f in ShaderCatalog.all.map { it.level.family }.distinct()) {
             val times = ShaderCatalog.family(f).map { it.pageMs }

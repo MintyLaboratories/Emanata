@@ -12,8 +12,9 @@ import kotlin.math.roundToLong
  * Each model's page time as the reader learned it on this device ([ReaderAi.learn]): milliseconds
  * for a page of [ReaderAi.REFERENCE_MP], as [AiModel.pageMs] is, by model id, with the
  * [AiModel.fingerprint] of the files timed, so a model replaced starts from its catalog time again,
- * and the catalog time it had then. A model not learned yet is estimated ([estimate]) from its
- * catalog time scaled as the learned ones of its engine ran against theirs ([ratio]), so every
+ * and the catalog time it had then, for the record (ratios take the catalog's current one). A
+ * model not learned yet is estimated ([estimate]) from its catalog time scaled as the
+ * learned ones of its engine ran against their current catalog times ([ratio]), so every
  * model is summed on one basis; an imported model's own time was measured on this device, so it
  * stands unscaled and scales no other. Kept in one small [file], written whole; read once, then
  * from memory.
@@ -21,11 +22,8 @@ import kotlin.math.roundToLong
 class PageTimes(private val file: File) {
     private class Kept(val fingerprint: String, val ms: Double, val catalogMs: Long, val writtenMs: Double)
 
-    /**
-     * What runs a model, as its catalog times were measured: ncnn ([CatalogModel]) or GLES
-     * shaders ([ShaderModel]); [warm]: how many times their cool time its catalog times are.
-     */
-    enum class Engine(val warm: Double) { NCNN(1.0), SHADER(ShaderCatalog.WARM) }
+    /** What runs a model: ncnn ([CatalogModel]) or GLES shaders ([ShaderModel]); both engines' catalog times are cool ones. */
+    enum class Engine { NCNN, SHADER }
 
     private var kept: MutableMap<String, Kept>? = null
 
@@ -41,20 +39,21 @@ class PageTimes(private val file: File) {
     fun estimate(m: AiModel): Long = pageMs(m) ?: engineOf(m)?.let { (m.pageMs * ratio(it)).roundToLong() } ?: m.pageMs
 
     /**
-     * How much longer than their catalog times the catalog models of [engine] learned here take:
-     * the median of their ratios; when none of [engine] is learned, the other engine's (a
-     * device's speed counts for both), corrected for how warm each engine's catalog times are
-     * ([Engine.warm]); 1 before any.
+     * How much longer than their current catalog times the catalog models of [engine] learned
+     * here take: the median of their ratios; when none of [engine] is learned, the other
+     * engine's (a device's speed counts for both); 1 before any.
      */
     @Synchronized
-    fun ratio(engine: Engine = Engine.NCNN): Double {
-        median(ratios(engine))?.let { return it }
-        val other = Engine.entries.first { it != engine }
-        return median(ratios(other))?.let { it * other.warm / engine.warm } ?: 1.0
-    }
+    fun ratio(engine: Engine = Engine.NCNN): Double =
+        median(ratios(engine)) ?: median(ratios(Engine.entries.first { it != engine })) ?: 1.0
 
+    /** Each learned time of [engine] over its model's current catalog time (a catalog re-timed since it was learned counts as it is now). */
     private fun ratios(engine: Engine): List<Double> =
-        all().filter { (id, k) -> k.catalogMs > 0 && engineOf(id) == engine }.values.map { it.ms / it.catalogMs }
+        all().mapNotNull { (id, k) -> catalogMsOf(id)?.takeIf { it > 0 && engineOf(id) == engine }?.let { k.ms / it } }
+
+    /** The current catalog time of the catalog model or shader chain [id]; null for any other. */
+    private fun catalogMsOf(id: String): Long? =
+        (ModelCatalog.byId(id) ?: ModelCatalog.jpegLevels.firstOrNull { it.id == id } ?: ShaderCatalog.byId(id))?.pageMs
 
     private fun median(values: List<Double>): Double? {
         if (values.isEmpty()) return null

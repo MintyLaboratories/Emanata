@@ -86,12 +86,6 @@ object ShaderCatalog {
         val step: AiStep = AiStep.UPSCALE, val scale: Int = 2
     )
 
-    /**
-     * How many times its cool time a chain's page time here is ([PageTimes] corrects by it when
-     * scaling one engine by the other's): 1, the times being cool ones as [AiModel.pageMs] asks.
-     */
-    const val WARM = 1.0
-
     /*
      * Page times, as [AiModel.pageMs] defines them: in the tiles picked for the chain (388 to
      * 410 px), bench build, thermal status 0, median of 10 pages after a warm-up, the slower of

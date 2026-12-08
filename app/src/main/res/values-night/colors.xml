@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
 
     <!-- ================= Material 3 — dark ================= -->
     <color name="md_primary">#C0C1FF</color>
@@ -63,12 +63,13 @@
     <color name="ai_load_moderate">#FACC15</color>
     <color name="ai_load_heavy">#F87171</color>
 
-    <!-- Pure black in dark mode: the surface containers, each lifted a step. -->
-    <color name="pure_black">#000000</color>
-    <color name="pure_black_container_low">#0E0F13</color>
-    <color name="pure_black_container">#131418</color>
-    <color name="pure_black_container_high">#1C1D22</color>
-    <color name="pure_black_container_highest">#26272C</color>
+    <!-- Pure black in dark mode: the surface containers, each lifted a step. Only the dark mode overlay
+         (ThemeOverlay.Emanata.PureBlack in values-night) refers to them, so they need no default. -->
+    <color name="pure_black" tools:ignore="MissingDefaultResource">#000000</color>
+    <color name="pure_black_container_low" tools:ignore="MissingDefaultResource">#0E0F13</color>
+    <color name="pure_black_container" tools:ignore="MissingDefaultResource">#131418</color>
+    <color name="pure_black_container_high" tools:ignore="MissingDefaultResource">#1C1D22</color>
+    <color name="pure_black_container_highest" tools:ignore="MissingDefaultResource">#26272C</color>
 
 
 

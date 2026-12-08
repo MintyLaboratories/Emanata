@@ -60,6 +60,33 @@ class DescreenSplit {
     override fun toString() = "screens $screens, setup $setup, upload $upload, passes $passes, readback $readback ms; $tiles tiles, ${peakBytes shr 20} MB"
 }
 
+/** Holds one thing made ahead until a run takes it ([take]); [free] lets go of each one held that is not taken. */
+internal class AheadSlot<T : Any>(private val free: (T) -> Unit) {
+    private var held: T? = null
+
+    /** Holds [t], freeing what it held. */
+    fun put(t: T) {
+        drop()
+        held = t
+    }
+
+    /** What it holds, when [fits] it; else null, what it held freed. Empty after either. */
+    fun take(fits: (T) -> Boolean): T? {
+        val t = held ?: return null
+        held = null
+        if (fits(t)) return t
+        free(t)
+        return null
+    }
+
+    /** Frees what it holds. */
+    fun drop() {
+        val t = held ?: return
+        held = null
+        free(t)
+    }
+}
+
 /**
  * [DescreenPlan]s on OpenGL ES 3.1 through an offscreen context of its own, on a thread of its own
  * that keeps it current: made at the first page, reused for every page after. Each pass draws
@@ -265,37 +292,32 @@ internal object GlesDescreen : DescreenGpu {
     /** A page uploaded ahead ([prepare]): its buffer, source and luma textures, and the ms it took. GL thread. */
     private class Prepared(val rgba: ByteBuffer, val width: Int, val height: Int, val textures: HashMap<Int, Int>, val ms: Long)
 
-    private var prepared: Prepared? = null
+    /** The page uploaded ahead; its textures go back to the pool unless a run takes it. GL thread. */
+    private val prepared = AheadSlot<Prepared> { p -> p.textures.values.forEach { free(it) } }
 
     override fun prepare(rgba: ByteBuffer, width: Int, height: Int) {
         if (unusable != null || width > maxSide || height > maxSide) return
         executor.execute {
+            val textures = HashMap<Int, Int>()
             try {
-                dropPrepared()
+                prepared.drop()
                 val t0 = SystemClock.elapsedRealtime()
                 val pre = DescreenPlan.prelude(width, height)
-                val textures = HashMap<Int, Int>()
                 upload(pre, textures, rgba, width)
                 GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, fbo)
                 GLES30.glBindVertexArray(vao)
                 draw(pre.passes.single(), textures)
                 GLES30.glFlush()
-                prepared = Prepared(rgba, width, height, textures, SystemClock.elapsedRealtime() - t0)
+                prepared.put(Prepared(rgba, width, height, textures, SystemClock.elapsedRealtime() - t0))
             } catch (e: Exception) {
                 Log.w(TAG, "prepare: $e")
-                dropPrepared()
+                textures.values.forEach { free(it) }
             }
         }
     }
 
     override fun discard() {
-        if (ready == true) executor.execute { dropPrepared(); trim() }
-    }
-
-    /** GL thread. */
-    private fun dropPrepared() {
-        prepared?.textures?.values?.forEach { free(it) }
-        prepared = null
+        if (ready == true) executor.execute { prepared.drop(); trim() }
     }
 
     override fun run(tiles: List<DescreenPlan.Tile>, rgba: ByteBuffer, out: ByteBuffer, width: Int, height: Int, canceled: () -> Boolean, split: DescreenSplit?): Boolean {
@@ -336,15 +358,13 @@ internal object GlesDescreen : DescreenGpu {
         val fences = ArrayDeque<Long>()
         try {
             // A page uploaded ahead serves its only tile: its source and luma are there, the luma pass done.
-            val pre = prepared?.takeIf { p -> tiles.size == 1 && p.rgba === rgba && p.width == tiles[0].width && p.height == tiles[0].height }
-            prepared = null
-            if (pre == null) dropPrepared()
+            val pre = prepared.take { p -> tiles.size == 1 && p.rgba === rgba && p.width == tiles[0].width && p.height == tiles[0].height }
+            pre?.let { textures.putAll(it.textures) }
             for (tile in tiles) {
                 if (canceled()) throw CancellationException("descreen canceled")
                 var t0 = SystemClock.elapsedRealtime()
                 var first = 0
                 if (pre != null) {
-                    textures.putAll(pre.textures)
                     first = 1
                     split?.let { it.upload += pre.ms }
                 } else {

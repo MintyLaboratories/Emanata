@@ -336,6 +336,15 @@ class TileTuningTest {
     }
 
     @Test
+    fun aKeptSizePastTheGpuBufferFallsBackAndIsRemembered() {
+        val dir = tmp.newFolder()
+        TileChoices(dir).put("Test GPU|fp16|model-a", TileChoice(512))
+        val s = open(runtime(gpuModel = { FakeModel(bufferAbove = 384) }), tuning(dir))
+        assertEquals(384, s.size)
+        assertEquals(TileChoice(384, 511, 0), kept(dir))
+    }
+
+    @Test
     fun aSizeTheAppEndedOnIsNotTriedAgain() {
         val dir = tmp.newFolder()
         TileChoices(dir).put("Test GPU|fp16|model-a", TileChoice(trying = 384))

@@ -4,7 +4,7 @@ Notes on the code, the project layout, how to build and test the app, and its be
 
 ## Notes
 
-- `minSdk 26`, `targetSdk 34`.
+- `minSdk 26`, `targetSdk 34`, `compileSdk 37`.
 - AVIF decodes through libavif and dav1d on every Android version, layered (progressive) files included. Colors follow the file's CICP; an ICC profile is not read. The x86_64 build (emulators) has no dav1d assembly.
 - Zoom: `LanczosShader` (AGSL) draws while the gesture moves; `DetailTile`, `DetailStore` and `PageSource.loadDetail` re-render the settled view.
 - Fit changes are timed: `adb logcat -s ResizeTiming` prints the ms to the first frame and to the last exact bitmap; Perfetto shows the same as the async slices "Resize shown" and "Resize exact" (Android 10+, debug and bench builds).
@@ -46,8 +46,9 @@ app/src/main/java/minty/emanata/
 
 Requirements:
 
-- JDK 17+ (JDK 21 verified).
-- The Android SDK (platform 34, build-tools 34), with NDK 30.0.16248370 and CMake 4.1.2.
+- A JDK to run Gradle: 17 or newer (JDK 25 verified). The app and its Kotlin compile for Java 17.
+- Gradle 9.9.1 (the wrapper downloads it) and the Android Gradle plugin 9.4.0, which compiles Kotlin itself (Kotlin 2.3.21).
+- The Android SDK (platform 37, build-tools 36.0.0; the build installs both once the SDK licenses are accepted), with NDK 30.0.16248370 and CMake 4.1.2.
 
 The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
@@ -61,10 +62,10 @@ The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the release APK to `app/build/outputs/apk/release/app-release.apk`.
 
-On Windows, if JDK 21 is not on PATH:
+On Windows, if no such JDK is on PATH:
 
 ```powershell
-$env:JAVA_HOME = "<path to your JDK 21>"
+$env:JAVA_HOME = "<path to your JDK 25>"
 $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 .\gradlew.bat assembleRelease
 ```

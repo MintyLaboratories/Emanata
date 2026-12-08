@@ -367,9 +367,9 @@ class RemoteChannel(
      * from this channel's position and lock: streams read at once never wait on each other's
      * fetches. Bytes a kept run holds come from it; the rest in runs of up to [maxBlock],
      * each asked for at once and kept, the next fetched in the background while one is read
-     * (as inside a span, [fetchAhead]), from where the kept runs after it end. A [trim] sheds
-     * kept runs at the stream's next run as at the channel's next read. The stream ends early
-     * only where the file does.
+     * (as inside a span, [fetchAhead]); fetches stop where kept runs start and go on where
+     * they end. A [trim] sheds kept runs at the stream's next run as at the channel's next
+     * read. The stream ends early only where the file does.
      */
     fun streamAt(start: Long, length: Long): InputStream {
         ensureOpen()
@@ -396,15 +396,20 @@ class RemoteChannel(
         if (run.reusable) Slice(run.bytes.copyOfRange(from, until), 0, until - from) else Slice(run.bytes, from, until)
     }
 
-    /** Where the kept runs held from [start] on end, at most [end]: [start] when none holds it. */
-    private fun keptTo(start: Long, end: Long): Long = synchronized(keptLock) {
+    /**
+     * The first stretch from [start] on, up to [end], that no kept run holds: from where the
+     * kept runs held from [start] on end, to where the next kept run starts. Empty when they reach [end].
+     */
+    private fun unkept(start: Long, end: Long): LongRange = synchronized(keptLock) {
         var at = start
         while (at < end) {
             val reach = runs.maxOfOrNull { if (at >= it.start && at < it.end) it.end else -1L } ?: -1L
             if (reach <= at) break
             at = reach
         }
-        minOf(at, end)
+        val from = minOf(at, end)
+        val stop = runs.minOfOrNull { if (it.start > from && it.start < end) it.start else end } ?: end
+        from until stop
     }
 
     private fun counted(ahead: Boolean) = synchronized(keptLock) {
@@ -414,7 +419,7 @@ class RemoteChannel(
 
     /**
      * A stream of the file from [at] to [end] ([streamAt]): one run held, the next coming in
-     * the background from where the kept runs after it end. Read by one thread at a time.
+     * the background, between kept runs. Read by one thread at a time.
      */
     private inner class AtStream(private var at: Long, private val end: Long) : InputStream() {
         /** The run held: [run] from [used] until [until]. */
@@ -482,9 +487,9 @@ class RemoteChannel(
             return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
 
-        /** A run from [at] up to [maxBlock], ending where a run coming ahead starts. */
+        /** A run from [at] up to [maxBlock], ending where a run coming ahead or the next kept run starts. */
         private fun fetchNow(): ByteArray {
-            val stop = coming?.start ?: end
+            val stop = unkept(at, coming?.start ?: end).last + 1
             val length = minOf(stop - at, maxBlock.toLong()).toInt()
             val bytes = ByteArray(length)
             val n = Timing.span("share read ${length / 1024} KB") { fill(at, bytes, length) }
@@ -493,14 +498,15 @@ class RemoteChannel(
         }
 
         /**
-         * Starts fetching the run after those kept from [at] on, within the budget all
-         * channels share and while memory allows; none when they reach [end].
+         * Starts fetching the run after those kept from [at] on, up to the next kept run, within
+         * the budget all channels share and while memory allows; none when they reach [end].
          */
         private fun ahead() {
             if (!readAhead || thrifty || coming != null || at >= end) return
-            val start = keptTo(at, end)
-            if (start >= end) return
-            val length = minOf(end - start, maxBlock.toLong()).toInt()
+            val gap = unkept(at, end)
+            if (gap.isEmpty()) return
+            val start = gap.first
+            val length = minOf(gap.last + 1 - start, maxBlock.toLong()).toInt()
             if (heapRoom() - length < heapMax() / 4) return
             if (BUDGET.addAndGet(length.toLong()) > MAX_AHEAD_BYTES) {
                 BUDGET.addAndGet(-length.toLong())

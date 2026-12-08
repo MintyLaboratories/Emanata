@@ -22,6 +22,7 @@ import android.view.ScaleGestureDetector
 import android.view.ViewConfiguration
 import android.view.WindowInsets
 import android.view.WindowManager
+import android.view.animation.AnimationUtils
 import android.widget.OverScroller
 import androidx.appcompat.widget.AppCompatImageView
 import minty.emanata.reader.BitmapUtils
@@ -160,6 +161,9 @@ class ZoomImageView @JvmOverloads constructor(
     var panned = false
         private set
     private val scroller = OverScroller(context)
+
+    /** When the glide [scrollPage] started ends, in animation time; 0 while none runs. */
+    private var glideEndsAt = 0L
 
     /** Moves the page to the fling's next position, frame by frame, until it ends. */
     private val flingStep = object : Runnable {
@@ -422,7 +426,6 @@ class ZoomImageView @JvmOverloads constructor(
             detailSource = detail
             return
         }
-        stopFling()
         matrix.getValues(values)
         val oldScaleX = values[Matrix.MSCALE_X]
         val oldScaleY = values[Matrix.MSCALE_Y]
@@ -431,6 +434,11 @@ class ZoomImageView @JvmOverloads constructor(
         // A page showing its right or bottom end (one landed at its bottom) keeps that end in place.
         val atRight = pinnedToEnd(transX, contentW() * oldScaleX, viewW)
         val atBottom = pinnedToEnd(transY, contentH() * oldScaleY, viewH)
+        // A glide under way ([scrollPage]) goes on where it was headed: the page's bottom end, or as far down it.
+        val glideLeft = if (scroller.isFinished) 0L else glideEndsAt - AnimationUtils.currentAnimationTimeMillis()
+        val glideTo = scroller.finalY.toFloat()
+        val glideToBottom = pinnedToEnd(glideTo, contentH() * oldScaleY, viewH)
+        stopFling()
         val zoom = (currentScale / minScale).takeIf { it > 1f + ONE_TO_ONE } ?: 1f
         clearShaders(pageShaders)
         keepGeometry = true
@@ -465,6 +473,15 @@ class ZoomImageView @JvmOverloads constructor(
         detailMatrix.postScale(oldScaleX / scaleX, oldScaleY / scaleY)
         clamp()
         applyMatrix()
+        if (glideLeft > 0) {
+            val bottom = viewH - h * scaleY
+            val to = (if (glideToBottom) bottom else glideTo).coerceIn(minOf(bottom, 0f), 0f)
+            matrix.getValues(values)
+            val y = values[Matrix.MTRANS_Y].roundToInt()
+            scroller.startScroll(values[Matrix.MTRANS_X].roundToInt(), y, 0, to.roundToInt() - y, glideLeft.toInt())
+            glideEndsAt = AnimationUtils.currentAnimationTimeMillis() + glideLeft
+            postOnAnimation(flingStep)
+        }
     }
 
     /** True when a page [shown] long, offset by [trans], overhangs a [view] long one and its far end sits at the view's far edge. */
@@ -1302,6 +1319,7 @@ class ZoomImageView @JvmOverloads constructor(
     }
 
     private fun stopFling() {
+        glideEndsAt = 0L
         if (scroller.isFinished) return
         scroller.forceFinished(true)
         removeCallbacks(flingStep)
@@ -1323,6 +1341,7 @@ class ZoomImageView @JvmOverloads constructor(
         stopFling()
         val y = values[Matrix.MTRANS_Y].roundToInt()
         scroller.startScroll(values[Matrix.MTRANS_X].roundToInt(), y, 0, to.roundToInt() - y, SCROLL_MS)
+        glideEndsAt = AnimationUtils.currentAnimationTimeMillis() + SCROLL_MS
         postOnAnimation(flingStep)
         return true
     }

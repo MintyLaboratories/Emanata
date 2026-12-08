@@ -74,7 +74,7 @@ class WaitsTest {
 
     @Test
     fun aConditionThatNeverHoldsFailsNamingTheWait() {
-        val e = assertThrows(AssertionError::class.java) { Waits.poll("the moon to turn blue", boundMs = 50, step = {}) { false } }
-        assertTrue(e.message, e.message!!.contains("the moon to turn blue"))
+        val e = assertThrows(AssertionError::class.java) { Waits.poll("the flag that is never set", boundMs = 50, step = {}) { false } }
+        assertTrue(e.message, e.message!!.contains("the flag that is never set"))
     }
 }

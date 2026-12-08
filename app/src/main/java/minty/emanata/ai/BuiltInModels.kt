@@ -3,9 +3,10 @@ package minty.emanata.ai
 /**
  * A filter the app runs itself, with nothing to download: [name] for people, at [step], 1x, on
  * the whole page. [variant]: the [DeJpeg] filter it runs, on JPEG pages decoded at full size only
- * ([jpegOnly]; the file's tables tell it how); null for others. [pageMs]: estimated for a
- * 1000 x 1500 page on the reference tablet until measured. [version] keys the pages it made with
- * its [id] ([fingerprint]): a change to the filter bumps it.
+ * ([jpegOnly]; the file's tables tell it how); null for others. [pageMs]: an upper bound for the
+ * filter alone on a 1000 x 1500 page, with the reference tablet's CPU (bench build, thermal status 0,
+ * medians of 24 pages: the three de-JPEG filters 207 to 223 ms; of 10, Quick Descreen 183 ms).
+ * [version] keys the pages it made with its [id] ([fingerprint]): a change to the filter bumps it.
  */
 data class BuiltInModel internal constructor(
     override val id: String,

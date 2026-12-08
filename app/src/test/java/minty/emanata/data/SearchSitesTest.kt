@@ -61,6 +61,29 @@ class SearchSitesTest {
     }
 
     @Test
+    fun templatesAStrictUriRefusesStillPassAndBuildValidUris() {
+        val templates = listOf(
+            "https://x.example/?f[]=1&q={q}",
+            "https://x.example/a|b?q={q}",
+            "https://x.example/?q={q}&s=^x",
+            "https://x.example/{lang}/search?q={q}",
+            "https://bücher.example/suche?q={q}",
+        )
+        for (t in templates) {
+            assertNull(t, SearchSites.templateProblem(t))
+            val url = SearchSite("S", t).url("a b")
+            assertEquals(url, "http", java.net.URI(url).scheme.take(4))
+            assertTrue(url, "a%20b" in url)
+        }
+        assertEquals("https://x.example/?f%5B%5D=1&q=a%20b", SearchSite("S", templates[0]).url("a b"))
+        assertEquals("https://x.example/a%7Cb?q=z", SearchSite("S", templates[1]).url("z"))
+        assertEquals("https://x.example/%7Blang%7D/search?q=z", SearchSite("S", templates[3]).url("z"))
+        assertEquals("https://xn--bcher-kva.example/suche?q=z", SearchSite("S", templates[4]).url("z"))
+        assertEquals("xn--bcher-kva.example", SearchSite("S", templates[4]).host)
+        assertEquals("leagueofcomicgeeks.com", SearchSites.PRESETS.all[0].host)
+    }
+
+    @Test
     fun aNameMustBeGivenAndUnlikeTheOthers() {
         val sites = SearchSites(listOf(a, b))
         assertEquals(Problem.NO_NAME, sites.problem("  ", a.template))

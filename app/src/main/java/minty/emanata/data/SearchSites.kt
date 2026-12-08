@@ -3,16 +3,23 @@ package minty.emanata.data
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.net.URI
 import java.net.URLEncoder
-import java.util.Locale
 
 /** A site to search: [name] and a URL [template] holding [SearchSites.QUERY] where the query goes. */
 data class SearchSite(val name: String, val template: String, val enabled: Boolean = true) {
 
-    /** [template] with [query] URL-encoded in place of each `{q}`; a space becomes `%20`, valid in a path and a query. */
-    fun url(query: String): String =
-        template.replace(SearchSites.QUERY, URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20"))
+    /**
+     * [template] with [query] URL-encoded in place of each `{q}` (a space becomes `%20`, valid in a
+     * path and a query), as a valid URI ([WebUrl.encoded]): other characters a URI cannot hold
+     * percent-encoded, an IDN host in Punycode.
+     */
+    fun url(query: String): String {
+        val filled = template.trim().replace(SearchSites.QUERY, URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20"))
+        return WebUrl.parse(filled)?.encoded() ?: filled
+    }
+
+    /** The host searched (ASCII, lowercase); null when the template is not usable. */
+    val host: String? get() = WebUrl.parse(template.trim().replace(SearchSites.QUERY, "q"))?.host
 }
 
 /** The search sites, in order, each enabled or not; a disabled site stays listed. */
@@ -69,13 +76,14 @@ data class SearchSites(val all: List<SearchSite>) {
             )
         )
 
-        /** Why [template] is not a usable URL template, or null: http or https with a host, holding [QUERY]. */
+        /**
+         * Why [template] is not a usable URL template, or null: http or https with a host, holding
+         * [QUERY]; read as browsers read addresses ([WebUrl]), so `[]`, `|`, `^`, braces and IDN hosts pass.
+         */
         fun templateProblem(template: String): Problem? {
             val t = template.trim()
             if (QUERY !in t) return Problem.NO_QUERY
-            val uri = runCatching { URI(t.replace(QUERY, "q")) }.getOrNull() ?: return Problem.NOT_WEB
-            val scheme = uri.scheme?.lowercase(Locale.ROOT)
-            if (scheme != "http" && scheme != "https" || uri.host.isNullOrEmpty()) return Problem.NOT_WEB
+            if (WebUrl.parse(t.replace(QUERY, "q")) == null) return Problem.NOT_WEB
             return null
         }
 

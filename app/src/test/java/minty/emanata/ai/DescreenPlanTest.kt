@@ -228,4 +228,24 @@ class DescreenPlanTest {
         assertTrue(t.peakBytes in 1 until all)
         assertFalse(DescreenPlan.json(listOf(t)).isEmpty())
     }
+
+    @Test
+    fun mostBytesIsTheCostliestPlanOfAnyPeriodsTheFinderReports() {
+        val w = 300
+        val h = 450
+        fun bytes(vararg ps: Double) = DescreenPlan.tile(w, h, 0, 0, w, h, ps.sortedDescending().map { Screen(it, 45.0) }, DescreenPlan.Format.RGBA32F).peakBytes
+        fun periods(step: Double) = generateSequence(ScreenFinder.SCREEN_MIN_P) { it + step }.takeWhile { it <= ScreenFinder.MAX_PERIOD }.toList()
+        assertEquals(periods(0.1).maxOf { bytes(it) }, DescreenPlan.mostBytes(w, h, 1))
+        val pairs = periods(0.3)
+        assertEquals(pairs.maxOf { a -> pairs.filter { it <= a }.maxOf { b -> bytes(a, b) } }, DescreenPlan.mostBytes(w, h, 2))
+    }
+
+    @Test
+    fun aPageThatRunsAsOneTileWithAnyOneScreenIsUploadedAhead() {
+        val acc = DescreenPlan.Format.RGBA32F
+        assertTrue(DescreenPlan.mostBytes(1600, 1800, 1, acc) <= QuickDescreen.MAX_BYTES)
+        assertTrue("two screens may need tiles", DescreenPlan.mostBytes(1600, 1800, 2, acc) > QuickDescreen.MAX_BYTES)
+        assertTrue(QuickDescreen.uploadsAhead(1600, 1800, acc))
+        assertFalse(QuickDescreen.uploadsAhead(1700, 1800, acc))
+    }
 }

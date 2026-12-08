@@ -111,7 +111,7 @@ interface PageEnhancer {
  * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
  * on disk beside the page ([ProcessedStore.putDetail]). Puts pages off ([AiOutcome.Later]) while [gate] says stop (heat, battery saver) or a
  * model is still downloading ([download] starts those missing, unless its download failed: a pick
- * or Settings starts that again; a 2x choice whose download failed counts as none, [blocked]); skips pages of vector books,
+ * or Settings starts that again; a 2x choice whose download failed counts as none, [blocked]; one held for the user's OK is put off and listed in [started]); skips pages of vector books,
  * pages drawn in bands, and pages read at a size where no model of the chain runs
  * ([thresholds], read for each page: [AiPages.steps]): the size a page shows at, or its printed
  * size where reading it takes zooming in ([ReadSize], from each book's [shape] and [ppi]).
@@ -146,7 +146,7 @@ class ReaderAi internal constructor(
     private val held: HeldModels? = null,
     /** True while battery saver holds AI back, as [gate] reads it; false: [gate] stops for heat alone. */
     private val saving: () -> Boolean = { false },
-    /** True when a model is not downloaded and its download failed or is held: a 2x choice so blocked counts as none. */
+    /** True when a model's download failed or is held other than for the user's OK ([ModelDownloads.blocks]): a 2x choice so blocked counts as none. */
     private val blocked: (AiModel) -> Boolean = { false },
     /** What runs Emanata Quick Descreen's passes ([QuickDescreen]). */
     private val descreen: DescreenGpu = GlesDescreen
@@ -1148,7 +1148,7 @@ class ReaderAi internal constructor(
                 ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
                 held = held(),
                 saving = AiConditions.saving(app),
-                blocked = { m -> ModelDownloads.state.value.states[m.id] is DownloadState.Failed }
+                blocked = { m -> ModelDownloads.blocks(ModelDownloads.state.value, m.id) }
             )
         }
     }

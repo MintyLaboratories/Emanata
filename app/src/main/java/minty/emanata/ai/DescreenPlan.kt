@@ -264,6 +264,26 @@ internal object DescreenPlan {
     fun margin(p: Double): Int = ceil(13 * p + 24).toInt()
 
     /**
+     * A period of each kind of screen whose textures differ, across the periods [ScreenFinder]
+     * reports: plain, region ([REGION_MIN_P]), and each further [demodStep].
+     */
+    private val KINDS: List<Double> =
+        (listOf(ScreenFinder.SCREEN_MIN_P, REGION_MIN_P) + (2..demodStep(ScreenFinder.MAX_PERIOD)).map { 3.0 * it }).distinct()
+
+    /**
+     * The most bytes the textures of a [width] x [height] page as one tile hold at once
+     * ([Tile.peakBytes]) with [count] screens of any periods; [accumulator] as [tiles] takes it.
+     */
+    fun mostBytes(width: Int, height: Int, count: Int, accumulator: Format = Format.RGBA32F): Long {
+        // The periods of every multiset of [count] kinds.
+        fun sets(n: Int, from: Int): List<List<Double>> =
+            if (n == 0) listOf(emptyList()) else (from until KINDS.size).flatMap { i -> sets(n - 1, i).map { listOf(KINDS[i]) + it } }
+        return sets(count, 0).maxOf { ps ->
+            tile(width, height, 0, 0, width, height, ps.sortedDescending().map { Screen(it, 45.0) }, accumulator).peakBytes
+        }
+    }
+
+    /**
      * The tiles of a [width] x [height] page with [screens] ([running]): one when the page's
      * textures fit [maxBytes] and its sides [maxSide], else tiles of full rows (or columns too,
      * past [maxSide]) with [margin] px of overlap. [accumulator]: the float format screens

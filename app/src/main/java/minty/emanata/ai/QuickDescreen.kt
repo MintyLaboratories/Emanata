@@ -19,8 +19,12 @@ internal object QuickDescreen {
     /** GPU memory a tile's textures may hold at once; a larger page runs in tiles. */
     const val MAX_BYTES = 256L shl 20
 
-    /** Texture bytes per page pixel past which a page may run in tiles (one screen takes about 75, two about 95). */
-    private const val PREPARED_BYTES = 110
+    /**
+     * True when a [w] x [h] page runs as one tile with any one screen ([DescreenPlan.mostBytes]),
+     * so it is uploaded ahead, beside the screen search. One whose screens need more runs in
+     * tiles and lets go of that upload.
+     */
+    fun uploadsAhead(w: Int, h: Int, accumulator: DescreenPlan.Format): Boolean = DescreenPlan.mostBytes(w, h, 1, accumulator) <= MAX_BYTES
 
     /**
      * [page] (ARGB_8888) descreened on [gpu]; null when it has no screen or the GPU failed (the
@@ -42,8 +46,8 @@ internal object QuickDescreen {
         page.copyPixelsToBuffer(rgba)
         rgba.rewind()
         // The upload and the luma pass run on the GPU while the CPU looks for screens.
-        // Only a page that surely runs as one tile: a larger one's tiles are uploaded one by one.
-        if (w.toLong() * h * PREPARED_BYTES <= MAX_BYTES) gpu.prepare(rgba, w, h)
+        // Only a page that may run as one tile: a larger one's tiles are uploaded one by one.
+        if (uploadsAhead(w, h, gpu.accumulator)) gpu.prepare(rgba, w, h)
         val t0 = SystemClock.elapsedRealtime()
         val found = try {
             screens ?: Traces.section("descreen screens") { ScreenFinder.find(rgba, w, h, threads, canceled) }

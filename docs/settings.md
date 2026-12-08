@@ -207,8 +207,7 @@ A chosen model downloads at once, after asking first while **AI model downloads*
   - Choosing a model in Settings or the reader, or turning AI processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
   - **Not now** keeps the choice. The model shows as waiting for your OK until you choose it again or tap Download in Models.
   - Downloads the app would start by itself wait the same way: chosen models as Settings open, the cover text detector when a cover needs it.
-  - Models your chains need are asked for in the reader: the same dialog, once per model each time you open the reader. After **Not now**, those pages show without AI until the next time.
-  - The 2× fallback is not asked for: while it waits, pages skip it or upscale with the main model alone. Download it from Settings.
+  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: the same dialog, once per model each time you open the reader. After **Not now**, those pages show without AI until the next time.
   - **Page info** of such a page names the models waiting for your OK; **Allow** downloads them.
   - After your OK, metered connection settings still apply.
   - Download in Models is your OK: it never asks.

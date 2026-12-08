@@ -1516,19 +1516,49 @@ class ReaderAiTest {
         assertEquals(listOf(ModelNames.short(lsdir)), ai.note(b, 0)!!.shrunk)
     }
 
-    @Test
-    fun aTwoXChoiceWhoseDownloadIsBlockedCountsAsNone() {
+    /** A reader whose book runs a 4x model with a 2x choice past [twoXCap], that 2x's download in [failure] ([ModelDownloads.blocks]); returns the 4x and its 2x. */
+    private fun twoXHeld(failure: DownloadFailure): Pair<CatalogModel, CatalogModel> {
         val four = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
         val two = ModelCatalog.twoX(four)!!
         own[book] = AiPicks.NONE.with(AiStep.UPSCALE, four.id)
         install(four)
-        val scaled = ScaledRuntime()
+        val state = Downloads(mapOf(two.id to DownloadState.Failed(failure)))
         ai.close()
-        ai = reader(runtime = scaled, limits = twoXCap, blocked = { it.id == two.id })
+        ai = reader(runtime = ScaledRuntime(), limits = twoXCap, blocked = { ModelDownloads.blocks(state, it.id) })
+        return four to two
+    }
+
+    @Test
+    fun aTwoXChoiceWhoseDownloadIsBlockedCountsAsNone() {
+        val (four, _) = twoXHeld(DownloadFailure.BLOCKED)
         val b = bookOf()
         assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Skipped).why)
         assertEquals("not asked for again", emptyList<String>(), downloads)
+        assertEquals(emptySet<String>(), ai.started.value)
         assertEquals(listOf(ModelNames.short(four)), ai.note(b, 0)!!.skipped)
+    }
+
+    @Test
+    fun aTwoXChoiceHeldForTheUsersOkPutsThePageOffAndIsListedAsStartedHere() {
+        val (_, two) = twoXHeld(DownloadFailure.UNCONFIRMED)
+        val b = bookOf()
+        assertEquals(AiOutcome.Later, ai.enhance(b, 0, target, 40, 60) { false })
+        assertEquals("started again, so held again", listOf(two.id), downloads)
+        assertEquals("the reader asks for it", setOf(two.id), ai.started.value)
+    }
+
+    @Test
+    fun aFallbackTwoXHeldForTheUsersOkIsKeptAsTheFallback() {
+        val two = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+        prefs.setAiFallback(two.id)
+        val unconfirmed = Downloads(mapOf(two.id to DownloadState.Failed(DownloadFailure.UNCONFIRMED)))
+        val failed = Downloads(mapOf(two.id to DownloadState.Failed(DownloadFailure.SERVER)))
+        var state = unconfirmed
+        lsdirReader(ScaledRuntime(), blocked = { ModelDownloads.blocks(state, it.id) })
+        assertEquals(Oversize.TwoX(two), ai.oversizeOf(bookOf().bookKey))
+        assertTrue("Page info can offer Allow for it", two.id in ai.runsFor(bookOf().bookKey))
+        state = failed
+        assertEquals(Oversize.Skip, ai.oversizeOf(bookOf().bookKey))
     }
 
     @Test

@@ -645,6 +645,34 @@ class RemoteChannelTest {
         assertEquals(0L, RemoteChannel.aheadBytes)
     }
 
+    @Test
+    fun aStreamCarriedPastItsRunComingAheadByKeptBytesLetsItGoAndFetchesOnAhead() {
+        val big = ByteArray(20_000) { (it * 7).toByte() }
+        val input = Bytes(big)
+        val queued = ArrayList<Runnable>()
+        var hold = true
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = { if (hold) queued += it else it.run() })
+        val budget = RemoteChannel.aheadBytes
+        channel.streamAt(0, 20_000).use { stream ->
+            val got = ByteArrayOutputStream()
+            got.write(stream.readNBytes(4096))
+            assertEquals(listOf(0L to 4096), input.asked)
+            assertEquals(1, queued.size)
+            // Kept meanwhile, as another stream's run would be: past where the run coming ahead starts.
+            channel.seed(4096, big.copyOfRange(4096, 12_000))
+            got.write(stream.readNBytes(100))
+            assertTrue("the stale run is canceled", (queued[0] as FutureTask<*>).isCancelled)
+            assertEquals("the next run is asked for at once", 2, queued.size)
+            assertEquals(budget + 4096, RemoteChannel.aheadBytes)
+            hold = false
+            queued.forEach { it.run() }
+            got.write(stream.readBytes())
+            assertArrayEquals(big, got.toByteArray())
+        }
+        assertEquals(listOf(0L to 4096, 12_000L to 4096, 16_096L to 3_904), input.asked)
+        assertEquals(budget, RemoteChannel.aheadBytes)
+    }
+
     /** Streams at random places one after another, some bytes seeded first: with all of it kept, no byte is asked for twice. */
     @Test
     fun streamsAtPlacesOneAfterAnotherAskForNoByteTwiceWhileAllIsKept() {

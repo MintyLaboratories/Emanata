@@ -453,6 +453,8 @@ class RemoteChannel(
             val kept = keptFrom(at, end)
             if (kept != null) {
                 hold(kept.bytes, kept.from, kept.until)
+                // Kept bytes may carry the stream past the run coming ahead: let it go, so another can come.
+                coming?.let { if (it.start < at) letGo(it) }
             } else {
                 val bytes = adopt() ?: fetchNow()
                 if (bytes.isEmpty()) return false
@@ -477,13 +479,12 @@ class RemoteChannel(
         private fun adopt(): ByteArray? {
             val a = coming ?: return null
             if (a.start > at) return null
-            coming = null
-            BUDGET.addAndGet(-a.length.toLong())
             if (a.start != at) {
-                a.dropped = true
-                a.task.cancel(false)
+                letGo(a)
                 return null
             }
+            coming = null
+            BUDGET.addAndGet(-a.length.toLong())
             return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
 
@@ -528,6 +529,14 @@ class RemoteChannel(
             }
         }
 
+        /** Lets go of [a], coming ahead unread: its budget is freed, its fetch canceled and asking for nothing more. */
+        private fun letGo(a: Ahead) {
+            coming = null
+            BUDGET.addAndGet(-a.length.toLong())
+            a.dropped = true
+            a.task.cancel(false)
+        }
+
         /** Lets go of the run held; one coming ahead is canceled, its fetch asking for nothing more. */
         override fun close() {
             if (closed) return
@@ -535,12 +544,7 @@ class RemoteChannel(
             run = NOTHING
             used = 0
             until = 0
-            coming?.let { a ->
-                coming = null
-                BUDGET.addAndGet(-a.length.toLong())
-                a.dropped = true
-                a.task.cancel(false)
-            }
+            coming?.let(::letGo)
         }
     }
 

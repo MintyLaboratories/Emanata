@@ -1,10 +1,15 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.drawable.BitmapDrawable
+import android.os.Looper
 import android.widget.FrameLayout
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.reader.Box
 import minty.emanata.reader.Half
@@ -19,12 +24,18 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** A page not decoded yet shows its kept small preview, cut as the page shows, until the page itself takes over. */
 @RunWith(RobolectricTestRunner::class)
@@ -187,4 +198,68 @@ class PageAdapterPreviewTest {
         idleUntil("page 3 shown") { shown(waiting)?.width == 40 }
         adapter.release()
     }
+
+    /** A tall 100 x 1000 page alone, with a kept 26 x 256 preview, its decode waiting for [gate]. */
+    private class TallSource : PageSource {
+        override val pageCount: Int get() = 1
+        val gate = CountDownLatch(1)
+
+        override fun pageSize(index: Int) = intArrayOf(100, 1000)
+
+        override fun loadPage(index: Int, target: Target): Bitmap {
+            gate.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            val plan = target.plan(100.0, 1000.0)
+            return Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888)
+        }
+
+        override fun keptPreview(index: Int): Bitmap = Bitmap.createBitmap(26, 256, Bitmap.Config.ARGB_8888)
+
+        override val cheapSizes: Boolean get() = false
+
+        override fun close() {}
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTallPagesGlideStartedOnItsPreviewGoesOnWhenThePageArrives() {
+        val source = TallSource()
+        val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 0)
+        adapter.tallPages = setOf(0)
+        // Turned back to: it shows from its bottom.
+        adapter.landTall(0, atBottom = true)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val frame = FrameLayout(activity)
+        activity.setContentView(frame)
+        val list = RecyclerView(activity).apply {
+            layoutManager = LinearLayoutManager(activity, LinearLayoutManager.HORIZONTAL, false)
+            itemAnimator = null
+            this.adapter = adapter
+        }
+        frame.addView(list, FrameLayout.LayoutParams(320, 470))
+        val image = { (list.findViewHolderForAdapterPosition(0) as? PageAdapter.PageHolder)?.images?.get(0) }
+        fun top() = FloatArray(9).also { image()!!.imageMatrix.getValues(it) }[Matrix.MTRANS_Y]
+        // The preview stands in at fit width, at its bottom.
+        idleUntil("the preview shown at its bottom", step = { pass(0) }) {
+            image()?.let { v -> v.width > 0 && v.drawable?.intrinsicWidth == 26 && abs(top() - (v.height - 256f * v.width / 26)) <= 0.5f } == true
+        }
+        val from = top()
+        val to = (from + PageAdapter.TALL_STEP * image()!!.height).roundToInt().toFloat()
+        // Frames only as the clock moves, as on a device.
+        ShadowChoreographer.setPaused(true)
+        try {
+            // Back glides it up most of a screen; the page arrives two frames in.
+            assertTrue(adapter.scrollTall(0, forward = false))
+            repeat(2) { pass(16) }
+            assertTrue("gliding: ${top()}", image()!!.flinging && top() > from + 1f && top() < to - 1f)
+            source.gate.countDown()
+            idleUntil("the page shown") { image()!!.drawable.intrinsicWidth == image()!!.width }
+            repeat(30) { pass(16) }
+            assertEquals(to, top(), 1f)
+        } finally {
+            ShadowChoreographer.setPaused(false)
+        }
+        adapter.release()
+    }
+
+    private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 }

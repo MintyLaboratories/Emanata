@@ -136,7 +136,7 @@ Under each chain's pickers a load estimate bar sums its models' page times on a 
 Where a model's page time comes from:
 
 - **A model the reader has run:** this device's time as the reader measured it. Each page moves the model's time a quarter of the way.
-- **A model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's, corrected for the shader times being warm upper bounds.
+- **A model not run yet:** the reference tablet's time, scaled by how the measured models of its engine (ncnn or GPU shaders) compare with theirs. Before any model of its engine is measured, it is scaled by the other engine's.
 - **An imported model not run yet:** its own time, measured on this device at import.
 
 Every place that states a model's speed uses this time: the load estimate, the pickers' order and stars, the "Slow" line in pickers and Models, and the heat note in the switch's summary.

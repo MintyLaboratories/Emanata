@@ -5,7 +5,7 @@ package minty.emanata.ai
  * as one chain, [scale] times larger out than in, at [step], from [source], at [level] of its
  * family ([ShaderCatalog.LEVELS]: the same network in sizes from lightest to heaviest).
  * [pageMs]: its time for a synthetic 1000 x 1500 page on the reference tablet's GPU, at its
- * own scale (for now warm, [ShaderCatalog]'s page times). [blurb]: what it does, as every
+ * own scale, started cool, as [ShaderCatalog] gives them. [blurb]: what it does, as every
  * level of its family shares it.
  */
 data class ShaderModel(
@@ -88,26 +88,35 @@ object ShaderCatalog {
 
     /**
      * How many times its cool time a chain's page time here is ([PageTimes] corrects by it when
-     * scaling one engine by the other's): the times are a synthetic 1000 x 1500 page in
-     * 512-pixel tiles on the reference tablet's GPU (Adreno 730), from one batch of all 25
-     * chains run back to back, so warm rather than started cool as [AiModel.pageMs] asks (A UL
-     * about 1.7 times its cool time); upper bounds until a cool session measures them again,
-     * when this becomes 1.
+     * scaling one engine by the other's): 1, the times being cool ones as [AiModel.pageMs] asks.
      */
-    const val WARM = 1.7
+    const val WARM = 1.0
 
-    /** Upscale's page times, also the restores' until timed: networks of its size on the same input pixels, writing a quarter of its output. */
-    private val UPSCALE_MS = longArrayOf(140, 230, 330, 500, 730)
+    /*
+     * Page times, as [AiModel.pageMs] defines them: in the tiles picked for the chain (388 to
+     * 410 px), bench build, thermal status 0, median of 10 pages after a warm-up, the slower of
+     * two separate runs. Chains of one network shape (Restore and Restore Soft, Upscale and
+     * Upscale + Denoise, A and B) share the slower of their times; C, Upscale + Denoise's network
+     * after the highlight clamp, takes at least its time.
+     */
 
-    /** Page times, as [WARM] describes them. */
+    /** Upscale's and Upscale + Denoise's page times. */
+    private val UPSCALE_MS = longArrayOf(73, 99, 149, 214, 366)
+
+    /** Modes A's and B's page times. */
+    private val MODE_AB_MS = longArrayOf(104, 152, 214, 342, 439)
+
+    /** Restore's and Restore Soft's page times: networks of Upscale's size, writing a quarter of its output pixels. */
+    private val RESTORE_MS = longArrayOf(48, 71, 118, 180, 285)
+
     private val FAMILIES = listOf(
-        Family("anime4k-a", "Anime4K A (sharp) 2×", ModelBlurb.ANIME4K_A, { l -> listOf(CLAMP, RESTORE[l], UPSCALE[l]) }, longArrayOf(180, 300, 470, 590, 840)),
-        Family("anime4k-b", "Anime4K B (clean) 2×", ModelBlurb.ANIME4K_B, { l -> listOf(CLAMP, RESTORE_SOFT[l], UPSCALE[l]) }, longArrayOf(250, 340, 490, 760, 830)),
-        Family("anime4k-c", "Anime4K C (balanced) 2×", ModelBlurb.ANIME4K_C, { l -> listOf(CLAMP, UPSCALE_DENOISE[l]) }, longArrayOf(170, 210, 370, 530, 730)),
+        Family("anime4k-a", "Anime4K A (sharp) 2×", ModelBlurb.ANIME4K_A, { l -> listOf(CLAMP, RESTORE[l], UPSCALE[l]) }, MODE_AB_MS),
+        Family("anime4k-b", "Anime4K B (clean) 2×", ModelBlurb.ANIME4K_B, { l -> listOf(CLAMP, RESTORE_SOFT[l], UPSCALE[l]) }, MODE_AB_MS),
+        Family("anime4k-c", "Anime4K C (balanced) 2×", ModelBlurb.ANIME4K_C, { l -> listOf(CLAMP, UPSCALE_DENOISE[l]) }, longArrayOf(78, 103, 152, 218, 366)),
         Family("anime4k-upscale", "Anime4K Upscale 2×", ModelBlurb.ANIME4K_UPSCALE, { l -> listOf(UPSCALE[l]) }, UPSCALE_MS),
-        Family("anime4k-upscale-denoise", "Anime4K Upscale + Denoise 2×", ModelBlurb.ANIME4K_UPSCALE_DENOISE, { l -> listOf(UPSCALE_DENOISE[l]) }, longArrayOf(150, 210, 270, 490, 730)),
-        Family("anime4k-restore", "Anime4K Restore", ModelBlurb.ANIME4K_RESTORE, { l -> listOf(RESTORE[l]) }, UPSCALE_MS, AiStep.ARTIFACTS, 1),
-        Family("anime4k-restore-soft", "Anime4K Restore Soft", ModelBlurb.ANIME4K_RESTORE_SOFT, { l -> listOf(RESTORE_SOFT[l]) }, UPSCALE_MS, AiStep.ARTIFACTS, 1),
+        Family("anime4k-upscale-denoise", "Anime4K Upscale + Denoise 2×", ModelBlurb.ANIME4K_UPSCALE_DENOISE, { l -> listOf(UPSCALE_DENOISE[l]) }, UPSCALE_MS),
+        Family("anime4k-restore", "Anime4K Restore", ModelBlurb.ANIME4K_RESTORE, { l -> listOf(RESTORE[l]) }, RESTORE_MS, AiStep.ARTIFACTS, 1),
+        Family("anime4k-restore-soft", "Anime4K Restore Soft", ModelBlurb.ANIME4K_RESTORE_SOFT, { l -> listOf(RESTORE_SOFT[l]) }, RESTORE_MS, AiStep.ARTIFACTS, 1),
     )
 
     /** Every chain, family by family, each from its lightest level to its heaviest. */

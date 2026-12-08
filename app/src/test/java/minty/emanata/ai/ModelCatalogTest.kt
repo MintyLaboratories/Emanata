@@ -284,7 +284,7 @@ class ModelCatalogTest {
         assertEquals(Untiled(reach = 120), m.untiled)
         assertEquals(ModelCatalog.BASE + "artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.bin", m.bin.url)
         assertEquals(8_435_508L + 34_114L, m.bytes)
-        // Estimated at 0.46 times Fast v2's page, so listed before it.
+        // Timed untiled at 3 s against Fast v2's 5.1 s, so listed before it.
         assertTrue(m.pageMs < ModelCatalog.byId("opencomic-ai-artifact-removal-compact-v2")!!.pageMs)
         assertFalse(m.slow)
         assertNull(ModelCatalog.defaultFor(AiStep.ARTIFACTS))

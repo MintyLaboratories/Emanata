@@ -259,12 +259,12 @@ object ModelCatalog {
             blurb = ModelBlurb.ARTIFACT_REMOVAL
         ),
         // Reach 90-120 px (24 blocks at a quarter of the size, after a pixel unshuffle): untiled where a page fits.
-        // pageMs estimated: 0.46 times compact v2's, their PC GPU ratio for a whole page, until timed on the reference tablet.
+        // pageMs: a page in one go; in 512 px tiles with the 120 px margin a page takes about 4 times as long.
         CatalogModel(
             "opencomic-ai-artifact-removal-balanced-v3-ps", "OpenComic AI Artifact Removal Balanced v3", AiStep.ARTIFACTS, 1, ModelSource.OPENCOMIC,
             file("artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.param", 34_114, "5a2be4c0f4b55fdf5aa325ec7549d07e843d9c2e3ef88eb5432f92221120c858"),
             file("artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.bin", 8_435_508, "d17639ba6b5e1a38d5de2b1699dedccbd43f970b892ba82b0d3245790dd526db"),
-            pageMs = 2_350,
+            pageMs = 3_000,
             blurb = ModelBlurb.ARTIFACT_REMOVAL_V3,
             tiles = emptyList(),
             untiled = Untiled(reach = 120)

@@ -325,7 +325,7 @@ A model (`.param`/`.bin`) runs over a page in fixed-size square tiles (`TilePlan
 Some 1x models see too far for the usual tiles. The catalog marks them, with their reach (`Untiled`): today OpenComic AI Artifact Removal Balanced v3, reach 120 px (it works at a quarter of the size after a pixel unshuffle).
 
 - The probe takes that reach where it cannot settle its own, instead of refusing the model.
-- On the GPU, a page runs in one go when its working memory fits the share one tile may take: the measured bytes per input pixel (the CPU probe's, or the GPU check's when more) times the page's pixels, also within one GPU buffer.
+- On the GPU, a page runs in one go when its working memory fits the share one tile may take: the measured bytes per input pixel (the CPU probe's, or the GPU check's when more) times the page's pixels. Its largest feature map must also fit one GPU buffer: the GPU check's largest buffer per input pixel times the page's pixels (all its working memory where the driver does not tell).
 - Its input is the page widened and heightened to a multiple of 8 px by repeating the far edges: a model working after a pixel unshuffle gives wrong output on other sizes. The extra output is dropped.
 - A page past that memory runs in the largest tiles that fit by the measured bytes per pixel, up to 512 px, with the reach as margin. No tile sizes are timed for these models.
 - A page whose feature map still passes the GPU's largest buffer runs in those tiles, and so do pages that large from then on.

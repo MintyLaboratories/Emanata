@@ -484,10 +484,26 @@ class SessionsTest {
         assertEquals(120, s.geometry.margin)
     }
 
-    /** A 1x model of reach 70 at 1000 working bytes per input pixel, opened as the catalog marks it untiled, on a GPU giving a tile 300 MB. */
-    private fun untiled(): Session {
-        val runtime = FakeRuntime(gpu = gpu(budgetMb = 1200), make = { onGpu, _ -> FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000) })
+    /**
+     * A 1x model of reach 70 at 1000 working bytes per input pixel ([buffer] of them in its largest GPU buffer), opened as the
+     * catalog marks it untiled, on a GPU giving a tile 300 MB, with buffers of at most [maxBuffer].
+     */
+    private fun untiled(buffer: Long = 0, maxBuffer: Long = Long.MAX_VALUE): Session {
+        val runtime = FakeRuntime(gpu = gpu(budgetMb = 1200, maxBuffer = maxBuffer), make = { onGpu, _ ->
+            FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000, bufferBytesPerPixel = if (onGpu) buffer else 0)
+        })
         return Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, untiled = Untiled(reach = 120))!!
+    }
+
+    @Test
+    fun anUntiledPageIsHeldToOneGpuBufferByItsLargestMeasuredBuffer() {
+        // 400 x 600 within the 300 MB, its largest buffer 24 MB at 100 bytes a pixel, within 128 MB: in one go.
+        val measured = untiled(buffer = 100, maxBuffer = 128L shl 20)
+        assertTrue(measured.whole(400, 600))
+        assertFalse("past the 300 MB", measured.whole(600, 600))
+        // Its largest buffer unknown: all 240 MB of its working memory taken for it, past 128 MB.
+        assertFalse(untiled(maxBuffer = 128L shl 20).whole(400, 600))
+        assertTrue(untiled(maxBuffer = 128L shl 20).whole(300, 400))
     }
 
     @Test

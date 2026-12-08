@@ -374,18 +374,24 @@ internal object Sessions {
     }
 
     /**
-     * Whether a page fits untiled: its input with the [geometry]'s trim, at [perPixel] working
-     * bytes, within [budgetBytes] and one GPU buffer of [maxBufferBytes] (no map holds more
-     * than all of them); null when [perPixel] is unknown.
+     * Whether a page fits untiled: its input ([TilePlan.whole]) at [perPixel] working bytes
+     * within [budgetBytes], and at [bufferPerPixel] bytes of its largest buffer within one GPU
+     * buffer of [maxBufferBytes] (with [bufferPerPixel] 0, unknown: [perPixel], as no buffer
+     * holds more than all of them); null when [perPixel] is unknown.
      */
-    fun wholeFits(geometry: Geometry, perPixel: Long, budgetBytes: Long, maxBufferBytes: Long): ((Int, Int) -> Boolean)? {
+    fun wholeFits(geometry: Geometry, perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): ((Int, Int) -> Boolean)? {
         if (perPixel <= 0) return null
+        val buffer = if (bufferPerPixel > 0) bufferPerPixel else perPixel
         return { w, h ->
             val tile = TilePlan.whole(w, h, geometry).input
-            val bytes = tile.width.toLong() * tile.height * perPixel
-            bytes <= budgetBytes && bytes <= maxBufferBytes
+            val px = tile.width.toLong() * tile.height
+            px * perPixel <= budgetBytes && px * buffer <= maxBufferBytes
         }
     }
+
+    /** Input pixels of the largest page that fits untiled by [wholeFits]' measures, for the log. */
+    private fun wholeMost(perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): Long =
+        min(budgetBytes / perPixel, maxBufferBytes / (if (bufferPerPixel > 0) bufferPerPixel else perPixel))
 
     /**
      * The model on the GPU at the first precision and size that passes [ModelProbe.verify]
@@ -523,10 +529,16 @@ internal object Sessions {
                                 }
                                 hear
                             } else null
-                            val perPixel = max(measured * element / 4, check.peakBytes / (size.toLong() * size))
-                            val whole = if (untiled) wholeFits(g, perPixel, budget, info.maxBufferBytes) else null
+                            val px = size.toLong() * size
+                            val perPixel = max(measured * element / 4, check.peakBytes / px)
+                            // The check's last run was a tile of this size: its largest buffer grows with the tile's pixels.
+                            val bufferPerPixel = (model.largestBuffer() + px - 1) / px
+                            val whole = if (untiled) wholeFits(g, perPixel, bufferPerPixel, budget, info.maxBufferBytes) else null
                             if (whole != null) {
-                                Log.i(TAG, "$name: pages up to ${min(budget, info.maxBufferBytes) / perPixel / 1000} kpx in one go, $perPixel bytes per pixel")
+                                Log.i(
+                                    TAG, "$name: pages up to ${wholeMost(perPixel, bufferPerPixel, budget, info.maxBufferBytes) / 1000} kpx in one go, " +
+                                        "$perPixel working bytes and $bufferPerPixel of the largest buffer per pixel, ${budget shr 20} MB"
+                                )
                             }
                             return Session(model, g, size, half, tooLarge = tooLarge, paced = paced, untiled = whole).also { kept = true }
                         }

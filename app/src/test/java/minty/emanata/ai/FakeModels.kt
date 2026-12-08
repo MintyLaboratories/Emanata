@@ -46,6 +46,8 @@ internal class FakeModel(
     private val bytesPerPixel: Long = 0,
     /** Bytes its weights took as it opened; 0: not counted. */
     private val weights: Long = 0,
+    /** Bytes per input pixel of a run's largest GPU buffer ([largestBuffer]); 0: not counted. */
+    private val bufferBytesPerPixel: Long = 0,
     /** Called as it closes. */
     private val onClose: () -> Unit = {}
 ) : TileModel {
@@ -56,6 +58,7 @@ internal class FakeModel(
     var mostInside = 0
     var closed = false
     private var peak = 0L
+    private var largest = 0L
     val inputs = ArrayList<Box>()
 
     override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
@@ -66,7 +69,10 @@ internal class FakeModel(
             val i = runs.getAndIncrement()
             onRun(i)
             synchronized(inputs) { inputs += input }
-            synchronized(this) { peak = maxOf(peak, input.width.toLong() * input.height * bytesPerPixel) }
+            synchronized(this) {
+                peak = maxOf(peak, input.width.toLong() * input.height * bytesPerPixel)
+                largest = input.width.toLong() * input.height * bufferBytesPerPixel
+            }
             if (input.width > bufferAbove) throw BufferTooLarge(input.width.toLong() shl 20, bufferAbove.toLong() shl 20)
             if (i == failAt || input.width > failsAbove) return null
             val n = input.width
@@ -119,6 +125,9 @@ internal class FakeModel(
     override fun takePeak(): Long = peak.also { peak = 0 }
 
     override fun weightBytes(): Long = weights
+
+    @Synchronized
+    override fun largestBuffer(): Long = largest
 
     override fun close() {
         closed = true

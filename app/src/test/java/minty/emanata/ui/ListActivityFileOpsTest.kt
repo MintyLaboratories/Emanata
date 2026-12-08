@@ -292,13 +292,16 @@ class ListActivityFileOpsTest {
     fun theMoreMenuOffersWhatAppliesInTheSettingsOrder() {
         val activity = launch()
         activity.select(book.absolutePath)
-        // Read already; Peek is off until turned on; Book info for one book; an archive on the device can be compacted.
-        assertEquals(listOf(MoreAction.MARK_UNREAD, MoreAction.BOOK_INFO, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA), activity.moreItems())
+        // Read already; Peek is off until turned on; Book info and Search… for one book; an archive on the device can be compacted.
+        assertEquals(
+            listOf(MoreAction.MARK_UNREAD, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA),
+            activity.moreItems()
+        )
         activity.select(book.absolutePath)
         activity.select(other.absolutePath)
         assertEquals(
             listOf(
-                MoreAction.CONTINUE_READING, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.SET_STARTUP, MoreAction.COMPACT,
+                MoreAction.CONTINUE_READING, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.SET_STARTUP, MoreAction.SEARCH, MoreAction.COMPACT,
                 MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
             ),
             activity.moreItems()

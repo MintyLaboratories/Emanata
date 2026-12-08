@@ -30,12 +30,18 @@ class WebUrlTest {
         assertEquals("xn--bcher-kva.example", WebUrl.asciiHost("Bücher.example"))
         assertEquals("x.example", WebUrl.asciiHost("x.example."))
         assertEquals("xn--bcher-kva.example", WebUrl.asciiHost("BÜCHER.example."))
+        assertEquals("xn--fiq228c.example", WebUrl.asciiHost("中文.example"))
     }
 
     @Test
     fun aHostIdnWouldMapToAnotherIsRefused() {
         // IDNA2003 maps these where browsers keep or refuse them: ß→ss, ς→σ, joiners dropped, ⒈→"1." (a new label), full width.
         for (bad in listOf("faß.example", "straße.example", "αας.example", "a\u200Db.example", "a\u200Cb.example", "a⒈example", "ｘ.example")) {
+            assertNull(bad, WebUrl.asciiHost(bad))
+            assertNull(bad, WebUrl.parse("https://$bad/?q={q}"))
+        }
+        // Letters newer than Unicode 3.2 (U+2C00, U+A640, U+1C90): IDNA2003 leaves their case unmapped, so they would name another host.
+        for (bad in listOf("Ⰰ.example", "Ꙁ.example", "Ა.example")) {
             assertNull(bad, WebUrl.asciiHost(bad))
             assertNull(bad, WebUrl.parse("https://$bad/?q={q}"))
         }

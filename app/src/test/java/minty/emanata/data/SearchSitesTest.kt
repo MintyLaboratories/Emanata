@@ -61,6 +61,57 @@ class SearchSitesTest {
     }
 
     @Test
+    fun templatesAStrictUriRefusesStillPassAndBuildValidUris() {
+        val templates = listOf(
+            "https://x.example/?f[]=1&q={q}",
+            "https://x.example/a|b?q={q}",
+            "https://x.example/?q={q}&s=^x",
+            "https://x.example/{lang}/search?q={q}",
+            "https://bücher.example/suche?q={q}",
+        )
+        for (t in templates) {
+            assertNull(t, SearchSites.templateProblem(t))
+            val url = SearchSite("S", t).url("a b")!!
+            assertEquals(url, "http", java.net.URI(url).scheme.take(4))
+            assertTrue(url, "a%20b" in url)
+        }
+        assertEquals("https://x.example/?f%5B%5D=1&q=a%20b", SearchSite("S", templates[0]).url("a b"))
+        assertEquals("https://x.example/a%7Cb?q=z", SearchSite("S", templates[1]).url("z"))
+        assertEquals("https://x.example/%7Blang%7D/search?q=z", SearchSite("S", templates[3]).url("z"))
+        assertEquals("https://xn--bcher-kva.example/suche?q=z", SearchSite("S", templates[4]).url("z"))
+        assertEquals("xn--bcher-kva.example", SearchSite("S", templates[4]).host)
+        assertEquals("leagueofcomicgeeks.com", SearchSites.PRESETS.all[0].host)
+    }
+
+    @Test
+    fun theQueryNeverChangesTheHost() {
+        // {q} must follow the host; a `\` before the path would end the host in a browser.
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://{q}.example/"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://x.example:{q}/"))
+        assertEquals(Problem.NO_QUERY, SearchSites.templateProblem("https://{q}@x.example/"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://evil.example\\@x.example/?q={q}"))
+        assertNull(SearchSite("S", "https://{q}.example/").url("evil.example"))
+        assertNull(SearchSite("S", "https://{q}.example/").origin)
+        assertNull(SearchSite("S", "javascript:alert({q})").url("x"))
+        for (t in listOf("https://x.example/{q}", "https://x.example/?q={q}", "https://x.example/#{q}", "https://u@x.example/s?q={q}")) {
+            for (q in listOf("@evil.example/", "//evil.example", "\\\\evil.example", "a#b@c", "x?y=1&z", "../..", "%2F@e", "e。example:1@")) {
+                val url = SearchSite("S", t).url(q)!!
+                assertEquals("$t $q $url", "x.example", java.net.URI(url).host)
+                assertEquals("$t $q", "x.example", android.net.Uri.parse(url).host)
+            }
+        }
+    }
+
+    @Test
+    fun aHostIdnWouldMapToAnotherIsRefused() {
+        for (t in listOf("https://straße.example/?q={q}", "https://a\u200Db.example/?q={q}", "https://αας.example/{q}")) {
+            assertEquals(t, Problem.NOT_WEB, SearchSites.templateProblem(t))
+            assertNull(t, SearchSite("S", t).url("x"))
+            assertNull(t, SearchSite("S", t).origin)
+        }
+    }
+
+    @Test
     fun aNameMustBeGivenAndUnlikeTheOthers() {
         val sites = SearchSites(listOf(a, b))
         assertEquals(Problem.NO_NAME, sites.problem("  ", a.template))
@@ -115,10 +166,15 @@ class SearchSitesTest {
     }
 
     @Test
-    fun decodingDropsBadSitesAndFallsBackToPresetsOnGarbage() {
-        val json = """[{"name":"A","url":"https://a.example/?q={q}"},{"name":"X","url":"file:///{q}"},{"name":"a","url":"https://z.example/{q}"},""" +
-            """{"url":"https://y.example/{q}"},3,{"name":"B","url":"https://b.example/find/{q}","on":false}]"""
-        assertEquals(listOf(a, b), SearchSites.decode(json).all)
+    fun decodingDropsNamelessSitesKeepsUnusableOnesUnofferedAndFallsBackToPresetsOnGarbage() {
+        val json = """[{"name":"A","url":"https://a.example/?q={q}"},{"name":"X","url":"https://{q}.example/"},{"name":"a","url":"https://z.example/{q}"},""" +
+            """{"url":"https://y.example/{q}"},3,{"name":" ","url":"https://w.example/{q}"},{"name":"B","url":"https://b.example/find/{q}","on":false}]"""
+        val x = SearchSite("X", "https://{q}.example/")
+        val sites = SearchSites.decode(json)
+        assertEquals(listOf(a, x, b), sites.all)
+        assertEquals(listOf(a), sites.enabled)
+        assertNull(sites.enabled("X"))
+        assertEquals(listOf("A", "B"), sites.withEnabled(2, true).enabled.map { it.name })
         assertEquals(SearchSites.PRESETS, SearchSites.decode("not json"))
         assertEquals(SearchSites.PRESETS, SearchSites.decode(null))
     }

@@ -20,7 +20,7 @@ enum class NetWork {
     /** A model or detector download the app starts or resumes by itself. */
     DOWNLOAD,
 
-    /** Any other background read of shares: folder facts, page sizes, ComicInfo for likeness. */
+    /** Any other background network use: folder facts, page sizes and ComicInfo read from shares; search sites' icons. */
     OTHER
 }
 

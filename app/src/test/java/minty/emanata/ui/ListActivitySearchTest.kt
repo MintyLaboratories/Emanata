@@ -1,0 +1,416 @@
+package minty.emanata.ui
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.graphics.drawable.BitmapDrawable
+import android.os.Environment
+import android.view.View
+import android.view.ViewGroup
+import android.widget.ImageView
+import androidx.appcompat.app.AlertDialog
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
+import minty.emanata.R
+import minty.emanata.data.MoreAction
+import minty.emanata.data.Prefs
+import minty.emanata.data.SearchOpen
+import minty.emanata.data.SearchSite
+import minty.emanata.data.SearchSites
+import minty.emanata.data.ToolbarButton
+import minty.emanata.data.ToolbarButtons
+import minty.emanata.net.Metered
+import minty.emanata.net.Remotes
+import minty.emanata.net.SiteIcons
+import minty.emanata.reader.Fixtures
+import minty.emanata.reader.TestImages
+import minty.emanata.testing.idleUntil
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
+import java.io.File
+import java.io.IOException
+
+/** Searching sites from the library: the search field's site picker, and selection ⋮ "Search…" for one book or folder. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w900dp-h1400dp")
+class ListActivitySearchTest {
+
+    private lateinit var context: Application
+    private lateinit var prefs: Prefs
+    private lateinit var dir: File
+    private lateinit var book: File
+    private lateinit var tagged: File
+    private lateinit var folder: File
+
+    private val a = SearchSite("Alpha", "https://a.example/s?q={q}")
+    private val b = SearchSite("Beta", "https://b.example/{q}", enabled = false)
+    private val c = SearchSite("Gamma", "http://c.example/?k={q}")
+
+    /** Hosts icons were asked of; no request leaves the machine. */
+    private val asked = ArrayList<String>()
+    private val client = SiteIcons.client
+    private val probe = Metered.probe
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        for (name in listOf("ui", "library")) context.getSharedPreferences(name, 0).edit().clear().commit()
+        prefs = Prefs(context)
+        dir = File(Environment.getExternalStorageDirectory(), "shelf").apply { mkdirs() }
+        val page = TestImages.png(4, 6)
+        book = Fixtures.zip(File(dir, "Zorp Tales 003 (2019) (Digital).cbz"), "01.png" to page)
+        tagged = Fixtures.zip(
+            File(dir, "qc07.cbz"),
+            "ComicInfo.xml" to "<ComicInfo><Series>Quux Chronicle</Series><Number>7</Number></ComicInfo>".toByteArray(),
+            "01.png" to page
+        )
+        folder = File(dir, "Zorp Folder").apply { mkdirs() }
+        prefs.lastPath = dir.absolutePath
+        prefs.searchSites = SearchSites(listOf(a, b, c))
+        SiteIconViews.forget()
+        SiteIconViews.dir(context).deleteRecursively()
+        SiteIcons.client = {
+            OkHttpClient.Builder().addInterceptor { chain ->
+                synchronized(asked) { asked += chain.request().url.host }
+                throw IOException("offline in tests")
+            }.build()
+        }
+        Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
+        Metered.forget()
+    }
+
+    @After
+    fun tearDown() {
+        awaitLeftoverWork()
+        SiteIcons.client = client
+        Metered.probe = probe
+        Metered.forget()
+        SiteIconViews.forget()
+    }
+
+    private fun ListActivity.quiet() =
+        listJob?.isCompleted == true && listOf(classifyJob, factsJob, presenceJob, moreLook).none { it?.isCompleted == false }
+
+    private fun ListActivity.settle() = idleUntil("the library screen quiet") { quiet() }
+
+    private fun launch(): ListActivity = Robolectric.buildActivity(ListActivity::class.java).setup().get().also { it.settle() }
+
+    private fun ListActivity.searchItem() = findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_search)
+
+    private fun ListActivity.openSearch() {
+        searchItem().expandActionView()
+        settle()
+    }
+
+    private fun ListActivity.listed(): List<String> =
+        (findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries().map { it.name }
+
+    /** Taps the search field's picker and the row for [site] (null: Files). */
+    private fun ListActivity.pick(site: SearchSite?) {
+        searchPicker!!.performClick()
+        settle()
+        val rows = searchTargets!!
+        (0 until rows.childCount).map { rows.getChildAt(it) }.single { (it.tag as WebSearch.Target).site == site }.performClick()
+        settle()
+    }
+
+    private fun ListActivity.longPress(file: File) {
+        val recycler = findViewById<RecyclerView>(R.id.recycler)
+        val position = (recycler.adapter as BookAdapter).positionOf(file.absolutePath)
+        recycler.findViewHolderForAdapterPosition(position)!!.itemView.performLongClick()
+        settle()
+    }
+
+    /** The selection ⋮ menu's items. */
+    private fun ListActivity.moreItems(): List<Any?> {
+        findViewById<View>(R.id.selection_more).performClick()
+        settle()
+        val menu = moreMenu ?: return emptyList()
+        return (0 until menu.childCount).map { menu.getChildAt(it).tag }
+    }
+
+    /** Selection ⋮ "Search…" for [file]: its dialog. */
+    private fun ListActivity.searchFor(file: File): WebSearch.ForItem {
+        longPress(file)
+        findViewById<View>(R.id.selection_more).performClick()
+        settle()
+        val menu = moreMenu!!
+        (0 until menu.childCount).map { menu.getChildAt(it) }.single { it.tag == MoreAction.SEARCH }.performClick()
+        return searchItem!!
+    }
+
+    private fun WebSearch.ForItem.targets(): List<SearchSite?> =
+        WebSearch.targetsOf(dialog.findViewById<ViewGroup>(R.id.search_item_targets)!!).map { it.site }
+
+    private fun WebSearch.ForItem.tap(site: SearchSite?) {
+        val rows = dialog.findViewById<ViewGroup>(R.id.search_item_targets)!!
+        (0 until rows.childCount).map { rows.getChildAt(it) }.single { (it.tag as WebSearch.Target).site == site }.performClick()
+    }
+
+    private fun ListActivity.started(): Intent = shadowOf(this).nextStartedActivity
+
+    @Test
+    fun thePickerShowsOnlyWithAnEnabledSiteAndStartsOnFiles() {
+        prefs.searchSites = SearchSites(listOf(b))
+        val activity = launch()
+        activity.openSearch()
+        assertEquals(View.GONE, activity.searchPicker!!.visibility)
+        activity.searchItem().collapseActionView()
+        prefs.searchSites = SearchSites(listOf(a, b, c))
+        activity.openSearch()
+        assertEquals(View.VISIBLE, activity.searchPicker!!.visibility)
+        assertEquals("Search in: Files", activity.searchPicker!!.contentDescription)
+        activity.searchPicker!!.performClick()
+        activity.settle()
+        assertEquals(listOf(null, a, c), WebSearch.targetsOf(activity.searchTargets!!).map { it.site })
+    }
+
+    @Test
+    fun aSiteSearchOpensItsResultsOverTheAppAndLeavesTheListAlone() {
+        val activity = launch()
+        val all = activity.listed()
+        activity.openSearch()
+        activity.pick(a)
+        assertEquals(a, activity.searchSite)
+        assertEquals("Search in: Alpha", activity.searchPicker!!.contentDescription)
+        assertEquals("Search Alpha…", activity.searchView!!.queryHint)
+        activity.searchView!!.setQuery("zorp tales", false)
+        activity.settle()
+        assertEquals(all, activity.listed())
+        activity.searchView!!.setQuery("zorp tales", true)
+        val intent = activity.started()
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals("https://a.example/s?q=zorp%20tales", intent.dataString)
+        assertTrue(intent.hasExtra(CustomTabsIntent.EXTRA_SESSION))
+        // Back to Files, the text filters the list.
+        activity.pick(null)
+        assertEquals(listOf(book.name), activity.listed())
+        // Each time search opens, it searches the files.
+        activity.pick(c)
+        activity.searchItem().collapseActionView()
+        activity.openSearch()
+        assertNull(activity.searchSite)
+        assertEquals(context.getString(R.string.search_hint), activity.searchView!!.queryHint)
+    }
+
+    @Test
+    fun theBrowserAppChoiceHandsTheAddressOff() {
+        prefs.searchOpen = SearchOpen.BROWSER
+        val activity = launch()
+        activity.openSearch()
+        activity.pick(c)
+        activity.searchView!!.setQuery("a|b [c]", true)
+        val intent = activity.started()
+        assertEquals("http://c.example/?k=a%7Cb%20%5Bc%5D", intent.dataString)
+        assertFalse(intent.hasExtra(CustomTabsIntent.EXTRA_SESSION))
+        assertTrue(intent.hasCategory(Intent.CATEGORY_BROWSABLE))
+    }
+
+    @Test
+    fun withoutABrowserItSaysSo() {
+        val activity = launch()
+        shadowOf(context).checkActivities(true)
+        try {
+            activity.openSearch()
+            activity.pick(a)
+            activity.searchView!!.setQuery("x", true)
+            assertEquals(context.getString(R.string.search_no_browser), ShadowToast.getTextOfLatestToast())
+        } finally {
+            shadowOf(context).checkActivities(false)
+        }
+    }
+
+    @Test
+    fun searchIsOfferedForOneItemNeverSeveral() {
+        val activity = launch()
+        activity.longPress(book)
+        assertTrue(MoreAction.SEARCH in activity.moreItems())
+        activity.longPress(folder)
+        assertFalse(MoreAction.SEARCH in activity.moreItems())
+    }
+
+    @Test
+    fun searchForOneBookOffersFilesAndTheEnabledSitesWithItsQuery() {
+        val activity = launch()
+        val search = activity.searchFor(book)
+        activity.settle()
+        assertTrue(search.dialog.isShowing)
+        assertEquals("Zorp Tales 003 (2019)", search.input.text.toString())
+        assertEquals(listOf(null, a, c), search.targets())
+        search.input.setText("Zorp Tales 3")
+        search.tap(c)
+        assertFalse(search.dialog.isShowing)
+        assertEquals("http://c.example/?k=Zorp%20Tales%203", activity.started().dataString)
+    }
+
+    @Test
+    fun filesPutsTheQueryInTheLibrarySearchAtOnce() {
+        val activity = launch()
+        val search = activity.searchFor(folder)
+        activity.settle()
+        assertEquals("Zorp Folder", search.input.text.toString())
+        search.tap(null)
+        activity.settle()
+        assertTrue(activity.searchItem().isActionViewExpanded)
+        assertEquals("Zorp Folder", activity.searchView!!.query.toString())
+        assertNull(activity.searchSite)
+        assertEquals(listOf(folder.name), activity.listed())
+    }
+
+    @Test
+    fun aBlankQuerySearchesNowhere() {
+        val activity = launch()
+        val search = activity.searchFor(folder)
+        activity.settle()
+        search.input.setText("  ")
+        search.tap(a)
+        assertTrue(search.dialog.isShowing)
+        assertEquals(context.getString(R.string.search_item_empty), search.dialog.findViewById<com.google.android.material.textfield.TextInputLayout>(R.id.search_item_query_layout)!!.error)
+        assertNull(shadowOf(activity).nextStartedActivity)
+    }
+
+    @Test
+    fun aBooksComicInfoSeriesReplacesItsFileNameUnlessTypedOver() {
+        val activity = launch()
+        val search = activity.searchFor(tagged)
+        idleUntil("the series read") { search.input.text.toString() != "qc07" }
+        assertEquals("Quux Chronicle 7", search.input.text.toString())
+        search.dialog.dismiss()
+        activity.settle()
+
+        val typed = activity.searchFor(tagged)
+        typed.input.setText("my own")
+        idleUntil("the series read") { activity.searchRead?.isCompleted != false }
+        assertEquals("my own", typed.input.text.toString())
+    }
+
+    @Test
+    fun aBookOnAShareHasItsComicInfoReadOnlyWhereTheNetworkRulesAllow() {
+        val onShare = Remotes.rootOf("s1") + "/x.cbz"
+        assertTrue(WebSearch.readsComicInfo(onShare))
+        Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true, cellular = true) }
+        Metered.forget()
+        assertFalse(WebSearch.readsComicInfo(onShare))
+        assertTrue(WebSearch.readsComicInfo(book.absolutePath))
+    }
+
+    @Test
+    fun withoutTheSearchButtonFilesIsLeftOutAndWithNothingToSearchSoIsSearch() {
+        prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, false)
+        val activity = launch()
+        val search = activity.searchFor(book)
+        activity.settle()
+        assertEquals(listOf(a, c), search.targets())
+        search.dialog.dismiss()
+        activity.settle()
+        prefs.searchSites = SearchSites(listOf(b))
+        activity.longPress(book)
+        assertFalse(MoreAction.SEARCH in activity.moreItems())
+    }
+
+    @Test
+    fun aKeptIconShowsAndASiteWithoutOneShowsItsLetterWhileItsIconIsAskedFor() {
+        SiteIconViews.dir(context).mkdirs()
+        File(SiteIconViews.dir(context), SiteIcons.keyOf("https://a.example") + ".icon").writeBytes(TestImages.png(16, 16))
+        val activity = launch()
+        activity.openSearch()
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons read") { !SiteIconViews.busy }
+        val rows = activity.searchTargets!!
+        fun icon(site: SearchSite) = (0 until rows.childCount).map { rows.getChildAt(it) }
+            .single { (it.tag as WebSearch.Target).site == site }.findViewById<ImageView>(R.id.more_action_icon).drawable
+        assertTrue(icon(a) is BitmapDrawable)
+        assertEquals("G", (icon(c) as LetterIcon).letter)
+        // Alpha's icon is kept; Gamma's is asked for (from Gamma itself: DuckDuckGo is off by default).
+        assertEquals(listOf("c.example"), synchronized(asked) { asked.distinct() })
+        activity.pick(a)
+        assertTrue(activity.searchPicker!!.drawable is BitmapDrawable)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // decodes as a device does: garbage is no image
+    fun aKeptIconThatNoLongerDecodesIsFetchedAgain() {
+        val kept = File(SiteIconViews.dir(context).apply { mkdirs() }, SiteIcons.keyOf("https://a.example") + ".icon")
+        kept.writeBytes("not an image".toByteArray())
+        File(SiteIconViews.dir(context), SiteIcons.keyOf("http://c.example") + ".icon").writeBytes(TestImages.png(16, 16))
+        val activity = launch()
+        activity.openSearch()
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons read") { !SiteIconViews.busy }
+        assertEquals(listOf("a.example"), synchronized(asked) { asked.distinct() })
+        assertFalse(kept.exists())
+    }
+
+    @Test
+    fun closingTheScreenClosesTheSearchListAndSearchFor() {
+        val listed = Robolectric.buildActivity(ListActivity::class.java).setup()
+        listed.get().apply {
+            settle()
+            openSearch()
+            searchPicker!!.performClick()
+            settle()
+            assertTrue(searchTargets != null)
+        }
+        listed.pause().stop().destroy()
+        assertNull(listed.get().searchTargets)
+
+        val searching = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val search = searching.get().also { it.settle() }.searchFor(book)
+        searching.get().settle()
+        assertTrue(search.dialog.isShowing)
+        searching.pause().stop().destroy()
+        assertFalse(search.dialog.isShowing)
+    }
+
+    @Test
+    fun noIconIsAskedForOnAMeteredConnection() {
+        Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true, cellular = true) }
+        Metered.forget()
+        val activity = launch()
+        activity.openSearch()
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons read") { !SiteIconViews.busy }
+        assertEquals(emptyList<String>(), synchronized(asked) { asked.toList() })
+    }
+
+    @Test
+    fun openingTheSearchFieldOnFilesAsksNoSite() {
+        val activity = launch()
+        activity.openSearch()
+        idleUntil("the icons asked for") { !SiteIconViews.busy }
+        assertEquals(emptyList<String>(), synchronized(asked) { asked.toList() })
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons asked for") { !SiteIconViews.busy }
+        assertEquals(listOf("a.example", "c.example"), synchronized(asked) { asked.distinct().sorted() })
+    }
+
+    @Test
+    fun duckDuckGoIsAskedOnlyWhenTheSettingIsOn() {
+        prefs.siteIconsDdg = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons asked for") { !SiteIconViews.busy }
+        val hosts = synchronized(asked) { asked.toList() }
+        assertTrue(hosts.toString(), hosts.containsAll(listOf("a.example", "c.example", "icons.duckduckgo.com")))
+    }
+}

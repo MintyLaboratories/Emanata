@@ -68,7 +68,10 @@ object Notices {
     private fun withApache(notice: String) = listOf(notice, APACHE_TEXT)
 
     val all = listOf(
-        Notice("AndroidX", APACHE_2, "https://developer.android.com/jetpack/androidx", APACHE, listOf("androidx.*")),
+        Notice(
+            "AndroidX", APACHE_2, "https://developer.android.com/jetpack/androidx", APACHE, listOf("androidx.*"),
+            note = "Including AndroidX Browser, which opens search sites' results over the app (Custom Tabs)."
+        ),
         Notice(
             "Material Components for Android", APACHE_2,
             "https://github.com/material-components/material-components-android", APACHE,

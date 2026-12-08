@@ -21,6 +21,7 @@ import minty.emanata.data.MoreAction.PEEK
 import minty.emanata.data.MoreAction.REMOVE_BOOKMARK
 import minty.emanata.data.MoreAction.REMOVE_FROM_HISTORY
 import minty.emanata.data.MoreAction.REPACK_CBZ
+import minty.emanata.data.MoreAction.SEARCH
 import minty.emanata.data.MoreAction.SET_STARTUP
 import minty.emanata.data.MoreAction.SHOW_IN_FOLDER
 import org.junit.Assert.assertEquals
@@ -37,7 +38,7 @@ class MoreActionsTest {
     @Test
     fun defaultOffersEveryItemButPeekInTheAgreedOrder() {
         assertEquals(
-            listOf(CONTINUE_READING, MARK_READ, MARK_UNREAD, MARK_ALL_READ, MARK_ALL_UNREAD, SET_STARTUP, SHOW_IN_FOLDER, BOOK_INFO, NAME_CHARSET, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, PACK, PACK_COMPACTED, EMBED_METADATA, REMOVE_FROM_HISTORY, REMOVE_BOOKMARK),
+            listOf(CONTINUE_READING, MARK_READ, MARK_UNREAD, MARK_ALL_READ, MARK_ALL_UNREAD, SET_STARTUP, SHOW_IN_FOLDER, BOOK_INFO, SEARCH, NAME_CHARSET, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, PACK, PACK_COMPACTED, EMBED_METADATA, REMOVE_FROM_HISTORY, REMOVE_BOOKMARK),
             MoreActions.DEFAULT.visible
         )
         // Peek is listed, off.
@@ -56,7 +57,7 @@ class MoreActionsTest {
 
     @Test
     fun movingAnItemClosesUpTheOthers() {
-        val moved = MoreActions.DEFAULT.moved(8, MoreActions.DEFAULT.order.lastIndex)
+        val moved = MoreActions.DEFAULT.moved(9, MoreActions.DEFAULT.order.lastIndex)
         assertEquals(listOf(REMOVE_FROM_HISTORY, REMOVE_BOOKMARK, PEEK, NAME_CHARSET), moved.offered.takeLast(4))
         assertEquals(MoreActions.DEFAULT, MoreActions.DEFAULT.moved(0, 99))
     }
@@ -71,6 +72,10 @@ class MoreActionsTest {
         val saved = MoreActions.DEFAULT.order - CONTINUE_READING - COMPACT
         val decoded = MoreActions.decode(MoreActions.DEFAULT.copy(order = saved).encode())
         assertEquals(MoreActions.DEFAULT, decoded)
+        // Search, new, follows Book info, shown.
+        val before = MoreActions.decode("book_info,-peek,mark_read")
+        assertEquals(before.order.indexOf(BOOK_INFO) + 1, before.order.indexOf(SEARCH))
+        assertEquals(true, SEARCH in before.shown)
     }
 
     @Test

@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -12,6 +13,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
@@ -85,6 +87,7 @@ object SearchSitesDialog {
         if (old != null) {
             name.setText(old.name)
             url.setText(old.template)
+            urlLayout.error = urlError(context, SearchSites.templateProblem(old.template))
         } else {
             url.setText("https://")
         }
@@ -110,11 +113,7 @@ object SearchSitesDialog {
                 SearchSites.Problem.SAME_NAME -> context.getString(R.string.search_site_same_name)
                 else -> null
             }
-            urlLayout.error = when (problem) {
-                SearchSites.Problem.NOT_WEB -> context.getString(R.string.search_site_not_web)
-                SearchSites.Problem.NO_QUERY -> context.getString(R.string.search_site_no_query)
-                else -> null
-            }
+            urlLayout.error = urlError(context, problem)
             if (problem != null) return@setOnClickListener
             prefs.searchSites = if (at != null && old != null) sites.replaced(at, SearchSite(n, u, old.enabled)) else sites.added(SearchSite(n, u))
             changed()
@@ -123,12 +122,20 @@ object SearchSitesDialog {
         return dialog
     }
 
+    /** What [problem] says about a site's URL; null when it is none of the URL's. */
+    private fun urlError(context: Context, problem: SearchSites.Problem?): String? = when (problem) {
+        SearchSites.Problem.NOT_WEB -> context.getString(R.string.search_site_not_web)
+        SearchSites.Problem.NO_QUERY -> context.getString(R.string.search_site_no_query)
+        else -> null
+    }
+
     internal class Holder(view: View) : RecyclerView.ViewHolder(view) {
         val on: CheckBox = view.findViewById(R.id.search_site_on)
         val text: View = view.findViewById(R.id.search_site_text)
         val name: TextView = view.findViewById(R.id.search_site_name)
         val url: TextView = view.findViewById(R.id.search_site_url)
         val handle: View = view.findViewById(R.id.search_site_handle)
+        val urlColors: ColorStateList = url.textColors
     }
 
     internal class Rows(private val prefs: Prefs) : RecyclerView.Adapter<Holder>() {
@@ -157,6 +164,8 @@ object SearchSitesDialog {
             holder.on.contentDescription = site.name
             holder.name.text = site.name
             holder.url.text = site.template
+            // A URL that cannot be searched shows in the error color; its site is offered nowhere.
+            if (site.usable) holder.url.setTextColor(holder.urlColors) else holder.url.setTextColor(MaterialColors.getColor(holder.url, androidx.appcompat.R.attr.colorError))
             holder.on.setOnCheckedChangeListener { _, checked ->
                 val at = holder.bindingAdapterPosition
                 if (at != RecyclerView.NO_POSITION) prefs.searchSites = prefs.searchSites.withEnabled(at, checked)

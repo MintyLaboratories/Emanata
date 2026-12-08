@@ -172,7 +172,7 @@ These settings are under Settings → Network. A connection counts as metered wh
 
 A preset for the choices below:
 
-- **None**: nothing reaches a share or downloads on a metered connection, not even what you start. Browsing, searching and reading a book already open stop too. Folders from other apps are left to their app.
+- **None**: nothing reaches a share or downloads on a metered connection, not even what you start. Browsing, searching and reading a book already open stop too. Folders from other apps are left to their app, and addresses handed to your browser (a site search, feedback) to the browser.
 - **Limited** (default): every **Skip on metered connections** choice ticked.
 - **Full**: none ticked.
 

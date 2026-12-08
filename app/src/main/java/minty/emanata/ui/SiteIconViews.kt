@@ -1,0 +1,110 @@
+package minty.emanata.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import androidx.annotation.VisibleForTesting
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import minty.emanata.data.SearchSite
+import minty.emanata.net.Metered
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetWork
+import minty.emanata.net.SiteIcons
+import minty.emanata.util.AppDispatchers
+import java.io.File
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Search sites' icons on screen: the icon kept for a site ([SiteIcons]), else a [LetterIcon].
+ * Missing ones are fetched while optional network use may run ([NetPolicy], [NetWork.OTHER])
+ * and the device is online. Touched on the main thread only.
+ */
+object SiteIconViews {
+    private const val DIR = "site-icons"
+
+    /** Icons read or fetched, by origin. */
+    private val bitmaps = HashMap<String, Bitmap>()
+
+    /** Origins being read or fetched now; let go of as each ends, canceled ones too. */
+    private val loading: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** The folder icons are kept in. */
+    fun dir(context: Context): File = File(context.filesDir, DIR)
+
+    /** [site]'s icon as read so far: its own, else a letter icon. */
+    fun drawable(context: Context, site: SearchSite): Drawable =
+        site.origin?.let { bitmaps[it] }?.let { BitmapDrawable(context.resources, it) } ?: LetterIcon(context, site.name)
+
+    /** True when [site] shows its own icon, not a letter icon. */
+    fun hasIcon(site: SearchSite): Boolean = site.origin?.let { it in bitmaps } == true
+
+    /**
+     * Reads the kept icons of [sites] not read yet, in [scope], and fetches those missing where the
+     * network rules allow, DuckDuckGo's service only when [ddg]; [arrived] runs on the main thread
+     * after each icon that came.
+     */
+    fun load(context: Context, scope: CoroutineScope, sites: List<SearchSite>, ddg: Boolean, arrived: () -> Unit) {
+        val dir = dir(context)
+        for (origin in sites.mapNotNull { it.origin }.distinct()) {
+            if (origin in bitmaps || !loading.add(origin)) continue
+            scope.launch {
+                val bitmap = withContext(AppDispatchers.io) {
+                    val kept = SiteIcons.kept(dir, origin)
+                    kept?.let(::decode)
+                        ?: run {
+                            // A kept icon that no longer decodes is fetched again.
+                            if (kept != null) SiteIcons.drop(dir, origin)
+                            if (mayFetch() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg, { decode(it) != null }, ::mayFetch)?.let(::decode) else null
+                        }
+                }
+                if (bitmap != null) {
+                    bitmaps[origin] = bitmap
+                    arrived()
+                }
+            }.invokeOnCompletion { loading.remove(origin) }
+        }
+    }
+
+    /** True while a fetch nobody asked for may use the network. */
+    private fun mayFetch(): Boolean = Metered.now() != Metered.Verdict.OFFLINE && NetPolicy.may(NetWork.OTHER)
+
+    /** The longest side an icon is decoded at (shown at 24 dp); a larger one is sampled down. */
+    private const val SHOWN_PX = 256
+
+    /** The longest side an icon may have; a larger one is not decoded. */
+    private const val MAX_SIDE = 4096
+
+    /** The power-of-two sample that brings a [width] × [height] icon to at most [SHOWN_PX] a side; null when it is not decoded. */
+    @VisibleForTesting
+    internal fun sampleFor(width: Int, height: Int): Int? {
+        if (width <= 0 || height <= 0 || width > MAX_SIDE || height > MAX_SIDE) return null
+        var sample = 1
+        while (maxOf(width, height) / sample > SHOWN_PX) sample *= 2
+        return sample
+    }
+
+    /** [bytes] as an icon, its size read first: sampled down to [SHOWN_PX], null when over [MAX_SIDE] or not an image. */
+    @VisibleForTesting
+    internal fun decode(bytes: ByteArray): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        sampleFor(bounds.outWidth, bounds.outHeight)?.let { sample ->
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
+
+    /** True while icons are read or fetched. */
+    @VisibleForTesting
+    val busy: Boolean get() = loading.isNotEmpty()
+
+    /** Forgets the icons read, so they are read again, and the reads under way (a test's screen gone with its looper). */
+    @VisibleForTesting
+    fun forget() {
+        bitmaps.clear()
+        loading.clear()
+    }
+}

@@ -29,6 +29,7 @@ To bring your library across:
 - Browse your folders as a list or as a grid of covers.
 - Four tabs: Browse, Favorites, History and Bookmarks.
 - Sort and filter each tab.
+- Look a book up on comic sites (League of Comic Geeks, ComicVine, your own) from the search field or a selected book.
 - Spread two fingers on a comic to peek at its pages.
 
 <!-- Screenshot: docs/img/peek.png: a grid of pages growing out of a comic. -->
@@ -85,7 +86,7 @@ For developers: [Development](docs/development.md).
 ## Privacy
 
 Emanata has no ads, no analytics and no tracking.
-It goes online only to read the network shares you add and to download the AI models you choose and a small cover text detector; details in [PRIVACY.md](PRIVACY.md).
+It goes online only to read the network shares you add, to download the AI models you choose and a small cover text detector, and for the icons of the search sites you enable; details in [PRIVACY.md](PRIVACY.md).
 
 ## License
 

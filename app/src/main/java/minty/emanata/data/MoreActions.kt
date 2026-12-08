@@ -10,6 +10,9 @@ enum class MoreAction(val key: String) {
     SET_STARTUP("set_startup"),
     SHOW_IN_FOLDER("show_in_folder"),
     BOOK_INFO("book_info"),
+
+    /** One book or folder, on a search site or in the library. */
+    SEARCH("search"),
     NAME_CHARSET("name_charset"),
     COMPACT("compact"),
     MAKE_COMPATIBLE("make_compatible"),

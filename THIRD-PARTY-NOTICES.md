@@ -19,7 +19,7 @@ Third-party components, bundled or downloaded, keep their own licenses. The app 
 
 | Component | License |
 |---|---|
-| AndroidX, Material Components for Android | Apache-2.0 |
+| AndroidX (with AndroidX Browser for Custom Tabs), Material Components for Android | Apache-2.0 |
 | Kotlin standard library, kotlinx.coroutines | Apache-2.0 |
 | JetBrains Java Annotations, JSpecify, Error Prone annotations, Guava ListenableFuture | Apache-2.0 |
 | Apache Commons Compress, IO, Lang, Codec | Apache-2.0 |

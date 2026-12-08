@@ -33,6 +33,8 @@ Browse local storage by folder, in list and grid layouts.
 
 - Search is incremental, within the current folder.
 - **Search subfolders** (menu) looks below the current folder, not just in it.
+- The button at the start of the search field picks where to search: **Files** (the list) or an enabled [search site](settings.md#search-sites). It shows only while a site is enabled, and is back on Files each time search opens.
+- For a site, typing leaves the list alone; the keyboard's search key opens the site's results.
 
 ## Sort and filter
 

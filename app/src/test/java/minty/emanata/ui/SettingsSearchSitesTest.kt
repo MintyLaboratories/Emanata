@@ -15,10 +15,12 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.data.SearchOpen
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -76,6 +78,22 @@ class SettingsSearchSitesTest {
     fun settingsSearchFindsIt() {
         val entries = SettingsSearch.index(settings().preferenceScreen)
         assertEquals("search_sites", SettingsSearch.find(entries, "search sites").first().key)
+    }
+
+    @Test
+    fun settingsSearchFindsWhereResultsOpenAndDuckDuckGosIcons() {
+        val fragment = settings()
+        val entries = SettingsSearch.index(fragment.preferenceScreen)
+        assertEquals("pref_search_open", SettingsSearch.find(entries, "open search results").first().key)
+        assertEquals("pref_search_open", SettingsSearch.find(entries, "browser app").first().key)
+        assertEquals("pref_site_icons_ddg", SettingsSearch.find(entries, "site icons").first().key)
+        assertEquals(context.getString(R.string.search_open_overlay), fragment.findPreference<Preference>("pref_search_open")!!.summary.toString())
+        assertFalse(fragment.findPreference<androidx.preference.TwoStatePreference>("pref_site_icons_ddg")!!.isChecked)
+        assertEquals(SearchOpen.OVERLAY, prefs.searchOpen)
+        assertFalse(prefs.siteIconsDdg)
+        val open = fragment.findPreference<androidx.preference.ListPreference>("pref_search_open")!!
+        open.value = "browser"
+        assertEquals(SearchOpen.BROWSER, prefs.searchOpen)
     }
 
     @Test
@@ -139,6 +157,25 @@ class SettingsSearchSitesTest {
         assertEquals(SearchSite("Shop", "https://shop.example/?q={q}"), prefs.searchSites.all.last())
         assertTrue(dialog.isShowing)
         assertEquals(SearchSites.PRESETS.all.size + 1, dialog.rows().adapter!!.itemCount)
+    }
+
+    @Test
+    fun aStoredSiteThatCannotBeSearchedStaysListedWithItsProblemAndIsOfferedOnceFixed() {
+        val bad = SearchSite("Old", "https://{q}.example/")
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), bad))
+        assertEquals(listOf("A", "Old"), Prefs(context).searchSites.all.map { it.name })
+        val fragment = settings()
+        assertEquals("A", fragment.findPreference<Preference>("search_sites")!!.summary.toString())
+        val dialog = open(fragment)
+        assertEquals(2, dialog.rows().adapter!!.itemCount)
+        fun urlColor(at: Int) = dialog.rows().findViewHolderForAdapterPosition(at)!!.itemView.findViewById<TextView>(R.id.search_site_url).currentTextColor
+        assertNotEquals(urlColor(0), urlColor(1))
+        dialog.rows().findViewHolderForAdapterPosition(1)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
+        idle()
+        val form = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals(context.getString(R.string.search_site_not_web), form.findViewById<TextInputLayout>(R.id.search_site_url_layout)!!.error.toString())
+        form.fill("Old", "https://old.example/?q={q}")
+        assertEquals(listOf("A", "Old"), prefs.searchSites.enabled.map { it.name })
     }
 
     @Test

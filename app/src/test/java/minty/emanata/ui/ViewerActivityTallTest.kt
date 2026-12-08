@@ -172,6 +172,10 @@ class ViewerActivityTallTest {
         return (holder as PageAdapter.PageHolder).images[0]
     }
 
+    /** Waits for the shown tall page's own bitmap, made for the view's width, not a smaller preview standing in for it. */
+    private fun ViewerActivity.awaitPageBitmap() =
+        idleUntil("the page's own bitmap shown") { shownImage().let { it.drawable != null && it.drawable.intrinsicWidth == it.width } }
+
     private fun ViewerActivity.next() {
         onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
@@ -225,7 +229,7 @@ class ViewerActivityTallTest {
         assertEquals(2, pager.currentItem)
         swipe(pager, 1)
         assertEquals(1, pager.currentItem)
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         val (top, bottom) = viewer.shownTop()
         assertEquals(bottom, top, 1f)
     }
@@ -239,7 +243,7 @@ class ViewerActivityTallTest {
         viewer.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
         assertEquals(1, pager.currentItem)
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         // A short drag on, let go: the pager springs back.
         pager.beginFakeDrag()
         pager.fakeDragBy(-pager.width * 0.05f)
@@ -249,7 +253,7 @@ class ViewerActivityTallTest {
         // Bound again where it is, it stays at its bottom.
         pager.adapter!!.notifyItemChanged(1)
         idle()
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         val (top, bottom) = viewer.shownTop()
         assertEquals(bottom, top, 1f)
     }
@@ -293,7 +297,7 @@ class ViewerActivityTallTest {
         idleUntil("the third page shown, no question") { asked() == null && pager.currentItem == 2 && viewer.shownImage().drawable != null }
         viewer.back()
         assertEquals(1, pager.currentItem)
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         val (landed, bottom) = viewer.shownTop()
         assertEquals(bottom, landed, 1f)
         viewer.back()

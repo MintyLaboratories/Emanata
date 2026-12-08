@@ -604,6 +604,10 @@
             app:key="pref_pinch_peek"
             app:title="@string/pref_pinch_peek"
             app:useSimpleSummaryProvider="true" />
+        <Preference
+            app:key="search_sites"
+            app:persistent="false"
+            app:title="@string/pref_search_sites" />
     </minty.emanata.ui.CollapsibleCategory>
 
     <minty.emanata.ui.CollapsibleCategory

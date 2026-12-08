@@ -1,0 +1,163 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.content.Context
+import android.os.Looper
+import android.widget.CheckBox
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.preference.Preference
+import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import minty.emanata.R
+import minty.emanata.data.Prefs
+import minty.emanata.data.SearchSite
+import minty.emanata.data.SearchSites
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+
+/** Settings › Search sites: found by search, toggled, added, edited and deleted through its dialogs. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SettingsSearchSitesTest {
+
+    private lateinit var context: Context
+    private lateinit var prefs: Prefs
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext<Application>()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        prefs = Prefs(context)
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun settings(): PreferenceFragmentCompat {
+        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        idle()
+        return activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+    }
+
+    /** The setting's dialog, opened by tapping its row. */
+    private fun open(fragment: PreferenceFragmentCompat): AlertDialog {
+        fragment.findPreference<Preference>("search_sites")!!.performClick()
+        idle()
+        return ShadowDialog.getLatestDialog() as AlertDialog
+    }
+
+    private fun AlertDialog.rows(): RecyclerView = findViewById<RecyclerView>(R.id.search_sites_list)!!.apply {
+        measure(0, 0)
+        layout(0, 0, 800, 4000)
+    }
+
+    private fun AlertDialog.fill(name: String, url: String) {
+        findViewById<TextInputEditText>(R.id.search_site_name_input)!!.setText(name)
+        findViewById<TextInputEditText>(R.id.search_site_url_input)!!.setText(url)
+        getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+    }
+
+    @Test
+    fun settingsSearchFindsIt() {
+        val entries = SettingsSearch.index(settings().preferenceScreen)
+        assertEquals("search_sites", SettingsSearch.find(entries, "search sites").first().key)
+    }
+
+    @Test
+    fun settingsSearchFindsItByAnEnabledSitesName() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Zorblax", "https://z.example/{q}"), SearchSite("Quuxly", "https://q.example/{q}", enabled = false)))
+        val entries = SettingsSearch.index(settings().preferenceScreen)
+        assertEquals(listOf("search_sites"), SettingsSearch.find(entries, "zorblax").map { it.key })
+        assertTrue(SettingsSearch.find(entries, "quuxly").isEmpty())
+    }
+
+    @Test
+    fun theSummaryNamesTheEnabledSitesAndACheckboxTurnsOneOff() {
+        val fragment = settings()
+        val pref = fragment.findPreference<Preference>("search_sites")!!
+        assertEquals(SearchSites.PRESETS.enabled.joinToString(", ") { it.name }, pref.summary.toString())
+        val dialog = open(fragment)
+        val list = dialog.rows()
+        assertEquals(SearchSites.PRESETS.all.size, list.adapter!!.itemCount)
+        list.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<CheckBox>(R.id.search_site_on).performClick()
+        assertFalse(prefs.searchSites.all[0].enabled)
+        assertEquals(SearchSites.PRESETS.all.size, prefs.searchSites.all.size)
+        dialog.dismiss()
+        idle()
+        assertEquals(SearchSites.PRESETS.enabled.drop(1).joinToString(", ") { it.name }, pref.summary.toString())
+    }
+
+    @Test
+    fun draggingASiteDownStoresTheNewOrderAndTheRowsFollow() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}"), SearchSite("C", "https://c.example/{q}")))
+        val fragment = settings()
+        val dialog = open(fragment)
+        val list = dialog.rows()
+        val rows = list.adapter as SearchSitesDialog.Rows
+        // A drag past two rows moves one step at a time.
+        rows.move(0, 1)
+        rows.move(1, 2)
+        assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
+        rows.move(2, 3)
+        assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
+        list.layout(0, 0, 800, 4000)
+        assertEquals(listOf("B", "C", "A"), (0..2).map { list.findViewHolderForAdapterPosition(it)!!.itemView.findViewById<TextView>(R.id.search_site_name).text.toString() })
+        dialog.dismiss()
+        idle()
+        assertEquals("B, C, A", fragment.findPreference<Preference>("search_sites")!!.summary.toString())
+    }
+
+    @Test
+    fun aBadSiteIsRefusedAndAGoodOneAddedAtTheEnd() {
+        val dialog = open(settings())
+        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        val form = ShadowDialog.getLatestDialog() as AlertDialog
+        form.fill("Shop", "https://shop.example/search")
+        assertTrue(form.isShowing)
+        assertEquals(context.getString(R.string.search_site_no_query), form.findViewById<TextInputLayout>(R.id.search_site_url_layout)!!.error.toString())
+        form.fill("AniList", "https://shop.example/?q={q}")
+        assertTrue(form.isShowing)
+        assertEquals(context.getString(R.string.search_site_same_name), form.findViewById<TextInputLayout>(R.id.search_site_name_layout)!!.error.toString())
+        form.fill("Shop", "https://shop.example/?q={q}")
+        assertFalse(form.isShowing)
+        assertEquals(SearchSite("Shop", "https://shop.example/?q={q}"), prefs.searchSites.all.last())
+        assertTrue(dialog.isShowing)
+        assertEquals(SearchSites.PRESETS.all.size + 1, dialog.rows().adapter!!.itemCount)
+    }
+
+    @Test
+    fun tappingASiteEditsItKeepingItsPlaceAndStateAndDeleteRemovesIt() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}", enabled = false)))
+        val dialog = open(settings())
+        dialog.rows().findViewHolderForAdapterPosition(1)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
+        idle()
+        val form = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals("https://b.example/{q}", form.findViewById<TextInputEditText>(R.id.search_site_url_input)!!.text.toString())
+        form.fill("B2", "https://b2.example/?s={q}")
+        assertEquals(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B2", "https://b2.example/?s={q}", enabled = false)), prefs.searchSites.all)
+
+        dialog.rows().findViewHolderForAdapterPosition(0)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        assertEquals(listOf("B2"), prefs.searchSites.all.map { it.name })
+        assertEquals(1, dialog.rows().adapter!!.itemCount)
+        assertNull(prefs.searchSites.enabled.firstOrNull())
+    }
+}

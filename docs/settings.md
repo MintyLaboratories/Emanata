@@ -45,6 +45,17 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.
 - **File-list options:** title display, status bar, breadcrumb, quick button.
 
+### Search sites
+
+**Search sites** (in Library) lists the websites you can search for a book. Each site has a name and a URL in which `{q}` stands for what you search for, for example `https://example.com/search?q={q}`.
+
+- The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
+- Tap a site to edit or delete it; drag its handle to reorder; **Add site** adds one at the end.
+- The URL must start with `http://` or `https://` and contain `{q}`. Names must differ.
+- The search is URL-encoded into `{q}`; spaces become `%20`.
+- Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off).
+- Backups include the sites.
+
 ## Reading defaults
 
 - Default reading direction, layout, fit, filter and page gap.

@@ -445,15 +445,24 @@ object Decoders {
     }
 
     /**
+     * Opens a [RegionReader] over a JPEG 2000 [bytes] shown [w] x [h] ([Jp2.regions]); null
+     * where OpenJPEG does not load or the image cannot be read so. Tests stand in for it.
+     */
+    @VisibleForTesting
+    internal var openJp2Regions: (ByteArray, Int, Int) -> RegionReader? = { bytes, w, h -> if (Jp2.loads) Jp2.regions(bytes, w, h) else null }
+
+    /**
      * A [RegionReader] of [bytes], an image shown [w] x [h], reading its pixels as shown:
      * a [REGION_KINDS] image, a JPEG turned by its EXIF orientation too ([OrientedRegions]),
      * a JPEG XL holding a JPEG through that JPEG ([jpegOf]), as Compact writes them, else
      * its own pixels ([openJxlRegions]); progressive JPEGs and JPEG XL of pixels, any part
-     * of which decodes all of it, through rows kept between reads ([KeptRows]). Null for
-     * other kinds, a PNG an eXIf chunk may turn, or where the reader sees another size.
+     * of which decodes all of it, through rows kept between reads ([KeptRows]); a JPEG 2000
+     * through OpenJPEG's decode areas ([openJp2Regions]). Null for other kinds, a PNG an
+     * eXIf chunk may turn, or where the reader sees another size.
      */
     private fun regionReader(bytes: ByteArray, w: Int, h: Int): RegionReader? {
         val kind = ImageKind.sniff(bytes)
+        if (kind == ImageKind.JP2) return openJp2Regions(bytes, w, h)
         if (kind == ImageKind.JXL) {
             jpegOf(bytes)?.takeIf { ImageKind.sniff(it) == ImageKind.JPEG }?.let { jpeg -> regionReader(jpeg, w, h)?.let { return it } }
             return openJxlRegions(bytes, w, h)?.let { KeptRows(it, KEPT_READ_PIXELS) }
@@ -487,7 +496,7 @@ object Decoders {
     private const val REGION_DETAIL_PIXELS = 16_000_000L
 
     /**
-     * Detail of [bytes], a [REGION_KINDS] image, for [target], read a rectangle at a time
+     * Detail of [bytes], an image [regionReader] reads, for [target], read a rectangle at a time
      * ([RegionDetail]) when it is drawn in bands ([Target.bandsAt]) or holds more than
      * [REGION_DETAIL_PIXELS]; null otherwise, or where it cannot be read so. Auto-crop is
      * found as the page's own decode finds it, on the same sampling ([sampledFor]). Blocking.

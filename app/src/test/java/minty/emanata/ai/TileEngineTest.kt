@@ -8,6 +8,7 @@ import minty.emanata.reader.Scaling
 import minty.emanata.testing.awaitUntil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -93,6 +94,23 @@ class TileEngineTest {
         assertTrue(model.inputs.size > 1)
         assertTrue(model.inputs.all { it.width == 48 && it.height == 48 })
         assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun aWholePagePastTheGpusLargestBufferRunsInTilesFromThenOn() {
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
+        val src = page(130, 211)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        // The whole page first, then the same page in tiles of the session's size, which is kept.
+        assertEquals(Box(0, 0, 136, 216), model.inputs.first())
+        assertTrue(model.inputs.drop(1).all { it.width == 48 && it.height == 48 })
+        assertEquals(48, s.ceiling)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+        // Pages that large run in tiles at once; smaller ones still in one go.
+        assertFalse(s.whole(130, 211))
+        assertTrue(s.whole(90, 90))
     }
 
     @Test

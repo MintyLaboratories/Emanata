@@ -125,9 +125,18 @@ internal class Session(
         return true
     }
 
+    /** Pages of this many pixels or more run in tiles: a whole page this large took a buffer past the GPU's largest ([wholeTooLarge]). */
+    @Volatile
+    private var wholeBelow: Long = Long.MAX_VALUE
+
     /** True when a [width] x [height] page runs untiled: a 1x model of any tile size whose [untiled] says it fits. */
     fun whole(width: Int, height: Int): Boolean =
-        geometry.scale == 1 && model.fixedSize == null && untiled?.invoke(width, height) == true
+        geometry.scale == 1 && model.fixedSize == null && width.toLong() * height < wholeBelow && untiled?.invoke(width, height) == true
+
+    /** After a whole [width] x [height] page took a buffer past the GPU's largest: pages that large run in tiles from now on. */
+    fun wholeTooLarge(width: Int, height: Int) {
+        wholeBelow = minOf(wholeBelow, width.toLong() * height)
+    }
 
     /**
      * After a run failed: remembers [size] as too large on this device when it was chosen past
@@ -216,9 +225,15 @@ internal object TileEngine {
         var run: PageRun? = null
         while (run == null) {
             val size = session.sizeFor(src.width, src.height)
+            val onePiece = shrinkTo == null && session.whole(src.width, src.height)
             try {
-                run = runAlone(session, size, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
+                run = runAlone(session, size, onePiece, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
             } catch (e: BufferTooLarge) {
+                if (onePiece) {
+                    Log.w(TAG, "whole ${src.width} x ${src.height} page: ${e.message}; in tiles")
+                    session.wholeTooLarge(src.width, src.height)
+                    continue
+                }
                 Log.w(TAG, "$size px tiles: ${e.message}")
                 if (!session.smaller(size)) run = PageRun(null, Fallback.FAILED, RunStats.NONE)
             } finally {
@@ -240,7 +255,7 @@ internal object TileEngine {
     }
 
     private fun runAlone(
-        session: Session, size: Int, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
+        session: Session, size: Int, onePiece: Boolean, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
         clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
@@ -248,8 +263,7 @@ internal object TileEngine {
         if (shrinkTo != null && shrink == null) return PageRun(null, Fallback.TOO_LARGE, RunStats.NONE)
         // A shrunk run's tiles keep wider margins: the resampler reads past each core.
         val g = shrink?.geometry ?: session.geometry
-        val tiles = if (shrink == null && session.whole(src.width, src.height)) listOf(TilePlan.whole(src.width, src.height, g))
-        else TilePlan.tiles(src.width, src.height, size, g)
+        val tiles = if (onePiece) listOf(TilePlan.whole(src.width, src.height, g)) else TilePlan.tiles(src.width, src.height, size, g)
         val times = LongArray(tiles.size)
         // Moved on by the time held, which counts toward neither the limit nor the pace.
         var start = clock()

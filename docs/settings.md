@@ -51,8 +51,10 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 - The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
 - Tap a site to edit or delete it; drag its handle to reorder; **Add site** adds one at the end.
-- The URL must start with `http://` or `https://` and contain `{q}`. Names must differ.
-- The search is URL-encoded into `{q}`; spaces become `%20`.
+- The URL must start with `http://` or `https://` and contain `{q}`. Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted.
+- The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
+- **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
+- Each site shows its icon: its own favicon, kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search. Icons are fetched only where "Skip on metered connections" allows other background use. No Google service is asked.
 - Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off).
 - Backups include the sites.
 

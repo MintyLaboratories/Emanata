@@ -116,6 +116,12 @@ class SelectionTest {
             listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD),
             SelectionActions.more(listOf(book("a.cbz"), book("b.cbz", read = true), folder("Sub")), all, facts)
         )
+        // Search… for exactly one book or folder, given somewhere to search.
+        val search = SelectionActions.MoreFacts(true, { true }, { true }, { true }, searchable = true)
+        for (one in listOf(book("a.cbz"), book("a.pdf"), folder("Sub"))) assertTrue(one.name, MoreAction.SEARCH in SelectionActions.more(listOf(one), all, search))
+        assertFalse(MoreAction.SEARCH in SelectionActions.more(listOf(book("a.cbz"), folder("Sub")), all, search))
+        assertFalse(MoreAction.SEARCH in SelectionActions.more(emptyList(), all, search))
+        assertFalse(MoreAction.SEARCH in SelectionActions.more(listOf(book("a.cbz")), all, facts))
         // Compaction for books it can rebuild among those selected.
         val rebuild = SelectionActions.MoreFacts(true, { true }, { true }, { true }, rebuildable = { it.name.endsWith(".cbr") })
         assertEquals(

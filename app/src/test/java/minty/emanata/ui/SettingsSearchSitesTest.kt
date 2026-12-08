@@ -15,6 +15,7 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.data.SearchOpen
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
 import org.junit.Assert.assertEquals
@@ -76,6 +77,22 @@ class SettingsSearchSitesTest {
     fun settingsSearchFindsIt() {
         val entries = SettingsSearch.index(settings().preferenceScreen)
         assertEquals("search_sites", SettingsSearch.find(entries, "search sites").first().key)
+    }
+
+    @Test
+    fun settingsSearchFindsWhereResultsOpenAndDuckDuckGosIcons() {
+        val fragment = settings()
+        val entries = SettingsSearch.index(fragment.preferenceScreen)
+        assertEquals("pref_search_open", SettingsSearch.find(entries, "open search results").first().key)
+        assertEquals("pref_search_open", SettingsSearch.find(entries, "browser app").first().key)
+        assertEquals("pref_site_icons_ddg", SettingsSearch.find(entries, "site icons").first().key)
+        assertEquals(context.getString(R.string.search_open_overlay), fragment.findPreference<Preference>("pref_search_open")!!.summary.toString())
+        assertFalse(fragment.findPreference<androidx.preference.TwoStatePreference>("pref_site_icons_ddg")!!.isChecked)
+        assertEquals(SearchOpen.OVERLAY, prefs.searchOpen)
+        assertFalse(prefs.siteIconsDdg)
+        val open = fragment.findPreference<androidx.preference.ListPreference>("pref_search_open")!!
+        open.value = "browser"
+        assertEquals(SearchOpen.BROWSER, prefs.searchOpen)
     }
 
     @Test

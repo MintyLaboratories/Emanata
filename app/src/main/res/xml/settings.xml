@@ -608,6 +608,18 @@
             app:key="search_sites"
             app:persistent="false"
             app:title="@string/pref_search_sites" />
+        <ListPreference
+            app:defaultValue="overlay"
+            app:entries="@array/search_open_entries"
+            app:entryValues="@array/search_open_values"
+            app:key="pref_search_open"
+            app:title="@string/pref_search_open"
+            app:useSimpleSummaryProvider="true" />
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_site_icons_ddg"
+            app:summary="@string/pref_site_icons_ddg_summary"
+            app:title="@string/pref_site_icons_ddg" />
     </minty.emanata.ui.CollapsibleCategory>
 
     <minty.emanata.ui.CollapsibleCategory

@@ -24,6 +24,7 @@ object MoreActionsDialog {
         MoreAction.SET_STARTUP -> R.string.menu_set_startup
         MoreAction.SHOW_IN_FOLDER -> R.string.menu_open_location
         MoreAction.BOOK_INFO -> R.string.menu_book_info
+        MoreAction.SEARCH -> R.string.more_search
         MoreAction.NAME_CHARSET -> R.string.menu_name_charset
         MoreAction.COMPACT -> R.string.more_compact_lossless
         MoreAction.MAKE_COMPATIBLE -> R.string.more_make_compatible
@@ -45,6 +46,7 @@ object MoreActionsDialog {
         MoreAction.SET_STARTUP -> R.drawable.ic_home
         MoreAction.SHOW_IN_FOLDER -> R.drawable.ic_folder_open
         MoreAction.BOOK_INFO -> R.drawable.ic_info
+        MoreAction.SEARCH -> R.drawable.ic_search
         MoreAction.NAME_CHARSET -> R.drawable.ic_translate
         MoreAction.COMPACT -> R.drawable.ic_compress
         MoreAction.MAKE_COMPATIBLE -> R.drawable.ic_unfold_more

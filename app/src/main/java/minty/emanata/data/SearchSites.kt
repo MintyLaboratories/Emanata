@@ -18,8 +18,24 @@ data class SearchSite(val name: String, val template: String, val enabled: Boole
         return WebUrl.parse(filled)?.encoded() ?: filled
     }
 
+    private val web: WebUrl? get() = WebUrl.parse(template.trim().replace(SearchSites.QUERY, "q"))
+
     /** The host searched (ASCII, lowercase); null when the template is not usable. */
-    val host: String? get() = WebUrl.parse(template.trim().replace(SearchSites.QUERY, "q"))?.host
+    val host: String? get() = web?.host
+
+    /** `scheme://host[:port]` of the site, where its icon is asked for; null when the template is not usable. */
+    val origin: String? get() = web?.let { w -> "${w.scheme}://${w.host}" + (w.port?.let { ":$it" } ?: "") }
+}
+
+/** Where a search site's results open: over the app (Custom Tabs), or in the browser app. */
+enum class SearchOpen(val key: String) {
+    OVERLAY("overlay"),
+    BROWSER("browser");
+
+    companion object {
+        /** The choice stored as [key]; [OVERLAY] when none is. */
+        fun of(key: String?): SearchOpen = entries.firstOrNull { it.key == key } ?: OVERLAY
+    }
 }
 
 /** The search sites, in order, each enabled or not; a disabled site stays listed. */

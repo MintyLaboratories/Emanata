@@ -32,11 +32,19 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 | Set as startup folder | One folder |
 | Show in folder | Except from that folder itself |
 | Book info | One book, without opening it |
+| Search… | One book or folder: its query, editable, searched in Files or on an enabled search site |
 | Filename charset | One book, advanced |
 | **Convert ›** | A submenu holding every action that writes a book anew; a lone one shows as itself |
 | Peek | Off by default |
 
 Settings → **Selection menu (⋮)** shows, hides and reorders them like the toolbar buttons.
+
+### Search…
+
+- The query: a folder's name; a book's ComicInfo series and number, else its file name up to the first year in parentheses (`(19xx)`, `(20xx)`), else its name without the extension and tags in parentheses. Tags in square brackets or braces go either way; underscores read as spaces.
+- A book's ComicInfo is read as the menu opens (on a share only where the network settings allow) and replaces the file name's query unless you typed in it.
+- **Files** puts the query in the library's search field and searches at once; it is offered while the toolbar shows Search.
+- A site opens its results as **Open search results in** says ([Settings](settings.md#search-sites)).
 
 ### The Convert submenu
 

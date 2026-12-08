@@ -14,9 +14,11 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.SystemClock
 import android.util.Log
+import android.util.TypedValue
 import android.util.LruCache
 import android.provider.Settings
 import android.text.InputType
+import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
 import android.view.MotionEvent
@@ -25,6 +27,7 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
@@ -35,6 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SearchView
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.ContextCompat
@@ -108,6 +112,8 @@ import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.data.TabSort
 import minty.emanata.data.TabView
+import minty.emanata.data.SearchQuery
+import minty.emanata.data.SearchSite
 import minty.emanata.data.ToolbarButton
 import minty.emanata.data.withDetectedDirection
 import minty.emanata.data.Years
@@ -330,6 +336,23 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
 
     /** The search field is open. */
     private var searching = false
+
+    /** The library's search field, and the button at its start picking where it searches. */
+    internal var searchView: SearchView? = null
+    internal var searchPicker: ImageButton? = null
+
+    /** The search site the field searches, or null for the files listed; back to the files each time it opens. */
+    internal var searchSite: SearchSite? = null
+
+    /** Selection ⋮ "Search…" as last shown, and the read of its book's ComicInfo. */
+    internal var searchItem: WebSearch.ForItem? = null
+    internal var searchRead: Job? = null
+
+    /** The list of places to search, while shown. */
+    private var searchPopup: PopupWindow? = null
+
+    /** The rows of [searchPopup], while shown. */
+    internal val searchTargets: ViewGroup? get() = searchPopup?.contentView as? ViewGroup
     private var deepJob: Job? = null
     private var deepResults: List<BookEntry>? = null
     private val allEntries = ArrayList<BookEntry>()
@@ -2073,7 +2096,8 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
             prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
-            packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
+            packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS,
+            searchable = searchFieldShown() || prefs.searchSites.enabled.isNotEmpty()
         )
     )
 
@@ -2593,6 +2617,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
             }
             MoreAction.SHOW_IN_FOLDER -> one?.let { openLocation(it.file) }
             MoreAction.BOOK_INFO -> one?.let { showBookInfo(it) }
+            MoreAction.SEARCH -> one?.let { searchFor(it) }
             MoreAction.NAME_CHARSET -> one?.let { pickCharset(it) }
             MoreAction.PEEK -> one?.let { peekFromMenu(it) }
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
@@ -3219,16 +3244,20 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
         val searchView = SearchView(toolbar.context)
         item.actionView = searchView
+        this.searchView = searchView
+        searchPicker = addSearchPicker(searchView)
         // The other buttons make room for the search field while it is open.
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
                 searching = true
+                searchIn(null)
                 updateToolbarButtons()
                 return true
             }
 
             override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
                 searching = false
+                searchPopup?.dismiss()
                 updateToolbarButtons()
                 return true
             }
@@ -3236,14 +3265,126 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         searchView.queryHint = getString(R.string.search_hint)
         searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(q: String?): Boolean {
-                applyQuery(q)
+                val site = searchSite
+                if (site == null) applyQuery(q) else if (!q.isNullOrBlank()) WebSearch.open(this@ListActivity, site, q, prefs.searchOpen)
                 searchView.clearFocus() // collapse the keyboard once the search is committed
                 return true
             }
 
-            override fun onQueryTextChange(q: String?): Boolean = applyQuery(q)
+            // Typing for a site leaves the list alone.
+            override fun onQueryTextChange(q: String?): Boolean = searchSite != null || applyQuery(q)
         })
     }
+
+    /** Puts the button picking where to search at the start of [searchView]: Files or an enabled search site. */
+    private fun addSearchPicker(searchView: SearchView): ImageButton {
+        val size = resources.getDimensionPixelSize(R.dimen.search_picker_size)
+        val pad = (size - resources.getDimensionPixelSize(R.dimen.search_picker_icon)) / 2
+        val button = ImageButton(searchView.context).apply {
+            id = R.id.search_picker
+            setPadding(pad, pad, pad, pad)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = AppCompatResources.getDrawable(context, TypedValue().also {
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, it, true)
+            }.resourceId)
+            setOnClickListener { showSearchTargets(this) }
+        }
+        searchView.addView(button, 0, LinearLayout.LayoutParams(size, size).apply { gravity = Gravity.CENTER_VERTICAL })
+        return button
+    }
+
+    /**
+     * Searches [site] from now on, or the files listed (null): the button shows where, hidden
+     * without an enabled site to pick, and the hint says it. Back to the files, the text typed
+     * filters the list again; to a site, the list shows unfiltered.
+     */
+    internal fun searchIn(site: SearchSite?) {
+        val view = searchView ?: return
+        val picker = searchPicker ?: return
+        searchSite = site
+        val target = WebSearch.Target(site)
+        val sites = prefs.searchSites.enabled
+        picker.visibility = if (sites.isEmpty()) View.GONE else View.VISIBLE
+        picker.contentDescription = getString(R.string.search_in, WebSearch.label(this, target))
+        drawPicker()
+        view.queryHint = if (site == null) getString(R.string.search_hint) else getString(R.string.search_site_hint, site.name)
+        val filter = if (site == null) view.query?.toString().orEmpty() else ""
+        if (filter != query) applyQuery(filter)
+        if (sites.isNotEmpty()) SiteIconViews.load(this, lifecycleScope, sites, prefs.siteIconsDdg) { drawPicker() }
+    }
+
+    /** Shows where the search goes on its button: the folder icon tinted, or the site's own icon. */
+    private fun drawPicker() {
+        val picker = searchPicker ?: return
+        val site = searchSite
+        picker.setImageDrawable(WebSearch.iconOf(this, WebSearch.Target(site)))
+        picker.imageTintList = if (site == null) ColorStateList.valueOf(MaterialColors.getColor(picker, com.google.android.material.R.attr.colorOnSurfaceVariant)) else null
+        searchPopup?.contentView?.let { box -> (0 until (box as ViewGroup).childCount).forEach { WebSearch.icon(box.getChildAt(it)) } }
+    }
+
+    /** Lists where to search below [anchor]: Files, then each enabled site; a tap picks one. */
+    private fun showSearchTargets(anchor: View) {
+        searchPopup?.dismiss()
+        val pad = resources.getDimensionPixelSize(R.dimen.space_2)
+        val box = LinearLayout(this).apply {
+            id = R.id.search_targets
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, pad, 0, pad)
+        }
+        lateinit var popup: PopupWindow
+        val targets = listOf(WebSearch.Target(null)) + prefs.searchSites.enabled.map { WebSearch.Target(it) }
+        WebSearch.rows(box, targets) { target ->
+            popup.dismiss()
+            searchIn(target.site)
+        }
+        popup = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup.setBackgroundDrawable(
+            MaterialShapeDrawable().apply {
+                fillColor = ColorStateList.valueOf(MaterialColors.getColor(anchor, com.google.android.material.R.attr.colorSurfaceContainerHigh))
+                setCornerSize(resources.getDimension(R.dimen.space_3))
+            }
+        )
+        popup.elevation = resources.displayMetrics.density * MORE_ELEVATION_DP
+        popup.isOutsideTouchable = true
+        popup.setOnDismissListener { if (searchPopup === popup) searchPopup = null }
+        popup.showAsDropDown(anchor)
+        searchPopup = popup
+    }
+
+    /** Opens the search field on the files listed and searches them for [text] at once; nothing without the Search button. */
+    private fun searchFiles(text: String) {
+        val item = menu?.findItem(R.id.menu_search) ?: return
+        item.expandActionView()
+        searchIn(null)
+        searchView?.setQuery(text, true)
+    }
+
+    /**
+     * Selection ⋮ "Search…" for [entry]: its query ([SearchQuery]), editable, searched in the
+     * files listed or on an enabled site. A book's ComicInfo series, read in the background
+     * (on a share only where the network rules allow), replaces the file name's query unless
+     * it was typed into.
+     */
+    private fun searchFor(entry: BookEntry) {
+        val dialog = WebSearch.ForItem(
+            this, prefs, lifecycleScope,
+            if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.ofBook(entry.name),
+            files = searchFieldShown(), searchFiles = ::searchFiles
+        )
+        searchItem = dialog
+        if (entry.isDir || !Formats.isArchiveName(entry.name)) return
+        searchRead = lifecycleScope.launch {
+            val info = withContext(AppDispatchers.io) {
+                if (Remotes.isRemote(entry.path) && !NetPolicy.mayAt(NetWork.OTHER, entry.path)) null
+                else BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir)
+            }
+            if (info?.series.isNullOrBlank()) return@launch
+            dialog.better(SearchQuery.ofBook(entry.name, info))
+        }
+    }
+
+    /** True while the library toolbar shows the Search button, whose field "Search…" can fill. */
+    private fun searchFieldShown(): Boolean = ToolbarButton.SEARCH in prefs.toolbarButtons.visible
 
     /** Shows the toolbar buttons that apply here, hidden while searching; the star tells whether the folder is a favorite. */
     private fun updateToolbarButtons() {

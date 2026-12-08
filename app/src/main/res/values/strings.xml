@@ -209,6 +209,18 @@
     <string name="search_site_same_name">Another site has this name</string>
     <string name="search_site_not_web">Enter an http or https address</string>
     <string name="search_site_no_query">Put {q} where the search goes</string>
+    <string name="pref_search_open">Open search results in</string>
+    <string name="search_open_overlay">An overlay over the app</string>
+    <string name="search_open_browser">The browser app</string>
+    <string name="pref_site_icons_ddg">Site icons from DuckDuckGo</string>
+    <string name="pref_site_icons_ddg_summary">For sites without their own icon. Tells DuckDuckGo which sites you search</string>
+    <string name="search_in_files">Files</string>
+    <string name="search_in">Search in: %1$s</string>
+    <string name="search_site_hint">Search %1$s…</string>
+    <string name="search_item_query">Search for</string>
+    <string name="more_search">Search…</string>
+    <string name="search_item_empty">Enter what to search for</string>
+    <string name="search_no_browser">No app here opens web pages</string>
     <string name="pref_cover_spacing_desc">Space between covers in the grid, in dp</string>
     <string name="crop_anchor_top">Top</string>
     <string name="crop_anchor_center">Center</string>
@@ -1749,6 +1761,14 @@ Built into the app; nothing to download. %2$s</string>
         <item>custom</item>
     </string-array>
 
+    <string-array name="search_open_entries">
+        <item>@string/search_open_overlay</item>
+        <item>@string/search_open_browser</item>
+    </string-array>
+    <string-array name="search_open_values">
+        <item>overlay</item>
+        <item>browser</item>
+    </string-array>
     <string-array name="pinch_peek_entries">
         <item>@string/peek_off</item>
         <item>@string/peek_only</item>

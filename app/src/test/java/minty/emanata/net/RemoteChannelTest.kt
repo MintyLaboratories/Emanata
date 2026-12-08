@@ -583,6 +583,27 @@ class RemoteChannelTest {
     }
 
     @Test
+    fun aRunAChannelReadsIsNotFilledAgainWhenAStreamLetsItGoAsRunsComeAhead() {
+        val big = ByteArray(40_000) { (it * 7 + it / 251).toByte() }
+        val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, maxCached = 4096, background = now)
+        // As the channel starts runs ahead, a stream keeps a run of its own: past what is kept, the channel's run is let go.
+        var streamed = false
+        RemoteChannel.heapRoom = {
+            if (!streamed) {
+                streamed = true
+                assertArrayEquals(big.copyOfRange(30_000, 34_096), channel.streamAt(30_000, 4096).use { it.readBytes() })
+            }
+            Long.MAX_VALUE / 2
+        }
+        channel.expect(0, 20_000)
+        val dst = ByteBuffer.allocate(4096)
+        channel.read(dst)
+        assertTrue(streamed)
+        assertArrayEquals(big.copyOfRange(0, 4096), dst.array())
+        channel.close()
+    }
+
+    @Test
     fun aStreamAtAPlaceTakesKeptBytesThenFetchesTheRestInRunsAhead() {
         val big = ByteArray(40_000) { (it * 11).toByte() }
         val input = Bytes(big)

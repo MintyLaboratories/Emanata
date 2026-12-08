@@ -208,8 +208,10 @@ class RemoteChannel(
             }
         }
         val run = adopt(at) ?: fetch(at, wanted)
-        keep(run)
+        // Runs ahead take their arrays before [run] is kept: once kept, a stream's keep may let it go,
+        // and its array, still to be read here, must not be the spare one a run ahead is fetched into.
         fetchAhead(run)
+        keep(run)
         return run
     }
 
@@ -298,7 +300,8 @@ class RemoteChannel(
             if (!open) return
             runs.add(run)
             cachedBytes += run.bytes.size
-            // A run let go is no longer copied from ([keptFrom]) once out of the list: its array may be filled again.
+            // A run let go is read by no one once out of the list: streams copy under this lock ([keptFrom]),
+            // and the channel takes the spare array only while it holds no kept run to read ([runAt]).
             while (cachedBytes > maxCached && runs.size > 1) {
                 val old = runs.removeAt(0)
                 cachedBytes -= old.bytes.size

@@ -122,4 +122,20 @@ class TilePlanTest {
         assertTrue("no limit given", TilePlan.fits(384, g))
         assertTrue("fp16 halves it", TilePlan.fits(384, g, limit.copy(elementBytes = 2)))
     }
+
+    @Test
+    fun aWholePageTileReadsAMultipleOfThePeriodAndKeepsThePage() {
+        // No trim: the input starts at the page's corner and ends up to 7 px past its far edges.
+        val t = TilePlan.whole(1203, 1799, Geometry(1, 0, 120))
+        assertEquals(Box(0, 0, 1208, 1800), t.input)
+        assertEquals(Box(0, 0, 1203, 1799), t.crop)
+        assertEquals(0 to 0, t.dx to t.dy)
+        assertEquals(Box(0, 0, 1200, 1600), TilePlan.whole(1200, 1600, Geometry(1, 0, 120)).input)
+        // A trim of 3: that much edge on each side, then aligned; the output's first 3 px dropped.
+        val trimmed = TilePlan.whole(97, 61, Geometry(1, 3, 3))
+        assertEquals(Box(-3, -3, 104, 72), trimmed.input)
+        assertEquals(Box(0, 0, 97, 61), trimmed.crop)
+        assertEquals(Box(1, 1, 194, 122), TilePlan.whole(97, 61, Geometry(2, 3, 3)).crop)
+        assertTrue(listOf(t, trimmed).all { it.input.width % TilePlan.ALIGN == 0 && it.input.height % TilePlan.ALIGN == 0 })
+    }
 }

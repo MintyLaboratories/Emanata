@@ -73,12 +73,12 @@ class TileEngineTest {
         val model = FakeModel(scale = 1, reach = 3)
         val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 130 * 211 })
         val src = page(130, 211)
-        // The model on the whole page at once: black past the page's edge, as its own padding gives.
+        // The model on the whole page at once, its input widened to a multiple of 8 by the edge repeated: black past that, as its own padding gives.
         val whole = Bitmap.createBitmap(130, 211, Bitmap.Config.ARGB_8888)
-        model.run(src, Box(0, 0, 130, 211), whole, Box(0, 0, 130, 211), 0, 0)
+        model.run(src, Box(0, 0, 136, 216), whole, Box(0, 0, 130, 211), 0, 0)
         model.inputs.clear()
         val run = TileEngine.run(s, src)
-        assertEquals(listOf(Box(0, 0, 130, 211)), model.inputs)
+        assertEquals(listOf(Box(0, 0, 136, 216)), model.inputs)
         assertEquals(1, run.stats.planned)
         assertArrayEquals(pixels(whole), pixels(run.bitmap!!))
     }
@@ -102,7 +102,7 @@ class TileEngineTest {
         val src = page(97, 61)
         model.inputs.clear()
         val run = TileEngine.run(s, src)
-        assertEquals(listOf(Box(-3, -3, 103, 67)), model.inputs)
+        assertEquals(listOf(Box(-3, -3, 104, 72)), model.inputs)
         assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
     }
 

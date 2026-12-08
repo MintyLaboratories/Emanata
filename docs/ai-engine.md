@@ -326,7 +326,8 @@ Some 1x models see too far for the usual tiles. The catalog marks them, with the
 
 - The probe takes that reach where it cannot settle its own, instead of refusing the model.
 - On the GPU, a page runs in one go when its working memory fits the share one tile may take: the measured bytes per input pixel (the CPU probe's, or the GPU check's when more) times the page's pixels, also within one GPU buffer.
-- A page past that runs in the largest tiles that fit by the measured bytes per pixel, up to 512 px, with the reach as margin. No tile sizes are timed for these models.
+- Its input is the page widened and heightened to a multiple of 8 px by repeating the far edges: a model working after a pixel unshuffle gives wrong output on other sizes. The extra output is dropped.
+- A page past that memory runs in the largest tiles that fit by the measured bytes per pixel, up to 512 px, with the reach as margin. No tile sizes are timed for these models.
 - An untiled page is one run: a cancel or page turn waits for it to end.
 - On the CPU, such a model always runs in tiles.
 

@@ -257,8 +257,16 @@ class SiteIconsTest {
 
     @Test
     fun keysAreFileNamesPerOrigin() {
-        assertEquals("x.example", SiteIcons.keyOf("https://X.example/"))
-        assertEquals("x.example_8080", SiteIcons.keyOf("http://x.example:8080"))
-        assertEquals("___1_", SiteIcons.keyOf("http://[::1]"))
+        assertEquals("https_3a_2f_2fx.example_3a443", SiteIcons.keyOf("https://X.example/"))
+        assertEquals("https_3a_2f_2fx.example_3a443", SiteIcons.keyOf("https://x.example:443"))
+        assertEquals("http_3a_2f_2fx.example_3a8080", SiteIcons.keyOf("http://x.example:8080"))
+        assertEquals("http_3a_2f_2f_3a_3a1_3a80", SiteIcons.keyOf("http://[::1]"))
+        // Scheme, port and an underscore in the host never meet in one key.
+        val origins = listOf("https://x.example:8080", "http://x.example_8080", "http://x.example:8080", "https://x.example", "http://x.example", "http://x.example_3a8080")
+        assertEquals(origins.size, origins.map(SiteIcons::keyOf).distinct().size)
+        // A long host: a readable start, then a hash.
+        val long = SiteIcons.keyOf("https://" + "a".repeat(63) + "." + "b".repeat(63) + ".example")
+        assertTrue(long, long.length <= 120 && long.all { it.isLetterOrDigit() || it in ".-_+" })
+        assertTrue(long != SiteIcons.keyOf("https://" + "a".repeat(63) + "." + "b".repeat(62) + "c.example"))
     }
 }

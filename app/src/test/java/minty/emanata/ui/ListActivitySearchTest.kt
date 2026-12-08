@@ -329,7 +329,7 @@ class ListActivitySearchTest {
     @Test
     fun aKeptIconShowsAndASiteWithoutOneShowsItsLetterWhileItsIconIsAskedFor() {
         SiteIconViews.dir(context).mkdirs()
-        File(SiteIconViews.dir(context), "a.example.icon").writeBytes(TestImages.png(16, 16))
+        File(SiteIconViews.dir(context), SiteIcons.keyOf("https://a.example") + ".icon").writeBytes(TestImages.png(16, 16))
         val activity = launch()
         activity.openSearch()
         activity.searchPicker!!.performClick()

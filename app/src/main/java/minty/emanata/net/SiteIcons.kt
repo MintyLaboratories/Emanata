@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -62,9 +63,25 @@ object SiteIcons {
     @VisibleForTesting
     internal var client: () -> OkHttpClient = { defaultClient }
 
-    /** The file name of [origin]'s icon in the folder, without its ending: the origin's characters a file name may hold. */
-    internal fun keyOf(origin: String): String =
-        origin.lowercase(Locale.ROOT).removePrefix("https://").removePrefix("http://").trimEnd('/').map { if (it.isLetterOrDigit() || it in ".-") it else '_' }.joinToString("")
+    /** Longest key kept readable; a longer one ends in a hash of the origin. */
+    private const val MAX_KEY = 120
+
+    /**
+     * The file name of [origin]'s icon in the folder, without its ending: `scheme://host:port`
+     * (the port always written), lowercase, each UTF-8 byte but letters, digits, `.` and `-` as `_`
+     * and its two hex digits, so no two origins share one.
+     */
+    internal fun keyOf(origin: String): String {
+        val url = "$origin/".toHttpUrlOrNull()
+        val text = url?.let { "${it.scheme}://${it.host}:${it.port}" } ?: origin.lowercase(Locale.ROOT).trimEnd('/')
+        val key = text.lowercase(Locale.ROOT).toByteArray().joinToString("") { b ->
+            val c = (b.toInt() and 0xFF).toChar()
+            if (c in 'a'..'z' || c in '0'..'9' || c in ".-") "$c" else "_%02x".format(Locale.ROOT, b.toInt() and 0xFF)
+        }
+        if (key.length <= MAX_KEY) return key
+        val hash = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(Locale.ROOT, it) }
+        return key.take(MAX_KEY - 65) + "+" + hash
+    }
 
     /** The icon kept for [origin] (`scheme://host[:port]`) in [dir], or null. */
     fun kept(dir: File, origin: String): ByteArray? = File(dir, keyOf(origin) + ICON).takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }

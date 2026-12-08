@@ -42,6 +42,9 @@ class SiteIconsTest {
     /** Paths that redirect, to where. */
     private val moved = HashMap<String, String>()
 
+    /** Paths that answer with a status and no body. */
+    private val status = HashMap<String, Int>()
+
     /** Bodies sent without a length, in chunks. */
     private var chunked = false
 
@@ -64,6 +67,7 @@ class SiteIconsTest {
                 val path = request.path!!
                 synchronized(asked) { asked += path }
                 moved[path]?.let { return MockResponse().setResponseCode(302).setHeader("Location", it) }
+                status[path]?.let { return MockResponse().setResponseCode(it) }
                 val body = pages[path] ?: return MockResponse().setResponseCode(404)
                 return (if (chunked) MockResponse().setChunkedBody(Buffer().write(body), 4096) else MockResponse().setBody(Buffer().write(body)))
                     .setHeadersDelay(slowMs, TimeUnit.MILLISECONDS)
@@ -271,6 +275,24 @@ class SiteIconsTest {
         val long = SiteIcons.keyOf("https://" + "a".repeat(63) + "." + "b".repeat(63) + ".example")
         assertTrue(long, long.length <= 120 && long.all { it.isLetterOrDigit() || it in ".-_+" })
         assertTrue(long != SiteIcons.keyOf("https://" + "a".repeat(63) + "." + "b".repeat(62) + "c.example"))
+    }
+
+    @Test
+    fun aServerErrorOrTooManyRequestsLeavesNoNoteAndANotFoundDoes() {
+        for (code in listOf(503, 500, 429, 408)) {
+            asked.clear()
+            status["/favicon.ico"] = code
+            status["/"] = code
+            assertNull("$code", SiteIcons.fetch(dir, origin, ddg = false, decodes))
+            // OkHttp asks again once after a 408.
+            assertEquals("$code", listOf("/favicon.ico", "/"), asked.distinct())
+            assertTrue("$code", dir.listFiles()!!.isEmpty())
+            assertTrue("$code", SiteIcons.wanted(dir, origin, ddg = false))
+        }
+        status["/favicon.ico"] = 404
+        status["/"] = 403
+        assertNull(SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertFalse(SiteIcons.wanted(dir, origin, ddg = false))
     }
 
     @Test

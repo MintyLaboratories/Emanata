@@ -107,7 +107,7 @@ object SiteIcons {
 
     /**
      * What one request gave: its body and the address it came from after redirects, nothing to use,
-     * or no answer (network trouble: ask again later).
+     * or no answer (network trouble, a server error or "too many requests": ask again later).
      */
     private sealed interface Got {
         class Bytes(val bytes: ByteArray, val url: HttpUrl) : Got
@@ -214,7 +214,7 @@ object SiteIcons {
     /**
      * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing].
      * Redirects are followed, at most [MAX_REDIRECTS], to http and https addresses where [goes];
-     * else [Got.Missing], as for an error status or an empty body. [left] gives the
+     * else [Got.Missing], as for a client error status or an empty body. [left] gives the
      * nanoseconds each request may take (its call timeout, when shorter than the client's), or
      * null: then [Got.Failed], with no request.
      */
@@ -245,6 +245,8 @@ object SiteIcons {
         call.execute().use { response ->
             val url = response.request.url
             if (response.isRedirect) return Read.Moved(response.header("Location")?.let { url.resolve(it) })
+            val code = response.code
+            if (code >= 500 || code == 408 || code == 429) return Read.Answer(Got.Failed)
             val body = response.body
             if (!response.isSuccessful || body == null) return Read.Answer(Got.Missing)
             if (!cut && body.contentLength() > max) return Read.Answer(Got.Missing)

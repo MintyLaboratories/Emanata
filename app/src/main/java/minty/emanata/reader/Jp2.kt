@@ -1,33 +1,59 @@
 package minty.emanata.reader
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import androidx.annotation.VisibleForTesting
 import com.gemalto.jp2.JP2Decoder
 import java.util.concurrent.Semaphore
 
 /**
  * JPEG 2000 pages (JP2 and JPX files, bare codestreams) through OpenJPEG as JP2ForAndroid
- * bundles it. The library decodes whole images only, into a Java `int[]` it then copies
- * into the bitmap, so a decode holds its pixels twice, once on the Java heap. Past the cap
- * or [heapPixels], it skips the image's finest resolution levels: OpenJPEG's own
- * power-of-two reduction, which also skips their decoding work.
+ * bundles it. The library decodes into a Java `int[]` it then copies into the bitmap, so a
+ * decode holds its pixels twice, once on the Java heap. Past the cap or [heapPixels], it
+ * skips the image's finest resolution levels: OpenJPEG's own power-of-two reduction, which
+ * also skips their decoding work. Zoom detail reads rectangles ([regions]), each decoding
+ * only the code-blocks under it.
  */
 object Jp2 {
     /**
      * What a codestream's main header says: the image size, the fewest wavelet [levels] of
      * any component (the most resolutions a decode can skip), whether any component uses
      * the irreversible 9/7 wavelet (the COD or COC transform byte 0), which is always [lossy],
-     * else the reversible 5/3 one, and the fewest and most bits per sample of any component
-     * ([depth], [deepest]).
+     * else the reversible 5/3 one, the fewest and most bits per sample of any component
+     * ([depth], [deepest]), and whether the image starts at the reference grid's origin
+     * ([atOrigin]: SIZ's XOsiz and YOsiz 0), where decode areas are in the image's own pixels.
      */
-    class Header(val width: Int, val height: Int, val levels: Int, val lossy: Boolean, val depth: Int, val deepest: Int = depth)
+    class Header(
+        val width: Int,
+        val height: Int,
+        val levels: Int,
+        val lossy: Boolean,
+        val depth: Int,
+        val deepest: Int = depth,
+        val atOrigin: Boolean = true
+    )
 
     /**
-     * Decodes [bytes] skipping its [reduce] finest resolution levels; null when OpenJPEG
-     * cannot. Tests stand in for it: OpenJPEG does not load on the JVM.
+     * Decodes [bytes] skipping its [reduce] finest resolution levels, only the `[left, top,
+     * right, bottom]` [area] of it when given; null when OpenJPEG cannot. Tests stand in for
+     * it: OpenJPEG does not load on the JVM.
      */
     @VisibleForTesting
-    internal var openJpeg: (ByteArray, Int) -> Bitmap? = { bytes, reduce -> JP2Decoder(bytes).setSkipResolutions(reduce).decode() }
+    internal var openJpeg: (ByteArray, Int, IntArray?) -> Bitmap? = { bytes, reduce, area ->
+        JP2Decoder(bytes).setSkipResolutions(reduce)
+            .apply { if (area != null) setDecodingArea(Rect(area[0], area[1], area[2], area[3])) }
+            .decode()
+    }
+
+    /** Whether OpenJPEG loads on this device. */
+    val loads: Boolean by lazy {
+        try {
+            System.loadLibrary("openjpeg")
+            true
+        } catch (e: LinkageError) {
+            false
+        }
+    }
 
     /** Most pixels one decode holds on the Java heap: a quarter of the heap, at 4 bytes each. */
     @VisibleForTesting
@@ -53,10 +79,53 @@ object Jp2 {
         if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
         gate.acquireUninterruptibly()
         try {
-            return openJpeg(bytes, reduce) ?: throw DecodeException("Could not decode this JP2 image")
+            return openJpeg(bytes, reduce, null) ?: throw DecodeException("Could not decode this JP2 image")
         } finally {
             gate.release()
         }
+    }
+
+    /**
+     * A [RegionReader] over [bytes], a JPEG 2000 image [w] x [h]; null when its header does
+     * not read whole, says another size, puts the image off the grid's origin, or has a
+     * component under 8 bits per sample (refused as in [decode]).
+     */
+    fun regions(bytes: ByteArray, w: Int, h: Int): RegionReader? {
+        val header = header(bytes) ?: return null
+        if (header.width != w || header.height != h || !header.atOrigin || header.depth < 8) return null
+        return Regions(bytes, header)
+    }
+
+    /**
+     * Rectangles of [bytes], each decoded alone: sampled down by skipping as many resolution
+     * levels as the sample's power of two, fewer where the image has fewer levels or the
+     * rectangle would shrink under a pixel, more where it would exceed [heapPixels]: the
+     * bitmap then differs from the size the sample asks ([RegionRead.local] scales by its size).
+     */
+    private class Regions(private val bytes: ByteArray, private val header: Header) : RegionReader {
+        override val width: Int get() = header.width
+        override val height: Int get() = header.height
+
+        override fun read(left: Int, top: Int, right: Int, bottom: Int, sample: Int): Bitmap {
+            val w = right - left
+            val h = bottom - top
+            val most = minOf(header.levels, 31 - Integer.numberOfLeadingZeros(minOf(w, h)))
+            var reduce = Integer.numberOfTrailingZeros(sample).coerceAtMost(most)
+            val heap = heapPixels()
+            fun pixels(r: Int) = reduced(w, r).toLong() * reduced(h, r)
+            while (reduce < most && pixels(reduce) > heap) reduce++
+            if (pixels(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+            gate.acquireUninterruptibly()
+            try {
+                return openJpeg(bytes, reduce, intArrayOf(left, top, right, bottom)) ?: throw DecodeException("Could not decode part of this JP2 image")
+            } catch (e: LinkageError) {
+                throw DecodeException("No JP2 decoder on this device", e)
+            } finally {
+                gate.release()
+            }
+        }
+
+        override fun close() = Unit
     }
 
     /** Levels to skip so a [w] x [h] image holds at most [capPixels]: the power of two of [Decoders.capSample]. */
@@ -112,7 +181,8 @@ object Jp2 {
             at += 2 + length
         }
         if (levels < 0 || depth < 0) return null
-        return Header(size[0], size[1], levels, lossy, depth, deepest)
+        val atOrigin = be32(bytes, start + 16) == 0L && be32(bytes, start + 20) == 0L
+        return Header(size[0], size[1], levels, lossy, depth, deepest, atOrigin)
     }
 
     private const val SIZ = 0x51

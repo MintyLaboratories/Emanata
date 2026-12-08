@@ -69,10 +69,10 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 
 ### JPEG 2000
 
-- JP2 and JPX files and bare codestreams decode whole, on one thread, through JP2ForAndroid's OpenJPEG.
+- JP2 and JPX files and bare codestreams decode on one thread through JP2ForAndroid's OpenJPEG: pages whole, zoom detail a rectangle at a time.
 - The library hands the pixels over as a Java array before the bitmap, so a decode holds them twice. Two decode at once at most.
 - Past the 50 MP cap or a quarter of the Java heap, a decode skips the image's finest resolution levels, which halves each side per level and skips their work too. An image still past a quarter of the heap at its coarsest level does not open.
-- Zoom detail is decoded whole too: the library has no region decoding at this version.
+- Zoom detail of a page past 16 MP, or drawn in bands, reads only the rectangle shown, through OpenJPEG's decode area, which decodes just the code-blocks under it. A zoomed-out read skips resolution levels as its sampling allows. An image off the reference grid's origin (rare) decodes whole.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB. ICC profiles are ignored: colors are taken as sRGB.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
 - Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).

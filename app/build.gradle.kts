@@ -12,7 +12,6 @@ import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 // Release signing, loaded from keystore.properties (not committed). If the file
@@ -26,7 +25,7 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "minty.emanata"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
@@ -90,8 +89,8 @@ android {
     }
 
     sourceSets.getByName("bench") {
-        java.srcDir("src/debug/java")
-        res.srcDir("src/debug/res")
+        kotlin.directories += "src/debug/java"
+        res.directories += "src/debug/res"
         manifest.srcFile("src/debug/AndroidManifest.xml")
     }
 
@@ -311,8 +310,8 @@ dependencies {
     // JPEG XL decoding, and the libjxl.so lossless compaction calls (jxl_jni.c): it must
     // stay libjxl 0.12.x, the headers CMakeLists.txt pins, or compaction turns itself off.
     implementation("io.github.awxkee:jxl-coder:2.6.1")
-    // JPEG 2000 pages (OpenJPEG 2.5.4). 1.1.0 adds region decoding but needs compileSdk 37.
-    implementation("io.github.michaldvorak-gemalto:jp2-android:1.0.5")
+    // JPEG 2000 pages and their regions (OpenJPEG 2.5.4); needs compileSdk 37.
+    implementation("io.github.michaldvorak-gemalto:jp2-android:1.1.0")
     implementation("com.google.zxing:core:3.5.3")             // barcodes on wraparound covers
     implementation("com.hierynomus:smbj:0.15.0")              // SMB 2/3 network shares
     implementation("com.squareup.okhttp3:okhttp:4.12.0")      // WebDAV network shares
@@ -329,6 +328,12 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
+    // Robolectric 4.13 instruments with ASM 9.7, which cannot read the JDK 25 classes it meets; 9.9.1 can.
+    constraints {
+        for (asm in listOf("asm", "asm-commons", "asm-tree", "asm-util", "asm-analysis")) {
+            testImplementation("org.ow2.asm:$asm:9.9.1")
+        }
+    }
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")    // HTTPS for the test server

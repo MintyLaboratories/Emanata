@@ -39,17 +39,25 @@ class Jp2Test {
 
     private val realOpenJpeg = Jp2.openJpeg
     private val realHeap = Jp2.heapPixels
+    private val realRegions = Decoders.openJp2Regions
 
     /** Each call to the stand-in OpenJPEG: the bytes' size and the levels skipped. */
     private val calls = ArrayList<Pair<Int, Int>>()
 
+    /** The decode area of each call, null for the whole image. */
+    private val areas = ArrayList<List<Int>?>()
+
     @Before
     fun standIn() {
-        Jp2.openJpeg = { bytes, reduce ->
+        Jp2.openJpeg = { bytes, reduce, area ->
             calls += bytes.size to reduce
+            areas += area?.toList()
             val header = Jp2.header(bytes)!!
-            Bitmap.createBitmap(Jp2.reduced(header.width, reduce), Jp2.reduced(header.height, reduce), Bitmap.Config.ARGB_8888)
-                .apply { eraseColor(0xFF336699.toInt()) }
+            val a = area ?: intArrayOf(0, 0, header.width, header.height)
+            // OpenJPEG's reduced area: each edge divided by the reduction, rounded up.
+            val w = Jp2.reduced(a[2], reduce) - Jp2.reduced(a[0], reduce)
+            val h = Jp2.reduced(a[3], reduce) - Jp2.reduced(a[1], reduce)
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF336699.toInt()) }
         }
     }
 
@@ -57,6 +65,7 @@ class Jp2Test {
     fun restore() {
         Jp2.openJpeg = realOpenJpeg
         Jp2.heapPixels = realHeap
+        Decoders.openJp2Regions = realRegions
     }
 
     private fun fixture(name: String): ByteArray =
@@ -198,7 +207,7 @@ class Jp2Test {
 
     @Test
     fun failedDecodeSaysSo() {
-        Jp2.openJpeg = { _, _ -> null }
+        Jp2.openJpeg = { _, _, _ -> null }
         val e = decodeFailure { Decoders.decode(jp2, Target.NATIVE) }
         assertEquals("Could not decode this JP2 image", e.message)
         assertFalse(e.transient)
@@ -255,6 +264,87 @@ class Jp2Test {
             assertEquals(37, source.loadPage(0, Target.NATIVE).width)
         }
         assertEquals(j2k.size, calls.last().first)
+    }
+
+    @Test
+    fun regionsDecodeOnlyTheAreaRead() {
+        val regions = Jp2.regions(jp2, 37, 23)!!
+        assertEquals(37 to 23, regions.width to regions.height)
+        val part = regions.read(4, 2, 30, 20, 1)
+        assertEquals(listOf(4, 2, 30, 20), areas.last())
+        assertEquals(jp2.size to 0, calls.last())
+        assertEquals(26 to 18, part.width to part.height)
+    }
+
+    @Test
+    fun regionSamplesSkipLevelsWithinTheImageAndTheArea() {
+        val regions = Jp2.regions(jp2, 37, 23)!!
+        // Sampled by 4: two levels, OpenJPEG's area rounded up at each edge (8 - 1 by 5 - 1).
+        val quarter = regions.read(4, 2, 30, 20, 4)
+        assertEquals(2, calls.last().second)
+        assertEquals(7 to 4, quarter.width to quarter.height)
+        // No more levels than the image has (3), nor than leave the area a pixel wide.
+        regions.read(0, 0, 37, 23, 16)
+        assertEquals(3, calls.last().second)
+        regions.read(0, 0, 3, 20, 4)
+        assertEquals(1, calls.last().second)
+    }
+
+    @Test
+    fun regionHeapBudgetSkipsLevelsAndRefusesWhatStillExceedsIt() {
+        val regions = Jp2.regions(jp2, 37, 23)!!
+        // 37 x 23 over 100 pixels: two levels skipped leave 10 x 6.
+        Jp2.heapPixels = { 100 }
+        val part = regions.read(0, 0, 37, 23, 1)
+        assertEquals(2, calls.last().second)
+        assertEquals(10 to 6, part.width to part.height)
+        Jp2.heapPixels = { 14 }
+        val e = decodeFailure { regions.read(0, 0, 37, 23, 1) }
+        assertTrue(e.message, e.message!!.contains("too large"))
+        assertEquals("refused before decoding", 1, calls.size)
+    }
+
+    @Test
+    fun regionsAreNotOfferedWhereAreasCannotBeTrusted() {
+        assertNull("another size", Jp2.regions(jp2, 36, 23))
+        assertNull("under 8 bits", Jp2.regions(withDepth(j2k, 0, 7), 37, 23))
+        // The image off the reference grid's origin: decode areas would be on the grid, not the image.
+        val moved = j2k.copyOf()
+        fun put(at: Int, v: Int) = byteArrayOf((v shr 24).toByte(), (v shr 16).toByte(), (v shr 8).toByte(), v.toByte()).copyInto(moved, at)
+        put(8, 42)
+        put(12, 26)
+        put(16, 5)
+        put(20, 3)
+        assertFalse(Jp2.header(moved)!!.atOrigin)
+        assertTrue(Jp2.header(j2k)!!.atOrigin)
+        assertNull("off the origin", Jp2.regions(moved, 37, 23))
+    }
+
+    @Test
+    fun failedOrMissingRegionDecodesSaySo() {
+        Jp2.openJpeg = { _, _, _ -> null }
+        assertEquals("Could not decode part of this JP2 image", decodeFailure { Jp2.regions(jp2, 37, 23)!!.read(0, 0, 37, 23, 1) }.message)
+        // The JVM has no OpenJPEG: the real decoder fails to load.
+        Jp2.openJpeg = realOpenJpeg
+        assertEquals("No JP2 decoder on this device", decodeFailure { Jp2.regions(jp2, 37, 23)!!.read(0, 0, 37, 23, 1) }.message)
+    }
+
+    @Test
+    fun zoomDetailOfATallPageReadsRegions() {
+        val tall = Jp2Streams.codestream(100, 20_000)
+        val banded = Target(100, 0, banded = true)
+        Decoders.openJp2Regions = { bytes, w, h -> Jp2.regions(bytes, w, h) }
+        val detail = Decoders.detail(tall, banded, Long.MAX_VALUE)
+        assertTrue(detail is RegionDetail)
+        val band = detail.render(Region(0.0, 0.5, 1.0, 0.01), 100, 200, false)
+        assertEquals(100 to 200, band.width to band.height)
+        val area = areas.last()!!
+        assertTrue("a band, not the page: $area", area[1] > 9_000 && area[3] < 11_000)
+        detail.release()
+        // Where OpenJPEG does not load (the JVM), the page decodes whole instead.
+        Decoders.openJp2Regions = realRegions
+        assertFalse(Decoders.detail(tall, banded, Long.MAX_VALUE) is RegionDetail)
+        assertNull(areas.last())
     }
 
     private fun decodeFailure(block: () -> Unit): DecodeException {

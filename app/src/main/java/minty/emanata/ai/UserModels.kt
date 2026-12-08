@@ -141,14 +141,19 @@ object Models {
      * [step]'s models a picker offers, fastest first by [pageMs] ([bySpeed]): every imported one first
      * (the user took it in themselves, slow or not), then the built-in filters, the catalog's sets in levels and
      * models ([ModelCatalog.offered]) and its shader chains, every level; each group fastest first.
+     * Artifact removal's shader chains (Anime4K Restore, not JPEG cleanups) form a group of their own, after the cleanups.
      */
-    fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> =
-        bySpeed(UserModels.all.filter { it.step == step }, pageMs) +
+    fun offered(step: AiStep, keepSimple: Boolean, current: String?, pageMs: (AiModel) -> Long = AiModel::pageMs): List<AiModel> {
+        val shaders = ShaderCatalog.forStep(step)
+        val shadersApart = step == AiStep.ARTIFACTS
+        return bySpeed(UserModels.all.filter { it.step == step }, pageMs) +
             bySpeed(
                 BuiltInModels.forStep(step) + ModelCatalog.jpegLevels.filter { it.step == step } + ModelCatalog.offered(step, keepSimple, current) +
-                    ShaderCatalog.forStep(step),
+                    (if (shadersApart) emptyList() else shaders),
                 pageMs
-            )
+            ) +
+            (if (shadersApart) bySpeed(shaders, pageMs) else emptyList())
+    }
 
     /**
      * [models] fastest first by their page times [pageMs] (pickers pass this device's,

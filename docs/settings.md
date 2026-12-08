@@ -148,6 +148,7 @@ A step's picker lists your imported models first, then the catalog's. Each group
 - Equal times keep the catalog's order.
 - Imported models go by their own time, and show even with **Keep it simple** on.
 - A family sits where its fastest level falls.
+- Exception: in Artifact removal, Anime4K Restore and Restore Soft come after the JPEG cleanups, though faster. They are not JPEG cleanups.
 
 A tap on a row picks it and closes the picker.
 

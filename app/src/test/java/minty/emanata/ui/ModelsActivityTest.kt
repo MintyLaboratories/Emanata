@@ -183,6 +183,18 @@ class ModelsActivityTest {
     }
 
     @Test
+    fun artifactRemovalListsTheJpegCleanupsThenAnime4KsRestores() {
+        val activity = open()
+        val card = allRows(activity).take(Models.forStep(AiStep.ARTIFACTS).size).map(::title)
+        val restores = ShaderCatalog.forStep(AiStep.ARTIFACTS).map(ModelNames::short)
+        assertEquals(10, restores.size)
+        assertEquals(restores, card.takeLast(restores.size))
+        assertEquals("Emanata Quick", card.first())
+        assertTrue(card.dropLast(restores.size).none { it in restores })
+        assertEquals("Emanata Quick Descreen", title(allRows(activity)[card.size]))
+    }
+
+    @Test
     fun theWaifu2xArtSetFollowsTheBuiltInFilterToDownload() {
         val activity = open()
         val row = allRows(activity)[Models.forStep(AiStep.ARTIFACTS).indexOf(ModelCatalog.VGG7_AUTO)]

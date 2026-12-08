@@ -172,6 +172,10 @@ class ViewerActivityTallTest {
         return (holder as PageAdapter.PageHolder).images[0]
     }
 
+    /** Waits for the shown tall page's own bitmap, made for the view's width, not a smaller preview standing in for it. */
+    private fun ViewerActivity.awaitPageBitmap() =
+        idleUntil("the page's own bitmap shown") { shownImage().let { it.drawable != null && it.drawable.intrinsicWidth == it.width } }
+
     private fun ViewerActivity.next() {
         onKeyDown(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_UP))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
@@ -225,7 +229,7 @@ class ViewerActivityTallTest {
         assertEquals(2, pager.currentItem)
         swipe(pager, 1)
         assertEquals(1, pager.currentItem)
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         val (top, bottom) = viewer.shownTop()
         assertEquals(bottom, top, 1f)
     }
@@ -239,7 +243,7 @@ class ViewerActivityTallTest {
         viewer.onKeyDown(KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN))
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
         assertEquals(1, pager.currentItem)
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         // A short drag on, let go: the pager springs back.
         pager.beginFakeDrag()
         pager.fakeDragBy(-pager.width * 0.05f)
@@ -249,7 +253,7 @@ class ViewerActivityTallTest {
         // Bound again where it is, it stays at its bottom.
         pager.adapter!!.notifyItemChanged(1)
         idle()
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         val (top, bottom) = viewer.shownTop()
         assertEquals(bottom, top, 1f)
     }
@@ -293,7 +297,7 @@ class ViewerActivityTallTest {
         idleUntil("the third page shown, no question") { asked() == null && pager.currentItem == 2 && viewer.shownImage().drawable != null }
         viewer.back()
         assertEquals(1, pager.currentItem)
-        idleUntil("the page shown") { viewer.shownImage().drawable != null }
+        viewer.awaitPageBitmap()
         val (landed, bottom) = viewer.shownTop()
         assertEquals(bottom, landed, 1f)
         viewer.back()
@@ -332,6 +336,48 @@ class ViewerActivityTallTest {
         assertEquals(Int.MAX_VALUE, opened?.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
         assertEquals(0f, topBefore, 0.5f)
         assertTrue("$presses presses", presses > 3)
+    }
+
+    /** Presses [step] until the reader asks to open another file (at most 50 times); that file's intent. */
+    private fun ViewerActivity.untilOpened(step: ViewerActivity.() -> Unit): Intent {
+        repeat(50) {
+            step()
+            shadowOf(this).nextStartedActivity?.let { return it }
+        }
+        throw AssertionError("no file opened")
+    }
+
+    @Test
+    @Config(sdk = [27])
+    fun aTallLooseImageReadOnThenGoneBackToInPlaceLandsAtItsBottomAndTheNextBackScrollsIt() {
+        prefs.volumeKeys = true
+        val images = listOf(140, 1000, 140).mapIndexed { i, h -> File(dir, "img${i + 1}.png").apply { writeBytes(TestImages.png(100, h)) } }
+        val controller = Robolectric.buildActivity(
+            ViewerActivity::class.java,
+            Intent(ApplicationProvider.getApplicationContext(), ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, images[1].absolutePath)
+        ).setup()
+        val viewer = controller.get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        fun showing(height: Int) = progress.visibility != View.VISIBLE &&
+            viewer.shownImage().drawable?.let { it.intrinsicHeight * 100 == it.intrinsicWidth * height } == true
+        idleUntil("the tall image shown, no question") { asked() == null && showing(1000) }
+        // Read through it to the next image; the reader reloads in place (singleTop), as on the device.
+        val nextImage = viewer.untilOpened { next() }
+        assertEquals(images[2].absolutePath, nextImage.getStringExtra(ViewerActivity.EXTRA_PATH))
+        controller.newIntent(nextImage)
+        idleUntil("the next image shown") { showing(140) }
+        viewer.back()
+        val backTo = shadowOf(viewer).nextStartedActivity
+        assertEquals(images[1].absolutePath, backTo?.getStringExtra(ViewerActivity.EXTRA_PATH))
+        controller.newIntent(backTo)
+        idleUntil("the tall image shown again") { showing(1000) }
+        val (top, bottom) = viewer.shownTop()
+        assertEquals(bottom, top, 1f)
+        // The next back scrolls it up instead of leaving it.
+        viewer.back()
+        assertNull(shadowOf(viewer).nextStartedActivity)
+        assertTrue("scrolled up from ${viewer.shownTop().first}", viewer.shownTop().first > top + 1f)
+        assertEquals(images[0].absolutePath, viewer.untilOpened { back() }.getStringExtra(ViewerActivity.EXTRA_PATH))
     }
 
     @Test

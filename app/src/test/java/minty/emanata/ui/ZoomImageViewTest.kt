@@ -33,7 +33,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -445,6 +447,50 @@ class ZoomImageViewTest {
         assertEquals(470f - 3200f, m[Matrix.MTRANS_Y], 0f)
         pass(50)
         assertEquals(470f - 3200f, values(v)[Matrix.MTRANS_Y], 0f)
+    }
+
+    @Test
+    fun aGlideUnderWayGoesOnWhereItWasHeadedWhenThePagesOwnBitmapArrives() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val frame = FrameLayout(activity)
+        activity.setContentView(frame)
+        /** A tall page's 26 x 256 preview, a little shorter than the page, at fit width in a 320 x 470 view, from its bottom when [atBottom]. */
+        fun standIn(atBottom: Boolean) = ZoomImageView(activity).also { v ->
+            frame.removeAllViews()
+            frame.addView(v, FrameLayout.LayoutParams(320, 470))
+            pass(0)
+            v.startAtBottom = atBottom
+            v.setImageBitmap(Bitmap.createBitmap(26, 256, Bitmap.Config.ARGB_8888))
+            v.setFitMode(ZoomImageView.FitMode.WIDTH)
+            pass(0)
+        }
+
+        // Landed at its bottom, back glides it up most of a screen; the page's own bitmap arrives meanwhile.
+        val up = standIn(atBottom = true)
+        val from = values(up)[Matrix.MTRANS_Y]
+        assertEquals(470f - 3151f, from, 0.5f)
+        assertTrue(up.scrollPage(-0.9f))
+        assertTrue(up.flinging)
+        up.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
+        pass(500)
+        assertEquals((from + 0.9f * 470).roundToInt().toFloat(), values(up)[Matrix.MTRANS_Y], 1f)
+
+        // One gliding down to the preview's bottom ends at the page's.
+        val down = standIn(atBottom = false)
+        assertTrue(down.scrollPage(10f))
+        assertTrue(down.flinging)
+        down.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
+        pass(500)
+        assertEquals(470f - 3200f, values(down)[Matrix.MTRANS_Y], 0f)
+
+        // One due to have ended, the main thread too busy to run its frames, still ends where it was headed.
+        val late = standIn(atBottom = true)
+        val lateFrom = values(late)[Matrix.MTRANS_Y]
+        assertTrue(late.scrollPage(-0.9f))
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        late.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
+        pass(500)
+        assertEquals((lateFrom + 0.9f * 470).roundToInt().toFloat(), values(late)[Matrix.MTRANS_Y], 1f)
     }
 
     @Test

@@ -228,17 +228,20 @@ class ModelPickerTest {
     @Test
     fun starsScaleToTheFastestTimeHere() {
         val times = PageTimes.of(app)
-        // The lightest chain ran here at 3 s against its catalog's 140 ms: every model is slower here, the fastest at 3 s.
-        times.keep(ShaderCatalog.byId("anime4k-upscale-s")!!, 3_000)
+        // The lightest chain ran here at 3 s against its catalog's 48 ms: every model is slower here, the fastest at 3 s.
+        val lightest = ShaderCatalog.byId("anime4k-restore-s")!!
+        assertEquals(48L, lightest.pageMs)
+        assertEquals(lightest.pageMs, (ModelCatalog.all + ShaderCatalog.all).minOf { it.pageMs })
+        times.keep(lightest, 3_000)
         assertEquals(3_000, ModelRatings.fastestMs(times::estimate))
         val a = ShaderCatalog.byId("anime4k-a-s")!!
-        assertEquals(3_857, times.estimate(a))
-        // Full stars up to 3 s here: 9. Scaled to the catalog's fastest, full stars up to the 1 s goal: 7.
-        assertEquals(7, ModelRatings.speed(times.estimate(a), ModelRatings.fastestMs()))
+        assertEquals(104L * 3_000 / 48, times.estimate(a))
+        // Full stars up to 3 s here: 6. Scaled to the catalog's fastest, full stars up to the 1 s goal: 5.
+        assertEquals(5, ModelRatings.speed(times.estimate(a), ModelRatings.fastestMs()))
         val row = rowOf(picker(AiStep.UPSCALE, keepSimple = false, current = a.id), "Anime4K A (sharp) 2×")
-        assertEquals(9, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
+        assertEquals(6, row.findViewById<StarsView>(R.id.ai_model_speed).halves)
         info(row).performClick()
-        assertEquals(9, ratings(row).first { it.first == "Speed" }.second)
+        assertEquals(6, ratings(row).first { it.first == "Speed" }.second)
     }
 
     @Test

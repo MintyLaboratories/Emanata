@@ -10,7 +10,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import kotlin.math.roundToLong
 
 /** Page times learned on this device: kept by model and its files, blended page by page, written only on a real change, read back by a new instance; unlearned ones scaled alike. */
 @RunWith(RobolectricTestRunner::class)
@@ -99,10 +98,10 @@ class PageTimesTest {
         val times = PageTimes(File(tmp.root, "times"))
         val chain = ShaderCatalog.byId("anime4k-a-s")!!
         val other = ShaderCatalog.byId("anime4k-c-l")!!
-        // One engine learned: the other scales by it, a device's speed counting for both, less the shader times' warmth.
+        // One engine learned: the other scales by it, a device's speed counting for both.
         times.keep(upscale, upscale.pageMs * 2)
-        assertEquals(2.0 / ShaderCatalog.WARM, times.ratio(PageTimes.Engine.SHADER), 0.001)
-        assertEquals((other.pageMs * (2.0 / ShaderCatalog.WARM)).roundToLong(), times.estimate(other))
+        assertEquals(2.0, times.ratio(PageTimes.Engine.SHADER), 0.001)
+        assertEquals(other.pageMs * 2, times.estimate(other))
         // Once learned, each engine scales by its own.
         times.keep(chain, chain.pageMs / 2)
         assertEquals(0.5, times.ratio(PageTimes.Engine.SHADER), 0.001)
@@ -112,13 +111,26 @@ class PageTimesTest {
     }
 
     @Test
-    fun onlyShaderChainsLearnedScaleNcnnModelsByTheirWarmth() {
+    fun onlyShaderChainsLearnedScaleNcnnModelsAlike() {
         val times = PageTimes(File(tmp.root, "times"))
         val chain = ShaderCatalog.byId("anime4k-a-ul")!!
-        // Ran cool at its catalog time over the warmth: this device is the reference tablet.
-        times.keep(chain, (chain.pageMs / ShaderCatalog.WARM).roundToLong())
-        assertEquals(1.0, times.ratio(PageTimes.Engine.NCNN), 0.01)
-        assertEquals(descreen.pageMs.toDouble(), times.estimate(descreen).toDouble(), descreen.pageMs * 0.01)
+        times.keep(chain, chain.pageMs * 2)
+        assertEquals(2.0, times.ratio(PageTimes.Engine.NCNN), 0.001)
+        assertEquals(descreen.pageMs * 2, times.estimate(descreen))
+    }
+
+    @Test
+    fun aTimeLearnedUnderAnOlderCatalogTimeScalesByTheCurrentOne() {
+        val file = File(tmp.root, "times")
+        val learned = ShaderCatalog.byId("anime4k-c-ul")!!
+        val other = ShaderCatalog.byId("anime4k-a-ul")!!
+        // Learned when the catalog said twice what it says now, at the current catalog time.
+        file.writeText("${learned.id}\t${learned.fingerprint}\t${learned.pageMs}\t${learned.pageMs * 2}\n")
+        val times = PageTimes(file)
+        assertEquals(learned.pageMs, times.pageMs(learned))
+        assertEquals(1.0, times.ratio(PageTimes.Engine.SHADER), 0.001)
+        assertEquals(other.pageMs, times.estimate(other))
+        assertEquals(descreen.pageMs, times.estimate(descreen))
     }
 
     @Test

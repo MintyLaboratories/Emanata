@@ -447,10 +447,11 @@ class TileEngineTest {
         assertEquals(Fallback.FAILED, run.fallback)
         assertEquals(listOf(128, 96, 64), model.inputs.map { it.width })
         val inner = FakeModel(scale = 1, reach = 3, bufferAbove = 10, onRun = ::bounded)
-        val one = Session(OneSize(inner, 48), ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 48)
+        val one = Session(OneSize(inner, 128), ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128)
         inner.inputs.clear()
         assertEquals(Fallback.FAILED, TileEngine.run(one, page(200, 150)).fallback)
         assertEquals("a model of one size has no smaller", 1, inner.inputs.size)
+        assertEquals(128, one.ceiling)
     }
 
     @Test

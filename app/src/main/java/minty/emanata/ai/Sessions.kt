@@ -523,7 +523,11 @@ internal object Sessions {
                                 }
                                 hear
                             } else null
-                            val whole = if (untiled) wholeFits(g, max(measured * element / 4, check.peakBytes / (size.toLong() * size)), budget, info.maxBufferBytes) else null
+                            val perPixel = max(measured * element / 4, check.peakBytes / (size.toLong() * size))
+                            val whole = if (untiled) wholeFits(g, perPixel, budget, info.maxBufferBytes) else null
+                            if (whole != null) {
+                                Log.i(TAG, "$name: pages up to ${min(budget, info.maxBufferBytes) / perPixel / 1000} kpx in one go, $perPixel bytes per pixel")
+                            }
                             return Session(model, g, size, half, tooLarge = tooLarge, paced = paced, untiled = whole).also { kept = true }
                         }
                         // fp16 rounding past the margin shows at every size.

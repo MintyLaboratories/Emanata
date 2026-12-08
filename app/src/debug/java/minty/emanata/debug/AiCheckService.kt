@@ -168,14 +168,15 @@ import kotlin.math.max
  *   should have them. With `save`, both as PNG.
  *
  * or, to bench one model or shader chain closely: `--es do a3 [--es kind ncnn|catalog|user|shader]
- *  --es ref <.param path | catalog id | imported model id | shader id> [--es size 1000x1500] [--es tiles 128,192,256,384]
+ *  --es ref <.param path | catalog id | imported model id | shader id> [--es size 1000x1500] [--es tiles 128,192,256,384, 0 for the size it opened at]
  *  [--ei reps 3] [--ef cool 0.85] [--ei stops 5] [--es seam <WxH>] [--ez seamonly false] [--es label <name>] [--ez fp16 true] [--ei threads 4]`
  *
  * or, for a shader chain against its ncnn twin: `--es do a3psnr --es shader <shader id> --es ref <.param of the twin>
  *  [--es size 1000x1500] [--es tiles <tile>] [--ez fp16 true] [--ei threads 4]`
  *
- * - a3: opens it on the GPU (`a3open`: time, geometry, the PSS and graphics memory it took), then
- *   per tile size that fits: waits for thermal status none and headroom below `cool` (up to
+ * - a3: opens it on the GPU (`a3open`: time, geometry, the PSS and graphics memory it took; a catalog
+ *   model the catalog runs untiled as the reader opens it, within the device's model memory), then
+ *   per tile size that fits (0: the session as opened, `whole` when the page ran in one go): waits for thermal status none and headroom below `cool` (up to
  *   [COOL_TIME_MAX_S]), one warm-up page and `reps` timed pages (`a3time`: each page's time,
  *   tile times, `memWarm` and `mem`: base and peak resident, PSS and graphics memory through
  *   the warm-up and through the timed pages, `sysRun`: [DeviceClocks.summary] through the timed
@@ -594,7 +595,7 @@ class AiCheckService : Service() {
                 downloader.download(m)
                 result.put("ms", SystemClock.elapsedRealtime() - t1).put("installed", store.installed(m))
                     .put("sha256", m.files.all { ModelDownloader.sha256(java.io.File(store.dir(m), it.name)) == it.sha256 })
-                val session = if (m is CatalogModel) Sessions.open(LibNcnn, store.files(m)!!, threads, gpu = true, fp16 = fp16) else null
+                val session = if (m is CatalogModel) openAsReader(m, store.files(m)!!, fp16, threads) else null
                 if (m is ShaderModel) {
                     result.put("opened", JSONObject.NULL).put("note", "a shader chain: time it with do shaders")
                 } else if (session == null) {
@@ -898,17 +899,26 @@ class AiCheckService : Service() {
                 ?: return null
             return A3Open(s, null, SystemClock.elapsedRealtime() - t0)
         }
+        val catalog = if (kind == "catalog") ModelCatalog.byId(ref) ?: return null else null
         val files = when (kind) {
             "catalog" -> {
-                val m = ModelCatalog.byId(ref) ?: return null
-                if (!store.installed(m)) ModelDownloader(store).download(m)
-                store.files(m)!!
+                if (!store.installed(catalog!!)) ModelDownloader(store).download(catalog)
+                store.files(catalog)!!
             }
             "user" -> store.userFiles(store.userDir(ref))
             else -> ModelFiles(File(ref), File(ref.removeSuffix(".param") + ".bin"))
         }
-        val s = Sessions.open(LibNcnn, files, threads, gpu = true, fp16 = fp16) ?: return null
+        val s = openAsReader(catalog, files, fp16, threads) ?: return null
         return A3Open(s, { Sessions.open(LibNcnn, files, threads, gpu = false) }, SystemClock.elapsedRealtime() - t0)
+    }
+
+    /**
+     * [files] opened on the GPU; a catalog model the catalog runs untiled ([CatalogModel.untiled]) as the reader
+     * opens it, within the device's model memory, so a page that fits runs in one go.
+     */
+    private fun openAsReader(m: CatalogModel?, files: ModelFiles, fp16: Boolean, threads: Int): Session? {
+        val untiled = m?.untiled ?: return Sessions.open(LibNcnn, files, threads, gpu = true, fp16 = fp16)
+        return Sessions.open(LibNcnn, files, threads, gpu = true, fp16 = fp16, memoryBytes = ModelMemory.of(this), untiled = untiled)
     }
 
     /** Waits for thermal status none and headroom below [below], up to [COOL_TIME_MAX_S]; the seconds waited. */
@@ -979,10 +989,11 @@ class AiCheckService : Service() {
                     .put("own", s.sizeFor(w, h)).put("pssOpenMb", (m1.pssKb - m0.pssKb) / 1024).put("graphicsOpenMb", (m1.graphicsKb - m0.graphicsKb) / 1024)
             )
             val page = SyntheticPage.draw(w, h)
-            for (size in tiles.filter { TilePlan.fits(it, g) && !seamOnly }) {
+            for (size in tiles.filter { (it == 0 || TilePlan.fits(it, g)) && !seamOnly }) {
                 val waited = a3Cool(cool)
                 val before = a3State()
-                val session = Session(s.model, g, size)
+                // 0: the session as opened, a page in one go where it runs untiled.
+                val session = if (size == 0) s else Session(s.model, g, size)
                 val warmSampler = RunSampler()
                 val w0 = SystemClock.elapsedRealtime()
                 val warm = TileEngine.run(session, page, UNLIMITED)
@@ -1009,7 +1020,7 @@ class AiCheckService : Service() {
                 val median = Stats.percentile(pages.sorted(), 50)
                 val stopped = (0 until stops).map { a3Stop(session, page, median / 2) }
                 log(
-                    JSONObject().put("a3time", name).put("kind", kind).put("page", "${w}x$h").put("tile", size).put("tiles", planned).put("cooledS", waited)
+                    JSONObject().put("a3time", name).put("kind", kind).put("page", "${w}x$h").put("tile", size).put("whole", size == 0 && s.whole(w, h)).put("tiles", planned).put("cooledS", waited)
                         .put("warmUpMs", warmMs).put("pages", JSONArray(pages)).put("pageMs", Stats.summary(pages)).put("tileMs", Stats.summary(tileMs))
                         .put("fallback", fallback?.name ?: JSONObject.NULL)
                         .put("memWarm", warmSampler.peaks.toJson()).put("mem", sampler.peaks.toJson()).put("sysRun", DeviceClocks.summary(sampler.clocks))
@@ -1048,8 +1059,8 @@ class AiCheckService : Service() {
             val whole = Session(cpu.model, cpu.geometry, 320)
             TileEngine.run(whole, page, UNLIMITED).bitmap?.let { b -> pixels(b).also { b.recycle() } }
         }
-        val outs = tiles.filter { TilePlan.fits(it, g) }.associateWith { size ->
-            TileEngine.run(Session(s.model, g, size), page, UNLIMITED).bitmap?.let { b -> pixels(b).also { b.recycle() } }
+        val outs = tiles.filter { it == 0 || TilePlan.fits(it, g) }.associateWith { size ->
+            TileEngine.run(if (size == 0) s else Session(s.model, g, size), page, UNLIMITED).bitmap?.let { b -> pixels(b).also { b.recycle() } }
         }
         for ((size, out) in outs) {
             val line = JSONObject().put("a3seam", name).put("page", "${w}x$h").put("tile", size)
@@ -1057,7 +1068,7 @@ class AiCheckService : Service() {
                 log(line.put("failed", true))
                 continue
             }
-            val plan = TilePlan.tiles(w, h, size, g)
+            val plan = if (size == 0) emptyList() else TilePlan.tiles(w, h, size, g)
             val joinX = plan.map { it.dx }.filter { it > 0 }.toSet()
             val joinY = plan.map { it.dy }.filter { it > 0 }.toSet()
             val nearX = BooleanArray(ow) { x -> joinX.any { abs(x - it) <= 2 } }
@@ -1079,7 +1090,10 @@ class AiCheckService : Service() {
             val otherSize = outs.keys.firstOrNull { it != size && outs[it] != null }
             if (otherSize != null) {
                 val d = diff(out, outs[otherSize]!!)
-                line.put("vsTile", otherSize).put("vsTileMax", d.max).put("vsTileOver2", d.over2)
+                line.put("vsTile", otherSize).put("vsTileMax", d.max).put("vsTileOver2", d.over2).put("vsTileMean", Stats.round1(d.mean * 100) / 100)
+                // Without a margin-wide border, where a page in one go sees the model's own padding and tiles the repeated edge.
+                val inner = (g.margin * g.scale).let { b -> outs[otherSize]!!.indices.filter { i -> (i % ow) in b until ow - b && (i / ow) in b until h * g.scale - b } }
+                if (inner.isNotEmpty()) line.put("vsTileInnerMax", diff(IntArray(inner.size) { out[inner[it]] }, IntArray(inner.size) { outs[otherSize]!![inner[it]] }).max)
                 if (reference == null) line.put("pass", d.max <= 1)
             }
             log(line)

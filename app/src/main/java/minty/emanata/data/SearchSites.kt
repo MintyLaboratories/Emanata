@@ -23,6 +23,9 @@ data class SearchSite(val name: String, val template: String, val enabled: Boole
     /** [template] read, `{q}` still in it; null unless it is usable ([SearchSites.templateProblem]). */
     private val web: WebUrl? get() = WebUrl.parse(template.trim())?.takeIf { SearchSites.QUERY in it.rest }
 
+    /** True when [template] can be searched ([SearchSites.templateProblem]); a stored site that cannot stays listed, offered nowhere. */
+    val usable: Boolean get() = web != null
+
     /** The host searched (ASCII, lowercase); null when the template is not usable. */
     val host: String? get() = web?.host
 
@@ -44,8 +47,8 @@ enum class SearchOpen(val key: String) {
 /** The search sites, in order, each enabled or not; a disabled site stays listed. */
 data class SearchSites(val all: List<SearchSite>) {
 
-    /** The enabled sites, in order: what pickers offer. */
-    val enabled: List<SearchSite> get() = all.filter { it.enabled }
+    /** The enabled sites that are [SearchSite.usable], in order: what pickers offer. */
+    val enabled: List<SearchSite> get() = all.filter { it.enabled && it.usable }
 
     /** The enabled site named [name] (case ignored), or null. */
     fun enabled(name: String): SearchSite? = enabled.firstOrNull { it.name.equals(name, ignoreCase = true) }
@@ -108,7 +111,10 @@ data class SearchSites(val all: List<SearchSite>) {
             return null
         }
 
-        /** The sites [encoded] holds, those not usable dropped; [PRESETS] when nothing was stored or it cannot be read. */
+        /**
+         * The sites [encoded] holds, those without a name or with another's dropped; a template that
+         * is not usable is kept, so Settings shows it to be fixed. [PRESETS] when nothing was stored or it cannot be read.
+         */
         fun decode(encoded: String?): SearchSites {
             if (encoded == null) return PRESETS
             val arr = runCatching { JSONArray(encoded) }.getOrNull() ?: return PRESETS
@@ -118,7 +124,10 @@ data class SearchSites(val all: List<SearchSite>) {
                 val name = (o.opt("name") as? String)?.trim() ?: continue
                 val url = (o.opt("url") as? String)?.trim() ?: continue
                 val on = o.opt("on") as? Boolean ?: true
-                if (SearchSites(out).problem(name, url) == null) out += SearchSite(name, url, on)
+                when (SearchSites(out).problem(name, url)) {
+                    Problem.NO_NAME, Problem.SAME_NAME -> {}
+                    else -> out += SearchSite(name, url, on)
+                }
             }
             return SearchSites(out)
         }

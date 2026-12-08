@@ -157,10 +157,15 @@ class SearchSitesTest {
     }
 
     @Test
-    fun decodingDropsBadSitesAndFallsBackToPresetsOnGarbage() {
-        val json = """[{"name":"A","url":"https://a.example/?q={q}"},{"name":"X","url":"file:///{q}"},{"name":"a","url":"https://z.example/{q}"},""" +
-            """{"url":"https://y.example/{q}"},3,{"name":"B","url":"https://b.example/find/{q}","on":false}]"""
-        assertEquals(listOf(a, b), SearchSites.decode(json).all)
+    fun decodingDropsNamelessSitesKeepsUnusableOnesUnofferedAndFallsBackToPresetsOnGarbage() {
+        val json = """[{"name":"A","url":"https://a.example/?q={q}"},{"name":"X","url":"https://{q}.example/"},{"name":"a","url":"https://z.example/{q}"},""" +
+            """{"url":"https://y.example/{q}"},3,{"name":" ","url":"https://w.example/{q}"},{"name":"B","url":"https://b.example/find/{q}","on":false}]"""
+        val x = SearchSite("X", "https://{q}.example/")
+        val sites = SearchSites.decode(json)
+        assertEquals(listOf(a, x, b), sites.all)
+        assertEquals(listOf(a), sites.enabled)
+        assertNull(sites.enabled("X"))
+        assertEquals(listOf("A", "B"), sites.withEnabled(2, true).enabled.map { it.name })
         assertEquals(SearchSites.PRESETS, SearchSites.decode("not json"))
         assertEquals(SearchSites.PRESETS, SearchSites.decode(null))
     }

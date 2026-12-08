@@ -82,6 +82,7 @@ enum class ModelBlurb {
     DESCREEN_V2,
     DESCREEN_V3,
     ARTIFACT_REMOVAL,
+    ARTIFACT_REMOVAL_V3,
     JPEG_QUICK,
     JPEG_QUICK_MANGA,
     JPEG_QUICK_SMOOTH,
@@ -99,6 +100,13 @@ enum class ModelBlurb {
     ANIME4K_RESTORE,
     ANIME4K_RESTORE_SOFT
 }
+
+/**
+ * A 1x model run untiled where a page fits ([Sessions.attempt]): one whose reach, [reach] input
+ * pixels, is too wide for the usual tiles. Its tiles, for pages past the GPU's memory, keep
+ * that much margin.
+ */
+data class Untiled(val reach: Int)
 
 /** One file of a model: stored as [name], downloaded from [url], [bytes] long with SHA-256 [sha256] (lowercase hex). */
 data class ModelFile(val name: String, val url: String, val bytes: Long, val sha256: String)
@@ -121,6 +129,7 @@ interface FileSet {
  * [blurb]: what it does, where known. [tiles]: the GPU tile sizes each device chooses among
  * for it by timing ([TileTuning]), where they fit; empty: [TileSizing.DEFAULT_MAX] at most.
  * [level]: its size in a family of one network's sizes; null for a model in one size.
+ * [untiled]: run untiled where a page fits; null for tiles always.
  */
 data class CatalogModel(
     override val id: String,
@@ -133,7 +142,8 @@ data class CatalogModel(
     override val pageMs: Long = 0,
     val blurb: ModelBlurb? = null,
     val tiles: List<Int> = TileSizing.CANDIDATES,
-    override val level: ModelLevel? = null
+    override val level: ModelLevel? = null,
+    val untiled: Untiled? = null
 ) : AiModel, FileSet {
     override val files: List<ModelFile> get() = listOf(param, bin)
 
@@ -251,6 +261,17 @@ object ModelCatalog {
             file("artifact-removal/models/opencomic-ai-artifact-removal-compact-v2.bin", 1195348, "319f91018d86181803ca9b51bbaeb954519f20d5028c9f6236b8010f4b91c500"),
             pageMs = 5_100,
             blurb = ModelBlurb.ARTIFACT_REMOVAL
+        ),
+        // Reach 90-120 px (24 blocks at a quarter of the size, after a pixel unshuffle): untiled where a page fits.
+        // pageMs: a page in one go; in 512 px tiles with the 120 px margin a page takes about 4 times as long.
+        CatalogModel(
+            "opencomic-ai-artifact-removal-balanced-v3-ps", "OpenComic AI Artifact Removal Balanced v3", AiStep.ARTIFACTS, 1, ModelSource.OPENCOMIC,
+            file("artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.param", 34_114, "5a2be4c0f4b55fdf5aa325ec7549d07e843d9c2e3ef88eb5432f92221120c858"),
+            file("artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.bin", 8_435_508, "d17639ba6b5e1a38d5de2b1699dedccbd43f970b892ba82b0d3245790dd526db"),
+            pageMs = 3_000,
+            blurb = ModelBlurb.ARTIFACT_REMOVAL_V3,
+            tiles = emptyList(),
+            untiled = Untiled(reach = 120)
         ),
         CatalogModel(
             "opencomic-ai-descreen-hard-compact-v2", "OpenComic AI Descreen Hard Fast v2", AiStep.DESCREEN, 1, ModelSource.OPENCOMIC,

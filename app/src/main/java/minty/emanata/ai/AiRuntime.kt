@@ -128,6 +128,9 @@ internal interface TileModel : AutoCloseable {
      */
     fun takePeak(): Long = 0
 
+    /** Bytes of the largest GPU buffer its last run asked for; 0 on the CPU or where not counted. */
+    fun largestBuffer(): Long = 0
+
     /**
      * Bytes its weights took as it opened: the native heap's growth (weights as transformed
      * for the kernels, often larger than the file) and, on the GPU, its memory's growth; other
@@ -275,6 +278,8 @@ internal object LibNcnn : InferenceRuntime {
         }
 
         override fun takePeak(): Long = worker.run { if (handle != 0L) nPeak(handle) else 0L }
+
+        override fun largestBuffer(): Long = worker.run { if (handle != 0L) nLargestBuffer(handle) else 0L }
 
         override fun weightBytes(): Long = worker.run { if (handle != 0L) nWeights(handle) else 0L }
 

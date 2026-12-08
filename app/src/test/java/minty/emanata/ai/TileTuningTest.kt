@@ -83,7 +83,10 @@ class TileTuningTest {
     @Test
     fun catalogModelsOfferEveryCandidateSize() {
         assertEquals(listOf(192, 256, 384, 512), TileSizing.CANDIDATES)
-        assertTrue(ModelCatalog.all.all { it.tiles == TileSizing.CANDIDATES })
+        // Untiled models skip tile timing: one go where a page fits, else the largest tiles that fit.
+        val (untiled, tiled) = ModelCatalog.all.partition { it.untiled != null }
+        assertTrue(tiled.all { it.tiles == TileSizing.CANDIDATES })
+        assertTrue(untiled.all { it.tiles.isEmpty() })
         assertTrue("past the default, so devices choose", TileSizing.CANDIDATES.any { it > TileSizing.DEFAULT_MAX })
     }
 

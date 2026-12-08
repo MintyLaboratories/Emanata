@@ -95,7 +95,7 @@ class ModelPickerTest {
         // Slow ones last.
         assertEquals("LSDIR 4×", all.last())
         assertEquals(
-            listOf("None", "Anime4K Restore", "Anime4K Restore Soft", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "waifu2x art", "OpenComic"),
+            listOf("None", "Anime4K Restore", "Anime4K Restore Soft", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "OpenComic Balanced", "waifu2x art", "OpenComic"),
             rows(picker(AiStep.ARTIFACTS)).map(::name)
         )
         assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))

@@ -231,6 +231,8 @@ Medians of 3 pages after a warm-up on the same tablet, each model started cool (
 | Model | Step | Setup | Margin | Tiles | Cool | Warm | Peak resident |
 |---|---|---|---|---|---|---|---|
 | OpenComic AI Artifact Removal Fast v2 | artifacts, 1x | GPU fp16, 192 px | 16 px | 70 | 5.1 s | 7.1 s | 299 MB |
+| OpenComic AI Artifact Removal Balanced v3 | artifacts, 1x | GPU fp16, whole page | none | 1 | 3.0 s | not run | 441 MB |
+| OpenComic AI Artifact Removal Balanced v3 | artifacts, 1x | GPU fp16, 512 px | 120 px | 24 | 12.6 s | not run | 278 MB |
 | OpenComic AI Descreen Hard Fast v2 | descreen, 1x | GPU fp16, 192 px | 15 px | 70 | 5.1 s | 7.1 s | 301 MB |
 | OpenComic AI Descreen Hard Fast v3 | descreen, 1x | GPU fp16, 192 px | 21 px | 77 | 15.4 s | 17.8 s | 292 MB |
 | OpenComic AI Upscale Fast v2 2x | upscale | GPU fp16, 192 px | 20 px | 70 | 5.5 s | 5.4 to 8.3 s | 301 MB |
@@ -252,6 +254,7 @@ ArtCNN, CuNNy and Anime4K:
 
 Findings:
 
+- Balanced v3 in one go took 3.0 s at 1000x1500 and 3.1 s at 1203x1799, and 2.8 to 2.9 s a page in the reader (synthetic JPEG pages of both sizes); its graphics memory peaked at 297 and 414 MB, against 109 MB in tiles.
 - Warm, models took up to 1.5 times as long as cool (single pages of the download check reached 21.4 s), still within the page time; the AI gate stops runs once the forecast headroom reaches 0.9.
 - Real-ESRGAN AnimeVideo v3 and LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16 (more than rounding), so they run in fp32.
 - 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and a model whose output would pass 32 MP runs as its 2x version or as the fallback upscaler says, never on a reduced input ([AI engine](ai-engine.md#output-over-32-mp)).
@@ -266,12 +269,13 @@ The survey covered every model OpenComic AI's desktop app offers from its model 
 | Models | License | Source | Result |
 |---|---|---|---|
 | OpenComic AI Artifact Removal Fast v2; Descreen Hard Fast v2 and v3; Upscale Fast v2 2x, 3x, 4x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog |
+| OpenComic AI Artifact Removal Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | catalog, untiled where a page fits ([AI engine](ai-engine.md#untiled-pages)): 3.0 s a page, 12.6 s in tiles |
 | OpenComic AI Upscale Fast v3 2x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 20.2 and 20.0 s started cool (two runs), 27.5 s warm |
 | OpenComic AI Upscale Fast v3 3x, 4x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | GPU tiles show seams in both precisions; CPU: 56 and 79 s |
 | OpenComic AI Descreen Hard Balanced v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 84 s |
 | OpenComic AI Upscale Balanced v3 2x | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: about 97 s; 3x and 4x not run |
 | OpenComic AI Balanced and Quality v2 (each step) | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | too slow: 2 to 14 minutes (the 2x upscalers ran only on the CPU; 3x and 4x not run) |
-| OpenComic AI Artifact Removal Balanced and Quality v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | refused: output still changes 64 px from a cut |
+| OpenComic AI Artifact Removal Quality v3 | CC BY 4.0 | [OpenComic AI](https://github.com/ollm/opencomic-ai-training) | refused: output still changes 64 px from a cut |
 | Real-ESRGAN AnimeVideo v3 2x, 3x, 4x | BSD-3-Clause | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | catalog |
 | Real-ESRGAN General v3 4x, General WDN v3 4x | BSD-3-Clause | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | too slow: 50.6 and 60.0 s |
 | Real-ESRGAN x4plus Anime | BSD-3-Clause | [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) | the system ended the app while it checked the model (past 1.8 GB resident) |

@@ -178,7 +178,9 @@ object TileSizing {
      * (at the estimate's bytes per pixel, or the [measured] ones when more), keep each feature
      * map within [maxBufferBytes] (at [elementBytes] per value) and leave [geometry] a core.
      * The best is the largest up to [max], or, when its core keeps less than [MIN_KEPT] of it,
-     * the smallest larger one that keeps that much (else the largest).
+     * the smallest larger one that keeps that much (else the largest). With [measuredOnly] and
+     * [measured] known, the measured bytes alone count, for memory and for the largest map
+     * (a model whose features shrink, which the estimate would overstate many times).
      */
     fun candidates(
         budgetBytes: Long,
@@ -187,11 +189,16 @@ object TileSizing {
         max: Int = DEFAULT_MAX,
         maxBufferBytes: Long = Long.MAX_VALUE,
         elementBytes: Int = 4,
-        measured: Long = 0
+        measured: Long = 0,
+        measuredOnly: Boolean = false
     ): List<Int> {
-        val per = bytesPerPixel(widest, geometry.scale, measured)
+        val only = measuredOnly && measured > 0
+        val per = if (only) measured else bytesPerPixel(widest, geometry.scale, measured)
         val limit = BufferLimit(maxBufferBytes, widest, elementBytes)
-        val fit = SIZES.filter { it.toLong() * it * per <= budgetBytes && TilePlan.fits(it, geometry, limit) }
+        val fit = SIZES.filter {
+            val bytes = it.toLong() * it * per
+            bytes <= budgetBytes && if (only) bytes <= maxBufferBytes && TilePlan.fits(it, geometry) else TilePlan.fits(it, geometry, limit)
+        }
         if (fit.isEmpty()) return emptyList()
         val capped = fit.firstOrNull { it <= max }
         val best = if (capped != null && kept(capped, geometry) >= MIN_KEPT) capped else fit.lastOrNull { kept(it, geometry) >= MIN_KEPT } ?: fit.first()
@@ -206,8 +213,9 @@ object TileSizing {
         max: Int = DEFAULT_MAX,
         maxBufferBytes: Long = Long.MAX_VALUE,
         elementBytes: Int = 4,
-        measured: Long = 0
-    ): Int? = candidates(budgetBytes, widest, geometry, max, maxBufferBytes, elementBytes, measured).firstOrNull()
+        measured: Long = 0,
+        measuredOnly: Boolean = false
+    ): Int? = candidates(budgetBytes, widest, geometry, max, maxBufferBytes, elementBytes, measured, measuredOnly).firstOrNull()
 }
 
 /**
@@ -256,8 +264,9 @@ internal object Sessions {
         canceled: () -> Boolean = { false },
         tuning: TileTuning? = null,
         clock: () -> Long = SystemClock::elapsedRealtime,
-        hold: () -> Boolean = { false }
-    ): Session? = attempt(runtime, files, threads, gpu, maxTile, fp16, memoryBytes, canceled, tuning, clock, hold).session
+        hold: () -> Boolean = { false },
+        untiled: Untiled? = null
+    ): Session? = attempt(runtime, files, threads, gpu, maxTile, fp16, memoryBytes, canceled, tuning, clock, hold, untiled).session
 
     /**
      * [files] opened through [runtime]: on the GPU when [gpu] and one is usable, in fp16 when
@@ -274,6 +283,11 @@ internal object Sessions {
      * large ([TileChoice.ceiling]), also when the app ends while it runs for the first time.
      * A model that fails its checks in fp16 at every size is opened in fp32 from then on
      * ([TileTuning.fp16Fails]).
+     *
+     * With [untiled] (a 1x model the catalog marks): its reach is taken as given where the probe
+     * cannot settle it, tiles are the largest that fit by the measured bytes per pixel (up to
+     * [TileSizing.SIZES]' largest), and on the GPU a page whose working memory fits the budget
+     * one tile may take runs in one go ([Session.whole]).
      */
     fun attempt(
         runtime: InferenceRuntime,
@@ -286,15 +300,18 @@ internal object Sessions {
         canceled: () -> Boolean = { false },
         tuning: TileTuning? = null,
         clock: () -> Long = SystemClock::elapsedRealtime,
-        hold: () -> Boolean = { false }
+        hold: () -> Boolean = { false },
+        untiled: Untiled? = null
     ): Opening = TileEngine.exclusive(canceled) {
-        openAlone(runtime, files, threads, gpu, maxTile, fp16, memoryBytes, canceled, tuning, clock, hold)
+        openAlone(runtime, files, threads, gpu, maxTile, fp16, memoryBytes, canceled, tuning, clock, hold, untiled)
     }
 
     private fun openAlone(
-        runtime: InferenceRuntime, files: ModelFiles, threads: Int, gpu: Boolean, maxTile: Int, fp16: Boolean,
-        memoryBytes: Long, canceled: () -> Boolean, tuning: TileTuning?, clock: () -> Long, hold: () -> Boolean
+        runtime: InferenceRuntime, files: ModelFiles, threads: Int, gpu: Boolean, tileCap: Int, fp16: Boolean,
+        memoryBytes: Long, canceled: () -> Boolean, tuning: TileTuning?, clock: () -> Long, hold: () -> Boolean, untiled: Untiled?
     ): Opening {
+        val maxTile = if (untiled != null) TileSizing.SIZES.max() else tileCap
+        val only = untiled != null
         if (!runtime.available) return Opening.refused(ModelRefusal.RUNTIME)
         val name = files.param.name
         val param = runCatching { files.param.readText() }.getOrNull()
@@ -322,7 +339,7 @@ internal object Sessions {
             val work = memoryBytes - weights
             val t0 = SystemClock.elapsedRealtime()
             val probed = try {
-                ModelProbe.probe(cpu, canceled, work)
+                ModelProbe.probe(cpu, canceled, work, untiled?.reach ?: 0)
             } catch (e: ModelProbe.Unfit) {
                 Log.w(TAG, "$name: cannot measure: ${e.message}")
                 return Opening.refused(e.reason, if (e.bytes > 0) weights + e.bytes else 0, memoryBytes)
@@ -330,14 +347,16 @@ internal object Sessions {
             val geometry = probed.geometry
             val measured = probed.bytesPerPixel
             Log.i(TAG, "$name: $geometry, ${measured / 1024} KB per input pixel, measured on the CPU (${SystemClock.elapsedRealtime() - t0} ms)")
-            val size = TileSizing.pick(min(TileSizing.CPU_BUDGET_BYTES, work), widest, geometry, maxTile, measured = measured)
+            val size = TileSizing.pick(min(TileSizing.CPU_BUDGET_BYTES, work), widest, geometry, maxTile, measured = measured, measuredOnly = only)
             val info = if (gpu) runtime.gpu() else null
-            // The CPU's output to check the GPU's against, in tiles the CPU's memory holds when any does.
-            val reference = size ?: TileSizing.SIZES.lastOrNull {
+            // The CPU's output to check the GPU's against, in tiles the CPU's memory holds when any does; the smallest for an untiled model, whose tiles are slow.
+            val reference = if (only) {
+                TileSizing.candidates(min(TileSizing.CPU_BUDGET_BYTES, work), widest, geometry, maxTile, measured = measured, measuredOnly = true).lastOrNull()
+            } else size ?: TileSizing.SIZES.lastOrNull {
                 TilePlan.fits(it, geometry) && it.toLong() * it * TileSizing.bytesPerPixel(widest, geometry.scale, measured) <= work
             }
             if (info != null && reference != null) {
-                onGpu(runtime, files, threads, info, geometry, widest, maxTile, fp16 && info.fp16, cpu, reference, memoryBytes, weights, measured, canceled, tuning, clock, hold)
+                onGpu(runtime, files, threads, info, geometry, widest, maxTile, fp16 && info.fp16, cpu, reference, memoryBytes, weights, measured, canceled, tuning, clock, hold, only)
                     ?.let { return Opening(it, null) }
                 Log.w(TAG, "$name: not usable on the GPU, running on the CPU")
             }
@@ -355,6 +374,26 @@ internal object Sessions {
     }
 
     /**
+     * Whether a page fits untiled: its input ([TilePlan.whole]) at [perPixel] working bytes
+     * within [budgetBytes], and at [bufferPerPixel] bytes of its largest buffer within one GPU
+     * buffer of [maxBufferBytes] (with [bufferPerPixel] 0, unknown: [perPixel], as no buffer
+     * holds more than all of them); null when [perPixel] is unknown.
+     */
+    fun wholeFits(geometry: Geometry, perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): ((Int, Int) -> Boolean)? {
+        if (perPixel <= 0) return null
+        val buffer = if (bufferPerPixel > 0) bufferPerPixel else perPixel
+        return { w, h ->
+            val tile = TilePlan.whole(w, h, geometry).input
+            val px = tile.width.toLong() * tile.height
+            px * perPixel <= budgetBytes && px * buffer <= maxBufferBytes
+        }
+    }
+
+    /** Input pixels of the largest page that fits untiled by [wholeFits]' measures, for the log. */
+    private fun wholeMost(perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): Long =
+        min(budgetBytes / perPixel, maxBufferBytes / (if (bufferPerPixel > 0) bufferPerPixel else perPixel))
+
+    /**
      * The model on the GPU at the first precision and size that passes [ModelProbe.verify]
      * within [memoryBytes], less the weights of both copies checked side by side (the CPU's
      * [cpuWeights] and the GPU's); null when none does. [measured]: the CPU's working bytes
@@ -365,7 +404,7 @@ internal object Sessions {
     private fun onGpu(
         runtime: InferenceRuntime, files: ModelFiles, threads: Int, info: GpuInfo, geometry: Geometry, widest: Int,
         maxTile: Int, fp16: Boolean, cpu: TileModel, cpuSize: Int, memoryBytes: Long, cpuWeights: Long, measured: Long,
-        canceled: () -> Boolean, tuning: TileTuning?, clock: () -> Long, hold: () -> Boolean
+        canceled: () -> Boolean, tuning: TileTuning?, clock: () -> Long, hold: () -> Boolean, untiled: Boolean
     ): Session? {
         val name = files.param.name
         val failedBefore = fp16 && tuning?.fp16Fails(info.name) == true
@@ -400,11 +439,11 @@ internal object Sessions {
                 var widenings = 0
                 while (true) {
                     val element = info.mapElementBytes(half, widest)
-                    val usual = TileSizing.candidates(budget, widest, g, maxTile, info.maxBufferBytes, element, measured * element / 4)
+                    val usual = TileSizing.candidates(budget, widest, g, maxTile, info.maxBufferBytes, element, measured * element / 4, untiled)
                     // Sizes up to the largest candidate below the ceiling.
                     val wide = slot?.let { s ->
                         val cap = max(maxTile, min(candidates.max(), s.choice.ceiling))
-                        TileSizing.candidates(budget, widest, g, cap, info.maxBufferBytes, element, measured * element / 4)
+                        TileSizing.candidates(budget, widest, g, cap, info.maxBufferBytes, element, measured * element / 4, untiled)
                     }.orEmpty()
                     val sizes = if (slot == null) usual else {
                         val chosen = slot.choice.size
@@ -490,7 +529,18 @@ internal object Sessions {
                                 }
                                 hear
                             } else null
-                            return Session(model, g, size, half, tooLarge = tooLarge, paced = paced).also { kept = true }
+                            val px = size.toLong() * size
+                            val perPixel = max(measured * element / 4, check.peakBytes / px)
+                            // The check's last run was a tile of this size: its largest buffer grows with the tile's pixels.
+                            val bufferPerPixel = (model.largestBuffer() + px - 1) / px
+                            val whole = if (untiled) wholeFits(g, perPixel, bufferPerPixel, budget, info.maxBufferBytes) else null
+                            if (whole != null) {
+                                Log.i(
+                                    TAG, "$name: pages up to ${wholeMost(perPixel, bufferPerPixel, budget, info.maxBufferBytes) / 1000} kpx in one go, " +
+                                        "$perPixel working bytes and $bufferPerPixel of the largest buffer per pixel, ${budget shr 20} MB"
+                                )
+                            }
+                            return Session(model, g, size, half, tooLarge = tooLarge, paced = paced, untiled = whole).also { kept = true }
                         }
                         // fp16 rounding past the margin shows at every size.
                         if (half && check.seams.noisy) {

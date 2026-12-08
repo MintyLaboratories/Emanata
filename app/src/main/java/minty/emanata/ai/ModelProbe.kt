@@ -116,15 +116,18 @@ object ModelProbe {
     /**
      * [model]'s geometry and working memory, no run taking more than [budgetBytes]; throws
      * [Unfit] when it fails to run, maps tiles in a way tiles cannot use or would need more
-     * memory, and [CancellationException] once [canceled], checked before every run.
+     * memory, and [CancellationException] once [canceled], checked before every run. With
+     * [given] (a reach the catalog gives, in input pixels), the context is at least that, and a
+     * reach past the probes takes it instead of refusing the model.
      */
-    internal fun probe(model: TileModel, canceled: () -> Boolean = { false }, budgetBytes: Long = Long.MAX_VALUE): Probed {
+    internal fun probe(model: TileModel, canceled: () -> Boolean = { false }, budgetBytes: Long = Long.MAX_VALUE, given: Int = 0): Probed {
         val m = Checked(model, canceled, budgetBytes)
         val (scale, trim) = scaleAndTrim(m)
         var size = FIRST_PROBE
         while (true) {
             val reach = Pattern.entries.maxOf { p -> listOf(true, false).maxOf { across -> reach(cut(m, size, scale, trim, p, across)) } }
-            if (reach < size / 4) return Probed(Geometry(scale, trim, reach + SAFETY), m.perPixel)
+            if (reach < size / 4) return Probed(Geometry(scale, trim, max(reach + SAFETY, given)), m.perPixel)
+            if (size >= MAX_PROBE && given > 0) return Probed(Geometry(scale, trim, given), m.perPixel)
             if (size >= MAX_PROBE) throw Unfit(ModelRefusal.REACH, "Output changes ${size / 4} or more pixels away from a cut: tiles would show")
             size *= 2
         }

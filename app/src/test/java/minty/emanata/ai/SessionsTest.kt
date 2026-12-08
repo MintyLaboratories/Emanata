@@ -476,6 +476,65 @@ class SessionsTest {
     }
 
     @Test
+    fun aReachPastTheProbesIsRefusedUnlessTheCatalogGivesIt() {
+        // Reach 70 px: past what the probe settles (a quarter of its longest strip).
+        val runtime = FakeRuntime(make = { onGpu, _ -> FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000) })
+        assertEquals(ModelRefusal.REACH, Sessions.attempt(runtime, fakeFiles(tmp.root), threads = 4).refusal)
+        val s = Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, untiled = Untiled(reach = 120))!!
+        assertEquals(120, s.geometry.margin)
+    }
+
+    /**
+     * A 1x model of reach 70 at 1000 working bytes per input pixel ([buffer] of them in its largest GPU buffer), opened as the
+     * catalog marks it untiled, on a GPU giving a tile 300 MB, with buffers of at most [maxBuffer].
+     */
+    private fun untiled(buffer: Long = 0, maxBuffer: Long = Long.MAX_VALUE): Session {
+        val runtime = FakeRuntime(gpu = gpu(budgetMb = 1200, maxBuffer = maxBuffer), make = { onGpu, _ ->
+            FakeModel(scale = 1, reach = 70, taps = intArrayOf(10, 40, 70), onGpu = onGpu, bytesPerPixel = 1000, bufferBytesPerPixel = if (onGpu) buffer else 0)
+        })
+        return Sessions.open(runtime, fakeFiles(tmp.root), threads = 4, untiled = Untiled(reach = 120))!!
+    }
+
+    @Test
+    fun anUntiledPageIsHeldToOneGpuBufferByItsLargestMeasuredBuffer() {
+        // 400 x 600 within the 300 MB, its largest buffer 24 MB at 100 bytes a pixel, within 128 MB: in one go.
+        val measured = untiled(buffer = 100, maxBuffer = 128L shl 20)
+        assertTrue(measured.whole(400, 600))
+        assertFalse("past the 300 MB", measured.whole(600, 600))
+        // Its largest buffer unknown: all 240 MB of its working memory taken for it, past 128 MB.
+        assertFalse(untiled(maxBuffer = 128L shl 20).whole(400, 600))
+        assertTrue(untiled(maxBuffer = 128L shl 20).whole(300, 400))
+    }
+
+    @Test
+    fun anUntiledModelRunsAPageThatFitsInOneGo() {
+        val s = untiled()
+        assertTrue(s.model.onGpu)
+        assertEquals(120, s.geometry.margin)
+        // 400 x 600 at 1000 bytes a pixel: 240 MB, within the 300 MB.
+        val model = s.model as FakeModel
+        model.inputs.clear()
+        val run = TileEngine.run(s, ModelProbe.content(400, 600, ModelProbe.Pattern.NOISE))
+        assertNotNull(run.bitmap)
+        assertEquals(listOf(Box(0, 0, 400, 600)), model.inputs)
+    }
+
+    @Test
+    fun anUntiledModelTilesAPagePastItsMemoryWithTheCatalogsReachAsMargin() {
+        val s = untiled()
+        // The largest tile within 300 MB, its margin the catalog's reach.
+        assertEquals(512, s.size)
+        // 600 x 600: 360 MB, past the 300 MB.
+        val model = s.model as FakeModel
+        model.inputs.clear()
+        val src = ModelProbe.content(600, 600, ModelProbe.Pattern.NOISE)
+        val run = TileEngine.run(s, src)
+        assertNotNull(run.bitmap)
+        assertEquals(TilePlan.tiles(600, 600, 512, Geometry(1, 0, 120)).map { it.input }, model.inputs)
+        assertTrue(model.inputs.all { it.width == 512 && it.height == 512 })
+    }
+
+    @Test
     fun aModelMayTakeAnEighthOfMemoryAndHalfOfWhatIsFree() {
         assertEquals(1L shl 30, ModelMemory.budget(8L shl 30, 3L shl 30))
         assertEquals(512L shl 20, ModelMemory.budget(8L shl 30, 1L shl 30))

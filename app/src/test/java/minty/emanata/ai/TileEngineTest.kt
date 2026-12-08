@@ -8,6 +8,7 @@ import minty.emanata.reader.Scaling
 import minty.emanata.testing.awaitUntil
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -66,6 +67,70 @@ class TileEngineTest {
         TileEngine.run(s, page(150, 100))
         assertTrue(model.inputs.isNotEmpty())
         assertTrue(model.inputs.all { it.width == 40 && it.height == 40 })
+    }
+
+    @Test
+    fun anUntiledSessionRunsAPageThatFitsInOneGo() {
+        val model = FakeModel(scale = 1, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 130 * 211 })
+        val src = page(130, 211)
+        // The model on the whole page at once, its input widened to a multiple of 8 by the edge repeated: black past that, as its own padding gives.
+        val whole = Bitmap.createBitmap(130, 211, Bitmap.Config.ARGB_8888)
+        model.run(src, Box(0, 0, 136, 216), whole, Box(0, 0, 130, 211), 0, 0)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertEquals(listOf(Box(0, 0, 136, 216)), model.inputs)
+        assertEquals(1, run.stats.planned)
+        assertArrayEquals(pixels(whole), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun anUntiledSessionTilesAPageThatDoesNotFit() {
+        val model = FakeModel(scale = 1, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        val src = page(130, 211)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertTrue(model.inputs.size > 1)
+        assertTrue(model.inputs.all { it.width == 48 && it.height == 48 })
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun aWholePagePastTheGpusLargestBufferRunsInTilesFromThenOn() {
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
+        val src = page(130, 211)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        // The whole page first, then the same page in tiles of the session's size, which is kept.
+        assertEquals(Box(0, 0, 136, 216), model.inputs.first())
+        assertTrue(model.inputs.drop(1).all { it.width == 48 && it.height == 48 })
+        assertEquals(48, s.ceiling)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+        // Pages that large run in tiles at once; smaller ones still in one go.
+        assertFalse(s.whole(130, 211))
+        assertTrue(s.whole(90, 90))
+    }
+
+    @Test
+    fun anUntiledModelWithATrimReadsJustThatMuchPastThePage() {
+        val model = FakeModel(scale = 1, reach = 3, padded = false)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
+        val src = page(97, 61)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertEquals(listOf(Box(-3, -3, 104, 72)), model.inputs)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun anUpscalerNeverRunsUntiled() {
+        val model = FakeModel(scale = 2, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
+        model.inputs.clear()
+        TileEngine.run(s, page(130, 211))
+        assertTrue(model.inputs.all { it.width == 48 })
     }
 
     /** [inner], compiled for one tile size, as LiteRT compiles a model for one input shape. */

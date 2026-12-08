@@ -145,6 +145,7 @@ object ModelText {
         ModelBlurb.DESCREEN_V2 -> R.string.ai_blurb_descreen_v2
         ModelBlurb.DESCREEN_V3 -> R.string.ai_blurb_descreen_v3
         ModelBlurb.ARTIFACT_REMOVAL -> R.string.ai_blurb_artifact_removal
+        ModelBlurb.ARTIFACT_REMOVAL_V3 -> R.string.ai_blurb_artifact_removal_v3
         ModelBlurb.JPEG_QUICK -> R.string.ai_blurb_jpeg_quick
         ModelBlurb.JPEG_QUICK_MANGA -> R.string.ai_blurb_jpeg_quick_manga
         ModelBlurb.JPEG_QUICK_SMOOTH -> R.string.ai_blurb_jpeg_quick_smooth

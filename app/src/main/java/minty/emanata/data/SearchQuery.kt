@@ -16,18 +16,18 @@ object SearchQuery {
 
     /**
      * A book's query: ComicInfo's Series, then its Number, when it names a series. Else its file
-     * name [fileName] up to the first year in parentheses, `(19xx)` or `(20xx)`, which drops the tags
-     * and extension after it; without one, the name without its extension and its tags in
-     * parentheses. Either way tags in square brackets or braces (scanner groups) go too, and
-     * underscores read as spaces.
+     * name [fileName] without its extension and its tags in square brackets or braces (scanner
+     * groups), up to the first year in parentheses left, `(19xx)` or `(20xx)`, which drops the tags
+     * after it; without one, without its tags in parentheses too. Underscores read as spaces.
      */
     fun ofBook(fileName: String, info: ComicInfo? = null): String {
         val series = info?.series?.trim().orEmpty()
         if (series.isNotEmpty()) return listOf(series, info?.number?.trim().orEmpty()).filter { it.isNotEmpty() }.joinToString(" ")
         val stem = if (Formats.isOpenable(fileName)) fileName.substringBeforeLast('.') else fileName
-        val year = YEAR.find(stem)
-        val kept = if (year != null) stem.substring(0, year.range.last + 1) else PARENTHESIZED.replace(stem, " ")
-        return tidy(BRACKETED.replace(kept, " ")).ifEmpty { tidy(stem) }
+        val bare = BRACKETED.replace(stem, " ")
+        val year = YEAR.find(bare)
+        val kept = if (year != null) bare.substring(0, year.range.last + 1) else PARENTHESIZED.replace(bare, " ")
+        return tidy(kept).ifEmpty { tidy(stem) }
     }
 
     private fun tidy(text: String): String = text.replace('_', ' ').replace(SPACES, " ").trim { it in EDGES }

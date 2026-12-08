@@ -98,7 +98,7 @@ class TileEngineTest {
 
     @Test
     fun aWholePagePastTheGpusLargestBufferRunsInTilesFromThenOn() {
-        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100)
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100, onRun = ::bounded)
         val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
         val src = page(130, 211)
         model.inputs.clear()
@@ -415,9 +415,12 @@ class TileEngineTest {
         first.join()
     }
 
+    /** Fails runs past [MAX_RUNS]: a page retried without end fails the test instead of hanging it. */
+    private fun bounded(i: Int) = check(i < MAX_RUNS) { "run $i: the page was retried without end" }
+
     @Test
     fun aTilePastTheGpuBufferRunsThePageInSmallerTiles() {
-        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100)
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100, onRun = ::bounded)
         var gaveUp = 0
         val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128, tooLarge = { gaveUp++ })
         model.inputs.clear()
@@ -436,17 +439,35 @@ class TileEngineTest {
 
     @Test
     fun aTilePastTheGpuBufferAtEverySizeFallsBack() {
-        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 10)
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 10, onRun = ::bounded)
         val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128)
         model.inputs.clear()
         val run = TileEngine.run(s, page(200, 150))
         assertNull(run.bitmap)
         assertEquals(Fallback.FAILED, run.fallback)
         assertEquals(listOf(128, 96, 64), model.inputs.map { it.width })
-        val inner = FakeModel(scale = 1, reach = 3, bufferAbove = 10)
-        val one = Session(OneSize(inner, 48), ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 48)
+        val inner = FakeModel(scale = 1, reach = 3, bufferAbove = 10, onRun = ::bounded)
+        val one = Session(OneSize(inner, 128), ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128)
         inner.inputs.clear()
         assertEquals(Fallback.FAILED, TileEngine.run(one, page(200, 150)).fallback)
         assertEquals("a model of one size has no smaller", 1, inner.inputs.size)
+        assertEquals(128, one.ceiling)
+    }
+
+    @Test
+    fun aPagesOwnTileSizeStaysWithinTheCeilingAGpuBufferLowered() {
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100, onRun = ::bounded)
+        val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128, pick = { w, _ -> if (w > 100) 128 else 64 })
+        model.inputs.clear()
+        val src = page(200, 150)
+        val run = TileEngine.run(s, src)
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+        assertEquals(listOf(128) + List(model.inputs.size - 1) { 96 }, model.inputs.map { it.width })
+        assertEquals("a pick past the ceiling takes the ceiling", 96, s.sizeFor(200, 150))
+        assertEquals("a pick within it stays", 64, s.sizeFor(80, 80))
+    }
+
+    private companion object {
+        const val MAX_RUNS = 1000
     }
 }

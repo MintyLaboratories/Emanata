@@ -507,6 +507,13 @@ class SessionsTest {
     }
 
     @Test
+    fun anUntiledModelsTilesKeepItsMeasuredBytesWithinOneGpuBuffer() {
+        // fp16: 500 measured bytes a pixel; a 512 tile's 125 MiB is past a 100 MiB buffer, a 384 tile's 70 MiB is not.
+        assertEquals(384, untiled(maxBuffer = 100L shl 20).size)
+        assertEquals(512, untiled().size)
+    }
+
+    @Test
     fun anUntiledModelRunsAPageThatFitsInOneGo() {
         val s = untiled()
         assertTrue(s.model.onGpu)

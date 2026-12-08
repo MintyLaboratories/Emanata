@@ -10,7 +10,7 @@ A book's chain (its own picks in the library, else the global ones) is a list of
 | --- | --- | --- | --- |
 | ncnn model | `.param` and `.bin` | GPU through Vulkan, else CPU | [How a model runs](#how-a-model-runs) |
 | Shader chain | mpv-style GLSL hook shaders (Anime4K) | GPU through OpenGL ES 3 | [GPU shader chains](#gpu-shader-chains) |
-| Built-in filter | none: part of the app | CPU; GPU through OpenGL ES 3.1 for the descreen | [Quick JPEG cleanup](#quick-jpeg-cleanup), [Emanata Quick Descreen](#emanata-quick-descreen) |
+| Built-in filter | none: part of the app | CPU; GPU through OpenGL ES 3.1 for the descreen | [Emanata Quick](#emanata-quick), [Emanata Quick Descreen](#emanata-quick-descreen) |
 
 Each model has a step: artifact removal, descreen or upscale.
 
@@ -434,11 +434,19 @@ Heat is read as calibration reads it:
 - AI pages share one thread. The covers' text detector has its own, CPU only, so neither waits for the other.
 - Each thread's ncnn threads are placed on the large cores before each CPU run and let go before each GPU run.
 
-## Quick JPEG cleanup
+## Emanata Quick
 
 Classes: `DeJpeg`, `JpegTables`, `BuiltInModels`.
 
-An Artifact removal choice: a classical filter that cleans JPEG block edges and ringing using the quantization steps stored in the page's own file. Own code from published ideas (Nosratinia 2001, POCS, the bilateral filter, He et al.'s guided filter).
+Three Artifact removal choices, one classical filter that cleans JPEG block edges and ringing using the quantization steps stored in the page's own file. Own code from published ideas (Nosratinia 2001, POCS, the bilateral filter, He et al.'s guided filter).
+
+| Choice | What it is for | How it differs |
+| --- | --- | --- |
+| Emanata Quick | Quick and passable JPEG cleanup with little blur | Texture half cleaned (step 3) |
+| Emanata Quick Manga | Quick and effective manga JPEG cleanup | Emanata Quick, then the level stretch (step 7) |
+| Emanata Quick Smooth | Quick and thorough JPEG cleanup for simple yet heavily artifacted sources | Step 2's output taken everywhere; step 3 left out |
+
+A pick of the former single choice, Quick JPEG cleanup, is Emanata Quick.
 
 ### Which pages
 
@@ -452,16 +460,18 @@ An Artifact removal choice: a classical filter that cleans JPEG block edges and 
 
 1. Luma: the mean of 16 shifted 8 x 8 DCTs (every second pixel each way), each dropping AC coefficients below 0.4 times their step.
 2. A 7 x 7 bilateral filter: range sigma 1.5 times the mean of the four lowest-frequency luma steps, spatial sigma 2.5.
-3. The filtered luma is kept only beside ink and in plain areas, so texture (grain, painted or hatched backgrounds) keeps its detail:
-   - Beside ink: within 3 px of a step of at least 20 between neighbors of a 5 x 5 mean of the luma, so grain does not count; feathered by a 5 x 5 mean.
+3. The filtered luma is kept in full only beside ink and in plain areas, so texture (grain, painted or hatched backgrounds) keeps its detail:
+   - Beside ink: within 2 px of a step of at least 16 between neighbors of a 5 x 5 mean of the luma, so grain does not count; feathered by a 5 x 5 mean.
    - Plain: the standard deviation of step 1's luma over 7 x 7 is at most 3 (in full), falling to nothing at 8.
-   - Elsewhere the luma stays as decoded.
+   - Elsewhere the luma lies half way between the decoded luma and step 1's.
 4. Each coefficient on the file's grid is put back into the step the file stored (quantization constraint).
 5. Chroma follows the cleaned luma through a guided filter (radius 1; regularization 64 for subsampled chroma, 16 for full).
 6. Gray pages stay gray.
+7. Emanata Quick Manga only: each color channel stretched so levels 0 to 246 span 0 to 255 (v becomes min(255, v x 255 / 246, rounded half up)): artifacts blurred into a light gray become white again.
 
 - Works in strips of 128 rows with 24 rows of margin, on the reader's CPU threads.
-- Its pages are keyed by its version, so a change to the filter never shows pages made the old way.
+- Each choice's pages are keyed by its own version, so a change to a filter never shows pages made the old way.
+- Reference: `tools/dejpeg/reference.py` (numpy, every variant); `tools/dejpeg/fixtures.py` writes the parity fixtures the tests compare with.
 
 ## Emanata Quick Descreen
 

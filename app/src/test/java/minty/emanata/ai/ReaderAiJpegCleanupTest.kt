@@ -10,7 +10,9 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -50,7 +52,7 @@ class ReaderAiJpegCleanupTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         prefs = Prefs(context)
         prefs.aiEnabled = true
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.JPEG_CLEANUP.id)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK.id)
         models = ModelStore(tmp.newFolder("models"))
         ai = ReaderAi(
             prefs, { null }, models, ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }), FakeRuntime(),
@@ -86,9 +88,9 @@ class ReaderAiJpegCleanupTest {
 
     @Test
     fun artifactRemovalRunsTheFilterOnceChosen() {
-        assertEquals(BuiltInModels.JPEG_CLEANUP.id, prefs.aiModel(AiStep.ARTIFACTS))
-        assertEquals(listOf(BuiltInModels.JPEG_CLEANUP, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)), AiChain.chosen(prefs))
-        assertTrue("nothing to download", models.installed(BuiltInModels.JPEG_CLEANUP))
+        assertEquals(BuiltInModels.QUICK.id, prefs.aiModel(AiStep.ARTIFACTS))
+        assertEquals(listOf(BuiltInModels.QUICK, ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)), AiChain.chosen(prefs))
+        assertTrue("nothing to download", models.installed(BuiltInModels.QUICK))
     }
 
     @Test
@@ -106,6 +108,40 @@ class ReaderAiJpegCleanupTest {
         for ((name, at) in DeJpegTest.FILLS) {
             assertEquals("$name: hue", 0.0, DeJpegTest.angle(DeJpegTest.hue(clean, at), DeJpegTest.hue(done.bitmap, at)), DeJpegTest.MAX_HUE_TURN)
         }
+    }
+
+    @Test
+    fun eachQuickFilterRunsItsOwnVariant() {
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        val plain = Decoders.decode(jpeg, Target())
+        val tables = JpegTables.parse(jpeg)!!
+        val made = ArrayList<List<Int>>()
+        for (m in BuiltInModels.forStep(AiStep.ARTIFACTS)) {
+            // A pick changed: the reader reads the chain again, as the app has it do.
+            prefs.setAiModel(AiStep.ARTIFACTS, m.id)
+            ai.refresh()
+            val book = Book(listOf(jpeg))
+            assertEquals(listOf<AiModel>(m), ai.chainFor(book.bookKey))
+            val done = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false } as AiOutcome.Done
+            assertFalse(m.id, done.stored)
+            val want = DeJpeg.filter(plain, tables, gray = false, variant = m.variant!!)!!
+            assertArrayEquals(m.id, DeJpegTest.pixels(want), DeJpegTest.pixels(done.bitmap))
+            made += DeJpegTest.pixels(done.bitmap).toList()
+        }
+        // Each filter's page is its own.
+        assertEquals(3, made.size)
+        assertEquals(made.size, made.distinct().size)
+    }
+
+    @Test
+    fun aSavedPickOfTheOldSingleFilterIsEmanataQuickAndEachFilterKeysItsOwnPages() {
+        prefs.setAiModel(AiStep.ARTIFACTS, "quick-jpeg-cleanup")
+        assertEquals(BuiltInModels.QUICK, AiChain.chosen(prefs).first())
+        assertEquals("Emanata Quick", BuiltInModels.QUICK.name)
+        // The old filter's pages (builtin2) are not Emanata Quick's; each filter's pages have a chain key of their own.
+        assertEquals("builtin3", BuiltInModels.QUICK.fingerprint)
+        val keys = BuiltInModels.all.map { AiChain.signature(listOf(it)) }
+        assertEquals(keys.distinct(), keys)
     }
 
     @Test

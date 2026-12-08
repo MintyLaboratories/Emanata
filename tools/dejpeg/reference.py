@@ -1,4 +1,4 @@
-"""Reference of Quick JPEG cleanup (DeJpeg, version 2) in numpy, for the app's parity test.
+"""Reference of the Emanata Quick filters (DeJpeg and its variants) in numpy, for the app's parity test.
 
 Luma: mean of 16 shifted 8 x 8 DCTs dropping AC below 0.4 x step -> 7 x 7 bilateral (range 1.5 x mean of the
 four lowest-frequency steps, spatial 2.5) -> blended into the decoded luma by a weight M -> each coefficient
@@ -8,6 +8,11 @@ back into the step the file stored. M = max(edge, flat):
 - flat: 1 where the 7 x 7 standard deviation of the shifted-DCT luma is at most 3, 0 from 8, linear between.
 Chroma follows the cleaned luma by a guided filter (radius 1, eps 64 subsampled / 16 full).
 Box and max filters repeat the image's edge rows and columns.
+
+Variants (VARIANTS, as DeJpeg.Variant): "keep" as above; "half" (Emanata Quick): edge step 16, reach 2, and the luma
+blended from half way between decoded and shifted-DCT instead of from the decoded luma; "manga" (Emanata Quick Manga):
+"half", then each RGB byte stretched v -> min(255, floor(v * 255 / 246 + 0.5)); "smooth" (Emanata Quick Smooth):
+M = 1 everywhere.
 """
 import cv2
 import numpy as np
@@ -17,6 +22,15 @@ SPP_THRESHOLD, SHIFTS = 0.4, [(y, x) for y in (0, 2, 4, 6) for x in (0, 2, 4, 6)
 RANGE, SPATIAL, DIAMETER = 1.5, 2.5, 7
 EDGE_BLUR, EDGE_STEP, EDGE_REACH, EDGE_FEATHER = 2, 20.0, 3, 2
 FLAT_RADIUS, FLAT_LOW, FLAT_HIGH = 3, 3.0, 8.0
+STRETCH_WHITE = 246
+# name: (spp threshold, masked, base, edge step, edge reach, stretch)
+VARIANTS = {
+    "smooth": (SPP_THRESHOLD, False, 0.0, EDGE_STEP, EDGE_REACH, False),
+    "keep": (SPP_THRESHOLD, True, 0.0, EDGE_STEP, EDGE_REACH, False),
+    "half": (SPP_THRESHOLD, True, 0.5, 16.0, 2, False),
+    "soft": (0.3, True, 1.0, 16.0, 2, False),
+    "manga": (SPP_THRESHOLD, True, 0.5, 16.0, 2, True),
+}
 
 
 def _blocks(p):
@@ -46,12 +60,12 @@ def qstep(Q):
     return float(np.mean(Q[:2, :2]))
 
 
-def shifted_dct(p, Q):
+def shifted_dct(p, Q, threshold=SPP_THRESHOLD):
     pp, h, w = _pad8(p.astype(np.float32))
     pp = np.pad(pp, 8, mode="reflect")
     acc = np.zeros_like(pp)
     cnt = np.zeros_like(pp)
-    T = (SPP_THRESHOLD * Q).astype(np.float32)
+    T = (threshold * Q).astype(np.float32)
     for dy, dx in SHIFTS:
         hh, ww = pp.shape[0] - 8, pp.shape[1] - 8
         c = dct8(pp[dy:dy + hh, dx:dx + ww])
@@ -74,7 +88,7 @@ def box(m, r):
     return cv2.boxFilter(m, -1, (2 * r + 1, 2 * r + 1), borderType=cv2.BORDER_REPLICATE)
 
 
-def edge_weight(y0):
+def edge_weight(y0, step=EDGE_STEP, reach=EDGE_REACH):
     b = box(y0, EDGE_BLUR)
     dx = np.abs(np.diff(b, axis=1))
     dy = np.abs(np.diff(b, axis=0))
@@ -83,8 +97,8 @@ def edge_weight(y0):
     s[:, 1:] = np.maximum(s[:, 1:], dx)
     s[:-1] = np.maximum(s[:-1], dy)
     s[1:] = np.maximum(s[1:], dy)
-    m = (s >= EDGE_STEP).astype(np.float32)
-    k = np.ones((2 * EDGE_REACH + 1,) * 2, np.uint8)
+    m = (s >= step).astype(np.float32)
+    k = np.ones((2 * reach + 1,) * 2, np.uint8)
     return box(cv2.dilate(m, k, borderType=cv2.BORDER_REPLICATE), EDGE_FEATHER)
 
 
@@ -102,17 +116,29 @@ def guided(I, p, r, eps):
     return b(a) * I + b(mp - a * mI)
 
 
-def clean_luma(y0, Qy):
+def clean_luma(y0, Qy, variant="keep"):
+    thr, masked, mix, step, reach, _ = VARIANTS[variant]
     y0 = y0.astype(np.float32)
-    ys = shifted_dct(y0, Qy)
+    ys = shifted_dct(y0, Qy, thr)
     yb = cv2.bilateralFilter(ys.astype(np.float32), DIAMETER, RANGE * qstep(Qy), SPATIAL)
-    m = np.maximum(edge_weight(y0), flat_weight(ys))
-    return project(y0 + m * (yb - y0), y0, Qy)
+    if not masked:
+        return project(yb, y0, Qy)
+    m = np.maximum(edge_weight(y0, step, reach), flat_weight(ys))
+    base = y0 + mix * (ys - y0)
+    return project(base + m * (yb - base), y0, Qy)
 
 
-def clean(ycc, subsampled, Qy):
-    """ycc: float32 H x W x 3 JFIF YCbCr of the decoded page; Qy: the file's 8 x 8 luma steps (natural order)."""
-    y = clean_luma(ycc[..., 0], Qy)
+def stretch(rgb):
+    """uint8 RGB with levels 0 to STRETCH_WHITE spread to 0 to 255."""
+    lut = np.minimum(255, (np.arange(256) * 255 + STRETCH_WHITE // 2) // STRETCH_WHITE).astype(np.uint8)
+    return lut[rgb]
+
+
+def clean(ycc, subsampled, Qy, variant="keep"):
+    """ycc: float32 H x W x 3 JFIF YCbCr of the decoded page; Qy: the file's 8 x 8 luma steps (natural order).
+
+    The stretch of "manga" is applied to the RGB bytes after: see stretch()."""
+    y = clean_luma(ycc[..., 0], Qy, variant)
     out = ycc.copy()
     out[..., 0] = y
     for ch in (1, 2):

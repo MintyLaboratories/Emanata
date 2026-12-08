@@ -179,7 +179,7 @@ class ReaderAiQuickDescreenTest {
 
     @Test
     fun theJpegFilterBeforeItSkipsAPngWhileTheDescreenRuns() {
-        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.JPEG_CLEANUP.id)
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK.id)
         assertTrue(enhance(screened) is AiOutcome.Done)
         assertEquals(1, gpu.runs.size)
     }

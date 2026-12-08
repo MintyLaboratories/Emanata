@@ -625,9 +625,10 @@ class ReaderAi internal constructor(
                 val steps = if (jpeg != null) sized else sized.filter { it.index !in jpegOnly }
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
                 val filters = filtering.mapNotNull { i ->
+                    val variant = (chain[i] as BuiltInModel).variant
                     when {
                         chain[i] == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { page, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(page, threads, stop, descreen) } }
-                        jpeg != null -> i to PageFilter { page, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(page, jpeg, gray, threads, stop) } }
+                        jpeg != null && variant != null -> i to PageFilter { page, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(page, jpeg, gray, threads, stop, variant) } }
                         else -> null
                     }
                 }.toMap()

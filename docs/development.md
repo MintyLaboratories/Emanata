@@ -114,6 +114,18 @@ The app id is `minty.emanata`, so it installs beside ComicReader rather than ove
 
 Time with it, not the debug build, which is debuggable and runs the app's own code several times slower.
 
+### JVM benchmarks
+
+Unit-test classes named `*Bench` time pure Kotlin code on the PC JVM. They skip unless `EMANATA_BENCH` is set:
+
+```bash
+EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun
+```
+
+- `DeJpegBench`: the Quick filter's variants, interleaved per round, at 1 and 4 threads; `EMANATA_BENCH_PAGE=<file.jpg>` adds a real page. Writes `app/build/dejpeg-bench.txt`.
+- `DescreenPlanBench`: `QuickDescreen.uploadsAhead` per call. Writes `app/build/descreen-plan-bench.txt`.
+- They compare code paths relative to each other; ART on a device is slower in absolute terms. Read medians, and rerun on a quiet machine before trusting a difference under 5 %.
+
 ### Bench script
 
 `tools/bench/bench.py` (Python 3, standard library) makes synthetic books, pushes them, runs scripted reading sessions and library grids on the device through the debug-only `BenchActivity`, and tabulates the results:

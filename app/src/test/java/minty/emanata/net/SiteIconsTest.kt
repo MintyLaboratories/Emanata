@@ -1,11 +1,14 @@
 package minty.emanata.net
 
 import okhttp3.Dns
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.tls.HandshakeCertificates
+import okhttp3.tls.HeldCertificate
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -268,5 +271,65 @@ class SiteIconsTest {
         val long = SiteIcons.keyOf("https://" + "a".repeat(63) + "." + "b".repeat(63) + ".example")
         assertTrue(long, long.length <= 120 && long.all { it.isLetterOrDigit() || it in ".-_+" })
         assertTrue(long != SiteIcons.keyOf("https://" + "a".repeat(63) + "." + "b".repeat(62) + "c.example"))
+    }
+
+    @Test
+    fun relativeIconLinksFollowTheHomePagesRedirect() {
+        moved["/"] = "/en/"
+        pages["/en/"] = "<link rel=icon href=i.png>".toByteArray()
+        pages["/en/i.png"] = image("en")
+        assertArrayEquals(image("en"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/en/", "/en/i.png"), asked)
+    }
+
+    @Test
+    fun aPublicSiteNeverLeadsIntoTheUsersOwnNetwork() {
+        // Every name reaches the test server, so a request that went there would be listed.
+        moved["/favicon.ico"] = "http://shelf:${server.port}/lan.ico"
+        pages["/"] = "<link rel=icon href=http://box.lan:${server.port}/lan.png><link rel=icon href=/own.png>".toByteArray()
+        pages["/lan.ico"] = image("lan")
+        pages["/lan.png"] = image("lan")
+        pages["/own.png"] = image("own")
+        assertArrayEquals(image("own"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/own.png"), asked)
+        // A site on the user's network may use another there.
+        dir.listFiles()!!.forEach { it.delete() }
+        asked.clear()
+        assertArrayEquals(image("lan"), SiteIcons.fetch(dir, "http://nas.lan:${server.port}", ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/lan.ico"), asked)
+        assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://192.0.2.9/i.png".toHttpUrl()))
+        assertTrue(SiteIcons.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "https://cdn.example/i.png".toHttpUrl()))
+    }
+
+    @Test
+    fun anHttpsSiteNeverLeadsToHttp() {
+        val cert = HeldCertificate.Builder().addSubjectAlternativeName("secure.example").build()
+        val serverCerts = HandshakeCertificates.Builder().heldCertificate(cert).build()
+        val clientCerts = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+        val secure = MockWebServer()
+        val plain = "http://$HOST:${server.port}"
+        secure.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
+                "/favicon.ico" -> MockResponse().setResponseCode(301).setHeader("Location", "$plain/fav.ico")
+                "/" -> MockResponse().setBody("<link rel=icon href=$plain/linked.png><link rel=icon href=/own.png>")
+                "/own.png" -> MockResponse().setBody(Buffer().write(image("own")))
+                else -> MockResponse().setResponseCode(404)
+            }
+        }
+        secure.useHttps(serverCerts.sslSocketFactory(), false)
+        secure.start()
+        try {
+            val loopback = object : Dns {
+                override fun lookup(hostname: String) = listOf(InetAddress.getLoopbackAddress())
+            }
+            SiteIcons.client = { OkHttpClient.Builder().dns(loopback).sslSocketFactory(clientCerts.sslSocketFactory(), clientCerts.trustManager).build() }
+            pages["/fav.ico"] = image("plain")
+            pages["/linked.png"] = image("plain")
+            assertArrayEquals(image("own"), SiteIcons.fetch(dir, "https://secure.example:${secure.port}", ddg = false, decodes))
+            assertTrue(asked.toString(), asked.isEmpty())
+            assertEquals(3, secure.requestCount)
+        } finally {
+            secure.shutdown()
+        }
     }
 }

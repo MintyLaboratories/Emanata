@@ -47,15 +47,16 @@ object SiteIcons {
     @VisibleForTesting
     internal var ddgBase = "https://icons.duckduckgo.com/ip3/"
 
-    /**
-     * Redirects followed to http and https addresses only (OkHttp's rule), also from https to http (an
-     * icon is checked before it is kept); a stalled request fails after 10 s, any request after 20 s.
-     */
+    /** Redirects followed by one fetch, each checked ([mayGo]). */
+    private const val MAX_REDIRECTS = 5
+
+    /** A stalled request fails after 10 s, any request after 20 s. Redirects are followed by [get], not by OkHttp. */
     private val defaultClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(10, TimeUnit.SECONDS)
             .callTimeout(20, TimeUnit.SECONDS)
+            .followRedirects(false)
             .build()
     }
 
@@ -104,9 +105,12 @@ object SiteIcons {
         return now - note.lastModified() !in 0 until RETRY_MS
     }
 
-    /** What one request gave: an icon, nothing to use, or no answer (network trouble: ask again later). */
+    /**
+     * What one request gave: its body and the address it came from after redirects, nothing to use,
+     * or no answer (network trouble: ask again later).
+     */
     private sealed interface Got {
-        class Bytes(val bytes: ByteArray) : Got
+        class Bytes(val bytes: ByteArray, val url: HttpUrl) : Got
         object Missing : Got
         object Failed : Got
     }
@@ -115,23 +119,25 @@ object SiteIcons {
      * Fetches [origin]'s icon (blocking) and keeps it in [dir]: `/favicon.ico`, then the icons its
      * home page links to, then, when [ddg] and the host is public ([askDdg]), DuckDuckGo's for it;
      * only bytes [decodes] accepts count. Only the origin is asked for: no path, query or name of
-     * the user's. Each request starts only while [may] (the network rules), and all end within
-     * [FETCH_MS] of the start. Returns the icon, or null. Without any, notes that none was found,
-     * unless a request got no answer or was not made: the next fetch tries again. Failing to keep
-     * the icon or the note on disk loses only that.
+     * the user's. Links and redirects are followed only where [mayGo]. Each request starts only
+     * while [may] (the network rules), and all end within [FETCH_MS] of the start. Returns the
+     * icon, or null. Without any, notes that none was found, unless a request got no answer or was
+     * not made: the next fetch tries again. Failing to keep the icon or the note on disk loses only that.
      */
     fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
         val base = "$origin/".toHttpUrlOrNull() ?: return null
         val until = System.nanoTime() + fetchMs * 1_000_000
         val left = { (until - System.nanoTime()).takeIf { it > 0 && may() } }
+        val http = client().newBuilder().followRedirects(false).build()
+        val goes = { from: HttpUrl, to: HttpUrl -> mayGo(base, from, to) }
         var failed = false
-        fun icon(url: HttpUrl): ByteArray? = when (val got = get(url, MAX_ICON_BYTES, cut = false, left)) {
+        fun icon(url: HttpUrl): ByteArray? = when (val got = get(http, url, MAX_ICON_BYTES, cut = false, left, goes)) {
             is Got.Bytes -> got.bytes.takeIf(decodes)
             Got.Missing -> null
             Got.Failed -> null.also { failed = true }
         }
-        fun linked(): List<HttpUrl> = when (val got = get(base, MAX_PAGE_BYTES, cut = true, left)) {
-            is Got.Bytes -> linkedIcons(base, got.bytes)
+        fun linked(): List<HttpUrl> = when (val got = get(http, base, MAX_PAGE_BYTES, cut = true, left, goes)) {
+            is Got.Bytes -> linkedIcons(got.url, got.bytes) { goes(got.url, it) }
             Got.Missing -> emptyList()
             Got.Failed -> emptyList<HttpUrl>().also { failed = true }
         }
@@ -171,9 +177,16 @@ object SiteIcons {
         return PRIVATE_SUFFIXES.none { h == it || h.endsWith(".$it") }
     }
 
-    /** The icons [base]'s home page [page] links to, at most [MAX_LINKS], SVG left out. */
-    private fun linkedIcons(base: HttpUrl, page: ByteArray): List<HttpUrl> =
-        iconLinks(String(page, Charsets.UTF_8)).mapNotNull { base.resolve(it) }.distinct().take(MAX_LINKS)
+    /**
+     * True when [origin]'s fetch may go from [from] to [to] (an icon link or a redirect): never from
+     * https to http, nor from a public site ([askDdg]) into the user's own network.
+     */
+    internal fun mayGo(origin: HttpUrl, from: HttpUrl, to: HttpUrl): Boolean =
+        !(from.isHttps && !to.isHttps) && (!askDdg(origin.host) || askDdg(to.host))
+
+    /** The icons the home page [page], read from [at], links to where [goes], at most [MAX_LINKS], SVG left out. */
+    private fun linkedIcons(at: HttpUrl, page: ByteArray, goes: (HttpUrl) -> Boolean): List<HttpUrl> =
+        iconLinks(String(page, Charsets.UTF_8)).mapNotNull { at.resolve(it) }.filter(goes).distinct().take(MAX_LINKS)
 
     private val LINK = Regex("<link\\b[^>]*>", RegexOption.IGNORE_CASE)
     private val ATTR = Regex("([A-Za-z-]+)\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s>]+)")
@@ -199,29 +212,48 @@ object SiteIcons {
     }
 
     /**
-     * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing];
-     * [Got.Missing] for an error status or an empty body. [left] gives the nanoseconds the request
-     * may take (its call timeout, when shorter than the client's), or null: then [Got.Failed], with no request.
+     * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing].
+     * Redirects are followed, at most [MAX_REDIRECTS], to http and https addresses where [goes];
+     * else [Got.Missing], as for an error status or an empty body. [left] gives the
+     * nanoseconds each request may take (its call timeout, when shorter than the client's), or
+     * null: then [Got.Failed], with no request.
      */
-    private fun get(url: HttpUrl, max: Int, cut: Boolean, left: () -> Long?): Got {
-        val ns = left() ?: return Got.Failed
-        val call = client().newCall(Request.Builder().url(url).build())
-        val timeout = call.timeout()
-        if (timeout.timeoutNanos() == 0L || timeout.timeoutNanos() > ns) timeout.timeout(ns, TimeUnit.NANOSECONDS)
-        return read(call, max, cut)
+    private fun get(http: OkHttpClient, url: HttpUrl, max: Int, cut: Boolean, left: () -> Long?, goes: (HttpUrl, HttpUrl) -> Boolean): Got {
+        var at = url
+        repeat(MAX_REDIRECTS + 1) {
+            val ns = left() ?: return Got.Failed
+            val call = http.newCall(Request.Builder().url(at).build())
+            val timeout = call.timeout()
+            if (timeout.timeoutNanos() == 0L || timeout.timeoutNanos() > ns) timeout.timeout(ns, TimeUnit.NANOSECONDS)
+            val next = when (val got = read(call, max, cut)) {
+                is Read.Answer -> return got.got
+                is Read.Moved -> got.to
+            }
+            if (next == null || !goes(at, next)) return Got.Missing
+            at = next
+        }
+        return Got.Missing
     }
 
-    private fun read(call: Call, max: Int, cut: Boolean): Got = try {
+    /** What one response gave: an answer, or a redirect to [Moved.to] (null: not an http or https address). */
+    private sealed interface Read {
+        class Answer(val got: Got) : Read
+        class Moved(val to: HttpUrl?) : Read
+    }
+
+    private fun read(call: Call, max: Int, cut: Boolean): Read = try {
         call.execute().use { response ->
+            val url = response.request.url
+            if (response.isRedirect) return Read.Moved(response.header("Location")?.let { url.resolve(it) })
             val body = response.body
-            if (!response.isSuccessful || body == null) return Got.Missing
-            if (!cut && body.contentLength() > max) return Got.Missing
+            if (!response.isSuccessful || body == null) return Read.Answer(Got.Missing)
+            if (!cut && body.contentLength() > max) return Read.Answer(Got.Missing)
             val source = body.source()
-            if (source.request(max + 1L) && !cut) return Got.Missing
+            if (source.request(max + 1L) && !cut) return Read.Answer(Got.Missing)
             val bytes = source.buffer.let { it.readByteArray(minOf(it.size, max.toLong())) }
-            if (bytes.isEmpty()) Got.Missing else Got.Bytes(bytes)
+            Read.Answer(if (bytes.isEmpty()) Got.Missing else Got.Bytes(bytes, url))
         }
     } catch (e: IOException) {
-        Got.Failed
+        Read.Answer(Got.Failed)
     }
 }

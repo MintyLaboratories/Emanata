@@ -12,7 +12,6 @@ import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
 }
 
 // Release signing, loaded from keystore.properties (not committed). If the file
@@ -90,8 +89,8 @@ android {
     }
 
     sourceSets.getByName("bench") {
-        java.srcDir("src/debug/java")
-        res.srcDir("src/debug/res")
+        kotlin.directories += "src/debug/java"
+        res.directories += "src/debug/res"
         manifest.srcFile("src/debug/AndroidManifest.xml")
     }
 

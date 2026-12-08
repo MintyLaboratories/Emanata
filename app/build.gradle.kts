@@ -327,6 +327,12 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.13")
+    // Robolectric 4.13 instruments with ASM 9.7, which cannot read the JDK 25 classes it meets; 9.9.1 can.
+    constraints {
+        for (asm in listOf("asm", "asm-commons", "asm-tree", "asm-util", "asm-analysis")) {
+            testImplementation("org.ow2.asm:$asm:9.9.1")
+        }
+    }
     testImplementation("androidx.test:core-ktx:1.6.1")
     testImplementation("com.squareup.okhttp3:mockwebserver:4.12.0")
     testImplementation("com.squareup.okhttp3:okhttp-tls:4.12.0")    // HTTPS for the test server

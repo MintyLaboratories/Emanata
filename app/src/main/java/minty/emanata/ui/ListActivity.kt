@@ -3375,8 +3375,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         if (entry.isDir || !Formats.isArchiveName(entry.name)) return
         searchRead = lifecycleScope.launch {
             val info = withContext(AppDispatchers.io) {
-                if (Remotes.isRemote(entry.path) && !NetPolicy.mayAt(NetWork.OTHER, entry.path)) null
-                else BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir)
+                if (WebSearch.readsComicInfo(entry.path)) BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir) else null
             }
             if (info?.series.isNullOrBlank()) return@launch
             dialog.better(SearchQuery.ofBook(entry.name, info))

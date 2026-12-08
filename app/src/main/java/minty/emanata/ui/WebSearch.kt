@@ -29,6 +29,8 @@ import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchOpen
 import minty.emanata.data.SearchSite
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetWork
 
 /** Searching a search site: its results opened as "Open search results in" says, and the lists picking where to search. */
 object WebSearch {
@@ -49,6 +51,9 @@ object WebSearch {
             Toast.makeText(context, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
         }
     }
+
+    /** True when "Search…" may read the ComicInfo of the book at [path]: always on the device, on a share where the network rules allow other use. */
+    fun readsComicInfo(path: String): Boolean = NetPolicy.mayAt(NetWork.OTHER, path)
 
     /** Where to search: the library ([site] null), or a search site. */
     data class Target(val site: SearchSite?)

@@ -23,6 +23,7 @@ import minty.emanata.data.SearchSites
 import minty.emanata.data.ToolbarButton
 import minty.emanata.data.ToolbarButtons
 import minty.emanata.net.Metered
+import minty.emanata.net.Remotes
 import minty.emanata.net.SiteIcons
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
@@ -299,6 +300,16 @@ class ListActivitySearchTest {
         typed.input.setText("my own")
         idleUntil("the series read") { activity.searchRead?.isCompleted != false }
         assertEquals("my own", typed.input.text.toString())
+    }
+
+    @Test
+    fun aBookOnAShareHasItsComicInfoReadOnlyWhereTheNetworkRulesAllow() {
+        val onShare = Remotes.rootOf("s1") + "/x.cbz"
+        assertTrue(WebSearch.readsComicInfo(onShare))
+        Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true, cellular = true) }
+        Metered.forget()
+        assertFalse(WebSearch.readsComicInfo(onShare))
+        assertTrue(WebSearch.readsComicInfo(book.absolutePath))
     }
 
     @Test

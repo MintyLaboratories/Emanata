@@ -29,6 +29,18 @@ class WebUrlTest {
     fun anIdnHostBecomesPunycode() {
         assertEquals("xn--bcher-kva.example", WebUrl.asciiHost("Bücher.example"))
         assertEquals("x.example", WebUrl.asciiHost("x.example."))
+        assertEquals("xn--bcher-kva.example", WebUrl.asciiHost("BÜCHER.example."))
+    }
+
+    @Test
+    fun aHostIdnWouldMapToAnotherIsRefused() {
+        // IDNA2003 maps these where browsers keep or refuse them: ß→ss, ς→σ, joiners dropped, ⒈→"1." (a new label), full width.
+        for (bad in listOf("faß.example", "straße.example", "αας.example", "a\u200Db.example", "a\u200Cb.example", "a⒈example", "ｘ.example")) {
+            assertNull(bad, WebUrl.asciiHost(bad))
+            assertNull(bad, WebUrl.parse("https://$bad/?q={q}"))
+        }
+        // Typed in Punycode, the host is the one typed.
+        assertEquals("xn--strae-oqa.example", WebUrl.asciiHost("xn--strae-oqa.example"))
     }
 
     @Test

@@ -61,12 +61,21 @@ data class WebUrl(
             return WebUrl(scheme, userInfo, host, port, m.groupValues[3])
         }
 
-        /** [host] as DNS asks for it (an IDN in Punycode), lowercase, without a final dot; null when it is not a host name or an IPv6 literal. */
+        /**
+         * [host] as DNS asks for it (an IDN in Punycode), lowercase, without a final dot; null when it
+         * is not a host name or an IPv6 literal. A non-ASCII host must read back as typed (case
+         * aside): [IDN] (IDNA2003) maps characters browsers keep or refuse (`ß`, final `ς`, joiners,
+         * compatibility forms), which would ask a different host, so such a host is refused.
+         */
         fun asciiHost(host: String): String? {
             if (host.startsWith("[")) return host.lowercase(Locale.ROOT).takeIf { IPV6.matches(it) }
             val ascii = runCatching { IDN.toASCII(host, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
             val name = ascii.removeSuffix(".")
             if (name.length > 253 || name.split('.').any { !LABEL.matches(it) }) return null
+            if (host.any { it.code >= 0x80 }) {
+                val back = runCatching { IDN.toUnicode(name, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
+                if (back.lowercase(Locale.ROOT) != host.removeSuffix(".").lowercase(Locale.ROOT)) return null
+            }
             return name.lowercase(Locale.ROOT)
         }
 

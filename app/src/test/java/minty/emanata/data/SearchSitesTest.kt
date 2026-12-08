@@ -103,6 +103,15 @@ class SearchSitesTest {
     }
 
     @Test
+    fun aHostIdnWouldMapToAnotherIsRefused() {
+        for (t in listOf("https://straße.example/?q={q}", "https://a\u200Db.example/?q={q}", "https://αας.example/{q}")) {
+            assertEquals(t, Problem.NOT_WEB, SearchSites.templateProblem(t))
+            assertNull(t, SearchSite("S", t).url("x"))
+            assertNull(t, SearchSite("S", t).origin)
+        }
+    }
+
+    @Test
     fun aNameMustBeGivenAndUnlikeTheOthers() {
         val sites = SearchSites(listOf(a, b))
         assertEquals(Problem.NO_NAME, sites.problem("  ", a.template))

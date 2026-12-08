@@ -645,6 +645,8 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         listWatch?.close()
         resumeOffer?.dismiss()
         missingSheet?.dismiss()
+        searchPopup?.dismiss()
+        searchItem?.dialog?.dismiss()
         stack.release()
         hideMore()
         peek.hide()

@@ -346,6 +346,27 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun closingTheScreenClosesTheSearchListAndSearchFor() {
+        val listed = Robolectric.buildActivity(ListActivity::class.java).setup()
+        listed.get().apply {
+            settle()
+            openSearch()
+            searchPicker!!.performClick()
+            settle()
+            assertTrue(searchTargets != null)
+        }
+        listed.pause().stop().destroy()
+        assertNull(listed.get().searchTargets)
+
+        val searching = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val search = searching.get().also { it.settle() }.searchFor(book)
+        searching.get().settle()
+        assertTrue(search.dialog.isShowing)
+        searching.pause().stop().destroy()
+        assertFalse(search.dialog.isShowing)
+    }
+
+    @Test
     fun noIconIsAskedForOnAMeteredConnection() {
         Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true, cellular = true) }
         Metered.forget()

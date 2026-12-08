@@ -189,6 +189,14 @@ object ModelDownloads {
         else -> false
     }
 
+    /**
+     * True when [state] shows [id]'s download failed or held for any reason but the user's OK
+     * ([DownloadFailure.UNCONFIRMED]): a 2x choice so blocked counts as none ([ReaderAi]); one
+     * waiting for the OK stays wanted, so the reader asks for it.
+     */
+    fun blocks(state: Downloads, id: String): Boolean =
+        (state.states[id] as? DownloadState.Failed)?.failure.let { it != null && it != DownloadFailure.UNCONFIRMED }
+
     /** True when [state] shows [id]'s download held on a metered connection after the user asked for it, so confirmed then. */
     fun confirmedBefore(state: Downloads, id: String): Boolean = (state.states[id] as? DownloadState.Failed)?.failure in ASKED
 

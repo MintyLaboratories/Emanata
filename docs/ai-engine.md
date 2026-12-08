@@ -490,7 +490,7 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 6. Each pixel goes to the coarsest screen that claims it.
 
 - About 20 passes a screen, half-float textures, masks as bit sets; a page past 256 MB of textures runs in tiles of full rows with 13 P + 24 px of overlap.
-- The upload and the luma pass run while the CPU looks for screens.
+- The upload and the luma pass run while the CPU looks for screens, on pages that run as one tile with any one screen. A page whose screens need tiles drops that upload.
 - On the reference tablet: about 0.2 s for a 1000 x 1500 page, 0.5 s for 2000 x 2700, 1.5 s for 3450 x 4913, about a quarter of it the screen search.
 - Its pages are keyed by its version.
 

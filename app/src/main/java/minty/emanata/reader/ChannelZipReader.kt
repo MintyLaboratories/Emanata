@@ -100,18 +100,19 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
      */
     private fun openAtPlace(remote: RemoteChannel, e: ZipArchiveEntry, path: String): InputStream {
         val at = e.localHeaderOffset
-        // The local name and extra field are most often as long as the directory's: header and data in one fetch.
+        // The local name and extra field are as long as the directory's, or a little longer (Info-ZIP's
+        // timestamps): header and data in one fetch, the stream reaching LOCAL_SLACK_BYTES past the guess.
         val guess = LOCAL_BYTES + (e.rawName?.size ?: 0) + e.centralDirectoryExtra.size
-        val first = remote.streamAt(at, guess + e.compressedSize)
+        val first = remote.streamAt(at, guess + LOCAL_SLACK_BYTES + e.compressedSize)
         val data = try {
             val head = ByteArray(LOCAL_BYTES)
             readFully(first, head, path)
             val b = ByteBuffer.wrap(head).order(ByteOrder.LITTLE_ENDIAN)
             if (b.getInt(0) != LOCAL_SIG) throw ZipException("No local header for $path")
             val skip = (b.getShort(26).toInt() and 0xFFFF) + (b.getShort(28).toInt() and 0xFFFF)
-            if (LOCAL_BYTES + skip == guess) {
+            if (skip <= guess + LOCAL_SLACK_BYTES - LOCAL_BYTES) {
                 readFully(first, ByteArray(skip), path)
-                first
+                Bounded(first, e.compressedSize)
             } else {
                 first.close()
                 remote.streamAt(at + LOCAL_BYTES + skip, e.compressedSize)
@@ -130,6 +131,24 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
             if (r < 0) throw EOFException("Zip ends inside $path")
             n += r
         }
+    }
+
+    /** The first [left] bytes of [input]; closing it closes [input]. */
+    private class Bounded(private val input: InputStream, private var left: Long) : InputStream() {
+        override fun read(): Int {
+            if (left <= 0) return -1
+            return input.read().also { if (it >= 0) left-- }
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            if (len == 0) return 0
+            if (left <= 0) return -1
+            return input.read(b, off, minOf(len.toLong(), left).toInt()).also { if (it > 0) left -= it }
+        }
+
+        override fun available(): Int = minOf(input.available().toLong(), left).toInt()
+
+        override fun close() = input.close()
     }
 
     /** Inflates raw deflate data from [input]; its inflater is let go on close. */
@@ -164,6 +183,9 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
     private companion object {
         const val LOCAL_SIG = 0x04034b50
         const val LOCAL_BYTES = 30
+
+        /** How much longer than the directory's a local name and extra field may be and still come in the first fetch. */
+        const val LOCAL_SLACK_BYTES = 1024
         const val INFLATE_BUFFER_BYTES = 64 * 1024
     }
 }

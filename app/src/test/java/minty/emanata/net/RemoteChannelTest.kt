@@ -583,6 +583,31 @@ class RemoteChannelTest {
     }
 
     @Test
+    fun aRunAChannelReadsIsNotFilledAgainWhenAStreamLetsItGoAsRunsComeAhead() {
+        val big = ByteArray(40_000) { (it * 7 + it / 251).toByte() }
+        val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, maxCached = 4096, background = now)
+        // As the channel starts runs ahead, a stream keeps a run of its own: past what is kept, the channel's run is let go.
+        var streamed = false
+        RemoteChannel.heapRoom = {
+            if (!streamed) {
+                streamed = true
+                assertArrayEquals(big.copyOfRange(30_000, 34_096), channel.streamAt(30_000, 4096).use { it.readBytes() })
+            }
+            Long.MAX_VALUE / 2
+        }
+        channel.expect(0, 20_000)
+        val dst = ByteBuffer.allocate(4096)
+        try {
+            channel.read(dst)
+            assertTrue(streamed)
+            assertArrayEquals(big.copyOfRange(0, 4096), dst.array())
+        } finally {
+            // Frees the shared budget of the runs coming ahead even when the bytes are wrong.
+            channel.close()
+        }
+    }
+
+    @Test
     fun aStreamAtAPlaceTakesKeptBytesThenFetchesTheRestInRunsAhead() {
         val big = ByteArray(40_000) { (it * 11).toByte() }
         val input = Bytes(big)
@@ -607,8 +632,87 @@ class RemoteChannelTest {
         val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = now)
         channel.seed(2_000, big.copyOfRange(2_000, 6_000))
         assertArrayEquals(big, channel.streamAt(0, 10_000).use { it.readBytes() })
-        // The first run fetched now; the next ahead from where the kept bytes end.
-        assertEquals(listOf(0L to 4096, 6_000L to 4000), input.asked)
+        // The first run fetched now up to the kept bytes; the next ahead from where they end.
+        assertEquals(listOf(0L to 2_000, 6_000L to 4000), input.asked)
+    }
+
+    @Test
+    fun aStreamAtAPlaceFetchesUpToTheNextKeptRunAndGoesOnAfterIt() {
+        val big = ByteArray(20_000) { (it * 7).toByte() }
+        val input = Bytes(big)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 8192, background = now)
+        channel.seed(6_000, big.copyOfRange(6_000, 7_000))
+        channel.seed(16_000, big.copyOfRange(16_000, 17_000))
+        assertArrayEquals(big, channel.streamAt(0, 20_000).use { it.readBytes() })
+        // Fetched now up to the first kept run; ahead from its end up to the next kept run, then on after that.
+        assertEquals(listOf(0L to 6_000, 7_000L to 8192, 15_192L to 808, 17_000L to 3_000), input.asked)
+        assertEquals(0L, RemoteChannel.aheadBytes)
+    }
+
+    @Test
+    fun aStreamCarriedPastItsRunComingAheadByKeptBytesLetsItGoAndFetchesOnAhead() {
+        val big = ByteArray(20_000) { (it * 7).toByte() }
+        val input = Bytes(big)
+        val queued = ArrayList<Runnable>()
+        var hold = true
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = { if (hold) queued += it else it.run() })
+        val budget = RemoteChannel.aheadBytes
+        channel.streamAt(0, 20_000).use { stream ->
+            val got = ByteArrayOutputStream()
+            got.write(stream.readNBytes(4096))
+            assertEquals(listOf(0L to 4096), input.asked)
+            assertEquals(1, queued.size)
+            // Kept meanwhile, as another stream's run would be: past where the run coming ahead starts.
+            channel.seed(4096, big.copyOfRange(4096, 12_000))
+            got.write(stream.readNBytes(100))
+            assertTrue("the stale run is canceled", (queued[0] as FutureTask<*>).isCancelled)
+            assertEquals("the next run is asked for at once", 2, queued.size)
+            assertEquals(budget + 4096, RemoteChannel.aheadBytes)
+            hold = false
+            queued.forEach { it.run() }
+            got.write(stream.readBytes())
+            assertArrayEquals(big, got.toByteArray())
+        }
+        assertEquals(listOf(0L to 4096, 12_000L to 4096, 16_096L to 3_904), input.asked)
+        assertEquals(budget, RemoteChannel.aheadBytes)
+    }
+
+    /** Streams at random places one after another, some bytes seeded first: with all of it kept, no byte is asked for twice. */
+    @Test
+    fun streamsAtPlacesOneAfterAnotherAskForNoByteTwiceWhileAllIsKept() {
+        val random = Random(17)
+        repeat(20) { round ->
+            val big = ByteArray(60_000) { random.nextInt().toByte() }
+            val asked = IntArray(big.size)
+            val input = object : RemoteInput {
+                override val length = big.size.toLong()
+                override fun close() {}
+                override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                    val n = minOf(count, big.size - position.toInt())
+                    for (i in position.toInt() until position.toInt() + n) asked[i]++
+                    System.arraycopy(big, position.toInt(), buffer, offset, n)
+                    return n
+                }
+            }
+            val channel = RemoteChannel(input, minBlock = 512, maxBlock = 4096, maxCached = 1L shl 20, background = now)
+            val seeded = BooleanArray(big.size)
+            repeat(4) {
+                val at = random.nextInt(big.size - 1)
+                val length = random.nextInt(1, minOf(3_000, big.size - at))
+                channel.seed(at.toLong(), big.copyOfRange(at, at + length))
+                for (i in at until at + length) seeded[i] = true
+            }
+            repeat(12) { i ->
+                val at = random.nextInt(big.size)
+                val length = random.nextInt(1, 20_000)
+                val until = minOf(big.size, at + length)
+                val got = channel.streamAt(at.toLong(), length.toLong()).use { readOut(it, random, until - at, half = false) }
+                assertArrayEquals("round $round, read $i at $at", big.copyOfRange(at, until), got)
+            }
+            assertTrue("round $round: bytes asked for twice", asked.all { it <= 1 })
+            assertTrue("round $round: seeded bytes asked for", asked.indices.none { seeded[it] && asked[it] > 0 })
+            channel.close()
+        }
     }
 
     @Test

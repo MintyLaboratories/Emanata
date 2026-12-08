@@ -144,6 +144,13 @@ class CompactorTest {
     }
 
     @Test
+    fun aRebuildListsOnlyThePagesItWroteAsRead() {
+        val result = run(sevenZip("Book.cb7", book.take(3))) as Compactor.Result.Rebuilt
+        // Book pages in reading order: 2.jpg written as read, 9 and 10 made anew.
+        assertEquals(setOf(0), result.copied)
+    }
+
+    @Test
     fun foldersArePrefixedToKeepTheReadingOrderAndDotFoldersGo() {
         val source = zip(
             "Parts.cbz",

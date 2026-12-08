@@ -434,8 +434,9 @@ class ZoomImageView @JvmOverloads constructor(
         // A page showing its right or bottom end (one landed at its bottom) keeps that end in place.
         val atRight = pinnedToEnd(transX, contentW() * oldScaleX, viewW)
         val atBottom = pinnedToEnd(transY, contentH() * oldScaleY, viewH)
-        // A glide under way ([scrollPage]) goes on where it was headed: the page's bottom end, or as far down it.
-        val glideLeft = if (scroller.isFinished) 0L else glideEndsAt - AnimationUtils.currentAnimationTimeMillis()
+        // A glide under way ([scrollPage]) goes on where it was headed: the page's bottom end, or as far down it;
+        // one due to have ended whose last frame has not run ends at the next.
+        val glideLeft = if (scroller.isFinished || glideEndsAt == 0L) 0L else maxOf(glideEndsAt - AnimationUtils.currentAnimationTimeMillis(), 1L)
         val glideTo = scroller.finalY.toFloat()
         val glideToBottom = pinnedToEnd(glideTo, contentH() * oldScaleY, viewH)
         stopFling()

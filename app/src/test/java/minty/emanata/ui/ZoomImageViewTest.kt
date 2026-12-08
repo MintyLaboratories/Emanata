@@ -33,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
 import kotlin.math.roundToInt
 
@@ -481,6 +482,15 @@ class ZoomImageViewTest {
         down.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
         pass(500)
         assertEquals(470f - 3200f, values(down)[Matrix.MTRANS_Y], 0f)
+
+        // One due to have ended, the main thread too busy to run its frames, still ends where it was headed.
+        val late = standIn(atBottom = true)
+        val lateFrom = values(late)[Matrix.MTRANS_Y]
+        assertTrue(late.scrollPage(-0.9f))
+        ShadowSystemClock.advanceBy(Duration.ofMillis(300))
+        late.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
+        pass(500)
+        assertEquals((lateFrom + 0.9f * 470).roundToInt().toFloat(), values(late)[Matrix.MTRANS_Y], 1f)
     }
 
     @Test

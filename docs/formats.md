@@ -121,12 +121,14 @@ The strength is not part of a processed page's key. It is part of every plain pa
 
 ### Cost
 
-Sharpening a synthetic page on a Snapdragon 8 Gen 1 (bench build, thermal status 0):
+Sharpening a synthetic page on a Snapdragon 8 Gen 1 (bench build, thermal status 0, medians of 15, strength 50 and 100 alike), on the workers pages use there (8 unpinned, as calibration chose them) and on one core:
 
-| Page | 4 large cores | One core |
+| Page | Workers pages use | One core |
 |---|---|---|
-| 2160x3840 | 32 ms (111 ms of CPU) | 67 ms |
-| 1848x2960 | 20 ms (68 ms of CPU) | 45 ms |
+| 2160x3840 | 27 ms (104 ms of CPU) | 67 ms |
+| 1848x2960 | 18 ms (69 ms of CPU) | 44 ms |
+
+The overshoot clamp costs nothing measurable: before it, one core took 67 and 45 ms.
 
 ## Page previews and per-book caches
 

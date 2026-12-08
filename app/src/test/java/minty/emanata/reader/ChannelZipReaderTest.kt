@@ -3,10 +3,12 @@ package minty.emanata.reader
 import minty.emanata.net.RemoteChannel
 import minty.emanata.net.RemoteInput
 import minty.emanata.testing.Waits
+import org.apache.commons.compress.archivers.zip.UnrecognizedExtraField
 import org.apache.commons.compress.archivers.zip.Zip64Mode
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
+import org.apache.commons.compress.archivers.zip.ZipShort
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -99,9 +101,21 @@ class ChannelZipReaderTest {
         }
     }
 
+    /** [book]'s entries with extra fields whose local lengths match the directory's, or are a little or far longer or shorter. */
+    private fun bookWithExtras(count: Int): Pair<ByteArray, Map<String, ByteArray>> {
+        val random = Random(8)
+        val lengths = listOf(4 to 4, 13 to 9, 4 to 300, 3_000 to 9, 1_000 to 4)
+        val pages = (0 until count).map { i ->
+            val (local, central) = lengths[i % lengths.size]
+            val data = ByteArray(2_000 + random.nextInt(6_000)) { (random.nextInt(16) + i).toByte() }
+            Page("p".repeat(1 + i % 13) + "/page $i.jpg", data, stored = i % 3 == 0, local = local, central = central)
+        }
+        return zipOf(pages) to pages.associate { it.name to it.data }
+    }
+
     @Test
     fun entriesReadAtOnceWithRunsComingAheadAndTrimsComeWhole() {
-        val (zip, contents) = book(48)
+        val (zip, contents) = bookWithExtras(48)
         val threads = 8
         val pool = Executors.newFixedThreadPool(threads)
         val background = Executors.newFixedThreadPool(4)
@@ -247,6 +261,74 @@ class ChannelZipReaderTest {
         }
         ChannelZipReader(RemoteChannel(SlowShare(bytes, most = 4096), readAhead = false), "UTF-8").use { reader ->
             for ((name, data) in pages) assertArrayEquals(name, data, reader.read(reader.entries.first { it.path == name }) { it.readBytes() })
+        }
+    }
+
+    /** A page whose extra field is [local] bytes long in its local header and [central] in the directory, both at least 4. */
+    private class Page(val name: String, val data: ByteArray, val stored: Boolean, val local: Int, val central: Int)
+
+    /** [pages] in a zip, each with an extra field of its own lengths, after [before] stored bytes and before [after]. */
+    private fun zipOf(pages: List<Page>, before: Int = 0, after: Int = 0): ByteArray {
+        val sink = SeekableInMemoryByteChannel()
+        ZipArchiveOutputStream(sink).use { zip ->
+            // No Zip64 field held open in local headers: each extra field is only the page's own.
+            zip.setUseZip64(Zip64Mode.Never)
+            fun filler(name: String, size: Int) {
+                if (size == 0) return
+                zip.putArchiveEntry(ZipArchiveEntry(name).apply { method = ZipEntry.STORED })
+                zip.write(ByteArray(size) { 1 })
+                zip.closeArchiveEntry()
+            }
+            filler("before.jpg", before)
+            for (page in pages) {
+                val entry = ZipArchiveEntry(page.name)
+                entry.method = if (page.stored) ZipEntry.STORED else ZipEntry.DEFLATED
+                // An ID no reader parses, so the directory's extra field reads back as written.
+                entry.addExtraField(UnrecognizedExtraField().apply {
+                    headerId = ZipShort(0x7777)
+                    setLocalFileDataData(ByteArray(page.local - 4) { 3 })
+                    setCentralDirectoryData(ByteArray(page.central - 4) { 4 })
+                })
+                zip.putArchiveEntry(entry)
+                zip.write(page.data)
+                zip.closeArchiveEntry()
+            }
+            filler("after.jpg", after)
+        }
+        return sink.array().copyOf(sink.size().toInt())
+    }
+
+    @Test
+    fun entriesWhoseLocalExtraFieldIsALittleLongerOrShorterComeInOneFetchAndFarLongerInTwo() {
+        val random = Random(9)
+        // Info-ZIP's timestamps: 13 bytes in the local header, 9 in the directory.
+        val pages = listOf(
+            Page("a.jpg", ByteArray(30_000) { random.nextInt().toByte() }, stored = true, local = 13, central = 9),
+            Page("b.jpg", ByteArray(40_000) { random.nextInt(150).toByte() }, stored = false, local = 13, central = 9),
+            Page("c.jpg", ByteArray(25_000) { random.nextInt().toByte() }, stored = true, local = 4, central = 300),
+            Page("d.jpg", ByteArray(35_000) { random.nextInt(150).toByte() }, stored = false, local = 4, central = 300),
+            Page("e.jpg", ByteArray(20_000) { random.nextInt().toByte() }, stored = true, local = 3_000, central = 9),
+            Page("f.jpg", ByteArray(28_000) { random.nextInt(150).toByte() }, stored = false, local = 3_000, central = 9),
+        )
+        // Fillers keep the pages out of the runs fetched for the file's ends.
+        val ends = RemoteChannel.MIN_BLOCK_BYTES * 2
+        val bytes = zipOf(pages, before = ends, after = ends)
+        ZipFile.builder().setSeekableByteChannel(SeekableInMemoryByteChannel(bytes)).get().use { z ->
+            for (page in pages) {
+                val e = z.getEntry(page.name)
+                val at = e.localHeaderOffset.toInt()
+                assertEquals(page.name, page.local, (bytes[at + 28].toInt() and 0xFF) or ((bytes[at + 29].toInt() and 0xFF) shl 8))
+                assertEquals(page.name, page.central, e.centralDirectoryExtra.size)
+            }
+        }
+        val channel = RemoteChannel(SlowShare(bytes, most = 1 shl 20), readAhead = false)
+        ChannelZipReader(channel, "UTF-8").use { reader ->
+            // Read last to first, so no page starts inside the run its neighbor kept.
+            for (page in pages.reversed()) {
+                val before = channel.fetches
+                assertArrayEquals(page.name, page.data, reader.read(reader.entries.first { it.path == page.name }) { it.readBytes() })
+                assertEquals(page.name, if (page.local - page.central > 1_000) 2 else 1, channel.fetches - before)
+            }
         }
     }
 }

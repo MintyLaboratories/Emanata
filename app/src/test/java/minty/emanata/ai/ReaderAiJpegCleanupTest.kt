@@ -12,6 +12,7 @@ import minty.emanata.reader.Target
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -114,12 +115,22 @@ class ReaderAiJpegCleanupTest {
         prefs.setAiModel(AiStep.UPSCALE, null)
         val plain = Decoders.decode(jpeg, Target())
         val tables = JpegTables.parse(jpeg)!!
+        val made = ArrayList<List<Int>>()
         for (m in BuiltInModels.forStep(AiStep.ARTIFACTS)) {
+            // A pick changed: the reader reads the chain again, as the app has it do.
             prefs.setAiModel(AiStep.ARTIFACTS, m.id)
-            val done = ai.enhance(Book(listOf(jpeg)), 0, target, DeJpegTest.W, DeJpegTest.H) { false } as AiOutcome.Done
+            ai.refresh()
+            val book = Book(listOf(jpeg))
+            assertEquals(listOf<AiModel>(m), ai.chainFor(book.bookKey))
+            val done = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false } as AiOutcome.Done
+            assertFalse(m.id, done.stored)
             val want = DeJpeg.filter(plain, tables, gray = false, variant = m.variant!!)!!
             assertArrayEquals(m.id, DeJpegTest.pixels(want), DeJpegTest.pixels(done.bitmap))
+            made += DeJpegTest.pixels(done.bitmap).toList()
         }
+        // Each filter's page is its own.
+        assertEquals(3, made.size)
+        assertEquals(made.size, made.distinct().size)
     }
 
     @Test

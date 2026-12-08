@@ -35,7 +35,8 @@ class ThemeRolesTest {
     private val codeAllowed = mapOf(
         "Halftone.kt" to "a printed page's process inks",
         "TitleView.kt" to "alpha masks for the edge fades",
-        "OperationStack.kt" to "darkens a role's color"
+        "OperationStack.kt" to "darkens a role's color",
+        "LetterIcon.kt" to "a fixed palette of dark colors under white letters (at least 4.5:1)"
     )
 
     private fun parse(file: File): Element {

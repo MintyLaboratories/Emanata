@@ -33,9 +33,13 @@ import minty.emanata.data.SearchSite
 /** Searching a search site: its results opened as "Open search results in" says, and the lists picking where to search. */
 object WebSearch {
 
-    /** Opens [site]'s results for [query] as [how] says: over the app (Custom Tabs) or in the browser app; says so when no app can. */
+    /**
+     * Opens [site]'s results for [query] as [how] says: over the app (Custom Tabs) or in the browser
+     * app; says so when no app can. Nothing for a template that is not an http or https address
+     * (stored sites are checked as they are read).
+     */
     fun open(context: Context, site: SearchSite, query: String, how: SearchOpen) {
-        val uri = Uri.parse(site.url(query))
+        val uri = Uri.parse(site.url(query) ?: return)
         try {
             when (how) {
                 SearchOpen.OVERLAY -> CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)

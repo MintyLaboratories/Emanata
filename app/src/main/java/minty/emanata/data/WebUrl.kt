@@ -29,7 +29,8 @@ data class WebUrl(
     }
 
     companion object {
-        private val SHAPE = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#]*)(.*)$", RegexOption.DOT_MATCHES_ALL)
+        /** Scheme, authority, then a path, query or fragment; a `\` there would end the authority in a browser, so it is refused. */
+        private val SHAPE = Regex("^([A-Za-z][A-Za-z0-9+.-]*)://([^/?#\\\\]*)([/?#].*)?$", RegexOption.DOT_MATCHES_ALL)
         private val LABEL = Regex("[A-Za-z0-9_-]{1,63}")
         private val IPV6 = Regex("\\[[0-9A-Fa-f:.]+]")
 
@@ -37,7 +38,7 @@ data class WebUrl(
         private const val REST_SAFE = "-._~!$&'()*+,;=:@/?"
         private const val AUTHORITY_SAFE = "-._~!$&'()*+,;=:"
 
-        /** [url] read; null unless it is http or https with a valid host and port. */
+        /** [url] read; null unless it is http or https with a valid host and port, and no `\` before its path. */
         fun parse(url: String): WebUrl? {
             val m = SHAPE.matchEntire(url.trim()) ?: return null
             val scheme = m.groupValues[1].lowercase(Locale.ROOT)

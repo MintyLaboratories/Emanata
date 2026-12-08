@@ -21,7 +21,7 @@ class WebUrlTest {
         for (bad in listOf(
             "ftp://x.example/", "x.example/", "mailto:a@x.example", "https://", "https:///a", "https://x .example/",
             "https://x.example:0/", "https://x.example:65536/", "https://x.example:8o/", "https://[::1/", "https://[::1]x/",
-            "https://a..example/", "https://x{q}.example/"
+            "https://a..example/", "https://x{q}.example/", "https://x.example\\@y.example/", "https://x.example\\a"
         )) assertNull(bad, WebUrl.parse(bad))
     }
 

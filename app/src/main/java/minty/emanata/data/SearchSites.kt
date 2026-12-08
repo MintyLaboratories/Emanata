@@ -11,14 +11,17 @@ data class SearchSite(val name: String, val template: String, val enabled: Boole
     /**
      * [template] with [query] URL-encoded in place of each `{q}` (a space becomes `%20`, valid in a
      * path and a query), as a valid URI ([WebUrl.encoded]): other characters a URI cannot hold
-     * percent-encoded, an IDN host in Punycode.
+     * percent-encoded, an IDN host in Punycode. The query fills only the path, query or fragment,
+     * so the host is always the template's. Null when the template is not usable.
      */
-    fun url(query: String): String {
-        val filled = template.trim().replace(SearchSites.QUERY, URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20"))
-        return WebUrl.parse(filled)?.encoded() ?: filled
+    fun url(query: String): String? {
+        val web = web ?: return null
+        val q = URLEncoder.encode(query.trim(), "UTF-8").replace("+", "%20")
+        return web.copy(rest = web.rest.replace(SearchSites.QUERY, q)).encoded()
     }
 
-    private val web: WebUrl? get() = WebUrl.parse(template.trim().replace(SearchSites.QUERY, "q"))
+    /** [template] read, `{q}` still in it; null unless it is usable ([SearchSites.templateProblem]). */
+    private val web: WebUrl? get() = WebUrl.parse(template.trim())?.takeIf { SearchSites.QUERY in it.rest }
 
     /** The host searched (ASCII, lowercase); null when the template is not usable. */
     val host: String? get() = web?.host
@@ -94,12 +97,14 @@ data class SearchSites(val all: List<SearchSite>) {
 
         /**
          * Why [template] is not a usable URL template, or null: http or https with a host, holding
-         * [QUERY]; read as browsers read addresses ([WebUrl]), so `[]`, `|`, `^`, braces and IDN hosts pass.
+         * [QUERY] after the host (in the path, query or fragment); read as browsers read addresses
+         * ([WebUrl]), so `[]`, `|`, `^`, braces and IDN hosts pass.
          */
         fun templateProblem(template: String): Problem? {
             val t = template.trim()
             if (QUERY !in t) return Problem.NO_QUERY
-            if (WebUrl.parse(t.replace(QUERY, "q")) == null) return Problem.NOT_WEB
+            val web = WebUrl.parse(t) ?: return Problem.NOT_WEB
+            if (QUERY !in web.rest) return Problem.NO_QUERY
             return null
         }
 

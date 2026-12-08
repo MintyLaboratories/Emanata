@@ -71,7 +71,7 @@ class SearchSitesTest {
         )
         for (t in templates) {
             assertNull(t, SearchSites.templateProblem(t))
-            val url = SearchSite("S", t).url("a b")
+            val url = SearchSite("S", t).url("a b")!!
             assertEquals(url, "http", java.net.URI(url).scheme.take(4))
             assertTrue(url, "a%20b" in url)
         }
@@ -81,6 +81,25 @@ class SearchSitesTest {
         assertEquals("https://xn--bcher-kva.example/suche?q=z", SearchSite("S", templates[4]).url("z"))
         assertEquals("xn--bcher-kva.example", SearchSite("S", templates[4]).host)
         assertEquals("leagueofcomicgeeks.com", SearchSites.PRESETS.all[0].host)
+    }
+
+    @Test
+    fun theQueryNeverChangesTheHost() {
+        // {q} must follow the host; a `\` before the path would end the host in a browser.
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://{q}.example/"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://x.example:{q}/"))
+        assertEquals(Problem.NO_QUERY, SearchSites.templateProblem("https://{q}@x.example/"))
+        assertEquals(Problem.NOT_WEB, SearchSites.templateProblem("https://evil.example\\@x.example/?q={q}"))
+        assertNull(SearchSite("S", "https://{q}.example/").url("evil.example"))
+        assertNull(SearchSite("S", "https://{q}.example/").origin)
+        assertNull(SearchSite("S", "javascript:alert({q})").url("x"))
+        for (t in listOf("https://x.example/{q}", "https://x.example/?q={q}", "https://x.example/#{q}", "https://u@x.example/s?q={q}")) {
+            for (q in listOf("@evil.example/", "//evil.example", "\\\\evil.example", "a#b@c", "x?y=1&z", "../..", "%2F@e", "e。example:1@")) {
+                val url = SearchSite("S", t).url(q)!!
+                assertEquals("$t $q $url", "x.example", java.net.URI(url).host)
+                assertEquals("$t $q", "x.example", android.net.Uri.parse(url).host)
+            }
+        }
     }
 
     @Test

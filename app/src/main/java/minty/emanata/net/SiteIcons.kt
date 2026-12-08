@@ -86,6 +86,11 @@ object SiteIcons {
     /** The icon kept for [origin] (`scheme://host[:port]`) in [dir], or null. */
     fun kept(dir: File, origin: String): ByteArray? = File(dir, keyOf(origin) + ICON).takeIf { it.isFile }?.let { runCatching { it.readBytes() }.getOrNull() }
 
+    /** Deletes the icon kept for [origin] in [dir] (one that no longer decodes), so it is fetched again. */
+    fun drop(dir: File, origin: String) {
+        runCatching { File(dir, keyOf(origin) + ICON).delete() }
+    }
+
     /**
      * True when [origin]'s icon is worth fetching at [now]: none kept, and no note that none was
      * found within [RETRY_MS], or the note says DuckDuckGo was not asked and now it may be ([ddg]).

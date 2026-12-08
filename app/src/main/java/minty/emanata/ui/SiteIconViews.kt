@@ -53,8 +53,13 @@ object SiteIconViews {
             if (origin in bitmaps || !loading.add(origin)) continue
             scope.launch {
                 val bitmap = withContext(AppDispatchers.io) {
-                    SiteIcons.kept(dir, origin)?.let(::decode)
-                        ?: if (mayFetch() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg, { decode(it) != null }, ::mayFetch)?.let(::decode) else null
+                    val kept = SiteIcons.kept(dir, origin)
+                    kept?.let(::decode)
+                        ?: run {
+                            // A kept icon that no longer decodes is fetched again.
+                            if (kept != null) SiteIcons.drop(dir, origin)
+                            if (mayFetch() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg, { decode(it) != null }, ::mayFetch)?.let(::decode) else null
+                        }
                 }
                 if (bitmap != null) {
                     bitmaps[origin] = bitmap

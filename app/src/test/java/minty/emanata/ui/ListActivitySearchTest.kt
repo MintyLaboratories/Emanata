@@ -41,6 +41,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
@@ -343,6 +344,20 @@ class ListActivitySearchTest {
         assertEquals(listOf("c.example"), synchronized(asked) { asked.distinct() })
         activity.pick(a)
         assertTrue(activity.searchPicker!!.drawable is BitmapDrawable)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // decodes as a device does: garbage is no image
+    fun aKeptIconThatNoLongerDecodesIsFetchedAgain() {
+        val kept = File(SiteIconViews.dir(context).apply { mkdirs() }, SiteIcons.keyOf("https://a.example") + ".icon")
+        kept.writeBytes("not an image".toByteArray())
+        File(SiteIconViews.dir(context), SiteIcons.keyOf("http://c.example") + ".icon").writeBytes(TestImages.png(16, 16))
+        val activity = launch()
+        activity.openSearch()
+        activity.searchPicker!!.performClick()
+        idleUntil("the icons read") { !SiteIconViews.busy }
+        assertEquals(listOf("a.example"), synchronized(asked) { asked.distinct() })
+        assertFalse(kept.exists())
     }
 
     @Test

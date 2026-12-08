@@ -127,7 +127,8 @@ interface FileSet {
  * the tiles that tablet picks for it ([tiles]); for the lighter CuNNy and ArtCNN sizes, until
  * measured there, estimated from their largest size's tile time and their work per pixel.
  * [blurb]: what it does, where known. [tiles]: the GPU tile sizes each device chooses among
- * for it by timing ([TileTuning]), where they fit; empty: [TileSizing.DEFAULT_MAX] at most.
+ * for it by timing ([TileTuning]), where they fit; empty: [TileSizing.DEFAULT_MAX] at most, or
+ * for an [untiled] model the largest of [TileSizing.SIZES] that fits.
  * [level]: its size in a family of one network's sizes; null for a model in one size.
  * [untiled]: run untiled where a page fits; null for tiles always.
  */

@@ -25,7 +25,7 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "minty.emanata"
-    compileSdk = 36
+    compileSdk = 37
     ndkVersion = "30.0.16248370"
 
     defaultConfig {
@@ -309,8 +309,8 @@ dependencies {
     // JPEG XL decoding, and the libjxl.so lossless compaction calls (jxl_jni.c): it must
     // stay libjxl 0.12.x, the headers CMakeLists.txt pins, or compaction turns itself off.
     implementation("io.github.awxkee:jxl-coder:2.6.1")
-    // JPEG 2000 pages (OpenJPEG 2.5.4). 1.1.0 adds region decoding but needs compileSdk 37.
-    implementation("io.github.michaldvorak-gemalto:jp2-android:1.0.5")
+    // JPEG 2000 pages and their regions (OpenJPEG 2.5.4); needs compileSdk 37.
+    implementation("io.github.michaldvorak-gemalto:jp2-android:1.1.0")
     implementation("com.google.zxing:core:3.5.3")             // barcodes on wraparound covers
     implementation("com.hierynomus:smbj:0.15.0")              // SMB 2/3 network shares
     implementation("com.squareup.okhttp3:okhttp:4.12.0")      // WebDAV network shares

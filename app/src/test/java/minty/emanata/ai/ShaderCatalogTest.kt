@@ -115,12 +115,17 @@ class ShaderCatalogTest {
             val slow = offered.map { it.slow }
             assertEquals(slow.sorted(), slow)
             assertTrue("kept simple: $simple", offered.containsAll(ShaderCatalog.forStep(AiStep.UPSCALE)))
-            // Artifact removal offers the restores by speed among its models.
+            // Artifact removal offers the JPEG cleanups fastest first, then the restores as a group of their own, fastest first.
             val cleanups = Models.offered(AiStep.ARTIFACTS, keepSimple = simple, current = null)
-            assertTrue("kept simple: $simple", cleanups.containsAll(restores))
-            assertEquals("anime4k-restore-s", cleanups.first().id)
-            val times = cleanups.map { it.pageMs }.filter { it > 0 }
-            assertEquals(times.sorted(), times)
+            val jpeg = cleanups.dropLast(restores.size)
+            assertEquals("kept simple: $simple", restores.toSet(), cleanups.takeLast(restores.size).toSet())
+            assertTrue("kept simple: $simple", jpeg.isNotEmpty() && jpeg.none { it in restores })
+            assertEquals("anime4k-restore-s", cleanups[jpeg.size].id)
+            assertTrue("after the cleanups though faster", restores.first().pageMs < jpeg.first().pageMs)
+            for (group in listOf(jpeg, cleanups.takeLast(restores.size))) {
+                val times = group.map { it.pageMs }.filter { it > 0 }
+                assertEquals(times.sorted(), times)
+            }
         }
     }
 

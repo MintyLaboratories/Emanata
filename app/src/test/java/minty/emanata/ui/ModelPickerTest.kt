@@ -94,8 +94,9 @@ class ModelPickerTest {
         assertTrue(all.containsAll(listOf("Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×")))
         // Slow ones last.
         assertEquals("LSDIR 4×", all.last())
+        // JPEG cleanups fastest first, then Anime4K's restores, though faster.
         assertEquals(
-            listOf("None", "Anime4K Restore", "Anime4K Restore Soft", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "OpenComic Balanced", "waifu2x art", "OpenComic"),
+            listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "OpenComic Balanced", "waifu2x art", "OpenComic", "Anime4K Restore", "Anime4K Restore Soft"),
             rows(picker(AiStep.ARTIFACTS)).map(::name)
         )
         assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))

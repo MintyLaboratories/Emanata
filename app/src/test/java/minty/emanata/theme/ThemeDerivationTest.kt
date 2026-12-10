@@ -86,7 +86,7 @@ class ThemeDerivationTest {
 
     @Test
     fun infinityKeepsUpstreamsLowContrastPairsAsTheyAre() {
-        // Upstream's light secondary and tertiary carry white text below 4.5:1, and its teal archive icon is faint on the highest container; Infinity keeps them (F1023).
+        // Upstream's light secondary and tertiary carry white text below 4.5:1, its amber tertiary and red error are faint as text on light containers, and its teal secondary (the archive icon) on the highest container; Infinity keeps them (F1023).
         val found = shortfalls("infinity", ThemeResources.shipped(context))
         println("CONTRAST infinity: light ${lowest(ThemeResources.shipped(context), false)}; dark ${lowest(ThemeResources.shipped(context), true)}")
         found.forEach { println("CONTRAST $it") }
@@ -102,7 +102,8 @@ class ThemeDerivationTest {
         val colors = ThemeDerivation.derive(edited)
         assertNotEquals(ThemeResources.shipped(context).light.getValue(ThemeRole.PRIMARY), colors.light.getValue(ThemeRole.PRIMARY))
         // The primary's roles are derived now, the others still Infinity's own.
-        assertEquals(ThemeDerivation.pair(pink, listOf(colors.light.getValue(ThemeRole.BACKGROUND), colors.light.getValue(ThemeRole.SURFACE_HIGHEST))).first, colors.light.getValue(ThemeRole.PRIMARY))
+        val backs = listOf(ThemeRole.BACKGROUND, ThemeRole.SURFACE, ThemeRole.SURFACE_HIGH, ThemeRole.SURFACE_HIGHEST).map { colors.light.getValue(it) }.distinct()
+        assertEquals(ThemeDerivation.pair(pink, backs, ThemeDerivation.TEXT).first, colors.light.getValue(ThemeRole.PRIMARY))
         assertEquals(ThemeResources.shipped(context).light.getValue(ThemeRole.SECONDARY), colors.light.getValue(ThemeRole.SECONDARY))
         assertEquals(ThemeResources.shipped(context).dark.getValue(ThemeRole.SURFACE), colors.dark.getValue(ThemeRole.SURFACE))
         assertTrue(shortfalls("edited", colors).none { "md_primary" in it || "md_on_primary" in it })
@@ -170,6 +171,12 @@ class ThemeDerivationTest {
             "infinity light: md_on_secondary on md_secondary",
             "infinity light: md_on_tertiary on md_tertiary",
             "infinity light: status_on_read on status_read",
+            "infinity light: md_tertiary on md_surface",
+            "infinity light: md_tertiary on md_surface_container_high",
+            "infinity light: md_tertiary on md_surface_container_highest",
+            "infinity light: md_error on md_surface_container_high",
+            "infinity light: md_error on md_surface_container_highest",
+            "infinity light: md_secondary on md_surface_container_highest",
             "infinity light: icon_archive on md_surface_container_highest",
         )
     }

@@ -8,8 +8,9 @@ import minty.emanata.theme.Oklab.of
 /**
  * Derives every [ThemeRole] from a preset's key colors, per mode, in OKLCh: surfaces step from the
  * neutral key's lightness (kept light in light mode, dark in dark mode), accents keep their key's hue. Text pairs are made readable (WCAG 4.5:1:
- * on-colors on their fill, surface text on every surface), and accents, icons and outlines stand out
- * from the surfaces (3:1), moving lightness only as far as needed.
+ * on-colors on their fill, surface text on every surface, primary, tertiary and error on surfaces, as they
+ * color text too), and other accents, icons and outlines stand out from the surfaces (3:1), moving
+ * lightness only as far as needed.
  */
 object ThemeDerivation {
     /** Contrast for text. */
@@ -46,13 +47,15 @@ object ThemeDerivation {
         // The background is the neutral key, kept light in light mode and dark in dark mode so text reads on every surface.
         val key = lch(p[ThemeKey.NEUTRAL])
         val n = if (dark) key.copy(l = minOf(key.l, DARK_MAX)) else key.copy(l = maxOf(key.l, LIGHT_MIN))
-        val background = if (n == key) p[ThemeKey.NEUTRAL] else of(n)
+        // Surfaces a preset fixes (an unedited neutral of Infinity) are the ones the accents must read on.
+        val background = p.fixed[ThemeRole.BACKGROUND] ?: if (n == key) p[ThemeKey.NEUTRAL] else of(n)
         fun step(dl: Double, c: Double = n.c) = of(n.l + dl, c, n.h)
-        val lowest = if (dark) step(-0.035) else step(0.015)
-        val low = if (dark) step(0.025) else step(-0.02)
-        val container = if (dark) step(0.04) else step(-0.04)
-        val high = if (dark) step(0.08) else step(-0.055)
-        val highest = if (dark) step(0.12) else step(-0.075)
+        fun surface(role: ThemeRole, dl: Double) = p.fixed[role] ?: step(dl)
+        val lowest = surface(ThemeRole.SURFACE_LOWEST, if (dark) -0.035 else 0.015)
+        val low = surface(ThemeRole.SURFACE_LOW, if (dark) 0.025 else -0.02)
+        val container = surface(ThemeRole.SURFACE_CONTAINER, if (dark) 0.04 else -0.04)
+        val high = surface(ThemeRole.SURFACE_HIGH, if (dark) 0.08 else -0.055)
+        val highest = surface(ThemeRole.SURFACE_HIGHEST, if (dark) 0.12 else -0.075)
         val surfaces = listOf(background, lowest, low, container, high, highest)
         val variantC = minOf(n.c * 2 + 0.008, 0.05)
         val variant = if (dark) step(0.20, variantC) else step(-0.08, variantC)
@@ -74,9 +77,12 @@ object ThemeDerivation {
         out[ThemeRole.INVERSE_SURFACE] = inverse
         out[ThemeRole.INVERSE_ON_SURFACE] = apart(of(if (dark) 0.30 else 0.96, minOf(n.c, 0.02), n.h), inverse, TEXT)
 
-        val backs = listOf(background, highest)
-        fun accent(key: ThemeKey, role: ThemeRole, on: ThemeRole) {
-            val (x, onX) = pair(p[key], backs)
+        val surface = p.fixed[ThemeRole.SURFACE] ?: background
+        val backs = listOf(background, surface, highest).distinct()
+        // Primary, tertiary and error also color text (section headers, links, dialog buttons) on any surface.
+        val textBacks = listOf(background, surface, high, highest).distinct()
+        fun accent(key: ThemeKey, role: ThemeRole, on: ThemeRole, text: Boolean = false) {
+            val (x, onX) = if (text) pair(p[key], textBacks, TEXT) else pair(p[key], backs)
             out[role] = x
             out[on] = onX
         }
@@ -85,13 +91,13 @@ object ThemeDerivation {
             out[role] = c
             out[on] = onC
         }
-        accent(ThemeKey.PRIMARY, ThemeRole.PRIMARY, ThemeRole.ON_PRIMARY)
+        accent(ThemeKey.PRIMARY, ThemeRole.PRIMARY, ThemeRole.ON_PRIMARY, text = true)
         container(ThemeKey.PRIMARY, ThemeRole.PRIMARY_CONTAINER, ThemeRole.ON_PRIMARY_CONTAINER)
         accent(ThemeKey.SECONDARY, ThemeRole.SECONDARY, ThemeRole.ON_SECONDARY)
         container(ThemeKey.SECONDARY, ThemeRole.SECONDARY_CONTAINER, ThemeRole.ON_SECONDARY_CONTAINER)
-        accent(ThemeKey.TERTIARY, ThemeRole.TERTIARY, ThemeRole.ON_TERTIARY)
+        accent(ThemeKey.TERTIARY, ThemeRole.TERTIARY, ThemeRole.ON_TERTIARY, text = true)
         container(ThemeKey.TERTIARY, ThemeRole.TERTIARY_CONTAINER, ThemeRole.ON_TERTIARY_CONTAINER)
-        accent(ThemeKey.ERROR, ThemeRole.ERROR, ThemeRole.ON_ERROR)
+        accent(ThemeKey.ERROR, ThemeRole.ERROR, ThemeRole.ON_ERROR, text = true)
         container(ThemeKey.ERROR, ThemeRole.ERROR_CONTAINER, ThemeRole.ON_ERROR_CONTAINER)
         accent(ThemeKey.READ, ThemeRole.READ, ThemeRole.ON_READ)
         accent(ThemeKey.PROGRESS, ThemeRole.PROGRESS, ThemeRole.ON_PROGRESS)
@@ -114,16 +120,17 @@ object ThemeDerivation {
     }
 
     /**
-     * An accent from [key] and the color of text on it: the accent stands out from [backs] (3:1), its
-     * text (near white or a deep tone of its hue, whichever reads better) reads on it (4.5:1).
+     * An accent from [key] and the color of text on it: the accent has [min] contrast against [backs]
+     * ([UI] to stand out, [TEXT] where it colors text), its text (near white or a deep tone of its hue,
+     * whichever reads better) reads on it (4.5:1).
      */
-    fun pair(key: Int, backs: List<Int>): Pair<Int, Int> {
-        val x = readable(key, backs, UI)
+    fun pair(key: Int, backs: List<Int>, min: Double = UI): Pair<Int, Int> {
+        val x = readable(key, backs, min)
         val k = lch(x)
         val candidates = listOf(of(0.99, minOf(k.c, 0.02), k.h), of(0.24, minOf(k.c, 0.09), k.h)).sortedByDescending { contrast(it, x) }
         for (on in candidates) {
             val fill = apart(x, on, TEXT)
-            if (backs.all { contrast(fill, it) >= UI }) return fill to on
+            if (backs.all { contrast(fill, it) >= min }) return fill to on
         }
         return apart(x, candidates[0], TEXT) to candidates[0]
     }
@@ -175,14 +182,13 @@ object ThemeDerivation {
         ThemeRole.ON_SURFACE_VARIANT to ThemeRole.SURFACE_VARIANT,
         ThemeRole.ON_SURFACE_VARIANT to ThemeRole.SURFACE_HIGHEST,
         ThemeRole.INVERSE_ON_SURFACE to ThemeRole.INVERSE_SURFACE,
-    )
+    ) + listOf(ThemeRole.PRIMARY, ThemeRole.TERTIARY, ThemeRole.ERROR).flatMap { accent ->
+        listOf(ThemeRole.SURFACE, ThemeRole.SURFACE_HIGH, ThemeRole.SURFACE_HIGHEST).map { accent to it }
+    }
 
     val UI_PAIRS: List<Pair<ThemeRole, ThemeRole>> = listOf(
-        ThemeRole.PRIMARY to ThemeRole.SURFACE,
         ThemeRole.SECONDARY to ThemeRole.SURFACE,
-        ThemeRole.TERTIARY to ThemeRole.SURFACE,
-        ThemeRole.ERROR to ThemeRole.SURFACE,
-        ThemeRole.PRIMARY to ThemeRole.SURFACE_HIGHEST,
+        ThemeRole.SECONDARY to ThemeRole.SURFACE_HIGHEST,
         ThemeRole.OUTLINE to ThemeRole.SURFACE,
         ThemeRole.FOLDER to ThemeRole.SURFACE,
         ThemeRole.ARCHIVE to ThemeRole.SURFACE,

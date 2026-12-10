@@ -387,7 +387,7 @@ Failures:
 
 - Seams from fp16 rounding widen the margin by 8 pixels, at most 3 times and while fp16 stays the cheaper per pixel. Then fp32 is tried.
 - Other failures try the next smaller size.
-- A model that fails in fp16 at every size opens in fp32 on that GPU from then on, until a system update or new model files.
+- A model that fails in fp16 at every size opens in fp32 on that GPU from then on, until a system update, new model files or a new `TileTuning.VERSION`.
 
 ### Larger GPU tiles for catalog models
 
@@ -395,20 +395,22 @@ Catalog models may take larger GPU tiles (`TileTuning`). At a model's first open
 
 How the sizes are timed:
 
-- Smallest first, in three rounds taken in turn, so speed drifting over minutes hits every size alike.
-- Each timed run follows an untimed one of its size, as a page's tiles follow tiles of their shape.
+- Smallest first, each as a page runs it: its tiles back to back. The GPU's clock follows the load, and settles lower for small tiles than for large ones, so a size timed alone would be timed at whatever clock the work before it left.
+- Untimed for the first 0.5 s, then timed in windows of at least 3 tiles and 150 ms, until two windows in a row agree within 15% (or 2 ms). The size's tile time is the slower of those two. At most 6 windows: then the slower of the last two.
 - The last size's buffers are freed first.
-- Runs wait while the reader turns a page or zooms. A run it interrupted is timed again.
+- No run starts while the reader turns a page or zooms (checked after every run, settling included). A size it interrupted settles again, up to 3 times; then its runs go on after the wait.
+- The rule only ensures a timing has settled: the GPU's governor does not always ramp alike, so the clock a timing settles at can differ from the one pages get at that size.
+- Tile times are whole ms. For tiles of 15 to 20 ms a page's time can be off by more than 5%, so a near tie can turn on rounding.
 
 Which size is taken:
 
-- The size whose tiles cost the least per pixel kept.
-- Only among sizes whose tiles ended within 150 ms at the median and 300 ms at worst, and within the tile memory budget. Tiles are where a run stops for a cancel or a page turn.
-- Costs within 5% go to the smaller size.
+- The size that takes a 1000x1500 page through soonest: its tile time times the tiles that page needs at that size and margin. Time per pixel misleads: a 1000x1500 page takes 12 tiles of 512 px or 15 of 384, so a size cheaper per pixel can make a slower page. The choice is kept for every book, so it uses the catalog's page, not one book's.
+- Only among sizes whose tiles end within 150 ms, none of the timed tiles read past 300 ms, and within the tile memory budget. Tiles are where a run stops for a cancel or a page turn.
+- Page times within 5% go to the smaller size.
 
 That size then passes the same check as above.
 
-- It is kept per GPU, precision, model files and OS build.
+- It is kept per GPU, precision, model files, OS build and timing rule (`TileTuning.VERSION`): a system update or a new rule times every model afresh.
 - A precision where no size passes is kept as such, so it is not timed again.
 
 The sizes are timed again at the next open, three times at most in all, in two cases:

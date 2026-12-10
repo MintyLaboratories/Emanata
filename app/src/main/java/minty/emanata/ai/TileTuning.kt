@@ -16,9 +16,14 @@ import kotlin.math.max
  * A model's tile sizes to choose among on the GPU ([candidates]; those past [TileSizing.DEFAULT_MAX]
  * only where they fit; none: the usual sizes), and where what this device learns of them and
  * of its fp16 ([fp16Fails]) is kept: [choices], under [key] (what identifies the model's
- * files, as [keyOf] makes it).
+ * files, as [keyOf] makes it). [pacing]: how each size is timed ([TileTiming.time]).
  */
-internal class TileTuning(val candidates: List<Int>, val choices: TileChoices, val key: String) {
+internal class TileTuning(
+    val candidates: List<Int>,
+    val choices: TileChoices,
+    val key: String,
+    val pacing: TileTiming.Pacing = TileTiming.Pacing()
+) {
     /** Whether the model failed its GPU checks in fp16 on GPU [gpu] at an earlier open ([fp16Failed]), so opens take fp32 at once. */
     fun fp16Fails(gpu: String): Boolean = choices.marked(fp16Key(gpu))
 
@@ -28,8 +33,13 @@ internal class TileTuning(val candidates: List<Int>, val choices: TileChoices, v
     private fun fp16Key(gpu: String) = "$gpu|fp16 fails|$key"
 
     companion object {
-        /** How sizes are timed and fp16 is judged, with the ncnn that runs them; a new version (bumped with ncnn) learns afresh. */
-        const val VERSION = 1
+        /**
+         * How sizes are timed and ranked and fp16 is judged, with the ncnn that runs them; a new
+         * version (bumped with ncnn or a new timing rule) learns afresh: every model's sizes are
+         * timed again at its next open, and fp16 is checked again. 2: sizes timed under steady
+         * load until two windows agree, ranked by a page's time.
+         */
+        const val VERSION = 2
 
         /**
          * The key for a model whose files are [model] on [system] (the OS build: its GPU driver
@@ -146,14 +156,23 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
 
 /**
  * Times a model's tile sizes on this device ([time]) and ranks them ([rank]): first the size
- * whose tiles cost the least per pixel kept, among those whose tiles end within [TILE_MS] (at
- * the median; none past [SPIKE] times that: tiles are where a run stops for a cancel, a page
- * turn or the reader's frames) and hold no more working memory than the budget. Sizes are
- * timed in turn, round after round, so a device whose speed drifts over minutes (heat, clocks)
- * treats them alike. A choice is timed again, at most [MAX_TIMINGS] times in all, once pages
- * show the next larger size, left out for its tiles' time, would now end them in time
- * ([roomGrew]: it was timed while the device was slow), or once its own tiles run past the
- * stop bound for [SLOW_PAGES] pages in a row ([tooSlow]: the device runs slower now).
+ * whose tiles take a page ([PAGE]) through soonest, among those whose tiles end within
+ * [TILE_MS] (none past [SPIKE] times that: tiles are where a run stops for a cancel, a page
+ * turn or the reader's frames) and hold no more working memory than the budget.
+ *
+ * Each size is timed as a page loads the GPU: its tiles back to back, untimed until the GPU's
+ * clock has followed the load ([Pacing.settleMs]; it settles lower for small tiles than for
+ * large ones), then in windows until two in a row agree ([agree]), its time the slower of
+ * those two. So a size counts only once its timing has settled, and one fast window does not
+ * win. The clock a timing settles at can still differ from the one pages get at that size: the
+ * GPU's governor does not always ramp alike. Tile times are whole ms: for tiles of 15 to 20 ms,
+ * a page's time ([pageMs]) can be off by more than [TIE], so a near tie can turn on rounding.
+ *
+ * What is kept ([TileChoice]) is timed again under a new key ([TileTuning.keyOf]: another OS
+ * build or [TileTuning.VERSION]), and, at most [MAX_TIMINGS] times in all, once pages show the
+ * next larger size, left out for its tiles' time, would now end them in time ([roomGrew]: it
+ * was timed while the device was slow), or once its own tiles run past the stop bound for
+ * [SLOW_PAGES] pages in a row ([tooSlow]: the device runs slower now).
  */
 internal object TileTiming {
     /**
@@ -162,11 +181,23 @@ internal object TileTiming {
      */
     const val TILE_MS = 150L
 
-    /** Timed runs of each size, after one untimed (its first run sets up the GPU's work for that shape). */
-    const val RUNS = 3
+    /**
+     * The page sizes are ranked by: the catalog's page ([CatalogModel.pageMs]). A choice is kept
+     * per model for every book, so no one book's page sizes pick it.
+     */
+    val PAGE = Dims(1000, 1500)
 
-    /** Costs within this share of the least count as equal: the smaller size wins, with the shorter stop and less memory. */
+    /** Page times within this share of the least count as equal: the smaller size wins, with the shorter stop and less memory. */
     const val TIE = 0.05
+
+    /** Two windows' tile times agree within this share of the lesser, or within [AGREE_MS]. */
+    const val AGREE = 0.15
+
+    /** Two windows' tile times this close agree whatever their share: the clock counts whole ms. */
+    const val AGREE_MS = 2L
+
+    /** The most runs a size's settling, or one window, takes, whatever the clock says. */
+    const val MAX_BURST = 64
 
     /** A size whose tile would take more than this many times [TILE_MS] at the least time per pixel of the sizes below is not tried. */
     const val SKIP_PAST = 2.0
@@ -177,7 +208,7 @@ internal object TileTiming {
     /** The most times a model's sizes are timed on a device. */
     const val MAX_TIMINGS = 3
 
-    /** Times a timed run is run again when the reader's hold began while it ran, before it counts anyway. */
+    /** Times a size settles again when the reader's hold began during one of its runs, before its runs go on after the wait. */
     const val HELD_RETRIES = 3
 
     /** Tiles of a page, past its first (the GPU's warm-up), whose pace [roomFor] reads at least. */
@@ -186,30 +217,58 @@ internal object TileTiming {
     /** Pages in a row whose tiles run past [SPIKE] times [TILE_MS] before a size past the default is timed again. */
     const val SLOW_PAGES = 3
 
-    /** A size's timed runs ([ms]), whether a run of it [failed], and the most working memory one held ([peakBytes]; 0 where not counted). */
-    class Timing(val size: Int, val ms: List<Long>, val failed: Boolean = false, val peakBytes: Long = 0) {
-        val worst: Long get() = ms.maxOrNull() ?: Long.MAX_VALUE
-        val median: Long get() = ms.sorted().let { if (it.isEmpty()) Long.MAX_VALUE else it[it.size / 2] }
-
-        override fun toString() = if (failed) "$size px failed" else "$size px ${ms.joinToString("/")} ms, ${peakBytes shr 20} MB"
+    /**
+     * How [time] runs each size: back to back, untimed until [settleMs] have passed, then timed
+     * in windows of at least [windowRuns] tiles and [windowMs], until two windows in a row agree
+     * or [maxWindows] have run. Settling and each window end after [MAX_BURST] runs at most.
+     */
+    data class Pacing(val settleMs: Long = 500, val windowRuns: Int = 3, val windowMs: Long = 150, val maxWindows: Int = 6) {
+        init {
+            require(settleMs >= 0 && windowRuns in 1..MAX_BURST && windowMs >= 0 && maxWindows >= 2) { "Bad pacing $this" }
+        }
     }
 
     /**
+     * A size's timed tiles, window by window ([windows]), whether a run of it [failed], and the
+     * most working memory one held ([peakBytes]; 0 where not counted).
+     */
+    class Timing(val size: Int, val windows: List<List<Long>>, val failed: Boolean = false, val peakBytes: Long = 0) {
+        /** Each window's median tile time. */
+        val medians: List<Long> = windows.filter { it.isNotEmpty() }.map(::median)
+
+        /** A tile's time: the slower of the last two windows' medians (the only one's); [Long.MAX_VALUE] when none ran. */
+        val ms: Long = medians.takeLast(2).maxOrNull() ?: Long.MAX_VALUE
+
+        /** The slowest tile of the windows [ms] reads. */
+        val worst: Long = windows.filter { it.isNotEmpty() }.takeLast(2).flatten().maxOrNull() ?: Long.MAX_VALUE
+
+        /** True when the last two windows agree ([agree]). */
+        val agreed: Boolean = medians.size >= 2 && agree(medians[medians.size - 2], medians.last())
+
+        override fun toString() =
+            if (failed) "$size px failed" else "$size px ${medians.joinToString("/")} ms${if (agreed) "" else " (unsettled)"}, ${peakBytes shr 20} MB"
+    }
+
+    /** True when tile times [a] and [b] (ms) agree: within [AGREE] of the lesser, or [AGREE_MS]. */
+    fun agree(a: Long, b: Long): Boolean = kotlin.math.abs(a - b) <= max(AGREE_MS, (minOf(a, b) * AGREE).toLong())
+
+    private fun median(ms: List<Long>): Long = ms.sorted()[ms.size / 2]
+
+    /**
      * [model]'s tiles of each of [sizes] at [geometry], on noise, read back whole as a page's
-     * tiles are: smallest first, each run once untimed and once timed, stopping at a size that
-     * fails, takes past [SPIKE] times [TILE_MS], or would take past [SKIP_PAST] times that at
-     * the least time per pixel of the sizes below; then [RUNS] - 1 more rounds over those that
-     * may still pass [rank]'s bounds (one slow run is not the median), each size again run once
-     * untimed before it is timed (a page's tiles all have one shape), its buffers freed before
-     * another size runs (as after a page). Runs wait while [hold] (the reader turning a page or
-     * zooming), and a timed run during which it began is run again, up to [HELD_RETRIES] times.
-     * [trying] hears each size before its first run. A size that fails is timed no more; failing
-     * in the first round, it ends the climb. Throws [CancellationException] once [canceled],
-     * checked before every run.
+     * tiles are, smallest first, each as [pacing] says (its first run, untimed, sets up the
+     * GPU's work for that shape), its buffers freed before another size runs (as after a page).
+     * Stops at a size that fails, whose tiles take past [SPIKE] times [TILE_MS], or that would
+     * take past [SKIP_PAST] times [TILE_MS] at the least time per pixel of the sizes below.
+     * [hold] (the reader turning a page or zooming) is read after every run: no run starts while
+     * it holds, and the size then settles again, up to [HELD_RETRIES] times (past that, its
+     * settling or window goes on after the wait). [trying] hears each size before
+     * its first run. A size that fails is timed no more and ends the climb. Throws
+     * [CancellationException] once [canceled], checked before every run.
      */
     fun time(
         model: TileModel, sizes: List<Int>, geometry: Geometry, clock: () -> Long, canceled: () -> Boolean,
-        hold: () -> Boolean = { false }, trying: (Int) -> Unit = {}
+        hold: () -> Boolean = { false }, pacing: Pacing = Pacing(), trying: (Int) -> Unit = {}
     ): List<Timing> {
         val asc = sizes.distinct().filter { TilePlan.fits(it, geometry) }.sorted()
         if (asc.isEmpty()) return emptyList()
@@ -217,9 +276,9 @@ internal object TileTiming {
         val src = ModelProbe.content(largest, largest, ModelProbe.Pattern.NOISE)
         val side = TilePlan.outputSize(largest, geometry)
         val dst = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
-        val runs = LinkedHashMap<Int, MutableList<Long>>()
+        val timed = ArrayList<Timing>()
         val peaks = HashMap<Int, Long>()
-        val failed = HashSet<Int>()
+        var failed = 0
         var shape = 0
         fun run(size: Int): Long? {
             if (canceled()) throw CancellationException("AI work canceled while timing tiles")
@@ -241,50 +300,67 @@ internal object TileTiming {
             return if (ran) ms else null
         }
 
-        // Once untimed, then timed, while the reader leaves the GPU alone: a run the reader's hold began during is timed again.
-        fun sample(size: Int): Long? {
-            TileEngine.held(hold, canceled)
-            run(size) ?: return null
-            var again = 0
-            while (true) {
-                val ms = run(size) ?: return null
-                if (!hold() || again++ == HELD_RETRIES) return ms
+        // Tiles of [size] back to back, as a page's: settled, then timed in windows until two agree; null once a run fails.
+        fun windows(size: Int): List<List<Long>>? {
+            var restarts = 0
+            settle@ while (true) {
                 TileEngine.held(hold, canceled)
+                var start = clock()
+                var runs = 0
+                do {
+                    run(size) ?: return null
+                    if (hold()) {
+                        // The reader took the GPU: no run until it lets go, then settling starts over.
+                        if (restarts++ < HELD_RETRIES) continue@settle
+                        TileEngine.held(hold, canceled)
+                        start = clock()
+                        runs = -1
+                    }
+                } while (++runs < MAX_BURST && clock() - start < pacing.settleMs)
+                val done = ArrayList<List<Long>>()
+                while (done.size < pacing.maxWindows) {
+                    val window = ArrayList<Long>()
+                    val w0 = clock()
+                    while (window.size < pacing.windowRuns || window.size < MAX_BURST && clock() - w0 < pacing.windowMs) {
+                        window += run(size) ?: return null
+                        if (hold()) {
+                            // The reader took the GPU, whose clock may drop meanwhile: the size settles again.
+                            if (restarts++ < HELD_RETRIES) continue@settle
+                            TileEngine.held(hold, canceled)
+                        }
+                    }
+                    done += window
+                    if (done.size >= 2) {
+                        val a = median(done[done.size - 2])
+                        val b = median(window)
+                        if (agree(a, b) || minOf(a, b) > TILE_MS * SPIKE) break
+                    }
+                }
+                return done
             }
         }
         try {
             for (size in asc) {
-                // The least time per pixel so far, at this size: one slow sample of a size below does not end the climb.
-                val pace = runs.minOfOrNull { (s, ms) -> ms.min().toDouble() / s / s }
+                // The least time per pixel so far, at this size: an estimate, to spare timing a size far past the bound.
+                val pace = timed.minOfOrNull { it.ms.toDouble() / it.size / it.size }
                 if (pace != null && pace * size * size > TILE_MS * SKIP_PAST) break
                 trying(size)
-                val ms = sample(size)
-                if (ms == null) {
-                    failed += size
+                val w = windows(size)
+                if (w == null) {
+                    failed = size
                     break
                 }
-                runs[size] = mutableListOf(ms)
-                if (ms > TILE_MS * SPIKE) break
-            }
-            repeat(RUNS - 1) {
-                for ((size, ms) in runs) {
-                    if (size in failed || !mayPass(ms)) continue
-                    // Once untimed after the shape changed, as a page's tiles follow one of their own shape.
-                    val t = sample(size)
-                    if (t == null) failed += size else ms += t
-                }
+                val t = Timing(size, w, peakBytes = peaks[size] ?: 0L)
+                timed += t
+                if (t.ms > TILE_MS * SPIKE) break
             }
         } finally {
             dst.recycle()
             src.recycle()
             model.trim()
         }
-        val timed = runs.map { (size, ms) -> Timing(size, ms, size in failed, peaks[size] ?: 0L) }
-        return timed + failed.filter { it !in runs }.map { Timing(it, emptyList(), true, peaks[it] ?: 0L) }
+        return if (failed == 0) timed else timed + Timing(failed, emptyList(), true, peaks[failed] ?: 0L)
     }
-
-    /** True while a size with timed runs [ms] may still pass [rank]'s bounds after all [RUNS]: none past [SPIKE], few enough past [TILE_MS] for the median. */
-    private fun mayPass(ms: List<Long>): Boolean = ms.none { it > TILE_MS * SPIKE } && ms.count { it > TILE_MS } <= (RUNS - 1) / 2
 
     /**
      * The size of [timings] to blame for a failed run, as too large for this device: the
@@ -296,26 +372,35 @@ internal object TileTiming {
         return if (failed.any { it <= maxTile }) null else failed.minOrNull()
     }
 
+    /** Tiles of [size] covering a [page] at [geometry] ([TilePlan.tiles]). */
+    fun tilesFor(page: Dims, size: Int, geometry: Geometry): Int {
+        val core = TilePlan.core(size, geometry)
+        return TilePlan.starts(page.width, core).size * TilePlan.starts(page.height, core).size
+    }
+
+    /** A [page]'s time in tiles of [timing]'s size at [geometry]: its tile time times the tiles the page takes. */
+    fun pageMs(timing: Timing, geometry: Geometry, page: Dims = PAGE): Long = timing.ms * tilesFor(page, timing.size, geometry)
+
     /**
-     * Sizes of [timings] to try at [geometry], best first: those that ran within [TILE_MS] (the
-     * median; every run within [SPIKE] times it) and [budgetBytes], by time per pixel of core;
-     * of costs within [TIE] of the least, the smallest size first. Empty when none qualifies.
+     * Sizes of [timings] to try at [geometry], best first: those that ran within [TILE_MS] (a
+     * tile's time; every tile it reads within [SPIKE] times that) and [budgetBytes], by a
+     * [page]'s time ([pageMs]); of page times within [TIE] of the least, the smallest size
+     * first. Empty when none qualifies.
      */
-    fun rank(timings: List<Timing>, geometry: Geometry, budgetBytes: Long = Long.MAX_VALUE): List<Int> {
+    fun rank(timings: List<Timing>, geometry: Geometry, budgetBytes: Long = Long.MAX_VALUE, page: Dims = PAGE): List<Int> {
         val cost = timings.filter {
-            !it.failed && it.ms.isNotEmpty() && it.median <= TILE_MS && it.worst <= TILE_MS * SPIKE && it.peakBytes <= budgetBytes &&
+            !it.failed && it.medians.isNotEmpty() && it.ms <= TILE_MS && it.worst <= TILE_MS * SPIKE && it.peakBytes <= budgetBytes &&
                 TilePlan.fits(it.size, geometry)
-        }
-            .associate { t -> TilePlan.core(t.size, geometry).toDouble().let { core -> t.size to t.median / (core * core) } }
+        }.associate { it.size to pageMs(it, geometry, page) }
         if (cost.isEmpty()) return emptyList()
         val least = cost.values.min()
         val best = cost.filterValues { it <= least * (1 + TIE) }.keys.min()
         return listOf(best) + cost.entries.sortedBy { it.value }.map { it.key }.filter { it != best }
     }
 
-    /** What the stop bound saw of each size of [timings] that ran: its median, or [Long.MAX_VALUE] when a tile took past [SPIKE] times [TILE_MS]. */
+    /** What the stop bound saw of each size of [timings] that ran: its tile time, or [Long.MAX_VALUE] when a tile took past [SPIKE] times [TILE_MS]. */
     fun tileMs(timings: List<Timing>): Map<Int, Long> =
-        timings.filter { !it.failed && it.ms.isNotEmpty() }.associate { it.size to if (it.worst > TILE_MS * SPIKE) Long.MAX_VALUE else it.median }
+        timings.filter { !it.failed && it.medians.isNotEmpty() }.associate { it.size to if (it.worst > TILE_MS * SPIKE) Long.MAX_VALUE else it.ms }
 
     /** A page's tiles past the first ([stats]), at least [PACED_TILES], at their median; null with fewer. */
     fun pace(stats: RunStats): Long? {

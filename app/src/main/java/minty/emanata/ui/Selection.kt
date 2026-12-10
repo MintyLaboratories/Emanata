@@ -144,6 +144,8 @@ object SelectionActions {
                 MoreAction.CONTINUE_READING -> one?.isDir == true
                 MoreAction.MARK_READ -> books.any { !it.read }
                 MoreAction.MARK_UNREAD -> books.any { it.read }
+                MoreAction.DROP -> books.any { !it.dropped }
+                MoreAction.UNDROP -> books.any { it.dropped }
                 MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD -> folders.isNotEmpty()
                 MoreAction.SET_STARTUP -> one?.isDir == true
                 MoreAction.SHOW_IN_FOLDER -> one != null && !facts.browsedHere(one)

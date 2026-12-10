@@ -57,4 +57,10 @@
     <item name="ai_model_list" type="id" />
     <!-- A view's own text color, kept while the folder picker recolors it. -->
     <item name="picker_plain_color" type="id" />
+    <!-- The Drop dialog's choices. -->
+    <item name="drop_search" type="id" />
+    <item name="drop_site" type="id" />
+    <item name="drop_mark" type="id" />
+    <item name="drop_delete" type="id" />
+    <item name="drop_folder" type="id" />
 </resources>

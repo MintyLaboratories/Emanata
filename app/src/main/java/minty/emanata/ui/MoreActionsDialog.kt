@@ -19,6 +19,8 @@ object MoreActionsDialog {
         MoreAction.CONTINUE_READING -> R.string.menu_continue
         MoreAction.MARK_READ -> R.string.menu_mark_read
         MoreAction.MARK_UNREAD -> R.string.menu_mark_unread
+        MoreAction.DROP -> R.string.more_drop
+        MoreAction.UNDROP -> R.string.more_undrop
         MoreAction.MARK_ALL_READ -> R.string.menu_mark_all_read
         MoreAction.MARK_ALL_UNREAD -> R.string.menu_mark_all_unread
         MoreAction.SET_STARTUP -> R.string.menu_set_startup
@@ -41,6 +43,8 @@ object MoreActionsDialog {
         MoreAction.CONTINUE_READING -> R.drawable.ic_auto_stories
         MoreAction.MARK_READ -> R.drawable.ic_done
         MoreAction.MARK_UNREAD -> R.drawable.ic_radio_unchecked
+        MoreAction.DROP -> R.drawable.ic_block
+        MoreAction.UNDROP -> R.drawable.ic_undo
         MoreAction.MARK_ALL_READ -> R.drawable.ic_done_all
         MoreAction.MARK_ALL_UNREAD -> R.drawable.ic_radio_unchecked
         MoreAction.SET_STARTUP -> R.drawable.ic_home

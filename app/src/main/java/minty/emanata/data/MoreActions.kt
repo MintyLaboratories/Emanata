@@ -5,6 +5,12 @@ enum class MoreAction(val key: String) {
     CONTINUE_READING("continue_reading"),
     MARK_READ("mark_read"),
     MARK_UNREAD("mark_unread"),
+
+    /** Books not marked Dropped: what Drop does is asked ([DropChoice]). */
+    DROP("drop"),
+
+    /** Books marked Dropped. */
+    UNDROP("undrop"),
     MARK_ALL_READ("mark_all_read"),
     MARK_ALL_UNREAD("mark_all_unread"),
     SET_STARTUP("set_startup"),

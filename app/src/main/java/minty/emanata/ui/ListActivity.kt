@@ -74,6 +74,8 @@ import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.Bookmark
 import minty.emanata.data.Crumb
+import minty.emanata.data.DropChoice
+import minty.emanata.data.DropDoes
 import minty.emanata.data.EntryType
 import minty.emanata.data.EntryValues
 import minty.emanata.data.FavoriteClassifier
@@ -568,7 +570,8 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         if (savedInstanceState == null) {
             incomingDir = handleIncoming(intent)
             if (intent.data != null) startTab = TAB_BROWSE
-            appStart = intent.data == null
+            appStart = intent.data == null && !intent.hasExtra(EXTRA_DROP_DELETE)
+            handleDropDelete(intent)
         }
 
         if (!hasStorageAccess()) {
@@ -2606,13 +2609,15 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     private fun onMoreAction(action: MoreAction) {
         val entries = selection.entries
         val one = entries.singleOrNull()
-        val asks = action in MoreAction.CONVERT_GROUP ||
+        val asks = action in MoreAction.CONVERT_GROUP || action == MoreAction.DROP ||
             action == MoreAction.REMOVE_FROM_HISTORY || action == MoreAction.REMOVE_BOOKMARK
         if (!asks) endSelection()
         when (action) {
             MoreAction.CONTINUE_READING -> one?.let { continueReading(it.file) }
             MoreAction.MARK_READ -> markBooks(entries, read = true)
             MoreAction.MARK_UNREAD -> markBooks(entries, read = false)
+            MoreAction.DROP -> dropBooks(entries)
+            MoreAction.UNDROP -> undropBooks(entries)
             MoreAction.MARK_ALL_READ -> markFolders(entries.filter { it.isDir }.map { it.file }, read = true)
             MoreAction.MARK_ALL_UNREAD -> markFolders(entries.filter { it.isDir }.map { it.file }, read = false)
             MoreAction.SET_STARTUP -> one?.let {
@@ -2632,6 +2637,57 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
             MoreAction.REMOVE_BOOKMARK -> removeBookmarks(entries)
+        }
+    }
+
+    /**
+     * Selection ⋮ "Drop…" for the books among [entries]: asks what Drop does, starting from their
+     * folder's own choice, else Settings' ([DropDialog]), and keeps it as the folder's when asked;
+     * then marks the books Dropped, or deletes them once confirmed as Delete asks. Search, for one
+     * book, opens its results on the site chosen.
+     */
+    private fun dropBooks(entries: List<BookEntry>) {
+        val books = entries.filter { !it.isDir }
+        if (books.isEmpty()) return
+        val one = books.singleOrNull()
+        val folder = books.map { it.file.parent }.distinct().singleOrNull()
+        val own = folder?.let { library.folderDrop(it) }
+        val form = DropDialog.Form(
+            this, own ?: prefs.dropChoice, prefs.searchSites.enabled, searchable = one != null,
+            deletable = books.all(::canChangeFiles), folder = folder?.let(::folderName), folderOwn = own != null
+        )
+        val title = one?.let { getString(R.string.drop_title_one, it.name) }
+            ?: resources.getQuantityString(R.plurals.drop_title_many, books.size, books.size)
+        DropDialog.show(this, title, form) { f ->
+            if (folder != null) library.setFolderDrop(folder, if (f.forFolder) f.kept() else null)
+            endSelection()
+            drop(books, f.choice(), one)
+        }
+    }
+
+    /** Drops [books] as [choice] says; Search runs for [one] book only. */
+    private fun drop(books: List<BookEntry>, choice: DropChoice, one: BookEntry?) {
+        val site = one?.let { choice.siteIn(prefs.searchSites) }
+        lifecycleScope.launch {
+            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(one.name, one.file, prefs, cacheDir) }
+            val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
+            if (choice.does == DropDoes.DELETE) return@launch fileActions.delete(itemsOf(books)) { search() }
+            val refs = refsOf(books)
+            if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, true) }
+            tellDone(R.string.marked_dropped, refs.size, books.size)
+            refreshCurrent()
+            search()
+        }
+    }
+
+    /** Selection ⋮ "Undrop": takes the Dropped mark off the books among [entries]; all else kept for them is as it was. */
+    private fun undropBooks(entries: List<BookEntry>) {
+        val dropped = entries.filter { !it.isDir && it.dropped }
+        lifecycleScope.launch {
+            val refs = refsOf(dropped)
+            if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, false) }
+            tellDone(R.string.marked_undropped, refs.size, dropped.size)
+            refreshCurrent()
         }
     }
 
@@ -3220,6 +3276,21 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncoming(intent)?.let { loadDirectory(it) }
+        handleDropDelete(intent)
+    }
+
+    /**
+     * A book the reader dropped with Delete the file ([EXTRA_DROP_DELETE]): asked about as
+     * Delete asks, then searched on the site the reader names, if any.
+     */
+    private fun handleDropDelete(intent: Intent) {
+        val path = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
+        val site = intent.getStringExtra(EXTRA_DROP_SITE)?.let { prefs.searchSites.enabled(it) }
+        val query = intent.getStringExtra(EXTRA_DROP_QUERY)
+        intent.removeExtra(EXTRA_DROP_DELETE)
+        fileActions.delete(listOf(FileClipboard.Item(path, false))) {
+            if (site != null && query != null) WebSearch.open(this, site, query, prefs.searchOpen)
+        }
     }
 
     // ------------------------------------------------------------------ menu
@@ -3698,6 +3769,11 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         private fun listShare(dir: RemoteFile): Result<List<RemoteFile>> = runCatching { dir.entries() }
 
         private const val TAG = "ListActivity"
+
+        /** A book the reader dropped, to delete once confirmed ([handleDropDelete]); with the site and query to search it by, if any. */
+        const val EXTRA_DROP_DELETE = "drop_delete"
+        const val EXTRA_DROP_SITE = "drop_site"
+        const val EXTRA_DROP_QUERY = "drop_query"
         private const val TAB_BROWSE = 0
         private const val TAB_FAVORITES = 1
         private const val TAB_HISTORY = 2

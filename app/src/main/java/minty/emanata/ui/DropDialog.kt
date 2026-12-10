@@ -1,0 +1,169 @@
+package minty.emanata.ui
+
+import android.content.Context
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import com.google.android.material.color.MaterialColors
+import minty.emanata.R
+import minty.emanata.data.DropChoice
+import minty.emanata.data.DropDoes
+import minty.emanata.data.Prefs
+import minty.emanata.data.SearchQuery
+import minty.emanata.data.SearchSite
+import minty.emanata.reader.BookFactsReader
+import java.io.File
+
+/**
+ * Drop's choices ([DropChoice]): "Search for the book to rate it" on one of the enabled search
+ * sites, then Mark as Dropped or Delete the file; for books of one folder, whether the folder
+ * keeps them as its own. Asked each time Drop runs, from the folder's choice or else Settings';
+ * Settings › Library › Drop shows the same choices as the default.
+ */
+internal object DropDialog {
+
+    /**
+     * The choices as views, starting from [start]. [sites] are the enabled search sites (the
+     * search row shows only with one); Search is offered only when [searchable] (one book), Delete
+     * only when [deletable]. With a [folder] name, a box keeps the choices as that folder's own,
+     * ticked when [folderOwn].
+     */
+    class Form(
+        context: Context,
+        private val start: DropChoice,
+        private val sites: List<SearchSite>,
+        searchable: Boolean,
+        deletable: Boolean,
+        folder: String? = null,
+        folderOwn: Boolean = false
+    ) {
+        private val density = context.resources.displayMetrics.density
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), 0)
+        }
+
+        val search: CheckBox = CheckBox(context).apply {
+            id = R.id.drop_search
+            setText(R.string.drop_search)
+            isChecked = searchable && start.search
+            isEnabled = searchable
+        }
+
+        val site: Spinner = Spinner(context).apply {
+            id = R.id.drop_site
+            contentDescription = context.getString(R.string.drop_site)
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, sites.map { it.name })
+            setSelection(sites.indexOfFirst { it.name.equals(start.site, ignoreCase = true) }.coerceAtLeast(0))
+        }
+
+        val mark: RadioButton = RadioButton(context).apply {
+            id = R.id.drop_mark
+            setText(R.string.drop_mark)
+        }
+
+        val delete: RadioButton = RadioButton(context).apply {
+            id = R.id.drop_delete
+            setText(R.string.drop_delete)
+            isEnabled = deletable
+        }
+
+        val keep: CheckBox? = folder?.let { name ->
+            CheckBox(context).apply {
+                id = R.id.drop_folder
+                text = context.getString(R.string.drop_folder, name)
+                isChecked = folderOwn
+            }
+        }
+
+        init {
+            if (sites.isNotEmpty()) {
+                root.addView(search)
+                if (!searchable) root.addView(note(context, R.string.drop_search_one))
+                root.addView(site)
+                site.isEnabled = search.isChecked
+                search.setOnCheckedChangeListener { _, on -> site.isEnabled = on }
+            }
+            root.addView(RadioGroup(context).apply {
+                addView(mark)
+                addView(delete)
+                check(if (start.does == DropDoes.DELETE && deletable) R.id.drop_delete else R.id.drop_mark)
+            })
+            if (!deletable) root.addView(note(context, R.string.drop_delete_cannot))
+            keep?.let { root.addView(it) }
+        }
+
+        /** What this drop does, as the views show it. */
+        fun choice(): DropChoice = DropChoice(
+            does = if (delete.isChecked) DropDoes.DELETE else DropDoes.MARK,
+            search = search.isChecked && sites.isNotEmpty(),
+            site = sites.getOrNull(site.selectedItemPosition)?.name ?: start.site
+        )
+
+        /** What a folder or Settings keeps: [choice], with the choices this drop could not offer as they were. */
+        fun kept(): DropChoice {
+            val now = choice()
+            return DropChoice(
+                does = if (delete.isEnabled) now.does else start.does,
+                search = if (search.isEnabled && sites.isNotEmpty()) now.search else start.search,
+                site = now.site
+            )
+        }
+
+        /** True when the folder is to keep the choices as its own. */
+        val forFolder: Boolean get() = keep?.isChecked == true
+
+        private fun note(context: Context, text: Int) = TextView(context).apply {
+            setText(text)
+            setTextColor(MaterialColors.getColor(root, com.google.android.material.R.attr.colorOnSurfaceVariant))
+            setPadding(dp(32), 0, 0, dp(4))
+        }
+
+        private fun dp(v: Int) = (v * density).toInt()
+    }
+
+    /** Asks what Drop does, titled [title]; [onDrop] gets the form once Drop is tapped. */
+    fun show(context: Context, title: CharSequence, form: Form, onDrop: (Form) -> Unit): AlertDialog =
+        AlertDialog.Builder(context)
+            .setTitle(title)
+            .setView(ScrollView(context).apply { addView(form.root) })
+            .setPositiveButton(R.string.drop_button) { _, _ -> onDrop(form) }
+            .setNegativeButton(R.string.cancel, null)
+            .showKeepingFullscreen()
+
+    /** Settings › Library › Drop: the default choices; [onDismiss] runs as it closes. */
+    fun showDefault(context: Context, prefs: Prefs, onDismiss: () -> Unit = {}): AlertDialog {
+        val form = Form(context, prefs.dropChoice, prefs.searchSites.enabled, searchable = true, deletable = true)
+        return AlertDialog.Builder(context)
+            .setTitle(R.string.pref_drop)
+            .setView(ScrollView(context).apply { addView(form.root) })
+            .setPositiveButton(R.string.done) { _, _ -> prefs.dropChoice = form.kept() }
+            .setNegativeButton(R.string.cancel, null)
+            .setOnDismissListener { onDismiss() }
+            .show()
+    }
+
+    /** What Settings' Drop row says: "Mark as Dropped", or with its search "Search Alpha, then mark as Dropped". */
+    fun summary(context: Context, prefs: Prefs): String {
+        val choice = prefs.dropChoice
+        val does = context.getString(if (choice.does == DropDoes.DELETE) R.string.drop_delete else R.string.drop_mark)
+        val site = choice.siteIn(prefs.searchSites) ?: return does
+        return context.getString(R.string.drop_summary_search, site.name, does)
+    }
+
+    /**
+     * The query a book named [name], at [file], is searched by ([SearchQuery]): its ComicInfo
+     * series and number when it names them and may be read here ([WebSearch.readsComicInfo]),
+     * else its file name. Blocking.
+     */
+    fun query(name: String, file: File, prefs: Prefs, cacheDir: File): String {
+        val info = if (WebSearch.readsComicInfo(file.absolutePath)) BookFactsReader.comicInfo(file, prefs.charset, cacheDir) else null
+        return SearchQuery.ofBook(name, info)
+    }
+}

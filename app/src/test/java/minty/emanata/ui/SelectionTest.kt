@@ -17,8 +17,8 @@ import java.io.File
 
 class SelectionTest {
 
-    private fun book(name: String, size: Long = 100, read: Boolean = false, favorite: Boolean = false, page: Int = -1) =
-        BookEntry(File("/shelf/$name"), name, false, EntryType.ARCHIVE, size, 0, read = read, favorite = favorite, bookmarkPage = page)
+    private fun book(name: String, size: Long = 100, read: Boolean = false, favorite: Boolean = false, page: Int = -1, dropped: Boolean = false) =
+        BookEntry(File("/shelf/$name"), name, false, EntryType.ARCHIVE, size, 0, read = read, favorite = favorite, bookmarkPage = page, dropped = dropped)
 
     private fun folder(name: String, favorite: Boolean = false) = BookEntry(File("/shelf/$name"), name, true, EntryType.FOLDER, 0, 0, favorite = favorite)
 
@@ -101,11 +101,11 @@ class SelectionTest {
     fun theMoreMenuOffersWhatApplies() {
         val all = MoreActions.DEFAULT.with(MoreAction.PEEK, true).visible
         assertEquals(
-            listOf(MoreAction.MARK_READ, MoreAction.BOOK_INFO, MoreAction.PEEK),
+            listOf(MoreAction.MARK_READ, MoreAction.DROP, MoreAction.BOOK_INFO, MoreAction.PEEK),
             SelectionActions.more(listOf(book("a.cbz")), all, facts)
         )
         assertEquals(
-            listOf(MoreAction.MARK_UNREAD, MoreAction.SHOW_IN_FOLDER, MoreAction.BOOK_INFO, MoreAction.NAME_CHARSET, MoreAction.PEEK),
+            listOf(MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.SHOW_IN_FOLDER, MoreAction.BOOK_INFO, MoreAction.NAME_CHARSET, MoreAction.PEEK),
             SelectionActions.more(listOf(book("a.cbz", read = true)), all, SelectionActions.MoreFacts(false, { false }, { true }, { true }))
         )
         assertEquals(
@@ -113,9 +113,14 @@ class SelectionTest {
             SelectionActions.more(listOf(folder("Sub")), all, facts)
         )
         assertEquals(
-            listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD),
+            listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD),
             SelectionActions.more(listOf(book("a.cbz"), book("b.cbz", read = true), folder("Sub")), all, facts)
         )
+        // Drop for books not dropped, Undrop for those dropped; both with a mix; neither for folders alone.
+        val drops = listOf(MoreAction.DROP, MoreAction.UNDROP)
+        assertEquals(listOf(MoreAction.UNDROP), SelectionActions.more(listOf(book("a.cbz", dropped = true)), all, facts).filter { it in drops })
+        assertEquals(drops, SelectionActions.more(listOf(book("a.cbz", dropped = true), book("b.cbz"), folder("Sub")), all, facts).filter { it in drops })
+        assertEquals(emptyList<MoreAction>(), SelectionActions.more(listOf(folder("Sub")), all, facts).filter { it in drops })
         // Search… for exactly one book or folder, given somewhere to search.
         val search = SelectionActions.MoreFacts(true, { true }, { true }, { true }, searchable = true)
         for (one in listOf(book("a.cbz"), book("a.pdf"), folder("Sub"))) assertTrue(one.name, MoreAction.SEARCH in SelectionActions.more(listOf(one), all, search))

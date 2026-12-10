@@ -36,6 +36,9 @@ object DetailText {
         return parts.joinToString(SEPARATOR)
     }
 
+    /** The notes given, joined (`Missing · Dropped`); null without any. */
+    fun notes(vararg notes: String?): String? = notes.filterNotNull().joinToString(SEPARATOR).ifEmpty { null }
+
     /** [details] after [note] when there is one (`Missing · Page 4`); [details] alone otherwise. */
     fun withNote(note: String?, details: String): String = when {
         note == null -> details

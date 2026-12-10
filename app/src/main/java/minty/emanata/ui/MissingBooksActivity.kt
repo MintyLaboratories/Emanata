@@ -142,6 +142,7 @@ class MissingBooksActivity : AppCompatActivity() {
         if (k.bookmarks > 0) parts += resources.getQuantityString(R.plurals.kept_bookmarks, k.bookmarks, k.bookmarks)
         if (k.hidden > 0) parts += resources.getQuantityString(R.plurals.kept_hidden, k.hidden, k.hidden)
         if (k.settings) parts += getString(R.string.kept_settings)
+        if (k.dropped) parts += getString(R.string.dropped_note)
         return parts.joinToString(" · ")
     }
 

@@ -1601,6 +1601,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
             progressPage = item.page,
             favorite = item.id in snap.favoriteBooks,
             read = item.id in snap.read,
+            dropped = item.id in snap.dropped,
             begun = true,
             added = stat?.created ?: 0,
             accessed = snap.accessById[item.id] ?: item.time,
@@ -1629,6 +1630,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
             bookmarkPage = bookmark.page,
             favorite = bookmark.id in snap.favoriteBooks,
             read = bookmark.id in snap.read,
+            dropped = bookmark.id in snap.dropped,
             begun = bookmark.id in snap.history,
             added = stat?.created ?: 0,
             // A bookmark counts as accessed when added, or later when its book was read.

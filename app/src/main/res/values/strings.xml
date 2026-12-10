@@ -221,6 +221,10 @@
     <string name="more_search">Search…</string>
     <string name="search_item_empty">Enter what to search for</string>
     <string name="search_no_browser">No app here opens web pages</string>
+    <!-- A book marked Dropped (abandoned, won't read), as its row and Forget missing books say. -->
+    <string name="dropped_note">Dropped</string>
+    <string name="filter_dropped">Dropped</string>
+    <string name="filter_hide_dropped">Hide dropped books</string>
     <string name="pref_cover_spacing_desc">Space between covers in the grid, in dp</string>
     <string name="crop_anchor_top">Top</string>
     <string name="crop_anchor_center">Center</string>

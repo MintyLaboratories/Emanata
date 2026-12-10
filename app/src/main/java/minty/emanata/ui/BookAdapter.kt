@@ -3,6 +3,8 @@ package minty.emanata.ui
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.LightingColorFilter
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -482,7 +484,6 @@ class BookAdapter(
      * (another cover style, a cover page given); else the type icon stands in until the cover is loaded.
      */
     private fun bindBook(holder: BookHolder, item: BookEntry) {
-        val context = holder.itemView.context
         val before = holder.entry?.path
         val id = coverId(item)
         val keep = holder.wanted == id
@@ -494,7 +495,7 @@ class BookAdapter(
 
         val icon = EntryIcons.iconFor(item)
         holder.placeholder.setImageResource(icon)
-        holder.placeholder.imageTintList = ColorStateList.valueOf(EntryIcons.tintFor(context, item))
+        tintDropped(holder, item)
         if (holder.drawn != id && holder.quick != id) {
             holder.drawn = null
             holder.quick = null
@@ -518,17 +519,19 @@ class BookAdapter(
         holder.title.text = item.label?.let { LibraryOrder.labelText(context, it) } ?: shortName(item)
         val missing = item.presence == Presence.MISSING
         val note = if (missing) context.getString(R.string.presence_missing) else null
+        // Dropped shows in the detail modes; the tint tells it with details hidden.
+        val notes = DetailText.notes(note, if (item.dropped) context.getString(R.string.dropped_note) else null)
         // Empty while unknown: grid cells still hold its line so covers stay even.
         val dense = when {
             options.detail == DetailDisplay.DENSE ->
-                DetailText.withNote(note, DetailText.dense(item) { FileUtils.formatSize(context, it) }).ifEmpty { if (grid) "" else null }
+                DetailText.withNote(notes, DetailText.dense(item) { FileUtils.formatSize(context, it) }).ifEmpty { if (grid) "" else null }
             // Hidden details still say an item is missing.
             else -> note.takeIf { options.detail == DetailDisplay.HIDDEN }
         }
         holder.title.detail = dense
         holder.title.visibility = if (mode == TitleDisplay.HIDDEN && dense == null) View.GONE else View.VISIBLE
         val comfortable = options.detail == DetailDisplay.COMFORTABLE
-        val subtitle = if (comfortable) DetailText.withNote(note, item.subtitle ?: subtitleFor(context, item)) else ""
+        val subtitle = if (comfortable) DetailText.withNote(notes, item.subtitle ?: subtitleFor(context, item)) else ""
         holder.subtitle.text = subtitle
         holder.subtitle.visibility = when {
             subtitle.isNotEmpty() -> View.VISIBLE
@@ -542,6 +545,7 @@ class BookAdapter(
         holder.offline.visibility = if (item.presence == Presence.UNREACHABLE) View.VISIBLE else View.GONE
         // A missing item shows faint; an unreachable one keeps its contrast.
         holder.body.alpha = if (missing) MISSING_ALPHA else 1f
+        tintDropped(holder, item)
 
         bindBadge(holder.badge, item)
         applyHighlight(holder, item)
@@ -549,6 +553,13 @@ class BookAdapter(
 
         holder.itemView.setOnClickListener { onClick(item) }
         holder.itemView.setOnLongClickListener { onLongClick(item); true }
+    }
+
+    /** A Dropped book's cover and type icon tinted dark red at about half brightness; others as they are. */
+    private fun tintDropped(holder: BookHolder, item: BookEntry) {
+        holder.thumb.colorFilter = if (item.dropped) DROPPED_FILTER else null
+        val icon = if (item.dropped) DROPPED_ICON else EntryIcons.tintFor(holder.itemView.context, item)
+        holder.placeholder.imageTintList = ColorStateList.valueOf(icon)
     }
 
     /**
@@ -859,6 +870,12 @@ class BookAdapter(
 
         /** How opaque a missing item's row is. */
         const val MISSING_ALPHA = 0.38f
+
+        /** A Dropped book's cover: each channel halved, red lifted, so it reads dark red at about half brightness. */
+        val DROPPED_FILTER = LightingColorFilter(Color.rgb(128, 96, 96), Color.rgb(48, 0, 0))
+
+        /** A Dropped book's type icon, where it has no cover. */
+        val DROPPED_ICON = Color.rgb(140, 40, 40)
 
         /** How much of the theme's primary color tints a selected row. */
         const val SELECTED_TINT = 0.3f

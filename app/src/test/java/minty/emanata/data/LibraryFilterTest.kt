@@ -149,4 +149,23 @@ class LibraryFilterTest {
         assertEquals(LibraryFilter.NONE, LibraryFilter.decode("bogus;types=nothing"))
         assertEquals(LibraryFilter(direction = ReadingDirection.TTB), LibraryFilter.decode("dir=ttb"))
     }
+
+    @Test
+    fun hidingDroppedBooksLeavesFoldersAndOtherBooks() {
+        val dropped = Item(BookEntry(File("/books/dropped"), "dropped", isDir = false, type = EntryType.ARCHIVE, size = 0, lastModified = 0, dropped = true), null, null, ReadingDirection.LTR)
+        val all = items + dropped
+        assertEquals(all.map { it.entry.name }, all.passing(LibraryFilter.NONE))
+        val hide = LibraryFilter(hideDropped = true)
+        assertTrue(hide.isActive)
+        assertEquals(items.map { it.entry.name }, all.passing(hide))
+        assertEquals(items.map { it.entry.name }, all.passing(hide, browsing = true))
+        assertEquals("dropped=hide", hide.encode())
+        assertEquals(hide, LibraryFilter.decode("dropped=hide"))
+        assertEquals(LibraryFilter.NONE, LibraryFilter.decode("dropped=show"))
+        // A filter stored before Drop existed reads as it did.
+        assertFalse(LibraryFilter.decode("status=unread").hideDropped)
+        val both = LibraryFilter(statuses = setOf(ReadStatus.UNREAD), hideDropped = true)
+        assertEquals("status=unread;dropped=hide", both.encode())
+        assertEquals(both, LibraryFilter.decode(both.encode()))
+    }
 }

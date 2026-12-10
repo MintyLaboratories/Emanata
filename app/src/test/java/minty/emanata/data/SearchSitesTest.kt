@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.data.SearchSites.Problem
 import minty.emanata.util.Backup
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -93,13 +94,27 @@ class SearchSitesTest {
         assertNull(SearchSite("S", "https://{q}.example/").url("evil.example"))
         assertNull(SearchSite("S", "https://{q}.example/").origin)
         assertNull(SearchSite("S", "javascript:alert({q})").url("x"))
-        for (t in listOf("https://x.example/{q}", "https://x.example/?q={q}", "https://x.example/#{q}", "https://u@x.example/s?q={q}")) {
+        for (t in listOf("https://x.example/{q}", "https://x.example/?q={q}", "https://x.example/#{q}")) {
             for (q in listOf("@evil.example/", "//evil.example", "\\\\evil.example", "a#b@c", "x?y=1&z", "../..", "%2F@e", "e。example:1@")) {
                 val url = SearchSite("S", t).url(q)!!
                 assertEquals("$t $q $url", "x.example", java.net.URI(url).host)
                 assertEquals("$t $q", "x.example", android.net.Uri.parse(url).host)
             }
         }
+    }
+
+    @Test
+    fun aUserNameBeforeTheHostIsRefused() {
+        // The familiar name before `@` is not the host searched.
+        for (t in listOf("https://www.comics.org@evil.example/?q={q}", "https://u:p@x.example/{q}", "https://@x.example/{q}")) {
+            assertEquals(t, Problem.NOT_WEB, SearchSites.templateProblem(t))
+            assertNull(t, SearchSite("S", t).url("x"))
+            assertNull(t, SearchSite("S", t).origin)
+            assertFalse(t, SearchSite("S", t).usable)
+        }
+        // An `@` after the host is part of the path or query.
+        assertNull(SearchSites.templateProblem("https://x.example/@zorp?q={q}"))
+        assertNull(SearchSites.templateProblem("https://x.example/?q={q}&by=a@b"))
     }
 
     @Test

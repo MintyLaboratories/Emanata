@@ -21,7 +21,7 @@ data class SearchSite(val name: String, val template: String, val enabled: Boole
     }
 
     /** [template] read, `{q}` still in it; null unless it is usable ([SearchSites.templateProblem]). */
-    private val web: WebUrl? get() = WebUrl.parse(template.trim())?.takeIf { SearchSites.QUERY in it.rest }
+    private val web: WebUrl? get() = WebUrl.parse(template.trim())?.takeIf { SearchSites.QUERY in it.rest && it.userInfo == null }
 
     /** True when [template] can be searched ([SearchSites.templateProblem]); a stored site that cannot stays listed, offered nowhere. */
     val usable: Boolean get() = web != null
@@ -99,15 +99,17 @@ data class SearchSites(val all: List<SearchSite>) {
         )
 
         /**
-         * Why [template] is not a usable URL template, or null: http or https with a host, holding
-         * [QUERY] after the host (in the path, query or fragment); read as browsers read addresses
-         * ([WebUrl]), so `[]`, `|`, `^`, braces and IDN hosts pass.
+         * Why [template] is not a usable URL template, or null: http or https with a host and no
+         * user name before an `@` (which would hide the host searched behind a familiar name),
+         * holding [QUERY] after the host (in the path, query or fragment); read as browsers read
+         * addresses ([WebUrl]), so `[]`, `|`, `^`, braces and IDN hosts pass.
          */
         fun templateProblem(template: String): Problem? {
             val t = template.trim()
             if (QUERY !in t) return Problem.NO_QUERY
             val web = WebUrl.parse(t) ?: return Problem.NOT_WEB
             if (QUERY !in web.rest) return Problem.NO_QUERY
+            if (web.userInfo != null) return Problem.NOT_WEB
             return null
         }
 

@@ -302,6 +302,19 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun searchingSubfoldersMatchesTheSameWay() {
+        val inner = Fixtures.zip(File(folder, "[Grp] Zorp_Tales_-_07.cbz"), "01.png" to TestImages.png(4, 6))
+        prefs.deepSearch = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales 07", false)
+        idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) {
+            inner.name in activity.listed()
+        }
+        assertEquals(listOf(inner.name), activity.listed())
+    }
+
+    @Test
     fun whileSearchingBestMatchesComeFirstThenTheChosenSort() {
         val page = TestImages.png(4, 6)
         val names = listOf("Tales of Zorp.cbz", "Zorp's New Tales.cbz", "Zorp_Tales_-_01.cbz", "Zorp_Tales_-_02.cbz")

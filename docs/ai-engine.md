@@ -405,7 +405,7 @@ How the sizes are timed:
 Which size is taken:
 
 - The size that takes a 1000x1500 page through soonest: its tile time times the tiles that page needs at that size and margin. Time per pixel misleads: a 1000x1500 page takes 12 tiles of 512 px or 15 of 384, so a size cheaper per pixel can make a slower page. The choice is kept for every book, so it uses the catalog's page, not one book's.
-- Only among sizes whose tiles end within 150 ms, none of the timed tiles read past 300 ms, and within the tile memory budget. Tiles are where a run stops for a cancel or a page turn.
+- Only among sizes whose timed tiles end within 200 ms, none of the timed tiles read past 300 ms, and within the tile memory budget. Tiles are where a run stops for a cancel or a page turn: pages are held to 150 ms, timings get 200 because a timing can settle at a lower GPU clock than pages get (CuNNy 8x32: 384 px tiles timed at 190-210 ms, about 96 ms in pages).
 - Page times within 5% go to the smaller size.
 
 That size then passes the same check as above.
@@ -413,9 +413,17 @@ That size then passes the same check as above.
 - It is kept per GPU, precision, model files, OS build and timing rule (`TileTuning.VERSION`): a system update or a new rule times every model afresh.
 - A precision where no size passes is kept as such, so it is not timed again.
 
+A larger size can go on trial on pages:
+
+- Which: the smallest size past the choice left out only for its timed tiles' time (past 200 ms, up to 300), within the memory budget, that would take the page through sooner than the choice if its tiles took 150 ms. None when no such size could win.
+- The next open checks it and runs its pages in it. A page with at least 3 tiles past its first is judged at their median: the size is kept when that is within 150 ms and takes the 1000x1500 page through sooner than the choice's timed tiles.
+- After 3 such pages that do not (counted across opens), it is given up and never tried again for that key (GPU, precision, model files, OS build, `TileTuning.VERSION`). A trial whose check fails is given up the same way. One that fails to run, at the check or on a page, lowers the ceiling below it, as any size does.
+- A trial that passed is an ordinary choice: if the sizes are timed again, it may go on trial again.
+- Timing through the page path itself was rejected: it would not carry over to other devices.
+
 The sizes are timed again at the next open, three times at most in all, in two cases:
 
-- Pages later run fast enough that a larger size left out for its tiles' time would now end them within 150 ms. The choice was timed while the device was slow.
+- Pages later run fast enough that a larger size left out for its tiles' time would now end them within 150 ms. The choice was timed while the device was slow. Not while a size is on trial: its pages answer that.
 - A size past 192 px runs past 300 ms a tile for three pages in a row. The device runs slower now.
 
 A size that is too large:

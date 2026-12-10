@@ -63,11 +63,24 @@ Values found in the background:
 
 **Filter** is set per tab.
 
-- Rules: file type, reading direction, read status, year and length ranges.
+- Rules: file type, reading direction, read status, Dropped books (hide them), year and length ranges.
 - A **Filtered** chip shows while anything is hidden; tap it to edit, × to clear.
 - While browsing, folders face only the file type rule, so the books below them stay reachable.
 - A folder's read status comes from the books directly in it.
 - A folder of loose page images counts them as its length.
+
+## Drop
+
+**Drop…** abandons books you won't read. It is in the selection's ⋮ menu (books not dropped) and the reader's ⋮ menu.
+
+- It asks what to do, starting from the folder's own choice, else Settings' ([Drop](settings.md#drop)):
+  - **Search for the book to rate it** on a [search site](settings.md#search-sites) (one book at a time), with the query **Search…** uses. Results open as **Open search results in** says.
+  - **Mark as Dropped**, or **Delete the file**, which asks first as Delete does. From the reader, Delete closes the book and the library asks.
+  - **Do this for every book in** the folder keeps the choices as that folder's own; unticked, the folder follows Settings again.
+- Marking touches no file. Progress, bookmarks, read marks, favorites and all else kept for the book stay.
+- Dropped is kept by Book ID, so it follows a book moved, renamed or copied, on the device and on shares, and is in backups.
+- Dropped books stay listed in Browse, Favorites, History and Bookmarks: the cover tinted dark red at about half brightness, and "Dropped" among the details (Comfortable and Dense).
+- **Undrop** (⋮, for dropped books; the reader's ⋮ for the open book) takes the mark away and leaves everything as it was before the Drop.
 
 ## View options
 

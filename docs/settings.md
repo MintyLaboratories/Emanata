@@ -79,7 +79,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
 - Volume keys.
 - Brightness drag.
-- Double-tap zoom.
+- Double-tap zoom, and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
 - **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
 ## Clearing and resetting

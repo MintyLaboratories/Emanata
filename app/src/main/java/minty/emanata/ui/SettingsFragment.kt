@@ -404,7 +404,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
         findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)?.let { setUpTallThreshold(it) }
         findPreference<ListPreference>("pref_wide_pages")?.let { setUpWidePages(it) }
-        setUpTapZones()
+        setUpTapZones(prefs)
 
         findPreference<Preference>(Prefs.KEY_NETWORK_CACHE)?.setOnPreferenceChangeListener { _, value ->
             val bytes = ((value as String).toLongOrNull() ?: return@setOnPreferenceChangeListener false) shl 20
@@ -950,8 +950,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** The tap zone layout says what Off leaves at the edges; the width shows in percent and only while zones are on. */
-    private fun setUpTapZones() {
+    /**
+     * The tap zone layout says what Off leaves at the edges; the width shows in percent and
+     * only while zones are on; Double-tap to zoom says where it works.
+     */
+    private fun setUpTapZones(prefs: Prefs) {
         val width = findPreference<SeekBarPreference>(Prefs.KEY_TAP_ZONE_WIDTH)
         width?.summaryProvider = Preference.SummaryProvider<SeekBarPreference> { p ->
             getString(R.string.pref_tap_zone_width_summary, TapZones.clampWidth(p.value))
@@ -965,6 +968,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 width?.isEnabled = TapZones.of(chosen as? String) != TapZones.DISABLED
                 true
             }
+        }
+        val doubleTap = findPreference<Preference>("pref_double_tap")
+        fun showDoubleTap(anywhere: Boolean) {
+            doubleTap?.summary = getString(if (anywhere) R.string.pref_double_tap_anywhere_on_desc else R.string.pref_double_tap_desc)
+        }
+        showDoubleTap(prefs.doubleTapAnywhere)
+        findPreference<Preference>(Prefs.KEY_DOUBLE_TAP_ANYWHERE)?.setOnPreferenceChangeListener { _, value ->
+            showDoubleTap(value == true)
+            true
         }
     }
 

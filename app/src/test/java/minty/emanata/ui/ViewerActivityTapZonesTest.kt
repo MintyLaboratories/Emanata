@@ -37,7 +37,10 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
 
-/** The reader's turn zones follow "Tap zone width" in every layout and direction. */
+/**
+ * The reader's turn zones follow "Tap zone width" in every layout and direction, and
+ * "Double-tap to zoom anywhere" makes a tap there wait for a possible second tap, which zooms.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ViewerActivityTapZonesTest {
@@ -230,5 +233,76 @@ class ViewerActivityTapZonesTest {
         pass(300)
         assertEquals(0, viewer.pager().currentItem)
         assertEquals(shown, bar.visibility == View.VISIBLE)
+    }
+
+    // ---------------------------------------------------------------- double-tap to zoom anywhere
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withAnywhereOffAnEdgeTapTurnsAsTheFingerLifts() {
+        val viewer = launch(book(real = true))
+        touch(viewer.decoded(), 0.95f, 0.5f)
+        idle()
+        assertEquals(1, viewer.pager().currentItem)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withAnywhereOnAnEdgeTapTurnsOnlyOnceTheDoubleTapTimeoutPassed() {
+        prefs.doubleTapAnywhere = true
+        val viewer = launch(book(real = true))
+        touch(viewer.decoded(), 0.95f, 0.5f)
+        idle()
+        assertEquals(0, viewer.pager().currentItem)
+        pass(timeout - 10)
+        assertEquals("turned before the double-tap timeout", 0, viewer.pager().currentItem)
+        pass(20)
+        idle()
+        assertEquals(1, viewer.pager().currentItem)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withAnywhereOnAnEdgeDoubleTapZoomsAndDoesNotTurn() {
+        prefs.doubleTapAnywhere = true
+        val viewer = launch(book(real = true))
+        val image = viewer.decoded()
+        doubleTap(image, 0.95f, 0.5f)
+        assertEquals(0, viewer.pager().currentItem)
+        assertTrue("an edge double tap zooms", image.isZoomed)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anywhereTurnedOnWhileReadingAppliesAtOnce() {
+        val viewer = launch(book(real = true))
+        val image = viewer.decoded()
+        prefs.doubleTapAnywhere = true
+        idle()
+        doubleTap(image, 0.05f, 0.5f)
+        assertEquals(0, viewer.pager().currentItem)
+        assertTrue(image.isZoomed)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withZonesOffAnEdgeDoubleTapZoomsWhateverAnywhereSays() {
+        prefs.tapZones = "disabled"
+        val viewer = launch(book(real = true))
+        val image = viewer.decoded()
+        doubleTap(image, 0.95f, 0.5f)
+        assertEquals(0, viewer.pager().currentItem)
+        assertTrue(image.isZoomed)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withDoubleTapZoomOffAnywhereChangesNothing() {
+        prefs.doubleTapZoom = false
+        prefs.doubleTapAnywhere = true
+        val viewer = launch(book(real = true))
+        touch(viewer.decoded(), 0.95f, 0.5f)
+        idle()
+        assertEquals(1, viewer.pager().currentItem)
     }
 }

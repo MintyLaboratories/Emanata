@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.net.Remotes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -32,12 +33,14 @@ class PrefsDefaultsTest {
     }
 
     @Test
-    fun tapZonesAreFifteenPercentWide() {
+    fun tapZonesAreFifteenPercentWideAndDoubleTapAnywhereIsOff() {
         val prefs = Prefs(context)
         assertEquals(15, prefs.tapZoneWidth)
+        assertFalse(prefs.doubleTapAnywhere)
         // The settings screen writes the same defaults.
         PreferenceManager.setDefaultValues(context, R.xml.settings, true)
         assertEquals(15, Prefs(context).tapZoneWidth)
+        assertFalse(Prefs(context).doubleTapAnywhere)
     }
 
     @Test

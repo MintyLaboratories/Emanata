@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The color picker's tone square accessibility actions (ToneSquareView) -->
+    <item name="color_picker_lighter" type="id" />
+    <item name="color_picker_darker" type="id" />
+    <item name="color_picker_more_vivid" type="id" />
+    <item name="color_picker_less_vivid" type="id" />
+</resources>

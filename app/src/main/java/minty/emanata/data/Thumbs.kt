@@ -14,7 +14,6 @@ import minty.emanata.reader.Fit
 import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.ImageSource
-import minty.emanata.reader.Jp2
 import minty.emanata.reader.BookDirection
 import minty.emanata.reader.PageSources
 import minty.emanata.reader.PdfSource
@@ -576,23 +575,16 @@ object Thumbs {
     /** Image [file] as its own cover in a [width] x [height] box; with [quickFirst], the first layer of a layered one stands in. */
     private fun imageCover(file: File, quickFirst: Boolean, width: Int, height: Int): Made {
         if (quickFirst && file !is RemoteFile) ImageSource(file).loadFirstLayer(0)?.let { return Made(it, null, full = false) }
-        return Made(Decoders.decode(file, coverTarget(file.name, width, height, Target(capPixels = THUMB_CAP_PIXELS)) { Decoders.size(file) }), null)
+        return Made(Decoders.decode(file, coverTarget(width, height, Target(capPixels = THUMB_CAP_PIXELS))), null)
     }
 
     /**
-     * [full] for a cover page named [name] made into a [width] x [height] box: of a JPEG 2000
-     * page of [size], capped at its coarsest resolution level that still covers the box
-     * ([Jp2.coverCap]), so OpenJPEG skips the finer levels' work; a page wide enough to be a
-     * wraparound is left whole, for its barcode and front. Any other page's, or a sized
-     * [full]'s, is [full].
+     * [full] carrying the [width] x [height] box its cover fills ([Target.coverWidth]), so a
+     * JPEG 2000 page skips the resolution levels the box does not need, judged from the
+     * header its decode reads anyway; a sized [full] as it is.
      */
-    internal fun coverTarget(name: String?, width: Int, height: Int, full: Target, size: () -> IntArray?): Target {
-        if (full.width > 0 || full.height > 0 || width <= 0 || height <= 0) return full
-        if (Formats.ext(name.orEmpty()) !in Jp2.EXTENSIONS) return full
-        val s = runCatching(size).getOrNull()?.takeIf { it.size >= 2 && it[0] > 0 && it[1] > 0 } ?: return full
-        if (Wraparound.isCandidate(s[0], s[1])) return full
-        return full.copy(capPixels = minOf(full.capPixels, Jp2.coverCap(s[0], s[1], width, height)))
-    }
+    internal fun coverTarget(width: Int, height: Int, full: Target): Target =
+        if (full.width > 0 || full.height > 0 || width <= 0 || height <= 0) full else full.copy(coverWidth = width, coverHeight = height)
 
     /**
      * The cover of book [file]: its page [page] (book index), or its first page when it has
@@ -620,7 +612,7 @@ object Thumbs {
             val index = if (page < source.pageCount) page else 0
             val first = if (quickFirst && source.pageCount > 0) runCatching { source.loadFirstLayer(index) }.getOrNull() else null
             layered = first != null
-            val target = if (!source.isVector) coverTarget(source.pageName(index), width, height, full) { source.pageSize(index) } else {
+            val target = if (!source.isVector) coverTarget(width, height, full) else {
                 source.pageSize(index)?.let { PdfSource.coverTarget(it[0], it[1], width, height, THUMB_CAP_PIXELS) } ?: full
             }
             first ?: if (source.pageCount <= 0) null else source.loadPage(index, target)

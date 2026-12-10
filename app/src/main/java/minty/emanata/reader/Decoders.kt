@@ -89,7 +89,7 @@ object Decoders {
                     kind == ImageKind.JXL -> decodeJxl(bytes, sampled.capPixels, standIn = sampled != target)
                     kind == ImageKind.AVIF -> decodeAvif(bytes, sampled)
                     kind == ImageKind.TIFF -> decodeTiff(Tiff.ByteInput(bytes), sampled.capPixels)
-                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels)
+                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels, sampled.coverWidth, sampled.coverHeight)
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
                         decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels)
                     }

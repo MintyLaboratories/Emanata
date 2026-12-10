@@ -9,6 +9,8 @@ import minty.emanata.data.Thumbs
 import minty.emanata.data.FolderReads
 import minty.emanata.files.BookUris
 import minty.emanata.files.ConvertEstimate
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.testing.Jp2Streams
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.ui.PageInfoText
@@ -450,20 +452,69 @@ class Jp2Test {
 
     @Test
     fun coversDecodeTheCoarsestLevelCoveringTheirBox() {
-        assertEquals(250L * 375, Jp2.coverCap(2000, 3000, 200, 300))
-        assertEquals(2000L * 3000, Jp2.coverCap(2000, 3000, 2400, 300))
+        assertEquals(3, Jp2.coverLevels(2000, 3000, 200, 300))
+        // A box larger than the image, or none: whole.
+        assertEquals(0, Jp2.coverLevels(2000, 3000, 2400, 300))
+        assertEquals(0, Jp2.coverLevels(2000, 3000, 0, 0))
+        // Wide enough to be a wraparound: whole, for its barcode and front.
+        assertEquals(0, Jp2.coverLevels(3000, 2000, 200, 300))
         val full = Target(capPixels = 16_000_000L)
-        val target = Thumbs.coverTarget("p/001.jp2", 200, 300, full) { intArrayOf(2000, 3000) }
-        assertEquals(250L * 375, target.capPixels)
+        val target = Thumbs.coverTarget(200, 300, full)
+        assertEquals(full.copy(coverWidth = 200, coverHeight = 300), target)
+        // A sized target, or no box: as it was.
+        val sized = Target(400, 600, capPixels = 16_000_000L)
+        assertEquals(sized, Thumbs.coverTarget(200, 300, sized))
+        assertEquals(full, Thumbs.coverTarget(0, 0, full))
+        // The level comes from the header the decode parses: no size probe beforehand.
+        fun reduceOf(bytes: ByteArray, t: Target = target): Int {
+            Decoders.decode(bytes, t)
+            return calls.last().second
+        }
         Decoders.decode(Jp2Streams.codestream(2000, 3000), target).also { assertEquals(250 to 375, it.width to it.height) }
         assertEquals(3, calls.last().second)
-        // Wide enough to be a wraparound: whole, for its barcode and front.
-        assertEquals(full, Thumbs.coverTarget("p/001.jp2", 200, 300, full) { intArrayOf(3000, 2000) })
-        // Other formats, a sized target, an unknown size: as they were.
-        assertEquals(full, Thumbs.coverTarget("p/001.png", 200, 300, full) { intArrayOf(2000, 3000) })
-        val sized = Target(400, 600, capPixels = 16_000_000L)
-        assertEquals(sized, Thumbs.coverTarget("p/001.jp2", 200, 300, sized) { intArrayOf(2000, 3000) })
-        assertEquals(full, Thumbs.coverTarget("p/001.jp2", 200, 300, full) { error("unreadable") })
+        assertEquals(0, reduceOf(Jp2Streams.codestream(3000, 2000)))
+        // Fewer levels than the box allows: all of them.
+        assertEquals(2, reduceOf(Jp2Streams.codestream(2000, 3000, levels = 2)))
+        // A cap skipping more than the box would still rules.
+        assertEquals(5, reduceOf(Jp2Streams.codestream(2000, 3000), target.copy(capPixels = 10_000L)))
+        // Without a box, as before.
+        assertEquals(0, reduceOf(Jp2Streams.codestream(2000, 3000), full))
+    }
+
+    @Test
+    fun quickPreviewsResampleFromWhereTheLevelSitsOnTheImage() {
+        // A stand-in level black left of its column 100, white from it: placement shows at the edge.
+        fun edged(w: Int, h: Int) = Bitmap.createBitmap(IntArray(w * h) { if (it % w < 100) 0xFF000000.toInt() else -1 }, w, h, Bitmap.Config.ARGB_8888)
+        Jp2.openJpeg = { bytes, reduce, _ ->
+            calls += bytes.size to reduce
+            val header = Jp2.header(bytes)!!
+            edged(Jp2.reduced(header.width, reduce), Jp2.reduced(header.height, reduce))
+        }
+        val preview = Decoders.preview(Jp2Streams.codestream(2000, 3000))!!
+        assertEquals(3, calls.last().second)
+        val size = intArrayOf(171, 256)
+        fun row(b: Bitmap) = IntArray(b.width).also { b.getPixels(it, 0, b.width, 0, 100, b.width, 1) }.toList()
+        assertEquals("placed by the level's window", row(Previews.make(edged(250, 375), size, Jp2.window(2000, 3000, 250, 375))), row(preview))
+        assertFalse("not resampled as a box average", row(Previews.make(edged(250, 375), size)) == row(preview))
+    }
+
+    @Test
+    fun aLooseJp2CoverOnAShareIsReadOnce() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        Thumbs.clear(context)
+        val share = temp.newFolder("share")
+        val fake = FakeRemoteFs(share)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            val bytes = Jp2Streams.codestream(2000, 3000)
+            File(share, "loose.jp2").writeBytes(bytes)
+            val file = Remotes.file("/net/s1/loose.jp2")
+            Thumbs.load(context, BookEntry(file, file.name, false, EntryType.IMAGE, bytes.size.toLong(), 0L), "UTF-8", 200, 300)!!
+            assertEquals(3, calls.last().second)
+            assertEquals(bytes.size.toLong(), fake.bytesRead)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test
@@ -478,6 +529,10 @@ class Jp2Test {
         val image = File(temp.root, "loose.jp2").apply { writeBytes(Jp2Streams.codestream(2000, 3000)) }
         Thumbs.load(context, BookEntry(image, image.name, false, EntryType.IMAGE, image.length(), image.lastModified()), "UTF-8", 200, 300)!!
         assertEquals(3, calls.last().second)
+        // A solid archive's cover page too.
+        val solid = Fixtures.solidSevenZip(File(temp.root, "solid.cb7"), entry("001.jp2", Jp2Streams.codestream(1000, 1500)))
+        Thumbs.load(context, BookEntry(solid, solid.name, false, EntryType.ARCHIVE, solid.length(), solid.lastModified()), "UTF-8", 200, 300)!!
+        assertEquals(2, calls.last().second)
     }
 
     private fun decodeFailure(block: () -> Unit): DecodeException {

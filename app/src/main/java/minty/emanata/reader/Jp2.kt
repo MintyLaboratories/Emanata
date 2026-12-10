@@ -12,7 +12,7 @@ import java.util.concurrent.Semaphore
  * decode holds its pixels twice, once on the Java heap. Past the cap or [heapPixels], it
  * skips the image's finest resolution levels: OpenJPEG's own power-of-two reduction, which
  * also skips their decoding work. Quick previews and covers take the coarsest level that
- * still covers them ([preview], [coverCap]). Zoom detail reads rectangles ([regions]), each
+ * still covers them ([preview], [coverLevels]). Zoom detail reads rectangles ([regions]), each
  * decoding only the code-blocks under it.
  */
 object Jp2 {
@@ -68,12 +68,14 @@ object Jp2 {
      * [capPixels] and [heapPixels], as far as its levels allow. Throws [DecodeException]
      * when it does not decode, still exceeds [heapPixels] at its smallest, or has a
      * component under 8 bits per sample: the library's JNI then returns an uninitialized
-     * image and crashes the app.
+     * image and crashes the app. With a [coverW] x [coverH] cover box ([Target.coverWidth]),
+     * it skips at least the levels [coverLevels] allows.
      */
-    fun decode(bytes: ByteArray, capPixels: Long): Bitmap {
+    fun decode(bytes: ByteArray, capPixels: Long, coverW: Int = 0, coverH: Int = 0): Bitmap {
         val header = decodable(bytes)
         val heap = heapPixels()
-        val reduce = reduceFor(header.width, header.height, minOf(capPixels, heap)).coerceAtMost(header.levels)
+        val reduce = maxOf(reduceFor(header.width, header.height, minOf(capPixels, heap)), coverLevels(header.width, header.height, coverW, coverH))
+            .coerceAtMost(header.levels)
         val w = reduced(header.width, reduce)
         val h = reduced(header.height, reduce)
         if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
@@ -149,14 +151,12 @@ object Jp2 {
     }
 
     /**
-     * Most pixels a cover of a [w] x [h] JPEG 2000 image needs to cover a [boxW] x [boxH]
-     * box: the coarsest level's that still does ([levelsCovering]), as a cap
-     * ([Target.capPixels]) whose reduction ([reduceFor]) skips no more levels than that.
+     * Levels a cover of a [w] x [h] image may skip to fill a [boxW] x [boxH] box: the most
+     * that still cover it ([levelsCovering]); 0 without a box, or for an image wide enough
+     * to be a wraparound ([Wraparound.isCandidate]), kept whole for its barcode and front.
      */
-    fun coverCap(w: Int, h: Int, boxW: Int, boxH: Int): Long {
-        val k = levelsCovering(w, h, boxW, boxH)
-        return reduced(w, k).toLong() * reduced(h, k)
-    }
+    internal fun coverLevels(w: Int, h: Int, boxW: Int, boxH: Int): Int =
+        if (boxW <= 0 || boxH <= 0 || Wraparound.isCandidate(w, h)) 0 else levelsCovering(w, h, boxW, boxH)
 
     /** File extensions of JPEG 2000 images. */
     val EXTENSIONS = setOf("jp2", "j2k", "jpx")

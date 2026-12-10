@@ -458,8 +458,8 @@ class Compactor(
         val at = names.indices.firstOrNull { '/' !in names[it] && '\\' !in names[it] && ComicInfo.isComicInfo(names[it]) }
         val embed = request.embed?.let { e ->
             val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
-            val names = sourcePages.map { it.path }
-            EmbedBuilder.of(e.metadata(names), outPages, entries, hash(), e.tool, e.written, e.seams(names))
+            val sourceNames = sourcePages.map { it.path }
+            EmbedBuilder.of(e.metadata(sourceNames), outPages, entries, hash(), e.tool, e.written, e.seams(sourceNames))
         }
         val xml = if (at != null) {
             val piece = pieces[at]

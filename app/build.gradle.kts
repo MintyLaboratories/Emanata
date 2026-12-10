@@ -14,6 +14,14 @@ plugins {
     id("com.android.application")
 }
 
+// App version: VERSION holds versionName, MAJOR.MINOR or MAJOR.MINOR.PATCH (minor and patch under 100);
+// versionCode is MAJOR * 10000 + MINOR * 100 + PATCH, so it rises with each release and a commit
+// always builds the same pair.
+val appVersionName = providers.fileContents(rootProject.layout.projectDirectory.file("VERSION")).asText.get().trim()
+val appVersionCode = Regex("""(\d{1,5})\.(\d{1,2})(?:\.(\d{1,2}))?""").matchEntire(appVersionName)?.destructured
+    ?.let { (major, minor, patch) -> major.toInt() * 10000 + minor.toInt() * 100 + (patch.toIntOrNull() ?: 0) }
+    ?: error("VERSION must be MAJOR.MINOR or MAJOR.MINOR.PATCH, minor and patch under 100: \"$appVersionName\"")
+
 // Release signing, loaded from keystore.properties (not committed). If the file
 // is absent the release build still compiles, just unsigned -- handy on CI.
 val keystorePropsFile = rootProject.file("keystore.properties")
@@ -32,8 +40,8 @@ android {
         applicationId = "minty.emanata"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.3"
+        versionCode = appVersionCode
+        versionName = appVersionName
         vectorDrawables { useSupportLibrary = true }
         // 64-bit ARM devices and x86_64 emulators; 32-bit libraries only add size.
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }

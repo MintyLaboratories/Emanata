@@ -377,22 +377,34 @@ internal object Sessions {
     /**
      * Whether one run may take a [w] x [h] input untiled (a whole page's, [TilePlan.whole], or
      * a piece's, [TilePlan.pieces]): at [perPixel] working bytes within [budgetBytes], and at
-     * [bufferPerPixel] bytes of its largest buffer within one GPU buffer of [maxBufferBytes]
-     * (with [bufferPerPixel] 0, unknown: [perPixel], as no buffer holds more than all of them);
-     * null when [perPixel] is unknown.
+     * [bufferPerPixel] bytes of its largest buffer within [BUFFER_SHARE] of one GPU buffer of
+     * [maxBufferBytes] (with [bufferPerPixel] 0, unknown: [perPixel], as no buffer holds more
+     * than all of them); null when [perPixel] is unknown.
      */
     fun wholeFits(perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): ((Int, Int) -> Boolean)? {
         if (perPixel <= 0) return null
         val buffer = if (bufferPerPixel > 0) bufferPerPixel else perPixel
+        val most = bufferShare(maxBufferBytes)
         return { w, h ->
             val px = w.toLong() * h
-            px * perPixel <= budgetBytes && px * buffer <= maxBufferBytes
+            px * perPixel <= budgetBytes && px * buffer <= most
         }
     }
 
+    /**
+     * Share of the GPU's largest buffer an untiled input is planned to fill: the largest buffer
+     * per pixel, measured on a 512 px tile, came out a little larger on a 2,480 kpx input (past
+     * 128 MiB on the reference tablet), so large inputs keep this much spare.
+     */
+    const val BUFFER_SHARE = 0.95
+
+    /** [BUFFER_SHARE] of [maxBufferBytes]. */
+    private fun bufferShare(maxBufferBytes: Long): Long =
+        if (maxBufferBytes == Long.MAX_VALUE) maxBufferBytes else (maxBufferBytes * BUFFER_SHARE).toLong()
+
     /** Input pixels of the largest page that fits untiled by [wholeFits]' measures, for the log. */
     private fun wholeMost(perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): Long =
-        min(budgetBytes / perPixel, maxBufferBytes / (if (bufferPerPixel > 0) bufferPerPixel else perPixel))
+        min(budgetBytes / perPixel, bufferShare(maxBufferBytes) / (if (bufferPerPixel > 0) bufferPerPixel else perPixel))
 
     /**
      * The model on the GPU at the first precision and size that passes [ModelProbe.verify]

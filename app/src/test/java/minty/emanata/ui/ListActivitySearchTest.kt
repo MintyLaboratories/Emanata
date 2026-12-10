@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -49,6 +50,8 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Searching sites from the library: the search field's site picker, and selection ⋮ "Search…" for one book or folder. */
 @RunWith(RobolectricTestRunner::class)
@@ -347,6 +350,25 @@ class ListActivitySearchTest {
         typed.input.setText("my own")
         idleUntil("the series read") { activity.searchRead?.isCompleted != false }
         assertEquals("my own", typed.input.text.toString())
+    }
+
+    @Test
+    fun closingSearchForStopsTheComicInfoRead() {
+        val activity = launch()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        activity.searchComicInfo = { started.countDown(); release.await(10, TimeUnit.SECONDS); null }
+        try {
+            val search = activity.searchFor(tagged)
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            val read = activity.searchRead!!
+            assertTrue(read.isActive)
+            search.dialog.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(read.isCancelled)
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test

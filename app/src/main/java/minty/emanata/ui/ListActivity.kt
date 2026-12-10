@@ -3377,13 +3377,17 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         searchView?.setQuery(text, true)
     }
 
+    /** Reads a book's ComicInfo for "Search…" (blocking); tests stand in a slow one. */
+    internal var searchComicInfo = { entry: BookEntry -> BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir) }
+
     /**
      * Selection ⋮ "Search…" for [entry]: its query ([SearchQuery]), editable, searched in the
      * files listed or on an enabled site. A book's ComicInfo series, read in the background
      * (on a share only where the network rules allow), replaces the file name's query unless
-     * it was typed into.
+     * it was typed into. The read is canceled when the dialog closes or another starts.
      */
     private fun searchFor(entry: BookEntry) {
+        searchRead?.cancel()
         val dialog = WebSearch.ForItem(
             this, prefs, lifecycleScope,
             if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.ofBook(entry.name),
@@ -3391,13 +3395,15 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         )
         searchItem = dialog
         if (entry.isDir || !Formats.isArchiveName(entry.name)) return
-        searchRead = lifecycleScope.launch {
+        val read = lifecycleScope.launch {
             val info = withContext(AppDispatchers.io) {
-                if (WebSearch.readsComicInfo(entry.path)) BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir) else null
+                if (isActive && WebSearch.readsComicInfo(entry.path)) searchComicInfo(entry) else null
             }
             if (info?.series.isNullOrBlank()) return@launch
             dialog.better(SearchQuery.ofBook(entry.name, info))
         }
+        searchRead = read
+        dialog.dialog.setOnDismissListener { read.cancel() }
     }
 
     /** True while the library toolbar shows the Search button, whose field "Search…" can fill. */

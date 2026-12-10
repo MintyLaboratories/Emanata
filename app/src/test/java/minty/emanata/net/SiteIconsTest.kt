@@ -3,6 +3,7 @@ package minty.emanata.net
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -34,7 +35,19 @@ class SiteIconsTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
+    /** A public site's server (https), and one in the user's network (plain http); both answer from [pages]. */
     private val server = MockWebServer()
+    private val lan = MockWebServer()
+
+    private val cert = HeldCertificate.Builder().addSubjectAlternativeName("*.example").addSubjectAlternativeName("localhost").build()
+    private val clientCerts = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
+
+    /** Every name reaches the test servers. */
+    private val loopback = object : Dns {
+        override fun lookup(hostname: String) = listOf(InetAddress.getLoopbackAddress())
+    }
+
+    private fun testClient() = OkHttpClient.Builder().dns(loopback).sslSocketFactory(clientCerts.sslSocketFactory(), clientCerts.trustManager)
 
     /** What each path answers; anything else is not found. */
     private val pages = HashMap<String, ByteArray>()
@@ -55,6 +68,7 @@ class SiteIconsTest {
     private lateinit var dir: File
     private lateinit var origin: String
     private val client = SiteIcons.client
+    private val ownAddress = SiteIcons.ownAddress
 
     /** Stands in for an image: bytes starting "IMG". */
     private fun image(tag: String) = "IMG$tag".toByteArray()
@@ -62,7 +76,7 @@ class SiteIconsTest {
 
     @Before
     fun setUp() {
-        server.dispatcher = object : Dispatcher() {
+        val answers = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.path!!
                 synchronized(asked) { asked += path }
@@ -73,22 +87,27 @@ class SiteIconsTest {
                     .setHeadersDelay(slowMs, TimeUnit.MILLISECONDS)
             }
         }
+        server.dispatcher = answers
+        lan.dispatcher = answers
+        server.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
+        // HTTP/1.1, so chunked bodies are sent as chunks.
+        server.protocols = listOf(Protocol.HTTP_1_1)
         server.start()
+        lan.start()
         dir = tmp.newFolder("icons")
-        // Every name reaches the test server.
-        val loopback = object : Dns {
-            override fun lookup(hostname: String) = listOf(InetAddress.getLoopbackAddress())
-        }
-        SiteIcons.client = { OkHttpClient.Builder().dns(loopback).build() }
-        origin = "http://$HOST:${server.port}"
-        SiteIcons.ddgBase = server.url("/ddg/").toString()
+        SiteIcons.client = { testClient().build() }
+        SiteIcons.ownAddress = { false }
+        origin = "https://$HOST:${server.port}"
+        SiteIcons.ddgBase = "https://ddg.example:${server.port}/ddg/"
     }
 
     @After
     fun tearDown() {
         server.shutdown()
+        lan.shutdown()
         SiteIcons.ddgBase = "https://icons.duckduckgo.com/ip3/"
         SiteIcons.client = client
+        SiteIcons.ownAddress = ownAddress
         SiteIcons.fetchMs = SiteIcons.FETCH_MS
     }
 
@@ -216,24 +235,28 @@ class SiteIconsTest {
         slowMs = 3_000
         pages["/favicon.ico"] = image("fav")
         pages["/"] = "<link rel=icon href=/a.png>".toByteArray()
+        // Plain http, so no TLS handshake eats the time allowed.
+        val site = "http://shelf:${lan.port}"
         val start = System.nanoTime()
-        assertNull(SiteIcons.fetch(dir, origin, ddg = true, decodes))
+        assertNull(SiteIcons.fetch(dir, site, ddg = true, decodes))
         val tookMs = (System.nanoTime() - start) / 1_000_000
         assertTrue("took $tookMs ms", tookMs < 1_500)
         assertEquals(listOf("/favicon.ico"), asked)
         assertTrue(dir.listFiles().orEmpty().isEmpty())
-        assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
+        assertTrue(SiteIcons.wanted(dir, site, ddg = false))
     }
 
     @Test
     fun duckDuckGoIsNeverAskedForTheUsersOwnNetwork() {
-        for (host in listOf("shelf", "box.local", "box.lan", "x.home.arpa", "nas.internal", "192.0.2.1", "0x7f.1", "2001:db8::1", "[2001:db8::1]")) {
-            assertFalse(host, SiteIcons.askDdg(host))
-        }
-        for (host in listOf("x.example", "www.comics.org", "anilist.co", "localhost.example")) assertTrue(host, SiteIcons.askDdg(host))
+        val own = listOf(
+            "shelf", "box.local", "box.lan", "x.home.arpa", "nas.internal", "192.0.2.1", "0x7f.1", "2001:db8::1", "[2001:db8::1]",
+            "x.onion", "box.localdomain", "x.test", "x.invalid", "fritz.box", "nas.fritz.box", "box.lan."
+        )
+        for (host in own) assertFalse(host, SiteIcons.askDdg(host))
+        for (host in listOf("x.example", "www.comics.org", "anilist.co", "localhost.example", "fritz.box.example", "onion.example")) assertTrue(host, SiteIcons.askDdg(host))
         // A site at an address, and one with a single-label name.
         val ip = InetAddress.getLoopbackAddress().hostAddress
-        for (o in listOf("http://$ip:${server.port}", "http://shelf:${server.port}")) {
+        for (o in listOf("http://$ip:${lan.port}", "http://shelf:${lan.port}")) {
             asked.clear()
             assertNull(o, SiteIcons.fetch(dir, o, ddg = true, decodes))
             assertEquals(o, listOf("/favicon.ico", "/"), asked)
@@ -307,8 +330,8 @@ class SiteIconsTest {
     @Test
     fun aPublicSiteNeverLeadsIntoTheUsersOwnNetwork() {
         // Every name reaches the test server, so a request that went there would be listed.
-        moved["/favicon.ico"] = "http://shelf:${server.port}/lan.ico"
-        pages["/"] = "<link rel=icon href=http://box.lan:${server.port}/lan.png><link rel=icon href=/own.png>".toByteArray()
+        moved["/favicon.ico"] = "https://shelf:${server.port}/lan.ico"
+        pages["/"] = "<link rel=icon href=https://box.lan:${server.port}/lan.png><link rel=icon href=/own.png>".toByteArray()
         pages["/lan.ico"] = image("lan")
         pages["/lan.png"] = image("lan")
         pages["/own.png"] = image("own")
@@ -317,7 +340,8 @@ class SiteIconsTest {
         // A site on the user's network may use another there.
         dir.listFiles()!!.forEach { it.delete() }
         asked.clear()
-        assertArrayEquals(image("lan"), SiteIcons.fetch(dir, "http://nas.lan:${server.port}", ddg = false, decodes))
+        moved["/favicon.ico"] = "http://shelf:${lan.port}/lan.ico"
+        assertArrayEquals(image("lan"), SiteIcons.fetch(dir, "http://nas.lan:${lan.port}", ddg = false, decodes))
         assertEquals(listOf("/favicon.ico", "/lan.ico"), asked)
         assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://192.0.2.9/i.png".toHttpUrl()))
         assertTrue(SiteIcons.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "https://cdn.example/i.png".toHttpUrl()))
@@ -329,7 +353,7 @@ class SiteIconsTest {
         val serverCerts = HandshakeCertificates.Builder().heldCertificate(cert).build()
         val clientCerts = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
         val secure = MockWebServer()
-        val plain = "http://$HOST:${server.port}"
+        val plain = "http://$HOST:${lan.port}"
         secure.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse = when (request.path) {
                 "/favicon.ico" -> MockResponse().setResponseCode(301).setHeader("Location", "$plain/fav.ico")
@@ -353,5 +377,61 @@ class SiteIconsTest {
         } finally {
             secure.shutdown()
         }
+    }
+
+    @Test
+    fun aPublicHttpSiteIsAskedOverHttpsAndNeverInPlainHttp() {
+        // The https server answers; the plain one would list any plain request.
+        val site = "http://$HOST:${server.port}"
+        pages["/"] = "<link rel=icon href=http://cdn.example:${lan.port}/plain.png><link rel=icon href=/own.png>".toByteArray()
+        pages["/plain.png"] = image("plain")
+        pages["/own.png"] = image("own")
+        assertArrayEquals(image("own"), SiteIcons.fetch(dir, site, ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/own.png"), asked)
+        assertEquals(0, lan.requestCount)
+        // Kept for the site as written.
+        assertArrayEquals(image("own"), SiteIcons.kept(dir, site))
+        // A public site never sends one to plain http, nor does a redirect.
+        assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "http://cdn.example/i.png".toHttpUrl()))
+        assertFalse(SiteIcons.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "http://cdn.example/i.png".toHttpUrl()))
+        assertTrue(SiteIcons.mayGo("http://nas.lan/".toHttpUrl(), "http://nas.lan/".toHttpUrl(), "http://169.254.0.2/i.png".toHttpUrl()))
+        for (host in listOf("shelf", "nas.lan", "box.local", "169.254.1.2", "127.0.0.1", "[fe80::1]", "[fd00::1]", "[::1]")) assertTrue(host, SiteIcons.ownNetwork(host))
+        for (host in listOf("x.example", "192.0.2.9", "8.8.8.8", "[2001:db8::1]", "0x7f.1")) assertFalse(host, SiteIcons.ownNetwork(host))
+    }
+
+    @Test
+    fun onionSitesAreNeverAsked() {
+        pages["/favicon.ico"] = image("fav")
+        assertNull(SiteIcons.fetch(dir, "https://zorp.onion:${server.port}", ddg = true, decodes))
+        assertNull(SiteIcons.fetch(dir, "http://zorp.onion:${lan.port}", ddg = true, decodes))
+        assertTrue(asked.isEmpty())
+        // Nor where a site in the user's network points.
+        pages.remove("/favicon.ico")
+        pages["/"] = "<link rel=icon href=http://zorp.onion:${lan.port}/o.png>".toByteArray()
+        pages["/o.png"] = image("onion")
+        assertNull(SiteIcons.fetch(dir, "http://shelf:${lan.port}", ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/"), asked)
+    }
+
+    @Test
+    fun aPublicSitesOtherNamesLeadingIntoTheUsersNetworkAreNotAsked() {
+        // Every name resolves to this machine: the site's own name is asked (the user chose it), another is not.
+        SiteIcons.ownAddress = ownAddress
+        pages["/"] = "<link rel=icon href=https://rebind.example:${server.port}/r.png><link rel=icon href=/own.png>".toByteArray()
+        pages["/r.png"] = image("rebind")
+        pages["/own.png"] = image("own")
+        assertArrayEquals(image("own"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/own.png"), asked)
+        // Such a name counts as no icon there, not as no answer.
+        dir.listFiles()!!.forEach { it.delete() }
+        asked.clear()
+        pages["/"] = "<link rel=icon href=https://rebind.example:${server.port}/r.png>".toByteArray()
+        assertNull(SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/"), asked)
+        assertFalse(SiteIcons.wanted(dir, origin, ddg = false))
+        // A site in the user's network keeps its names.
+        asked.clear()
+        pages["/"] = "<link rel=icon href=http://nas.lan:${lan.port}/r.png>".toByteArray()
+        assertArrayEquals(image("rebind"), SiteIcons.fetch(dir, "http://shelf:${lan.port}", ddg = false, decodes))
     }
 }

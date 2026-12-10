@@ -204,8 +204,8 @@ object ModelCatalog {
      * 4x16 1.23 (384 and 512: 1.13 to 1.23 s), 4x24 1.45 (192 and 512: 1.42 to 1.45), 4x32 1.49
      * (512), 8x32 3.30 (256). Picks differ where sizes run a page within about 10 % of each other
      * or the GPU's clock at a size differs from run to run. 8x32 runs a page in 1.3 to 2.0 s in
-     * 384 px tiles, but its timing finds those tiles past [TileTiming.TILE_MS] (about 200 ms, the
-     * GPU clocked lower than for pages).
+     * 384 px tiles, but its timing finds those tiles at about 200 ms, past [TileTiming.TILE_MS],
+     * the GPU clocked lower than for pages.
      */
     val CUNNY_LEVELS = listOf("faster", "fast", "4x12", "4x16", "4x24", "4x32", "8x32")
 

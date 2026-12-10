@@ -305,7 +305,7 @@ ArtCNN and CuNNy DS 2x (GPU fp16), ms per page at each tile size, with the tile 
 | ArtCNN C4F16 | 1530 | 1384 | 1048 | 1314 | 384: 1048 | 512: 2025 | 2030 |
 | ArtCNN C4F32 | 2058 | 2300 | 1898 | 1596 | 512: 1596 | 192: 2052 | 2060 |
 
-- The tile timing ranks sizes by a 1000x1500 page's time (tile time x tiles), each size timed back to back after 0.5 s untimed. Five of nine picks matched across the two sessions; the four that differ have two sizes within about 10 % of each other, or a size whose GPU clock differs from run to run (C4F16 at 512 px: 1.05 s in A's pages, 2.03 s in B's with the GPU held at 285 MHz).
+- The tile timing ranks sizes by a 1000x1500 page's time (tile time x tiles), each size timed back to back after 0.5 s untimed. Five of nine picks matched across the two sessions; the four that differ have two sizes within about 10 % of each other, a size whose GPU clock differs from run to run (C4F16 at 512 px: 1.31 s in A's pages (1.09 s in a third session), 2.03 s in B's with the GPU held at 285 MHz), or a size never timed: in B, C4F32's 384 px tiles timed 169 ms, so 512 px, estimated per pixel at just past 300 ms, was skipped, though it ran faster per tile in A (127-145 ms against 150 at 384 px).
 - CuNNy 8x32 runs a page fastest in 384 px tiles (85 to 130 ms a tile, GPU at 350 to 600 MHz), but its timing finds those tiles at 160 to 210 ms (GPU at 285 to 350 MHz), past the 150 ms bound, so it picks 256 px (3.3 s a page). Untimed settling of 2 or 4 s did not change this; timing on flat blocks instead of noise gave 108-115 ms once, 207-211 ms in the next session.
 - The light sizes take 30 to 50 % longer than their work per pixel suggests: a tile's fixed cost stays, and the GPU's clock stays at 220 to 285 MHz for them.
 

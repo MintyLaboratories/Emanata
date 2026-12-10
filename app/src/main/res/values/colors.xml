@@ -62,6 +62,17 @@
     <color name="op_on_embed">#4C1D95</color>
     <color name="op_embed_ring">#7C3AED</color>
 
+    <!-- Status pills and library icons, each its own color so a theme preset sets it apart from the accents (LiveTheme). -->
+    <color name="status_read">@color/md_secondary</color>
+    <color name="status_on_read">@color/md_on_secondary</color>
+    <color name="status_progress">@color/md_primary</color>
+    <color name="status_on_progress">@color/md_on_primary</color>
+    <color name="icon_folder">@color/md_primary</color>
+    <color name="icon_archive">@color/md_secondary</color>
+    <color name="icon_pdf">@color/md_error</color>
+    <color name="icon_recent">@color/md_on_primary_container</color>
+    <color name="icon_recent_container">@color/md_primary_container</color>
+
     <!-- The AI load estimate bar: light, moderate, heavy. -->
     <color name="ai_load_light">#16A34A</color>
     <color name="ai_load_moderate">#CA8A04</color>

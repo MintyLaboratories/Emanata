@@ -62,6 +62,7 @@ import minty.emanata.net.ShareStore
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
+import minty.emanata.theme.LiveTheme
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Locales
@@ -122,6 +123,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         super.onCreate(savedInstanceState)
         exportPasswords = savedInstanceState?.getBoolean(STATE_PASSWORDS, true) ?: true
         query = savedInstanceState?.getString(STATE_QUERY)
+    }
+
+    /** The Theme row shows the preset and appearance as left on the Theme screen. */
+    override fun onResume() {
+        super.onResume()
+        findPreference<ThemePreference>(Prefs.KEY_THEME)?.refresh()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -338,6 +345,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 }
                 // Theme and language come from the restored settings.
                 val restored = Prefs(app)
+                LiveTheme.reload(app, remakeShown = false)
                 AppCompatDelegate.setDefaultNightMode(restored.nightMode)
                 Locales.apply(restored.localeTag)
                 toast(R.string.restore_done)
@@ -375,15 +383,6 @@ class SettingsFragment : PreferenceFragmentCompat() {
         setUpNetwork(prefs)
         setUpAi(prefs)
 
-        findPreference<Preference>("pref_theme")?.setOnPreferenceChangeListener { _, value ->
-            val mode = when (value as String) {
-                "light" -> AppCompatDelegate.MODE_NIGHT_NO
-                "dark" -> AppCompatDelegate.MODE_NIGHT_YES
-                else -> AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            }
-            AppCompatDelegate.setDefaultNightMode(mode)
-            true
-        }
         // Stored once this returns: the screen comes back with it ([PureBlack]), the others as they show again.
         findPreference<Preference>(Prefs.KEY_PURE_BLACK)?.setOnPreferenceChangeListener { _, _ ->
             view?.post { activity?.takeIf { PureBlack.stale(it, prefs) }?.recreate() }
@@ -600,6 +599,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("pref_reset")?.setOnPreferenceClickListener {
             confirm(requireContext(), R.string.confirm_reset_title, R.string.confirm_reset_msg, R.string.reset) {
                 prefs.reset()
+                LiveTheme.reload(requireContext(), remakeShown = false)
                 RemoteCache.limitBytes = prefs.networkCacheBytes
                 Remotes.answerMs = prefs.networkTimeoutMs
                 AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)

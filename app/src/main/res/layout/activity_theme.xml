@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Theme screen: appearance, the presets, a light and a dark preview, and the chosen preset's key colors. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <com.google.android.material.appbar.MaterialToolbar
+        android:id="@+id/theme_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        app:navigationIcon="@drawable/ic_back"
+        app:title="@string/pref_theme" />
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/theme_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/space_4"
+            android:paddingBottom="@dimen/space_6">
+
+            <TextView
+                style="@style/Widget.Emanata.SheetSection"
+                android:layout_marginTop="@dimen/space_3"
+                android:text="@string/theme_appearance" />
+
+            <!-- Not saved: the choice comes from settings each time, never from a restored state. -->
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/theme_mode"
+                style="@style/Widget.Emanata.SheetSegments"
+                android:saveEnabled="false">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/theme_mode_system"
+                    style="@style/Widget.Emanata.SheetSegment"
+                    android:saveEnabled="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/theme_mode_light"
+                    style="@style/Widget.Emanata.SheetSegment"
+                    android:saveEnabled="false" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/theme_mode_dark"
+                    style="@style/Widget.Emanata.SheetSegment"
+                    android:saveEnabled="false" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
+
+            <TextView
+                style="@style/Widget.Emanata.SheetSection"
+                android:text="@string/theme_presets" />
+
+            <TextView
+                android:id="@+id/theme_unsupported"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:text="@string/theme_unsupported"
+                android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:id="@+id/theme_presets"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/theme_actions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_save_as"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_save_as" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_rename"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_rename" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_delete"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_delete" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_export"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_export" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_import"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_import" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <TextView
+                style="@style/Widget.Emanata.SheetSection"
+                android:text="@string/theme_preview" />
+
+            <LinearLayout
+                android:id="@+id/theme_preview"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:baselineAligned="false"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/theme_preview_light"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/space_1"
+                    android:layout_weight="1" />
+
+                <FrameLayout
+                    android:id="@+id/theme_preview_dark"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_1"
+                    android:layout_weight="1" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/theme_keys_title"
+                style="@style/Widget.Emanata.SheetSection"
+                android:text="@string/theme_keys" />
+
+            <TextView
+                android:id="@+id/theme_keys_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:text="@string/theme_keys_hint"
+                android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle" />
+
+            <TextView
+                android:id="@+id/theme_read_only"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:text="@string/theme_read_only"
+                android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle"
+                android:textColor="?attr/colorTertiary" />
+
+            <LinearLayout
+                android:id="@+id/theme_keys"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+</LinearLayout>

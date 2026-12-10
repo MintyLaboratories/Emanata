@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.os.Environment
 import android.widget.ProgressBar
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import minty.emanata.R
 import minty.emanata.reader.Decoders
@@ -21,7 +20,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** Crops an image (or a rendered page) and writes the result as a PNG. */
-class CropActivity : AppCompatActivity() {
+class CropActivity : ThemedActivity() {
 
     private lateinit var cropView: CropView
     private lateinit var progress: ProgressBar

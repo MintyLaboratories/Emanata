@@ -59,6 +59,16 @@ class Prefs(context: Context) {
         get() = str(KEY_THEME, "system")
         set(v) = put(KEY_THEME, v)
 
+    /** The theme preset's id ([minty.emanata.theme.ThemeStore]); Infinity by default. */
+    var themePreset: String
+        get() = str(KEY_THEME_PRESET, "infinity")
+        set(v) = put(KEY_THEME_PRESET, v)
+
+    /** The user's own theme presets as JSON ([minty.emanata.theme.ThemeJson]); kept by Reset all settings. */
+    var themeCustoms: String
+        get() = str(KEY_THEME_CUSTOMS, "")
+        set(v) = put(KEY_THEME_CUSTOMS, v)
+
     /** Pure black backgrounds in dark mode ([minty.emanata.ui.PureBlack]). */
     var pureBlack: Boolean
         get() = bool(KEY_PURE_BLACK, false)
@@ -811,8 +821,11 @@ class Prefs(context: Context) {
         private fun filterKey(tab: String) = "pref_library_filter_$tab"
 
         private const val KEY_KEEP_SIMPLE = "pref_keep_simple"
-        private const val KEY_THEME = "pref_theme"
+        const val KEY_THEME = "pref_theme"
         const val KEY_PURE_BLACK = "pref_pure_black"
+        const val KEY_THEME_PRESET = "pref_theme_preset"
+        /** Not `pref_`: Reset all settings keeps the user's own themes. */
+        const val KEY_THEME_CUSTOMS = "theme_customs"
         private const val KEY_LOCALE = "pref_locale"
         private const val KEY_CHARSET = "pref_name_charset"
         private const val KEY_FULLSCREEN = "pref_fullscreen"
@@ -945,7 +958,7 @@ class Prefs(context: Context) {
         fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
 
         private val KNOWN_KEYS = setOf(
-            KEY_KEEP_SIMPLE, KEY_THEME, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
+            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
             KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,

@@ -5,13 +5,11 @@
     <minty.emanata.ui.CollapsibleCategory
         app:key="section_general"
         app:title="@string/pref_cat_general">
-        <ListPreference
-            app:defaultValue="system"
-            app:entries="@array/theme_entries"
-            app:entryValues="@array/theme_values"
+        <!-- Opens the Theme screen; the appearance it holds is stored under this key (Prefs.theme). -->
+        <minty.emanata.ui.ThemePreference
             app:key="pref_theme"
-            app:title="@string/pref_theme"
-            app:useSimpleSummaryProvider="true" />
+            app:persistent="false"
+            app:title="@string/pref_theme" />
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_pure_black"

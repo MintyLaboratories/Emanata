@@ -15,7 +15,6 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.isVisible
@@ -381,7 +380,7 @@ object ImportPreviewZoom {
  * under it (its full name where shortened, size, license and source), as a picker's info button does
  * ([ModelPicker]); another tap hides it.
  */
-class ModelsActivity : AppCompatActivity() {
+class ModelsActivity : ThemedActivity() {
     private lateinit var store: ModelStore
     private lateinit var prefs: Prefs
     private val rows = HashMap<String, View>()

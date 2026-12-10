@@ -39,7 +39,13 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 ## Theme, language and file list
 
-- **Theme:** system / light / dark.
+- **Theme** opens the Theme screen; the row shows the theme and appearance ("Infinity · System"). Settings search finds it by the appearances, theme names and key color names.
+  - **Appearance:** System / Light / Dark, for any theme.
+  - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins stay as they are; Save as… copies one. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
+  - **Preview:** real components in the theme's light and dark, side by side.
+  - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives the whole theme anew, as every color must read on the new surfaces. Colors are entered as hex for now.
+  - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
+  - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance only.
 - **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
 - **Per-app language:** system or English (Simplified, en-US).
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.

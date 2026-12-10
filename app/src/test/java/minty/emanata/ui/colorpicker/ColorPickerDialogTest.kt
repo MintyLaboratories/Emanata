@@ -177,6 +177,54 @@ class ColorPickerDialogTest {
         assertEquals(listOf("#ABCDEF"), HostActivity.results)
     }
 
+    private fun tone() = dialog().findViewById<ToneSquareView>(R.id.color_picker_tone)!!
+    private fun hueStrip() = dialog().findViewById<HueStripView>(R.id.color_picker_hue)!!
+
+    @Test
+    fun theFinePaneFollowsAPickAndDrivesTheOthers() {
+        open()
+        // Opened on indigo: the square sits on its lightness and chroma, the strip on its hue.
+        val lch = PickerColors.toOklch(indigo)
+        assertEquals(lch[0], tone().lightness, 1e-4f)
+        assertEquals(lch[2], hueStrip().hue, 1e-3f)
+
+        // A step on the square reaches the field and the swatches.
+        tone().step(-0.1f, 0f)
+        val moved = tone().color
+        assertEquals(PickerColors.hex(moved), hex().text.toString())
+        assertEquals(moved, swatches().color)
+
+        // A new hue keeps the lightness.
+        val l = tone().lightness
+        hueStrip().step(-100f)
+        assertEquals(l, tone().lightness, 1e-6f)
+        assertEquals(hueStrip().hue, tone().hue)
+        assertEquals(PickerColors.hex(tone().color), hex().text.toString())
+
+        // A swatch moves the square to it.
+        val s = swatches()
+        val red = s.layout.cells.indexOfFirst { it.kind == HexLayout.Kind.SWATCH && it.x == 0f && it.y == 6f }
+        s.pick(red)
+        assertEquals(PickerColors.toOklch(s.layout.cells[red].color)[0], tone().lightness, 1e-4f)
+        assertTrue(hueStrip().hue in 15f..45f)
+        ok()
+        assertEquals(listOf(PickerColors.hex(s.layout.cells[red].color)), HostActivity.results)
+    }
+
+    @Test
+    fun aGrayKeepsTheHueThroughARotation() {
+        open()
+        hueStrip().step(-100f)
+        val hue = hueStrip().hue
+        hex().text = "#808080"
+        assertEquals(hue, tone().hue)
+        controller.recreate()
+        idle()
+        assertEquals(hue, tone().hue, 1e-3f)
+        assertEquals(hue, hueStrip().hue, 1e-3f)
+        assertEquals("#808080", hex().text.toString())
+    }
+
     @Test
     fun offeredColorsGetARowOfTheirOwn() {
         open()

@@ -60,6 +60,16 @@ object PickerColors {
         return lo
     }
 
+    /** Lightness where each whole-degree hue holds its most chroma, found on first use. */
+    private val cusps = FloatArray(360) { -1f }
+
+    /** Lightness (to 0.01) where [hue] reaches its most chroma in sRGB: its most vivid color. */
+    fun cuspLightness(hue: Float): Float {
+        val h = hue.toInt().mod(360)
+        if (cusps[h] < 0f) cusps[h] = (5..99).map { it / 100f }.maxBy { maxChroma(it, h.toFloat()) }
+        return cusps[h]
+    }
+
     /** `#RRGGBB`, upper case. */
     fun hex(c: Int): String = "#%06X".format(c and 0xFFFFFF)
 

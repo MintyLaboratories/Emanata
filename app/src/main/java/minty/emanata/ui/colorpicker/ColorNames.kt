@@ -39,23 +39,12 @@ object ColorNames {
         val family = context.getString(HUES.last { hue >= it.first }.second)
         val muted = if (chroma < MUTED_CHROMA) context.getString(R.string.color_muted, family) else family
         // Judged against the hue's own most vivid lightness: a yellow is light already, a blue dark.
-        val cusp = cusp(hue)
+        val cusp = PickerColors.cuspLightness(hue)
         return when {
             lightness >= maxOf(LIGHT, cusp + (1f - cusp) / 2f) -> context.getString(R.string.color_light, muted)
             lightness <= minOf(DARK, cusp * DARK_SHARE) -> context.getString(R.string.color_dark, muted)
             else -> muted
         }
-    }
-
-    /** Lightness where each whole-degree hue holds its most chroma, found on first use. */
-    private val cusps = FloatArray(360) { -1f }
-
-    private fun cusp(hue: Float): Float {
-        val h = hue.toInt().mod(360)
-        if (cusps[h] < 0f) {
-            cusps[h] = (5..99).map { it / 100f }.maxBy { PickerColors.maxChroma(it, h.toFloat()) }
-        }
-        return cusps[h]
     }
 
     /** The name with the hex code: "dark blue, #2F3A8C". */

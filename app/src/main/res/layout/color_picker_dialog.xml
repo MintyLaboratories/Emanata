@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The color picker (ColorPickerDialog): the fine pane (hex code, contrast, recent and theme
-    colors) and the coarse pane (honeycomb, grays, current color). The dialog puts them side
+    The color picker (ColorPickerDialog): the fine pane (lightness by chroma square, hue strip,
+    hex code, contrast, recent and theme colors) and the coarse pane (honeycomb, grays, current color). The dialog puts them side
     by side when the screen is wide enough, else stacks them, coarse first; both scroll.
 -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -25,10 +25,21 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <minty.emanata.ui.colorpicker.ToneSquareView
+                android:id="@+id/color_picker_tone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
+            <minty.emanata.ui.colorpicker.HueStripView
+                android:id="@+id/color_picker_hue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/color_picker_hex_layout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
                 android:hint="@string/color_picker_hex"
                 app:helperText="@string/color_picker_hex_helper">
 

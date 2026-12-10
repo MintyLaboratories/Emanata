@@ -9,6 +9,14 @@
     <string name="color_picker_selected">Selected</string>
     <string name="color_picker_contrast">Contrast %1$s:1</string>
     <string name="color_picker_contrast_low">Contrast %1$s:1, low</string>
+    <string name="color_picker_tone">Lightness and vividness</string>
+    <string name="color_picker_tone_state">Lightness %1$d%%, chroma %2$s</string>
+    <string name="color_picker_lighter">Lighter</string>
+    <string name="color_picker_darker">Darker</string>
+    <string name="color_picker_more_vivid">More vivid</string>
+    <string name="color_picker_less_vivid">Less vivid</string>
+    <string name="color_picker_hue">Hue</string>
+    <string name="color_picker_hue_state">%1$s, %2$d°</string>
 
     <!-- Color names read by accessibility services: "dark blue, #2F3A8C" -->
     <string name="color_described">%1$s, %2$s</string>

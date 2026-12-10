@@ -23,8 +23,9 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * The color picker: hexagon swatches (a honeycomb, grays, the current color), a hex field
- * for an exact color, optional recent and theme colors, and an optional contrast badge.
+ * The color picker. Coarse pane: hexagon swatches (a honeycomb, grays, the current color).
+ * Fine pane: a lightness by chroma square for the current hue, a hue strip, a hex field for
+ * an exact color, optional recent and theme colors, and an optional contrast badge.
  * Opaque colors only. Opened with [show]; OK sends the picked color, Cancel, Back or a tap
  * outside sends a cancel, both as a fragment result under the caller's request key; read
  * either with [picked]. What was picked and typed survives a rotation.
@@ -40,6 +41,11 @@ class ColorPickerDialog : DialogFragment() {
     private lateinit var hexLayout: TextInputLayout
     private lateinit var hex: TextInputEditText
     private lateinit var contrastText: TextView
+    private lateinit var tone: ToneSquareView
+    private lateinit var hueStrip: HueStripView
+
+    /** Where a color came from: each source is left as the user set it. */
+    private enum class Source { SWATCH, FIELD, FINE }
 
     /** The color the dialog would send now. */
     var color: Int = 0
@@ -58,15 +64,26 @@ class ColorPickerDialog : DialogFragment() {
         hexLayout = form.findViewById(R.id.color_picker_hex_layout)
         hex = form.findViewById(R.id.color_picker_hex)
         contrastText = form.findViewById(R.id.color_picker_contrast)
+        tone = form.findViewById(R.id.color_picker_tone)
+        hueStrip = form.findViewById(R.id.color_picker_hue)
         arrange(form)
 
         swatches.color = color
-        swatches.onPicked = { picked(it, fromField = false) }
+        swatches.onPicked = { picked(it, Source.SWATCH) }
+        // A gray has no hue of its own: the square keeps the one it had.
+        savedInstanceState?.getFloat(STATE_HUE)?.let { tone.hue = it }
+        tone.show(color)
+        hueStrip.hue = tone.hue
+        tone.onMoved = { picked(it, Source.FINE) }
+        hueStrip.onHue = { h ->
+            tone.hue = h
+            picked(tone.color, Source.FINE)
+        }
         HexLayout.strip(args.getIntArray(ARG_OFFERED) ?: IntArray(0))?.let { strip ->
             offered = form.findViewById<HexSwatchView>(R.id.color_picker_offered).apply {
                 layout = strip
                 color = this@ColorPickerDialog.color
-                onPicked = { picked(it, fromField = false) }
+                onPicked = { picked(it, Source.SWATCH) }
             }
             form.findViewById<View>(R.id.color_picker_offered_label).visibility = View.VISIBLE
             form.findViewById<View>(R.id.color_picker_offered_scroll).visibility = View.VISIBLE
@@ -138,6 +155,7 @@ class ColorPickerDialog : DialogFragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putInt(STATE_COLOR, color)
+        outState.putFloat(STATE_HUE, tone.hue)
     }
 
     override fun onCancel(dialog: DialogInterface) {
@@ -145,12 +163,16 @@ class ColorPickerDialog : DialogFragment() {
         send(null)
     }
 
-    /** A color picked from swatches or read from the field: shown everywhere, the field rewritten unless it was the source. */
-    private fun picked(c: Int, fromField: Boolean) {
+    /** A color picked in one place, shown in all the others. */
+    private fun picked(c: Int, source: Source) {
         color = PickerColors.opaque(c)
         swatches.color = color
         offered?.color = color
-        if (!fromField) write(PickerColors.hex(color))
+        if (source != Source.FIELD) write(PickerColors.hex(color))
+        if (source != Source.FINE) {
+            tone.show(color)
+            hueStrip.hue = tone.hue
+        }
         hexLayout.error = null
         showContrast()
     }
@@ -167,7 +189,7 @@ class ColorPickerDialog : DialogFragment() {
         if (writing) return
         val text = hex.text ?: ""
         when (PickerColors.hexEntry(text)) {
-            PickerColors.HexEntry.FULL -> PickerColors.parseHex(text)?.let { picked(it, fromField = true) }
+            PickerColors.HexEntry.FULL -> PickerColors.parseHex(text)?.let { picked(it, Source.FIELD) }
             PickerColors.HexEntry.INVALID -> hexLayout.error = getString(R.string.color_picker_hex_error)
             else -> hexLayout.error = null
         }
@@ -180,7 +202,10 @@ class ColorPickerDialog : DialogFragment() {
             hexLayout.error = getString(R.string.color_picker_hex_error)
             return false
         }
-        picked(c, fromField = false)
+        if (c != color) picked(c, Source.FIELD)
+        // Short or lower case is spelled out in full.
+        if (hex.text.toString() != PickerColors.hex(c)) write(PickerColors.hex(c))
+        hexLayout.error = null
         return true
     }
 
@@ -216,6 +241,7 @@ class ColorPickerDialog : DialogFragment() {
         private const val ARG_OFFERED = "offered"
         private const val ARG_CONTRAST = "contrast"
         private const val STATE_COLOR = "color"
+        private const val STATE_HUE = "hue"
         private const val RESULT_COLOR = "color"
         private const val RESULT_CANCELED = "canceled"
 

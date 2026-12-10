@@ -64,9 +64,15 @@ class ThemeStore(context: Context) {
         if (currentId == id) select(ThemePresets.INFINITY)
     }
 
-    /** True when [name] (ignoring case and surrounding spaces) is free among the user's own presets, [except] aside. */
-    fun nameFree(name: String, except: String? = null): Boolean =
-        customs().none { it.id != except && it.name.trim().equals(name.trim(), ignoreCase = true) }
+    /**
+     * True when [name] (ignoring case and surrounding spaces) is none of [reserved] (the built-ins' shown
+     * names) and free among the user's own presets, [except] aside.
+     */
+    fun nameFree(name: String, except: String? = null, reserved: Collection<String> = emptyList()): Boolean {
+        val n = name.trim()
+        return reserved.none { it.trim().equals(n, ignoreCase = true) } &&
+            customs().none { it.id != except && it.name.trim().equals(n, ignoreCase = true) }
+    }
 
     private fun putCustoms(presets: List<ThemePreset>) {
         prefs.themeCustoms = ThemeJson.writeAll(presets)

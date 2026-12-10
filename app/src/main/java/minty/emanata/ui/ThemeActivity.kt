@@ -293,15 +293,18 @@ class ThemeActivity : ThemedActivity() {
     /** [preset] as a file holds it: both modes, and its shown name. */
     private fun exported(preset: ThemePreset): ThemePreset = preset.complete().copy(name = ThemeText.name(this, preset))
 
-    /** [name], or with " (2)", " (3)"… added until no theme of the user's has it. */
+    /** True when no built-in and none of the user's themes ([except] aside) is called [name]. */
+    private fun nameFree(name: String, except: String? = null) = store.nameFree(name, except, ThemeText.builtInNames(this))
+
+    /** [name], or with " (2)", " (3)"… added until no theme has it. */
     private fun freeName(name: String): String {
-        if (store.nameFree(name)) return name
+        if (nameFree(name)) return name
         var n = 2
-        while (!store.nameFree("$name ($n)")) n++
+        while (!nameFree("$name ($n)")) n++
         return "$name ($n)"
     }
 
-    /** Asks for a theme name, refusing an empty one and one the user's other themes ([except] aside) have. */
+    /** Asks for a theme name, refusing an empty one and one a built-in or the user's other themes ([except] aside) have. */
     private fun askName(title: String, initial: String, except: String?, onName: (String) -> Unit) {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_theme_name, null)
         val layout = view.findViewById<TextInputLayout>(R.id.theme_name_layout)
@@ -319,7 +322,7 @@ class ThemeActivity : ThemedActivity() {
             val name = input.text?.toString()?.trim().orEmpty()
             layout.error = when {
                 name.isEmpty() -> getString(R.string.theme_name_empty)
-                !store.nameFree(name, except) -> getString(R.string.theme_name_taken)
+                !nameFree(name, except) -> getString(R.string.theme_name_taken)
                 else -> null
             }
             if (layout.error != null) return@setOnClickListener

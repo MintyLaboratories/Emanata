@@ -25,6 +25,9 @@ object ThemeText {
         ThemePresets.ANAGLYPH to R.string.theme_anaglyph,
     )
 
+    /** The shown names of every built-in, those this device lacks (System) too. */
+    fun builtInNames(context: Context): List<String> = NAMES.values.map(context::getString)
+
     fun name(context: Context, preset: ThemePreset): String =
         if (preset.builtIn) NAMES[preset.id]?.let(context::getString) ?: preset.id else preset.name
 

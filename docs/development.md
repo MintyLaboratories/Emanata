@@ -117,7 +117,7 @@ Time with it, not the debug build, which is debuggable and runs the app's own co
 
 ### JVM benchmarks
 
-Unit-test classes named `*Bench` time pure Kotlin code on the PC JVM. They skip unless `EMANATA_BENCH` is set:
+Unit-test classes named `*Bench` time app code on the PC JVM (`DeJpegBench` under Robolectric's native graphics). They skip unless `EMANATA_BENCH` is set:
 
 ```bash
 EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun

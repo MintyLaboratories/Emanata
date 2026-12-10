@@ -300,9 +300,10 @@ class ListActivityDropTest {
         val ask = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(activity.getString(R.string.delete_item_title, three.name), ask.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
         assertTrue("nothing goes before it is confirmed", three.exists())
+        val id = bookId(three)
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         settle { !three.exists() }
-        assertFalse(library.isDropped(bookId(two)))
+        assertFalse(library.isDropped(id))
         assertTrue(library.droppedSet().isEmpty())
     }
 

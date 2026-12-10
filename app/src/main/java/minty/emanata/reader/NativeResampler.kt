@@ -2,6 +2,9 @@ package minty.emanata.reader
 
 import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
+import android.graphics.ColorSpace
+import android.hardware.HardwareBuffer
+import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.CancellationException
@@ -69,6 +72,26 @@ internal interface PixelKernels {
     fun gpuUsable(): Boolean = true
 
     /**
+     * A GPU job resampling [src] into a new [width] x [height] buffer that stays on the GPU,
+     * its rows through [gpuBand], its output then [keptBitmap]; 0 when not possible, as by
+     * default.
+     */
+    fun beginKept(src: Bitmap, width: Int, height: Int, linear: Boolean): Long = 0L
+
+    /**
+     * The output of [job], a [beginKept] job whose band is done, as an immutable hardware
+     * bitmap holding the buffer (freed with it); [opaque] when the source has no alpha. Null
+     * when it cannot be wrapped. Called before [end], at most once per job.
+     */
+    fun keptBitmap(job: Long, opaque: Boolean): Bitmap? = null
+
+    /**
+     * Whether [beginKept] jobs can run here: the GPU path usable and its driver able to bind
+     * the buffer as a shader image. Blocks while a GPU job runs; false by default.
+     */
+    fun gpuKeepUsable(): Boolean = false
+
+    /**
      * A job sharpening [dst] in place by [amount] ([Rcas]) in [bands] bands
      * ([Rcas.bandStart]) on [workers] workers, [rim]'s one-pixel strips past its edges; 0 when
      * not possible, as by default.
@@ -113,7 +136,41 @@ internal object LibPixels : PixelKernels {
     override fun gpuBand(job: Long, y0: Int, y1: Int, cores: Long, stop: PixelKernels.Stop?): Int =
         nGpuBand(job, y0, y1, cores, stop)
 
-    override fun end(job: Long) = nEnd(job)
+    override fun end(job: Long) {
+        nEnd(job)
+        // The bitmap wrapping it, if any, holds the buffer on its own.
+        keptBuffers.remove(job)?.close()
+    }
+
+    /** The buffers of [beginKept] jobs not yet ended, by job. */
+    private val keptBuffers = java.util.concurrent.ConcurrentHashMap<Long, HardwareBuffer>()
+
+    override fun beginKept(src: Bitmap, width: Int, height: Int, linear: Boolean): Long {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return 0L
+        val buffer = try {
+            HardwareBuffer.create(width, height, HardwareBuffer.RGBA_8888, 1, KEPT_USAGE)
+        } catch (e: RuntimeException) {
+            return 0L
+        }
+        val job = nBeginKept(src, buffer, linear)
+        if (job == 0L) buffer.close() else keptBuffers[job] = buffer
+        return job
+    }
+
+    override fun keptBitmap(job: Long, opaque: Boolean): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val buffer = keptBuffers[job] ?: return null
+        val bitmap = Bitmap.wrapHardwareBuffer(buffer, ColorSpace.get(ColorSpace.Named.SRGB)) ?: return null
+        if (opaque) runCatching { bitmap.setHasAlpha(false) }
+        return bitmap
+    }
+
+    override fun gpuKeepUsable(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && loaded && nGpuUsable() &&
+            HardwareBuffer.isSupported(1, 1, HardwareBuffer.RGBA_8888, 1, KEPT_USAGE) && nGpuKeepUsable()
+
+    /** A kept output's buffer: written by the resampler's shader, drawn by the UI. */
+    private const val KEPT_USAGE = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
 
     override fun sharpenBegin(dst: Bitmap, rim: Rcas.Rim<Bitmap>, amount: Float, bands: Int, workers: Int): Long =
         nSharpenBegin(dst, rim.top, rim.bottom, rim.left, rim.right, amount, bands, workers)
@@ -220,6 +277,12 @@ internal object LibPixels : PixelKernels {
     private external fun nEnd(job: Long)
 
     @JvmStatic
+    private external fun nBeginKept(src: Bitmap, dst: HardwareBuffer, linear: Boolean): Long
+
+    @JvmStatic
+    private external fun nGpuKeepUsable(): Boolean
+
+    @JvmStatic
     private external fun nTrim(programs: Boolean)
 
     @JvmStatic
@@ -292,6 +355,16 @@ object NativeResampler {
     /** Whether the GPU's calling thread is pinned as a CPU worker would be ([pinned] aside); off leaves it to the system. */
     @Volatile
     var gpuPinned: Boolean = true
+
+    /**
+     * Whether pages shown on screen keep the GPU's output on the GPU ([resampleKept]) while
+     * [engine] is the GPU: calibration's pick ([Calibration.Tuning.gpuKeep]).
+     */
+    @Volatile
+    var gpuKeep: Boolean = false
+
+    /** True when shown pages are to be resampled through [resampleKept]. */
+    val keepsOnGpu: Boolean get() = engine == PixelEngine.GPU && gpuKeep
 
     /** Pins work nobody waits on to the little cores instead, for A/B runs (slower and, by the power model, costlier). */
     @Volatile
@@ -430,6 +503,90 @@ object NativeResampler {
             if (!fallback) return false
         }
         return run(k, src, dst, ax, ay, linear, gpu = false, canceled, urgent, workers, pin ?: pinned)
+    }
+
+    /**
+     * [window] of [src] resampled on the GPU to [width] x [height] into a hardware bitmap
+     * whose pixels stay on the GPU ([Bitmap.Config.HARDWARE]: drawn as is, never read by
+     * the CPU); null when the GPU cannot keep its output here ([keepUsable]) or the job
+     * fails, so the caller resamples as [resample] does. The same pixels as the GPU's
+     * [resample]. Cancellation, urgency and pinning as [resample]'s GPU job.
+     */
+    fun resampleKept(
+        src: Bitmap,
+        window: Resampler.Window,
+        width: Int,
+        height: Int,
+        linear: Boolean,
+        scaling: Scaling,
+        canceled: () -> Boolean = { false },
+        urgent: () -> Boolean = Urgency.current(),
+        pin: Boolean? = null
+    ): Bitmap? {
+        if (!fits(src)) return null
+        val k = kernels ?: return null
+        if (!k.gpuUsable() || !keepUsable(k)) return null
+        val ax = Resampler.axis(src.width, window.x, window.width, width, scaling)
+        val ay = Resampler.axis(src.height, window.y, window.height, height, scaling)
+        if (canceled()) throw CancellationException("Resampling canceled")
+        val job = k.beginKept(src, width, height, linear)
+        if (job == 0L) {
+            keepFailed(k)
+            return null
+        }
+        try {
+            if (!k.axis(job, false, ax) || !k.axis(job, true, ay)) {
+                keepFailed(k)
+                return null
+            }
+            val band = try {
+                k.gpuBand(job, 0, height, place(cores!!, pin ?: gpuPinned, urgent)) { canceled() }
+            } catch (e: LinkageError) {
+                PixelKernels.BAND_FAILED
+            }
+            return when (band) {
+                PixelKernels.BAND_DONE -> k.keptBitmap(job, opaque = !src.hasAlpha()) ?: null.also { keepFailed(k) }
+                PixelKernels.BAND_CANCELED -> throw CancellationException("Resampling canceled")
+                else -> null.also { keepFailed(k) }
+            }
+        } finally {
+            k.end(job)
+            trimWhenIdle(k)
+        }
+    }
+
+    /** [PixelKernels.gpuKeepUsable] of [keepFor], asked once per kernels; reset by tests. */
+    @Volatile
+    private var keepKnown: Boolean? = null
+
+    @Volatile
+    private var keepFor: PixelKernels? = null
+
+    /**
+     * Whether GPU jobs can keep their output on the GPU with [k] ([PixelKernels.gpuKeepUsable]),
+     * asked once; blocks the first time while a GPU job runs. Never on the main thread.
+     */
+    internal fun keepUsable(k: PixelKernels? = kernels): Boolean {
+        if (k == null) return false
+        if (keepFor === k) keepKnown?.let { return it }
+        val usable = k.gpuKeepUsable()
+        keepKnown = usable
+        keepFor = k
+        return usable
+    }
+
+    /** Stops [resampleKept] for the process after a kept job failed: later ones go the usual way at once. */
+    private fun keepFailed(k: PixelKernels) {
+        keepKnown = false
+        keepFor = k
+        Log.w(TAG, "A GPU job keeping its output failed: pages resample the usual way")
+    }
+
+    /** Forgets what [keepUsable] found; for tests. */
+    @VisibleForTesting
+    internal fun forgetKeep() {
+        keepFor = null
+        keepKnown = null
     }
 
     /**

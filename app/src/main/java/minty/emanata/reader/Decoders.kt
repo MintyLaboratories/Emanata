@@ -228,6 +228,31 @@ object Decoders {
         }
     }
 
+    /** Set while this thread's next page decode is for the screen alone ([forScreen]). */
+    private val screens = ThreadLocal<Boolean?>()
+
+    /**
+     * Runs [block], whose first page decoded on this thread ([fit], stand-ins aside) is only
+     * ever drawn: its resampled bitmap may stay on the GPU ([BitmapUtils.resample]'s
+     * `onScreen`), a hardware bitmap no code may read the pixels of.
+     */
+    fun <T> forScreen(block: () -> T): T {
+        val outer = screens.get()
+        screens.set(true)
+        try {
+            return block()
+        } finally {
+            if (outer == null) screens.remove() else screens.set(outer)
+        }
+    }
+
+    /** True when this thread decodes for [forScreen], which this first call takes up. */
+    private fun takeScreen(): Boolean {
+        if (screens.get() != true) return false
+        screens.set(false)
+        return true
+    }
+
     /** True when a decode to [target] hands what its auto-crop finds to this thread's [measuring]. */
     private fun measuresCrop(target: Target) = target.autoCrop && target.box == null && measures.get() != null
 
@@ -268,6 +293,7 @@ object Decoders {
         val area = target.area(src.width, src.height, bounds)
         val plan = target.plan((area[2] - area[0]).toDouble(), (area[3] - area[1]).toDouble(), area[0].toDouble(), area[1].toDouble())
             .let { if (standIn) it.notEnlarged() else it }
+        val onScreen = !standIn && takeScreen()
         if (plan.isIdentity(src.width, src.height) && target.scaling.sharpen == 0) return src
         // A stand-in for a page drawn in bands is only seen until they arrive: scaled the quick way.
         val quick = !standIn && target.bandsAt((area[2] - area[0]).toDouble(), (area[3] - area[1]).toDouble())
@@ -275,7 +301,7 @@ object Decoders {
             return when {
                 plan.isCrop() -> Traces.section("crop") { BitmapUtils.crop(src, plan, target.scaling) }
                 quick -> Traces.section("scale quick") { BitmapUtils.scaleQuick(src, plan) }
-                else -> BitmapUtils.resample(src, plan, target.linear && plan.shrinks(), target.scaling)
+                else -> BitmapUtils.resample(src, plan, target.linear && plan.shrinks(), target.scaling, onScreen)
             }
         } finally {
             // Frees the full-resolution pixels before the caller keeps the result.

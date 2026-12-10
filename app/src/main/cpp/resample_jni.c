@@ -6,6 +6,7 @@
 
 #define _GNU_SOURCE
 #include <android/bitmap.h>
+#include <android/hardware_buffer_jni.h>
 #include <jni.h>
 #include <sched.h>
 #include <stdlib.h>
@@ -48,7 +49,54 @@ static void release(JNIEnv * env, handle * h)
         if (h->job.dst != NULL) AndroidBitmap_unlockPixels(env, h->dst_ref);
         (*env)->DeleteGlobalRef(env, h->dst_ref);
     }
+    if (h->job.dst_buffer != NULL) AHardwareBuffer_release(h->job.dst_buffer);
     free(h);
+}
+
+// A GPU job resampling src (ARGB_8888) into dst, an RGBA8 HardwareBuffer that keeps the
+// output on the GPU; 0 when the bitmap or buffer will not do.
+EXPORT jlong JNICALL Java_minty_emanata_reader_LibPixels_nBeginKept(JNIEnv * env, jclass clazz, jobject src, jobject dst, jboolean linear)
+{
+    (void)clazz;
+    AndroidBitmapInfo si;
+    AHardwareBuffer * hb = AHardwareBuffer_fromHardwareBuffer(env, dst);
+    if (hb == NULL || AndroidBitmap_getInfo(env, src, &si) != ANDROID_BITMAP_RESULT_SUCCESS ||
+        si.format != ANDROID_BITMAP_FORMAT_RGBA_8888) {
+        return 0;
+    }
+    AHardwareBuffer_Desc desc;
+    AHardwareBuffer_describe(hb, &desc);
+    if (desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM || desc.layers != 1) return 0;
+    handle * h = calloc(1, sizeof(*h));
+    if (h == NULL) return 0;
+    h->src_w = (int)si.width;
+    h->src_h = (int)si.height;
+    h->dst_w = (int)desc.width;
+    h->dst_h = (int)desc.height;
+    h->gpu = 1;
+    h->job.linear = linear;
+    h->job.src_stride = si.stride;
+    h->worker_count = 1;
+    h->workers = calloc(1, sizeof(rs_worker));
+    // Held until the job ends, whatever the caller does with its HardwareBuffer meanwhile.
+    AHardwareBuffer_acquire(hb);
+    h->job.dst_buffer = hb;
+    h->src_ref = (*env)->NewGlobalRef(env, src);
+    void * sp = NULL;
+    if (h->workers == NULL || h->src_ref == NULL || AndroidBitmap_lockPixels(env, h->src_ref, &sp) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        release(env, h);
+        return 0;
+    }
+    h->job.src = sp;
+    return (jlong)(intptr_t)h;
+}
+
+// Whether GPU jobs can keep their output in a HardwareBuffer here (rs_gpu_keep_usable); blocks while a GPU job runs.
+EXPORT jboolean JNICALL Java_minty_emanata_reader_LibPixels_nGpuKeepUsable(JNIEnv * env, jclass clazz)
+{
+    (void)env;
+    (void)clazz;
+    return rs_gpu_keep_usable() ? JNI_TRUE : JNI_FALSE;
 }
 
 // A job resampling src into dst, both ARGB_8888, on `workers` CPU workers or on the GPU; 0 when the bitmaps will not do.

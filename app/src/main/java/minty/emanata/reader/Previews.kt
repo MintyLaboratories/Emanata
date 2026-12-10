@@ -70,7 +70,18 @@ object Previews {
      * [page] as it is; never returns it.
      */
     fun make(page: Bitmap, size: IntArray = sizeOf(page.width, page.height)): Bitmap =
-        Traces.section("preview make") { Urgency.later { made(page, size) } }
+        Traces.section("preview make") {
+            Urgency.later {
+                if (!BitmapUtils.isHardware(page)) return@later made(page, size)
+                // A page kept on the GPU is read back once.
+                val soft = page.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Hardware bitmap not readable")
+                try {
+                    made(soft, size)
+                } finally {
+                    soft.recycle()
+                }
+            }
+        }
 
     private fun made(page: Bitmap, size: IntArray): Bitmap {
         var src = page

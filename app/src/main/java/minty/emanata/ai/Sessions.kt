@@ -454,7 +454,7 @@ internal object Sessions {
                             usual
                         } else {
                             val t = timings ?: try {
-                                TileTiming.time(model, wide.filter { it in candidates }, g, clock, canceled, hold) { size ->
+                                TileTiming.time(model, wide.filter { it in candidates }, g, clock, canceled, hold, tuning?.pacing ?: TileTiming.Pacing()) { size ->
                                     if (size > maxTile) slot.trying(size)
                                 }
                             } catch (e: Throwable) {
@@ -466,7 +466,10 @@ internal object Sessions {
                                 Log.i(TAG, "$name: $precision tiles timed: ${t.joinToString()}")
                                 TileTiming.blamed(t, maxTile)?.let { slot.failed(it) } ?: slot.trying(0)
                             }
-                            (TileTiming.rank(t, g, budget) + usual).distinct()
+                            TileTiming.rank(t, g, budget).also { r ->
+                                Log.i(TAG, "$name: $precision sizes by a ${TileTiming.PAGE.width}x${TileTiming.PAGE.height} page's time: " +
+                                    r.joinToString { s -> "$s px ${TileTiming.pageMs(t.first { it.size == s }, g)} ms" })
+                            }.plus(usual).distinct()
                         }
                     }
                     if (sizes.isEmpty()) Log.w(TAG, "$name: no $precision tile fits $g in ${budget shr 20} MB")

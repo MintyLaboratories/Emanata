@@ -25,7 +25,8 @@ class TileTuningTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun timing(size: Int, vararg ms: Long, peak: Long = 0) = TileTiming.Timing(size, ms.toList(), peakBytes = peak)
+    /** A size's timing with one tile per window, the windows' times [ms]. */
+    private fun timing(size: Int, vararg ms: Long, peak: Long = 0) = TileTiming.Timing(size, ms.map { listOf(it) }, peakBytes = peak)
 
     // ------------------------------------------------------------------ the rule, on the reference tablet's times
 
@@ -43,13 +44,35 @@ class TileTuningTest {
     }
 
     @Test
+    fun sizesRankByAPagesTimeNotByTimePerPixel() {
+        // As CuNNy 4x12 timed on the tablet: 512 px tiles cost less per core pixel, but a 1000 x 1500 page takes 12 of them against 15 of 384 px.
+        val g = Geometry(2, 0, 9)
+        val t = listOf(timing(384, 70, 70), timing(512, 118, 118))
+        assertTrue("cheaper per pixel", 118.0 / (TilePlan.core(512, g) * TilePlan.core(512, g)) < 70.0 / (TilePlan.core(384, g) * TilePlan.core(384, g)))
+        assertEquals(15, TileTiming.tilesFor(TileTiming.PAGE, 384, g))
+        assertEquals(TilePlan.tiles(1000, 1500, 512, g).size, TileTiming.tilesFor(TileTiming.PAGE, 512, g))
+        assertEquals(1050L, TileTiming.pageMs(t[0], g))
+        assertEquals(1416L, TileTiming.pageMs(t[1], g))
+        assertEquals(listOf(384, 512), TileTiming.rank(t, g))
+        // A page 512 px tiles cover in 2 x 3: 512 px is faster there.
+        assertEquals(listOf(512, 384), TileTiming.rank(t, g, page = Dims(976, 1464)))
+    }
+
+    @Test
     fun slowTilesRuleASizeOut() {
         val g = Geometry(2, 0, 8)
         val bound = TileTiming.TILE_MS
         val spike = bound * TileTiming.SPIKE
-        assertEquals("median past the bound", listOf(192), TileTiming.rank(listOf(timing(192, 37, 37, 37), timing(512, 100, bound + 1, bound + 1)), g))
-        assertEquals("one tile past the spike", listOf(192), TileTiming.rank(listOf(timing(192, 37, 37, 37), timing(512, 100, 100, spike + 1)), g))
-        assertEquals(listOf(512, 192), TileTiming.rank(listOf(timing(192, 37, 37, 37), timing(512, 100, bound, spike)), g))
+        assertEquals("a tile's time past the bound", listOf(192), TileTiming.rank(listOf(timing(192, 37, 37), timing(512, 100, bound + 1)), g))
+        val spiking = TileTiming.Timing(512, listOf(listOf(100L, 100L, spike + 1), listOf(100L, 100L, 100L)))
+        assertEquals("one tile past the spike", listOf(192), TileTiming.rank(listOf(timing(192, 37, 37), spiking), g))
+        val within = TileTiming.Timing(512, listOf(listOf(100L, bound, spike), listOf(100L, 100L, 100L)))
+        assertEquals(bound, within.ms)
+        assertEquals(listOf(512, 192), TileTiming.rank(listOf(timing(192, 37, 37), within), g))
+        // Only the last two windows count: an early slow one, before the clock settled, does not.
+        val early = TileTiming.Timing(512, listOf(listOf(spike + 50, spike + 50, spike + 50), listOf(100L, 100L, 100L), listOf(100L, 101L, 100L)))
+        assertEquals(100L, early.ms)
+        assertEquals(listOf(512, 192), TileTiming.rank(listOf(timing(192, 37, 37), early), g))
     }
 
     @Test
@@ -63,9 +86,9 @@ class TileTuningTest {
     }
 
     @Test
-    fun nearlyEqualCostsGoToTheSmallerSize() {
+    fun nearlyEqualPageTimesGoToTheSmallerSize() {
         val g = Geometry(1, 0, 0)
-        // 256: 32 ms for 65536 pixels; 512: 4.7 % more per pixel, then 10 % less.
+        // A page takes 24 tiles of 256 px, 6 of 512: 512 at 134 ms is 4.7 % slower a page, at 115 ms 10 % faster.
         assertEquals(listOf(256, 512), TileTiming.rank(listOf(timing(256, 32), timing(512, 134)), g))
         assertEquals(listOf(512, 256), TileTiming.rank(listOf(timing(256, 32), timing(512, 115)), g))
     }
@@ -78,6 +101,19 @@ class TileTuningTest {
         assertEquals(listOf(192), TileTiming.rank(listOf(timing(192, 37, peak = 10), timing(384, 80, peak = 101)), g, budgetBytes = 100))
         assertTrue(TileTiming.rank(emptyList(), g).isEmpty())
         assertTrue("none within the stop bound", TileTiming.rank(listOf(timing(192, 400)), g).isEmpty())
+    }
+
+    @Test
+    fun windowsAgreeWithinAShareOrTheClocksStep() {
+        assertTrue(TileTiming.agree(100, 115))
+        assertTrue(TileTiming.agree(115, 100))
+        assertFalse(TileTiming.agree(100, 116))
+        assertTrue("whole ms", TileTiming.agree(10, 12))
+        assertFalse(TileTiming.agree(10, 13))
+        assertTrue(timing(384, 90, 100).agreed)
+        assertFalse(timing(384, 90, 110).agreed)
+        assertFalse("one window", timing(384, 90).agreed)
+        assertEquals("the slower of the last two", 110L, timing(384, 40, 90, 110).ms)
     }
 
     @Test
@@ -111,44 +147,111 @@ class TileTuningTest {
         else -> 185
     }
 
+    /** No settling, windows of three tiles. */
+    private val bare = TileTiming.Pacing(settleMs = 0, windowRuns = 3, windowMs = 0)
+
     @Test
-    fun timingRunsEachSizeOnceUntimedThenInRounds() {
+    fun eachSizeSettlesThenIsTimedInWindowsUntilTwoAgree() {
         val now = longArrayOf(0)
         val m = Clocked(FakeModel(), now, ::lightMs)
         val tried = ArrayList<Int>()
-        val t = TileTiming.time(m, listOf(512, 192, 384, 256), Geometry(2, 0, 5), { now[0] }, { false }) { tried += it }
+        val pacing = TileTiming.Pacing(settleMs = 200, windowRuns = 3, windowMs = 0)
+        val t = TileTiming.time(m, listOf(512, 192, 384, 256), Geometry(2, 0, 5), { now[0] }, { false }, pacing = pacing) { tried += it }
         assertEquals(listOf(192, 256, 384, 512), tried)
-        // Smallest first, each twice, timing the second; 512 past the bound runs again until its median can no longer pass.
-        val round = listOf(192, 192, 256, 256, 384, 384)
-        assertEquals(round + listOf(512, 512) + round + listOf(512, 512) + round, m.widths)
-        assertEquals(listOf(42L, 42L, 42L), t.first { it.size == 192 }.ms)
-        assertEquals(listOf(185L, 185L), t.first { it.size == 512 }.ms)
+        // Smallest first, each back to back: untimed until 200 ms have passed, then two windows of three that agree.
+        val runs = mapOf(192 to 5 + 6, 256 to 4 + 6, 384 to 3 + 6, 512 to 2 + 6)
+        assertEquals(runs.flatMap { (size, n) -> List(n) { size } }, m.widths)
+        assertEquals(listOf(listOf(42L, 42L, 42L), listOf(42L, 42L, 42L)), t.first { it.size == 192 }.windows)
+        assertEquals(185L, t.first { it.size == 512 }.ms)
+        assertTrue(t.all { it.agreed })
         assertEquals("freed before each other size, and at the end", m.widths.zipWithNext().count { (a, b) -> a != b } + 1, m.inner.trims.get())
         assertEquals(384, TileTiming.rank(t, Geometry(2, 0, 5)).first())
     }
 
     @Test
+    fun theClockBeforeTheTimingDoesNotPickTheSize() {
+        // The GPU's clock follows the load: small tiles start fast on the clock a larger load left and settle slower (192 px: 21 then 46 ms);
+        // large ones start slow on the idle clock and settle faster (384 px: 160 then 90 ms). As CuNNy 8x32 on the tablet.
+        val now = longArrayOf(0)
+        var shape = 0
+        var since = 0L
+        val m = Clocked(FakeModel(), now) { w ->
+            if (w != shape) {
+                shape = w
+                since = now[0]
+            }
+            val settled = now[0] - since >= 300
+            when {
+                w <= 192 -> if (settled) 46 else 21
+                w <= 256 -> if (settled) 91 else 43
+                w <= 384 -> if (settled) 90 else 160
+                else -> 186
+            }
+        }
+        val g = Geometry(2, 0, 9)
+        val t = TileTiming.time(m, TileSizing.CANDIDATES, g, { now[0] }, { false })
+        assertEquals(46L, t.single { it.size == 192 }.ms)
+        assertEquals(90L, t.single { it.size == 384 }.ms)
+        assertEquals("1.35 s a page in 384 px tiles, 2.5 s in 192", 384, TileTiming.rank(t, g).first())
+        // Timed as each size first ran, as before: 192 px would win, 384 px past the stop bound.
+        val unsettled = listOf(timing(192, 21), timing(256, 43), timing(384, 160))
+        assertEquals(192, TileTiming.rank(unsettled, g).first())
+    }
+
+    @Test
+    fun aNoisyFirstWindowDoesNotWin() {
+        val now = longArrayOf(0)
+        // 384 px tiles run 40 ms in their first window (a clock left high), then their settled 160 ms, past the stop bound.
+        var runs384 = 0
+        val m = Clocked(FakeModel(), now) { w -> if (w <= 192) 42 else if (++runs384 <= 4) 40 else 160 }
+        val g = Geometry(2, 0, 5)
+        val t = TileTiming.time(m, listOf(192, 384), g, { now[0] }, { false }, pacing = bare)
+        val big = t.single { it.size == 384 }
+        assertEquals("timed on until two windows agree", listOf(40L, 160L, 160L), big.medians)
+        assertEquals(160L, big.ms)
+        assertEquals(listOf(192), TileTiming.rank(t, g))
+        // Believed, the first window would have won.
+        assertEquals(384, TileTiming.rank(listOf(timing(192, 42, 42), timing(384, 40)), g).first())
+    }
+
+    @Test
+    fun windowsThatNeverAgreeEndAtTheLimitAndTakeTheSlower() {
+        val now = longArrayOf(0)
+        // Each window of 384 px alternates 50 and 80 ms a tile.
+        var runs = 0
+        val m = Clocked(FakeModel(), now) { w -> if (w <= 192) 42 else if ((runs++ - 1) / 3 % 2 == 0) 50 else 80 }
+        val t = TileTiming.time(m, listOf(192, 384), Geometry(2, 0, 5), { now[0] }, { false }, pacing = bare)
+        val big = t.single { it.size == 384 }
+        assertEquals(bare.maxWindows, big.windows.size)
+        assertFalse(big.agreed)
+        assertEquals(80L, big.ms)
+    }
+
+    @Test
     fun oneSlowRunDoesNotRuleASizeOut() {
         val now = longArrayOf(0)
-        // The first timed 384 px tile takes 160 ms, the later ones their usual 97.
+        // One timed 384 px tile takes 160 ms, the others their usual 97.
         var runs384 = 0
-        val m = Clocked(FakeModel(), now) { w -> if (w == 384 && ++runs384 == 2) 160 else lightMs(w) }
-        val t = TileTiming.time(m, TileSizing.CANDIDATES, Geometry(2, 0, 5), { now[0] }, { false })
-        assertEquals(listOf(160L, 97L, 97L), t.single { it.size == 384 }.ms)
+        val m = Clocked(FakeModel(), now) { w -> if (w == 384 && ++runs384 == 3) 160 else lightMs(w) }
+        val t = TileTiming.time(m, TileSizing.CANDIDATES, Geometry(2, 0, 5), { now[0] }, { false }, pacing = bare)
+        assertEquals(97L, t.single { it.size == 384 }.ms)
+        assertEquals(160L, t.single { it.size == 384 }.worst)
         assertTrue("climbed past it", 512 in m.widths)
         assertEquals(384, TileTiming.rank(t, Geometry(2, 0, 5)).first())
     }
 
     @Test
-    fun aRunTheReaderTookTheGpuDuringIsTimedAgain() {
+    fun aSizeTheReaderTookTheGpuDuringSettlesAgain() {
         val now = longArrayOf(0)
         // The first timed run is slowed by the reader turning a page, which holds the GPU from then on, once.
         var calls = 0
         var holds = 0
         val m = Clocked(FakeModel(), now) { w -> if (++calls == 2) 500L.also { holds = 1 } else lightMs(w) }
-        val t = TileTiming.time(m, listOf(192, 256), Geometry(2, 0, 5), { now[0] }, { false }, hold = { (holds > 0).also { if (it) holds-- } })
-        assertEquals(listOf(192, 192, 192, 256, 256), m.widths.take(5))
-        assertEquals(listOf(42L, 42L, 42L), t.single { it.size == 192 }.ms)
+        val t = TileTiming.time(m, listOf(192, 256), Geometry(2, 0, 5), { now[0] }, { false }, hold = { (holds > 0).also { if (it) holds-- } }, pacing = bare)
+        // Settle, the held run; settle again, two windows of three.
+        assertEquals(List(2 + 1 + 6) { 192 }, m.widths.take(9))
+        assertEquals(listOf(42L, 42L), t.single { it.size == 192 }.medians)
+        assertEquals(42L, t.single { it.size == 192 }.worst)
     }
 
     @Test
@@ -159,6 +262,17 @@ class TileTuningTest {
         val t = TileTiming.time(m, listOf(192, 384), Geometry(2, 0, 5), { now[0] }, { false })
         assertFalse(384 in m.widths)
         assertEquals(listOf(192), t.map { it.size })
+    }
+
+    @Test
+    fun aSizeFarPastTheSpikeBoundEndsItsWindowsEarly() {
+        val now = longArrayOf(0)
+        // 256 px windows alternate 400 and 700 ms a tile: never agreeing, both far past the bound.
+        var runs = 0
+        val m = Clocked(FakeModel(), now) { w -> if (w <= 192) 30 else if ((runs++ - 1) / 3 % 2 == 0) 400 else 700 }
+        val t = TileTiming.time(m, listOf(192, 256, 384), Geometry(2, 0, 5), { now[0] }, { false }, pacing = bare)
+        assertEquals(2, t.single { it.size == 256 }.windows.size)
+        assertFalse("the climb ends", 384 in m.widths)
     }
 
     @Test
@@ -183,13 +297,13 @@ class TileTuningTest {
     }
 
     @Test
-    fun aLaterFailureMarksOnlyItsOwnSize() {
+    fun aFailureAtTheDefaultSizeBlamesNoSize() {
         val now = longArrayOf(0)
-        // The first run of the second round (192 px, untimed) fails.
-        val m = Clocked(FakeModel(failAt = 8), now, ::lightMs)
-        val t = TileTiming.time(m, TileSizing.CANDIDATES, Geometry(2, 0, 5), { now[0] }, { false })
+        // A timed 192 px run fails.
+        val m = Clocked(FakeModel(failAt = 3), now, ::lightMs)
+        val t = TileTiming.time(m, TileSizing.CANDIDATES, Geometry(2, 0, 5), { now[0] }, { false }, pacing = bare)
         assertEquals(listOf(192), t.filter { it.failed }.map { it.size })
-        assertTrue(t.single { it.size == 384 }.ms.size > 1)
+        assertTrue(m.widths.all { it == 192 })
         assertNull("the GPU failed, not a size", TileTiming.blamed(t, TileSizing.DEFAULT_MAX))
     }
 
@@ -220,6 +334,14 @@ class TileTuningTest {
         val m = Clocked(FakeModel(), now, ::lightMs)
         assertThrows(CancellationException::class.java) { TileTiming.time(m, TileSizing.CANDIDATES, Geometry(2, 0, 5), { now[0] }, { m.widths.size >= 3 }) }
         assertEquals(3, m.widths.size)
+    }
+
+    @Test
+    fun aClockThatStandsStillEndsEachBurstAtItsLimit() {
+        val m = Clocked(FakeModel(), longArrayOf(0)) { 0 }
+        val t = TileTiming.time(m, listOf(192), Geometry(2, 0, 5), { 0L }, { false })
+        assertEquals(TileTiming.MAX_BURST * 3, m.widths.size)
+        assertEquals(0L, t.single().ms)
     }
 
     // ------------------------------------------------------------------ what is kept
@@ -358,11 +480,11 @@ class TileTuningTest {
     @Test
     fun aCancelWhileTimingLowersNoCeiling() {
         val dir = tmp.newFolder()
-        // Canceled in a later round, after every size was first tried.
-        var gpuRuns = 0
-        val canceling = runtime(gpuMs = { w -> gpuRuns++; lightMs(w) })
+        // Canceled while 384 px tiles, past the cap, are timed.
+        var big = false
+        val canceling = runtime(gpuMs = { w -> if (w >= 384) big = true; lightMs(w) })
         assertThrows(CancellationException::class.java) {
-            Sessions.open(canceling, fakeFiles(tmp.root), threads = 4, tuning = tuning(dir), clock = { now[0] }, canceled = { gpuRuns >= 12 })
+            Sessions.open(canceling, fakeFiles(tmp.root), threads = 4, tuning = tuning(dir), clock = { now[0] }, canceled = { big })
         }
         assertEquals(TileChoice(), kept(dir))
         val s = open(runtime(), tuning(dir))

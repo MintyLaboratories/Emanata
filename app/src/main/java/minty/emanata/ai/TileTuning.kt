@@ -37,9 +37,10 @@ internal class TileTuning(
          * How sizes are timed and ranked and fp16 is judged, with the ncnn that runs them; a new
          * version (bumped with ncnn or a new timing rule) learns afresh: every model's sizes are
          * timed again at its next open, and fp16 is checked again. 2: sizes timed under steady
-         * load until two windows agree, ranked by a page's time.
+         * load until two windows agree, ranked by a page's time. 3: the timed bound
+         * ([TileTiming.TIMED_MS]) and sizes tried on pages ([TileChoice.trial]).
          */
-        const val VERSION = 2
+        const val VERSION = 3
 
         /**
          * The key for a model whose files are [model] on [system] (the OS build: its GPU driver
@@ -58,20 +59,28 @@ internal class TileTuning(
  * being tried ([trying], 0: none), written before a size not yet known to run is tried and
  * cleared after, so a size that ends the app (out of memory) is not tried again; [timings]:
  * the times the sizes were timed; [tileMs]: each size that ran when they were last timed, and
- * its tiles' time as the stop bound saw it ([TileTiming.tileMs]).
+ * its tiles' time as the stop bound saw it ([TileTiming.tileMs]); [trial]: a larger size, left
+ * out for its timed tiles' time, that the next open runs pages in to see whether they end its
+ * tiles in time ([TileTiming.trial]; 0: none); [tried]: sizes whose pages did not.
  */
 internal data class TileChoice(
     val size: Int = 0,
     val ceiling: Int = Int.MAX_VALUE,
     val trying: Int = 0,
     val timings: Int = 0,
-    val tileMs: Map<Int, Long> = emptyMap()
+    val tileMs: Map<Int, Long> = emptyMap(),
+    val trial: Int = 0,
+    val tried: Set<Int> = emptySet()
 ) {
     /** As an open finds it: a size left [trying] ended the app, so the ceiling falls below it and a choice at or past it is dropped. */
     fun settled(): TileChoice = if (trying <= 0) this else below(trying)
 
-    /** After [failed] did not run: the ceiling below it, a choice at or past it dropped. */
-    fun below(failed: Int): TileChoice = copy(size = if (size >= failed) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0)
+    /** After [failed] did not run: the ceiling below it, a choice or a trial at or past it dropped. */
+    fun below(failed: Int): TileChoice =
+        copy(size = if (size >= failed) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0, trial = if (trial >= failed) 0 else trial)
+
+    /** After [trial]'s pages did not end its tiles in time, or it could not run them: not tried again. */
+    fun trialFailed(): TileChoice = if (trial <= 0) this else copy(trial = 0, tried = tried + trial)
 
     companion object {
         /** [size] when the sizes were timed and none passed its check. */
@@ -89,8 +98,12 @@ internal class TileChoices(private val dir: File) {
     fun get(key: String): TileChoice = runCatching {
         val parts = fileOf(key).readText().trim().split(' ')
         val v = parts.take(4).map { it.toInt() }
-        val ms = parts.drop(4).associate { it.substringBefore(':').toInt() to it.substringAfter(':').toLong() }
-        TileChoice(v[0], v[1], v[2], v[3], ms).takeIf { v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 }
+        val (named, timed) = parts.drop(4).partition { '=' in it }
+        val ms = timed.associate { it.substringBefore(':').toInt() to it.substringAfter(':').toLong() }
+        val trial = named.filter { it.startsWith("trial=") }.map { it.substringAfter('=').toInt() }.firstOrNull() ?: 0
+        val tried = named.filter { it.startsWith("tried=") }.map { it.substringAfter('=').toInt() }.toSet()
+        TileChoice(v[0], v[1], v[2], v[3], ms, trial, tried)
+            .takeIf { v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.trial >= 0 }
     }.getOrNull() ?: TileChoice()
 
     /** Keeps [choice] under [key]; a failed write is logged and forgotten. */
@@ -100,7 +113,8 @@ internal class TileChoices(private val dir: File) {
         runCatching {
             dir.mkdirs()
             val tmp = File(dir, file.name + ".tmp")
-            val ms = choice.tileMs.entries.joinToString("") { (size, ms) -> " $size:$ms" }
+            val ms = choice.tileMs.entries.joinToString("") { (size, ms) -> " $size:$ms" } +
+                (if (choice.trial > 0) " trial=${choice.trial}" else "") + choice.tried.sorted().joinToString("") { " tried=$it" }
             tmp.writeText(String.format(Locale.ROOT, "%d %d %d %d%s\n", choice.size, choice.ceiling, choice.trying, choice.timings, ms))
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { Log.w(TAG, "cannot keep tile choice: ${it.message}") }
@@ -150,22 +164,25 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
     /** Remembers that [size] did not run: smaller tiles from now on. */
     fun failed(size: Int) = save(choice.below(size))
 
-    /** Drops the choice, so the next open times the sizes again. */
-    fun retime() = save(choice.copy(size = 0))
+    /** Drops the choice and any trial, so the next open times the sizes again. */
+    fun retime() = save(choice.copy(size = 0, trial = 0))
 }
 
 /**
  * Times a model's tile sizes on this device ([time]) and ranks them ([rank]): first the size
- * whose tiles take a page ([PAGE]) through soonest, among those whose tiles end within
- * [TILE_MS] (none past [SPIKE] times that: tiles are where a run stops for a cancel, a page
- * turn or the reader's frames) and hold no more working memory than the budget.
+ * whose tiles take a page ([PAGE]) through soonest, among those whose timed tiles end within
+ * [TIMED_MS] (none past [SPIKE] times [TILE_MS]: tiles are where a run stops for a cancel, a
+ * page turn or the reader's frames) and hold no more working memory than the budget.
  *
  * Each size is timed as a page loads the GPU: its tiles back to back, untimed until the GPU's
  * clock has followed the load ([Pacing.settleMs]; it settles lower for small tiles than for
  * large ones), then in windows until two in a row agree ([agree]), its time the slower of
  * those two. So a size counts only once its timing has settled, and one fast window does not
  * win. The clock a timing settles at can still differ from the one pages get at that size: the
- * GPU's governor does not always ramp alike. Tile times are whole ms: for tiles of 15 to 20 ms,
+ * GPU's governor does not always ramp alike. So a larger size left out for its timed tiles'
+ * time, but not far past it, is tried on pages once ([trial]): the next open runs them in it,
+ * and it becomes the choice when a page's own tiles end within [TILE_MS] and take the page
+ * through sooner ([trialPasses]). Tile times are whole ms: for tiles of 15 to 20 ms,
  * a page's time ([pageMs]) can be off by more than [TIE], so a near tie can turn on rounding.
  *
  * What is kept ([TileChoice]) is timed again under a new key ([TileTuning.keyOf]: another OS
@@ -180,6 +197,15 @@ internal object TileTiming {
      * wait before a cancel or a page turn takes effect.
      */
     const val TILE_MS = 150L
+
+    /**
+     * The longest a size's timed tile may take, in ms, for the size to be chosen: past [TILE_MS],
+     * since a timing can settle at a lower GPU clock than pages get.
+     */
+    const val TIMED_MS = 200L
+
+    /** Pages with a [pace] a size on [trial] may take to end its tiles in time. */
+    const val TRIAL_PAGES = 3
 
     /**
      * The page sizes are ranked by: the catalog's page ([CatalogModel.pageMs]). A choice is kept
@@ -382,20 +408,48 @@ internal object TileTiming {
     fun pageMs(timing: Timing, geometry: Geometry, page: Dims = PAGE): Long = timing.ms * tilesFor(page, timing.size, geometry)
 
     /**
-     * Sizes of [timings] to try at [geometry], best first: those that ran within [TILE_MS] (a
-     * tile's time; every tile it reads within [SPIKE] times that) and [budgetBytes], by a
+     * Sizes of [timings] to try at [geometry], best first: those that ran within [TIMED_MS] (a
+     * tile's time; every tile it reads within [SPIKE] times [TILE_MS]) and [budgetBytes], by a
      * [page]'s time ([pageMs]); of page times within [TIE] of the least, the smallest size
      * first. Empty when none qualifies.
      */
     fun rank(timings: List<Timing>, geometry: Geometry, budgetBytes: Long = Long.MAX_VALUE, page: Dims = PAGE): List<Int> {
         val cost = timings.filter {
-            !it.failed && it.medians.isNotEmpty() && it.ms <= TILE_MS && it.worst <= TILE_MS * SPIKE && it.peakBytes <= budgetBytes &&
+            !it.failed && it.medians.isNotEmpty() && it.ms <= TIMED_MS && it.worst <= TILE_MS * SPIKE && it.peakBytes <= budgetBytes &&
                 TilePlan.fits(it.size, geometry)
         }.associate { it.size to pageMs(it, geometry, page) }
         if (cost.isEmpty()) return emptyList()
         val least = cost.values.min()
         val best = cost.filterValues { it <= least * (1 + TIE) }.keys.min()
         return listOf(best) + cost.entries.sortedBy { it.value }.map { it.key }.filter { it != best }
+    }
+
+    /**
+     * The size of [timings] to try on pages once [chosen] runs, 0 for none: the smallest size
+     * past [chosen] left out only for its timed tiles' time (past [TIMED_MS], up to [SPIKE]
+     * times [TILE_MS]), within [budgetBytes], not in [tried], that would take a [page] through
+     * sooner than [chosen]'s timed tiles if its own ended in just [TILE_MS].
+     */
+    fun trial(timings: List<Timing>, geometry: Geometry, budgetBytes: Long, chosen: Int, tried: Set<Int>, page: Dims = PAGE): Int {
+        val now = timings.firstOrNull { it.size == chosen && !it.failed && it.medians.isNotEmpty() } ?: return 0
+        val least = pageMs(now, geometry, page)
+        return timings.filter {
+            !it.failed && it.medians.isNotEmpty() && it.size > chosen && it.size !in tried && it.ms > TIMED_MS && it.ms <= TILE_MS * SPIKE &&
+                it.peakBytes <= budgetBytes && TilePlan.fits(it.size, geometry) && TILE_MS * tilesFor(page, it.size, geometry) < least
+        }.minOfOrNull { it.size } ?: 0
+    }
+
+    /**
+     * Whether a page run in tiles of [choice]'s trial size ([stats]) shows the size is the one to
+     * keep: its tiles end within [TILE_MS] at their [pace], and at that pace take a [page]
+     * through sooner than the chosen size's timed tiles. Null when the page says nothing (too
+     * few tiles).
+     */
+    fun trialPasses(choice: TileChoice, stats: RunStats, geometry: Geometry, page: Dims = PAGE): Boolean? {
+        val pace = pace(stats) ?: return null
+        val chosen = choice.tileMs[choice.size] ?: return false
+        return pace <= TILE_MS && chosen != Long.MAX_VALUE &&
+            pace * tilesFor(page, choice.trial, geometry) < chosen * tilesFor(page, choice.size, geometry)
     }
 
     /** What the stop bound saw of each size of [timings] that ran: its tile time, or [Long.MAX_VALUE] when a tile took past [SPIKE] times [TILE_MS]. */
@@ -418,11 +472,11 @@ internal object TileTiming {
 
     /**
      * True when pages in [size] tiles ([stats]) call for timing again: [choice] left [next] out
-     * for its tiles' time (past [TILE_MS], or not timed), and pages say it would now end them
+     * for its tiles' time (past [TIMED_MS], or not timed), and pages say it would now end them
      * in time ([roomFor]). A size that ended them in time and lost on cost or memory stays out.
      */
     fun roomGrew(choice: TileChoice, stats: RunStats, size: Int, next: Int): Boolean =
-        (choice.tileMs[next] ?: Long.MAX_VALUE) > TILE_MS && roomFor(stats, size, next)
+        (choice.tileMs[next] ?: Long.MAX_VALUE) > TIMED_MS && roomFor(stats, size, next)
 
     /** True when a page's tiles ([stats]) take past [SPIKE] times [TILE_MS] at their [pace]: a cancel waits too long. */
     fun tooSlow(stats: RunStats): Boolean = pace(stats)?.let { it > TILE_MS * SPIKE } == true

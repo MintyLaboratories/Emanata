@@ -461,7 +461,10 @@ internal object Sessions {
                     val sizes = if (slot == null) usual else {
                         val chosen = slot.choice.size
                         if (chosen > 0) {
-                            (wide.filter { it <= chosen } + usual).distinct()
+                            // A size on trial runs this open's pages, when it still fits.
+                            val trial = slot.choice.trial
+                            if (trial > 0 && (trial <= chosen || trial !in wide)) slot.save(slot.choice.trialFailed())
+                            (listOf(trial).filter { it > chosen && it in wide } + wide.filter { it <= chosen } + usual).distinct()
                         } else if (chosen == TileChoice.NONE || timings == null && slot.choice.timings >= TileTiming.MAX_TIMINGS) {
                             // None passed when timed, or timed as often as may be: the usual sizes, untimed.
                             usual
@@ -489,7 +492,8 @@ internal object Sessions {
                     var noisy = false
                     for (size in sizes) {
                         // A size past the cap not yet known to run on this device: marked while it first runs.
-                        val unproven = slot != null && size > maxTile && size > slot.choice.size && timings?.any { it.size == size && !it.failed } != true
+                        val onTrial = slot != null && slot.choice.size > 0 && size == slot.choice.trial
+                        val unproven = slot != null && size > maxTile && size > slot.choice.size && !onTrial && timings?.any { it.size == size && !it.failed } != true
                         if (unproven) slot?.trying(size)
                         val t0 = SystemClock.elapsedRealtime()
                         val check = try {
@@ -508,6 +512,7 @@ internal object Sessions {
                         }
                         Log.i(TAG, "$name: $precision, $size px tiles, margin ${g.margin}: $check (${SystemClock.elapsedRealtime() - t0} ms)")
                         if (check.passes) anyPassed = true else anyFailed = true
+                        if (onTrial && (!check.passes || check.peakBytes > budget)) slot?.let { it.save(it.choice.trialFailed()) }
                         if (check.passes && check.peakBytes > budget) {
                             Log.w(TAG, "$name: $precision, $size px tiles held ${check.peakBytes shr 20} MB, over ${budget shr 20} MB")
                             continue
@@ -519,13 +524,38 @@ internal object Sessions {
                                 val t = timings
                                 slot.save(
                                     if (t == null) slot.choice.copy(size = size, trying = 0)
-                                    else slot.choice.copy(size = size, trying = 0, timings = slot.choice.timings + 1, tileMs = TileTiming.tileMs(t))
+                                    else {
+                                        val trial = TileTiming.trial(t, g, budget, size, slot.choice.tried)
+                                        if (trial > 0) Log.i(TAG, "$name: $trial px tiles, timed past ${TileTiming.TIMED_MS} ms, run the next open's pages on trial")
+                                        slot.choice.copy(size = size, trying = 0, timings = slot.choice.timings + 1, tileMs = TileTiming.tileMs(t), trial = trial)
+                                    }
                                 )
                             }
                             val tooLarge = if (slot != null && size > maxTile) { { slot.failed(size) } } else null
                             // The next larger candidate that fits: pages fast enough for it have the sizes timed again, as do pages too slow in a size past the default.
                             val next = wide.filter { it > size && it in candidates }.minOrNull()
-                            val paced = if (slot != null && slot.choice.timings < TileTiming.MAX_TIMINGS) {
+                            val paced = if (slot != null && onTrial) {
+                                // Pages decide: the size is kept once one ends its tiles in time and sooner, given up after a few that do not.
+                                var pages = 0
+                                val hear: (RunStats) -> Unit = { stats ->
+                                    val c = slot.choice
+                                    if (c.trial == size) {
+                                        val pace = TileTiming.pace(stats)
+                                        when (TileTiming.trialPasses(c, stats, g)) {
+                                            true -> {
+                                                Log.i(TAG, "$name: $size px tiles took $pace ms in a page: kept in place of ${c.size} px")
+                                                slot.save(c.copy(size = size, trial = 0, tileMs = c.tileMs + (size to (pace ?: 0L))))
+                                            }
+                                            false -> if (++pages >= TileTiming.TRIAL_PAGES) {
+                                                Log.i(TAG, "$name: $size px tiles took $pace ms in pages: ${c.size} px from the next open")
+                                                slot.save(c.trialFailed())
+                                            }
+                                            null -> {}
+                                        }
+                                    }
+                                }
+                                hear
+                            } else if (slot != null && slot.choice.timings < TileTiming.MAX_TIMINGS) {
                                 var slow = 0
                                 val hear: (RunStats) -> Unit = { stats ->
                                     val c = slot.choice

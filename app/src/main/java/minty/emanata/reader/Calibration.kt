@@ -14,7 +14,8 @@ import kotlin.math.abs
  * page turns for little less CPU time at reading pace. Platform JPEG decodes are pinned to
  * the large cores with the other platform formats when [jpegPinned] ([PlatformPages]). The
  * GPU's calling thread is pinned to the large cores when [gpuPinned]; the CPU workers keep
- * their own setup, which the GPU falls back to.
+ * their own setup, which the GPU falls back to. With [gpuKeep], pages shown keep the GPU's
+ * output on the GPU ([NativeResampler.resampleKept]).
  */
 data class Tuning(
     val engine: PixelEngine,
@@ -23,7 +24,8 @@ data class Tuning(
     val jxlThreads: Int,
     val jxlPinned: Boolean,
     val jpegPinned: Boolean = true,
-    val gpuPinned: Boolean = true
+    val gpuPinned: Boolean = true,
+    val gpuKeep: Boolean = false
 ) {
     /** Makes this the tuning pages are decoded and resampled with from now on. */
     fun apply() {
@@ -32,6 +34,7 @@ data class Tuning(
         NativeResampler.laterThreads = pixelThreads
         NativeResampler.pinned = pixelPinned
         NativeResampler.gpuPinned = gpuPinned
+        NativeResampler.gpuKeep = gpuKeep
         JxlPages.threads = jxlThreads
         JxlPages.laterThreads = jxlThreads
         JxlPages.pinned = jxlPinned
@@ -40,6 +43,7 @@ data class Tuning(
 
     fun toJson(): JSONObject = JSONObject().put("engine", engine.key).put("pixelThreads", pixelThreads).put("pixelPinned", pixelPinned)
         .put("jxlThreads", jxlThreads).put("jxlPinned", jxlPinned).put("jpegPinned", jpegPinned).put("gpuPinned", gpuPinned)
+        .put("gpuKeep", gpuKeep)
 
     companion object {
         /**
@@ -61,7 +65,7 @@ data class Tuning(
                     PixelEngine.of(j.getString("engine")) ?: return null,
                     j.getInt("pixelThreads").coerceIn(1, MAX_THREADS), j.getBoolean("pixelPinned"),
                     j.getInt("jxlThreads").coerceIn(1, MAX_THREADS), j.getBoolean("jxlPinned"),
-                    j.optBoolean("jpegPinned", true), j.getBoolean("gpuPinned")
+                    j.optBoolean("jpegPinned", true), j.getBoolean("gpuPinned"), j.optBoolean("gpuKeep", false)
                 )
             }.getOrNull()
         }
@@ -72,15 +76,16 @@ data class Tuning(
 
 /**
  * A setup calibration times: resampling ([PIXELS]) or JPEG XL decoding ([JXL]) on [threads]
- * workers, or the GPU with its calling thread; or a platform JPEG decode ([JPEG]), its thread
- * pinned or not.
+ * workers, or the GPU with its calling thread, its output copied back or, [kept], left on the
+ * GPU; or a platform JPEG decode ([JPEG]), its thread pinned or not.
  */
-data class Candidate(val kind: Kind, val threads: Int, val pinned: Boolean, val gpu: Boolean = false) {
+data class Candidate(val kind: Kind, val threads: Int, val pinned: Boolean, val gpu: Boolean = false, val kept: Boolean = false) {
     enum class Kind(val key: String) { PIXELS("pixels"), JXL("jxl"), JPEG("jpeg") }
 
     val key: String get() {
         val on = if (pinned) "big" else "any"
         return when {
+            gpu && kept -> "${kind.key}/gpukeep/$on"
             gpu -> "${kind.key}/gpu/$on"
             kind == Kind.JPEG -> "${kind.key}/$on"
             else -> "${kind.key}/$threads/$on"
@@ -129,7 +134,7 @@ object Calibration {
      * [Calibrator.method]) to each version, the GPU path's revision
      * ([NativeResampler.GPU_REVISION]) included.
      */
-    const val VERSION = 7
+    const val VERSION = 8
 
     /** Rounds a run times every setup in ([CalibrationRun]). */
     const val ROUNDS = 5
@@ -149,7 +154,7 @@ object Calibration {
             CpuCores(intArrayOf(765, 765, 765, 765, 765, 765, 1024, 1024)),
             CpuCores(IntArray(0))
         )
-        val setups = chips.joinToString(";") { c -> candidates(c, 8, gpu = true, jxl = true, jpeg = true).joinToString(",") { it.key } }
+        val setups = chips.joinToString(";") { c -> candidates(c, 8, gpu = true, jxl = true, jpeg = true, gpuKeep = true).joinToString(",") { it.key } }
         return listOf(
             setups, TOLERANCE, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
             OTHERS_SHARE, OTHERS_FLOOR_MS, HOUSEKEEPING.sorted(), REST_SHARE, REST_MIN_MS, REST_MAX_MS, LIGHT, HOT, BATTERY_LIGHT_C, BATTERY_HOT_C,
@@ -206,15 +211,19 @@ object Calibration {
      * core and one per core for resampling (with the GPU when [gpu]), 2, one per large core
      * and one per core for JPEG XL decodes ([jxl]). Workers that fit on the large cores are pinned there; more are
      * left to the system. The GPU's calling thread is timed left to the system and, where there are large cores, pinned there as one worker. With [jpeg], a platform JPEG decode of a 4K-class page pinned to the large cores and
-     * one left to the system, where there are large cores to pin to.
+     * one left to the system, where there are large cores to pin to. With [gpuKeep] (where
+     * the GPU can keep its output, [NativeResampler.keepUsable]), the GPU keeping its output
+     * is timed too, placed alike.
      */
-    fun candidates(cores: CpuCores, processors: Int, gpu: Boolean, jxl: Boolean, jpeg: Boolean = false): List<Candidate> {
+    fun candidates(cores: CpuCores, processors: Int, gpu: Boolean, jxl: Boolean, jpeg: Boolean = false, gpuKeep: Boolean = false): List<Candidate> {
         val all = processors.coerceAtLeast(1)
         val big = NativeResampler.defaultThreads(cores, all)
         fun of(kind: Candidate.Kind, counts: List<Int>) = counts.filter { it in 1..all }.distinct().sorted()
             .map { Candidate(kind, it, pinned = cores.big != 0L && it <= cores.bigCount) }
         val out = ArrayList(of(Candidate.Kind.PIXELS, listOf(1, 2, big, all)))
-        if (gpu) out += listOf(false, true).filter { !it || cores.big != 0L }.map { Candidate(Candidate.Kind.PIXELS, 1, pinned = it, gpu = true) }
+        val placed = listOf(false, true).filter { !it || cores.big != 0L }
+        if (gpu) out += placed.map { Candidate(Candidate.Kind.PIXELS, 1, pinned = it, gpu = true) }
+        if (gpu && gpuKeep) out += placed.map { Candidate(Candidate.Kind.PIXELS, 1, pinned = it, gpu = true, kept = true) }
         if (jxl) out += of(Candidate.Kind.JXL, listOf(2, big, all))
         if (jpeg && cores.big != 0L) out += listOf(Candidate(Candidate.Kind.JPEG, 1, pinned = true), Candidate(Candidate.Kind.JPEG, 1, pinned = false))
         return out
@@ -279,18 +288,19 @@ object Calibration {
     /**
      * [before] with each kind [timings] cover set to its winner ([pick], [gpuWins]): the CPU
      * workers' setup even when the GPU wins, since the GPU falls back to it, and the GPU's
-     * caller placed as its fastest, least costly timing was. Kinds [timings] leave untimed
-     * keep [before]'s setup; the timed ones ignore it.
+     * caller placed as its fastest, least costly timing was, its output kept on the GPU when
+     * that timing kept it ([Candidate.kept]; the GPU's setups compete by the same [pick]).
+     * Kinds [timings] leave untimed keep [before]'s setup; the timed ones ignore it.
      */
     fun tuning(timings: List<Timing>, before: Tuning): Tuning {
         var t = before
         val pixels = timings.filter { it.candidate.kind == Candidate.Kind.PIXELS }
         val cpu = pixels.filter { !it.candidate.gpu }
         pick(cpu)?.candidate?.let { c ->
-            t = t.copy(engine = PixelEngine.NATIVE, pixelThreads = c.threads, pixelPinned = c.pinned)
+            t = t.copy(engine = PixelEngine.NATIVE, pixelThreads = c.threads, pixelPinned = c.pinned, gpuKeep = false)
         }
         val gpu = pick(pixels.filter { it.candidate.gpu })
-        if (gpu != null && gpuWins(gpu, cpu)) t = t.copy(engine = PixelEngine.GPU, gpuPinned = gpu.candidate.pinned)
+        if (gpu != null && gpuWins(gpu, cpu)) t = t.copy(engine = PixelEngine.GPU, gpuPinned = gpu.candidate.pinned, gpuKeep = gpu.candidate.kept)
         val jxl = timings.filter { it.candidate.kind == Candidate.Kind.JXL }
         pick(jxl)?.candidate?.let { c ->
             t = t.copy(jxlThreads = c.threads, jxlPinned = c.pinned)

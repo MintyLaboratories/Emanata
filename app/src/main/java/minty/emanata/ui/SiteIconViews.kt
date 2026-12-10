@@ -7,6 +7,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.data.SearchSite
@@ -32,6 +33,9 @@ object SiteIconViews {
     /** Origins being read or fetched now; let go of as each ends, canceled ones too. */
     private val loading: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** Who waits for each origin in [loading]: every caller's `arrived`, run once its icon came. */
+    private val waiting = HashMap<String, MutableList<() -> Unit>>()
+
     /** The folder icons are kept in. */
     fun dir(context: Context): File = File(context.filesDir, DIR)
 
@@ -45,12 +49,21 @@ object SiteIconViews {
     /**
      * Reads the kept icons of [sites] not read yet, in [scope], and fetches those missing where the
      * network rules allow, DuckDuckGo's service only when [ddg]; [arrived] runs on the main thread
-     * after each icon that came.
+     * after each icon that came, also one another caller was already loading. A fetch stops
+     * between requests once [scope] is canceled.
      */
     fun load(context: Context, scope: CoroutineScope, sites: List<SearchSite>, ddg: Boolean, arrived: () -> Unit) {
         val dir = dir(context)
         for (origin in sites.mapNotNull { it.origin }.distinct()) {
-            if (origin in bitmaps || !loading.add(origin)) continue
+            if (origin in bitmaps) continue
+            val first = synchronized(waiting) {
+                val others = waiting[origin]
+                others?.add(arrived)
+                if (others == null) waiting[origin] = mutableListOf(arrived)
+                others == null
+            }
+            if (!first) continue
+            loading.add(origin)
             scope.launch {
                 val bitmap = withContext(AppDispatchers.io) {
                     val kept = SiteIcons.kept(dir, origin)
@@ -58,14 +71,20 @@ object SiteIconViews {
                         ?: run {
                             // A kept icon that no longer decodes is fetched again.
                             if (kept != null) SiteIcons.drop(dir, origin)
-                            if (mayFetch() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg, { decode(it) != null }, ::mayFetch)?.let(::decode) else null
+                            val may = { isActive && mayFetch() }
+                            var fetched: Bitmap? = null
+                            if (may() && SiteIcons.wanted(dir, origin, ddg)) SiteIcons.fetch(dir, origin, ddg, { bytes -> decode(bytes)?.also { fetched = it } != null }, may)
+                            fetched
                         }
                 }
                 if (bitmap != null) {
                     bitmaps[origin] = bitmap
-                    arrived()
+                    synchronized(waiting) { waiting.remove(origin) }?.forEach { it() }
                 }
-            }.invokeOnCompletion { loading.remove(origin) }
+            }.invokeOnCompletion {
+                synchronized(waiting) { waiting.remove(origin) }
+                loading.remove(origin)
+            }
         }
     }
 
@@ -106,5 +125,6 @@ object SiteIconViews {
     fun forget() {
         bitmaps.clear()
         loading.clear()
+        synchronized(waiting) { waiting.clear() }
     }
 }

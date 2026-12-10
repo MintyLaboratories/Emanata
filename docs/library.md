@@ -32,7 +32,14 @@ Browse local storage by folder, in list and grid layouts.
 ### Search
 
 - Search is incremental, within the current folder.
-- **Search subfolders** (menu) looks below the current folder, not just in it.
+- **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches.
+- A name matches when, best first:
+  1. it holds what you typed, as typed (case ignored);
+  2. it holds your words side by side, in order;
+  3. it holds your words in order, with other text between;
+  4. it holds all your words, in any order.
+- For 2 to 4, case, accents, apostrophes and full-width forms are ignored, and `_`, punctuation and symbols count as spaces: `Zorp Tales - 01` finds `[Grp] Zorp_Tales_-_01.cbz`. A word may be part of a longer one: `tale` finds `Tales`, `01` finds `v01`.
+- While you search, better matches list first; within each, the tab's sort applies.
 - The button at the start of the search field picks where to search: **Files** (the list) or an enabled [search site](settings.md#search-sites). It shows only while a site is enabled, and is back on Files each time search opens.
 - For a site, typing leaves the list alone; the keyboard's search key opens the site's results.
 

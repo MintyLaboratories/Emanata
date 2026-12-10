@@ -2,12 +2,15 @@ package minty.emanata.net
 
 import androidx.annotation.VisibleForTesting
 import okhttp3.Call
+import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.net.InetAddress
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -119,16 +122,22 @@ object SiteIcons {
      * Fetches [origin]'s icon (blocking) and keeps it in [dir]: `/favicon.ico`, then the icons its
      * home page links to, then, when [ddg] and the host is public ([askDdg]), DuckDuckGo's for it;
      * only bytes [decodes] accepts count. Only the origin is asked for: no path, query or name of
-     * the user's. Links and redirects are followed only where [mayGo]. Each request starts only
-     * while [may] (the network rules), and all end within [FETCH_MS] of the start. Returns the
-     * icon, or null. Without any, notes that none was found, unless a request got no answer or was
-     * not made: the next fetch tries again. Failing to keep the icon or the note on disk loses only that.
+     * the user's. Plain HTTP goes only to the user's own network ([ownNetwork]): a public http
+     * site is asked over https. An `.onion` site is never asked. Links and redirects are followed
+     * only where [mayGo]; for a public site, other names resolving into the user's network are not
+     * asked ([PublicOnly]). Each request starts only while [may] (the network rules), and all end
+     * within [FETCH_MS] of the start. Returns the icon, or null. Without any, notes that none was
+     * found, unless a request got no answer or was not made: the next fetch tries again. Failing to
+     * keep the icon or the note on disk loses only that.
      */
     fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
-        val base = "$origin/".toHttpUrlOrNull() ?: return null
+        val asked = "$origin/".toHttpUrlOrNull() ?: return null
+        if (isOnion(asked.host)) return null
+        val base = if (asked.isHttps || ownNetwork(asked.host)) asked else asked.newBuilder().scheme("https").build()
         val until = System.nanoTime() + fetchMs * 1_000_000
         val left = { (until - System.nanoTime()).takeIf { it > 0 && may() } }
-        val http = client().newBuilder().followRedirects(false).build()
+        val given = client()
+        val http = given.newBuilder().followRedirects(false).apply { if (askDdg(base.host)) dns(PublicOnly(given.dns, base.host)) }.build()
         val goes = { from: HttpUrl, to: HttpUrl -> mayGo(base, from, to) }
         var failed = false
         fun icon(url: HttpUrl): ByteArray? = when (val got = get(http, url, MAX_ICON_BYTES, cut = false, left, goes)) {
@@ -163,26 +172,88 @@ object SiteIcons {
     }
 
     private val NUMERIC_LABEL = Regex("[0-9]+|0[xX][0-9A-Fa-f]*")
-    private val PRIVATE_SUFFIXES = listOf("local", "localhost", "lan", "home", "home.arpa", "internal", "intranet", "corp", "private")
+    private val PRIVATE_SUFFIXES = listOf(
+        "local", "localhost", "localdomain", "lan", "home", "home.arpa", "internal", "intranet", "corp", "private",
+        "test", "invalid", "onion", "fritz.box"
+    )
+
+    private fun bare(host: String) = host.lowercase(Locale.ROOT).removePrefix("[").removeSuffix("]").removeSuffix(".")
 
     /**
      * True when DuckDuckGo may be asked for [host]'s icon: a public name. Not for an IP address (a
      * last label of digits is read as one, as browsers do), a name without a dot, or a private
-     * suffix (`.local`, `.lan`, `.home.arpa`…): those are the user's own network, which DuckDuckGo
-     * cannot know and should not learn.
+     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`…): those are the user's own network or
+     * private, which DuckDuckGo cannot know and should not learn.
      */
     internal fun askDdg(host: String): Boolean {
-        val h = host.lowercase(Locale.ROOT).removeSuffix(".")
+        val h = bare(host)
         if (':' in h || '.' !in h || NUMERIC_LABEL.matches(h.substringAfterLast('.'))) return false
         return PRIVATE_SUFFIXES.none { h == it || h.endsWith(".$it") }
     }
 
+    /** True for a Tor `.onion` host: never asked, as the system's name lookup would tell others of it. */
+    internal fun isOnion(host: String): Boolean = bare(host).let { it == "onion" || it.endsWith(".onion") }
+
+    /**
+     * True for a host in the user's own network, which plain HTTP may reach: a private address
+     * ([DavUrl.isPrivate], carrier-grade NAT 100.64/10 as [isOwnAddress], or an IPv6 unique
+     * local one) or a name [askDdg] keeps private (no dot, a private suffix). Any other address or name is public.
+     */
+    internal fun ownNetwork(host: String): Boolean {
+        val h = bare(host)
+        if (DavUrl.isPrivate(h) || isCgnat(h)) return true
+        if (':' in h) return ((h.substringBefore(':').toIntOrNull(16) ?: return false) and 0xfe00) == 0xfc00
+        if (NUMERIC_LABEL.matches(h.substringAfterLast('.'))) return false
+        return !askDdg(h)
+    }
+
+    /** True for a dotted IPv4 address in 100.64/10 (carrier-grade NAT, also used by mesh VPNs); leading zeros refused, as [DavUrl.isPrivate] does. */
+    private fun isCgnat(h: String): Boolean {
+        val parts = h.split('.')
+        if (parts.size != 4) return false
+        val n = parts.map { p -> p.takeIf { it.length in 1..3 && it.all { c -> c in '0'..'9' } && (it == "0" || it[0] != '0') }?.toInt()?.takeIf { it <= 255 } ?: return false }
+        return n[0] == 100 && n[1] in 64..127
+    }
+
     /**
      * True when [origin]'s fetch may go from [from] to [to] (an icon link or a redirect): never from
-     * https to http, nor from a public site ([askDdg]) into the user's own network.
+     * https to http, to plain http outside the user's network ([ownNetwork]), to an `.onion` host,
+     * nor from a public site ([askDdg]) into the user's own network.
      */
     internal fun mayGo(origin: HttpUrl, from: HttpUrl, to: HttpUrl): Boolean =
-        !(from.isHttps && !to.isHttps) && (!askDdg(origin.host) || askDdg(to.host))
+        !(from.isHttps && !to.isHttps) && (to.isHttps || ownNetwork(to.host)) && !isOnion(to.host) &&
+            (!askDdg(origin.host) || askDdg(to.host))
+
+    /** True for an address in the user's own network: loopback, private, link-local, carrier-grade NAT, unique local. */
+    private fun isOwnAddress(address: InetAddress): Boolean {
+        if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress || address.isAnyLocalAddress || address.isMulticastAddress) return true
+        val b = address.address
+        return when (b.size) {
+            4 -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64
+            16 -> (b[0].toInt() and 0xfe) == 0xfc
+            else -> false
+        }
+    }
+
+    /** [isOwnAddress]; tests, whose every name reaches a local server, stand in their own. */
+    @VisibleForTesting
+    internal var ownAddress: (InetAddress) -> Boolean = ::isOwnAddress
+
+    /** A name of a public site's fetch that led only into the user's own network. */
+    private class OwnNetworkName(host: String) : UnknownHostException("$host is in the user's own network")
+
+    /**
+     * Name lookups for a public site's fetch through [inner]: any host but the site's own ([own],
+     * which the user chose) loses the addresses in the user's network ([ownAddress]), so a public
+     * name that resolves there (DNS rebinding) is never asked.
+     */
+    private class PublicOnly(private val inner: Dns, private val own: String) : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val all = inner.lookup(hostname)
+            if (hostname.equals(own, ignoreCase = true)) return all
+            return all.filterNot(ownAddress).ifEmpty { throw OwnNetworkName(hostname) }
+        }
+    }
 
     /** The icons the home page [page], read from [at], links to where [goes], at most [MAX_LINKS], SVG left out. */
     private fun linkedIcons(at: HttpUrl, page: ByteArray, goes: (HttpUrl) -> Boolean): List<HttpUrl> =
@@ -214,13 +285,15 @@ object SiteIcons {
     /**
      * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing].
      * Redirects are followed, at most [MAX_REDIRECTS], to http and https addresses where [goes];
-     * else [Got.Missing], as for a client error status or an empty body. [left] gives the
-     * nanoseconds each request may take (its call timeout, when shorter than the client's), or
-     * null: then [Got.Failed], with no request.
+     * else [Got.Missing], as for a client error status, an empty body, plain HTTP outside the
+     * user's network, an `.onion` host, or a name leading only into the user's network. [left]
+     * gives the nanoseconds each request may take (its call timeout, when shorter than the
+     * client's), or null: then [Got.Failed], with no request.
      */
     private fun get(http: OkHttpClient, url: HttpUrl, max: Int, cut: Boolean, left: () -> Long?, goes: (HttpUrl, HttpUrl) -> Boolean): Got {
         var at = url
         repeat(MAX_REDIRECTS + 1) {
+            if (!at.isHttps && !ownNetwork(at.host) || isOnion(at.host)) return Got.Missing
             val ns = left() ?: return Got.Failed
             val call = http.newCall(Request.Builder().url(at).build())
             val timeout = call.timeout()
@@ -256,6 +329,6 @@ object SiteIcons {
             Read.Answer(if (bytes.isEmpty()) Got.Missing else Got.Bytes(bytes, url))
         }
     } catch (e: IOException) {
-        Read.Answer(Got.Failed)
+        Read.Answer(if (generateSequence<Throwable>(e) { it.cause }.any { it is OwnNetworkName }) Got.Missing else Got.Failed)
     }
 }

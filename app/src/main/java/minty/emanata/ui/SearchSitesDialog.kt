@@ -126,6 +126,7 @@ object SearchSitesDialog {
     private fun urlError(context: Context, problem: SearchSites.Problem?): String? = when (problem) {
         SearchSites.Problem.NOT_WEB -> context.getString(R.string.search_site_not_web)
         SearchSites.Problem.NO_QUERY -> context.getString(R.string.search_site_no_query)
+        SearchSites.Problem.USER_INFO -> context.getString(R.string.search_site_user_info)
         else -> null
     }
 

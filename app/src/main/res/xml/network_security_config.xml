@@ -3,7 +3,9 @@
     WebDAV shares use HTTPS with the system's certificate authorities. Plain HTTP is
     allowed here because the platform cannot name address ranges; the app itself sends
     plain HTTP only to private addresses (DavUrl.isPrivate, checked for every request
-    and redirect in DavFs).
+    and redirect in DavFs) and, for search site icons, to the user's own network
+    (SiteIcons.ownNetwork: those addresses, carrier-grade NAT and private names, checked
+    for every request).
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />

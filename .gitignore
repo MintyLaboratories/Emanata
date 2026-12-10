@@ -11,6 +11,10 @@ app/build/
 # Release signing secrets -- never commit these
 keystore.properties
 keystore/
+*.jks
+*.keystore
+*.p12
+*.pfx
 # Built artifacts
 dist/
 *.apk

@@ -296,6 +296,21 @@ class ThemeActivityTest {
     }
 
     @Test
+    fun aDialogOpenWhileThePresetChangesClosesWithTheOldScreen() {
+        val controller = open()
+        val before = controller.get()
+        before.findViewById<View>(R.id.theme_save_as).performClick()
+        val dialog = latestDialog()
+        assertTrue(dialog.isShowing)
+        Prefs(context).themePreset = ThemePresets.INK
+        LiveTheme.reload(context)
+        idle()
+        assertNotSame(before, controller.get())
+        assertFalse(dialog.isShowing)
+        assertEquals(listOf(ThemePresets.INK), rows(controller.get()).filter { it.isChecked }.map { it.tag })
+    }
+
+    @Test
     fun aPresetThatCannotBeAppliedLeavesTheScreenWorkingOnInfinity() {
         LiveTheme.tableOf = { _, _ -> throw java.io.IOException("no room") }
         val controller = open()

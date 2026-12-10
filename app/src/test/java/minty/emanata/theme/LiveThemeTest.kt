@@ -6,9 +6,11 @@ import android.content.Intent
 import android.os.Looper
 import android.util.TypedValue
 import android.view.View
+import androidx.appcompat.widget.SearchView
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Fixtures
@@ -16,6 +18,7 @@ import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import minty.emanata.ui.AboutActivity
 import minty.emanata.ui.SettingsActivity
+import minty.emanata.ui.SettingsFragment
 import minty.emanata.ui.ViewerActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -100,13 +103,24 @@ class LiveThemeTest {
     @Test
     fun theShownActivityIsMadeAgainWithTheNewColorsAndKeepsItsState() {
         val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        idle()
         val old = controller.get()
+        // A search typed in Settings.
+        val search = old.findViewById<MaterialToolbar>(R.id.settings_toolbar).menu.findItem(R.id.settings_search)
+        search.expandActionView()
+        idle()
+        (search.actionView as SearchView).setQuery("gliding", false)
+        idle()
         choose(ThemePresets.PUMPKIN)
         idle()
         val now = controller.get()
         assertTrue(old !== now)
         val pumpkin = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.PUMPKIN)!!)
         assertEquals(pumpkin.light.getValue(ThemeRole.PRIMARY), color(now, primary))
+        // The search is still open with its results.
+        assertTrue(now.findViewById<MaterialToolbar>(R.id.settings_toolbar).menu.findItem(R.id.settings_search).isActionViewExpanded)
+        val fragment = now.supportFragmentManager.findFragmentById(R.id.settings_container) as SettingsFragment
+        assertEquals(listOf("pref_fling"), fragment.shownResults().map { it.key })
     }
 
     @Test

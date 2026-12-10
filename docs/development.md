@@ -57,10 +57,10 @@ The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn
 
 ```bash
 ./gradlew assembleDebug
-./gradlew assembleRelease   # signed + R8-minified
+./gradlew assembleRelease   # R8-minified; signed when signing is set up (Release signing)
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the release APK to `app/build/outputs/apk/release/app-release.apk`.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the release APK to `app/build/outputs/apk/release/app-release.apk` when signed, else `app-release-unsigned.apk` there.
 
 On Windows, if no such JDK is on PATH:
 
@@ -85,9 +85,34 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 ```
 
+### Continuous integration
+
+GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.
+
+- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug` and `testDebugUnitTest` on JDK 25, with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test reports are uploaded when a run fails.
+- `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.3`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
+- The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
+- The job fails when the tag is not `v` + the contents of `VERSION`.
+
+### Version
+
+The root `VERSION` file holds the version name, `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (minor and patch under 100). The version code is derived from it: `MAJOR * 10000 + MINOR * 100 + PATCH` (1.3 → 10300). Raise `VERSION` for each release; a commit always builds the same pair. About shows the version name.
+
 ### Release signing
 
-`app/build.gradle.kts` reads `keystore.properties` from the project root and, if present, signs the release build with `keystore/release.jks`. Both files are listed in `.gitignore` and **must not be committed**. If `keystore.properties` is absent the release build still compiles, just unsigned.
+Each of the four values comes from the first source that sets it:
+
+| Value | Environment variable | Gradle property | `keystore.properties` |
+|---|---|---|---|
+| Keystore file | `EMANATA_SIGNING_STORE_FILE` | `emanata.signing.storeFile` | `storeFile` |
+| Keystore password | `EMANATA_SIGNING_STORE_PASSWORD` | `emanata.signing.storePassword` | `storePassword` |
+| Key alias | `EMANATA_SIGNING_KEY_ALIAS` | `emanata.signing.keyAlias` | `keyAlias` |
+| Key password | `EMANATA_SIGNING_KEY_PASSWORD` | `emanata.signing.keyPassword` | `keyPassword` |
+
+- Gradle properties belong in the user's `~/.gradle/gradle.properties`, not the project's. `keystore.properties` sits in the project root; a relative `storeFile` is resolved from there.
+- Keystores (`*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `keystore/`) and `keystore.properties` are git-ignored; **never commit them**.
+- None set: the release APK is built unsigned. Some but not all set: `assembleRelease` fails before compiling, naming the missing values (never their contents).
+- `EMANATA_SIGNING_REQUIRED=true` (or `-Pemanata.signing.required=true`) makes an unsigned release an error too.
 
 - Release uses `isMinifyEnabled = true` + `isShrinkResources = true` (R8).
 - The proguard rules keep commons-compress whole so the reflection paths in the archive backends survive minification, and the classes native code calls back by name (libarchive's `LibArchive$Source`, among others).

@@ -21,7 +21,8 @@ pushed books, the app's own results file, and traces under /data/misc/perfetto-t
 A session's "engine" (kotlin, native, gpu), "pixelthreads" (workers for pages shown),
 "laterthreads" (for pages read ahead) and "pinned" ("on"/"off": workers on the large or little
 cores) pick how pages are resampled, so one build A/Bs them (plans/engines.json interleaves the
-setups per book). "jxl" ("native"/"coder") picks how JPEG XL pages decode (plans/jxl.json);
+setups per book); with "engine" gpu, "gpukeep" ("on"/"off") keeps the GPU's output on the GPU
+for pages shown (plans/gpu-keep.json). "jxl" ("native"/"coder") picks how JPEG XL pages decode (plans/jxl.json);
 "jxllaterthreads", "jxllater" ("big"/"little") and "jxllaternice" (0-19) place native JPEG XL
 decodes of pages read ahead (plans/jxl-later.json). "platformcores" ("any", "big", "prime") pins
 the platform's one-thread decodes (JPEG, PNG, WebP), "platformahead" ("on"/"off") pins those of

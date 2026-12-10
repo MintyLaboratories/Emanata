@@ -53,18 +53,22 @@ object ThemePresets {
         return ThemePreset(INFINITY, "", palette(false), palette(true), builtIn = true)
     }
 
-    /** System: the wallpaper's accents (Android 12+), with Infinity's status and error colors; null before Android 12. */
+    /**
+     * System: the wallpaper's accents (Android 12+), the status colors and icons following them as in
+     * [keys], with Infinity's error color; null before Android 12.
+     */
     fun system(context: Context): ThemePreset? = if (systemSupported) systemOf(context) else null
 
     @RequiresApi(Build.VERSION_CODES.S)
     private fun systemOf(context: Context): ThemePreset {
         fun c(id: Int) = context.applicationContext.resources.getColor(id, null)
+        val shipped = ThemeResources.shipped(context)
         fun palette(dark: Boolean): ThemePalette {
             val primary = c(if (dark) android.R.color.system_accent1_200 else android.R.color.system_accent1_600)
             val secondary = c(if (dark) android.R.color.system_accent2_200 else android.R.color.system_accent2_600)
             val tertiary = c(if (dark) android.R.color.system_accent3_200 else android.R.color.system_accent3_600)
             val neutral = c(if (dark) android.R.color.system_neutral1_900 else android.R.color.system_neutral1_10)
-            val error = if (dark) 0xFFFFB4AB.toInt() else 0xFFDC2626.toInt()
+            val error = shipped.of(dark).getValue(ThemeRole.ERROR)
             return ThemePalette(keys(primary, secondary, tertiary, neutral, error))
         }
         return ThemePreset(SYSTEM, "", palette(false), palette(true), builtIn = true)

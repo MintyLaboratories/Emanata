@@ -179,4 +179,16 @@ class ThemeStoreTest {
         }
         assertEquals(3, types)
     }
+
+    @Test
+    fun systemTakesInfinitysErrorAndItsStatusColorsFollowTheAccents() {
+        val system = ThemePresets.system(context)!!
+        val shipped = ThemeResources.shipped(context)
+        for (dark in listOf(false, true)) {
+            val keys = system.palette(dark)
+            assertEquals(shipped.of(dark).getValue(ThemeRole.ERROR), keys[ThemeKey.ERROR])
+            assertEquals(keys[ThemeKey.SECONDARY], keys[ThemeKey.READ])
+            assertEquals(keys[ThemeKey.PRIMARY], keys[ThemeKey.PROGRESS])
+        }
+    }
 }

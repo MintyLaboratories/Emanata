@@ -1,11 +1,10 @@
 package minty.emanata.ui
 
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatActivity
 import minty.emanata.R
 import com.google.android.material.appbar.MaterialToolbar
 
-class SettingsActivity : AppCompatActivity() {
+class SettingsActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)

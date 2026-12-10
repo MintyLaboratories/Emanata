@@ -52,7 +52,7 @@ object PureBlack {
     fun stale(activity: Activity, prefs: Prefs): Boolean = applied[activity]?.let { it != wanted(activity, prefs) } == true
 
     /** True for an activity that handles a day/night change itself instead of being recreated. */
-    private fun keepsThroughModeChange(activity: Activity): Boolean = runCatching {
+    fun keepsThroughModeChange(activity: Activity): Boolean = runCatching {
         activity.packageManager.getActivityInfo(activity.componentName, PackageManager.GET_META_DATA).configChanges and ActivityInfo.CONFIG_UI_MODE != 0
     }.getOrDefault(false)
 }

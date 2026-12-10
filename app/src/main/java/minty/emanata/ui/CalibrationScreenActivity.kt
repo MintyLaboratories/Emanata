@@ -14,7 +14,6 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import minty.emanata.R
@@ -37,7 +36,7 @@ import minty.emanata.reader.DeviceReadings
  * another app stopped starts again when this screen is back; one that failed says so. Out
  * of a run the page holds still and the screen may turn off.
  */
-class CalibrationScreenActivity : AppCompatActivity() {
+class CalibrationScreenActivity : ThemedActivity() {
     enum class State { RUNNING, SAVER, HOT, LOW_BATTERY, FAILED }
 
     var state: State? = null

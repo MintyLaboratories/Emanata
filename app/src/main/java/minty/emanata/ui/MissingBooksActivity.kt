@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -30,7 +29,7 @@ import java.io.File
  * ([MissingBooks.Result.ticked]); otherwise the locations not reached are named and each
  * book says it may have moved there. Forgetting asks first.
  */
-class MissingBooksActivity : AppCompatActivity() {
+class MissingBooksActivity : ThemedActivity() {
 
     private lateinit var scan: MissingScan
     private lateinit var list: RecyclerView

@@ -43,7 +43,6 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
 import androidx.core.view.doOnLayout
@@ -200,7 +199,7 @@ import kotlin.math.abs
  * [Library], falling back to the defaults in [Prefs]. Changes made elsewhere,
  * such as in the settings screen, apply live through [SettingsRepository].
  */
-class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning.Host {
+class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Host {
 
     private lateinit var prefs: Prefs
     private lateinit var library: Library

@@ -75,7 +75,7 @@ import kotlin.math.max
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.AiCheckService
  *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|all] [--es engines gpu,cpu[,litert]]
  *  [--es tiles 128,192,256,384, or auto for the size it chose] [--es size 1000x1500] [--es small 300x420] [--ei reps 3] [--ei cooldown 10] [--ef cool <headroom>] [--ez fp16 true]
- *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--es tflite <.tflite of the same model>]
+ *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--ez keep false] [--es tflite <.tflite of the same model>]
  *  [--ei settle 500] [--ei window 150] [--ei windowruns 3] [--ei windows 6]`
  *
  * `engines` may also name `litert`: the same model through LiteRT on the GPU ([LiteRt]), from
@@ -99,13 +99,14 @@ import kotlin.math.max
  *   and precision (the checks themselves go to the log under "AiSessions"). With `tune`, GPU
  *   tiles are chosen as the reader chooses a catalog model's: timed among
  *   [TileSizing.CANDIDATES] ([TileTiming]), from a store cleared first (`tuned`: the choice kept,
- *   with each size's tile time), each size as `settle`, `window`, `windowruns` and `windows`
- *   say ([TileTiming.Pacing]; defaults: the reader's).
+ *   with each size's tile time, a size on trial and those tried), each size as `settle`, `window`,
+ *   `windowruns` and `windows` say ([TileTiming.Pacing]; defaults: the reader's). With `keep`,
+ *   the store is not cleared: an open takes what earlier runs kept, a size on trial included.
  * - check: tiled output at each size, the chosen one included, against one tile covering the
  *   whole of a `small` page on the CPU in fp32 (seams, plus fp16 rounding on the GPU), and the
  *   GPU's against the CPU's.
  * - time: per engine and tile size, `reps` pages of `size` after one warm-up: time per tile
- *   and per page (`pages`: each one), peak resident and graphics memory, thermal status and headroom, and the
+ *   (`tileLaterMs`: past each page's first) and per page (`pages`: each one), peak resident and graphics memory, thermal status and headroom, and the
  *   clocks sampled every 100 ms through the timed pages (`sysRun`: [DeviceClocks.summary]).
  *   Given `cool`, first waits for the thermal headroom to fall below it, up to [COOL_TIME_MAX_S].
  * - limits: a page whose time runs out falls back to exactly the Lanczos3 page; a page
@@ -224,6 +225,7 @@ class AiCheckService : Service() {
         val cool = intent?.getFloatExtra("cool", COOL_HEADROOM)?.coerceIn(0.1f, 1f) ?: COOL_HEADROOM
         val timeCool = if (intent?.hasExtra("cool") == true) cool else null
         val tune = intent?.getBooleanExtra("tune", false) ?: false
+        val keep = intent?.getBooleanExtra("keep", false) ?: false
         val pacing = TileTiming.Pacing().let { d ->
             TileTiming.Pacing(
                 intent?.getIntExtra("settle", d.settleMs.toInt())?.toLong() ?: d.settleMs, intent?.getIntExtra("windowruns", d.windowRuns) ?: d.windowRuns,
@@ -308,7 +310,7 @@ class AiCheckService : Service() {
                     val litert = engine == LITERT
                     val gpu = litert || engine == "gpu"
                     val t0 = SystemClock.elapsedRealtime()
-                    val tuning = if (tune && gpu && !litert) tuningFor(param, pacing) else null
+                    val tuning = if (tune && gpu && !litert) tuningFor(param, pacing, keep) else null
                     liteRun = litert
                     val session = if (litert) openLiteRt(files, threads, fp16) else Sessions.open(LibNcnn, files, threads, gpu = gpu, fp16 = fp16, tuning = tuning)
                     val openMs = SystemClock.elapsedRealtime() - t0
@@ -345,9 +347,12 @@ class AiCheckService : Service() {
 
     private val out: File get() = File(getExternalFilesDir(null), "bench/ai.jsonl")
 
-    /** Tile tuning for the model of [param] as the reader tunes a catalog model's, from a store cleared first, so it times afresh; each size timed as [pacing] says. */
-    private fun tuningFor(param: File, pacing: TileTiming.Pacing): TileTuning {
-        val dir = File(out.parentFile, "tile-choices").apply { deleteRecursively() }
+    /**
+     * Tile tuning for the model of [param] as the reader tunes a catalog model's, from a store
+     * cleared first unless [keep], so it times afresh; each size timed as [pacing] says.
+     */
+    private fun tuningFor(param: File, pacing: TileTiming.Pacing, keep: Boolean): TileTuning {
+        val dir = File(out.parentFile, "tile-choices").apply { if (!keep) deleteRecursively() }
         return TileTuning(TileSizing.CANDIDATES, TileChoices(dir), TileTuning.keyOf(param.name), pacing)
     }
 
@@ -356,6 +361,7 @@ class AiCheckService : Service() {
         val c = tuning.choices.get("${LibNcnn.gpu()?.name}|${if (fp16) "fp16" else "fp32"}|${tuning.key}")
         return JSONObject().put("size", c.size).put("ceiling", if (c.ceiling == Int.MAX_VALUE) JSONObject.NULL else c.ceiling)
             .put("tileMs", JSONObject().apply { for ((size, ms) in c.tileMs) put("$size", if (ms == Long.MAX_VALUE) JSONObject.NULL else ms) })
+            .put("timings", c.timings).put("trial", c.trial).put("misses", c.misses).put("tried", JSONArray(c.tried.sorted()))
     }
 
     // ------------------------------------------------------------------ check
@@ -443,10 +449,13 @@ class AiCheckService : Service() {
             val before = state()
             val rssBefore = rssKb()
             val w0 = SystemClock.elapsedRealtime()
-            TileEngine.run(session, page, UNLIMITED).bitmap?.recycle()
+            // Pages in the session's own size are heard as the reader's are: a size on trial is judged by them.
+            val hear = size == s.size
+            TileEngine.run(session, page, UNLIMITED).also { if (hear) s.heard(it.stats) }.bitmap?.recycle()
             val warmMs = SystemClock.elapsedRealtime() - w0
             val pages = ArrayList<Long>()
             val tileMs = ArrayList<Long>()
+            val tileLater = ArrayList<Long>()
             var peakRss = 0L
             var peakGraphics = 0L
             var tiles = 0
@@ -468,13 +477,15 @@ class AiCheckService : Service() {
                 running.set(false)
                 sampler.join()
                 run.bitmap?.recycle()
+                if (hear) s.heard(run.stats)
                 tileMs += run.stats.tileMs.toList()
+                tileLater += run.stats.tileMs.take(run.stats.tiles).drop(1)
                 tiles = run.stats.planned
             }
             log(
                 JSONObject().put("time", engineOf(s)).put("tile", size).put("page", "${w}x$h").put("tiles", tiles).put("cooledS", waitedS)
                     .put("warmUpMs", warmMs).put("pageMs", Stats.summary(pages)).put("pages", JSONArray(pages)).put("tileMs", Stats.summary(tileMs))
-                    .put("rssMb", JSONObject().put("before", rssBefore / 1024).put("peak", peakRss / 1024).put("after", rssKb() / 1024))
+                    .put("tileLaterMs", Stats.summary(tileLater)).put("rssMb", JSONObject().put("before", rssBefore / 1024).put("peak", peakRss / 1024).put("after", rssKb() / 1024))
                     .put("graphicsPeakMb", peakGraphics / 1024).put("graphicsAfterMb", graphicsKb() / 1024)
                     .put("sysRun", DeviceClocks.summary(clocks)).put("before", before).put("after", state())
             )

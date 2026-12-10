@@ -177,7 +177,11 @@ internal class Session(
      */
     fun shrink(): Boolean = tooLarge?.let { it(); true } ?: false
 
-    /** Hears a page's run ([stats]): with its tile times, a choice of size timed while the device was slow is timed again ([TileTiming.roomFor]). */
+    /**
+     * Hears a page's run ([stats]): with its tile times, a size on trial is kept or given up
+     * ([TileTiming.trialPasses]), and a choice of size timed while the device was slow is timed
+     * again ([TileTiming.roomFor]).
+     */
     fun heard(stats: RunStats) = paced?.invoke(stats)
 
     override fun close() = model.close()

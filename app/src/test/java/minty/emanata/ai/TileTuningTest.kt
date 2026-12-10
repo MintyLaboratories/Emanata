@@ -34,11 +34,14 @@ class TileTuningTest {
     fun theTabletsTimesPickEachModelsOwnSize() {
         // Per-tile times on the reference tablet (GPU fp16, 1000 x 1500 page time over its tiles).
         val cunny = Geometry(2, 0, 17)
-        assertEquals("CuNNy: 384 px, 512 px past the stop bound", 384, TileTiming.rank(listOf(timing(192, 42, 42, 43), timing(384, 97, 96, 98), timing(512, 185, 184, 186)), cunny).first())
+        assertEquals("CuNNy: 384 px, 512 px a page as slow", 384, TileTiming.rank(listOf(timing(192, 42, 42, 43), timing(384, 97, 96, 98), timing(512, 185, 184, 186)), cunny).first())
         val artcnn = Geometry(2, 0, 8)
         assertEquals("ArtCNN: 512 px", listOf(512, 384, 192), TileTiming.rank(listOf(timing(192, 37, 36, 37), timing(384, 116, 117, 116), timing(512, 128, 127, 129)), artcnn))
         val compact = Geometry(2, 0, 20)
-        assertEquals("OpenComic 2x compact: 192 px, the larger past the stop bound", listOf(192), TileTiming.rank(listOf(timing(192, 77, 77, 78), timing(256, 164, 163, 165), timing(384, 396, 395, 397)), compact))
+        assertEquals(
+            "OpenComic 2x compact: 192 px; 256 px within the timed bound but a slower page; 384 px past it", listOf(192, 256),
+            TileTiming.rank(listOf(timing(192, 77, 77, 78), timing(256, 164, 163, 165), timing(384, 396, 395, 397)), compact)
+        )
         val waifu2x = Geometry(2, 0, 15)
         assertEquals("waifu2x: 192 px", listOf(192), TileTiming.rank(listOf(timing(192, 56, 56, 57), timing(384, 233, 232, 234)), waifu2x))
     }
@@ -61,13 +64,15 @@ class TileTuningTest {
     @Test
     fun slowTilesRuleASizeOut() {
         val g = Geometry(2, 0, 8)
-        val bound = TileTiming.TILE_MS
-        val spike = bound * TileTiming.SPIKE
+        val bound = TileTiming.TIMED_MS
+        val spike = TileTiming.TILE_MS * TileTiming.SPIKE
         assertEquals("a tile's time past the bound", listOf(192), TileTiming.rank(listOf(timing(192, 37, 37), timing(512, 100, bound + 1)), g))
+        assertEquals("a tile's time at the bound", setOf(192, 512), TileTiming.rank(listOf(timing(192, 37, 37), timing(512, 100, bound)), g).toSet())
+        assertEquals("past the pages' bound is within the timed one", listOf(512, 192), TileTiming.rank(listOf(timing(192, 37, 37), timing(512, 100, TileTiming.TILE_MS + 1)), g))
         val spiking = TileTiming.Timing(512, listOf(listOf(100L, 100L, spike + 1), listOf(100L, 100L, 100L)))
         assertEquals("one tile past the spike", listOf(192), TileTiming.rank(listOf(timing(192, 37, 37), spiking), g))
-        val within = TileTiming.Timing(512, listOf(listOf(100L, bound, spike), listOf(100L, 100L, 100L)))
-        assertEquals(bound, within.ms)
+        val within = TileTiming.Timing(512, listOf(listOf(100L, TileTiming.TILE_MS, spike), listOf(100L, 100L, 100L)))
+        assertEquals(TileTiming.TILE_MS, within.ms)
         assertEquals(listOf(512, 192), TileTiming.rank(listOf(timing(192, 37, 37), within), g))
         // Only the last two windows count: an early slow one, before the clock settled, does not.
         val early = TileTiming.Timing(512, listOf(listOf(spike + 50, spike + 50, spike + 50), listOf(100L, 100L, 100L), listOf(100L, 101L, 100L)))
@@ -91,6 +96,78 @@ class TileTuningTest {
         // A page takes 24 tiles of 256 px, 6 of 512: 512 at 134 ms is 4.7 % slower a page, at 115 ms 10 % faster.
         assertEquals(listOf(256, 512), TileTiming.rank(listOf(timing(256, 32), timing(512, 134)), g))
         assertEquals(listOf(512, 256), TileTiming.rank(listOf(timing(256, 32), timing(512, 115)), g))
+    }
+
+    @Test
+    fun aSizeLeftOutOnlyForItsTimedTimeGoesOnTrial() {
+        val g = Geometry(2, 0, 5)
+        // 256 px picked (2.45 s a page); 384 px timed past the bound, but 15 tiles at 150 ms would take a page in 2.25 s.
+        val t = listOf(timing(192, 50), timing(256, 70), timing(384, 210), timing(512, 400))
+        assertEquals(listOf(256, 192), TileTiming.rank(t, g))
+        assertEquals(15, TileTiming.tilesFor(TileTiming.PAGE, 384, g))
+        assertEquals(384, TileTiming.trial(t, g, Long.MAX_VALUE, 256, emptySet()))
+        assertEquals("not one given up before", 0, TileTiming.trial(t, g, Long.MAX_VALUE, 256, setOf(384)))
+        assertEquals("the smallest that could win", 384, TileTiming.trial(t + timing(512, 250), g, Long.MAX_VALUE, 256, emptySet()))
+        val past384 = listOf(timing(192, 50), timing(256, 70), timing(512, 250))
+        assertEquals("a larger one, when the smaller is not left out for time", 512, TileTiming.trial(past384, g, Long.MAX_VALUE, 256, emptySet()))
+    }
+
+    @Test
+    fun noTrialForASizeThatCouldNotWinOrWasLeftOutForMoreThanTime() {
+        val g = Geometry(2, 0, 5)
+        val fast256 = listOf(timing(192, 50), timing(256, 50), timing(384, 210))
+        assertEquals("1.75 s a page at 256 px: 384 px at 150 ms a tile could not beat it", 0, TileTiming.trial(fast256, g, Long.MAX_VALUE, 256, emptySet()))
+        val trial = { t: List<TileTiming.Timing> -> TileTiming.trial(t, g, Long.MAX_VALUE, 256, emptySet()) }
+        assertEquals("lost on cost, within the timed bound", 0, trial(listOf(timing(192, 50), timing(256, 70), timing(384, TileTiming.TIMED_MS))))
+        assertEquals("past the spike bound", 0, trial(listOf(timing(192, 50), timing(256, 70), timing(384, TileTiming.TILE_MS * TileTiming.SPIKE + 1))))
+        assertEquals("at the spike bound", 384, trial(listOf(timing(192, 50), timing(256, 70), timing(384, TileTiming.TILE_MS * TileTiming.SPIKE))))
+        val failed = TileTiming.Timing(384, emptyList(), failed = true)
+        assertEquals("failed", 0, trial(listOf(timing(192, 50), timing(256, 70), failed)))
+        val t = listOf(timing(192, 50), timing(256, 70, peak = 10), timing(384, 210, peak = 101))
+        assertEquals("over the memory budget", 0, TileTiming.trial(t, g, 100, 256, emptySet()))
+        assertEquals("only past the chosen size", 0, TileTiming.trial(t, g, Long.MAX_VALUE, 384, emptySet()))
+        assertEquals("no timing of the chosen size", 0, TileTiming.trial(listOf(timing(384, 210)), g, Long.MAX_VALUE, 256, emptySet()))
+    }
+
+    @Test
+    fun aPageOnTrialPassesWhenItsTilesEndInTimeAndSooner() {
+        val g = Geometry(2, 0, 5)
+        // 256 px timed at 70 ms: 2.45 s a page; 384 px pages take 15 tiles.
+        val c = TileChoice(256, tileMs = mapOf(192 to 50L, 256 to 70L, 384 to 210L), trial = 384)
+        fun page(ms: Long) = RunStats(8, 15, LongArray(8) { if (it == 0) 400 else ms }, 2000)
+        assertEquals(true, TileTiming.trialPasses(c, page(96), g))
+        assertEquals("at the pages' bound", true, TileTiming.trialPasses(c, page(TileTiming.TILE_MS), g))
+        assertEquals("past it, though sooner", false, TileTiming.trialPasses(c, page(TileTiming.TILE_MS + 1), g))
+        val fast = c.copy(tileMs = mapOf(256 to 60L))
+        assertEquals("in time, not sooner than 2.1 s", false, TileTiming.trialPasses(fast, page(140), g))
+        assertEquals("in time and sooner", true, TileTiming.trialPasses(fast, page(139), g))
+        assertNull("too few tiles say nothing", TileTiming.trialPasses(c, RunStats(3, 15, longArrayOf(400, 90, 90), 600), g))
+        assertEquals("the chosen size's time unknown", false, TileTiming.trialPasses(c.copy(tileMs = emptyMap()), page(96), g))
+        assertEquals("the chosen size's time past the spike", false, TileTiming.trialPasses(c.copy(tileMs = mapOf(256 to Long.MAX_VALUE)), page(96), g))
+    }
+
+    @Test
+    fun aTrialIsGivenUpAfterPagesThatMissAndNotTriedAgain() {
+        var c = TileChoice(256, trial = 384)
+        repeat(TileTiming.TRIAL_PAGES - 1) { n ->
+            c = c.trialMissed()
+            assertEquals(TileChoice(256, trial = 384, misses = n + 1), c)
+        }
+        assertEquals(TileChoice(256, tried = setOf(384)), c.trialMissed())
+        assertEquals("no trial: nothing to miss", TileChoice(256), TileChoice(256).trialMissed())
+        assertEquals(TileChoice(256, tried = setOf(384, 512)), TileChoice(256, trial = 512, misses = 1, tried = setOf(384)).trialFailed())
+        assertEquals(TileChoice(256, tried = setOf(384)), TileChoice(256, tried = setOf(384)).trialFailed())
+        // A size that fails to run at or below the trial drops it under the ceiling; one past it leaves it.
+        assertEquals(TileChoice(256, 383), TileChoice(256, trial = 384, misses = 1).below(384))
+        assertEquals(TileChoice(256, 511, trial = 384, misses = 1), TileChoice(256, trial = 384, misses = 1).below(512))
+    }
+
+    @Test
+    fun onlyASizeLeftOutForItsTimedTimeIsTimedAgainForFastPages() {
+        val fast = RunStats(6, 70, longArrayOf(300, 40, 40, 40, 40, 40), 500)
+        assertFalse("within the timed bound: lost on cost", TileTiming.roomGrew(TileChoice(192, tileMs = mapOf(256 to TileTiming.TIMED_MS)), fast, 192, 256))
+        assertTrue(TileTiming.roomGrew(TileChoice(192, tileMs = mapOf(256 to TileTiming.TIMED_MS + 1)), fast, 192, 256))
+        assertTrue("not timed", TileTiming.roomGrew(TileChoice(192), fast, 192, 256))
     }
 
     @Test
@@ -201,14 +278,14 @@ class TileTuningTest {
     @Test
     fun aNoisyFirstWindowDoesNotWin() {
         val now = longArrayOf(0)
-        // 384 px tiles run 40 ms in their first window (a clock left high), then their settled 160 ms, past the stop bound.
+        // 384 px tiles run 40 ms in their first window (a clock left high), then their settled 210 ms, past the timed bound.
         var runs384 = 0
-        val m = Clocked(FakeModel(), now) { w -> if (w <= 192) 42 else if (++runs384 <= 4) 40 else 160 }
+        val m = Clocked(FakeModel(), now) { w -> if (w <= 192) 42 else if (++runs384 <= 4) 40 else 210 }
         val g = Geometry(2, 0, 5)
         val t = TileTiming.time(m, listOf(192, 384), g, { now[0] }, { false }, pacing = bare)
         val big = t.single { it.size == 384 }
-        assertEquals("timed on until two windows agree", listOf(40L, 160L, 160L), big.medians)
-        assertEquals(160L, big.ms)
+        assertEquals("timed on until two windows agree", listOf(40L, 210L, 210L), big.medians)
+        assertEquals(210L, big.ms)
         assertEquals(listOf(192), TileTiming.rank(t, g))
         // Believed, the first window would have won.
         assertEquals(384, TileTiming.rank(listOf(timing(192, 42, 42), timing(384, 40)), g).first())
@@ -386,6 +463,25 @@ class TileTuningTest {
     }
 
     @Test
+    fun aTrialAndTheSizesTriedSurviveTheFile() {
+        val dir = tmp.newFolder()
+        val choices = TileChoices(dir)
+        val onTrial = TileChoice(256, 511, 0, 2, mapOf(192 to 50L, 256 to 70L, 384 to 210L), trial = 384, misses = 2, tried = setOf(512))
+        choices.put("a", onTrial)
+        assertEquals(onTrial, TileChoices(dir).get("a"))
+        val file = dir.listFiles()!!.single()
+        assertEquals("256 511 0 2 192:50 256:70 384:210 trial=384 misses=2 tried=512", file.readText().trim())
+        val given = TileChoice(256, timings = 1, tried = setOf(512, 384))
+        choices.put("a", given)
+        assertEquals(given, TileChoices(dir).get("a"))
+        assertEquals("no trial written when none", "256 2147483647 0 1 tried=384 tried=512", file.readText().trim())
+        file.writeText("256 511 0 2 384:210 trial=384 misses=-1\n")
+        assertEquals(TileChoice(), choices.get("a"))
+        file.writeText("256 511 0 2 384:210\n")
+        assertEquals("written before trials", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
+    }
+
+    @Test
     fun anotherSystemBuildKeepsItsOwnChoices() {
         val a = TileTuning.keyOf("model-a", "build-1")
         assertTrue(a != TileTuning.keyOf("model-a", "build-2"))
@@ -453,9 +549,10 @@ class TileTuningTest {
     @Test
     fun slowTilesKeepTheDefaultForTheStopBound() {
         val dir = tmp.newFolder()
-        val s = open(runtime(gpuMs = { w -> if (w <= 192) 120 else 200 }), tuning(dir))
+        // 256 px tiles timed just past the bound: 192 px, and 256 px on trial (it could take a page through sooner).
+        val s = open(runtime(gpuMs = { w -> if (w <= 192) 120 else TileTiming.TIMED_MS + 1 }), tuning(dir))
         assertEquals(192, s.size)
-        assertEquals(TileChoice(192, timings = 1), kept(dir))
+        assertEquals(TileChoice(192, timings = 1, trial = 256), kept(dir))
         assertFalse(s.shrink())
     }
 
@@ -541,8 +638,8 @@ class TileTuningTest {
     @Test
     fun aChoiceTimedWhileSlowIsTimedAgainOncePagesAreFaster() {
         val dir = tmp.newFolder()
-        // Slow when first opened: 256 px past the bound, so 192 px.
-        val slow = open(runtime(gpuMs = { w -> if (w <= 192) 120 else 200 }), tuning(dir))
+        // Slow when first opened: 256 px past the spike bound (not on trial), so 192 px.
+        val slow = open(runtime(gpuMs = { w -> if (w <= 192) 120 else 320 }), tuning(dir))
         assertEquals(192, slow.size)
         // A page at 120 ms a tile leaves no room; one at 42 ms does.
         slow.heard(RunStats(8, 70, LongArray(8) { 120 }, 1000))
@@ -624,5 +721,121 @@ class TileTuningTest {
         assertEquals(384, open(runtime, tuning(dir)).size)
         assertEquals(TileChoice(384, timings = 1), TileChoices(dir).get("Test GPU|fp32|model-a").copy(tileMs = emptyMap()))
         assertEquals(TileChoice(), kept(dir))
+    }
+    // ------------------------------------------------------------------ sizes on trial
+
+    /** Tile times whose timing picks 256 px and puts 384 px on trial: 210 ms, past the timed bound, though 150 ms would win. */
+    private fun trialMs(width: Int): Long = when {
+        width <= 192 -> 50
+        width <= 256 -> 70
+        width <= 384 -> 210
+        else -> 400
+    }
+
+    /** A page's run whose tiles past the first took [ms] each. */
+    private fun page(ms: Long) = RunStats(8, 15, LongArray(8) { if (it == 0) 400 else ms }, 2000)
+
+    /** Opened once with [trialMs]: 256 px chosen, 384 px on trial. */
+    private fun timedWithTrial(dir: File): Session {
+        val s = open(runtime(::trialMs), tuning(dir))
+        assertEquals(256, s.size)
+        assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+        assertEquals(210L, keptTimes(dir).tileMs[384])
+        return s
+    }
+
+    @Test
+    fun aTrialPageThatEndsItsTilesInTimeKeepsTheSize() {
+        val dir = tmp.newFolder()
+        val first = timedWithTrial(dir)
+        // Pages at 256 px fast enough for 384 px: the trial answers that, not a new timing.
+        first.heard(page(30))
+        assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+        val trial = runtime(::trialMs)
+        val s = open(trial, tuning(dir))
+        assertEquals("the next open runs pages in the trial size", 384, s.size)
+        assertTrue(gpuWidths(trial).all { it == 384 })
+        s.heard(RunStats(3, 15, longArrayOf(400, 90, 90), 600))
+        assertEquals("too few tiles say nothing", TileChoice(256, timings = 1, trial = 384), kept(dir))
+        s.heard(page(96))
+        assertEquals(TileChoice(384, timings = 1), kept(dir))
+        assertEquals("the page's tile time", 96L, keptTimes(dir).tileMs[384])
+        s.heard(page(400))
+        assertEquals("judged once", TileChoice(384, timings = 1), kept(dir))
+        val later = runtime(::trialMs)
+        assertEquals(384, open(later, tuning(dir)).size)
+        assertTrue(gpuWidths(later).all { it == 384 })
+        assertEquals(TileChoice(384, timings = 1), kept(dir))
+        // Timed again later (pages too slow, a new OS build): it may go on trial again.
+        TileSlot(TileChoices(dir), "Test GPU|fp16|model-a").retime()
+        assertEquals(256, open(runtime(::trialMs), tuning(dir)).size)
+        assertEquals(TileChoice(256, timings = 2, trial = 384), kept(dir))
+    }
+
+    @Test
+    fun trialPagesThatMissGiveTheSizeUpForGood() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        val s = open(runtime(::trialMs), tuning(dir))
+        assertEquals(384, s.size)
+        s.heard(page(TileTiming.TILE_MS + 10))
+        assertEquals(TileChoice(256, timings = 1, trial = 384, misses = 1), kept(dir))
+        // Misses count across opens.
+        val again = open(runtime(::trialMs), tuning(dir))
+        assertEquals(384, again.size)
+        repeat(TileTiming.TRIAL_PAGES - 2) { again.heard(page(160)) }
+        assertEquals(TileChoice(256, timings = 1, trial = 384, misses = TileTiming.TRIAL_PAGES - 1), kept(dir))
+        again.heard(page(160))
+        assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
+        again.heard(page(96))
+        assertEquals("given up: later pages say nothing", TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
+        val back = runtime(::trialMs)
+        assertEquals(256, open(back, tuning(dir)).size)
+        assertTrue("not tried again", gpuWidths(back).none { it > 256 })
+        // Timed again: 384 px is still past the bound, and not put on trial again.
+        TileSlot(TileChoices(dir), "Test GPU|fp16|model-a").retime()
+        val retimed = runtime(::trialMs)
+        assertEquals(256, open(retimed, tuning(dir)).size)
+        assertTrue("timed", 384 in gpuWidths(retimed))
+        assertEquals(TileChoice(256, timings = 2, tried = setOf(384)), kept(dir))
+    }
+
+    @Test
+    fun aTrialWhoseCheckFailsIsGivenUp() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        val s = open(runtime(::trialMs, gpuModel = { FakeModel(breaksAbove = 256) }), tuning(dir))
+        assertEquals(256, s.size)
+        assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
+    }
+
+    @Test
+    fun aTrialThatFailsToRunIsGivenUpBelowTheCeiling() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        assertEquals(256, open(runtime(::trialMs, gpuModel = { FakeModel(failsAbove = 256) }), tuning(dir)).size)
+        assertEquals(TileChoice(256, 383, 0, 1), kept(dir))
+        val next = runtime(::trialMs)
+        assertEquals(256, open(next, tuning(dir)).size)
+        assertTrue(gpuWidths(next).none { it > 256 })
+        val buffer = tmp.newFolder()
+        timedWithTrial(buffer)
+        assertEquals(256, open(runtime(::trialMs, gpuModel = { FakeModel(bufferAbove = 256) }), tuning(buffer)).size)
+        assertEquals(TileChoice(256, 383, 0, 1), kept(buffer))
+    }
+
+    @Test
+    fun aShrinkDuringATrialKeepsTheChosenSize() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        val s = open(runtime(::trialMs), tuning(dir))
+        assertEquals(384, s.size)
+        assertTrue(s.shrink())
+        assertEquals(TileChoice(256, 383, 0, 1), kept(dir))
+        s.heard(page(96))
+        assertEquals("pages after it say nothing", TileChoice(256, 383, 0, 1), kept(dir))
+        val next = runtime(::trialMs)
+        assertEquals(256, open(next, tuning(dir)).size)
+        assertTrue(gpuWidths(next).none { it > 256 })
     }
 }

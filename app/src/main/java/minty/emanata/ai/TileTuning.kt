@@ -61,7 +61,9 @@ internal class TileTuning(
  * the times the sizes were timed; [tileMs]: each size that ran when they were last timed, and
  * its tiles' time as the stop bound saw it ([TileTiming.tileMs]); [trial]: a larger size, left
  * out for its timed tiles' time, that the next open runs pages in to see whether they end its
- * tiles in time ([TileTiming.trial]; 0: none); [tried]: sizes whose pages did not.
+ * tiles in time ([TileTiming.trial]; 0: none), with [misses] of its pages so far that did not
+ * ([TileTiming.TRIAL_PAGES] give it up); [tried]: sizes given up that way, never tried again
+ * under this key.
  */
 internal data class TileChoice(
     val size: Int = 0,
@@ -70,17 +72,26 @@ internal data class TileChoice(
     val timings: Int = 0,
     val tileMs: Map<Int, Long> = emptyMap(),
     val trial: Int = 0,
+    val misses: Int = 0,
     val tried: Set<Int> = emptySet()
 ) {
     /** As an open finds it: a size left [trying] ended the app, so the ceiling falls below it and a choice at or past it is dropped. */
     fun settled(): TileChoice = if (trying <= 0) this else below(trying)
 
     /** After [failed] did not run: the ceiling below it, a choice or a trial at or past it dropped. */
-    fun below(failed: Int): TileChoice =
-        copy(size = if (size >= failed) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0, trial = if (trial >= failed) 0 else trial)
+    fun below(failed: Int): TileChoice {
+        val past = trial >= failed
+        return copy(
+            size = if (size >= failed) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0,
+            trial = if (past) 0 else trial, misses = if (past) 0 else misses
+        )
+    }
 
-    /** After [trial]'s pages did not end its tiles in time, or it could not run them: not tried again. */
-    fun trialFailed(): TileChoice = if (trial <= 0) this else copy(trial = 0, tried = tried + trial)
+    /** After [trial]'s pages did not end its tiles in time, or its check failed: not tried again under this key. */
+    fun trialFailed(): TileChoice = if (trial <= 0) this else copy(trial = 0, misses = 0, tried = tried + trial)
+
+    /** After a page on [trial] did not end its tiles in time and sooner: a miss, or given up at the [TileTiming.TRIAL_PAGES]th. */
+    fun trialMissed(): TileChoice = if (trial <= 0) this else if (misses + 1 >= TileTiming.TRIAL_PAGES) trialFailed() else copy(misses = misses + 1)
 
     companion object {
         /** [size] when the sizes were timed and none passed its check. */
@@ -101,9 +112,10 @@ internal class TileChoices(private val dir: File) {
         val (named, timed) = parts.drop(4).partition { '=' in it }
         val ms = timed.associate { it.substringBefore(':').toInt() to it.substringAfter(':').toLong() }
         val trial = named.filter { it.startsWith("trial=") }.map { it.substringAfter('=').toInt() }.firstOrNull() ?: 0
+        val misses = named.filter { it.startsWith("misses=") }.map { it.substringAfter('=').toInt() }.firstOrNull() ?: 0
         val tried = named.filter { it.startsWith("tried=") }.map { it.substringAfter('=').toInt() }.toSet()
-        TileChoice(v[0], v[1], v[2], v[3], ms, trial, tried)
-            .takeIf { v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.trial >= 0 }
+        TileChoice(v[0], v[1], v[2], v[3], ms, trial, misses, tried)
+            .takeIf { v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.trial >= 0 && it.misses >= 0 }
     }.getOrNull() ?: TileChoice()
 
     /** Keeps [choice] under [key]; a failed write is logged and forgotten. */
@@ -114,7 +126,8 @@ internal class TileChoices(private val dir: File) {
             dir.mkdirs()
             val tmp = File(dir, file.name + ".tmp")
             val ms = choice.tileMs.entries.joinToString("") { (size, ms) -> " $size:$ms" } +
-                (if (choice.trial > 0) " trial=${choice.trial}" else "") + choice.tried.sorted().joinToString("") { " tried=$it" }
+                (if (choice.trial > 0) " trial=${choice.trial}" else "") + (if (choice.misses > 0) " misses=${choice.misses}" else "") +
+                choice.tried.sorted().joinToString("") { " tried=$it" }
             tmp.writeText(String.format(Locale.ROOT, "%d %d %d %d%s\n", choice.size, choice.ceiling, choice.trying, choice.timings, ms))
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { Log.w(TAG, "cannot keep tile choice: ${it.message}") }
@@ -165,7 +178,7 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
     fun failed(size: Int) = save(choice.below(size))
 
     /** Drops the choice and any trial, so the next open times the sizes again. */
-    fun retime() = save(choice.copy(size = 0, trial = 0))
+    fun retime() = save(choice.copy(size = 0, trial = 0, misses = 0))
 }
 
 /**
@@ -179,16 +192,19 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  * large ones), then in windows until two in a row agree ([agree]), its time the slower of
  * those two. So a size counts only once its timing has settled, and one fast window does not
  * win. The clock a timing settles at can still differ from the one pages get at that size: the
- * GPU's governor does not always ramp alike. So a larger size left out for its timed tiles'
- * time, but not far past it, is tried on pages once ([trial]): the next open runs them in it,
- * and it becomes the choice when a page's own tiles end within [TILE_MS] and take the page
- * through sooner ([trialPasses]). Tile times are whole ms: for tiles of 15 to 20 ms,
+ * GPU's governor does not always ramp alike. So a timed tile may take up to [TIMED_MS], and a
+ * larger size left out for its timed tiles' time, but within [SPIKE] times [TILE_MS], is tried
+ * on pages once ([trial]): the next open runs them in it, and it becomes the choice when a
+ * page's own tiles end within [TILE_MS] and take the page through sooner ([trialPasses]); after
+ * [TRIAL_PAGES] paced pages that do not, it is given up for good under this key
+ * ([TileChoice.tried]). Tile times are whole ms: for tiles of 15 to 20 ms,
  * a page's time ([pageMs]) can be off by more than [TIE], so a near tie can turn on rounding.
  *
  * What is kept ([TileChoice]) is timed again under a new key ([TileTuning.keyOf]: another OS
  * build or [TileTuning.VERSION]), and, at most [MAX_TIMINGS] times in all, once pages show the
  * next larger size, left out for its tiles' time, would now end them in time ([roomGrew]: it
- * was timed while the device was slow), or once its own tiles run past the stop bound for
+ * was timed while the device was slow; not while a size is on trial, whose pages answer that),
+ * or once its own tiles run past the stop bound for
  * [SLOW_PAGES] pages in a row ([tooSlow]: the device runs slower now).
  */
 internal object TileTiming {
@@ -204,7 +220,7 @@ internal object TileTiming {
      */
     const val TIMED_MS = 200L
 
-    /** Pages with a [pace] a size on [trial] may take to end its tiles in time. */
+    /** Pages with a [pace] that do not pass [trialPasses] before a size on [trial] is given up (counted across opens). */
     const val TRIAL_PAGES = 3
 
     /**

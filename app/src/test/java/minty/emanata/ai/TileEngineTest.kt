@@ -72,7 +72,7 @@ class TileEngineTest {
     @Test
     fun anUntiledSessionRunsAPageThatFitsInOneGo() {
         val model = FakeModel(scale = 1, reach = 3)
-        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 130 * 211 })
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 136 * 216 })
         val src = page(130, 211)
         // The model on the whole page at once, its input widened to a multiple of 8 by the edge repeated: black past that, as its own padding gives.
         val whole = Bitmap.createBitmap(130, 211, Bitmap.Config.ARGB_8888)
@@ -84,33 +84,159 @@ class TileEngineTest {
         assertArrayEquals(pixels(whole), pixels(run.bitmap!!))
     }
 
+    /** [src] through a [FakeModel] like [model] as one run of [TilePlan.whole]'s input: what pieces must join to. */
+    private fun wholeRun(src: Bitmap, reach: Int = 3, taps: IntArray = intArrayOf(reach), g: Geometry? = null): IntArray {
+        val model = FakeModel(scale = 1, reach = reach, taps = taps)
+        val t = TilePlan.whole(src.width, src.height, g ?: ModelProbe.measure(model))
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        model.run(src, t.input, out, t.crop, t.dx, t.dy)
+        return pixels(out)
+    }
+
     @Test
-    fun anUntiledSessionTilesAPageThatDoesNotFit() {
+    fun anUntiledSessionTilesAPageWhosePiecesWouldTakeMoreThanItsTiles() {
         val model = FakeModel(scale = 1, reach = 3)
-        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        // Pieces of at most 48 x 48 hold more pixels in all than the page's 24 tiles.
+        val s = Session(model, Geometry(1, 0, 3), 48, untiled = { w, h -> w * h <= 48 * 48 })
         val src = page(130, 211)
+        assertNull(s.pieces(130, 211))
         model.inputs.clear()
         val run = TileEngine.run(s, src)
-        assertTrue(model.inputs.size > 1)
+        assertEquals(24, model.inputs.size)
         assertTrue(model.inputs.all { it.width == 48 && it.height == 48 })
         assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
     }
 
     @Test
-    fun aWholePagePastTheGpusLargestBufferRunsInTilesFromThenOn() {
+    fun aPageTooLargeForOneRunRunsInPiecesThatJoinAsTheWholeRun() {
+        // Taps at 1 and 8 px: a reach of exactly the 8 px each piece reads past a cut.
+        val model = FakeModel(scale = 1, reach = 8, taps = intArrayOf(1, 8))
+        val s = Session(model, Geometry(1, 0, 8), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        for ((w, h) in listOf(130 to 211, 211 to 130, 197 to 61, 300 to 41)) {
+            val src = page(w, h)
+            val pieces = s.pieces(w, h)!!
+            assertTrue("${w}x$h in pieces", pieces.size > 1)
+            model.inputs.clear()
+            val run = TileEngine.run(s, src)
+            assertEquals(pieces.map { it.input }, model.inputs)
+            assertEquals(pieces.size, run.stats.planned)
+            assertArrayEquals("${w}x$h", wholeRun(src, 8, intArrayOf(1, 8), s.geometry), pixels(run.bitmap!!))
+        }
+    }
+
+    @Test
+    fun piecesJoinExactlyOnAGradientThroughAnIdentityModel() {
+        // Reach 0: each output pixel is its input pixel. The margin is the catalog's 120 px.
+        val model = FakeModel(scale = 1, reach = 0)
+        val s = Session(model, Geometry(1, 0, 120), 256, untiled = { w, h -> w.toLong() * h <= 300_000 })
+        val w = 700
+        val h = 900
+        val px = IntArray(w * h) { i ->
+            val x = i % w
+            val y = i / w
+            0xFF000000.toInt() or ((x * 255 / (w - 1)) shl 16) or ((y * 255 / (h - 1)) shl 8) or ((x + y) and 0xFF)
+        }
+        val src = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { setPixels(px, 0, w, 0, 0, w, h); setHasAlpha(false) }
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertEquals(4, model.inputs.size)
+        assertTrue(model.inputs.all { it.width.toLong() * it.height <= 300_000 })
+        assertArrayEquals(px, pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun piecesRunOneAfterAnotherEachFreedBeforeTheNext() {
+        val model = FakeModel(scale = 1, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        val n = s.pieces(130, 211)!!.size
+        assertTrue(n > 1)
+        model.trims.set(0)
+        TileEngine.run(s, page(130, 211))
+        // Before each piece after the first, and once after the page.
+        assertEquals(n, model.trims.get())
+        assertEquals(1, model.mostInside)
+    }
+
+    /** [inner], noting each output bitmap it is given to write into. */
+    private class Recording(val inner: FakeModel) : TileModel by inner {
+        val outs = ArrayList<Bitmap>()
+
+        override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
+            if (dst != null && outs.none { it === dst }) outs += dst
+            return inner.run(src, input, dst, crop, dx, dy)
+        }
+    }
+
+    @Test
+    fun aPieceCanceledFailedOrOutOfMemoryFreesThePageAndFallsBack() {
+        fun session(model: TileModel) = Session(model, Geometry(1, 0, 3), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        val src = page(130, 211)
+        // Canceled before the third piece.
+        val canceled = Recording(FakeModel(scale = 1, reach = 3))
+        assertThrows(CancellationException::class.java) { TileEngine.run(session(canceled), src, canceled = { canceled.inner.runs.get() >= 2 }) }
+        assertEquals(2, canceled.inner.runs.get())
+        assertTrue(canceled.outs.single().isRecycled)
+        assertTrue(canceled.inner.trims.get() >= 1)
+        // The second piece fails (an allocation past the GPU's memory): the page falls back.
+        val failed = Recording(FakeModel(scale = 1, reach = 3, failAt = 1))
+        val run = TileEngine.run(session(failed), src)
+        assertNull(run.bitmap)
+        assertEquals(Fallback.FAILED, run.fallback)
+        assertTrue(failed.outs.single().isRecycled)
+        // Out of memory in the second piece: thrown on, nothing kept.
+        val oom = Recording(FakeModel(scale = 1, reach = 3, onRun = { if (it == 1) throw OutOfMemoryError("test") }))
+        assertThrows(OutOfMemoryError::class.java) { TileEngine.run(session(oom), src) }
+        assertTrue(oom.outs.single().isRecycled)
+        assertTrue(oom.inner.trims.get() >= 1)
+    }
+
+    @Test
+    fun aRunPastTheGpusLargestBufferRunsInSmallerPiecesFromThenOn() {
         val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100, onRun = ::bounded)
         val s = Session(model, ModelProbe.measure(model), 48, untiled = { _, _ -> true })
         val src = page(130, 211)
         model.inputs.clear()
         val run = TileEngine.run(s, src)
-        // The whole page first, then the same page in tiles of the session's size, which is kept.
+        // The whole page first, then pieces until they are narrow enough; the tile size is kept.
         assertEquals(Box(0, 0, 136, 216), model.inputs.first())
-        assertTrue(model.inputs.drop(1).all { it.width == 48 && it.height == 48 })
+        val last = s.pieces(130, 211)!!
+        assertTrue(last.size > 1)
+        assertTrue(last.all { it.input.width <= 100 })
+        assertEquals(last.map { it.input }, model.inputs.takeLast(last.size))
         assertEquals(48, s.ceiling)
-        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
-        // Pages that large run in tiles at once; smaller ones still in one go.
+        assertArrayEquals(wholeRun(src), pixels(run.bitmap!!))
+        // Pages that large run in pieces at once; smaller ones still in one go.
         assertFalse(s.whole(130, 211))
         assertTrue(s.whole(90, 90))
+    }
+
+    @Test
+    fun piecesPastTheGpusLargestBufferGiveWayToTiles() {
+        // 32 px tiles fit the buffer; pieces that narrow hold more pixels in all than the page's 54 tiles.
+        val model = FakeModel(scale = 1, reach = 3, bufferAbove = 32, onRun = ::bounded)
+        val s = Session(model, Geometry(1, 0, 3), 32, untiled = { _, _ -> true })
+        val src = page(130, 211)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        assertNull(s.pieces(130, 211))
+        assertTrue(model.inputs.size > 54)
+        assertTrue(model.inputs.takeLast(54).all { it.width == 32 && it.height == 32 })
+        assertArrayEquals(FakeModel.reference(src, 1, 3), pixels(run.bitmap!!))
+    }
+
+    @Test
+    fun aPageInPiecesCountsTheirOverlapsAsItsWork() {
+        val model = FakeModel(scale = 1, reach = 3)
+        val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        val pieces = s.pieces(130, 211)!!
+        val inputs = pieces.sumOf { it.input.width.toLong() * it.input.height }
+        assertTrue(inputs > 130L * 211)
+        assertEquals(inputs, s.workPixels(130L * 211, 130, 211))
+        // A page run whole, or in tiles, counts its own pixels.
+        assertEquals(90L * 90, s.workPixels(90L * 90, 90, 90))
+        assertEquals(130L * 211, session(model).workPixels(130L * 211, 130, 211))
+        // An input four times the page's pixels (after a 2x model), shaped as the page: 260 x 422.
+        assertEquals(s.pieces(260, 422)!!.sumOf { it.input.width.toLong() * it.input.height }, s.workPixels(4L * 130 * 211, 130, 211))
     }
 
     @Test

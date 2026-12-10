@@ -10,6 +10,9 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Why a page kept its plain (Lanczos3) rendering instead of a model's. */
 enum class Fallback {
@@ -86,7 +89,8 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
  * past the default by timing ([TileTuning]) and can be given up ([shrink]); with [paced], it
  * hears how its pages ran ([heard]). Closing it closes the model; a run in progress then falls
  * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size. With
- * [untiled], a 1x page it says fits runs in one go ([whole]).
+ * [untiled] (whether one run may take an input of so many pixels wide and high), a 1x page
+ * runs in one go where it fits, else in the fewest large pieces that fit ([pieces]).
  */
 internal class Session(
     val model: TileModel,
@@ -125,17 +129,45 @@ internal class Session(
         return true
     }
 
-    /** Pages of this many pixels or more run in tiles: a whole page this large took a buffer past the GPU's largest ([wholeTooLarge]). */
+    /** Inputs of this many pixels or more are not run whole: one this large took a buffer past the GPU's largest ([runTooLarge]). */
     @Volatile
-    private var wholeBelow: Long = Long.MAX_VALUE
+    private var runBelow: Long = Long.MAX_VALUE
 
-    /** True when a [width] x [height] page runs untiled: a 1x model of any tile size whose [untiled] says it fits. */
-    fun whole(width: Int, height: Int): Boolean =
-        geometry.scale == 1 && model.fixedSize == null && width.toLong() * height < wholeBelow && untiled?.invoke(width, height) == true
+    /**
+     * The pieces a [width] x [height] page runs in, untiled: one ([TilePlan.whole]) where its
+     * input fits [untiled], else the fewest that fit ([TilePlan.pieces]), when their inputs
+     * hold fewer pixels in all than the page's tiles at [sizeFor] would. Null for tiles: a
+     * model that is not 1x, runs one size, or has no [untiled].
+     */
+    fun pieces(width: Int, height: Int): List<Tile>? {
+        if (geometry.scale != 1 || model.fixedSize != null) return null
+        val fits = untiled ?: return null
+        val size = sizeFor(width, height)
+        val core = TilePlan.core(size, geometry)
+        val columns = TilePlan.starts(width, core).size
+        val rows = TilePlan.starts(height, core).size
+        val pieces = TilePlan.pieces(width, height, geometry, columns, rows) { w, h -> w.toLong() * h < runBelow && fits(w, h) } ?: return null
+        val tiled = columns.toLong() * rows * size * size
+        return pieces.takeIf { p -> p.sumOf { it.input.width.toLong() * it.input.height } < tiled }
+    }
 
-    /** After a whole [width] x [height] page took a buffer past the GPU's largest: pages that large run in tiles from now on. */
-    fun wholeTooLarge(width: Int, height: Int) {
-        wholeBelow = minOf(wholeBelow, width.toLong() * height)
+    /** True when a [width] x [height] page runs in one go ([pieces]). */
+    fun whole(width: Int, height: Int): Boolean = pieces(width, height)?.size == 1
+
+    /**
+     * The input pixels a run on [pixels] of a page shaped as [width] x [height] works through:
+     * its pieces' inputs, overlaps included, where it runs in two or more ([pieces]); else [pixels].
+     */
+    fun workPixels(pixels: Long, width: Int, height: Int): Long {
+        if (pixels <= 0 || width <= 0 || height <= 0) return pixels
+        val f = sqrt(pixels.toDouble() / (width.toLong() * height))
+        val p = pieces(max(1, (width * f).roundToInt()), max(1, (height * f).roundToInt()))
+        return if (p == null || p.size < 2) pixels else p.sumOf { it.input.width.toLong() * it.input.height }
+    }
+
+    /** After a run on an input of [pixels] took a buffer past the GPU's largest: no input that large runs whole from now on. */
+    fun runTooLarge(pixels: Long) {
+        runBelow = minOf(runBelow, pixels)
     }
 
     /**
@@ -164,7 +196,9 @@ internal class Session(
  * Output memory is bounded by [PageLimits.maxOutputPixels]; the model's own buffers are freed
  * after every page ([TileModel.trim]), on the GPU and the CPU. A tile whose feature map is past
  * the GPU's largest buffer ([BufferTooLarge]) writes nothing: the page runs again in the next
- * smaller tiles ([Session.smaller]), and falls back when there are none.
+ * smaller tiles ([Session.smaller]), and falls back when there are none. An untiled page
+ * ([Session.pieces]) runs as one input or a few large ones, one after another, each piece's
+ * buffers freed before the next; one past that buffer runs again in smaller pieces, or tiles.
  */
 internal object TileEngine {
     private const val TAG = "TileEngine"
@@ -225,13 +259,15 @@ internal object TileEngine {
         var run: PageRun? = null
         while (run == null) {
             val size = session.sizeFor(src.width, src.height)
-            val onePiece = shrinkTo == null && session.whole(src.width, src.height)
+            val pieces = if (shrinkTo == null) session.pieces(src.width, src.height) else null
             try {
-                run = runAlone(session, size, onePiece, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
+                run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
             } catch (e: BufferTooLarge) {
-                if (onePiece) {
-                    Log.w(TAG, "whole ${src.width} x ${src.height} page: ${e.message}; in tiles")
-                    session.wholeTooLarge(src.width, src.height)
+                if (pieces != null) {
+                    // Pieces are near one size: the largest stands for the one that failed.
+                    val most = pieces.maxOf { it.input.width.toLong() * it.input.height }
+                    Log.w(TAG, "${src.width} x ${src.height} page in ${pieces.size} piece(s) of up to $most px: ${e.message}; smaller pieces or tiles")
+                    session.runTooLarge(most)
                     continue
                 }
                 Log.w(TAG, "$size px tiles: ${e.message}")
@@ -255,7 +291,7 @@ internal object TileEngine {
     }
 
     private fun runAlone(
-        session: Session, size: Int, onePiece: Boolean, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
+        session: Session, size: Int, pieces: List<Tile>?, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
         clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
@@ -263,7 +299,7 @@ internal object TileEngine {
         if (shrinkTo != null && shrink == null) return PageRun(null, Fallback.TOO_LARGE, RunStats.NONE)
         // A shrunk run's tiles keep wider margins: the resampler reads past each core.
         val g = shrink?.geometry ?: session.geometry
-        val tiles = if (onePiece) listOf(TilePlan.whole(src.width, src.height, g)) else TilePlan.tiles(src.width, src.height, size, g)
+        val tiles = pieces ?: TilePlan.tiles(src.width, src.height, size, g)
         val times = LongArray(tiles.size)
         // Moved on by the time held, which counts toward neither the limit nor the pace.
         var start = clock()
@@ -307,6 +343,8 @@ internal object TileEngine {
                         return fallback(Fallback.TIMEOUT, i)
                     }
                 }
+                // Pieces differ in shape: the last one's buffers go before the next is run, so no two are held.
+                if (pieces != null && i > 0) session.model.trim()
                 val t0 = clock()
                 val written = if (shrink != null && whole != null) {
                     session.model.run(src, t.input, whole, Box(0, 0, whole.width, whole.height)) ?: return fallback(Fallback.FAILED, i)

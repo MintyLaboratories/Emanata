@@ -327,9 +327,16 @@ Some 1x models see too far for the usual tiles. The catalog marks them, with the
 - The probe takes that reach where it cannot settle its own, instead of refusing the model.
 - On the GPU, a page runs in one go when its working memory fits the share one tile may take: the measured bytes per input pixel (the CPU probe's, or the GPU check's when more) times the page's pixels. Its largest feature map must also fit one GPU buffer: the GPU check's largest buffer per input pixel times the page's pixels (all its working memory where the driver does not tell).
 - Its input is the page widened and heightened to a multiple of 8 px by repeating the far edges: a model working after a pixel unshuffle gives wrong output on other sizes. The extra output is dropped.
-- A page past that memory runs in the largest tiles that fit by the measured bytes per pixel, up to 512 px, with the reach as margin. No tile sizes are timed for these models.
-- A page whose feature map still passes the GPU's largest buffer runs in those tiles, and so do pages that large from then on.
-- An untiled page is one run: a cancel or page turn waits for it to end.
+- A larger page runs in the fewest large pieces that each fit by the same two measures (`TilePlan.pieces`), so their count follows what the device reports, not a size fixed for one device. A 5 % share of the buffer is kept spare: the largest buffer per pixel, measured on a 512 px tile, came out slightly larger on a 2.5 MP input. On the reference tablet a 2000 x 3000 page takes 4 pieces (2 x 2).
+  - Each axis is cut evenly at multiples of 8 px into piece cores that abut. A piece reads the reach (rounded up to 8 px) past each cut and the page's edges as a whole page does, so every pixel it keeps saw all its context.
+  - The join is a crop, as with tiles: each output pixel comes from the one piece whose core holds it; the rest is dropped. Nothing is blended.
+  - Of the layouts with the fewest pieces, the one reading the fewest pixels in all is taken.
+  - Pieces run one after another; each piece's buffers are freed before the next runs. Only the page's output is held between them.
+  - Between pieces a run stops as between tiles: for a cancel, a page turn, heat, battery saver or its time.
+  - A page's expected time and its time limit count the pixels its pieces read, overlaps included.
+- A page whose pieces would read more pixels in all than its tiles runs in the largest tiles that fit by the measured bytes per pixel, up to 512 px, with the reach as margin. No tile sizes are timed for these models.
+- A run whose feature map still passes the GPU's largest buffer is run again in smaller pieces, or in tiles once pieces no longer pay. Inputs that large run in smaller pieces from then on.
+- A whole page or piece is one run: a cancel or page turn waits for it to end.
 - On the CPU, such a model always runs in tiles.
 
 ### Opening: the CPU probe

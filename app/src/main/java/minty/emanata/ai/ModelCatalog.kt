@@ -202,10 +202,13 @@ object ModelCatalog {
      * about twice the work per pixel of the one before (from 1,500 to 75,000 multiply-adds).
      * Timed as [ARTCNN_LEVELS] are: faster 0.71 s (384 px), fast 0.83 (384), 4x12 1.05 (384),
      * 4x16 1.23 (384 and 512: 1.13 to 1.23 s), 4x24 1.45 (192 and 512: 1.42 to 1.45), 4x32 1.49
-     * (512), 8x32 3.30 (256). Picks differ where sizes run a page within about 10 % of each other
-     * or the GPU's clock at a size differs from run to run. 8x32 runs a page in 1.3 to 2.0 s in
-     * 384 px tiles, but its timing finds those tiles at about 200 ms, past [TileTiming.TILE_MS],
-     * the GPU clocked lower than for pages.
+     * (512), 8x32 3.30 (256; picked 512 and 192 px since [TileTiming.TIMED_MS]: 2.35 to 3.39 s).
+     * Picks differ where sizes run a page within about 10 % of each other or the GPU's clock at
+     * a size differs from run to run. 8x32 runs a page in 1.2 to 2.4 s in 384 px tiles, but its
+     * timing finds those tiles at 170 to 230 ms, the GPU clocked lower than for pages: within
+     * [TileTiming.TIMED_MS] it is picked, and its pages then have the sizes timed again for
+     * 512 px ([TileTiming.roomGrew]); past it, or behind a 192 px timing faster than its pages,
+     * it is not, and 512 px goes on trial and fails (178 to 205 ms a tile in pages).
      */
     val CUNNY_LEVELS = listOf("faster", "fast", "4x12", "4x16", "4x24", "4x32", "8x32")
 

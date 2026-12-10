@@ -13,7 +13,7 @@ import kotlin.math.abs
 
 /**
  * Regions of a page read a rectangle at a time come out as they do from the page decoded
- * whole. Robolectric has no region decoder, so a reader cropping a whole bitmap stands in.
+ * whole. A reader cropping a whole bitmap stands in for the platform's region decoder.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)

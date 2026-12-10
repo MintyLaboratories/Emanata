@@ -42,7 +42,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowSensor
+import org.robolectric.shadows.SensorBuilder
+import org.robolectric.shadows.SensorEventBuilder
 import org.robolectric.shadows.ShadowSensorManager
 import java.io.File
 import java.time.Duration
@@ -355,16 +356,14 @@ class ViewerActivitySpreadsTest {
     /** Gives the device an accelerometer, as the reader's sensor watch finds it. */
     private fun accelerometer(): ShadowSensorManager =
         shadowOf(context.getSystemService(Context.SENSOR_SERVICE) as SensorManager).apply {
-            addSensor(ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER))
+            addSensor(accelerometerSensor())
         }
+
+    private fun accelerometerSensor() = SensorBuilder.newBuilder().setType(Sensor.TYPE_ACCELEROMETER).build()
 
     /** Gravity along the device's [x], [y] and [z] axes: (0, 9.8, 0) upright, (0, 0, 9.8) lying flat. */
     private fun ShadowSensorManager.gravity(x: Float, y: Float, z: Float) {
-        val event = ShadowSensorManager.createSensorEvent(3, Sensor.TYPE_ACCELEROMETER)
-        event.values[0] = x
-        event.values[1] = y
-        event.values[2] = z
-        sendSensorEventToListeners(event)
+        sendSensorEventToListeners(SensorEventBuilder.newBuilder(accelerometerSensor(), floatArrayOf(x, y, z)).build())
         idle()
     }
 

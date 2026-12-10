@@ -68,6 +68,15 @@ class ThemeActivityTest {
     fun setUp() {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         LiveTheme.resetForTest()
+        forgetEarlierActivities()
+    }
+
+    /** Drops AppCompat's list of live activities, so a night mode change recreates only this test's screens, not ones earlier tests in this JVM left alive. */
+    private fun forgetEarlierActivities() {
+        val type = AppCompatDelegate::class.java
+        val lock = type.getDeclaredField("sActivityDelegatesLock").apply { isAccessible = true }.get(null)!!
+        val delegates = type.getDeclaredField("sActivityDelegates").apply { isAccessible = true }.get(null) as MutableSet<*>
+        synchronized(lock) { delegates.clear() }
     }
 
     @After

@@ -73,6 +73,10 @@ enum class Fit {
  * its bitmap is then a stand-in of at most [BASE_PIXELS], decoded from the source
  * sampled down to at most [BASE_DECODE_PIXELS] ([Decoders]).
  *
+ * [coverWidth] x [coverHeight], when both are set, is the box a library cover made from the
+ * decode fills: a JPEG 2000 decode then skips the most resolution levels that still cover
+ * it ([Jp2.decode]), read from the header it parses anyway.
+ *
  * A data class, so a page's target can key a cache of decoded bitmaps.
  */
 data class Target(
@@ -86,7 +90,9 @@ data class Target(
     val half: Half = Half.WHOLE,
     val box: Box? = null,
     val scaling: Scaling = Scaling.PLAIN,
-    val banded: Boolean = false
+    val banded: Boolean = false,
+    val coverWidth: Int = 0,
+    val coverHeight: Int = 0
 ) {
     /**
      * `[left, top, right, bottom]` of a [srcW] x [srcH] source that this target shows: its

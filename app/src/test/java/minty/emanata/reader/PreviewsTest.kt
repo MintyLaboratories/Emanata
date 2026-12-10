@@ -86,4 +86,34 @@ class PreviewsTest {
         assertEquals(90, preview.height)
         assertNotSame(page, preview)
     }
+
+    @Test
+    fun aWindowMovesWhatThePreviewShows() {
+        // Black left of x = 512, white from it: the preview's edge falls near column 128.
+        val page = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
+        page.eraseColor(Color.WHITE)
+        val black = IntArray(512) { Color.BLACK }
+        for (y in 0 until 1024) page.setPixels(black, 0, 512, 0, y, 512, 1)
+        fun edge(preview: Bitmap) = (0 until preview.width).first { Color.red(preview.getPixel(it, 100)) >= 128 }
+        val plain = Previews.make(page, intArrayOf(256, 256))
+        assertEquals(256 to 256, plain.width to plain.height)
+        val whole = Previews.make(page, intArrayOf(256, 256), Resampler.Window.of(1024, 1024))
+        assertEquals(edge(plain), edge(whole))
+        // A window starting 4 page pixels in, one preview pixel, shows the edge a column earlier.
+        val moved = Previews.make(page, intArrayOf(256, 256), Resampler.Window(4.0, 0.0, 1024.0, 1024.0))
+        assertEquals(256 to 256, moved.width to moved.height)
+        assertEquals(edge(plain) - 1, edge(moved))
+    }
+
+    @Test
+    fun aWholeWindowOfAnOddPageMatchesNoWindow() {
+        // Halving floors 1361 x 2041 to 680 x 1020: the window scales by that, not by 2.
+        val w = 1361
+        val h = 2041
+        val page = Bitmap.createBitmap(IntArray(w * h) { i -> Color.rgb(i % w * 255 / w, i / w * 255 / h, (i % w + i / w) % 256) }, w, h, Bitmap.Config.ARGB_8888)
+        val size = Previews.sizeOf(w, h)
+        assertEquals(1, Previews.halvings(w, h, size[0], size[1]))
+        fun pixels(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+        assertArrayEquals(pixels(Previews.make(page, size)), pixels(Previews.make(page, size, Resampler.Window.of(w, h))))
+    }
 }

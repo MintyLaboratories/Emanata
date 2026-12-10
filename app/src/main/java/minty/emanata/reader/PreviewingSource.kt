@@ -7,7 +7,8 @@ import android.graphics.Bitmap
  * [store] unless one is there. JPEG and WebP previews are decoded from the page's
  * bytes on the store's writer; other formats are halved once from the full-size decode
  * before any crop or resampling ([Decoders.capturing]), and finished on the writer;
- * none when [Target.capPixels] may have sampled that decode below the preview's size.
+ * none when [Target.capPixels] may have sampled that decode below the preview's size,
+ * or when a JPEG 2000 cover skipped levels for its box ([Jp2.coverLevels]).
  * A source that renders straight at the target size (PDF) leaves one only when it
  * renders a whole page no smaller than its preview ([Previews.isFullSize]), so a small
  * cover never stands in for later renders. Detail loads ([loadDetail]) follow a
@@ -45,6 +46,10 @@ class PreviewingSource(
                     }
                 }
                 if (!taken) step.recycle()
+            }
+
+            override fun coarse() {
+                captured = true
             }
         }
         val page = Decoders.capturing(sink) { inner.loadPage(index, target) }

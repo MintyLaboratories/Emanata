@@ -565,18 +565,26 @@ object Thumbs {
             entry.isDir -> findCover(entry.file, 2)?.takeIf { !canceled() }?.let {
                 coverOf(it, charset, cacheDir, width, height, pageOf(it), canceled, quickFirst)
             }
-            entry.type == EntryType.IMAGE -> imageCover(entry.file, quickFirst)
+            entry.type == EntryType.IMAGE -> imageCover(entry.file, quickFirst, width, height)
             else -> coverOf(entry.file, charset, cacheDir, width, height, pageOf(entry.file), canceled, quickFirst)
         }
     } catch (t: Throwable) {
         null
     }
 
-    /** Image [file] as its own cover; with [quickFirst], the first layer of a layered one stands in. */
-    private fun imageCover(file: File, quickFirst: Boolean): Made {
+    /** Image [file] as its own cover in a [width] x [height] box; with [quickFirst], the first layer of a layered one stands in. */
+    private fun imageCover(file: File, quickFirst: Boolean, width: Int, height: Int): Made {
         if (quickFirst && file !is RemoteFile) ImageSource(file).loadFirstLayer(0)?.let { return Made(it, null, full = false) }
-        return Made(Decoders.decode(file, Target(capPixels = THUMB_CAP_PIXELS)), null)
+        return Made(Decoders.decode(file, coverTarget(width, height, Target(capPixels = THUMB_CAP_PIXELS))), null)
     }
+
+    /**
+     * [full] carrying the [width] x [height] box its cover fills ([Target.coverWidth]), so a
+     * JPEG 2000 page skips the resolution levels the box does not need, judged from the
+     * header its decode reads anyway; a sized [full] as it is.
+     */
+    internal fun coverTarget(width: Int, height: Int, full: Target): Target =
+        if (full.width > 0 || full.height > 0 || width <= 0 || height <= 0) full else full.copy(coverWidth = width, coverHeight = height)
 
     /**
      * The cover of book [file]: its page [page] (book index), or its first page when it has
@@ -596,7 +604,7 @@ object Thumbs {
         inner: Boolean = true
     ): Made? {
         if (!file.isFile || !Formats.isOpenable(file.name)) return null
-        if (Formats.typeOf(file.name) == EntryType.IMAGE) return if (full.width > 0) Made(Decoders.decode(file, full), null) else imageCover(file, quickFirst)
+        if (Formats.typeOf(file.name) == EntryType.IMAGE) return if (full.width > 0) Made(Decoders.decode(file, full), null) else imageCover(file, quickFirst, width, height)
         val source = runCatching { PageSources.openCover(file, charset, cacheDir, page) }.getOrNull() ?: return null
         var layered = false
         val cover = try {
@@ -604,7 +612,7 @@ object Thumbs {
             val index = if (page < source.pageCount) page else 0
             val first = if (quickFirst && source.pageCount > 0) runCatching { source.loadFirstLayer(index) }.getOrNull() else null
             layered = first != null
-            val target = if (!source.isVector) full else {
+            val target = if (!source.isVector) coverTarget(width, height, full) else {
                 source.pageSize(index)?.let { PdfSource.coverTarget(it[0], it[1], width, height, THUMB_CAP_PIXELS) } ?: full
             }
             first ?: if (source.pageCount <= 0) null else source.loadPage(index, target)

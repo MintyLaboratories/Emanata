@@ -72,7 +72,9 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - JP2 and JPX files and bare codestreams decode on one thread through JP2ForAndroid's OpenJPEG: pages whole, zoom detail a rectangle at a time.
 - The library hands the pixels over as a Java array before the bitmap, so a decode holds them twice. Two decode at once at most.
 - Past the 50 MP cap or a quarter of the Java heap, a decode skips the image's finest resolution levels, which halves each side per level and skips their work too. An image still past a quarter of the heap at its coarsest level does not open.
+- Quick previews and covers decode only the coarsest resolution level that still covers them. A level's samples sit on every 2^k-th pixel of the image, not at the middle of the pixels they stand for, so previews are resampled from where the level places the image. On the host (OpenJPEG 2.5.4, one thread) a 2000×3000 page's preview level took 17 ms against 302 ms whole (9/7), 25 ms against 1,394 ms (5/3).
 - Zoom detail of a page past 16 MP, or drawn in bands, reads only the rectangle shown, through OpenJPEG's decode area, which decodes just the code-blocks under it. A zoomed-out read skips resolution levels as its sampling allows. An image off the reference grid's origin (rare) decodes whole.
+- Each read builds a new decoder, which copies the file and reads its headers again (the library keeps no decoder between calls). On a busy host (one tile, one thread, three runs) that fixed cost was 2-7 % of a whole decode; a quarter of the page took 0.32-0.61 of a whole decode, half 0.53-0.96, nine tenths 0.86-1.66. Whole decodes alone varied up to 1.9-fold between runs.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB. ICC profiles are ignored: colors are taken as sRGB.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
 - Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
@@ -138,7 +140,7 @@ The overshoot clamp costs nothing measurable: before it, one core took 67 and 45
 - They are keyed by the book's ID, the page and the preview size.
 - The least recently used are evicted past 128 MiB.
 - Every page source leaves one per loaded page (`PreviewingSource`), made on a background writer.
-- JPEG and WebP previews are made from the page's bytes. Other formats use the full-size decode, halved once before any crop.
+- JPEG and WebP previews are made from the page's bytes. Other formats use the full-size decode, halved once before any crop. A page never decoded gets a quick preview where its format has one (JPEG, WebP, JPEG 2000, AVIF).
 - Detail (zoom) loads leave none.
 
 ### Page sizes and seams

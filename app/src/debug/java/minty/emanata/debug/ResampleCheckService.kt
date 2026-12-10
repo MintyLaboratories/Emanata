@@ -22,12 +22,15 @@ import androidx.core.app.ServiceCompat
 import minty.emanata.R
 import minty.emanata.debug.ResampleRuns.Cores
 import minty.emanata.debug.ResampleRuns.Setup
+import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Calibrator
 import minty.emanata.reader.CpuCores
 import minty.emanata.reader.LibPixels
 import minty.emanata.reader.NativeResampler
 import minty.emanata.reader.PixelEngine
 import minty.emanata.reader.PixelKernels
+import minty.emanata.reader.Plan
+import minty.emanata.reader.Previews
 import minty.emanata.reader.Resampler
 import minty.emanata.reader.ScaleFilter
 import minty.emanata.reader.Scaling
@@ -286,23 +289,31 @@ class ResampleCheckService : Service() {
     }
 
     /**
-     * The GPU keeping its output on the GPU ([NativeResampler.resampleKept]) against the GPU
-     * copying it back, on the check's small cases (each read back once through a software
-     * copy) and on synthetic pages at reading sizes: the largest channel difference, whether
-     * every output is a hardware bitmap and its byte count; then [KEPT_TURNS] kept pages made
+     * Whether keeping is offered (`usable`) and how long that first ask took (`usableMs`: it
+     * runs the resampler's own self-check once per process). Then the GPU keeping its output
+     * on the GPU ([NativeResampler.resampleKept]) against the GPU copying it back, on the
+     * check's small cases (each read back once through a software copy) and on synthetic
+     * pages at reading sizes: the largest channel difference, whether every output is a
+     * hardware bitmap and its byte count; on the first page, what pixel readers make of the
+     * kept bitmap ([readBackCheck]); then [KEPT_TURNS] kept pages made
      * and recycled in turn, with the app's graphics memory before and after (`graphicsKb`,
      * `Debug.MemoryInfo` "summary.graphics"): a leak grows it by a page's buffer per turn.
      */
     private fun keptCheck() {
         val result = JSONObject().put("check", "gpu kept vs copied")
-        if (!NativeResampler.keepUsable()) {
-            log(result.put("usable", false).put("ok", Build.VERSION.SDK_INT < Build.VERSION_CODES.Q))
+        // The first ask runs the resampler's own once-per-process check of kept pixels.
+        val asked = SystemClock.elapsedRealtimeNanos()
+        val usable = NativeResampler.keepUsable()
+        result.put("usable", usable).put("usableMs", Stats.round1((SystemClock.elapsedRealtimeNanos() - asked) / 1e6))
+        if (!usable) {
+            log(result.put("ok", Build.VERSION.SDK_INT < Build.VERSION_CODES.Q))
             return
         }
         var worst = 0
         var failed = 0
         var cases = 0
         var allHardware = true
+        var readBackWorst = -1
         val digest = CRC32()
         val sized = listOf(
             Case(1000, 1500, Resampler.Window.of(1000, 1500), 1848, 2772, Scaling.DEFAULT),
@@ -337,6 +348,11 @@ class ResampleCheckService : Service() {
                             worst = max(worst, channelDiff(got[k], want[k]))
                             digest.update(got[k])
                         }
+                        if (i == 0 && !linear && opaque) {
+                            val boundaries = readBackCheck(kept, copied)
+                            readBackWorst = boundaries.keys().asSequence().maxOf { boundaries.getInt(it) }
+                            result.put("readBack", boundaries)
+                        }
                     } finally {
                         src.recycle()
                         copied.recycle()
@@ -359,7 +375,7 @@ class ResampleCheckService : Service() {
                 val after = graphicsKb()
                 result.put("turns", KEPT_TURNS).put("graphicsKb", JSONObject().put("before", before).put("after", after))
                 // Less than one page's buffer (about 20 MB) left over after all the turns.
-                result.put("ok", failed == 0 && worst == 0 && allHardware && after - before < 1848L * 2772 * 4 / 1024)
+                result.put("ok", failed == 0 && worst == 0 && allHardware && readBackWorst == 0 && after - before < 1848L * 2772 * 4 / 1024)
             } finally {
                 page.recycle()
             }
@@ -367,6 +383,38 @@ class ResampleCheckService : Service() {
             result.put("failed", "${t.javaClass.simpleName}: ${t.message}").put("ok", false)
         }
         log(result)
+    }
+
+    /**
+     * What code reading pixels makes from [kept] against from [copied], its pixels in memory:
+     * the largest channel difference of [BitmapUtils.resample] and [BitmapUtils.crop], both
+     * sharpened, and [Previews.make] of a window (-1: sizes differ). Each reads [kept] back once.
+     */
+    private fun readBackCheck(kept: Bitmap, copied: Bitmap): JSONObject {
+        val w = copied.width
+        val h = copied.height
+        val scaling = Scaling.DEFAULT.copy(sharpen = 50)
+        val shrink = Plan(w / 3, h / 3, 0.0, 0.0, w.toDouble(), h.toDouble())
+        val part = Plan(w / 2, h / 2, (w / 4).toDouble(), (h / 4).toDouble(), (w / 2).toDouble(), (h / 2).toDouble())
+        val window = Resampler.Window(w / 8.0, h / 8.0, w * 0.75, h * 0.75)
+        val out = JSONObject()
+        fun diff(name: String, make: (Bitmap) -> Bitmap) {
+            val want = make(copied)
+            val got = make(kept)
+            try {
+                val same = want.width == got.width && want.height == got.height
+                val a = premultipliedPixels(want)
+                val b = premultipliedPixels(got)
+                out.put(name, if (!same) -1 else a.indices.maxOfOrNull { channelDiff(a[it], b[it]) } ?: 0)
+            } finally {
+                want.recycle()
+                got.recycle()
+            }
+        }
+        diff("resample") { BitmapUtils.resample(it, shrink, false, scaling) }
+        diff("crop") { BitmapUtils.crop(it, part, scaling) }
+        diff("preview") { Previews.make(it, Previews.sizeOf(w, h), window) }
+        return out
     }
 
     /** The app's graphics memory in KB (`summary.graphics`), -1 where unknown. */

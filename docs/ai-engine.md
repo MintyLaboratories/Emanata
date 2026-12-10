@@ -544,7 +544,7 @@ Artifact removal choices: Anime4K's Restore and Restore Soft networks, the ones 
 
 - Each in sizes S to UL, on one picker row with a level slider.
 - They clean and slightly thicken lines; they are not a JPEG cleanup.
-- Listed after the JPEG cleanups, fastest first among themselves, though faster: in pickers (`Models.offered`) and in the Models screen.
+- Listed after the JPEG cleanups though faster, fastest first among themselves, in pickers (`Models.offered`) and the Models screen.
 - The network alone, without the highlight clamp modes A and B add.
 - Page times: about two thirds (S) to five sixths (VL) of Anime4K Upscale's at the same size, though they write a quarter of its output pixels.
 

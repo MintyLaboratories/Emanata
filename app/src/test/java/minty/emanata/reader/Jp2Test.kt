@@ -535,6 +535,37 @@ class Jp2Test {
         assertEquals(2, calls.last().second)
     }
 
+    @Test
+    fun coversFromCoarserLevelsLeaveNoPreviewSoTheQuickOneMakesIt() {
+        val page = Jp2Streams.codestream(2000, 3000)
+        val pages = object : PageSource {
+            override val pageCount get() = 1
+            override fun loadPage(index: Int, target: Target): Bitmap = Decoders.decode(page, target)
+            override fun loadPreview(index: Int): Bitmap? = Decoders.preview(page)
+            override fun pageName(index: Int) = "001.jp2"
+            override fun close() = Unit
+        }
+        val inline = java.util.concurrent.Executor { it.run() }
+        val store = PreviewStore(File(temp.root, "previews"), inline)
+        val source = PreviewingSource(pages, store, "book")
+        val key = PreviewStore.keyOf("book", 0, "001.jp2")
+        val full = Target(capPixels = 16_000_000L)
+        // A list-row cover's box: 4 levels, 125 x 188, under the 171 x 256 preview.
+        source.loadPage(0, Thumbs.coverTarget(108, 144, full)).also { assertEquals(125 to 188, it.width to it.height) }
+        assertNull(store.get(key))
+        // A grid cover's box: 2 levels, 500 x 750, larger than the preview but off its place on the page.
+        source.loadPage(0, Thumbs.coverTarget(400, 600, full)).also { assertEquals(500 to 750, it.width to it.height) }
+        assertNull(store.get(key))
+        // The quick preview, from the level's window, is stored.
+        assertEquals(171 to 256, source.loadPreview(0)!!.let { it.width to it.height })
+        assertEquals(171 to 256, store.get(key)!!.let { it.width to it.height })
+        // A cover decoded whole (a box larger than the page) still leaves its preview.
+        val whole = PreviewStore(File(temp.root, "whole"), inline)
+        PreviewingSource(pages, whole, "book").loadPage(0, Thumbs.coverTarget(2400, 3600, full))
+        assertEquals(0, calls.last().second)
+        assertEquals(171 to 256, whole.get(key)!!.let { it.width to it.height })
+    }
+
     private fun decodeFailure(block: () -> Unit): DecodeException {
         try {
             block()

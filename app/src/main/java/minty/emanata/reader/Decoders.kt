@@ -89,7 +89,12 @@ object Decoders {
                     kind == ImageKind.JXL -> decodeJxl(bytes, sampled.capPixels, standIn = sampled != target)
                     kind == ImageKind.AVIF -> decodeAvif(bytes, sampled)
                     kind == ImageKind.TIFF -> decodeTiff(Tiff.ByteInput(bytes), sampled.capPixels)
-                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels, sampled.coverWidth, sampled.coverHeight)
+                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels, sampled.coverWidth, sampled.coverHeight) {
+                        sinks.get()?.let { sink ->
+                            sinks.set(null)
+                            sink.coarse()
+                        }
+                    }
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
                         decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels)
                     }
@@ -170,6 +175,13 @@ object Decoders {
          * its first layer, as soon as it is decoded); must leave it as it is.
          */
         fun decoded(full: Bitmap)
+
+        /**
+         * Called instead of [decoded] for a JPEG 2000 cover that skipped resolution levels
+         * for its box ([Jp2.coverLevels]): a preview resampled from it sits off its place on
+         * the page, so the quick one ([preview], placed by [Jp2.window]) makes it.
+         */
+        fun coarse() = Unit
     }
 
     /** Where this thread's next decode leaves its preview ([capturing]). */

@@ -69,16 +69,18 @@ object Jp2 {
      * when it does not decode, still exceeds [heapPixels] at its smallest, or has a
      * component under 8 bits per sample: the library's JNI then returns an uninitialized
      * image and crashes the app. With a [coverW] x [coverH] cover box ([Target.coverWidth]),
-     * it skips at least the levels [coverLevels] allows.
+     * it skips at least the levels [coverLevels] allows, calling [coverSkips] first when
+     * that is more than the cap alone would.
      */
-    fun decode(bytes: ByteArray, capPixels: Long, coverW: Int = 0, coverH: Int = 0): Bitmap {
+    fun decode(bytes: ByteArray, capPixels: Long, coverW: Int = 0, coverH: Int = 0, coverSkips: () -> Unit = {}): Bitmap {
         val header = decodable(bytes)
         val heap = heapPixels()
-        val reduce = maxOf(reduceFor(header.width, header.height, minOf(capPixels, heap)), coverLevels(header.width, header.height, coverW, coverH))
-            .coerceAtMost(header.levels)
+        val capped = reduceFor(header.width, header.height, minOf(capPixels, heap))
+        val reduce = maxOf(capped, coverLevels(header.width, header.height, coverW, coverH)).coerceAtMost(header.levels)
         val w = reduced(header.width, reduce)
         val h = reduced(header.height, reduce)
         if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        if (reduce > capped) coverSkips()
         return whole(bytes, reduce)
     }
 

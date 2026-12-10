@@ -168,6 +168,8 @@ class LibrarySnapshot(
     val favoriteFolders: Set<String> = emptySet(),
     val favoriteBooks: Set<BookId> = emptySet(),
     val read: Set<BookId> = emptySet(),
+    /** Books marked Dropped. */
+    val dropped: Set<BookId> = emptySet(),
     val history: Map<BookId, HistoryItem> = emptyMap(),
     /** Latest access by path where books were last seen, folders included ([AccessTimes]). */
     val access: Map<String, Long> = emptyMap(),
@@ -231,7 +233,7 @@ class LibrarySnapshot(
         return withId(entry, id)
     }
 
-    /** Book [entry] as book [id]: its favorite, read mark, history and access, noting where it is seen now. */
+    /** Book [entry] as book [id]: its favorite, read mark, Dropped mark, history and access, noting where it is seen now. */
     fun withId(entry: BookEntry, id: BookId): BookEntry {
         val h = history[id]
         seen[id]?.let { if (it.path != entry.path) sighted[id] = entry.path }
@@ -239,6 +241,7 @@ class LibrarySnapshot(
             id = id,
             favorite = id in favoriteBooks,
             read = id in read,
+            dropped = id in dropped,
             begun = h != null,
             pages = if (h != null && h.total > 0) h.total else entry.pages,
             progressPage = h?.page ?: entry.progressPage,
@@ -284,6 +287,7 @@ class LibrarySnapshot(
                 favoriteFolders = favorites.filter { it.id == null }.mapTo(HashSet()) { it.path },
                 favoriteBooks = favorites.mapNotNullTo(HashSet()) { it.id },
                 read = library.readSet(),
+                dropped = library.droppedSet(),
                 history = history.associateBy { it.id },
                 access = AccessTimes.of(
                     history.asSequence().map { it.path to it.time } + bookmarks.asSequence().map { it.path to it.time }

@@ -356,6 +356,11 @@ class Prefs(context: Context) {
         get() = bool(KEY_SITE_ICONS_DDG, false)
         set(v) = put(KEY_SITE_ICONS_DDG, v)
 
+    /** What Drop does unless a book's folder keeps its own choice ([Library.folderDrop]). */
+    var dropChoice: DropChoice
+        get() = DropChoice.decode(sp.getString(KEY_DROP, null))
+        set(v) = put(KEY_DROP, v.encode())
+
     /** The library toolbar's buttons, in order. */
     var toolbarButtons: ToolbarButtons
         get() = ToolbarButtons.decode(sp.getString(KEY_TOOLBAR_BUTTONS, null))
@@ -860,6 +865,7 @@ class Prefs(context: Context) {
         private const val KEY_SEARCH_SITES = "pref_search_sites"
         const val KEY_SEARCH_OPEN = "pref_search_open"
         const val KEY_SITE_ICONS_DDG = "pref_site_icons_ddg"
+        const val KEY_DROP = "pref_drop"
         private const val KEY_MORE_ACTIONS = "pref_more_actions"
         private const val KEY_PAGE_ACTIONS = "pref_page_actions"
         const val KEY_FAB_ONE = "pref_fab_one"
@@ -942,7 +948,7 @@ class Prefs(context: Context) {
             KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_ADJUST_BRIGHTNESS,
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
-            KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
+            KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
             KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK

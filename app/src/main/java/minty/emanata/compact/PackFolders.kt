@@ -2,6 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveReader
+import minty.emanata.reader.ComicInfo
 import minty.emanata.util.Formats
 import minty.emanata.util.NaturalOrder
 import java.io.File
@@ -10,7 +11,8 @@ import java.io.InputStream
 import java.util.Locale
 
 /**
- * Which folders Pack takes: those holding images, and a `ComicInfo.xml` beside them, only;
+ * Which folders Pack takes: those holding images, and a `ComicInfo.xml` or ComicRack CE's
+ * `ComicBook.xml` beside them, only;
  * OS litter aside. Unusual files (dot-files, dot-folders, empty files) are packed only when
  * the user says so, and never as pages.
  */
@@ -23,7 +25,7 @@ object PackFolders {
 
     /**
      * What a folder holds: the [images] to pack, in natural order, its [extras] (a
-     * `ComicInfo.xml`) and its [unusual] files and dot-folders, which go in only when wanted;
+     * `ComicInfo.xml`, a `ComicBook.xml`) and its [unusual] files and dot-folders, which go in only when wanted;
      * else [why] not.
      */
     class Contents(val images: List<File>, val why: Why?, val extras: List<File> = emptyList(), val unusual: List<File> = emptyList()) {
@@ -43,8 +45,8 @@ object PackFolders {
     /** An OS litter folder (`__MACOSX/`): removed, whole, with the folder. */
     fun isJunkFolder(name: String): Boolean = !isDotName(name) && FlatNames.isJunk("$name/-")
 
-    /** A file Pack packs beside the images: `ComicInfo.xml`. */
-    fun isExtra(name: String): Boolean = name.equals(COMIC_INFO, ignoreCase = true)
+    /** A file Pack packs beside the images: `ComicInfo.xml`, or ComicRack CE's `ComicBook.xml`. */
+    fun isExtra(name: String): Boolean = EXTRAS.any { name.equals(it, ignoreCase = true) }
 
     /** A child asked about: a dot-folder, or a file (not litter) that is a dot-file or empty. */
     fun isUnusual(child: Child): Boolean =
@@ -83,7 +85,7 @@ object PackFolders {
     /** A dot-file or dot-folder name; `...Extras` and other names opening with an ellipsis are not. */
     private fun isDotName(name: String) = name.startsWith('.') && !name.startsWith("..")
 
-    private const val COMIC_INFO = "ComicInfo.xml"
+    private val EXTRAS = listOf(ComicInfo.FILE_NAME, ComicInfo.COMIC_BOOK_NAME)
 
     /** `.nomedia` and the thumbnail caches some systems leave. */
     private val MORE_JUNK = setOf(".nomedia", "ehthumbs.db", "ehthumbs_vista.db")

@@ -1,5 +1,5 @@
 [
- {"do": "read", "path": "synth-2k-jpeg.cbz", "label": "2k jpeg gpu copied", "turns": 20, "pace": 1000, "reps": 3, "engine": "gpu", "gpukeep": "off"},
- {"do": "read", "path": "synth-2k-jpeg.cbz", "label": "2k jpeg gpu kept", "turns": 20, "pace": 1000, "reps": 3, "engine": "gpu", "gpukeep": "on"},
- {"do": "read", "path": "synth-2k-jpeg.cbz", "label": "2k jpeg native", "turns": 20, "pace": 1000, "reps": 3, "engine": "native"}
+ {"do": "read", "path": "synth-2k-jpeg.cbz", "label": "2k jpeg gpu copied", "turns": 20, "pace": 1000, "reps": 3, "engine": "gpu", "gpukeep": "off", "sharpen": 0, "ai": "off"},
+ {"do": "read", "path": "synth-2k-jpeg.cbz", "label": "2k jpeg gpu kept", "turns": 20, "pace": 1000, "reps": 3, "engine": "gpu", "gpukeep": "on", "sharpen": 0, "ai": "off"},
+ {"do": "read", "path": "synth-2k-jpeg.cbz", "label": "2k jpeg native", "turns": 20, "pace": 1000, "reps": 3, "engine": "native", "sharpen": 0, "ai": "off"}
 ]

@@ -91,6 +91,8 @@ internal data class BenchPlan(
     val wide: WidePages? = null,
     /** The screen behind prepared ([minty.emanata.ui.PageAdapter.screenBehind]); null keeps it. */
     val behind: Boolean? = null,
+    /** Sharpening of pages after scaling, the setting in percent (0-100, 0 off); null keeps it. */
+    val sharpen: Int? = null,
     /** AI processing: the catalog ids run as the global chain, in step order; empty for off; null keeps it. */
     val ai: List<String>? = null
 ) {
@@ -110,6 +112,7 @@ internal data class BenchPlan(
         .put("preload", preload ?: JSONObject.NULL).put("seams", seams ?: JSONObject.NULL)
         .put("wide", wide?.key ?: JSONObject.NULL)
         .put("behind", behind ?: JSONObject.NULL)
+        .put("sharpen", sharpen ?: JSONObject.NULL)
         .put("ai", ai?.let { if (it.isEmpty()) "off" else it.joinToString(",") } ?: JSONObject.NULL)
 
     companion object {
@@ -191,6 +194,7 @@ internal data class BenchPlan(
                 seams = intent.getStringExtra("seams")?.let { if (it == "on" || it == "off") it == "on" else return null },
                 wide = intent.getStringExtra("wide")?.let { k -> WidePages.entries.firstOrNull { it.key == k } ?: return null },
                 behind = intent.getStringExtra("behind")?.let { if (it == "on" || it == "off") it == "on" else return null },
+                sharpen = if (intent.hasExtra("sharpen")) intent.getIntExtra("sharpen", 0).coerceIn(0, 100) else null,
                 ai = intent.getStringExtra("ai")?.let { aiOf(it) ?: return null }
             )
         }

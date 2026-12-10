@@ -22,13 +22,38 @@ val appVersionCode = Regex("""(\d{1,5})\.(\d{1,2})(?:\.(\d{1,2}))?""").matchEnti
     ?.let { (major, minor, patch) -> major.toInt() * 10000 + minor.toInt() * 100 + (patch.toIntOrNull() ?: 0) }
     ?: error("VERSION must be MAJOR.MINOR or MAJOR.MINOR.PATCH, minor and patch under 100: \"$appVersionName\"")
 
-// Release signing, loaded from keystore.properties (not committed). If the file
-// is absent the release build still compiles, just unsigned -- handy on CI.
+// Release signing from outside the repository. Each value comes from the first that is set of:
+// the environment variable EMANATA_SIGNING_<NAME>, the Gradle property emanata.signing.<name> (e.g. in
+// the user's ~/.gradle/gradle.properties), and keystore.properties in the project root (git-ignored).
+// Names: STORE_FILE / storeFile, STORE_PASSWORD / storePassword, KEY_ALIAS / keyAlias, KEY_PASSWORD / keyPassword.
+// None set: the release APK is left unsigned. assembleRelease fails when some but not all are set, or
+// when none are and EMANATA_SIGNING_REQUIRED (or emanata.signing.required) is true.
 val keystorePropsFile = rootProject.file("keystore.properties")
 val keystoreProps = Properties().apply {
     if (keystorePropsFile.exists()) {
         FileInputStream(keystorePropsFile).use { load(it) }
     }
+}
+fun signingValue(env: String, key: String): String? =
+    (providers.environmentVariable("EMANATA_SIGNING_$env").orNull
+        ?: providers.gradleProperty("emanata.signing.$key").orNull
+        ?: keystoreProps.getProperty(key))?.takeIf { it.isNotBlank() }
+val signing = mapOf(
+    "storeFile" to signingValue("STORE_FILE", "storeFile"),
+    "storePassword" to signingValue("STORE_PASSWORD", "storePassword"),
+    "keyAlias" to signingValue("KEY_ALIAS", "keyAlias"),
+    "keyPassword" to signingValue("KEY_PASSWORD", "keyPassword"),
+)
+val releaseSigned = signing.values.all { it != null }
+val signingRequired = (providers.environmentVariable("EMANATA_SIGNING_REQUIRED").orNull
+    ?: providers.gradleProperty("emanata.signing.required").orNull).toBoolean()
+// Why assembleRelease must stop, or null; names the missing values, never their contents.
+val signingProblem: String? = when {
+    releaseSigned -> null
+    signing.values.any { it != null } ->
+        "Release signing partly configured; missing: ${signing.filterValues { it == null }.keys.joinToString()}"
+    signingRequired -> "Release signing required but not configured (docs/development.md, Release signing)"
+    else -> null
 }
 
 android {
@@ -52,12 +77,12 @@ android {
     buildFeatures { buildConfig = true }
 
     signingConfigs {
-        if (keystorePropsFile.exists()) {
+        if (releaseSigned) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = rootProject.file(signing.getValue("storeFile")!!)
+                storePassword = signing.getValue("storePassword")
+                keyAlias = signing.getValue("keyAlias")
+                keyPassword = signing.getValue("keyPassword")
             }
         }
     }
@@ -72,7 +97,7 @@ android {
                 "proguard-release.pro"
             )
             buildConfigField("boolean", "TRACES", "false")
-            if (keystorePropsFile.exists()) {
+            if (releaseSigned) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -234,6 +259,14 @@ abstract class TraceSectionCheck : DefaultTask() {
         }
     }
 }
+
+// Fails a release build up front when signingProblem says so (release signing, top of this file).
+val checkReleaseSigning = tasks.register("checkReleaseSigning") {
+    val problem = signingProblem
+    doLast { if (problem != null) throw GradleException(problem) }
+}
+tasks.matching { it.name in setOf("preReleaseBuild", "assembleRelease", "bundleRelease") }
+    .configureEach { dependsOn(checkReleaseSigning) }
 
 // Section names from util/Traces.kt callers, one per kind of call site.
 val traceProbes = listOf("book open", "freeze copy", "open: book id", "Resize shown", "processed read")

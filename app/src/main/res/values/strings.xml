@@ -208,6 +208,7 @@
     <string name="search_site_no_name">Enter a name</string>
     <string name="search_site_same_name">Another site has this name</string>
     <string name="search_site_not_web">Enter an http or https address</string>
+    <string name="search_site_user_info">Remove the user name and @ before the host</string>
     <string name="search_site_no_query">Put {q} where the search goes</string>
     <string name="pref_search_open">Open search results in</string>
     <string name="search_open_overlay">An overlay over the app</string>

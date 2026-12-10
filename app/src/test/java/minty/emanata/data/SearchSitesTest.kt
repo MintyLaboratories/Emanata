@@ -107,7 +107,7 @@ class SearchSitesTest {
     fun aUserNameBeforeTheHostIsRefused() {
         // The familiar name before `@` is not the host searched.
         for (t in listOf("https://www.comics.org@evil.example/?q={q}", "https://u:p@x.example/{q}", "https://@x.example/{q}")) {
-            assertEquals(t, Problem.NOT_WEB, SearchSites.templateProblem(t))
+            assertEquals(t, Problem.USER_INFO, SearchSites.templateProblem(t))
             assertNull(t, SearchSite("S", t).url("x"))
             assertNull(t, SearchSite("S", t).origin)
             assertFalse(t, SearchSite("S", t).usable)

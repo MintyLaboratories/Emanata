@@ -79,7 +79,7 @@ data class SearchSites(val all: List<SearchSite>) {
         for (s in all) put(JSONObject().put("name", s.name).put("url", s.template).put("on", s.enabled))
     }.toString()
 
-    enum class Problem { NO_NAME, SAME_NAME, NOT_WEB, NO_QUERY }
+    enum class Problem { NO_NAME, SAME_NAME, NOT_WEB, NO_QUERY, USER_INFO }
 
     companion object {
         const val QUERY = "{q}"
@@ -109,7 +109,7 @@ data class SearchSites(val all: List<SearchSite>) {
             if (QUERY !in t) return Problem.NO_QUERY
             val web = WebUrl.parse(t) ?: return Problem.NOT_WEB
             if (QUERY !in web.rest) return Problem.NO_QUERY
-            if (web.userInfo != null) return Problem.NOT_WEB
+            if (web.userInfo != null) return Problem.USER_INFO
             return null
         }
 

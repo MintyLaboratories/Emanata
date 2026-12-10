@@ -51,15 +51,16 @@ import kotlin.random.Random
  * [sustain]). Only the shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.ResampleCheckService
- *  [--es do check|time|sustain|all] [--es setups kotlin/8,native/4/big,native/1/little,gpu,gpu/big] [--ei reps 10]
+ *  [--es do check|kept|time|sustain|all] [--es setups kotlin/8,native/4/big,native/1/little,gpu,gpu/big,gpukeep] [--ei reps 10]
  *  [--ei seconds 20] [--ei rounds 2] [--ei cooldown 30] [--es filters lanczos3,lanczos6,bicubic,hermite] [--es rings 0,50,100]
- *  [--es size 1848x2772|screen] [--es source 2000x3000] [--ei idle 5] [--ei pages 0] [--ei idleAfter 0] [--ez trace true]`
+ *  [--es size 1848x2772|screen] [--es sources 2000x3000,4000x6000] [--es source 2000x3000] [--ei idle 5] [--ei pages 0] [--ei idleAfter 0] [--ez trace true]`
  *
  * A setup is `engine[/threads[/cores]]`: Kotlin or native code on that many workers, native
  * workers pinned to the large or little cores ([CpuCores]), to the fastest alone (`prime`),
  * or left to the system (`any`); a little setup runs as work nobody waits on (`Urgency`).
  * The GPU's calling thread is placed the same way (`gpu/big`); plain `gpu` leaves it to the
- * system.
+ * system. `gpukeep` is the GPU keeping its output on the GPU, in a hardware bitmap
+ * ([NativeResampler.resampleKept]).
  *
  * - check: native CPU and GPU against the model on small noise images (every filter,
  *   anti-ringing, linear light, translucency, windows), and the CPU against the shipping
@@ -67,8 +68,9 @@ import kotlin.random.Random
  *   each engine's outputs (`digest`): equal digests across builds mean bit-identical output.
  *   Also the GPU band with a stop callback, and trimming ([checkGpuBand]); then a GPU job
  *   canceled before its second chunk ([canceledGpuCheck]), and one a memory trim arrives
- *   during ([trimAtCloseCheck]).
- * - time: a 2000x3000 and a 4000x6000 page shrunk to `size` (by default 1848x2772 on every
+ *   during ([trimAtCloseCheck]). Then the kept output against the copied one ([keptCheck];
+ *   alone with `kept`).
+ * - time: synthetic pages of each of `sources` (by default 2000x3000 and 4000x6000) resampled to `size` (by default 1848x2772 on every
  *   device, so runs compare across devices; `screen`: the 2000x3000 page fit to this screen
  *   held upright, as calibration does)
  *   by each setup, filter and anti-ringing strength when shrinking (`rings`, default the
@@ -132,6 +134,8 @@ class ResampleCheckService : Service() {
         val asSized = intent?.getStringExtra("size")
         val asSource = intent?.getStringExtra("source")
         val source = ResampleRuns.source(asSource)
+        val asSources = intent?.getStringExtra("sources")
+        val sources = ResampleRuns.sources(asSources)
         val idle = intent?.getIntExtra("idle", 5)?.coerceIn(1, 600) ?: 5
         val pageLimit = intent?.getIntExtra("pages", 0)?.coerceIn(0, 1_000_000) ?: 0
         val idleAfter = intent?.getIntExtra("idleAfter", 0)?.coerceIn(0, 600) ?: 0
@@ -151,13 +155,15 @@ class ResampleCheckService : Service() {
                 if (asked != null && timed.size != asked.size) log(JSONObject().put("failed", "unreadable setups: $asked"))
                 if (size == null) log(JSONObject().put("failed", "unreadable size: $asSized"))
                 if (source == null) log(JSONObject().put("failed", "unreadable source: $asSource"))
+                if (sources == null) log(JSONObject().put("failed", "unreadable sources: $asSources"))
                 val cores = CpuCores.device
                 log(
                     JSONObject().put("big", java.lang.Long.toBinaryString(cores.big)).put("little", java.lang.Long.toBinaryString(cores.little))
                         .put("threads", now).put("laterThreads", later).put("conditions", conditions())
                 )
                 if (what == "check" || what == "all") check()
-                if ((what == "time" || what == "all") && size != null) time(timed, filters, rings, reps, size)
+                if (what == "kept") keptCheck()
+                if ((what == "time" || what == "all") && size != null && sources != null) time(timed, filters, rings, reps, size, sources)
                 if ((what == "sustain" || what == "all") && size != null && source != null) {
                     sustain(sustained, seconds, rounds, cooldown, idle, source, size, Scaling(filters.first(), 0, rings.first()), pageLimit, idleAfter)
                 }
@@ -276,6 +282,98 @@ class ResampleCheckService : Service() {
         }
         canceledGpuCheck()
         trimAtCloseCheck()
+        keptCheck()
+    }
+
+    /**
+     * The GPU keeping its output on the GPU ([NativeResampler.resampleKept]) against the GPU
+     * copying it back, on the check's small cases (each read back once through a software
+     * copy) and on synthetic pages at reading sizes: the largest channel difference, whether
+     * every output is a hardware bitmap and its byte count; then [KEPT_TURNS] kept pages made
+     * and recycled in turn, with the app's graphics memory before and after (`graphicsKb`,
+     * `Debug.MemoryInfo` "summary.graphics"): a leak grows it by a page's buffer per turn.
+     */
+    private fun keptCheck() {
+        val result = JSONObject().put("check", "gpu kept vs copied")
+        if (!NativeResampler.keepUsable()) {
+            log(result.put("usable", false).put("ok", Build.VERSION.SDK_INT < Build.VERSION_CODES.Q))
+            return
+        }
+        var worst = 0
+        var failed = 0
+        var cases = 0
+        var allHardware = true
+        val digest = CRC32()
+        val sized = listOf(
+            Case(1000, 1500, Resampler.Window.of(1000, 1500), 1848, 2772, Scaling.DEFAULT),
+            Case(2000, 3000, Resampler.Window.of(2000, 3000), 1848, 2772, Scaling.DEFAULT),
+            Case(2000, 3000, Resampler.Window.of(2000, 3000), 1232, 1848, Scaling(ScaleFilter.LANCZOS6, 0, 100)),
+            Case(3000, 4000, Resampler.Window.of(3000, 4000), 128, 171, Scaling.DEFAULT)
+        )
+        val small = ScaleFilter.entries.flatMap { f ->
+            listOf(Case(61, 47, Resampler.Window.of(61, 47), 17, 13, Scaling(f, 30, 75)), Case(50, 70, Resampler.Window(0.0, 11.25, 50.0, 47.5), 20, 19, Scaling(f, 0, 50)))
+        }
+        try {
+            for ((i, c) in (sized + small).withIndex()) {
+                for (linear in listOf(false, true)) for (opaque in listOf(true, false)) {
+                    val src = if (i < sized.size && opaque) SyntheticPage.draw(c.srcW, c.srcH) else noise(c.srcW, c.srcH, 100 + i, opaque)
+                    val copied = Bitmap.createBitmap(c.dstW, c.dstH, Bitmap.Config.ARGB_8888)
+                    var kept: Bitmap? = null
+                    var read: Bitmap? = null
+                    try {
+                        cases++
+                        kept = NativeResampler.resampleKept(src, c.window, c.dstW, c.dstH, linear, c.scaling)
+                        val ran = NativeResampler.resample(src, copied, c.window, linear, c.scaling, engine = PixelEngine.GPU, fallback = false)
+                        if (kept == null || !ran) {
+                            failed++
+                            continue
+                        }
+                        allHardware = allHardware && kept.config == Bitmap.Config.HARDWARE && !kept.isMutable
+                        if (i == 1 && linear == false && opaque) result.put("pageByteCount", kept.byteCount).put("pageAllocationByteCount", kept.allocationByteCount)
+                        read = kept.copy(Bitmap.Config.ARGB_8888, false)
+                        val got = premultipliedPixels(read)
+                        val want = premultipliedPixels(copied)
+                        for (k in got.indices) {
+                            worst = max(worst, channelDiff(got[k], want[k]))
+                            digest.update(got[k])
+                        }
+                    } finally {
+                        src.recycle()
+                        copied.recycle()
+                        kept?.recycle()
+                        read?.recycle()
+                    }
+                }
+            }
+            result.put("cases", cases).put("failed", failed).put("maxDiff", worst).put("hardware", allHardware).put("digest", "%08x".format(digest.value))
+            val page = SyntheticPage.draw(2000, 3000)
+            try {
+                val window = Resampler.Window.of(2000, 3000)
+                NativeResampler.resampleKept(page, window, 1848, 2772, false, Scaling.DEFAULT)?.recycle()
+                System.gc()
+                SystemClock.sleep(200)
+                val before = graphicsKb()
+                repeat(KEPT_TURNS) { NativeResampler.resampleKept(page, window, 1848, 2772, false, Scaling.DEFAULT)?.recycle() }
+                System.gc()
+                SystemClock.sleep(200)
+                val after = graphicsKb()
+                result.put("turns", KEPT_TURNS).put("graphicsKb", JSONObject().put("before", before).put("after", after))
+                // Less than one page's buffer (about 20 MB) left over after all the turns.
+                result.put("ok", failed == 0 && worst == 0 && allHardware && after - before < 1848L * 2772 * 4 / 1024)
+            } finally {
+                page.recycle()
+            }
+        } catch (t: Throwable) {
+            result.put("failed", "${t.javaClass.simpleName}: ${t.message}").put("ok", false)
+        }
+        log(result)
+    }
+
+    /** The app's graphics memory in KB (`summary.graphics`), -1 where unknown. */
+    private fun graphicsKb(): Long {
+        val info = android.os.Debug.MemoryInfo()
+        android.os.Debug.getMemoryInfo(info)
+        return info.getMemoryStat("summary.graphics")?.toLongOrNull() ?: -1L
     }
 
     /**
@@ -474,9 +572,13 @@ class ResampleCheckService : Service() {
 
     // ------------------------------------------------------------------ time
 
-    /** Each setup shrinking the pages to [size], width by height. */
-    private fun time(setups: List<Setup>, filters: List<ScaleFilter>, rings: List<Int>, reps: Int, size: Pair<Int, Int>) {
-        for ((w, h) in listOf(2000 to 3000, 4000 to 6000)) {
+    /**
+     * Each setup resampling each of [sources] to [size], width by height; `allocMs`: making
+     * the output bitmap, within `wallMs`; `freezeMs`: the immutable copy the reader makes of
+     * a mutable result before showing it, after `wallMs` (0 for a hardware bitmap).
+     */
+    private fun time(setups: List<Setup>, filters: List<ScaleFilter>, rings: List<Int>, reps: Int, size: Pair<Int, Int>, sources: List<Pair<Int, Int>>) {
+        for ((w, h) in sources) {
             val page = SyntheticPage.draw(w, h)
             try {
                 for (filter in filters) for (ring in rings) {
@@ -485,15 +587,26 @@ class ResampleCheckService : Service() {
                     val heat = ResampleRuns.Heat().apply { see(before.getInt("thermal")) }
                     val walls = setups.associateWith { ArrayList<Double>() }
                     val cpus = setups.associateWith { ArrayList<Double>() }
+                    val allocs = setups.associateWith { ArrayList<Double>() }
+                    val freezes = setups.associateWith { ArrayList<Double>() }
                     for ((round, order) in ResampleRuns.interleaved(setups, 2 + reps).withIndex()) {
                         for (s in order) {
                             val cpu0 = Process.getElapsedCpuTime()
                             val t0 = SystemClock.elapsedRealtimeNanos()
-                            run(s, page, size.first, size.second, scaling).recycle()
+                            val made = run(s, page, size.first, size.second, scaling)
                             val wall = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+                            val cpu = (Process.getElapsedCpuTime() - cpu0).toDouble()
+                            // What the reader adds before showing a mutable result: an immutable copy (PageAdapter.frozen).
+                            val f0 = SystemClock.elapsedRealtimeNanos()
+                            val frozen = if (made.isMutable) made.copy(Bitmap.Config.ARGB_8888, false) else null
+                            val freeze = (SystemClock.elapsedRealtimeNanos() - f0) / 1e6
+                            frozen?.recycle()
+                            made.recycle()
                             if (round >= 2) {
                                 walls.getValue(s) += wall
-                                cpus.getValue(s) += (Process.getElapsedCpuTime() - cpu0).toDouble()
+                                cpus.getValue(s) += cpu
+                                allocs.getValue(s) += lastAllocNs / 1e6
+                                freezes.getValue(s) += freeze
                             }
                             heat.see(thermal())
                         }
@@ -505,6 +618,7 @@ class ResampleCheckService : Service() {
                         log(
                             JSONObject().put("time", s.key).put("page", "${w}x$h").put("to", "${size.first}x${size.second}").put("filter", filter.key).put("downRing", ring)
                                 .put("wallMs", summary(walls.getValue(s))).put("cpuMs", summary(cpus.getValue(s)))
+                                .put("allocMs", summary(allocs.getValue(s))).put("freezeMs", summary(freezes.getValue(s)))
                                 .put("before", before).put("after", after).put("thermalPeak", heat.peak).put("conditions", conditions)
                                 .put("valid", conditions.getBoolean("valid") && heat.cool)
                         )
@@ -583,11 +697,23 @@ class ResampleCheckService : Service() {
 
     // ------------------------------------------------------------------ engines and pixels
 
+    /** Nanoseconds the last [run] took to make its output bitmap; 0 for Kotlin's. */
+    private var lastAllocNs = 0L
+
     /** [src] shrunk to [w] x [h] by [setup]; the engine must not fall back. */
     private fun run(setup: Setup, src: Bitmap, w: Int, h: Int, scaling: Scaling): Bitmap {
         val window = Resampler.Window.of(src.width, src.height)
+        lastAllocNs = 0L
         if (setup.engine == PixelEngine.KOTLIN) return kotlinResample(src, w, h, window, scaling, setup.threads)
+        if (setup.kept) {
+            NativeResampler.pinned = setup.cores != Cores.ANY
+            return checkNotNull(NativeResampler.resampleKept(src, window, w, h, false, scaling, urgent = { true }, pin = NativeResampler.pinned)) {
+                "${setup.key} did not run"
+            }
+        }
+        val made = SystemClock.elapsedRealtimeNanos()
         val dst = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        lastAllocNs = SystemClock.elapsedRealtimeNanos() - made
         NativeResampler.threads = setup.threads
         NativeResampler.laterThreads = setup.threads
         NativeResampler.pinned = setup.cores != Cores.ANY
@@ -668,5 +794,8 @@ class ResampleCheckService : Service() {
         const val TAG = "ResampleCheck"
         const val CHANNEL = "resample_check"
         const val NOTIFICATION_ID = 7305
+
+        /** Kept pages made and recycled in [keptCheck]'s leak check. */
+        const val KEPT_TURNS = 100
     }
 }

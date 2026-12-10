@@ -333,4 +333,42 @@ class ChannelZipReaderTest {
             }
         }
     }
+
+    @Test
+    fun anEntryLongerThanARunWithAShorterLocalHeaderAsksForNoByteTwice() {
+        val random = Random(10)
+        // Local extra fields shorter than the directory's: the data starts before the guessed place, inside the first stream.
+        val pages = listOf(
+            Page("a.jpg", ByteArray(20_000) { random.nextInt().toByte() }, stored = true, local = 4, central = 300),
+            Page("b.jpg", ByteArray(24_000) { random.nextInt(150).toByte() }, stored = false, local = 4, central = 300),
+        )
+        // Fillers keep the pages out of the runs fetched for the file's ends.
+        val ends = RemoteChannel.MIN_BLOCK_BYTES * 2
+        val bytes = zipOf(pages, before = ends, after = ends)
+        val asked = IntArray(bytes.size)
+        val input = object : RemoteInput {
+            override val length: Long = bytes.size.toLong()
+
+            override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                if (position >= bytes.size) return -1
+                val n = minOf(count, bytes.size - position.toInt())
+                for (i in position.toInt() until position.toInt() + n) asked[i]++
+                System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+                return n
+            }
+
+            override fun close() {}
+        }
+        // Runs shorter than each entry, the next fetched ahead at once: one fetched ahead and let go would be asked for again.
+        val channel = RemoteChannel(input, maxBlock = 4096, background = { it.run() })
+        ChannelZipReader(channel, "UTF-8").use { reader ->
+            for (page in pages) {
+                asked.fill(0)
+                assertArrayEquals(page.name, page.data, reader.read(reader.entries.first { it.path == page.name }) { it.readBytes() })
+                val twice = asked.indices.filter { asked[it] > 1 }
+                assertTrue("${page.name}: ${twice.size} bytes asked for twice, the first at ${twice.firstOrNull()}", twice.isEmpty())
+                assertTrue(page.name, channel.aheads > 0)
+            }
+        }
+    }
 }

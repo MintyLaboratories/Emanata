@@ -258,6 +258,10 @@ object Decoders {
         }
     }
 
+    /** True while this thread's next page decode is for the screen alone ([forScreen]); for tests. */
+    @VisibleForTesting
+    internal fun screenPending(): Boolean = screens.get() == true
+
     /** True when this thread decodes for [forScreen], which this first call takes up. */
     private fun takeScreen(): Boolean {
         if (screens.get() != true) return false

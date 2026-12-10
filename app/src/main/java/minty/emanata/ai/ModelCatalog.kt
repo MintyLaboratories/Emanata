@@ -190,10 +190,10 @@ object ModelCatalog {
 
     /**
      * ArtCNN DS's sizes, lightest first: 4 blocks of 16 or 32 filters. Page times in the tiles
-     * the reader's tile timing ([TileTiming]) picked, the slower where picks differed (GPU fp16,
-     * thermal status 0, median of 10 pages; debug and bench builds, which time alike within a
-     * few percent): C4F16 1.84 s (picked 192 and 512 px tiles: 1.15 to 1.84 s), C4F32 1.75 s
-     * (384 px).
+     * the reader's tile timing ([TileTiming]) picked, the slower where picks or builds differed
+     * (GPU fp16, thermal status 0, median of 10 pages; debug and bench builds, alike at C4F32's
+     * 384 px tile, 35 % apart at C4F16's 512 px at equal GPU clocks, as docs/development.md
+     * lists): C4F16 1.84 s (picked 192 and 512 px tiles: 1.15 to 1.84 s), C4F32 1.75 s (384 px).
      */
     val ARTCNN_LEVELS = listOf("C4F16", "C4F32")
 

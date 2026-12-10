@@ -9,6 +9,7 @@ import minty.emanata.testing.awaitUntil
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Test
@@ -21,6 +22,8 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 class RemoteChannelTest {
@@ -160,6 +163,7 @@ class RemoteChannelTest {
         Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         RemoteChannel.heapRoom = heapRoom
         RemoteChannel.heapMax = heapMax
+        RemoteChannel.beforeAheadArray = {}
     }
 
     @Test
@@ -455,10 +459,12 @@ class RemoteChannelTest {
             assertEquals(2, channel.aheads)
             assertTrue(input.started.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
             channel.close()
-            assertEquals(0L, RemoteChannel.aheadBytes)
+            // The run never started is let go at once; the one under way stays counted while it still asks for bytes.
+            assertEquals(16_384L, RemoteChannel.aheadBytes)
             input.go.countDown()
             background.shutdown()
             assertTrue(background.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            assertEquals(0L, RemoteChannel.aheadBytes)
             // The read under way was let finish; neither its rest nor the next run was asked for.
             assertEquals(listOf(0L, 16_384L), input.asked.toList())
         } finally {
@@ -480,10 +486,15 @@ class RemoteChannelTest {
             assertTrue(input.started.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
             // Reading on inside the second run coming lets the first go unread.
             channel.position(40_000)
-            // Let go once the read below has let both runs go, their bytes back in the budget: the first dropped unread, the second waited on.
+            // Let go once the read below has let both runs go and waits on the second.
+            val reader = Thread.currentThread()
             val opener = FutureTask {
                 try {
-                    awaitUntil("the read to let both runs coming ahead go") { RemoteChannel.aheadBytes == budget }
+                    awaitUntil("the read to wait on the second run coming ahead") {
+                        reader.stackTrace.any { it.className == FutureTask::class.java.name && it.methodName == "get" }
+                    }
+                    // Both still counted: the first, dropped unread, while its fill is under way; the second, queued behind it.
+                    assertEquals(budget + 32_768, RemoteChannel.aheadBytes)
                 } finally {
                     input.go.countDown()
                 }
@@ -495,6 +506,7 @@ class RemoteChannelTest {
             channel.close()
             background.shutdown()
             assertTrue(background.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            assertEquals(budget, RemoteChannel.aheadBytes)
             assertTrue(input.asked.toList().toString(), input.asked.none { it in 16_385L until 32_768L })
         } finally {
             background.shutdownNow()
@@ -586,14 +598,16 @@ class RemoteChannelTest {
     fun aRunAChannelReadsIsNotFilledAgainWhenAStreamLetsItGoAsRunsComeAhead() {
         val big = ByteArray(40_000) { (it * 7 + it / 251).toByte() }
         val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, maxCached = 4096, background = now)
-        // As the channel starts runs ahead, a stream keeps a run of its own: past what is kept, the channel's run is let go.
+        // Just before the channel's first run ahead takes an array, a stream keeps a run of its own: past what is kept,
+        // the channel's run, were it kept by then, is let go and its array spare.
         var streamed = false
-        RemoteChannel.heapRoom = {
+        // Room on any heap, so the run ahead reaches its array whatever the test JVM holds.
+        RemoteChannel.heapRoom = { Long.MAX_VALUE / 2 }
+        RemoteChannel.beforeAheadArray = {
             if (!streamed) {
                 streamed = true
                 assertArrayEquals(big.copyOfRange(30_000, 34_096), channel.streamAt(30_000, 4096).use { it.readBytes() })
             }
-            Long.MAX_VALUE / 2
         }
         channel.expect(0, 20_000)
         val dst = ByteBuffer.allocate(4096)
@@ -675,6 +689,111 @@ class RemoteChannelTest {
         }
         assertEquals(listOf(0L to 4096, 12_000L to 4096, 16_096L to 3_904), input.asked)
         assertEquals(budget, RemoteChannel.aheadBytes)
+    }
+
+    @Test
+    fun aStreamClosedWhileItsRunComingAheadIsFetchedKeepsItCountedUntilTheFillStops() {
+        val big = ByteArray(20_000) { (it * 7).toByte() }
+        val input = Gated(big, first = 4096)
+        val background = Executors.newSingleThreadExecutor()
+        val budget = RemoteChannel.aheadBytes
+        try {
+            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, background = background)
+            channel.streamAt(0, 20_000).use { stream ->
+                assertArrayEquals(big.copyOf(4096), stream.readNBytes(4096))
+                assertTrue(input.started.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            }
+            // Its fill still asks for bytes: they stay counted against the budget all channels share.
+            assertEquals(budget + 4096, RemoteChannel.aheadBytes)
+            input.go.countDown()
+            awaitUntil("the fill let go to stop") { RemoteChannel.aheadBytes == budget }
+            channel.close()
+            background.shutdown()
+            assertTrue(background.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            // The read under way was let finish, and nothing more asked for.
+            assertEquals(listOf(0L, 4096L), input.asked.toList())
+        } finally {
+            input.go.countDown()
+            background.shutdownNow()
+        }
+    }
+
+    /**
+     * [bytes] on a share whose reads in the background take a while, each checking, as it
+     * ends, that the runs coming ahead counted in the shared budget cover what background
+     * reads are asking for at that moment; [short] notes the first time they do not.
+     */
+    private class SlowAhead(private val bytes: ByteArray) : RemoteInput {
+        override val length: Long = bytes.size.toLong()
+        private val lock = Any()
+        private var asking = 0L
+        val checks = AtomicInteger()
+        val short = AtomicReference<String?>()
+
+        override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+            if (position >= bytes.size) return -1
+            val n = minOf(count.toLong(), bytes.size - position).toInt()
+            System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+            return n
+        }
+
+        override val background: RemoteInput = object : RemoteInput {
+            override val length: Long get() = this@SlowAhead.length
+
+            override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                synchronized(lock) { asking += count }
+                try {
+                    Thread.sleep(2)
+                    // A run's budget is taken before its fill asks and freed after: under the lock, no read starts or ends.
+                    synchronized(lock) {
+                        checks.incrementAndGet()
+                        val counted = RemoteChannel.aheadBytes
+                        if (counted < asking) short.compareAndSet(null, "$asking bytes asked for ahead, $counted counted")
+                    }
+                    return this@SlowAhead.read(position, buffer, offset, count)
+                } finally {
+                    synchronized(lock) { asking -= count }
+                }
+            }
+
+            override fun close() {}
+        }
+
+        override fun close() {}
+    }
+
+    @Test
+    fun runsComingAheadStayCountedWhileTheirFillsAskForBytes() {
+        val big = Random(23).let { r -> ByteArray(200_000) { r.nextInt().toByte() } }
+        val input = SlowAhead(big)
+        val threads = 4
+        val pool = Executors.newFixedThreadPool(threads)
+        val background = Executors.newFixedThreadPool(4)
+        val budget = RemoteChannel.aheadBytes
+        try {
+            // Few runs kept, so most reads fetch; streams closed half read let go of the runs they have coming.
+            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 16_384, background = background)
+            val jobs = (0 until threads).map { t ->
+                pool.submit(Callable {
+                    val r = Random(t)
+                    repeat(60) {
+                        val at = r.nextInt(big.size)
+                        val length = r.nextInt(1, 30_000)
+                        val until = minOf(big.size, at + length)
+                        val got = channel.streamAt(at.toLong(), length.toLong()).use { readOut(it, r, until - at, half = r.nextInt(4) != 0) }
+                        assertArrayEquals(big.copyOfRange(at, at + got.size), got)
+                    }
+                })
+            }
+            for (job in jobs) job.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            channel.close()
+            awaitUntil("the runs coming ahead to stop") { RemoteChannel.aheadBytes == budget }
+            assertTrue("${input.checks.get()} checks", input.checks.get() > 100)
+            assertNull(input.short.get(), input.short.get())
+        } finally {
+            pool.shutdownNow()
+            background.shutdownNow()
+        }
     }
 
     /** Streams at random places one after another, some bytes seeded first: with all of it kept, no byte is asked for twice. */
@@ -802,7 +921,8 @@ class RemoteChannelTest {
                 start.countDown()
                 for (job in jobs) job.get(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
                 channel.close()
-                assertEquals("round $round", budget, RemoteChannel.aheadBytes)
+                // Runs let go while being fetched stay counted until their fills stop.
+                awaitUntil("round $round's runs coming ahead to stop") { RemoteChannel.aheadBytes == budget }
             }
         } finally {
             pool.shutdownNow()

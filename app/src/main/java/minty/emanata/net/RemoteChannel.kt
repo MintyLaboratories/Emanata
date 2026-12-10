@@ -7,9 +7,11 @@ import java.nio.ByteBuffer
 import java.nio.channels.ClosedChannelException
 import java.nio.channels.NonWritableChannelException
 import java.nio.channels.SeekableByteChannel
+import java.util.concurrent.Callable
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.FutureTask
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -82,16 +84,67 @@ class RemoteChannel(
     }
 
     /**
-     * A run being fetched in the background, [length] bytes from [start], counted in [BUDGET]
-     * until let go; one let go unread is [dropped], and its fetch stops asking for more.
+     * A run being fetched in the background by [fill], [length] bytes from [start], counted in
+     * [BUDGET] until let go ([release]) and its fill has ended or will never start: a fill let
+     * go while under way still holds its array and asks for bytes. One let go unread is
+     * [dropped], and its fetch stops asking for more.
      */
-    private class Ahead(val start: Long, val length: Int) {
-        lateinit var task: FutureTask<ByteArray>
-
+    private class Ahead(val start: Long, val length: Int, fill: (Ahead) -> ByteArray) {
         @Volatile
         var dropped = false
 
+        @Volatile
+        private var released = false
+
+        /** [QUEUED], then [FILLING] while [task] runs, then [ENDED]. */
+        private val state = AtomicInteger(QUEUED)
+        private val counted = AtomicBoolean(true)
+
+        val task: FutureTask<ByteArray> = object : FutureTask<ByteArray>(Callable { fill(this@Ahead) }) {
+            override fun run() {
+                state.compareAndSet(QUEUED, FILLING)
+                try {
+                    super.run()
+                } finally {
+                    state.set(ENDED)
+                    if (released) free()
+                }
+            }
+        }
+
         fun holds(at: Long) = at >= start && at < start + length
+
+        /**
+         * Lets go of this run, read by its taker, or [unread]: then its fetch is canceled and asks
+         * for nothing more. Its budget is freed now when its fill has ended or will never start,
+         * else when the fill ends.
+         */
+        fun release(unread: Boolean) {
+            released = true
+            if (unread) {
+                dropped = true
+                task.cancel(false)
+            }
+            // A fill still queued once canceled never starts; one under way frees the budget as it ends.
+            val now = state.get()
+            if (now == ENDED || (unread && now == QUEUED)) free()
+        }
+
+        /**
+         * This run's bytes, waited for; its budget is freed as they come, the fill having stopped
+         * asking for bytes, before [task] itself ends.
+         */
+        fun take(): ByteArray = task.get().also { free() }
+
+        private fun free() {
+            if (counted.compareAndSet(true, false)) BUDGET.addAndGet(-length.toLong())
+        }
+
+        private companion object {
+            const val QUEUED = 0
+            const val FILLING = 1
+            const val ENDED = 2
+        }
     }
 
     /** Kept runs, least recently used first; under [keptLock]. */
@@ -228,20 +281,16 @@ class RemoteChannel(
         repeat(i) { drop(coming.first(), unread = true) }
         val a = coming.first()
         drop(a)
-        val bytes = runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()
+        val bytes = runCatching { Timing.span("share read ahead wait") { input.awaiting { a.take() } } }.getOrNull()
         if (bytes == null || bytes.isEmpty()) return null
         lastEnd = a.start + bytes.size
         return Run(a.start, bytes)
     }
 
-    /** Lets go of [a]; one [unread] is canceled, its fetch asking for nothing more. */
+    /** Lets go of [a]; one [unread] is canceled, its fetch asking for nothing more ([Ahead.release]). */
     private fun drop(a: Ahead, unread: Boolean = false) {
         if (!coming.remove(a)) return
-        BUDGET.addAndGet(-a.length.toLong())
-        if (unread && !a.task.isDone) {
-            a.dropped = true
-            a.task.cancel(false)
-        }
+        a.release(unread)
     }
 
     private fun fetch(at: Long, wanted: Int): Run {
@@ -342,21 +391,20 @@ class RemoteChannel(
                 return
             }
             val start = next
+            beforeAheadArray()
             val bytes = arrayOf(length)
-            val a = Ahead(start, length)
-            val task = FutureTask {
-                val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !a.dropped } }
+            val a = Ahead(start, length) { self ->
+                val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !self.dropped } }
                 if (n == length) bytes else bytes.copyOf(n)
             }
-            a.task = task
             coming.addLast(a)
             counted(ahead = true)
             window = maxOf(window, length)
             next += length
             try {
-                background.execute(task)
+                background.execute(a.task)
             } catch (e: RuntimeException) {
-                drop(a)
+                drop(a, unread = true)
                 return
             }
         }
@@ -484,8 +532,8 @@ class RemoteChannel(
                 return null
             }
             coming = null
-            BUDGET.addAndGet(-a.length.toLong())
-            return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
+            a.release(unread = false)
+            return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.take() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
 
         /** A run from [at] up to [maxBlock], ending where a run coming ahead or the next kept run starts. */
@@ -513,10 +561,9 @@ class RemoteChannel(
                 BUDGET.addAndGet(-length.toLong())
                 return
             }
-            val a = Ahead(start, length)
-            a.task = FutureTask {
+            val a = Ahead(start, length) { self ->
                 val bytes = ByteArray(length)
-                val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !a.dropped } }
+                val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !self.dropped } }
                 if (n == length) bytes else bytes.copyOf(n)
             }
             coming = a
@@ -524,17 +571,14 @@ class RemoteChannel(
             try {
                 background.execute(a.task)
             } catch (e: RuntimeException) {
-                coming = null
-                BUDGET.addAndGet(-length.toLong())
+                letGo(a)
             }
         }
 
-        /** Lets go of [a], coming ahead unread: its budget is freed, its fetch canceled and asking for nothing more. */
+        /** Lets go of [a], coming ahead unread: its fetch canceled and asking for nothing more, its budget freed once the fill stops ([Ahead.release]). */
         private fun letGo(a: Ahead) {
             coming = null
-            BUDGET.addAndGet(-a.length.toLong())
-            a.dropped = true
-            a.task.cancel(false)
+            a.release(unread = true)
         }
 
         /** Lets go of the run held; one coming ahead is canceled, its fetch asking for nothing more. */
@@ -619,7 +663,7 @@ class RemoteChannel(
         /** How long a stream's runs must have grown before the next is fetched ahead: header walks never get there. */
         const val AHEAD_FROM_BYTES = 1 shl 20
 
-        /** What all channels together may have fetched ahead and not read yet. */
+        /** What all channels together may have coming ahead: runs being fetched, or fetched and not read yet. */
         const val MAX_AHEAD_BYTES = 64L shl 20
 
         /** How many runs a stream has coming ahead at most. */
@@ -641,6 +685,9 @@ class RemoteChannel(
         /** The heap free now, and its most; runs come ahead only while a quarter of it stays free. Replaced in tests. */
         internal var heapRoom: () -> Long = { Runtime.getRuntime().let { it.maxMemory() - (it.totalMemory() - it.freeMemory()) } }
         internal var heapMax: () -> Long = { Runtime.getRuntime().maxMemory() }
+
+        /** Runs just before a channel's run ahead takes its array ([fetchAhead]); replaced in tests. */
+        internal var beforeAheadArray: () -> Unit = {}
 
         /** True while battery saver holds back read-ahead (the Battery settings): no run is fetched ahead. */
         @Volatile

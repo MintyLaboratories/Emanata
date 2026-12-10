@@ -142,7 +142,7 @@ Time with it, not the debug build, which is debuggable and runs the app's own co
 
 ### JVM benchmarks
 
-Unit-test classes named `*Bench` time pure Kotlin code on the PC JVM. They skip unless `EMANATA_BENCH` is set:
+Unit-test classes named `*Bench` time app code on the PC JVM (`DeJpegBench` under Robolectric's native graphics). They skip unless `EMANATA_BENCH` is set:
 
 ```bash
 EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun
@@ -301,7 +301,7 @@ ArtCNN and CuNNy DS 2x (GPU fp16), ms per page at each tile size (bench build, t
 | ArtCNN C4F32 | 1949 | 2189 | 1727 | 1589 | 384: 1744, 384: 1732 | 1750 |
 
 - The tile timing ranks sizes by an isolated noise tile's time per core pixel, so its pick depends on the GPU clock while it times (8x32: 384 px with the GPU at 545 MHz, 192 px at 285 MHz, where 384 px tiles passed 150 ms), and the cheapest tile per pixel need not make the fastest page (4x12: 1.5 s in the 512 px tiles it picked, 0.9 s in 384 px).
-- At the same tile the two builds time alike (0 to 6 %) except where the GPU clock differed (4x12 at 512 px, 4x16 and 4x32 at 384 px: 12 to 24 %; C4F16 at 512 px, the bench build 35 % slower).
+- At the same tile the two builds time alike (0 to 6 %) except at four: 4x12 at 512 px (debug 24 % slower, its median GPU clock lower: 220 against 285 MHz); 4x16 and 4x32 at 384 px (debug 12 to 15 % slower) and C4F16 at 512 px (bench 35 % slower; its pages split into 1.0-1.4 s and 1.8-1.9 s), all at the same median clock (285 MHz): run-to-run spread, not the clock. Against a second debug run of C4F16 at 512 px, at a median 421 MHz, the bench build was 42 % slower.
 - The light sizes take 30 to 50 % longer than their work per pixel suggests: a tile's fixed cost stays, and the GPU's clock sampled lower for them (220 to 285 MHz against 545 MHz for 8x32 at 384 px; sampled, not controlled).
 
 Anime4K chains (`ShaderCatalog`, GLES), ms per page in the tiles each picks (388 to 410 px at 1000x1500, 348 to 466 px at 2000x3000), same conditions. 1000x1500 is the catalog time: the slower of two runs, chains of one network shape sharing the slower time. 2000x3000 is one run:

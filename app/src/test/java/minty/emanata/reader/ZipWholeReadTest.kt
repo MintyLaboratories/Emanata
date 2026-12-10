@@ -134,9 +134,10 @@ class ZipWholeReadTest {
     }
 
     /**
-     * [zip] (no comment, ZIP64 end records) with each central record's ZIP64 field holding only
-     * the values its header marks with sentinels, as the format asks; Commons Compress's
-     * Zip64Mode.Always also adds the disk number. The end records follow the shorter directory.
+     * [zip] (no comment, ZIP64 end records, every central record marking its sizes and offset
+     * with sentinels, as Commons Compress's Zip64Mode.Always writes them) with each central
+     * record's ZIP64 field holding only those three values, as the format asks; Zip64Mode.Always
+     * also adds the disk number. The end records follow the shorter directory.
      */
     private fun trimmedZip64(zip: ByteArray): ByteArray {
         val b = ByteBuffer.wrap(zip).order(ByteOrder.LITTLE_ENDIAN)
@@ -154,6 +155,8 @@ class ZipWholeReadTest {
             val extra = b.getShort(p + 30).toInt() and 0xFFFF
             val comment = b.getShort(p + 32).toInt() and 0xFFFF
             val sentinels = listOf(b.getInt(p + 24), b.getInt(p + 20), b.getInt(p + 42)).count { it == -1 }
+            // The trim keeps the field's first values: right only when the marked ones lead it, as all three do.
+            assertEquals(3, sentinels)
             val disk = if (b.getShort(p + 34).toInt() == -1) 4 else 0
             val fields = ByteBuffer.allocate(extra).order(ByteOrder.LITTLE_ENDIAN)
             var at = p + 46 + name

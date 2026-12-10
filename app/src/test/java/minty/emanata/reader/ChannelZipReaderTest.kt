@@ -3,6 +3,7 @@ package minty.emanata.reader
 import minty.emanata.net.RemoteChannel
 import minty.emanata.net.RemoteInput
 import minty.emanata.testing.Waits
+import minty.emanata.testing.awaitUntil
 import org.apache.commons.compress.archivers.zip.UnrecognizedExtraField
 import org.apache.commons.compress.archivers.zip.Zip64Mode
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
@@ -142,7 +143,8 @@ class ChannelZipReaderTest {
                         }
                     }
                 }
-                assertEquals("bytes coming ahead still counted after round $round", budget, RemoteChannel.aheadBytes)
+                // Runs let go while being fetched stay counted until their fills stop.
+                awaitUntil("round $round's runs coming ahead to stop") { RemoteChannel.aheadBytes == budget }
             }
         } finally {
             pool.shutdownNow()
@@ -309,6 +311,9 @@ class ChannelZipReaderTest {
             Page("d.jpg", ByteArray(35_000) { random.nextInt(150).toByte() }, stored = false, local = 4, central = 300),
             Page("e.jpg", ByteArray(20_000) { random.nextInt().toByte() }, stored = true, local = 3_000, central = 9),
             Page("f.jpg", ByteArray(28_000) { random.nextInt(150).toByte() }, stored = false, local = 3_000, central = 9),
+            // Longer by exactly the slack the first fetch allows, and by one byte more.
+            Page("g.jpg", ByteArray(22_000) { random.nextInt().toByte() }, stored = true, local = 9 + SLACK, central = 9),
+            Page("h.jpg", ByteArray(26_000) { random.nextInt(150).toByte() }, stored = false, local = 10 + SLACK, central = 9),
         )
         // Fillers keep the pages out of the runs fetched for the file's ends.
         val ends = RemoteChannel.MIN_BLOCK_BYTES * 2
@@ -327,8 +332,52 @@ class ChannelZipReaderTest {
             for (page in pages.reversed()) {
                 val before = channel.fetches
                 assertArrayEquals(page.name, page.data, reader.read(reader.entries.first { it.path == page.name }) { it.readBytes() })
-                assertEquals(page.name, if (page.local - page.central > 1_000) 2 else 1, channel.fetches - before)
+                assertEquals(page.name, if (page.local - page.central > SLACK) 2 else 1, channel.fetches - before)
             }
         }
+    }
+
+    @Test
+    fun anEntryLongerThanARunWhoseDataStartsInTheFirstStreamAsksForNoByteTwice() {
+        val random = Random(10)
+        // Local extra fields shorter than the directory's, or longer by exactly the slack: the data starts inside the first stream.
+        val pages = listOf(
+            Page("a.jpg", ByteArray(20_000) { random.nextInt().toByte() }, stored = true, local = 4, central = 300),
+            Page("b.jpg", ByteArray(24_000) { random.nextInt(150).toByte() }, stored = false, local = 4, central = 300),
+            Page("c.jpg", ByteArray(22_000) { random.nextInt().toByte() }, stored = true, local = 300 + SLACK, central = 300),
+        )
+        // Fillers keep the pages out of the runs fetched for the file's ends.
+        val ends = RemoteChannel.MIN_BLOCK_BYTES * 2
+        val bytes = zipOf(pages, before = ends, after = ends)
+        val asked = IntArray(bytes.size)
+        val input = object : RemoteInput {
+            override val length: Long = bytes.size.toLong()
+
+            override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+                if (position >= bytes.size) return -1
+                val n = minOf(count, bytes.size - position.toInt())
+                for (i in position.toInt() until position.toInt() + n) asked[i]++
+                System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+                return n
+            }
+
+            override fun close() {}
+        }
+        // Runs shorter than each entry, the next fetched ahead at once: one fetched ahead and let go would be asked for again.
+        val channel = RemoteChannel(input, maxBlock = 4096, background = { it.run() })
+        ChannelZipReader(channel, "UTF-8").use { reader ->
+            for (page in pages) {
+                asked.fill(0)
+                assertArrayEquals(page.name, page.data, reader.read(reader.entries.first { it.path == page.name }) { it.readBytes() })
+                val twice = asked.indices.filter { asked[it] > 1 }
+                assertTrue("${page.name}: ${twice.size} bytes asked for twice, the first at ${twice.firstOrNull()}", twice.isEmpty())
+                assertTrue(page.name, channel.aheads > 0)
+            }
+        }
+    }
+
+    private companion object {
+        /** ChannelZipReader's LOCAL_SLACK_BYTES: how much longer a local name and extra field may be and still come in the first fetch. */
+        const val SLACK = 1024
     }
 }

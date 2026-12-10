@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.BookEntry
 import minty.emanata.data.Bookmark
+import minty.emanata.data.DetailDisplay
 import minty.emanata.data.DropChoice
 import minty.emanata.data.DropDoes
 import minty.emanata.data.HistoryItem
@@ -223,6 +224,16 @@ class ListActivityDropTest {
         val items = activity.moreItems()
         assertTrue(MoreAction.UNDROP in items)
         assertFalse(MoreAction.DROP in items)
+    }
+
+    @Test
+    fun withDetailsHiddenADroppedBookStillReadsDropped() {
+        library.setDropped(listOf(ref(one)), true)
+        prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.HIDDEN)
+        val activity = launch()
+        activity.awaitDropped(one.absolutePath)
+        assertEquals(activity.getString(R.string.dropped_note), activity.holder(one.absolutePath).thumb.contentDescription?.toString())
+        assertNull(activity.holder(two.absolutePath).thumb.contentDescription)
     }
 
     @Test

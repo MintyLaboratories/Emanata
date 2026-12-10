@@ -520,7 +520,7 @@ class BookAdapter(
         holder.title.text = item.label?.let { LibraryOrder.labelText(context, it) } ?: shortName(item)
         val missing = item.presence == Presence.MISSING
         val note = if (missing) context.getString(R.string.presence_missing) else null
-        // Dropped shows in the detail modes; the tint tells it with details hidden.
+        // Dropped shows in the detail modes; the tint, and the cover's description, tell it with details hidden.
         val notes = DetailText.notes(note, if (item.dropped) context.getString(R.string.dropped_note) else null)
         // Empty while unknown: grid cells still hold its line so covers stay even.
         val dense = when {
@@ -556,11 +556,17 @@ class BookAdapter(
         holder.itemView.setOnLongClickListener { onLongClick(item); true }
     }
 
-    /** A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its type icon in that red; others as they are. */
+    /**
+     * A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its
+     * type icon in that red; others as they are. The cover reads "Dropped" to screen readers in
+     * every detail mode.
+     */
     private fun tintDropped(holder: BookHolder, item: BookEntry) {
+        val context = holder.itemView.context
         val dropped = if (item.dropped) MaterialColors.getColor(holder.itemView, R.attr.colorDropped) else null
         holder.thumb.colorFilter = dropped?.let { PorterDuffColorFilter(ColorUtils.setAlphaComponent(it, DROPPED_ALPHA), PorterDuff.Mode.SRC_ATOP) }
-        holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(holder.itemView.context, item))
+        holder.thumb.contentDescription = if (item.dropped) context.getString(R.string.dropped_note) else null
+        holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(context, item))
     }
 
     /**

@@ -2670,9 +2670,10 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     private fun drop(books: List<BookEntry>, choice: DropChoice, one: BookEntry?) {
         val site = one?.let { choice.siteIn(prefs.searchSites) }
         lifecycleScope.launch {
-            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(one.name, one.file, prefs, cacheDir) }
+            val deleting = choice.does == DropDoes.DELETE
+            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(one.name, one.file, prefs, cacheDir, deleting) }
             val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
-            if (choice.does == DropDoes.DELETE) return@launch fileActions.delete(itemsOf(books)) { search() }
+            if (deleting) return@launch fileActions.delete(itemsOf(books)) { search() }
             val refs = refsOf(books)
             if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, true) }
             tellDone(R.string.marked_dropped, refs.size, books.size)

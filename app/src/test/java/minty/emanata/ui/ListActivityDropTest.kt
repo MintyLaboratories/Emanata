@@ -381,6 +381,32 @@ class ListActivityDropTest {
         assertEquals(before, stored())
     }
 
+    @Test
+    fun deleteWithSearchOnAShareAsksAtOnceAndSearchesByTheFileName() {
+        val shareDir = tmp.newFolder("share")
+        val far = Fixtures.zip(
+            File(shareDir, "qc09.cbz"),
+            "ComicInfo.xml" to "<ComicInfo><Series>Quux Chronicle</Series><Number>9</Number></ComicInfo>".toByteArray(),
+            "01.png" to TestImages.png(9, 6)
+        )
+        ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        ShareStore(context).put(FakeRemoteFs.share())
+        Remotes.init(context)
+        val fake = FakeRemoteFs(shareDir)
+        Remotes.connector = { fake }
+        prefs.lastPath = "/net/s1"
+        prefs.dropChoice = DropChoice(DropDoes.DELETE, search = true, site = "Alpha")
+        val activity = launch()
+        activity.dropDialog("/net/s1/qc09.cbz").drop()
+        // The query is made off the main thread before Delete asks.
+        idleUntil("Delete asked") { askedToDelete(far.name) }
+        val ask = ShadowDialog.getLatestDialog() as AlertDialog
+        ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !far.exists() }
+        val started = generateSequence { shadowOf(activity).nextStartedActivity }.toList()
+        assertTrue(started.toString(), started.any { it.data?.toString() == "https://a.example/s?q=qc09" })
+    }
+
     /** A library screen started as the reader starts it after Drop with Delete, with [extra] in [ListActivity.EXTRA_DROP_DELETE]. */
     private fun launchDropDelete(extra: String): ListActivity {
         val intent = android.content.Intent(context, ListActivity::class.java).putExtra(ListActivity.EXTRA_DROP_DELETE, extra)

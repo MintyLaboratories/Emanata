@@ -75,7 +75,7 @@ Values found in the background:
 
 - It asks what to do, starting from the folder's own choice, else Settings' ([Drop](settings.md#drop)):
   - **Search for the book to rate it** on a [search site](settings.md#search-sites) (one book at a time), with the query **Search…** uses. Results open as **Open search results in** says.
-  - **Mark as Dropped**, or **Delete the file**, which asks first as Delete does. From the reader, Delete closes the book and the library asks.
+  - **Mark as Dropped**, or **Delete the file**, which asks first as Delete does. From the reader, Delete closes the book and the library asks. Delete is offered for book files under a location or on a share. With Delete, a book on a share is searched by its file name, so Delete asks without waiting on the share.
   - **Do this for every book in** the folder keeps the choices as that folder's own; unticked, the folder follows Settings again.
 - Marking touches no file. Progress, bookmarks, read marks, favorites and all else kept for the book stay.
 - Dropped is kept by Book ID, so it follows a book moved, renamed or copied, on the device and on shares, and is in backups.

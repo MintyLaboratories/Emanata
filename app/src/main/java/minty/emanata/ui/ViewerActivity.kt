@@ -3866,8 +3866,9 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             val choice = done.choice()
             val site = choice.siteIn(prefs.searchSites)
             lifecycleScope.launch {
-                val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(name, f, prefs, cacheDir) }
-                if (choice.does == DropDoes.DELETE) {
+                val deleting = choice.does == DropDoes.DELETE
+                val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(name, f, prefs, cacheDir, deleting) }
+                if (deleting) {
                     val intent = Intent(this@ViewerActivity, ListActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         .putExtra(ListActivity.EXTRA_DROP_DELETE, ListActivity.handOffDropDelete(f.absolutePath, site?.name, query))

@@ -445,6 +445,16 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
         }
 
+        findPreference<Preference>("drop_default")?.let { pref ->
+            pref.summary = DropDialog.summary(requireContext(), prefs)
+            pref.setOnPreferenceClickListener {
+                DropDialog.showDefault(requireContext(), prefs) {
+                    if (isAdded) pref.summary = DropDialog.summary(requireContext(), prefs)
+                }
+                true
+            }
+        }
+
         findPreference<Preference>("search_sites")?.let { pref ->
             pref.summary = SearchSitesDialog.summary(requireContext(), prefs)
             pref.setOnPreferenceClickListener {

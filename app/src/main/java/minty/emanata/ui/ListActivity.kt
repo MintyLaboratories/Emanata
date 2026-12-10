@@ -73,6 +73,8 @@ import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.Bookmark
 import minty.emanata.data.Crumb
+import minty.emanata.data.DropChoice
+import minty.emanata.data.DropDoes
 import minty.emanata.data.EntryType
 import minty.emanata.data.EntryValues
 import minty.emanata.data.FavoriteClassifier
@@ -154,6 +156,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.UUID
 
 class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
 
@@ -571,7 +574,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (savedInstanceState == null) {
             incomingDir = handleIncoming(intent)
             if (intent.data != null) startTab = TAB_BROWSE
-            appStart = intent.data == null
+            appStart = intent.data == null && !intent.hasExtra(EXTRA_DROP_DELETE)
+            handleDropDelete(intent)
         }
 
         if (!hasStorageAccess()) {
@@ -808,14 +812,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * As the app starts, reopens the book read last where it was left, asking first unless
      * the setting says always: Yes / No, with "Don't ask again" making the answer the
-     * setting ([ResumeMode.afterAnswer]). Nothing is offered for a finished book, nor for
-     * one that is gone.
+     * setting ([ResumeMode.afterAnswer]). Nothing is offered for a finished or dropped book,
+     * nor for one that is gone.
      */
     private fun offerResume() {
         val mode = prefs.startupResume
         if (mode == ResumeMode.NO) return
         val last = library.history().firstOrNull { it.path.isNotEmpty() } ?: return
-        if (library.isRead(last.id) || Remotes.isOrphan(last.path)) return
+        if (library.isRead(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
         val page = last.page.coerceAtLeast(0)
@@ -1604,6 +1608,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             progressPage = item.page,
             favorite = item.id in snap.favoriteBooks,
             read = item.id in snap.read,
+            dropped = item.id in snap.dropped,
             begun = true,
             added = stat?.created ?: 0,
             accessed = snap.accessById[item.id] ?: item.time,
@@ -1632,6 +1637,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             bookmarkPage = bookmark.page,
             favorite = bookmark.id in snap.favoriteBooks,
             read = bookmark.id in snap.read,
+            dropped = bookmark.id in snap.dropped,
             begun = bookmark.id in snap.history,
             added = stat?.created ?: 0,
             // A bookmark counts as accessed when added, or later when its book was read.
@@ -2616,13 +2622,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun onMoreAction(action: MoreAction) {
         val entries = selection.entries
         val one = entries.singleOrNull()
-        val asks = action in MoreAction.CONVERT_GROUP ||
+        val asks = action in MoreAction.CONVERT_GROUP || action == MoreAction.DROP ||
             action == MoreAction.REMOVE_FROM_HISTORY || action == MoreAction.REMOVE_BOOKMARK
         if (!asks) endSelection()
         when (action) {
             MoreAction.CONTINUE_READING -> one?.let { continueReading(it.file) }
             MoreAction.MARK_READ -> markBooks(entries, read = true)
             MoreAction.MARK_UNREAD -> markBooks(entries, read = false)
+            MoreAction.DROP -> dropBooks(entries)
+            MoreAction.UNDROP -> undropBooks(entries)
             MoreAction.MARK_ALL_READ -> markFolders(entries.filter { it.isDir }.map { it.file }, read = true)
             MoreAction.MARK_ALL_UNREAD -> markFolders(entries.filter { it.isDir }.map { it.file }, read = false)
             MoreAction.SET_STARTUP -> one?.let {
@@ -2642,6 +2650,58 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
             MoreAction.REMOVE_BOOKMARK -> removeBookmarks(entries)
+        }
+    }
+
+    /**
+     * Selection ⋮ "Drop…" for the books among [entries]: asks what Drop does, starting from their
+     * folder's own choice, else Settings' ([DropDialog]), and keeps it as the folder's when asked;
+     * then marks the books Dropped, or deletes them once confirmed as Delete asks. Search, for one
+     * book, opens its results on the site chosen.
+     */
+    private fun dropBooks(entries: List<BookEntry>) {
+        val books = entries.filter { !it.isDir }
+        if (books.isEmpty()) return
+        val one = books.singleOrNull()
+        val folder = books.map { it.file.parent }.distinct().singleOrNull()
+        val own = folder?.let { library.folderDrop(it) }
+        val form = DropDialog.Form(
+            this, own ?: prefs.dropChoice, prefs.searchSites.enabled, searchable = one != null,
+            deletable = books.all(::canChangeFiles), folder = folder?.let(::folderName), folderOwn = own != null
+        )
+        val title = one?.let { getString(R.string.drop_title_one, it.name) }
+            ?: resources.getQuantityString(R.plurals.drop_title_many, books.size, books.size)
+        DropDialog.show(this, title, form) { f ->
+            if (folder != null) library.setFolderDrop(folder, if (f.forFolder) f.kept() else null)
+            endSelection()
+            drop(books, f.choice(), one)
+        }
+    }
+
+    /** Drops [books] as [choice] says; Search runs for [one] book only. */
+    private fun drop(books: List<BookEntry>, choice: DropChoice, one: BookEntry?) {
+        val site = one?.let { choice.siteIn(prefs.searchSites) }
+        lifecycleScope.launch {
+            val deleting = choice.does == DropDoes.DELETE
+            val query = if (one == null || site == null) null else withContext(AppDispatchers.io) { DropDialog.query(one.name, one.file, prefs, cacheDir, deleting) }
+            val search = { if (site != null && query != null) WebSearch.open(this@ListActivity, site, query, prefs.searchOpen) }
+            if (deleting) return@launch fileActions.delete(itemsOf(books)) { search() }
+            val refs = refsOf(books)
+            if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, true) }
+            tellDone(R.string.marked_dropped, refs.size, books.size)
+            refreshCurrent()
+            search()
+        }
+    }
+
+    /** Selection ⋮ "Undrop": takes the Dropped mark off the books among [entries]; all else kept for them is as it was. */
+    private fun undropBooks(entries: List<BookEntry>) {
+        val dropped = entries.filter { !it.isDir && it.dropped }
+        lifecycleScope.launch {
+            val refs = refsOf(dropped)
+            if (refs.isNotEmpty()) withContext(AppDispatchers.io) { library.setDropped(refs, false) }
+            tellDone(R.string.marked_undropped, refs.size, dropped.size)
+            refreshCurrent()
         }
     }
 
@@ -2745,10 +2805,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /** The name of the folder at [path] as its crumb shows it: a location's own name at its root. */
-    private fun folderName(path: String): String =
-        roots.firstOrNull { it.path == path }?.name
-            ?: locationName(path).takeIf { Remotes.isRemote(path) && Remotes.relOf(path).isEmpty() }
-            ?: File(path).name
+    private fun folderName(path: String): String = StorageRoot.folderName(path, roots)
 
     /** Lists again after a file operation, showing the item it ended on where it is listed. */
     private fun fileWorkDone(outcome: FileWork.Outcome) {
@@ -3130,7 +3187,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /**
      * What to read next in [dir]: the most recently read book if it is unfinished, else the
-     * first unread book after it, else the first unread book.
+     * first unread book after it, else the first unread book. A dropped book counts as read.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = dir.listFiles()
@@ -3139,10 +3196,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             ?: return null
         if (books.isEmpty()) return null
         val history = library.historyMap()
-        val read = library.readSet()
-        // Books never seen have no history and no read mark.
+        val done = library.readSet() + library.droppedSet()
+        // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
-        fun isRead(f: File) = ids[f]?.let { it in read } == true
+        fun isRead(f: File) = ids[f]?.let { it in done } == true
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
@@ -3230,6 +3287,25 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         super.onNewIntent(intent)
         setIntent(intent)
         handleIncoming(intent)?.let { loadDirectory(it) }
+        handleDropDelete(intent)
+    }
+
+    /**
+     * A book the reader dropped with Delete the file, named by the token in [EXTRA_DROP_DELETE]
+     * ([handOffDropDelete]): asked about as Delete asks, then searched on the site the reader
+     * named, if any. Any other token, or a path that is no book file Drop may delete
+     * ([DropDialog.mayDelete]), deletes nothing and says so; one relaunched from Recents is ignored.
+     */
+    private fun handleDropDelete(intent: Intent) {
+        val token = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
+        intent.removeExtra(EXTRA_DROP_DELETE)
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val drop = takeDropHandOff(token)?.takeIf { DropDialog.mayDelete(this, it.path, roots) }
+            ?: return toast(R.string.drop_delete_not_done)
+        val site = drop.site?.let { prefs.searchSites.enabled(it) }
+        fileActions.delete(listOf(FileClipboard.Item(drop.path, false))) {
+            if (site != null && drop.query != null) WebSearch.open(this, site, drop.query, prefs.searchOpen)
+        }
     }
 
     // ------------------------------------------------------------------ menu
@@ -3716,6 +3792,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private fun listShare(dir: RemoteFile): Result<List<RemoteFile>> = runCatching { dir.entries() }
 
         private const val TAG = "ListActivity"
+
+        /** The token of a book the reader dropped, to delete once confirmed ([handOffDropDelete], [handleDropDelete]). */
+        const val EXTRA_DROP_DELETE = "drop_delete"
+
+        /** A book the reader dropped with Delete the file, held within this process; an intent names it only by [token]. */
+        private class DropHandOff(val token: String, val path: String, val site: String?, val query: String?)
+
+        private var dropHandOff: DropHandOff? = null
+
+        /**
+         * Holds book [path] for the library to ask about deleting, with the [site] name and
+         * [query] to search it by; returns the token to put in [EXTRA_DROP_DELETE]. Only the
+         * latest hand-off is held.
+         */
+        @Synchronized
+        fun handOffDropDelete(path: String, site: String?, query: String?): String =
+            UUID.randomUUID().toString().also { dropHandOff = DropHandOff(it, path, site, query) }
+
+        /** The hand-off [token] names, taken so it acts once; null for any other token. */
+        @Synchronized
+        private fun takeDropHandOff(token: String): DropHandOff? =
+            dropHandOff?.takeIf { it.token == token }?.also { dropHandOff = null }
         private const val TAB_BROWSE = 0
         private const val TAB_FAVORITES = 1
         private const val TAB_HISTORY = 2

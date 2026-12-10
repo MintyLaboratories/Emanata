@@ -1,5 +1,8 @@
 package minty.emanata.data
 
+import minty.emanata.net.Remotes
+import java.io.File
+
 /**
  * A top of browsing that is never climbed above: the device's shared storage, a
  * removable volume (SD card, USB drive) or a network share. [path] is absolute
@@ -20,6 +23,15 @@ data class StorageRoot(val path: String, val name: String, val kind: Kind) {
         /** The innermost of [roots] holding [path], or null when none does. */
         fun of(path: String, roots: List<StorageRoot>): StorageRoot? =
             roots.filter { it.contains(path) }.maxByOrNull { it.path.length }
+
+        /**
+         * The name of the folder at [path] as its crumb shows it: a root's own name at the root,
+         * a share's name at its top even when [roots] does not list it, else the folder's name.
+         */
+        fun folderName(path: String, roots: List<StorageRoot>): String =
+            roots.firstOrNull { it.path == path }?.name
+                ?: Remotes.idOf(path)?.takeIf { Remotes.relOf(path).isEmpty() }?.let { Remotes.share(it)?.name }
+                ?: File(path).name
 
         /**
          * The removable root or share of [path] among [before] that [now] no longer lists

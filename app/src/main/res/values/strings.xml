@@ -222,6 +222,33 @@
     <string name="more_search">Search…</string>
     <string name="search_item_empty">Enter what to search for</string>
     <string name="search_no_browser">No app here opens web pages</string>
+    <!-- A book marked Dropped (abandoned, won't read), as its row and Forget missing books say. -->
+    <string name="dropped_note">Dropped</string>
+    <string name="filter_dropped">Dropped</string>
+    <string name="filter_hide_dropped">Hide dropped books</string>
+    <!-- Drop… and its dialog. -->
+    <string name="more_drop">Drop…</string>
+    <string name="more_undrop">Undrop</string>
+    <string name="drop_title_one">Drop %1$s?</string>
+    <plurals name="drop_title_many">
+        <item quantity="one">Drop %1$d book?</item>
+        <item quantity="other">Drop %1$d books?</item>
+    </plurals>
+    <string name="drop_search">Search for the book to rate it</string>
+    <string name="drop_site">Search site</string>
+    <string name="drop_search_one">For one book at a time</string>
+    <string name="drop_mark">Mark as Dropped</string>
+    <string name="drop_delete">Delete the file</string>
+    <string name="drop_delete_cannot">Cannot be deleted here</string>
+    <string name="drop_delete_not_done">The book was not deleted</string>
+    <!-- %1$s: the folder's name. -->
+    <string name="drop_folder">Do this for every book in %1$s</string>
+    <string name="drop_button">Drop</string>
+    <string name="marked_dropped">Marked as Dropped</string>
+    <string name="marked_undropped">Dropped mark removed</string>
+    <string name="pref_drop">Drop</string>
+    <!-- %1$s: a search site; %2$s: what Drop does then, as "Mark as Dropped". -->
+    <string name="drop_summary_search">Search %1$s, then: %2$s</string>
     <string name="pref_cover_spacing_desc">Space between covers in the grid, in dp</string>
     <string name="crop_anchor_top">Top</string>
     <string name="crop_anchor_center">Center</string>

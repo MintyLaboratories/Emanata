@@ -285,6 +285,69 @@ class Library(context: Context) {
         }
     }
 
+    // ---------------- dropped ----------------
+    /** The books marked Dropped (abandoned, won't read), by ID. */
+    fun droppedSet(): Set<BookId> = readObject(KEY_DROPPED).ids()
+
+    fun isDropped(id: BookId): Boolean = readObject(KEY_DROPPED).has(id.hex)
+
+    /**
+     * Marks [books] Dropped, or not; nothing else kept for them changes (progress, bookmarks,
+     * read marks, favorites stay). A book marked keeps when it was marked; one not seen before
+     * is noted where it is, and Undrop forgets that again while nothing else is kept for it,
+     * so marking and unmarking leave what is stored as it was.
+     */
+    fun setDropped(books: Collection<BookRef>, dropped: Boolean) {
+        if (books.isEmpty()) return
+        synchronized(LOCK) { if (dropped) drop(books) else undrop(books) }
+    }
+
+    /** [setDropped] marking. Called under [LOCK]. */
+    private fun drop(books: Collection<BookRef>) {
+        val all = readObject(KEY_DROPPED)
+        val seen = readObject(KEY_BOOKS)
+        val now = System.currentTimeMillis()
+        val marking = books.distinctBy { it.id }.filterNot { all.has(it.id.hex) }
+        if (marking.isEmpty()) return
+        for (b in marking) {
+            val row = JSONObject().put(DROP_TIME, now)
+            if (!seen.has(b.id.hex) && putSeen(seen, b.id, b.path)) row.put(DROP_SEEN, true)
+            all.put(b.id.hex, row)
+        }
+        sp.edit().putString(KEY_DROPPED, all.toString()).putString(KEY_BOOKS, seen.toString()).apply()
+    }
+
+    /** [setDropped] unmarking: forgets where a book was seen when marking noted it and nothing else is kept for it now. Called under [LOCK]. */
+    private fun undrop(books: Collection<BookRef>) {
+        val all = readObject(KEY_DROPPED)
+        val noted = HashMap<BookId, Boolean>()
+        for (b in books) if (all.has(b.id.hex)) noted[b.id] = all.optJSONObject(b.id.hex)?.optBoolean(DROP_SEEN) == true
+        if (noted.isEmpty()) return
+        val kept = kept()
+        val seen = readObject(KEY_BOOKS)
+        for ((id, own) in noted) {
+            all.remove(id.hex)
+            if (own && kept[id] == Kept(dropped = true)) seen.remove(id.hex)
+        }
+        sp.edit().putString(KEY_DROPPED, all.toString()).putString(KEY_BOOKS, seen.toString()).apply()
+    }
+
+    /** What Drop does for the books in [folder], its own choice; null when it follows Settings. */
+    fun folderDrop(folder: String): DropChoice? = readObject(KEY_DROP_FOLDERS).optJSONObject(folder)?.let { DropChoice.of(it) }
+
+    /** Keeps [choice] as what Drop does in [folder], or lets it follow Settings when null. */
+    fun setFolderDrop(folder: String, choice: DropChoice?) {
+        synchronized(LOCK) {
+            val all = readObject(KEY_DROP_FOLDERS)
+            if (choice == null) {
+                if (all.remove(folder) == null) return@synchronized
+            } else {
+                all.put(folder, choice.toJson())
+            }
+            sp.edit().putString(KEY_DROP_FOLDERS, all.toString()).apply()
+        }
+    }
+
     // ---------------- history ----------------
     /** The history, latest first, each book at the path it was last seen at. */
     fun history(): MutableList<HistoryItem> {
@@ -903,7 +966,8 @@ class Library(context: Context) {
         val settings = readIds(KEY_SHIFTED) + readIds(KEY_IGNORE_SEAMS) + readIds(KEY_NO_REPACK) +
             readObject(KEY_ADJUST).ids() + readObject(KEY_CHARSETS).ids() + readObject(KEY_TALL).ids() + readObject(KEY_BOOK_LAYOUTS).ids() +
             readObject(KEY_AI).ids() + readObject(KEY_AI_KINDS).ids() + readObject(KEY_COVERS).ids() + readObject(KEY_SPREAD_PAGES).ids()
-        val all = favorites + read + history + marks + hidden.keys + settings
+        val dropped = droppedSet()
+        val all = favorites + read + history + marks + hidden.keys + settings + dropped
         return all.associateWith { id ->
             Kept(
                 favorite = id in favorites,
@@ -911,7 +975,8 @@ class Library(context: Context) {
                 history = id in history,
                 bookmarks = marks.count { it == id },
                 hidden = hidden[id] ?: 0,
-                settings = id in settings
+                settings = id in settings,
+                dropped = id in dropped
             )
         }
     }
@@ -1154,7 +1219,8 @@ class Library(context: Context) {
         val history: Boolean = false,
         val bookmarks: Int = 0,
         val hidden: Int = 0,
-        val settings: Boolean = false
+        val settings: Boolean = false,
+        val dropped: Boolean = false
     )
 
     private fun JSONArray.ids(): List<BookId> = (0 until length()).mapNotNull { BookId.parse(optJSONObject(it)?.optString("id").orEmpty()) }
@@ -1350,6 +1416,14 @@ class Library(context: Context) {
         /** Between the notes of bookmarks joined on one page. */
         private const val NOTE_JOIN = "\n"
 
+        /** Books marked Dropped ([setDropped]): when, and whether marking it first noted where it was seen ([DROP_SEEN]). */
+        private const val KEY_DROPPED = "dropped"
+        private const val DROP_TIME = "time"
+        private const val DROP_SEEN = "seen"
+
+        /** Folders' own Drop choices ([folderDrop]). */
+        private const val KEY_DROP_FOLDERS = "drop_folders"
+
         /** Where each book with anything kept was last seen ([seenAt]). */
         private const val KEY_BOOKS = "books"
 
@@ -1364,22 +1438,23 @@ class Library(context: Context) {
         private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(
             KEY_SERIES, KEY_STATS, KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_BOOK_LAYOUTS, KEY_AI,
-            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED
+            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED, KEY_DROPPED, KEY_DROP_FOLDERS
         )
 
         /** Documents kept by folder path, re-pointed when the app moves a folder. */
-        private val FOLDER_KEYS = listOf(KEY_SERIES, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_AI_KIND_FOLDERS)
+        private val FOLDER_KEYS = listOf(KEY_SERIES, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_AI_KIND_FOLDERS, KEY_DROP_FOLDERS)
 
         /** Lists of book IDs. */
         private val ID_LIST_KEYS = listOf(KEY_READ, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
 
         /** Documents kept by book ID. */
-        private val BOOK_OBJECT_KEYS = setOf(KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED)
+        private val BOOK_OBJECT_KEYS = setOf(KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED, KEY_DROPPED)
 
         /** What [kept] reads: every document holding data kept by book, by ID in hex. */
         private val DATA_KEYS = listOf(
             KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_HIDDEN,
-            KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK, KEY_ADJUST, KEY_CHARSETS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES
+            KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK, KEY_ADJUST, KEY_CHARSETS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES,
+            KEY_DROPPED
         )
 
         private val LOCK = Any()

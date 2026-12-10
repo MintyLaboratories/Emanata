@@ -23,8 +23,8 @@ import minty.emanata.data.ReadStatus
 import minty.emanata.data.ReadingDirection
 
 /**
- * One tab's filter: file types, reading direction, read status, year and length
- * ranges. Every change is written at once and the list follows live.
+ * One tab's filter: file types, reading direction, read status, Dropped books, year and
+ * length ranges. Every change is written at once and the list follows live.
  */
 object FilterDialog {
 
@@ -93,6 +93,11 @@ object FilterDialog {
                 for ((status, label) in STATUSES) addView(chip(label, status in filter.statuses) { on ->
                     update(filter.copy(statuses = if (on) filter.statuses + status else filter.statuses - status))
                 })
+            })
+
+            section(R.string.filter_dropped)
+            root.addView(ChipGroup(context).apply {
+                addView(chip(R.string.filter_hide_dropped, filter.hideDropped) { on -> update(filter.copy(hideDropped = on)) })
             })
 
             section(R.string.sort_year)

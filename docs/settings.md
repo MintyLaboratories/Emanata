@@ -64,6 +64,10 @@ After a restore or Clear library data, a book open under Settings opens again at
 - Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off).
 - Backups include the sites.
 
+### Drop
+
+**Drop** (in Library) is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). Backups include it.
+
 ## Reading defaults
 
 - Default reading direction, layout, fit, filter and page gap.

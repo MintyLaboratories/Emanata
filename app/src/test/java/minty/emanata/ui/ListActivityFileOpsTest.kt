@@ -292,9 +292,9 @@ class ListActivityFileOpsTest {
     fun theMoreMenuOffersWhatAppliesInTheSettingsOrder() {
         val activity = launch()
         activity.select(book.absolutePath)
-        // Read already; Peek is off until turned on; Book info and Search… for one book; an archive on the device can be compacted.
+        // Read already, not dropped; Peek is off until turned on; Book info and Search… for one book; an archive on the device can be compacted.
         assertEquals(
-            listOf(MoreAction.MARK_UNREAD, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA),
+            listOf(MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA),
             activity.moreItems()
         )
         activity.select(book.absolutePath)
@@ -310,17 +310,18 @@ class ListActivityFileOpsTest {
         activity.select(book.absolutePath)
         assertEquals(
             listOf(
-                MoreAction.MARK_UNREAD, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE,
+                MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE,
                 MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
             ),
             activity.moreItems()
         )
 
         // Settings reorder and hide items.
-        Prefs(context).moreActions = minty.emanata.data.MoreActions.DEFAULT.moved(4, 0).with(MoreAction.MARK_ALL_READ, false)
+        val defaults = minty.emanata.data.MoreActions.DEFAULT
+        Prefs(context).moreActions = defaults.moved(defaults.order.indexOf(MoreAction.MARK_ALL_UNREAD), 0).with(MoreAction.MARK_ALL_READ, false)
         assertEquals(
             listOf(
-                MoreAction.MARK_ALL_UNREAD, MoreAction.MARK_UNREAD, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ, MoreAction.PACK,
+                MoreAction.MARK_ALL_UNREAD, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ, MoreAction.PACK,
                 MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
             ),
             activity.moreItems()
@@ -619,7 +620,7 @@ class ListActivityFileOpsTest {
         val activity = launch()
         activity.select(two.absolutePath)
         activity.select(book.absolutePath)
-        assertEquals(listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA), activity.moreItems())
+        assertEquals(listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA), activity.moreItems())
         val read = activity.moreMenu!!.getChildAt(0)
         read.performClick()
         settle { library.isRead(bookId(two)) }

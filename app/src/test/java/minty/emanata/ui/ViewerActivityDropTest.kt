@@ -1,0 +1,180 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.content.Context
+import android.content.DialogInterface
+import android.content.Intent
+import android.os.Environment
+import android.os.Looper
+import android.view.MenuItem
+import android.view.View
+import android.widget.CheckBox
+import android.widget.RadioButton
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.Toolbar
+import androidx.preference.PreferenceManager
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
+import minty.emanata.data.DropChoice
+import minty.emanata.data.DropDoes
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
+import minty.emanata.data.Prefs
+import minty.emanata.data.SearchSite
+import minty.emanata.data.SearchSites
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
+import minty.emanata.testing.bookId
+import minty.emanata.testing.idleUntil
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** The reader's ⋮ Drop… and Undrop for the open book. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ViewerActivityDropTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var context: Application
+    private lateinit var library: Library
+    private lateinit var prefs: Prefs
+    private lateinit var book: File
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        library = Library(context)
+        prefs = Prefs(context)
+        val attic = File(Environment.getExternalStorageDirectory(), "attic").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        book = zipBook(File(attic, "Zorp Tales 002.cbz"))
+    }
+
+    /** A three-page book at [file]. */
+    private fun zipBook(file: File): File = file.also {
+        ZipOutputStream(it.outputStream()).use { zip ->
+            repeat(3) { i ->
+                zip.putNextEntry(ZipEntry("p%02d.png".format(i)))
+                zip.write(byteArrayOf(0))
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+
+    private fun launch(path: String = book.absolutePath): ViewerActivity {
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, path)
+        val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        idleUntil("the book open") { progress.visibility != View.VISIBLE }
+        return viewer
+    }
+
+    private fun ViewerActivity.item(id: Int): MenuItem {
+        invalidateOptionsMenu()
+        idle()
+        return findViewById<Toolbar>(R.id.viewer_toolbar).menu.findItem(id)
+    }
+
+    private fun ViewerActivity.click(id: Int) {
+        shadowOf(this).clickMenuItem(id)
+        idle()
+    }
+
+    @Test
+    fun dropMarksTheOpenBookAndUndropRestoresWhatWasKept() {
+        val viewer = launch()
+        val before = library.exportAll().toString()
+        assertTrue(viewer.item(R.id.menu_drop).isVisible)
+        assertEquals(context.getString(R.string.more_drop), viewer.item(R.id.menu_drop).title.toString())
+        viewer.click(R.id.menu_drop)
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(dialog.findViewById<RadioButton>(R.id.drop_mark)!!.isChecked)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("dropped") { library.isDropped(bookId(book)) }
+        assertFalse(viewer.isFinishing)
+        assertEquals(context.getString(R.string.more_undrop), viewer.item(R.id.menu_drop).title.toString())
+        viewer.click(R.id.menu_drop)
+        idleUntil("undropped") { !library.isDropped(bookId(book)) }
+        assertEquals(before, library.exportAll().toString())
+    }
+
+    @Test
+    fun searchOpensOverTheReaderWithTheBooksName() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("Alpha", "https://a.example/s?q={q}")))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Alpha")
+        val viewer = launch()
+        viewer.click(R.id.menu_drop)
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("dropped and searched") { library.isDropped(bookId(book)) && shadowOf(viewer).peekNextStartedActivity() != null }
+        assertEquals("https://a.example/s?q=Zorp%20Tales%20002", shadowOf(viewer).nextStartedActivity.data.toString())
+    }
+
+    @Test
+    fun deleteClosesTheBookAndHandsItToTheLibrary() {
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 0, 3, 1L, bookId(book)))
+        prefs.dropChoice = DropChoice(DropDoes.DELETE)
+        val viewer = launch()
+        viewer.click(R.id.menu_drop)
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(dialog.findViewById<RadioButton>(R.id.drop_delete)!!.isChecked)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the library asked") { viewer.isFinishing }
+        val started = shadowOf(viewer).nextStartedActivity
+        assertEquals(ListActivity::class.java.name, started.component?.className)
+        assertEquals("the intent carries only a token", setOf(ListActivity.EXTRA_DROP_DELETE), started.extras!!.keySet())
+        assertNotEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
+        assertTrue("deleted only once confirmed there", book.exists())
+        assertFalse(library.isDropped(bookId(book)))
+    }
+
+    @Test
+    fun aBookOutsideEveryLocationCannotBeDeletedFromTheReader() {
+        prefs.dropChoice = DropChoice(DropDoes.DELETE)
+        val outside = zipBook(File(tmp.newFolder("elsewhere"), "Zorp Tales 003.cbz"))
+        val viewer = launch(outside.absolutePath)
+        viewer.click(R.id.menu_drop)
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertFalse(dialog.findViewById<RadioButton>(R.id.drop_delete)!!.isEnabled)
+        assertTrue(dialog.findViewById<RadioButton>(R.id.drop_mark)!!.isChecked)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("dropped") { library.isDropped(bookId(outside)) }
+        assertFalse(viewer.isFinishing)
+        assertTrue(outside.exists())
+    }
+
+    @Test
+    fun aBookAtAShareTopNamesTheShareForItsFolder() {
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(book.parentFile!!) }
+        try {
+            val viewer = launch("/net/s1/" + book.name)
+            viewer.click(R.id.menu_drop)
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertEquals(context.getString(R.string.drop_folder, "Share A"), dialog.findViewById<CheckBox>(R.id.drop_folder)!!.text.toString())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+}

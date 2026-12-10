@@ -4,7 +4,7 @@
   reading: the page's bookmark, the chapter drawer and the reader settings sheet,
   where every reading option lives. The overflow stays short: going somewhere,
   favorites, auto-scroll, the page's actions (also on a long-press of the page),
-  unhiding pages, the book's details and Settings.
+  unhiding pages, Drop or Undrop, the book's details and Settings.
 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -92,6 +92,12 @@
     <item
         android:id="@+id/menu_unhide_pages"
         android:title="@string/menu_unhide_pages"
+        app:showAsAction="never" />
+
+    <item
+        android:id="@+id/menu_drop"
+        android:title="@string/more_drop"
+        android:visible="false"
         app:showAsAction="never" />
 
     <item

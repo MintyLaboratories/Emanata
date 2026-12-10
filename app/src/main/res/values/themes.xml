@@ -75,6 +75,7 @@
         <item name="colorOnInProgress">@color/status_on_progress</item>
 
         <item name="colorFavorite">@color/star_active</item>
+        <item name="colorDropped">@color/dropped</item>
         <item name="colorSelection">@color/md_primary</item>
         <item name="colorOnSelection">@color/md_on_primary</item>
         <item name="colorAiLoadLight">@color/ai_load_light</item>

@@ -14,6 +14,8 @@ import minty.emanata.data.MoreAction.MARK_ALL_READ
 import minty.emanata.data.MoreAction.MARK_ALL_UNREAD
 import minty.emanata.data.MoreAction.MARK_READ
 import minty.emanata.data.MoreAction.MARK_UNREAD
+import minty.emanata.data.MoreAction.DROP
+import minty.emanata.data.MoreAction.UNDROP
 import minty.emanata.data.MoreAction.NAME_CHARSET
 import minty.emanata.data.MoreAction.PACK
 import minty.emanata.data.MoreAction.PACK_COMPACTED
@@ -38,7 +40,7 @@ class MoreActionsTest {
     @Test
     fun defaultOffersEveryItemButPeekInTheAgreedOrder() {
         assertEquals(
-            listOf(CONTINUE_READING, MARK_READ, MARK_UNREAD, MARK_ALL_READ, MARK_ALL_UNREAD, SET_STARTUP, SHOW_IN_FOLDER, BOOK_INFO, SEARCH, NAME_CHARSET, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, PACK, PACK_COMPACTED, EMBED_METADATA, REMOVE_FROM_HISTORY, REMOVE_BOOKMARK),
+            listOf(CONTINUE_READING, MARK_READ, MARK_UNREAD, DROP, UNDROP, MARK_ALL_READ, MARK_ALL_UNREAD, SET_STARTUP, SHOW_IN_FOLDER, BOOK_INFO, SEARCH, NAME_CHARSET, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, PACK, PACK_COMPACTED, EMBED_METADATA, REMOVE_FROM_HISTORY, REMOVE_BOOKMARK),
             MoreActions.DEFAULT.visible
         )
         // Peek is listed, off.
@@ -57,7 +59,7 @@ class MoreActionsTest {
 
     @Test
     fun movingAnItemClosesUpTheOthers() {
-        val moved = MoreActions.DEFAULT.moved(9, MoreActions.DEFAULT.order.lastIndex)
+        val moved = MoreActions.DEFAULT.moved(MoreActions.DEFAULT.order.indexOf(NAME_CHARSET), MoreActions.DEFAULT.order.lastIndex)
         assertEquals(listOf(REMOVE_FROM_HISTORY, REMOVE_BOOKMARK, PEEK, NAME_CHARSET), moved.offered.takeLast(4))
         assertEquals(MoreActions.DEFAULT, MoreActions.DEFAULT.moved(0, 99))
     }

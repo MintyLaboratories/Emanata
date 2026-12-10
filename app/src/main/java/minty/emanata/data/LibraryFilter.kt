@@ -47,9 +47,9 @@ enum class ReadStatus(val key: String) {
 
 /**
  * One tab's filter: entries of [types], reading in [direction], with a status in
- * [statuses], a year and a length within the bounds (inclusive). Empty sets and
- * null bounds let everything through; an entry without a status, year or length
- * fails a rule on it.
+ * [statuses], a year and a length within the bounds (inclusive), and no Dropped books
+ * when [hideDropped]. Empty sets and null bounds let everything through; an entry
+ * without a status, year or length fails a rule on it.
  */
 data class LibraryFilter(
     val types: Set<EntryType> = emptySet(),
@@ -58,7 +58,8 @@ data class LibraryFilter(
     val minYear: Int? = null,
     val maxYear: Int? = null,
     val minLength: Int? = null,
-    val maxLength: Int? = null
+    val maxLength: Int? = null,
+    val hideDropped: Boolean = false
 ) {
     /** The same filter with "everything" sets emptied and bounds put in order. */
     fun normalized(): LibraryFilter {
@@ -68,7 +69,8 @@ data class LibraryFilter(
             types = types.takeIf { !it.containsAll(TYPES) }.orEmpty() - EntryType.OTHER,
             direction = direction,
             statuses = statuses.takeIf { it.size < ReadStatus.entries.size }.orEmpty(),
-            minYear = y0, maxYear = y1, minLength = l0, maxLength = l1
+            minYear = y0, maxYear = y1, minLength = l0, maxLength = l1,
+            hideDropped = hideDropped
         )
     }
 
@@ -90,6 +92,7 @@ data class LibraryFilter(
     fun accepts(entry: BookEntry, values: SortValues, browsing: Boolean = false): Boolean {
         val f = normalized()
         if (f.types.isNotEmpty() && entry.type !in f.types) return false
+        if (f.hideDropped && entry.dropped) return false
         if (browsing && entry.isDir) return true
         if (f.statuses.isNotEmpty() && ReadStatus.of(entry) !in f.statuses) return false
         if (f.direction != null && values.of(entry, SortKey.DIRECTION) != f.direction.rank.toLong()) return false
@@ -98,7 +101,7 @@ data class LibraryFilter(
         return true
     }
 
-    /** `types=archive,pdf;dir=rtl;status=unread;year=2000-2010;length=-200`; empty when inactive. */
+    /** `types=archive,pdf;dir=rtl;status=unread;year=2000-2010;length=-200;dropped=hide`; empty when inactive. */
     fun encode(): String {
         val f = normalized()
         val parts = ArrayList<String>()
@@ -107,11 +110,14 @@ data class LibraryFilter(
         if (f.statuses.isNotEmpty()) parts += "status=" + f.statuses.sortedBy { it.ordinal }.joinToString(",") { it.key }
         if (f.minYear != null || f.maxYear != null) parts += "year=" + range(f.minYear, f.maxYear)
         if (f.minLength != null || f.maxLength != null) parts += "length=" + range(f.minLength, f.maxLength)
+        if (f.hideDropped) parts += "$DROPPED=$HIDE"
         return parts.joinToString(";")
     }
 
     companion object {
         val NONE = LibraryFilter()
+        private const val DROPPED = "dropped"
+        private const val HIDE = "hide"
         private val TYPES = EntryType.entries.toSet() - EntryType.OTHER
 
         /** Reads [encode]'s form; unknown parts are ignored. */
@@ -127,6 +133,7 @@ data class LibraryFilter(
                     "status" -> f.copy(statuses = v.split(',').mapNotNull { ReadStatus.of(it) }.toSet())
                     "year" -> parseRange(v).let { (a, b) -> f.copy(minYear = a, maxYear = b) }
                     "length" -> parseRange(v).let { (a, b) -> f.copy(minLength = a, maxLength = b) }
+                    DROPPED -> f.copy(hideDropped = v == HIDE)
                     else -> f
                 }
             }

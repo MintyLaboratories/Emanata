@@ -93,6 +93,7 @@ import minty.emanata.data.Bookmark
 import minty.emanata.data.CopyMatch
 import minty.emanata.data.CoverFront
 import minty.emanata.data.CoverText
+import minty.emanata.data.DropDoes
 import minty.emanata.data.EntryType
 import minty.emanata.data.Crumbs
 import minty.emanata.data.FolderLayout
@@ -3777,6 +3778,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         menu.findItem(R.id.menu_book_chapters)?.isVisible = drawer
         menu.findItem(R.id.menu_chapters)?.isVisible = drawer
         menu.findItem(R.id.menu_unhide_pages)?.isEnabled = handHidden() > 0
+        menu.findItem(R.id.menu_drop)?.apply {
+            val id = bookId
+            isVisible = id != null && file != null
+            setTitle(if (id != null && library.isDropped(id)) R.string.more_undrop else R.string.more_drop)
+        }
         return super.onPrepareOptionsMenu(menu)
     }
 
@@ -3838,12 +3844,64 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         invalidateOptionsMenu()
     }
 
+    /**
+     * Reader ⋮ "Drop…" or "Undrop" for the open book. Undrop takes the Dropped mark off at once.
+     * Drop asks what it does as the library does ([DropDialog]): marks the book Dropped, searching
+     * it first when asked; or, with Delete the file, closes the book and hands it to the library,
+     * which asks as Delete does.
+     */
+    private fun dropOrUndrop() {
+        val ref = keptBook() ?: return
+        val f = file ?: return
+        if (library.isDropped(ref.id)) {
+            lifecycleScope.launch {
+                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), false) }
+                toast(R.string.marked_undropped)
+                invalidateOptionsMenu()
+            }
+            return
+        }
+        val name = keptName(ref)
+        val folder = favoriteFile()?.parent
+        val own = folder?.let { library.folderDrop(it) }
+        val form = DropDialog.Form(
+            this, own ?: prefs.dropChoice, prefs.searchSites.enabled, searchable = true,
+            deletable = deletable(f), folder = folder?.let { StorageRoot.folderName(it, StorageRoots.list(this)) }, folderOwn = own != null
+        )
+        DropDialog.show(this, getString(R.string.drop_title_one, name), form) { done ->
+            if (folder != null) library.setFolderDrop(folder, if (done.forFolder) done.kept() else null)
+            val choice = done.choice()
+            val site = choice.siteIn(prefs.searchSites)
+            lifecycleScope.launch {
+                val deleting = choice.does == DropDoes.DELETE
+                val query = if (site == null) null else withContext(AppDispatchers.io) { DropDialog.query(name, f, prefs, cacheDir, deleting) }
+                if (deleting) {
+                    val intent = Intent(this@ViewerActivity, ListActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(ListActivity.EXTRA_DROP_DELETE, ListActivity.handOffDropDelete(f.absolutePath, site?.name, query))
+                    startActivity(intent)
+                    finish()
+                    return@launch
+                }
+                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), true) }
+                toast(R.string.marked_dropped)
+                invalidateOptionsMenu()
+                if (site != null && query != null) WebSearch.open(this@ViewerActivity, site, query, prefs.searchOpen)
+            }
+        }
+    }
+
+    /** True when the open book [f] may be deleted from the library: not handed in, and as the library accepts it ([DropDialog.mayDelete]). */
+    private fun deletable(f: File): Boolean =
+        !handedIn(f) && DropDialog.mayDelete(this, f.absolutePath, StorageRoots.list(this))
+
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {
             R.id.menu_tune -> { showReaderSheet(); true }
             R.id.menu_chapters, R.id.menu_book_chapters -> { showChapterDrawer(); true }
             R.id.menu_auto_scroll -> { toggleAutoScroll(); true }
             R.id.menu_book_info -> { showBookInfo(); true }
+            R.id.menu_drop -> { dropOrUndrop(); true }
             R.id.menu_settings -> { startActivity(Intent(this, SettingsActivity::class.java)); true }
             R.id.menu_share_page -> { exportPage(share = true); true }
             R.id.menu_save_page -> { exportPage(share = false); true }

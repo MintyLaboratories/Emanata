@@ -127,4 +127,14 @@ class StorageRootTest {
         assertEquals(null, StorageRoot.added(listOf(device, usb), listOf(device)))
         assertEquals(null, StorageRoot.added(listOf(device), listOf(device, share)))
     }
+
+    @Test
+    fun aFolderNameIsItsRootsAtTheRootElseItsOwn() {
+        val share = StorageRoot("/net/s1", "Share A", StorageRoot.Kind.SHARE)
+        val withShare = roots + share
+        assertEquals("SD card", StorageRoot.folderName("/storage/1234-ABCD", withShare))
+        assertEquals("Share A", StorageRoot.folderName("/net/s1", withShare))
+        assertEquals("Comics", StorageRoot.folderName("/net/s1/Comics", withShare))
+        assertEquals("Comics", StorageRoot.folderName("/storage/emulated/0/Comics", withShare))
+    }
 }

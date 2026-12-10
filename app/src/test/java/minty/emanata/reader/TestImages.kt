@@ -46,6 +46,16 @@ object TestImages {
         return out.toByteArray()
     }
 
+    /**
+     * [png] with an empty eXIf chunk after its IHDR: refused a region decode, its sides and
+     * edges come from a whole decode, as those of formats with no region decode (JPEG XL, AVIF) do.
+     */
+    fun withEmptyExif(png: ByteArray): ByteArray {
+        val at = 8 + 8 + 13 + 4
+        val chunk = ByteArrayOutputStream().also { chunk(it, "eXIf", byteArrayOf(0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0)) }.toByteArray()
+        return png.copyOfRange(0, at) + chunk + png.copyOfRange(at, png.size)
+    }
+
     fun chunk(out: ByteArrayOutputStream, type: String, data: ByteArray) {
         val body = type.toByteArray(Charsets.US_ASCII) + data
         out.write(be32(data.size.toLong()))

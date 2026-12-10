@@ -91,12 +91,12 @@ EXPORT jlong JNICALL Java_minty_emanata_reader_LibPixels_nBeginKept(JNIEnv * env
     return (jlong)(intptr_t)h;
 }
 
-// Whether GPU jobs can keep their output in a HardwareBuffer here (rs_gpu_keep_usable); blocks while a GPU job runs.
-EXPORT jboolean JNICALL Java_minty_emanata_reader_LibPixels_nGpuKeepUsable(JNIEnv * env, jclass clazz)
+// The largest side of an output GPU jobs can keep in a HardwareBuffer here, 0 when none (rs_gpu_keep_limit); blocks while a GPU job runs.
+EXPORT jint JNICALL Java_minty_emanata_reader_LibPixels_nGpuKeepLimit(JNIEnv * env, jclass clazz)
 {
     (void)env;
     (void)clazz;
-    return rs_gpu_keep_usable() ? JNI_TRUE : JNI_FALSE;
+    return rs_gpu_keep_limit();
 }
 
 // A job resampling src into dst, both ARGB_8888, on `workers` CPU workers or on the GPU; 0 when the bitmaps will not do.

@@ -30,7 +30,7 @@
 //   RGBA8 shader image (an EGLImage with immutable storage, GL_EXT_EGL_image_storage) and
 //   the down pass stores each pixel into it, the same codes as into the output buffers;
 //   nothing is copied back. Its chunks use no output buffers. Offered only where the
-//   driver has the extensions (rs_gpu_keep_usable).
+//   driver has the extensions (rs_gpu_keep_limit), for outputs within its largest texture side.
 // - While tracing (rs_gpu_trace), each job logs one line under TAG when it closes: the
 //   milliseconds each step took over all its chunks (compile: the across program's, on its
 //   first use), the GPU time of each pass where the driver has GL_EXT_disjoint_timer_query,
@@ -118,6 +118,8 @@ static atomic_int trim_owed;
 #define OWED_PROGRAMS 2
 // Output kept in an AHardwareBuffer: 1 when the context has what it takes, else 0; set by gl_begin.
 static int keep_state = 0;
+// The widest and tallest output that can be kept: the driver's largest texture side.
+static int keep_limit = 0;
 typedef EGLClientBuffer (EGLAPIENTRYP client_buffer_fn)(const struct AHardwareBuffer * buffer);
 typedef void (GL_APIENTRYP tex_storage_image_fn)(GLenum target, GLeglImageOES image, const GLint * attribs);
 static client_buffer_fn get_client_buffer;
@@ -502,7 +504,10 @@ static int keep_probe(const char * egl_extensions)
     create_image = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
     destroy_image = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
     tex_storage_image = (tex_storage_image_fn)eglGetProcAddress("glEGLImageTargetTexStorageEXT");
-    return get_client_buffer != NULL && create_image != NULL && destroy_image != NULL && tex_storage_image != NULL;
+    GLint side = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &side);
+    keep_limit = side;
+    return get_client_buffer != NULL && create_image != NULL && destroy_image != NULL && tex_storage_image != NULL && side > 0;
 }
 
 // Makes the context current, creating it and the programs the first time; 0 when usable.
@@ -858,16 +863,18 @@ static int64_t kept_bytes(void)
 }
 
 // Binds g's dst_buffer, an RGBA8 AHardwareBuffer as large as the output, as the image the
-// down pass stores into; 0 on success. What it made is undone by rs_gpu_close.
+// down pass stores into; 0 on success, 1 when this job's buffer will not do (its format,
+// its size, or past keep_limit), -1 when binding failed. What it made is undone by rs_gpu_close.
 static int keep_target(rs_gpu * g)
 {
     const rs_job * job = g->job;
     AHardwareBuffer * hb = job->dst_buffer;
     AHardwareBuffer_Desc desc;
     AHardwareBuffer_describe(hb, &desc);
-    if (keep_state != 1 || desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM || (int)desc.width != job->ax.len ||
-        (int)desc.height != job->ay.len || desc.layers != 1) {
-        return -1;
+    if (keep_state != 1) return -1;
+    if (desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM || (int)desc.width != job->ax.len ||
+        (int)desc.height != job->ay.len || desc.layers != 1 || job->ax.len > keep_limit || job->ay.len > keep_limit) {
+        return 1;
     }
     if (!down_kept_tried) {
         down_kept_tried = 1;
@@ -983,10 +990,13 @@ rs_gpu * rs_gpu_open(const rs_job * job)
         rs_gpu_close(g);
         return NULL;
     }
-    if (kept && keep_target(g) != 0) {
-        // The buffers are sound: only keeping the output failed, which no later job tries.
-        keep_state = 0;
-        __android_log_print(ANDROID_LOG_WARN, TAG, "binding the output buffer failed: output kept on the GPU off");
+    const int target = kept ? keep_target(g) : 0;
+    if (target != 0) {
+        // The buffers are sound: only keeping this output failed; after a failed bind no later job tries.
+        if (target < 0) {
+            keep_state = 0;
+            __android_log_print(ANDROID_LOG_WARN, TAG, "binding the output buffer failed: output kept on the GPU off");
+        }
         g->chunk = 0;
         rs_gpu_close(g);
         return NULL;
@@ -1235,14 +1245,14 @@ int rs_gpu_usable(void)
     return gl_state >= 0;
 }
 
-int rs_gpu_keep_usable(void)
+int rs_gpu_keep_limit(void)
 {
     pthread_mutex_lock(&gl_lock);
     const int ready = gl_begin() == 0;
     gl_end();
-    const int usable = ready && keep_state == 1;
+    const int limit = ready && keep_state == 1 ? keep_limit : 0;
     pthread_mutex_unlock(&gl_lock);
-    return usable;
+    return limit;
 }
 
 void rs_gpu_trim(int programs)

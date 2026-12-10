@@ -7,11 +7,14 @@ import android.hardware.HardwareBuffer
 import android.os.Build
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
 
 /** Where bitmaps are resampled: [Resampler] in Kotlin, or native code on the CPU or the GPU ([NativeResampler]). */
 enum class PixelEngine(val key: String) {
@@ -86,10 +89,11 @@ internal interface PixelKernels {
     fun keptBitmap(job: Long, opaque: Boolean): Bitmap? = null
 
     /**
-     * Whether [beginKept] jobs can run here: the GPU path usable and its driver able to bind
-     * the buffer as a shader image. Blocks while a GPU job runs; false by default.
+     * The largest width or height a [beginKept] job's output may have here; 0 when such jobs
+     * cannot run (as by default): the GPU path unusable, its driver unable to bind the buffer
+     * as a shader image, or a bind that failed. Blocks while a GPU job runs.
      */
-    fun gpuKeepUsable(): Boolean = false
+    fun gpuKeepLimit(): Int = 0
 
     /**
      * A job sharpening [dst] in place by [amount] ([Rcas]) in [bands] bands
@@ -165,9 +169,14 @@ internal object LibPixels : PixelKernels {
         return bitmap
     }
 
-    override fun gpuKeepUsable(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && loaded && nGpuUsable() &&
-            HardwareBuffer.isSupported(1, 1, HardwareBuffer.RGBA_8888, 1, KEPT_USAGE) && nGpuKeepUsable()
+    override fun gpuKeepLimit(): Int =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && loaded && nGpuUsable() &&
+            HardwareBuffer.isSupported(1, 1, HardwareBuffer.RGBA_8888, 1, KEPT_USAGE)
+        ) {
+            nGpuKeepLimit()
+        } else {
+            0
+        }
 
     /** A kept output's buffer: written by the resampler's shader, drawn by the UI. */
     private const val KEPT_USAGE = HardwareBuffer.USAGE_GPU_SAMPLED_IMAGE or HardwareBuffer.USAGE_GPU_COLOR_OUTPUT
@@ -280,7 +289,7 @@ internal object LibPixels : PixelKernels {
     private external fun nBeginKept(src: Bitmap, dst: HardwareBuffer, linear: Boolean): Long
 
     @JvmStatic
-    private external fun nGpuKeepUsable(): Boolean
+    private external fun nGpuKeepLimit(): Int
 
     @JvmStatic
     private external fun nTrim(programs: Boolean)
@@ -508,9 +517,10 @@ object NativeResampler {
     /**
      * [window] of [src] resampled on the GPU to [width] x [height] into a hardware bitmap
      * whose pixels stay on the GPU ([Bitmap.Config.HARDWARE]: drawn as is, never read by
-     * the CPU); null when the GPU cannot keep its output here ([keepUsable]) or the job
-     * fails, so the caller resamples as [resample] does. The same pixels as the GPU's
-     * [resample]. Cancellation, urgency and pinning as [resample]'s GPU job.
+     * the CPU); null when the GPU cannot keep its output here ([keepUsable]), this output is
+     * past the size it can keep, or the job fails, so the caller resamples as [resample] does.
+     * The same pixels as the GPU's [resample]. Cancellation, urgency and pinning as
+     * [resample]'s GPU job.
      */
     fun resampleKept(
         src: Bitmap,
@@ -525,29 +535,40 @@ object NativeResampler {
     ): Bitmap? {
         if (!fits(src)) return null
         val k = kernels ?: return null
-        if (!k.gpuUsable() || !keepUsable(k)) return null
+        if (!k.gpuUsable()) return null
+        val limit = keepLimit(k)
+        // Past the largest side the driver can keep (or none): this page alone goes the usual way.
+        if (width > limit || height > limit) return null
         val ax = Resampler.axis(src.width, window.x, window.width, width, scaling)
         val ay = Resampler.axis(src.height, window.y, window.height, height, scaling)
         if (canceled()) throw CancellationException("Resampling canceled")
+        // No buffer for this page (memory short, say): it alone goes the usual way.
         val job = k.beginKept(src, width, height, linear)
-        if (job == 0L) {
-            keepFailed(k)
-            return null
-        }
+        if (job == 0L) return null
+        val made = keptJob(k, job, src, ax, ay, height, canceled, urgent, pin ?: gpuPinned)
+        if (made == null) keptFailed(k) else keptFailures.set(0)
+        return made
+    }
+
+    /**
+     * Runs [job], a [PixelKernels.beginKept] job of [src] into [height] rows, and ends it: its
+     * hardware bitmap, or null when it failed. Throws [CancellationException] once [canceled].
+     */
+    private fun keptJob(
+        k: PixelKernels, job: Long, src: Bitmap, ax: Resampler.Axis, ay: Resampler.Axis, height: Int,
+        canceled: () -> Boolean, urgent: () -> Boolean, pinning: Boolean
+    ): Bitmap? {
         try {
-            if (!k.axis(job, false, ax) || !k.axis(job, true, ay)) {
-                keepFailed(k)
-                return null
-            }
+            if (!k.axis(job, false, ax) || !k.axis(job, true, ay)) return null
             val band = try {
-                k.gpuBand(job, 0, height, place(cores!!, pin ?: gpuPinned, urgent)) { canceled() }
+                k.gpuBand(job, 0, height, place(cores!!, pinning, urgent)) { canceled() }
             } catch (e: LinkageError) {
                 PixelKernels.BAND_FAILED
             }
             return when (band) {
-                PixelKernels.BAND_DONE -> k.keptBitmap(job, opaque = !src.hasAlpha()) ?: null.also { keepFailed(k) }
+                PixelKernels.BAND_DONE -> k.keptBitmap(job, opaque = !src.hasAlpha())
                 PixelKernels.BAND_CANCELED -> throw CancellationException("Resampling canceled")
-                else -> null.also { keepFailed(k) }
+                else -> null
             }
         } finally {
             k.end(job)
@@ -555,38 +576,128 @@ object NativeResampler {
         }
     }
 
-    /** [PixelKernels.gpuKeepUsable] of [keepFor], asked once per kernels; reset by tests. */
-    @Volatile
-    private var keepKnown: Boolean? = null
+    /** What [keepLimit] found for [kernels]: the largest side kept, 0 for none. */
+    private class Keep(val kernels: PixelKernels, val limit: Int)
 
+    /** [keepLimit]'s finding, for one kernels; reset by tests. */
     @Volatile
-    private var keepFor: PixelKernels? = null
+    private var keep: Keep? = null
+
+    private val keepLock = Any()
+
+    /** Kept jobs that failed in a row since the last one that did not. */
+    private val keptFailures = AtomicInteger()
+
+    /** Kept jobs failing in a row that stop [resampleKept] for the process, as the native GPU path stops itself after as many. */
+    private const val KEEP_FAILURES_OFF = 3
 
     /**
-     * Whether GPU jobs can keep their output on the GPU with [k] ([PixelKernels.gpuKeepUsable]),
-     * asked once; blocks the first time while a GPU job runs. Never on the main thread.
+     * Whether GPU jobs can keep their output on the GPU with [k] ([keepLimit]); blocks the
+     * first time while GPU jobs run. Never on the main thread.
      */
-    internal fun keepUsable(k: PixelKernels? = kernels): Boolean {
-        if (k == null) return false
-        if (keepFor === k) keepKnown?.let { return it }
-        val usable = k.gpuKeepUsable()
-        keepKnown = usable
-        keepFor = k
-        return usable
+    internal fun keepUsable(k: PixelKernels? = kernels): Boolean = k != null && keepLimit(k) > 0
+
+    /**
+     * The largest side of an output [k] can keep on the GPU, 0 for none: [PixelKernels.gpuKeepLimit],
+     * then, once, [keepsExactly] (none when it fails); found once per kernels, then remembered.
+     */
+    private fun keepLimit(k: PixelKernels): Int {
+        keep?.let { if (it.kernels === k) return it.limit }
+        synchronized(keepLock) {
+            keep?.let { if (it.kernels === k) return it.limit }
+            val limit = k.gpuKeepLimit().let { if (it > 0 && !keepsExactly(k)) 0 else it }
+            keptFailures.set(0)
+            keep = Keep(k, limit)
+            return limit
+        }
     }
 
-    /** Stops [resampleKept] for the process after a kept job failed: later ones go the usual way at once. */
-    private fun keepFailed(k: PixelKernels) {
-        keepKnown = false
-        keepFor = k
-        Log.w(TAG, "A GPU job keeping its output failed: pages resample the usual way")
+    /**
+     * After a kept job failed: stops [resampleKept] for the process when keeping itself broke
+     * (the native side gave it up: a bind failed, [PixelKernels.gpuKeepLimit] 0) or
+     * [KEEP_FAILURES_OFF] jobs failed in a row; otherwise only that page went the usual way.
+     */
+    private fun keptFailed(k: PixelKernels) {
+        if (keptFailures.incrementAndGet() < KEEP_FAILURES_OFF && k.gpuKeepLimit() > 0) return
+        keep = Keep(k, 0)
+        Log.w(TAG, "GPU jobs keeping their output failed: pages resample the usual way")
     }
+
+    /**
+     * True when kept jobs on [k] give exactly the pixels of the GPU copying its output back,
+     * on [SELF_CHECKS], each kept output read back once ([BitmapUtils.readBack]): a driver
+     * that stores into the buffer wrongly, with no error, would otherwise show broken pages.
+     */
+    private fun keepsExactly(k: PixelKernels): Boolean {
+        val failed = SELF_CHECKS.firstOrNull { !keepsExactly(k, it) } ?: return true
+        Log.w(TAG, "Kept output differs from the copied one (${failed.width}x${failed.height}): output not kept on the GPU")
+        return false
+    }
+
+    private fun keepsExactly(k: PixelKernels, check: SelfCheck): Boolean {
+        val src = check.source()
+        val copied = Bitmap.createBitmap(check.width, check.height, Bitmap.Config.ARGB_8888, src.hasAlpha())
+        var kept: Bitmap? = null
+        var read: Bitmap? = null
+        try {
+            val ax = Resampler.axis(src.width, 0.0, src.width.toDouble(), check.width, Scaling.DEFAULT)
+            val ay = Resampler.axis(src.height, 0.0, src.height.toDouble(), check.height, Scaling.DEFAULT)
+            if (!run(k, src, copied, ax, ay, check.linear, gpu = true, { false }, { true }, 0, gpuPinned)) return false
+            val job = k.beginKept(src, check.width, check.height, check.linear)
+            if (job == 0L) return false
+            kept = keptJob(k, job, src, ax, ay, check.height, { false }, { true }, gpuPinned) ?: return false
+            read = BitmapUtils.readBack(kept)
+            return samePixels(read, copied)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Checking kept output failed", e)
+            return false
+        } finally {
+            src.recycle()
+            copied.recycle()
+            kept?.recycle()
+            read?.recycle()
+        }
+    }
+
+    /** True when [a] and [b] hold the same bytes: ARGB_8888 pixels held premultiplied alike. */
+    private fun samePixels(a: Bitmap, b: Bitmap): Boolean {
+        if (a.width != b.width || a.height != b.height || a.config != b.config || a.byteCount != b.byteCount) return false
+        val x = ByteBuffer.allocate(a.byteCount)
+        val y = ByteBuffer.allocate(b.byteCount)
+        a.copyPixelsToBuffer(x)
+        b.copyPixelsToBuffer(y)
+        x.rewind()
+        y.rewind()
+        return x == y
+    }
+
+    /**
+     * A [width] x [height] resample of a noise page [srcW] x [srcH] ([seed]; translucent
+     * unless [opaque]) that [keepsExactly] runs both ways.
+     */
+    private class SelfCheck(val srcW: Int, val srcH: Int, val width: Int, val height: Int, val linear: Boolean, val opaque: Boolean, val seed: Int) {
+        fun source(): Bitmap {
+            val r = Random(seed)
+            val pixels = IntArray(srcW * srcH) { (if (opaque) 0xFF else r.nextInt(256)) shl 24 or r.nextInt(1 shl 24) }
+            return Bitmap.createBitmap(srcW, srcH, Bitmap.Config.ARGB_8888, !opaque).apply { setPixels(pixels, 0, srcW, 0, 0, srcW, srcH) }
+        }
+    }
+
+    /**
+     * Shrinking translucent pixels in linear light, enlarging, and a tall output the GPU
+     * makes in several chunks (over its 1024 rows a chunk).
+     */
+    private val SELF_CHECKS = listOf(
+        SelfCheck(61, 47, 17, 13, linear = true, opaque = false, seed = 1),
+        SelfCheck(23, 31, 40, 57, linear = false, opaque = true, seed = 2),
+        SelfCheck(9, 2300, 5, 1100, linear = false, opaque = true, seed = 3)
+    )
 
     /** Forgets what [keepUsable] found; for tests. */
     @VisibleForTesting
     internal fun forgetKeep() {
-        keepFor = null
-        keepKnown = null
+        keep = null
+        keptFailures.set(0)
     }
 
     /**

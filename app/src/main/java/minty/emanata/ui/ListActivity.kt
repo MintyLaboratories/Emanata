@@ -2792,10 +2792,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     }
 
     /** The name of the folder at [path] as its crumb shows it: a location's own name at its root. */
-    private fun folderName(path: String): String =
-        roots.firstOrNull { it.path == path }?.name
-            ?: locationName(path).takeIf { Remotes.isRemote(path) && Remotes.relOf(path).isEmpty() }
-            ?: File(path).name
+    private fun folderName(path: String): String = StorageRoot.folderName(path, roots)
 
     /** Lists again after a file operation, showing the item it ended on where it is listed. */
     private fun fileWorkDone(outcome: FileWork.Outcome) {

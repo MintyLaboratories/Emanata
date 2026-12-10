@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Looper
 import android.view.MenuItem
 import android.view.View
+import android.widget.CheckBox
 import android.widget.RadioButton
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
@@ -20,6 +21,8 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
@@ -72,8 +75,8 @@ class ViewerActivityDropTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun launch(): ViewerActivity {
-        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+    private fun launch(path: String = book.absolutePath): ViewerActivity {
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, path)
         val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
         val progress = viewer.findViewById<View>(R.id.viewer_progress)
         idleUntil("the book open") { progress.visibility != View.VISIBLE }
@@ -136,5 +139,18 @@ class ViewerActivityDropTest {
         assertNotEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
         assertTrue("deleted only once confirmed there", book.exists())
         assertFalse(library.isDropped(bookId(book)))
+    }
+
+    @Test
+    fun aBookAtAShareTopNamesTheShareForItsFolder() {
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(book.parentFile!!) }
+        try {
+            val viewer = launch("/net/s1/" + book.name)
+            viewer.click(R.id.menu_drop)
+            val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+            assertEquals(context.getString(R.string.drop_folder, "Share A"), dialog.findViewById<CheckBox>(R.id.drop_folder)!!.text.toString())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 }

@@ -3859,7 +3859,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         val own = folder?.let { library.folderDrop(it) }
         val form = DropDialog.Form(
             this, own ?: prefs.dropChoice, prefs.searchSites.enabled, searchable = true,
-            deletable = deletable(f), folder = folder?.let { File(it).name }, folderOwn = own != null
+            deletable = deletable(f), folder = folder?.let { StorageRoot.folderName(it, StorageRoots.list(this)) }, folderOwn = own != null
         )
         DropDialog.show(this, getString(R.string.drop_title_one, name), form) { done ->
             if (folder != null) library.setFolderDrop(folder, if (done.forFolder) done.kept() else null)

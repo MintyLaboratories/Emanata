@@ -28,8 +28,9 @@ class ThemeStore(context: Context) {
 
     /** The colors to lay over the app's: null for Infinity (or an unknown choice), which are the app's own. */
     fun colors(): ThemeColors? {
+        if (currentId == ThemePresets.INFINITY) return null
         val preset = find(currentId) ?: return null
-        return if (preset.id == ThemePresets.INFINITY) null else ThemeDerivation.derive(preset)
+        return ThemeDerivation.derive(preset)
     }
 
     fun select(id: String) {

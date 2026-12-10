@@ -85,6 +85,16 @@ class LiveThemeTest {
     }
 
     @Test
+    fun contextsMadeFromAnActivitysCarryThePresetInEitherMode() {
+        // As AppCompat makes one for the app's own Dark or Light over the system's: the loader goes along.
+        choose(ThemePresets.ANAGLYPH)
+        val anaglyph = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.ANAGLYPH)!!)
+        val base = LiveTheme.attach(context.createConfigurationContext(context.resources.configuration))
+        assertEquals(anaglyph.dark.getValue(ThemeRole.PRIMARY), ThemeResources.inMode(base, dark = true).resources.getColor(R.color.md_primary, null))
+        assertEquals(anaglyph.light.getValue(ThemeRole.BACKGROUND), ThemeResources.inMode(base, dark = false).resources.getColor(R.color.md_background, null))
+    }
+
+    @Test
     fun theShownActivityIsMadeAgainWithTheNewColorsAndKeepsItsState() {
         val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
         val old = controller.get()

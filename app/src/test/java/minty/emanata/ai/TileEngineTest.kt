@@ -225,6 +225,28 @@ class TileEngineTest {
     }
 
     @Test
+    fun piecesHoldingAsManyPixelsAsTheTilesGiveWayToThem() {
+        // 80 x 80 in 48 px tiles (core 40): 4 tiles of 2,304 px. Pieces of at most 48 x 48: 4 of the same 2,304.
+        val s = Session(FakeModel(scale = 1, reach = 3), Geometry(1, 0, 3), 48, untiled = { w, h -> w * h <= 48 * 48 })
+        assertNull(s.pieces(80, 80))
+    }
+
+    @Test
+    fun aPiecePastTheGpusLargestBufferBarsInputsAsLargeAsTheLargestPiece() {
+        // The first run (the first of four pieces: 80 x 120, 72 x 120, 80 x 112, 72 x 112) passes the buffer.
+        val model = FakeModel(scale = 1, reach = 3, onRun = { if (it == 0) throw BufferTooLarge(1, 0) })
+        val s = Session(model, Geometry(1, 0, 3), 48, untiled = { w, h -> w * h <= 100 * 100 })
+        assertEquals(listOf(Box(0, 0, 80, 120), Box(64, 0, 72, 120), Box(0, 104, 80, 112), Box(64, 104, 72, 112)), s.pieces(130, 211)!!.map { it.input })
+        val src = page(130, 211)
+        model.inputs.clear()
+        val run = TileEngine.run(s, src)
+        // Then inputs under 80 x 120 px: five rows of the page's width, the largest 136 x 64 (the failed run is not noted).
+        assertEquals(5, model.inputs.size)
+        assertTrue(model.inputs.all { it.width == 136 })
+        assertNotNull(run.bitmap)
+    }
+
+    @Test
     fun aPageInPiecesCountsTheirOverlapsAsItsWork() {
         val model = FakeModel(scale = 1, reach = 3)
         val s = Session(model, ModelProbe.measure(model), 48, untiled = { w, h -> w * h <= 100 * 100 })

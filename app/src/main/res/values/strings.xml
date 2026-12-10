@@ -2113,9 +2113,6 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_sample_tonal">Later</string>
     <string name="theme_sample_chip">Favorites</string>
     <string name="theme_sample_error">Not found</string>
-    <string name="color_entry_hex">Hex color</string>
-    <string name="color_entry_prefix" translatable="false">#</string>
-    <string name="color_entry_invalid">Six hex digits, like 4F46E5</string>
 </resources>
 
 

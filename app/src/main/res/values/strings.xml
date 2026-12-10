@@ -1576,7 +1576,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_clear_library_check">Delete them for good</string>
     <string name="confirm_clear_library_export">Export first</string>
     <string name="confirm_reset_title">Reset all settings?</string>
-    <string name="confirm_reset_msg">Returns every setting to its default, including theme, language and startup location. Your own themes, per-book adjustments and reading progress are kept, as are favorites, history, bookmarks and folder layouts.</string>
+    <string name="confirm_reset_msg">Returns every setting to its default, including theme, language and startup location. Per-book adjustments and reading progress are kept, as are your own themes, favorites, history, bookmarks and folder layouts.</string>
     <string name="confirm_clear_stats_msg">Sets books read, pages read, reading time, days read and streaks back to zero. Read marks stay.</string>
     <string name="confirm_clear_stats_title">Clear reading statistics?</string>
     <string name="confirm_clear_book_bookmarks_title">Clear this book\'s bookmarks?</string>

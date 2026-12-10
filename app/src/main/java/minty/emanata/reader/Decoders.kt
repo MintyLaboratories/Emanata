@@ -422,7 +422,7 @@ object Decoders {
 
     /**
      * Opens a [RegionReader] over encoded [bytes] as stored, before any EXIF orientation;
-     * null when the platform has none for them. Tests stand in for it: Robolectric has none.
+     * null when the platform has none for them. Tests may stand in for it.
      */
     @VisibleForTesting
     internal var openRegions: (ByteArray) -> RegionReader? = { bytes -> newRegionDecoder(bytes)?.let { PlatformRegions(it) } }

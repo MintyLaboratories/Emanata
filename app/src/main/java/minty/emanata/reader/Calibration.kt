@@ -288,8 +288,11 @@ object Calibration {
     /**
      * [before] with each kind [timings] cover set to its winner ([pick], [gpuWins]): the CPU
      * workers' setup even when the GPU wins, since the GPU falls back to it, and the GPU's
-     * caller placed as its fastest, least costly timing was, its output kept on the GPU when
-     * that timing kept it ([Candidate.kept]; the GPU's setups compete by the same [pick]).
+     * caller placed as its fastest, least costly timing was. The engine is chosen on the
+     * setups every page can take, the GPU copying its output back against the CPU: pages
+     * sharpened after scaling never stay on the GPU. Its output is then kept on the GPU when,
+     * placed alike, keeping it wins over copying it back by the same [pick] ([Candidate.kept]),
+     * so keeping only ever replaces the copy, never the CPU.
      * Kinds [timings] leave untimed keep [before]'s setup; the timed ones ignore it.
      */
     fun tuning(timings: List<Timing>, before: Tuning): Tuning {
@@ -299,8 +302,12 @@ object Calibration {
         pick(cpu)?.candidate?.let { c ->
             t = t.copy(engine = PixelEngine.NATIVE, pixelThreads = c.threads, pixelPinned = c.pinned, gpuKeep = false)
         }
-        val gpu = pick(pixels.filter { it.candidate.gpu })
-        if (gpu != null && gpuWins(gpu, cpu)) t = t.copy(engine = PixelEngine.GPU, gpuPinned = gpu.candidate.pinned, gpuKeep = gpu.candidate.kept)
+        val gpu = pick(pixels.filter { it.candidate.gpu && !it.candidate.kept })
+        if (gpu != null && gpuWins(gpu, cpu)) {
+            val kept = pixels.firstOrNull { it.candidate.gpu && it.candidate.kept && it.candidate.pinned == gpu.candidate.pinned }
+            val keep = kept != null && pick(listOf(gpu, kept)) === kept
+            t = t.copy(engine = PixelEngine.GPU, gpuPinned = gpu.candidate.pinned, gpuKeep = keep)
+        }
         val jxl = timings.filter { it.candidate.kind == Candidate.Kind.JXL }
         pick(jxl)?.candidate?.let { c ->
             t = t.copy(jxlThreads = c.threads, jxlPinned = c.pinned)

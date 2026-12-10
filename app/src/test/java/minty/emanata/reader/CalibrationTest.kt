@@ -159,18 +159,31 @@ class CalibrationTest {
         val before = Tuning.defaults(tablet, 8)
         val keep = gpu.copy(kept = true)
         val cpu = Timing(pixels(8, false), 25.0, 150.0)
-        // Copied back 29.7 ms, kept 19 ms: the GPU wins, kept.
-        val wins = Calibration.tuning(listOf(cpu, Timing(gpu, 29.7, 16.0), Timing(keep, 19.0, 6.0)), before)
+        // Copied back 15 ms, kept 12 ms: the GPU wins, kept.
+        val wins = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 12.0, 6.0)), before)
         assertEquals(PixelEngine.GPU to true, wins.engine to wins.gpuKeep)
-        // Kept but not clearly faster than the CPU: the CPU, nothing kept.
-        val close = Calibration.tuning(listOf(cpu, Timing(gpu, 29.7, 16.0), Timing(keep, 22.0, 6.0)), before.copy(engine = PixelEngine.GPU, gpuKeep = true))
-        assertEquals(PixelEngine.NATIVE to false, close.engine to close.gpuKeep)
         // Copying back faster beyond the tolerance: the copy wins.
         val copied = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 19.0, 6.0)), before)
         assertEquals(PixelEngine.GPU to false, copied.engine to copied.gpuKeep)
         // Within the tolerance, the least weighed CPU time: kept.
         val near = Calibration.tuning(listOf(cpu, Timing(gpu, 18.0, 16.0), Timing(keep, 19.0, 6.0)), before)
         assertEquals(PixelEngine.GPU to true, near.engine to near.gpuKeep)
+        // Kept timed only placed otherwise than the copy that won: not kept.
+        val elsewhere = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep.copy(pinned = false), 12.0, 6.0)), before)
+        assertEquals(PixelEngine.GPU to false, elsewhere.engine to elsewhere.gpuKeep)
+    }
+
+    @Test
+    fun keepingNeverBeatsTheCpuForTheGpu() {
+        // Sharpened pages never stay on the GPU: the engine is chosen on the copied GPU alone.
+        val before = Tuning.defaults(tablet, 8).copy(engine = PixelEngine.GPU, gpuKeep = true)
+        val keep = gpu.copy(kept = true)
+        val cpu = Timing(pixels(8, false), 25.0, 150.0)
+        val t = Calibration.tuning(listOf(cpu, Timing(gpu, 29.7, 16.0), Timing(keep, 19.0, 6.0)), before)
+        assertEquals(PixelEngine.NATIVE to false, t.engine to t.gpuKeep)
+        // Kept timed alone, no copied GPU: the CPU.
+        val alone = Calibration.tuning(listOf(cpu, Timing(keep, 10.0, 6.0)), before)
+        assertEquals(PixelEngine.NATIVE to false, alone.engine to alone.gpuKeep)
     }
 
     @Test

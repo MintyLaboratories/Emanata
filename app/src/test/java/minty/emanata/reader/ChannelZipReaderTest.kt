@@ -3,6 +3,7 @@ package minty.emanata.reader
 import minty.emanata.net.RemoteChannel
 import minty.emanata.net.RemoteInput
 import minty.emanata.testing.Waits
+import minty.emanata.testing.awaitUntil
 import org.apache.commons.compress.archivers.zip.UnrecognizedExtraField
 import org.apache.commons.compress.archivers.zip.Zip64Mode
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
@@ -142,7 +143,8 @@ class ChannelZipReaderTest {
                         }
                     }
                 }
-                assertEquals("bytes coming ahead still counted after round $round", budget, RemoteChannel.aheadBytes)
+                // Runs let go while being fetched stay counted until their fills stop.
+                awaitUntil("round $round's runs coming ahead to stop") { RemoteChannel.aheadBytes == budget }
             }
         } finally {
             pool.shutdownNow()

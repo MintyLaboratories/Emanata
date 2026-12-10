@@ -32,7 +32,7 @@ Browse local storage by folder, in list and grid layouts.
 ### Search
 
 - Search is incremental, within the current folder.
-- **Search subfolders** (menu) looks below the current folder, not just in it.
+- **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
   2. it holds your words side by side, in order;

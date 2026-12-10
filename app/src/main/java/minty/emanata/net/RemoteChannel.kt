@@ -130,6 +130,12 @@ class RemoteChannel(
             if (now == ENDED || (unread && now == QUEUED)) free()
         }
 
+        /**
+         * This run's bytes, waited for; its budget is freed as they come, the fill having stopped
+         * asking for bytes, before [task] itself ends.
+         */
+        fun take(): ByteArray = task.get().also { free() }
+
         private fun free() {
             if (counted.compareAndSet(true, false)) BUDGET.addAndGet(-length.toLong())
         }
@@ -275,7 +281,7 @@ class RemoteChannel(
         repeat(i) { drop(coming.first(), unread = true) }
         val a = coming.first()
         drop(a)
-        val bytes = runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()
+        val bytes = runCatching { Timing.span("share read ahead wait") { input.awaiting { a.take() } } }.getOrNull()
         if (bytes == null || bytes.isEmpty()) return null
         lastEnd = a.start + bytes.size
         return Run(a.start, bytes)
@@ -527,7 +533,7 @@ class RemoteChannel(
             }
             coming = null
             a.release(unread = false)
-            return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.task.get() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
+            return runCatching { Timing.span("share read ahead wait") { input.awaiting { a.take() } } }.getOrNull()?.takeIf { it.isNotEmpty() }
         }
 
         /** A run from [at] up to [maxBlock], ending where a run coming ahead or the next kept run starts. */

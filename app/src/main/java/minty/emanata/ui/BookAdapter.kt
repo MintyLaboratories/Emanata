@@ -798,11 +798,11 @@ class BookAdapter(
         val forms = when {
             item.bookmarkPage >= 0 -> emptyList()
             item.read || folderDone -> {
-                setPill(badge, com.google.android.material.R.attr.colorSecondary, com.google.android.material.R.attr.colorOnSecondary)
+                setPill(badge, R.attr.colorRead, R.attr.colorOnRead)
                 listOf(context.getString(R.string.read_badge))
             }
             hasProgress -> {
-                setPill(badge, androidx.appcompat.R.attr.colorPrimary, com.google.android.material.R.attr.colorOnPrimary)
+                setPill(badge, R.attr.colorInProgress, R.attr.colorOnInProgress)
                 listOf(
                     context.getString(R.string.read_progress, item.progressPage + 1, item.pages),
                     context.getString(R.string.read_percent, BadgeFit.percent(item.progressPage, item.pages))

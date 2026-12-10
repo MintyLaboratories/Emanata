@@ -98,7 +98,8 @@ class ThemeRolesTest {
         val found = File("src/main/java/minty/emanata/ui").walk().filter { it.extension == "kt" && it.name !in codeAllowed }
             .flatMap { f -> f.readLines().withIndex().filter { literal.containsMatchIn(it.value) }.map { "${f.name}:${it.index + 1}: ${it.value.trim()}" } }
             .toList()
-        val colorResources = File("src/main/java").walk().filter { it.extension == "kt" }
+        // ThemeResources maps each theme role to the color resource a preset sets.
+        val colorResources = File("src/main/java").walk().filter { it.extension == "kt" && it.name != "ThemeResources.kt" }
             .flatMap { f -> f.readLines().withIndex().filter { "R.color." in it.value }.map { "${f.name}:${it.index + 1}" } }
             .toList()
         assertEquals("Literal colors in UI code; resolve a theme role with MaterialColors.getColor", emptyList<String>(), found + colorResources)

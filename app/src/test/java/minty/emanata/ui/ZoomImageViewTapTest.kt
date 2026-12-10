@@ -78,9 +78,14 @@ class ZoomImageViewTapTest {
     @Test
     fun withDoubleTapATapWaitsForNoSecondOne() {
         val v = page(doubleTap = true)
+        val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
         tap(v, 900f, 1000f)
         assertEquals(0, taps.size)
-        pass(ViewConfiguration.getDoubleTapTimeout() + 100L)
+        pass(timeout - 10)
+        assertEquals("acted before the double-tap timeout", 0, taps.size)
+        pass(20)
+        assertEquals(listOf(0.9f to 0.5f), taps)
+        pass(timeout)
         assertEquals(1, taps.size)
     }
 
@@ -134,35 +139,6 @@ class ZoomImageViewTapTest {
         pass(ViewConfiguration.getDoubleTapTimeout() + 1000L)
         assertEquals(0, taps.size)
         assert(before != v.imageMatrix.toShortString()) { "a double tap in the center zooms" }
-    }
-
-    /** No tap acts at once, as with "Double-tap to zoom anywhere". */
-    private val nowhere: (Float, Float) -> Boolean = { _, _ -> false }
-
-    @Test
-    fun withNothingActingAtOnceAnEdgeTapActsOnlyOnceTheDoubleTapTimeoutPassed() {
-        val v = page(doubleTap = true, atOnce = nowhere)
-        val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
-        tap(v, 950f, 1000f)
-        assertEquals(0, taps.size)
-        pass(timeout - 10)
-        assertEquals("acted before the double-tap timeout", 0, taps.size)
-        pass(20)
-        assertEquals(listOf(0.95f to 0.5f), taps)
-        pass(timeout)
-        assertEquals(1, taps.size)
-    }
-
-    @Test
-    fun withNothingActingAtOnceAQuickEdgePairZoomsAndIsNoTap() {
-        val v = page(doubleTap = true, atOnce = nowhere)
-        val before = v.imageMatrix.toShortString()
-        tap(v, 950f, 1000f)
-        pass(150)
-        tap(v, 950f, 1000f)
-        pass(ViewConfiguration.getDoubleTapTimeout() + 1000L)
-        assertEquals(0, taps.size)
-        assert(before != v.imageMatrix.toShortString()) { "a double tap at the edge zooms" }
     }
 
     @Test

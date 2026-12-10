@@ -17,6 +17,7 @@ import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.TwoPage
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import org.junit.After
@@ -216,6 +217,49 @@ class ViewerActivityTapZonesTest {
         viewer.tapAt(0.5f, 0.34f)
         assertEquals(1, viewer.pager().currentItem)
         viewer.tapAt(0.5f, 0.68f)
+        assertEquals(0, viewer.pager().currentItem)
+    }
+
+    /** The current spread's page images, left to right. */
+    private fun ViewerActivity.spreadImages(): List<ZoomImageView> {
+        val pager = pager()
+        idleUntil("the spread shown decoded") {
+            val item = (pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem)?.itemView
+            item != null && descendants(item).filterIsInstance<ZoomImageView>().count { it.drawable != null && it.width > 0 } == 2
+        }
+        val item = (pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem)!!.itemView
+        return descendants(item).filterIsInstance<ZoomImageView>().sortedBy { IntArray(2).also(it::getLocationOnScreen)[0] }
+    }
+
+    /** A tap on [image] where it lies at [fx] of the list's width, half way down. */
+    private fun ViewerActivity.tapSpreadAt(image: ZoomImageView, fx: Float) {
+        val list = pager().getChildAt(0)
+        val at = IntArray(2).also(image::getLocationOnScreen)[0] - IntArray(2).also(list::getLocationOnScreen)[0]
+        val x = (fx * list.width - at) / image.width
+        assertTrue("$fx of the list lies on the image ($x)", x in 0f..1f)
+        image.onTap!!(x, 0.5f)
+        idle()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun inSpreadsTheZonesSpanTheScreenAtTheSetWidth() {
+        prefs.twoPage = TwoPage.ON
+        prefs.coverAlone = false
+        prefs.tapZoneWidth = 5
+        // Four pages: [0|1] [2|3].
+        val viewer = launch(book(real = true))
+        val right = viewer.spreadImages()[1]
+        assertTrue("two pages side by side", right.width < viewer.pager().width * 0.6f)
+        viewer.tapSpreadAt(right, 0.93f)
+        assertEquals(0, viewer.pager().currentItem)
+        // About 0.94 of the right page: inside 5 % of the screen, not of the page.
+        viewer.tapSpreadAt(right, 0.97f)
+        assertEquals(1, viewer.pager().currentItem)
+        val left = viewer.spreadImages()[0]
+        viewer.tapSpreadAt(left, 0.07f)
+        assertEquals(1, viewer.pager().currentItem)
+        viewer.tapSpreadAt(left, 0.03f)
         assertEquals(0, viewer.pager().currentItem)
     }
 

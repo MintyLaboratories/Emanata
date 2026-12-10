@@ -34,6 +34,12 @@ data class ShaderModel(
  * (highlight clamp, restore, upscale), B (the same with the soft restore) and C (highlight
  * clamp, upscale with denoise), the families [ModelRatings] rates, all 2x; and the restore and
  * the soft restore alone at 1x for Artifact removal. Pickers offer every level.
+ *
+ * Page times ([ShaderModel.pageMs], as [AiModel.pageMs] defines them): in the tiles picked for
+ * the chain (388 to 410 px), bench build, thermal status 0, median of 10 pages after a warm-up,
+ * the slower of two separate runs. Chains of one network shape (Restore and Restore Soft,
+ * Upscale and Upscale + Denoise, A and B) share the slower of their times; C, Upscale +
+ * Denoise's network after the highlight clamp, takes at least its time.
  */
 object ShaderCatalog {
     /** The repository the files come from, and the commit they are fetched at (tag v4.0.1). */
@@ -85,14 +91,6 @@ object ShaderCatalog {
         val id: String, val name: String, val blurb: ModelBlurb, val files: (Int) -> List<ModelFile>, val pageMs: LongArray,
         val step: AiStep = AiStep.UPSCALE, val scale: Int = 2
     )
-
-    /*
-     * Page times, as [AiModel.pageMs] defines them: in the tiles picked for the chain (388 to
-     * 410 px), bench build, thermal status 0, median of 10 pages after a warm-up, the slower of
-     * two separate runs. Chains of one network shape (Restore and Restore Soft, Upscale and
-     * Upscale + Denoise, A and B) share the slower of their times; C, Upscale + Denoise's network
-     * after the highlight clamp, takes at least its time.
-     */
 
     /** Upscale's and Upscale + Denoise's page times. */
     private val UPSCALE_MS = longArrayOf(73, 99, 149, 214, 366)

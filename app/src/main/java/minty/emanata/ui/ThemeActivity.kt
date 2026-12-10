@@ -50,14 +50,10 @@ class ThemeActivity : ThemedActivity() {
     private lateinit var prefs: Prefs
     private var dialog: AlertDialog? = null
 
-    /** The preset exported now. */
-    private var exporting: ThemePreset? = null
-
+    /** Exports the chosen preset, as the Export button does: it is still the chosen one when the file comes back. */
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        val preset = exporting ?: return@registerForActivityResult
-        exporting = null
         if (uri == null) return@registerForActivityResult
-        val text = ThemeJson.export(preset)
+        val text = ThemeJson.export(exported(current()))
         lifecycleScope.launch {
             val ok = withContext(AppDispatchers.io) {
                 runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.isSuccess
@@ -291,10 +287,11 @@ class ThemeActivity : ThemedActivity() {
     }
 
     private fun export(current: ThemePreset) {
-        val name = ThemeText.name(this, current)
-        exporting = current.complete().copy(name = name)
-        exportLauncher.launch(name.replace(UNSAFE, "_") + ".json")
+        exportLauncher.launch(ThemeText.name(this, current).replace(UNSAFE, "_") + ".json")
     }
+
+    /** [preset] as a file holds it: both modes, and its shown name. */
+    private fun exported(preset: ThemePreset): ThemePreset = preset.complete().copy(name = ThemeText.name(this, preset))
 
     /** [name], or with " (2)", " (3)"… added until no theme of the user's has it. */
     private fun freeName(name: String): String {

@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Looper
 import android.util.TypedValue
 import android.view.View
@@ -24,9 +25,11 @@ import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.testing.idleUntil
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeDerivation
 import minty.emanata.theme.ThemeFade
+import minty.emanata.theme.ThemeJson
 import minty.emanata.theme.ThemeKey
 import minty.emanata.theme.ThemePresets
 import minty.emanata.theme.ThemeResources
@@ -51,6 +54,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
+import java.io.ByteArrayOutputStream
 import java.time.Duration
 
 /** The Theme screen: choosing a preset, previewing it, copying and editing one, all applied at once. */
@@ -269,6 +273,26 @@ class ThemeActivityTest {
         assertEquals("Infinity.json", export.getStringExtra(Intent.EXTRA_TITLE))
         activity.findViewById<View>(R.id.theme_import).performClick()
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, shadowOf(activity).nextStartedActivityForResult.intent.action)
+    }
+
+    @Test
+    fun anExportFinishesAfterTheScreenIsMadeAgain() {
+        Prefs(context).themePreset = ThemePresets.NEWSPRINT
+        val controller = open()
+        controller.get().findViewById<View>(R.id.theme_export).performClick()
+        val asked = shadowOf(controller.get()).nextStartedActivityForResult
+        // Turned or switched Dark/Light while the system's file picker was open.
+        controller.recreate()
+        idle()
+        val activity = controller.get()
+        val uri = Uri.parse("content://test.files/Newsprint.json")
+        val out = ByteArrayOutputStream()
+        shadowOf(activity.contentResolver).registerOutputStream(uri, out)
+        activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+        idleUntil("the theme written") { out.size() > 0 }
+        val written = ThemeJson.import(out.toString(Charsets.UTF_8.name()), "x")!!
+        assertEquals("Newsprint", written.name)
+        assertEquals(ThemeStore(context).find(ThemePresets.NEWSPRINT)!!.palette(false)[ThemeKey.PRIMARY], written.palette(false)[ThemeKey.PRIMARY])
     }
 
     @Test

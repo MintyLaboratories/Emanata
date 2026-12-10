@@ -156,6 +156,7 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.util.UUID
 
 class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
 
@@ -3280,16 +3281,35 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     }
 
     /**
-     * A book the reader dropped with Delete the file ([EXTRA_DROP_DELETE]): asked about as
-     * Delete asks, then searched on the site the reader names, if any.
+     * A book the reader dropped with Delete the file, named by the token in [EXTRA_DROP_DELETE]
+     * ([handOffDropDelete]): asked about as Delete asks, then searched on the site the reader
+     * named, if any. Any other token, or a path that is no book file the library may delete
+     * ([handedDeletable]), is ignored.
      */
     private fun handleDropDelete(intent: Intent) {
-        val path = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
-        val site = intent.getStringExtra(EXTRA_DROP_SITE)?.let { prefs.searchSites.enabled(it) }
-        val query = intent.getStringExtra(EXTRA_DROP_QUERY)
+        val token = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
         intent.removeExtra(EXTRA_DROP_DELETE)
-        fileActions.delete(listOf(FileClipboard.Item(path, false))) {
-            if (site != null && query != null) WebSearch.open(this, site, query, prefs.searchOpen)
+        val drop = takeDropHandOff(token)?.takeIf { handedDeletable(it.path) } ?: return
+        val site = drop.site?.let { prefs.searchSites.enabled(it) }
+        fileActions.delete(listOf(FileClipboard.Item(drop.path, false))) {
+            if (site != null && drop.query != null) WebSearch.open(this, site, drop.query, prefs.searchOpen)
+        }
+    }
+
+    /**
+     * True for [path] when it is a book file the library may delete: on a share still added
+     * and below its top, or on the device under a listed location, not a location itself,
+     * and outside the app's own folders.
+     */
+    private fun handedDeletable(path: String): Boolean {
+        if (!Formats.isOpenable(File(path).name)) return false
+        if (Remotes.isRemote(path)) return Remotes.relOf(path).isNotEmpty() && !Remotes.isOrphan(path)
+        val f = File(path)
+        if (!f.isFile || roots.any { it.path == path } || StorageRoot.of(path, roots) == null) return false
+        val real = runCatching { f.canonicalPath }.getOrNull() ?: return false
+        return listOf(File(applicationInfo.dataDir), filesDir, cacheDir).none { dir ->
+            val own = runCatching { dir.canonicalPath }.getOrNull() ?: return false
+            real == own || real.startsWith(own + File.separator)
         }
     }
 
@@ -3770,10 +3790,27 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
 
         private const val TAG = "ListActivity"
 
-        /** A book the reader dropped, to delete once confirmed ([handleDropDelete]); with the site and query to search it by, if any. */
+        /** The token of a book the reader dropped, to delete once confirmed ([handOffDropDelete], [handleDropDelete]). */
         const val EXTRA_DROP_DELETE = "drop_delete"
-        const val EXTRA_DROP_SITE = "drop_site"
-        const val EXTRA_DROP_QUERY = "drop_query"
+
+        /** A book the reader dropped with Delete the file, held within this process; an intent names it only by [token]. */
+        private class DropHandOff(val token: String, val path: String, val site: String?, val query: String?)
+
+        private var dropHandOff: DropHandOff? = null
+
+        /**
+         * Holds book [path] for the library to ask about deleting, with the [site] name and
+         * [query] to search it by; returns the token to put in [EXTRA_DROP_DELETE]. Only the
+         * latest hand-off is held.
+         */
+        @Synchronized
+        fun handOffDropDelete(path: String, site: String?, query: String?): String =
+            UUID.randomUUID().toString().also { dropHandOff = DropHandOff(it, path, site, query) }
+
+        /** The hand-off [token] names, taken so it acts once; null for any other token. */
+        @Synchronized
+        private fun takeDropHandOff(token: String): DropHandOff? =
+            dropHandOff?.takeIf { it.token == token }?.also { dropHandOff = null }
         private const val TAB_BROWSE = 0
         private const val TAB_FAVORITES = 1
         private const val TAB_HISTORY = 2

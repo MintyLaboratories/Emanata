@@ -24,7 +24,7 @@ import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -132,8 +132,8 @@ class ViewerActivityDropTest {
         idleUntil("the library asked") { viewer.isFinishing }
         val started = shadowOf(viewer).nextStartedActivity
         assertEquals(ListActivity::class.java.name, started.component?.className)
-        assertEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
-        assertNull(started.getStringExtra(ListActivity.EXTRA_DROP_SITE))
+        assertEquals("the intent carries only a token", setOf(ListActivity.EXTRA_DROP_DELETE), started.extras!!.keySet())
+        assertNotEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
         assertTrue("deleted only once confirmed there", book.exists())
         assertFalse(library.isDropped(bookId(book)))
     }

@@ -3868,8 +3868,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
                 if (choice.does == DropDoes.DELETE) {
                     val intent = Intent(this@ViewerActivity, ListActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        .putExtra(ListActivity.EXTRA_DROP_DELETE, f.absolutePath)
-                    if (site != null && query != null) intent.putExtra(ListActivity.EXTRA_DROP_SITE, site.name).putExtra(ListActivity.EXTRA_DROP_QUERY, query)
+                        .putExtra(ListActivity.EXTRA_DROP_DELETE, ListActivity.handOffDropDelete(f.absolutePath, site?.name, query))
                     startActivity(intent)
                     finish()
                     return@launch

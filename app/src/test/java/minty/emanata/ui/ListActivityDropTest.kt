@@ -379,14 +379,21 @@ class ListActivityDropTest {
         assertEquals(before, stored())
     }
 
+    /** A library screen started as the reader starts it after Drop with Delete, with [extra] in [ListActivity.EXTRA_DROP_DELETE]. */
+    private fun launchDropDelete(extra: String): ListActivity {
+        val intent = android.content.Intent(context, ListActivity::class.java).putExtra(ListActivity.EXTRA_DROP_DELETE, extra)
+        return Robolectric.buildActivity(ListActivity::class.java, intent).also { launched += it }.setup().get().also { idle() }
+    }
+
+    /** True when Delete asked about [name]. */
+    private fun askedToDelete(name: String): Boolean = ShadowDialog.getShownDialogs().any { dialog ->
+        val title = (dialog as? AlertDialog)?.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)?.text?.toString()
+        title == context.getString(R.string.delete_item_title, name)
+    }
+
     @Test
     fun aBookTheReaderDroppedWithDeleteIsAskedAboutThenDeletedAndSearched() {
-        val intent = android.content.Intent(context, ListActivity::class.java)
-            .putExtra(ListActivity.EXTRA_DROP_DELETE, three.absolutePath)
-            .putExtra(ListActivity.EXTRA_DROP_SITE, "Alpha")
-            .putExtra(ListActivity.EXTRA_DROP_QUERY, "three")
-        val activity = Robolectric.buildActivity(ListActivity::class.java, intent).also { launched += it }.setup().get()
-        idle()
+        val activity = launchDropDelete(ListActivity.handOffDropDelete(three.absolutePath, "Alpha", "three"))
         val ask = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(activity.getString(R.string.delete_item_title, three.name), ask.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
         assertTrue(three.exists())
@@ -395,6 +402,35 @@ class ListActivityDropTest {
         val started = generateSequence { shadowOf(activity).nextStartedActivity }.toList()
         assertTrue(started.toString(), started.any { it.data?.toString() == "https://a.example/s?q=three" })
         assertFalse(activity.intent.hasExtra(ListActivity.EXTRA_DROP_DELETE))
+    }
+
+    @Test
+    fun aPathOrAStaleTokenFromAnyoneButTheReaderAsksNothing() {
+        launchDropDelete(three.absolutePath)
+        assertFalse("a path is no token", askedToDelete(three.name))
+        val token = ListActivity.handOffDropDelete(three.absolutePath, null, null)
+        launchDropDelete(token)
+        assertTrue(askedToDelete(three.name))
+        ShadowDialog.getShownDialogs().forEach { it.dismiss() }
+        ShadowDialog.reset()
+        launchDropDelete(token)
+        assertFalse("a token acts once", askedToDelete(three.name))
+        assertTrue(three.exists())
+    }
+
+    @Test
+    fun aHandOffNamingNoBookFileTheLibraryMayDeleteAsksNothing() {
+        val boxed = File(shelf, "boxed.cbz").apply { mkdirs() }
+        File(boxed, "inner.png").writeBytes(TestImages.png(2, 2))
+        val own = Fixtures.zip(File(context.filesDir, "own.cbz"), "01.png" to TestImages.png(3, 3))
+        val prefsFile = File(context.applicationInfo.dataDir, "shared_prefs/library.xml")
+        val storage = Environment.getExternalStorageDirectory()
+        for (target in listOf(shelf, boxed, own, prefsFile, storage)) {
+            launchDropDelete(ListActivity.handOffDropDelete(target.absolutePath, "Alpha", "q"))
+            assertFalse(target.path, askedToDelete(target.name))
+        }
+        assertTrue(File(boxed, "inner.png").exists())
+        assertTrue(own.exists())
     }
 
     @Test

@@ -196,15 +196,23 @@ object SiteIcons {
 
     /**
      * True for a host in the user's own network, which plain HTTP may reach: a private address
-     * ([DavUrl.isPrivate], or an IPv6 unique local one) or a name [askDdg] keeps private (no dot,
-     * a private suffix). Any other address or name is public.
+     * ([DavUrl.isPrivate], carrier-grade NAT 100.64/10 as [isOwnAddress], or an IPv6 unique
+     * local one) or a name [askDdg] keeps private (no dot, a private suffix). Any other address or name is public.
      */
     internal fun ownNetwork(host: String): Boolean {
         val h = bare(host)
-        if (DavUrl.isPrivate(h)) return true
+        if (DavUrl.isPrivate(h) || isCgnat(h)) return true
         if (':' in h) return ((h.substringBefore(':').toIntOrNull(16) ?: return false) and 0xfe00) == 0xfc00
         if (NUMERIC_LABEL.matches(h.substringAfterLast('.'))) return false
         return !askDdg(h)
+    }
+
+    /** True for a dotted IPv4 address in 100.64/10 (carrier-grade NAT, also used by mesh VPNs); leading zeros refused, as [DavUrl.isPrivate] does. */
+    private fun isCgnat(h: String): Boolean {
+        val parts = h.split('.')
+        if (parts.size != 4) return false
+        val n = parts.map { p -> p.takeIf { it.length in 1..3 && it.all { c -> c in '0'..'9' } && (it == "0" || it[0] != '0') }?.toInt()?.takeIf { it <= 255 } ?: return false }
+        return n[0] == 100 && n[1] in 64..127
     }
 
     /**

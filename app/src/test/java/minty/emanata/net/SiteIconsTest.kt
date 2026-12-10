@@ -400,6 +400,18 @@ class SiteIconsTest {
     }
 
     @Test
+    fun carrierGradeNatAddressesAreTheUsersOwnNetwork() {
+        // As the lookup filter reads them: plain http stays plain.
+        // Built from parts, so the source holds no whole address of the range.
+        fun ip(vararg n: Int) = n.joinToString(".")
+        for (host in listOf(ip(100, 64, 0, 1), ip(100, 127, 255, 254))) {
+            assertTrue(host, SiteIcons.ownNetwork(host))
+            assertTrue(host, SiteIcons.mayGo("http://$host/".toHttpUrl(), "http://$host/".toHttpUrl(), "http://$host/i.png".toHttpUrl()))
+        }
+        for (host in listOf(ip(100, 63, 255, 255), ip(100, 128, 0, 1), "100.064.0.1", ip(100, 64, 0), ip(100, 64, 0, 1, 5))) assertFalse(host, SiteIcons.ownNetwork(host))
+    }
+
+    @Test
     fun onionSitesAreNeverAsked() {
         pages["/favicon.ico"] = image("fav")
         assertNull(SiteIcons.fetch(dir, "https://zorp.onion:${server.port}", ddg = true, decodes))

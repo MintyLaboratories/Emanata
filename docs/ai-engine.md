@@ -390,7 +390,6 @@ How the sizes are timed:
 
 - Smallest first, each as a page runs it: its tiles back to back. The GPU's clock follows the load, and settles lower for small tiles than for large ones, so a size timed alone would be timed at whatever clock the work before it left.
 - Untimed for the first 0.5 s, then timed in windows of at least 3 tiles and 150 ms, until two windows in a row agree within 15% (or 2 ms). The size's tile time is the slower of those two. At most 6 windows: then the slower of the last two.
-- The tiles are flat blocks with hard edges, as pages mostly are. On noise a large model's tiles can take twice as long as on a page (CuNNy 8x32 at 384 px: 160-200 ms against 85-115), which ruled out sizes pages run in time.
 - The last size's buffers are freed first.
 - Runs wait while the reader turns a page or zooms. A size it interrupted settles again.
 

@@ -253,9 +253,8 @@ internal object TileTiming {
     private fun median(ms: List<Long>): Long = ms.sorted()[ms.size / 2]
 
     /**
-     * [model]'s tiles of each of [sizes] at [geometry], on flat blocks with hard edges
-     * ([ModelProbe.Pattern.BLOCKS]) as pages mostly are (on noise a large model's tiles can take
-     * twice as long, ruling out a size pages run in time), read back whole as a page's tiles are, smallest first, each as [pacing] says (its first run, untimed, sets up the
+     * [model]'s tiles of each of [sizes] at [geometry], on noise, read back whole as a page's
+     * tiles are, smallest first, each as [pacing] says (its first run, untimed, sets up the
      * GPU's work for that shape), its buffers freed before another size runs (as after a page).
      * Stops at a size that fails, whose tiles take past [SPIKE] times [TILE_MS], or that would
      * take past [SKIP_PAST] times [TILE_MS] at the least time per pixel of the sizes below.
@@ -271,7 +270,7 @@ internal object TileTiming {
         val asc = sizes.distinct().filter { TilePlan.fits(it, geometry) }.sorted()
         if (asc.isEmpty()) return emptyList()
         val largest = asc.last()
-        val src = ModelProbe.content(largest, largest, ModelProbe.Pattern.BLOCKS)
+        val src = ModelProbe.content(largest, largest, ModelProbe.Pattern.NOISE)
         val side = TilePlan.outputSize(largest, geometry)
         val dst = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888)
         val timed = ArrayList<Timing>()

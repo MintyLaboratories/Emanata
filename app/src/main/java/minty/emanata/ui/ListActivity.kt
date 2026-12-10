@@ -98,6 +98,7 @@ import minty.emanata.data.ListSettings
 import minty.emanata.data.LocationSpace
 import minty.emanata.data.MissingFolder
 import minty.emanata.data.MoreAction
+import minty.emanata.data.NameMatch
 import minty.emanata.data.Prefs
 import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
@@ -355,6 +356,9 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     internal val searchTargets: ViewGroup? get() = searchPopup?.contentView as? ViewGroup
     private var deepJob: Job? = null
     private var deepResults: List<BookEntry>? = null
+
+    /** Names normalized for searching ([NameMatch.normalize]), by name: each keystroke then only compares. */
+    private val matchNames = HashMap<String, String>()
     private val allEntries = ArrayList<BookEntry>()
 
     /** Known sections of the favorites shown; a missing path is still being classified. */
@@ -1717,17 +1721,24 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     /** The Book ID of file [e]: as listed, else as found since ([BookIds.known]); null while unknown. */
     private fun idOf(e: BookEntry): BookId? = e.id ?: if (e.isDir) null else BookIds.known(e.path, e.size, e.lastModified)
 
+    /** [name] normalized for searching, kept for the next keystroke. */
+    private fun matchName(name: String): String {
+        if (matchNames.size > MATCH_NAMES_KEPT) matchNames.clear()
+        return matchNames.getOrPut(name) { NameMatch.normalize(name) }
+    }
+
     /**
-     * Shows the entries matching the search in the tab's order. Unless [resort], the
-     * order uses the values the list was last sorted by, so values found since fill
-     * in without moving rows.
+     * Shows the entries matching the search ([NameMatch]) in the tab's order; while searching,
+     * best matches first, the tab's order within each rank. Unless [resort], the order uses
+     * the values the list was last sorted by, so values found since fill in without moving rows.
      */
     private fun applyFilterAndSort(resort: Boolean = true) {
-        val deep = deepResults
-        val searched = when {
-            query.isBlank() -> allEntries
-            deep != null -> deep
-            else -> allEntries.filter { it.name.contains(query, ignoreCase = true) }
+        val match = NameMatch.Query(query).takeIf { query.isNotBlank() }
+        val ranks = HashMap<String, Int>()
+        val searched = if (match == null) allEntries else (deepResults ?: allEntries).filter { e ->
+            val rank = NameMatch.rank(match, e.name, matchName(e.name))
+            ranks[e.path] = rank
+            rank != NameMatch.NONE
         }
 
         val sorting = sortingNow()
@@ -1741,7 +1752,9 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         val passing = if (filter.isActive) searched.filter { filter.accepts(it, live, browsing) } else searched
 
         shown.clear()
-        shown.addAll(passing.sortedWith(LibrarySort.comparator(sort, order)).map { withFacts(it, hidden) })
+        val chosen = LibrarySort.comparator(sort, order)
+        val comparator = if (match == null) chosen else compareBy<BookEntry> { ranks[it.path] ?: NameMatch.NONE }.then(chosen)
+        shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
         // What is still listed stays selected, as listed now.
         val selecting = selection.active
         selection.retain(shown)
@@ -3432,11 +3445,12 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         val showHidden = prefs.showHidden
         val snap = snapshot()
         val rootPath = root.absolutePath
+        val match = NameMatch.Query(text)
         return root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
             .onEnter { showHidden || !it.name.startsWith(".") }
             .takeWhile { alive() }
-            .filter { it != root && it.name.contains(text, ignoreCase = true) }
+            .filter { it != root && NameMatch.rank(match, it.name) != NameMatch.NONE }
             .filter { it.isDirectory || Formats.isOpenable(it.name) }
             .take(DEEP_SEARCH_LIMIT)
             .map { f ->
@@ -3754,6 +3768,9 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         private const val ID_READS = 4
         private const val DEEP_SEARCH_DEPTH = 8
         private const val DEEP_SEARCH_LIMIT = 500
+
+        /** Normalized names kept for searching before the cache starts over. */
+        private const val MATCH_NAMES_KEPT = 50_000
 
         /** Room for the name and details below a cover that is still recognizable. */
         private const val MIN_CELL_DP = 120

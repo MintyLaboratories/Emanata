@@ -20,6 +20,9 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SearchOpen
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
+import minty.emanata.data.SortKey
+import minty.emanata.data.SortLevel
+import minty.emanata.data.TabSort
 import minty.emanata.data.ToolbarButton
 import minty.emanata.data.ToolbarButtons
 import minty.emanata.net.Metered
@@ -274,6 +277,49 @@ class ListActivitySearchTest {
         assertEquals("Zorp Folder", activity.searchView!!.query.toString())
         assertNull(activity.searchSite)
         assertEquals(listOf(folder.name), activity.listed())
+    }
+
+    @Test
+    fun filesFindsABookWhoseQueryWasRewrittenFromItsName() {
+        val page = TestImages.png(4, 6)
+        val grouped = Fixtures.zip(File(dir, "[Grp] Zorp_Tales_-_01.cbz"), "01.png" to page)
+        val bracketed = Fixtures.zip(File(dir, "Title [x] (2019).cbz"), "01.png" to page)
+        val activity = launch()
+        for ((file, query) in listOf(grouped to "Zorp Tales - 01", bracketed to "Title (2019)")) {
+            val search = activity.searchFor(file)
+            activity.settle()
+            assertEquals(query, search.input.text.toString())
+            search.tap(null)
+            activity.settle()
+            assertEquals(query, activity.searchView!!.query.toString())
+            assertEquals(file.name, activity.listed().first())
+            activity.searchItem().collapseActionView()
+            activity.settle()
+        }
+    }
+
+    @Test
+    fun whileSearchingBestMatchesComeFirstThenTheChosenSort() {
+        val page = TestImages.png(4, 6)
+        val names = listOf("Tales of Zorp.cbz", "Zorp's New Tales.cbz", "Zorp_Tales_-_01.cbz", "Zorp_Tales_-_02.cbz")
+        for (name in names) Fixtures.zip(File(dir, name), "01.png" to page)
+        val activity = launch()
+        val unsearched = activity.listed()
+        activity.openSearch()
+        activity.searchView!!.setQuery("Zorp_Tales", false)
+        activity.settle()
+        // Literal, then words side by side, then in order, then in any order.
+        assertEquals(listOf("Zorp_Tales_-_01.cbz", "Zorp_Tales_-_02.cbz", book.name, "Zorp's New Tales.cbz", "Tales of Zorp.cbz"), activity.listed())
+        activity.searchItem().collapseActionView()
+        activity.settle()
+        assertEquals(unsearched, activity.listed())
+
+        prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.NAME, flipped = true)))
+        val flipped = launch()
+        flipped.openSearch()
+        flipped.searchView!!.setQuery("Zorp_Tales", false)
+        flipped.settle()
+        assertEquals(listOf("Zorp_Tales_-_02.cbz", "Zorp_Tales_-_01.cbz", book.name, "Zorp's New Tales.cbz", "Tales of Zorp.cbz"), flipped.listed())
     }
 
     @Test

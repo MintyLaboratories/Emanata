@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Color picker (ColorPickerDialog) -->
+    <string name="color_picker_swatches">Color swatches</string>
+    <string name="color_picker_offered">Recent and theme colors</string>
+    <string name="color_picker_hex">Hex code</string>
+    <string name="color_picker_hex_helper">Like #4F46E5 or #F0A</string>
+    <string name="color_picker_hex_error">Use 6 hex digits (0–9, A–F), like #4F46E5</string>
+    <string name="color_picker_selected">Selected</string>
+    <string name="color_picker_contrast">Contrast %1$s:1</string>
+    <string name="color_picker_contrast_low">Contrast %1$s:1, low</string>
+
+    <!-- Color names read by accessibility services: "dark blue, #2F3A8C" -->
+    <string name="color_described">%1$s, %2$s</string>
+    <string name="color_light">light %1$s</string>
+    <string name="color_dark">dark %1$s</string>
+    <string name="color_muted">grayish %1$s</string>
+    <string name="color_white">white</string>
+    <string name="color_black">black</string>
+    <string name="color_gray">gray</string>
+    <string name="color_light_gray">light gray</string>
+    <string name="color_dark_gray">dark gray</string>
+    <string name="color_pink">pink</string>
+    <string name="color_red">red</string>
+    <string name="color_orange">orange</string>
+    <string name="color_yellow">yellow</string>
+    <string name="color_yellow_green">yellow-green</string>
+    <string name="color_green">green</string>
+    <string name="color_teal">teal</string>
+    <string name="color_cyan">cyan</string>
+    <string name="color_blue">blue</string>
+    <string name="color_violet">violet</string>
+    <string name="color_purple">purple</string>
+    <string name="color_magenta">magenta</string>
+</resources>

@@ -24,6 +24,16 @@ internal object ResampleRuns {
     /** The page `sustain` shrinks when none is asked. */
     val DEFAULT_SOURCE = 2000 to 3000
 
+    /** The pages `time` resamples: [text] as `WxH,WxH…`, else [DEFAULT_SOURCES]; null when any is unreadable. */
+    fun sources(text: String?): List<Pair<Int, Int>>? {
+        if (text.isNullOrBlank()) return DEFAULT_SOURCES
+        val all = text.split(',').map { dimensions(it) ?: return null }
+        return all.takeIf { it.isNotEmpty() }
+    }
+
+    /** The pages `time` resamples when none are asked. */
+    val DEFAULT_SOURCES = listOf(2000 to 3000, 4000 to 6000)
+
     /** [text] as `WxH`, each side up to [MAX_SIDE]; null when unreadable. */
     private fun dimensions(text: String): Pair<Int, Int>? {
         val parts = text.trim().lowercase().split('x')
@@ -62,27 +72,33 @@ internal object ResampleRuns {
      * One engine setup: [threads] CPU workers (Kotlin's, or native code's) on [cores]; the GPU
      * has one calling thread, on [cores] as a native worker would be.
      */
-    data class Setup(val engine: PixelEngine, val threads: Int, val cores: Cores) {
+    data class Setup(val engine: PixelEngine, val threads: Int, val cores: Cores, val kept: Boolean = false) {
         val key: String get() = when {
             engine != PixelEngine.GPU -> "${engine.key}/$threads/${cores.key}"
-            cores == Cores.ANY -> engine.key
-            else -> "${engine.key}/${cores.key}"
+            cores == Cores.ANY -> gpuKey
+            else -> "$gpuKey/${cores.key}"
         }
 
+        private val gpuKey: String get() = if (kept) KEPT else engine.key
+
         companion object {
+            /** The GPU keeping its output on the GPU ([minty.emanata.reader.NativeResampler.resampleKept]). */
+            private const val KEPT = "gpukeep"
+
             /**
              * `engine[/threads[/cores]]`, as `native/4/big`, `native/1/little`, `native/2/prime`,
              * `kotlin/8`, `gpu` or `gpu/big` (the GPU's threads are always 1, so `gpu/1/big` and
-             * `gpu/1` read as `gpu/big` and `gpu`); threads default to [threads], cores to any.
-             * Null when unreadable.
+             * `gpu/1` read as `gpu/big` and `gpu`), `gpukeep` and `gpukeep/big` alike; threads
+             * default to [threads], cores to any. Null when unreadable.
              */
             fun of(text: String, threads: Int): Setup? {
                 val parts = text.trim().split('/')
-                val engine = PixelEngine.of(parts[0]) ?: return null
+                val kept = parts[0] == KEPT
+                val engine = if (kept) PixelEngine.GPU else PixelEngine.of(parts[0]) ?: return null
                 if (engine == PixelEngine.GPU) {
                     val rest = parts.drop(1).let { if (it.firstOrNull()?.toIntOrNull() != null) it.drop(1) else it }
                     if (rest.size > 1) return null
-                    return Setup(engine, 1, rest.firstOrNull()?.let { Cores.of(it) ?: return null } ?: Cores.ANY)
+                    return Setup(engine, 1, rest.firstOrNull()?.let { Cores.of(it) ?: return null } ?: Cores.ANY, kept)
                 }
                 val n = parts.getOrNull(1)?.toIntOrNull() ?: if (parts.size > 1) return null else threads
                 val cores = parts.getOrNull(2)?.let { Cores.of(it) ?: return null } ?: Cores.ANY

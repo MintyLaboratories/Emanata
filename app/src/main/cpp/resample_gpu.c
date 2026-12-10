@@ -26,6 +26,11 @@
 //   from job to job, grown as a job needs (or fit to it, past a budget), until rs_gpu_trim
 //   frees them, and the across programs when asked: at once or, while a job runs, when it
 //   closes.
+// - A job with a dst_buffer keeps its output on the GPU: the AHardwareBuffer is bound as an
+//   RGBA8 shader image (an EGLImage with immutable storage, GL_EXT_EGL_image_storage) and
+//   the down pass stores each pixel into it, the same codes as into the output buffers;
+//   nothing is copied back. Its chunks use no output buffers. Offered only where the
+//   driver has the extensions (rs_gpu_keep_limit), for outputs within its largest texture side.
 // - While tracing (rs_gpu_trace), each job logs one line under TAG when it closes: the
 //   milliseconds each step took over all its chunks (compile: the across program's, on its
 //   first use), the GPU time of each pass where the driver has GL_EXT_disjoint_timer_query,
@@ -39,6 +44,9 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl31.h>
+// After gl31.h, whose types it needs.
+#include <GLES2/gl2ext.h>
+#include <android/hardware_buffer.h>
 #include <android/log.h>
 #include <pthread.h>
 #include <sched.h>
@@ -108,6 +116,20 @@ static atomic_int tracing;
 static atomic_int trim_owed;
 #define OWED_BUFFERS 1
 #define OWED_PROGRAMS 2
+// Output kept in an AHardwareBuffer: 1 when the context has what it takes, else 0; set by gl_begin.
+static int keep_state = 0;
+// The widest and tallest output that can be kept: the driver's largest texture side.
+static int keep_limit = 0;
+typedef EGLClientBuffer (EGLAPIENTRYP client_buffer_fn)(const struct AHardwareBuffer * buffer);
+typedef void (GL_APIENTRYP tex_storage_image_fn)(GLenum target, GLeglImageOES image, const GLint * attribs);
+static client_buffer_fn get_client_buffer;
+static PFNEGLCREATEIMAGEKHRPROC create_image;
+static PFNEGLDESTROYIMAGEKHRPROC destroy_image;
+static tex_storage_image_fn tex_storage_image;
+// The down program storing into a shader image, compiled on first use (0: not yet or failed), with its uniforms.
+static int down_kept_tried;
+static GLuint down_kept_program;
+static GLint down_kept_at[D_UNIFORMS];
 // Timer queries: 0 untried, 1 loaded, -1 unavailable; loaded by the first traced job.
 static int tq_state = 0;
 static gen_queries_fn gen_queries;
@@ -202,6 +224,9 @@ struct rs_gpu {
     int failed;
     // A chunk's fence did not signal within WAIT_LIMIT_NS.
     int hung;
+    // With a dst_buffer: its image and the texture bound to it, which the down pass stores into.
+    EGLImageKHR image;
+    GLuint texture;
     rs_trace trace;
 };
 
@@ -281,14 +306,20 @@ static const char * ACROSS =
     "  }\n"
     "}\n";
 
+// Prefixed with "#version 310 es" and a define of KEPT: 0 packs each pixel into Out, 1 stores
+// it into the image Kept, at the output row, as the same codes: (code + 0.25) / 255 turns
+// back into that code whether the driver rounds or truncates.
 static const char * DOWN =
-    "#version 310 es\n"
     "precision highp float;\n"
     "precision highp int;\n"
     "layout(local_size_x = 64) in;\n"
     "layout(std430, binding = 0) readonly buffer Mid { vec4 mid[]; };\n"
     "layout(std430, binding = 1) readonly buffer Axis { uint ay[]; };\n"
+    "#if KEPT\n"
+    "layout(rgba8, binding = 0) writeonly uniform highp image2D Kept;\n"
+    "#else\n"
     "layout(std430, binding = 2) writeonly buffer Out { uint outp[]; };\n"
+    "#endif\n"
     "layout(std430, binding = 3) readonly buffer Lut { uint fromLinear[]; };\n"
     // x: output width, y: rows, z: first output row, w: linear
     "uniform ivec4 dims;\n"
@@ -336,8 +367,17 @@ static const char * DOWN =
     "    }\n"
     "    p = uint(c.r) | (uint(c.g) << 8) | (uint(c.b) << 16) | (uint(ai) << 24);\n"
     "  }\n"
+    "#if KEPT\n"
+    "  uvec4 q = uvec4(p & 255u, (p >> 8) & 255u, (p >> 16) & 255u, p >> 24);\n"
+    "  imageStore(Kept, ivec2(x, y), (vec4(q) + 0.25) / 255.0);\n"
+    "#else\n"
     "  outp[j * dims.x + x] = p;\n"
+    "#endif\n"
     "}\n";
+
+// The heads DOWN compiles with: packed into a buffer, or stored into an image.
+static const char * DOWN_BUFFER = "#version 310 es\n#define KEPT 0\n";
+static const char * DOWN_KEPT = "#version 310 es\n#define KEPT 1\n";
 
 // Logs the driver's reason shader or program `object` of `label` failed.
 static void log_failure(const char * label, GLuint object, int linking)
@@ -351,11 +391,16 @@ static void log_failure(const char * label, GLuint object, int linking)
     __android_log_print(ANDROID_LOG_WARN, TAG, "%s: %s failed: %s", label, linking ? "link" : "compile", reason);
 }
 
-// A compute program of source; 0, logged under label, when it does not compile or link.
-static GLuint compile(const char * label, const char * source)
+// A compute program of head (NULL: none) then body; 0, logged under label, when it does not compile or link.
+static GLuint compile(const char * label, const char * head, const char * body)
 {
     const GLuint shader = glCreateShader(GL_COMPUTE_SHADER);
-    glShaderSource(shader, 1, &source, NULL);
+    const char * parts[2] = { head, body };
+    if (head != NULL) {
+        glShaderSource(shader, 2, parts, NULL);
+    } else {
+        glShaderSource(shader, 1, &body, NULL);
+    }
     glCompileShader(shader);
     GLint ok = 0;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
@@ -402,7 +447,7 @@ static void warm_up(void)
         "layout(local_size_x = 1) in;\n"
         "layout(std430, binding = 0) writeonly buffer Out { uint v[]; };\n"
         "void main() { v[0] = 1u; }\n";
-    const GLuint program = compile("warm-up", WARM);
+    const GLuint program = compile("warm-up", NULL, WARM);
     if (program != 0) {
         const GLuint out = buffer(4, NULL, GL_STREAM_READ);
         glUseProgram(program);
@@ -423,6 +468,46 @@ static void warm_up(void)
     }
     for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {
     }
+}
+
+// Whether the space-separated list has name as a whole word.
+static int listed(const char * list, const char * name)
+{
+    const size_t n = strlen(name);
+    for (const char * at = list; list != NULL && (at = strstr(at, name)) != NULL; at += n) {
+        if ((at == list || at[-1] == ' ') && (at[n] == ' ' || at[n] == '\0')) return 1;
+    }
+    return 0;
+}
+
+// Whether the current context has GL extension name.
+static int gl_has(const char * name)
+{
+    GLint count = 0;
+    glGetIntegerv(GL_NUM_EXTENSIONS, &count);
+    for (GLint i = 0; i < count; i++) {
+        const char * e = (const char *)glGetStringi(GL_EXTENSIONS, (GLuint)i);
+        if (e != NULL && strcmp(e, name) == 0) return 1;
+    }
+    return 0;
+}
+
+// 1 when an AHardwareBuffer can be bound as a shader image in the current context (EGL
+// extensions egl_extensions), its entry points loaded; else 0.
+static int keep_probe(const char * egl_extensions)
+{
+    if (!listed(egl_extensions, "EGL_KHR_image_base") || !listed(egl_extensions, "EGL_ANDROID_image_native_buffer") ||
+        !listed(egl_extensions, "EGL_ANDROID_get_native_client_buffer") || !gl_has("GL_EXT_EGL_image_storage")) {
+        return 0;
+    }
+    get_client_buffer = (client_buffer_fn)eglGetProcAddress("eglGetNativeClientBufferANDROID");
+    create_image = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+    destroy_image = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
+    tex_storage_image = (tex_storage_image_fn)eglGetProcAddress("glEGLImageTargetTexStorageEXT");
+    GLint side = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &side);
+    keep_limit = side;
+    return get_client_buffer != NULL && create_image != NULL && destroy_image != NULL && tex_storage_image != NULL && side > 0;
 }
 
 // Makes the context current, creating it and the programs the first time; 0 when usable.
@@ -453,12 +538,15 @@ static int gl_begin(void)
         glGetIntegerv(GL_MINOR_VERSION, &minor);
         glGetIntegerv(GL_MAX_COMPUTE_SHADER_STORAGE_BLOCKS, &blocks);
         if (major < 3 || (major == 3 && minor < 1) || blocks < 4) return -1;
-        down_program = compile("down", DOWN);
+        down_program = compile("down", DOWN_BUFFER, DOWN);
         if (down_program == 0) return -1;
         locate(down_program, DOWN_UNIFORMS, D_UNIFORMS, down_at);
+        down_kept_tried = 0;
+        down_kept_program = 0;
         lut_linear = buffer(256 * sizeof(float), rs_to_linear(), GL_STATIC_DRAW);
         lut_encode = buffer(65536, rs_from_linear(), GL_STATIC_DRAW);
         if (glGetError() != GL_NO_ERROR) return -1;
+        keep_state = keep_probe(extensions);
         warm_up();
         gl_state = 1;
         return 0;
@@ -568,10 +656,11 @@ static void trace_log(const rs_trace * t, const rs_job * job, int chunk, int64_t
         snprintf(gpu, sizeof(gpu), "across=- down=-");
     }
     __android_log_print(ANDROID_LOG_INFO, TAG,
-                        "src=%dx%d dst=%dx%d taps=%d/%d across_taps=%d ring=%.2f/%.2f linear=%d chunk=%d slots=%d chunks=%d "
+                        "src=%dx%d dst=%dx%d out=%s taps=%d/%d across_taps=%d ring=%.2f/%.2f linear=%d chunk=%d slots=%d chunks=%d "
                         "rows=%d%s lock=%.2f begin=%.2f compile=%.2f alloc=%.2f upload=%.2f submit=%.2f wait=%.2f map=%.2f/%.2f "
                         "copy=%.2f free=%.2f total=%.2f %s cores=0x%llx made=%d kept=%.1fMB",
-                        ax->end - ax->first, ay->end - ay->first, ax->len, ay->len, ax->stride, ay->stride, t->across_taps,
+                        ax->end - ax->first, ay->end - ay->first, ax->len, ay->len, job->dst_buffer != NULL ? "kept" : "copied",
+                        ax->stride, ay->stride, t->across_taps,
                         ax->ring, ay->ring, job->linear, chunk, t->slots, t->chunks, t->rows, chunk == 0 ? " failed" : "",
                         ms(t->lock_ns), ms(t->begin_ns), ms(t->compile_ns), ms(t->alloc_ns), ms(t->upload_ns), ms(t->submit_ns),
                         ms(t->wait_ns), ms(t->map_up_ns), ms(t->map_down_ns), ms(t->copy_ns), ms(free_ns), ms(total_ns), gpu,
@@ -647,7 +736,7 @@ static GLuint across_program(int taps, int ringed, GLint * at)
     } else {
         snprintf(label, sizeof(label), "across taps=%d ring=%d", taps, ringed);
     }
-    const GLuint program = compile(label, source);
+    const GLuint program = compile(label, NULL, source);
     free(source);
     if (program != 0) locate(program, ACROSS_UNIFORMS, A_UNIFORMS, across_kept[key][ringed].at);
     across_kept[key][ringed].program = program;
@@ -773,6 +862,38 @@ static int64_t kept_bytes(void)
     return bytes;
 }
 
+// Binds g's dst_buffer, an RGBA8 AHardwareBuffer as large as the output, as the image the
+// down pass stores into; 0 on success, 1 when this job's buffer will not do (its format,
+// its size, or past keep_limit), -1 when binding failed. What it made is undone by rs_gpu_close.
+static int keep_target(rs_gpu * g)
+{
+    const rs_job * job = g->job;
+    AHardwareBuffer * hb = job->dst_buffer;
+    AHardwareBuffer_Desc desc;
+    AHardwareBuffer_describe(hb, &desc);
+    if (keep_state != 1) return -1;
+    if (desc.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM || (int)desc.width != job->ax.len ||
+        (int)desc.height != job->ay.len || desc.layers != 1 || job->ax.len > keep_limit || job->ay.len > keep_limit) {
+        return 1;
+    }
+    if (!down_kept_tried) {
+        down_kept_tried = 1;
+        down_kept_program = compile("down kept", DOWN_KEPT, DOWN);
+        if (down_kept_program != 0) locate(down_kept_program, DOWN_UNIFORMS, D_UNIFORMS, down_kept_at);
+    }
+    if (down_kept_program == 0) return -1;
+    const EGLClientBuffer client = get_client_buffer(hb);
+    if (client == NULL) return -1;
+    const EGLint attrs[] = { EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE };
+    g->image = create_image(display, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client, attrs);
+    if (g->image == EGL_NO_IMAGE_KHR) return -1;
+    glGenTextures(1, &g->texture);
+    glBindTexture(GL_TEXTURE_2D, g->texture);
+    tex_storage_image(GL_TEXTURE_2D, (GLeglImageOES)g->image, NULL);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return glGetError() == GL_NO_ERROR ? 0 : -1;
+}
+
 rs_gpu * rs_gpu_open(const rs_job * job)
 {
     rs_trace trace = { 0 };
@@ -832,9 +953,10 @@ rs_gpu * rs_gpu_open(const rs_job * job)
     int made = 0;
     g->axis_x = axis_kept(&kept_ax, ax, g->taps, &made);
     g->axis_y = axis_kept(&kept_ay, ay, 0, &made);
+    const int kept = job->dst_buffer != NULL;
     g->src_bytes = (GLsizeiptr)(src_w * g->max_rows * 4);
     g->mid_bytes = (GLsizeiptr)((size_t)ax->len * g->max_rows * 16);
-    g->out_bytes = (GLsizeiptr)((size_t)ax->len * g->chunk * 4);
+    g->out_bytes = kept ? 0 : (GLsizeiptr)((size_t)ax->len * g->chunk * 4);
     // Each buffer grows to its own largest job, so wide-row jobs (thumbnails) and tall ones
     // (pages) together could keep far more than either needs: past CHUNK_BYTES plus this
     // job's outputs, buffers larger than this job needs shrink to it, and the slots it
@@ -853,7 +975,8 @@ rs_gpu * rs_gpu_open(const rs_job * job)
     for (int s = 0; s < SLOTS; s++) {
         if (s < slots) {
             g->src[s] = grow(&kept_src[s], g->src_bytes, GL_STREAM_DRAW, fit, &made);
-            g->out[s] = grow(&kept_out[s], g->out_bytes, GL_STREAM_READ, fit, &made);
+            // A kept job's output goes into its image: the output buffers stay as they are.
+            if (!kept) g->out[s] = grow(&kept_out[s], g->out_bytes, GL_STREAM_READ, fit, &made);
         } else if (fit) {
             drop_buffer(&kept_src[s]);
             drop_buffer(&kept_out[s]);
@@ -864,6 +987,17 @@ rs_gpu * rs_gpu_open(const rs_job * job)
         drop_kept();
         g->chunk = 0;
         g->failed = 1;
+        rs_gpu_close(g);
+        return NULL;
+    }
+    const int target = kept ? keep_target(g) : 0;
+    if (target != 0) {
+        // The buffers are sound: only keeping this output failed; after a failed bind no later job tries.
+        if (target < 0) {
+            keep_state = 0;
+            __android_log_print(ANDROID_LOG_WARN, TAG, "binding the output buffer failed: output kept on the GPU off");
+        }
+        g->chunk = 0;
         rs_gpu_close(g);
         return NULL;
     }
@@ -935,18 +1069,24 @@ static void run_down(const rs_gpu * g, GLuint mid, GLuint out, int y0, int y1, i
     const rs_job * job = g->job;
     const rs_axis * ax = &job->ax;
     const rs_axis * ay = &job->ay;
-    glUseProgram(down_program);
+    const int kept = g->texture != 0;
+    const GLint * at = kept ? down_kept_at : down_at;
+    glUseProgram(kept ? down_kept_program : down_program);
     glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 0, mid, 0, g->mid_bytes);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, g->axis_y);
-    glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 2, out, 0, g->out_bytes);
+    if (kept) {
+        glBindImageTexture(0, g->texture, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+    } else {
+        glBindBufferRange(GL_SHADER_STORAGE_BUFFER, 2, out, 0, g->out_bytes);
+    }
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 3, lut_encode);
-    glUniform4i(down_at[D_DIMS], ax->len, y1 - y0, y0, job->linear);
-    glUniform1i(down_at[D_FIRST_ROW], r0);
-    glUniform1i(down_at[D_STRIDE], ay->stride);
-    glUniform1f(down_at[D_RING], ay->ring);
-    glUniform1i(down_at[D_LEN], ay->len);
+    glUniform4i(at[D_DIMS], ax->len, y1 - y0, y0, job->linear);
+    glUniform1i(at[D_FIRST_ROW], r0);
+    glUniform1i(at[D_STRIDE], ay->stride);
+    glUniform1f(at[D_RING], ay->ring);
+    glUniform1i(at[D_LEN], ay->len);
     glDispatchCompute((GLuint)((ax->len + GROUP - 1) / GROUP), (GLuint)(y1 - y0), 1);
-    glMemoryBarrier(GL_BUFFER_UPDATE_BARRIER_BIT);
+    glMemoryBarrier(kept ? GL_SHADER_IMAGE_ACCESS_BARRIER_BIT : GL_BUFFER_UPDATE_BARRIER_BIT);
 }
 
 // Copies output rows y0 until y1 from out into the destination; 0 on success.
@@ -1024,7 +1164,8 @@ static int finish(void * ctx, int slot, rs_stop stop, void * opaque)
     if (stopped) return 1;
     if (waited == GL_TIMEOUT_EXPIRED) g->hung = 1;
     if (waited != GL_ALREADY_SIGNALED && waited != GL_CONDITION_SATISFIED) return -1;
-    if (readback(g, g->out[slot], g->y0[slot], g->y1[slot]) != 0) return -1;
+    // A kept job's rows are already in its image.
+    if (g->texture == 0 && readback(g, g->out[slot], g->y0[slot], g->y1[slot]) != 0) return -1;
     query_collect(g, slot);
     g->trace.chunks++;
     return glGetError() == GL_NO_ERROR ? 0 : -1;
@@ -1104,6 +1245,16 @@ int rs_gpu_usable(void)
     return gl_state >= 0;
 }
 
+int rs_gpu_keep_limit(void)
+{
+    pthread_mutex_lock(&gl_lock);
+    const int ready = gl_begin() == 0;
+    gl_end();
+    const int limit = ready && keep_state == 1 ? keep_limit : 0;
+    pthread_mutex_unlock(&gl_lock);
+    return limit;
+}
+
 void rs_gpu_trim(int programs)
 {
     // Owed before the trylock, so a job or trim that holds the lock now sees it as it ends.
@@ -1116,6 +1267,14 @@ void rs_gpu_close(rs_gpu * g)
     const int64_t t = stamp(g);
     for (int s = 0; s < SLOTS; s++) drop_fence(g, s);
     if (g->trace.timed) delete_queries(2 * SLOTS, g->trace.queries);
+    // The buffer itself stays with its owner, who may free it at once: chunks a stop dropped
+    // are waited for (quick once every fence signaled).
+    if (g->texture != 0) {
+        glFinish();
+        glBindImageTexture(0, 0, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+        glDeleteTextures(1, &g->texture);
+    }
+    if (g->image != NULL && g->image != EGL_NO_IMAGE_KHR) destroy_image(display, g->image);
     // A stopped band drops chunks before reading their errors: one left means a failure.
     if (glGetError() != GL_NO_ERROR) g->failed = 1;
     const int failed = g->failed;

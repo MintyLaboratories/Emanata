@@ -30,7 +30,7 @@ class BenchPlanTest {
 
     @Test
     fun decodeKnobsAreReadAndBounded() {
-        val p = BenchPlan.of(read().putExtra("platformcores", "big").putExtra("decoders", 12).putExtra("preload", 3).putExtra("seams", "on").putExtra("platformahead", "off").putExtra("behind", "off"))!!
+        val p = BenchPlan.of(read().putExtra("platformcores", "big").putExtra("decoders", 12).putExtra("preload", 3).putExtra("seams", "on").putExtra("platformahead", "off").putExtra("behind", "off").putExtra("sharpen", 140))!!
         assertEquals(CoreSet.BIG, p.platformCores)
         assertEquals(false, p.platformAhead)
         assertEquals(8, p.decodeThreads)
@@ -38,6 +38,8 @@ class BenchPlanTest {
         assertEquals(true, p.seams)
         assertEquals(false, p.behind)
         assertEquals(false, p.toJson().getBoolean("behind"))
+        assertEquals(100, p.sharpen)
+        assertEquals(100, p.toJson().getInt("sharpen"))
         assertEquals("big", p.toJson().getString("platformCores"))
         assertEquals(false, p.toJson().getBoolean("platformAhead"))
     }
@@ -62,6 +64,7 @@ class BenchPlanTest {
         assertNull(p.seams)
         assertNull(p.behind)
         assertNull(p.wide)
+        assertNull(p.sharpen)
     }
 
     @Test

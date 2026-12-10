@@ -28,11 +28,13 @@ typedef struct {
 
 // One resample: source and destination pixels with their row strides in bytes, the taps
 // of each axis (ax across, ay down), and whether colors are filtered in linear light.
+// With dst_buffer (an RGBA8 AHardwareBuffer, GPU only), the output stays in it and dst is unused.
 typedef struct {
     const uint8_t * src;
     size_t src_stride;
     uint8_t * dst;
     size_t dst_stride;
+    void * dst_buffer;
     rs_axis ax;
     rs_axis ay;
     int linear;
@@ -95,5 +97,10 @@ void rs_gpu_trim(int programs);
 
 // Turns on or off one log line per GPU job, under "ResampleGpu": the time of each step.
 void rs_gpu_trace(int on);
+
+// The widest and tallest output GPU jobs can write into a dst_buffer; 0 when they cannot:
+// the GPU path unusable, the driver lacking what binding an AHardwareBuffer as a shader
+// image takes, or a bind failed. Creates the context on first use; blocks while a job holds the GPU.
+int rs_gpu_keep_limit(void);
 
 #endif

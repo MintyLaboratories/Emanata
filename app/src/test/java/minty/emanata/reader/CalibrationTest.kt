@@ -20,6 +20,7 @@ class CalibrationTest {
         const val PINNED_V5 = "56188912"
         const val PINNED_V6 = "0a827e8a"
         const val PINNED_V7 = "53411940"
+        const val PINNED_V8 = "c5cbe46a"
     }
 
     private val tablet = CpuCores(intArrayOf(261, 261, 261, 261, 805, 805, 805, 1024))
@@ -139,6 +140,59 @@ class CalibrationTest {
         // JPEG XL untimed: kept as before.
         assertEquals(before.jxlThreads, other.jxlThreads)
         assertEquals(before.jxlPinned, other.jxlPinned)
+    }
+
+    @Test
+    fun theGpuKeepingItsOutputIsTimedOnlyWhereItCan() {
+        val kept = Calibration.candidates(tablet, 8, gpu = true, jxl = false, gpuKeep = true).filter { it.gpu }
+        assertEquals(listOf("pixels/gpu/any", "pixels/gpu/big", "pixels/gpukeep/any", "pixels/gpukeep/big"), kept.map { it.key })
+        assertEquals(listOf(false, false, true, true), kept.map { it.kept })
+        assertTrue(Calibration.candidates(tablet, 8, gpu = true, jxl = false).none { it.kept })
+        // No GPU, nothing kept.
+        assertTrue(Calibration.candidates(tablet, 8, gpu = false, jxl = false, gpuKeep = true).none { it.gpu })
+        // No large cores: left to the system alone.
+        assertEquals(listOf("pixels/gpukeep/any"), Calibration.candidates(allBig, 8, gpu = true, jxl = false, gpuKeep = true).filter { it.kept }.map { it.key })
+    }
+
+    @Test
+    fun theGpuKeepsItsOutputOnlyWhenThatSetupWinsByTheSameRules() {
+        val before = Tuning.defaults(tablet, 8)
+        val keep = gpu.copy(kept = true)
+        val cpu = Timing(pixels(8, false), 25.0, 150.0)
+        // Copied back 15 ms, kept 12 ms: the GPU wins, kept.
+        val wins = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 12.0, 6.0)), before)
+        assertEquals(PixelEngine.GPU to true, wins.engine to wins.gpuKeep)
+        // Copying back faster beyond the tolerance: the copy wins.
+        val copied = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 19.0, 6.0)), before)
+        assertEquals(PixelEngine.GPU to false, copied.engine to copied.gpuKeep)
+        // Within the tolerance, the least weighed CPU time: kept.
+        val near = Calibration.tuning(listOf(cpu, Timing(gpu, 18.0, 16.0), Timing(keep, 19.0, 6.0)), before)
+        assertEquals(PixelEngine.GPU to true, near.engine to near.gpuKeep)
+        // Kept timed only placed otherwise than the copy that won: not kept.
+        val elsewhere = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep.copy(pinned = false), 12.0, 6.0)), before)
+        assertEquals(PixelEngine.GPU to false, elsewhere.engine to elsewhere.gpuKeep)
+    }
+
+    @Test
+    fun keepingNeverBeatsTheCpuForTheGpu() {
+        // Sharpened pages never stay on the GPU: the engine is chosen on the copied GPU alone.
+        val before = Tuning.defaults(tablet, 8).copy(engine = PixelEngine.GPU, gpuKeep = true)
+        val keep = gpu.copy(kept = true)
+        val cpu = Timing(pixels(8, false), 25.0, 150.0)
+        val t = Calibration.tuning(listOf(cpu, Timing(gpu, 29.7, 16.0), Timing(keep, 19.0, 6.0)), before)
+        assertEquals(PixelEngine.NATIVE to false, t.engine to t.gpuKeep)
+        // Kept timed alone, no copied GPU: the CPU.
+        val alone = Calibration.tuning(listOf(cpu, Timing(keep, 10.0, 6.0)), before)
+        assertEquals(PixelEngine.NATIVE to false, alone.engine to alone.gpuKeep)
+    }
+
+    @Test
+    fun keepingTheGpuOutputRoundTripsAndDefaultsOff() {
+        val t = Tuning(PixelEngine.GPU, 8, false, 4, true, gpuPinned = false, gpuKeep = true)
+        assertEquals(t, Tuning.of(t.toJson()))
+        val older = t.toJson().apply { remove("gpuKeep") }
+        assertFalse(Tuning.of(older)!!.gpuKeep)
+        assertFalse(Tuning.defaults(tablet, 8).gpuKeep)
     }
 
     @Test
@@ -326,7 +380,7 @@ class CalibrationTest {
     @Test
     fun theMethodIsPinnedToItsVersion() {
         // Never edit a pinned hash: a change to the method bumps Calibration.VERSION and pins its hash beside the others.
-        val pinned = mapOf(3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7)
+        val pinned = mapOf(3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8)
         val hash = "%08x".format(Calibrator.method().hashCode())
         assertEquals("The calibration method changed: bump Calibration.VERSION and pin $hash for it", pinned[Calibration.VERSION], hash)
         assertEquals(pinned.size, pinned.values.toSet().size)

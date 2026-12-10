@@ -6,7 +6,10 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
+import androidx.annotation.VisibleForTesting
 import minty.emanata.util.Timing
+import minty.emanata.util.Traces
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.Collections
@@ -151,10 +154,21 @@ object BitmapUtils {
      * place. Either way no second full-size copy of [src] is ever made. With [Scaling.sharpen],
      * the result is then sharpened in place ([sharpen]). Stops early, throwing, once this
      * thread's [Cancellation] mark is set. Timed ([Timing]).
+     *
+     * With [onScreen], for a bitmap only ever drawn, the result may be a hardware bitmap
+     * whose pixels never left the GPU ([NativeResampler.resampleKept]), when calibration
+     * picked that ([NativeResampler.keepsOnGpu]) and there is no sharpening; such a bitmap
+     * must never reach code that reads its pixels.
      */
-    fun resample(src: Bitmap, plan: Plan, linear: Boolean, scaling: Scaling = Scaling.PLAIN): Bitmap {
-        val out = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888, src.hasAlpha())
+    fun resample(src: Bitmap, plan: Plan, linear: Boolean, scaling: Scaling = Scaling.PLAIN, onScreen: Boolean = false): Bitmap {
+        if (isHardware(src)) return fromSoftware(src) { resample(it, plan, linear, scaling, onScreen) }
         val window = Resampler.Window(plan.x, plan.y, plan.spanW, plan.spanH)
+        if (onScreen && scaling.sharpen == 0 && NativeResampler.keepsOnGpu) {
+            Timing.span("resample ${src.width}x${src.height} to ${plan.width}x${plan.height} ${scaling.filter.key} ${scaling.upRing}/${scaling.downRing} kept") {
+                NativeResampler.resampleKept(src, window, plan.width, plan.height, linear, scaling, Cancellation.current())
+            }?.let { return it }
+        }
+        val out = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888, src.hasAlpha())
         try {
             val sharpened = if (scaling.sharpen > 0) " sharpen ${scaling.sharpen}" else ""
             Timing.span("resample ${src.width}x${src.height} to ${plan.width}x${plan.height} ${scaling.filter.key} ${scaling.upRing}/${scaling.downRing}$sharpened") {
@@ -182,6 +196,7 @@ object BitmapUtils {
      * against the source pixels just past its edges, as a resample at that scale would be.
      */
     fun crop(src: Bitmap, plan: Plan, scaling: Scaling = Scaling.PLAIN): Bitmap {
+        if (isHardware(src)) return fromSoftware(src) { crop(it, plan, scaling) }
         val x = plan.x.toInt()
         val y = plan.y.toInt()
         if (scaling.sharpen == 0) return Bitmap.createBitmap(src, x, y, plan.width, plan.height)
@@ -199,6 +214,48 @@ object BitmapUtils {
             throw t
         }
         sharpenedBitmaps.add(out)
+        return out
+    }
+
+    /**
+     * How bitmaps whose pixels live on the GPU alone are told apart and read back: the
+     * platform's way ([Bitmap.Config.HARDWARE]); tests, whose JVM makes none, put in their own.
+     */
+    internal interface GpuBitmaps {
+        fun isHardware(b: Bitmap): Boolean
+
+        /** An immutable ARGB_8888 copy of [hardware]'s pixels; null when they cannot be read. */
+        fun readBack(hardware: Bitmap): Bitmap?
+    }
+
+    private object PlatformGpuBitmaps : GpuBitmaps {
+        override fun isHardware(b: Bitmap): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && b.config == Bitmap.Config.HARDWARE
+
+        override fun readBack(hardware: Bitmap): Bitmap? = hardware.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    @VisibleForTesting
+    @Volatile
+    internal var gpuBitmaps: GpuBitmaps = PlatformGpuBitmaps
+
+    /** True for a bitmap whose pixels live on the GPU alone ([Bitmap.Config.HARDWARE]): the CPU cannot read them. */
+    fun isHardware(b: Bitmap): Boolean = gpuBitmaps.isHardware(b)
+
+    /** [hardware]'s pixels read back from the GPU once into a new immutable ARGB_8888 bitmap; throws when they cannot be. */
+    fun readBack(hardware: Bitmap): Bitmap =
+        Traces.section("hardware copy") { gpuBitmaps.readBack(hardware) } ?: throw IllegalStateException("Hardware bitmap not readable")
+
+    /** [make] run on a software copy of [hardware] ([readBack]), freed after unless [make] hands it back. */
+    private inline fun fromSoftware(hardware: Bitmap, make: (Bitmap) -> Bitmap): Bitmap {
+        val soft = readBack(hardware)
+        val out = try {
+            make(soft)
+        } catch (t: Throwable) {
+            soft.recycle()
+            throw t
+        }
+        // A crop of the whole bitmap is the copy itself.
+        if (out !== soft) soft.recycle()
         return out
     }
 

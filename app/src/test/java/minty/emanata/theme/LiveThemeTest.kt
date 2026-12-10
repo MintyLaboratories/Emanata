@@ -19,6 +19,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.ui.AboutActivity
 import minty.emanata.ui.SettingsActivity
 import minty.emanata.ui.SettingsFragment
+import minty.emanata.ui.ThemedActivity
 import minty.emanata.ui.ViewerActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,9 +38,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.w3c.dom.Element
 import java.io.File
 import java.io.IOException
 import java.time.Duration
+import javax.xml.parsers.DocumentBuilderFactory
 
 /** A preset's colors laid over the app's resources, in light and dark, applied without restarting. */
 @RunWith(RobolectricTestRunner::class)
@@ -73,6 +76,20 @@ class LiveThemeTest {
     private fun choose(id: String) {
         Prefs(context).themePreset = id
         LiveTheme.reload(context)
+    }
+
+    /** Reads the manifest source: every screen the app ships carries the chosen colors. */
+    @Test
+    fun everyActivityIsAThemedActivity() {
+        val android = "http://schemas.android.com/apk/res/android"
+        val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
+            .parse(File("src/main/AndroidManifest.xml"))
+        val nodes = doc.getElementsByTagName("activity")
+        val names = (0 until nodes.length).map { (nodes.item(it) as Element).getAttributeNS(android, "name") }
+            .map { if (it.startsWith(".")) "minty.emanata$it" else it }
+        assertTrue(names.size >= 10)
+        val plain = names.filterNot { ThemedActivity::class.java.isAssignableFrom(Class.forName(it, false, javaClass.classLoader)) }
+        assertEquals(emptyList<String>(), plain)
     }
 
     @Test

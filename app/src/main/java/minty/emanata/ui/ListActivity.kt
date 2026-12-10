@@ -3280,33 +3280,18 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     /**
      * A book the reader dropped with Delete the file, named by the token in [EXTRA_DROP_DELETE]
      * ([handOffDropDelete]): asked about as Delete asks, then searched on the site the reader
-     * named, if any. Any other token, or a path that is no book file the library may delete
-     * ([handedDeletable]), is ignored.
+     * named, if any. Any other token, or a path that is no book file Drop may delete
+     * ([DropDialog.mayDelete]), deletes nothing and says so; one relaunched from Recents is ignored.
      */
     private fun handleDropDelete(intent: Intent) {
         val token = intent.getStringExtra(EXTRA_DROP_DELETE) ?: return
         intent.removeExtra(EXTRA_DROP_DELETE)
-        val drop = takeDropHandOff(token)?.takeIf { handedDeletable(it.path) } ?: return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val drop = takeDropHandOff(token)?.takeIf { DropDialog.mayDelete(this, it.path, roots) }
+            ?: return toast(R.string.drop_delete_not_done)
         val site = drop.site?.let { prefs.searchSites.enabled(it) }
         fileActions.delete(listOf(FileClipboard.Item(drop.path, false))) {
             if (site != null && drop.query != null) WebSearch.open(this, site, drop.query, prefs.searchOpen)
-        }
-    }
-
-    /**
-     * True for [path] when it is a book file the library may delete: on a share still added
-     * and below its top, or on the device under a listed location, not a location itself,
-     * and outside the app's own folders.
-     */
-    private fun handedDeletable(path: String): Boolean {
-        if (!Formats.isOpenable(File(path).name)) return false
-        if (Remotes.isRemote(path)) return Remotes.relOf(path).isNotEmpty() && !Remotes.isOrphan(path)
-        val f = File(path)
-        if (!f.isFile || roots.any { it.path == path } || StorageRoot.of(path, roots) == null) return false
-        val real = runCatching { f.canonicalPath }.getOrNull() ?: return false
-        return listOf(File(applicationInfo.dataDir), filesDir, cacheDir).none { dir ->
-            val own = runCatching { dir.canonicalPath }.getOrNull() ?: return false
-            real == own || real.startsWith(own + File.separator)
         }
     }
 

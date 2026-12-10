@@ -239,6 +239,7 @@
     <string name="drop_mark">Mark as Dropped</string>
     <string name="drop_delete">Delete the file</string>
     <string name="drop_delete_cannot">Cannot be deleted here</string>
+    <string name="drop_delete_not_done">The book was not deleted</string>
     <!-- %1$s: the folder's name. -->
     <string name="drop_folder">Do this for every book in %1$s</string>
     <string name="drop_button">Drop</string>

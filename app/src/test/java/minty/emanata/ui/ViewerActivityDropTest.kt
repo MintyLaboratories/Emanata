@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
 import android.content.Intent
+import android.os.Environment
 import android.os.Looper
 import android.view.MenuItem
 import android.view.View
@@ -63,10 +64,18 @@ class ViewerActivityDropTest {
         context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
         library = Library(context)
         prefs = Prefs(context)
-        book = File(tmp.newFolder("attic"), "Zorp Tales 002.cbz")
-        ZipOutputStream(book.outputStream()).use { zip ->
-            repeat(3) {
-                zip.putNextEntry(ZipEntry("p%02d.png".format(it)))
+        val attic = File(Environment.getExternalStorageDirectory(), "attic").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        book = zipBook(File(attic, "Zorp Tales 002.cbz"))
+    }
+
+    /** A three-page book at [file]. */
+    private fun zipBook(file: File): File = file.also {
+        ZipOutputStream(it.outputStream()).use { zip ->
+            repeat(3) { i ->
+                zip.putNextEntry(ZipEntry("p%02d.png".format(i)))
                 zip.write(byteArrayOf(0))
                 zip.closeEntry()
             }
@@ -139,6 +148,21 @@ class ViewerActivityDropTest {
         assertNotEquals(book.absolutePath, started.getStringExtra(ListActivity.EXTRA_DROP_DELETE))
         assertTrue("deleted only once confirmed there", book.exists())
         assertFalse(library.isDropped(bookId(book)))
+    }
+
+    @Test
+    fun aBookOutsideEveryLocationCannotBeDeletedFromTheReader() {
+        prefs.dropChoice = DropChoice(DropDoes.DELETE)
+        val outside = zipBook(File(tmp.newFolder("elsewhere"), "Zorp Tales 003.cbz"))
+        val viewer = launch(outside.absolutePath)
+        viewer.click(R.id.menu_drop)
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertFalse(dialog.findViewById<RadioButton>(R.id.drop_delete)!!.isEnabled)
+        assertTrue(dialog.findViewById<RadioButton>(R.id.drop_mark)!!.isChecked)
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("dropped") { library.isDropped(bookId(outside)) }
+        assertFalse(viewer.isFinishing)
+        assertTrue(outside.exists())
     }
 
     @Test

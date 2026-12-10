@@ -17,7 +17,10 @@ import minty.emanata.data.DropDoes
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchQuery
 import minty.emanata.data.SearchSite
+import minty.emanata.data.StorageRoot
+import minty.emanata.net.Remotes
 import minty.emanata.reader.BookFactsReader
+import minty.emanata.util.Formats
 import java.io.File
 
 /**
@@ -155,6 +158,23 @@ internal object DropDialog {
         val does = context.getString(if (choice.does == DropDoes.DELETE) R.string.drop_delete else R.string.drop_mark)
         val site = choice.siteIn(prefs.searchSites) ?: return does
         return context.getString(R.string.drop_summary_search, site.name, does)
+    }
+
+    /**
+     * True for [path] when Drop may delete it, from the reader or the library: a book file on a
+     * share still added and below its top, or on the device under one of [roots], not a root
+     * itself, and outside the app's own folders. Blocking.
+     */
+    fun mayDelete(context: Context, path: String, roots: List<StorageRoot>): Boolean {
+        if (!Formats.isOpenable(File(path).name)) return false
+        if (Remotes.isRemote(path)) return Remotes.relOf(path).isNotEmpty() && !Remotes.isOrphan(path)
+        val f = File(path)
+        if (!f.isFile || roots.any { it.path == path } || StorageRoot.of(path, roots) == null) return false
+        val real = runCatching { f.canonicalPath }.getOrNull() ?: return false
+        return listOf(File(context.applicationInfo.dataDir), context.filesDir, context.cacheDir).none { dir ->
+            val own = runCatching { dir.canonicalPath }.getOrNull() ?: return false
+            real == own || real.startsWith(own + File.separator)
+        }
     }
 
     /**

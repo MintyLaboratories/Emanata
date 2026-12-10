@@ -51,6 +51,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
 
@@ -409,13 +410,17 @@ class ListActivityDropTest {
     fun aPathOrAStaleTokenFromAnyoneButTheReaderAsksNothing() {
         launchDropDelete(three.absolutePath)
         assertFalse("a path is no token", askedToDelete(three.name))
+        assertEquals(context.getString(R.string.drop_delete_not_done), ShadowToast.getTextOfLatestToast())
+        ShadowToast.reset()
         val token = ListActivity.handOffDropDelete(three.absolutePath, null, null)
         launchDropDelete(token)
         assertTrue(askedToDelete(three.name))
+        assertNull(ShadowToast.getTextOfLatestToast())
         ShadowDialog.getShownDialogs().forEach { it.dismiss() }
         ShadowDialog.reset()
         launchDropDelete(token)
         assertFalse("a token acts once", askedToDelete(three.name))
+        assertEquals("a stale token says nothing was deleted", context.getString(R.string.drop_delete_not_done), ShadowToast.getTextOfLatestToast())
         assertTrue(three.exists())
     }
 

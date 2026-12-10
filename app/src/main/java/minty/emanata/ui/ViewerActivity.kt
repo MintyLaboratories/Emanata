@@ -3883,12 +3883,9 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         }
     }
 
-    /** True when the open book [f] may be deleted from the library: a file of its own on the device, or on a share still added. */
-    private fun deletable(f: File): Boolean {
-        if (handedIn(f)) return false
-        val path = f.absolutePath
-        return if (Remotes.isRemote(path)) Remotes.relOf(path).isNotEmpty() && !Remotes.isOrphan(path) else f.isFile
-    }
+    /** True when the open book [f] may be deleted from the library: not handed in, and as the library accepts it ([DropDialog.mayDelete]). */
+    private fun deletable(f: File): Boolean =
+        !handedIn(f) && DropDialog.mayDelete(this, f.absolutePath, StorageRoots.list(this))
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return when (item.itemId) {

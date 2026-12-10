@@ -1053,7 +1053,7 @@ class AiCheckService : Service() {
      * the rest plus one code); shaders against the same chain in other tiles (pass: at most 1 code).
      * A page run in pieces ([Session.pieces], size 0) against the next size's tiles: `cuts`, the
      * difference within [CUT_BAND] px of each cut against the rest ([cutBands]); with [save],
-     * crops around each cut of both outputs, the page and their difference times 16 as PNG.
+     * crops around each cut of both outputs, the page and their difference times 16 as PNG, and both whole outputs.
      */
     private fun a3Seams(name: String, s: Session, cpuRef: (() -> Session?)?, tiles: List<Int>, w: Int, h: Int, cpuCheck: Boolean = true, save: Boolean = false) {
         val page = SyntheticPage.draw(w, h)
@@ -1105,7 +1105,14 @@ class AiCheckService : Service() {
                     val cutX = joinX.sorted()
                     val cutY = joinY.sorted()
                     line.put("cuts", cutBands(out, outs[otherSize]!!, ow, h * g.scale, cutX, cutY, g.margin * g.scale))
-                    if (save) saveCuts(name, page, out, outs[otherSize]!!, ow, h * g.scale, cutX, cutY, otherSize)
+                    if (save) {
+                        saveCuts(name, page, out, outs[otherSize]!!, ow, h * g.scale, cutX, cutY, otherSize)
+                        for ((kind, px) in listOf("pieces" to out, "tiles$otherSize" to outs[otherSize]!!)) {
+                            val full = Bitmap.createBitmap(px, ow, h * g.scale, Bitmap.Config.ARGB_8888)
+                            save(full, "a3full-$name-$kind.png")
+                            full.recycle()
+                        }
+                    }
                 }
                 if (reference == null) line.put("pass", d.max <= 1)
             }

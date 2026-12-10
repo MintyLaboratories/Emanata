@@ -3,8 +3,14 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.widget.SeekBar
+import android.widget.TextView
 import androidx.appcompat.widget.SearchView
 import androidx.preference.ListPreference
+import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceManager
 import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
@@ -69,11 +75,53 @@ class SettingsTapZonesTest {
         assertEquals(5, width.min)
         assertEquals(33, width.max)
         assertEquals(15, width.value)
-        assertEquals(context.getString(R.string.pref_tap_zone_width_summary, 15), width.summary.toString())
-        assertTrue(width.summary.toString().startsWith("15 %"))
-        width.value = 25
+        assertTrue(width.showSeekBarValue)
+        assertEquals(context.getString(R.string.pref_tap_zone_width_desc), width.summary.toString())
+    }
+
+    /** The width's row, laid out in a list 1080 px wide. */
+    private fun SettingsFragment.widthRow(): View {
+        reveal(Prefs.KEY_TAP_ZONE_WIDTH)
+        val list = listView
+        fun lay() {
+            list.measure(View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1600, View.MeasureSpec.EXACTLY))
+            list.layout(0, 0, 1080, 1600)
+        }
+        lay()
+        idle()
+        lay()
+        val position = (list.adapter as PreferenceGroup.PreferencePositionCallback).getPreferenceAdapterPosition(Prefs.KEY_TAP_ZONE_WIDTH)
+        return list.layoutManager!!.findViewByPosition(position)!!
+    }
+
+    /** A finger drag on [bar] from [from] to [to], values of a slider from [min] to [max]. */
+    private fun drag(bar: SeekBar, min: Int, max: Int, from: Int, to: Int) {
+        val track = bar.width - bar.paddingLeft - bar.paddingRight
+        fun x(value: Int) = bar.paddingLeft + track * (value - min).toFloat() / (max - min)
+        val y = bar.height / 2f
+        val t = SystemClock.uptimeMillis()
+        bar.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x(from), y, 0))
+        bar.dispatchTouchEvent(MotionEvent.obtain(t, t + 50, MotionEvent.ACTION_MOVE, (x(from) + x(to)) / 2, y, 0))
+        bar.dispatchTouchEvent(MotionEvent.obtain(t, t + 100, MotionEvent.ACTION_MOVE, x(to), y, 0))
+        bar.dispatchTouchEvent(MotionEvent.obtain(t, t + 150, MotionEvent.ACTION_UP, x(to), y, 0))
+        idle()
+    }
+
+    @Test
+    fun draggingTheWidthShowsAndStoresTheNewValue() {
+        val (_, fragment) = open()
+        val row = fragment.widthRow()
+        val bar = row.findViewById<SeekBar>(androidx.preference.R.id.seekbar)
+        val shown = row.findViewById<TextView>(androidx.preference.R.id.seekbar_value)
+        assertTrue(bar.width > 0)
+        assertEquals(View.VISIBLE, shown.visibility)
+        assertEquals("15", shown.text.toString())
+        drag(bar, 5, 33, from = 15, to = 25)
+        assertEquals(25, fragment.width().value)
         assertEquals(25, Prefs(context).tapZoneWidth)
-        assertTrue(width.summary.toString().startsWith("25 %"))
+        // The same row, not rebound: the label follows the drag itself.
+        assertEquals("25", shown.text.toString())
+        assertEquals(context.getString(R.string.pref_tap_zone_width_desc), row.findViewById<TextView>(android.R.id.summary).text.toString())
     }
 
     @Test
@@ -117,6 +165,28 @@ class SettingsTapZonesTest {
         assertEquals(context.getString(R.string.pref_double_tap_anywhere_on_desc), fragment.doubleTap().summary.toString())
         fragment.anywhere().flip(false)
         assertEquals(context.getString(R.string.pref_double_tap_desc), fragment.doubleTap().summary.toString())
+    }
+
+    @Test
+    fun withZonesOffDoubleTapToZoomSaysAnywhere() {
+        val (_, fragment) = open()
+        fragment.layout().choose("disabled")
+        assertEquals(context.getString(R.string.pref_double_tap_zones_off_desc), fragment.doubleTap().summary.toString())
+        fragment.anywhere().flip(true)
+        assertEquals(context.getString(R.string.pref_double_tap_zones_off_desc), fragment.doubleTap().summary.toString())
+        fragment.layout().choose("right_left")
+        assertEquals(context.getString(R.string.pref_double_tap_anywhere_on_desc), fragment.doubleTap().summary.toString())
+        fragment.anywhere().flip(false)
+        fragment.layout().choose("disabled")
+        fragment.layout().choose("left_right")
+        assertEquals(context.getString(R.string.pref_double_tap_desc), fragment.doubleTap().summary.toString())
+    }
+
+    @Test
+    fun zonesStoredOffShowInDoubleTapsSummaryOnOpening() {
+        Prefs(context).tapZones = "disabled"
+        val (_, fragment) = open()
+        assertEquals(context.getString(R.string.pref_double_tap_zones_off_desc), fragment.doubleTap().summary.toString())
     }
 
     @Test

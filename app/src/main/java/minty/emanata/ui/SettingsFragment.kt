@@ -951,31 +951,38 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     /**
-     * The tap zone layout says what Off leaves at the edges; the width shows in percent and
-     * only while zones are on; Double-tap to zoom says where it works.
+     * The tap zone layout says what Off leaves at the edges; the width slider shows its value
+     * and is enabled only while zones are on; Double-tap to zoom says where it works.
      */
     private fun setUpTapZones(prefs: Prefs) {
         val width = findPreference<SeekBarPreference>(Prefs.KEY_TAP_ZONE_WIDTH)
-        width?.summaryProvider = Preference.SummaryProvider<SeekBarPreference> { p ->
-            getString(R.string.pref_tap_zone_width_summary, TapZones.clampWidth(p.value))
+        val doubleTap = findPreference<Preference>("pref_double_tap")
+        var zonesOff = TapZones.of(prefs.tapZones) == TapZones.DISABLED
+        var anywhere = prefs.doubleTapAnywhere
+        fun showTapZoneState() {
+            width?.isEnabled = !zonesOff
+            doubleTap?.summary = getString(
+                when {
+                    zonesOff -> R.string.pref_double_tap_zones_off_desc
+                    anywhere -> R.string.pref_double_tap_anywhere_on_desc
+                    else -> R.string.pref_double_tap_desc
+                }
+            )
         }
+        showTapZoneState()
         findPreference<ListPreference>("pref_tap_zone_layout")?.apply {
             summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
                 if (TapZones.of(p.value) == TapZones.DISABLED) "${p.entry}\n${getString(R.string.tap_zones_off_desc)}" else p.entry
             }
-            width?.isEnabled = TapZones.of(value) != TapZones.DISABLED
             setOnPreferenceChangeListener { _, chosen ->
-                width?.isEnabled = TapZones.of(chosen as? String) != TapZones.DISABLED
+                zonesOff = TapZones.of(chosen as? String) == TapZones.DISABLED
+                showTapZoneState()
                 true
             }
         }
-        val doubleTap = findPreference<Preference>("pref_double_tap")
-        fun showDoubleTap(anywhere: Boolean) {
-            doubleTap?.summary = getString(if (anywhere) R.string.pref_double_tap_anywhere_on_desc else R.string.pref_double_tap_desc)
-        }
-        showDoubleTap(prefs.doubleTapAnywhere)
         findPreference<Preference>(Prefs.KEY_DOUBLE_TAP_ANYWHERE)?.setOnPreferenceChangeListener { _, value ->
-            showDoubleTap(value == true)
+            anywhere = value == true
+            showTapZoneState()
             true
         }
     }

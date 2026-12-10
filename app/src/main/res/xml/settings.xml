@@ -491,7 +491,8 @@
             app:key="pref_tap_zone_width"
             app:min="5"
             app:seekBarIncrement="1"
-            app:showSeekBarValue="false"
+            app:showSeekBarValue="true"
+            app:summary="@string/pref_tap_zone_width_desc"
             app:title="@string/pref_tap_zone_width"
             app:updatesContinuously="true" />
         <SwitchPreferenceCompat

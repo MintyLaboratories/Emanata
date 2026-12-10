@@ -1467,7 +1467,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="tap_zones_disabled">Off</string>
     <string name="tap_zones_off_desc">Taps at the edges act as in the middle: they show or hide the bars</string>
     <string name="pref_tap_zone_width">Tap zone width</string>
-    <string name="pref_tap_zone_width_summary">%1$d %% of the screen at each end</string>
+    <string name="pref_tap_zone_width_desc">Percent of the screen at each end</string>
     <string name="tap_zones_left_right">Left / Right</string>
     <string name="tap_zones_right_left">Right / Left</string>
     <string name="tap_zones_top_bottom">Top / Bottom</string>
@@ -1477,6 +1477,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_double_tap">Double-tap to zoom</string>
     <string name="pref_double_tap_desc">In the middle of the page; taps where they turn the page act at once</string>
     <string name="pref_double_tap_anywhere_on_desc">Anywhere on the page; taps where they turn the page wait to rule out a second tap</string>
+    <string name="pref_double_tap_zones_off_desc">Anywhere on the page, since tap zones are off</string>
     <string name="pref_double_tap_anywhere">Double-tap to zoom anywhere</string>
     <string name="pref_double_tap_anywhere_desc">Taps where they turn the page wait to rule out a double tap, so turning takes longer</string>
     <string name="pref_fling">Momentum scrolling</string>

@@ -20,6 +20,7 @@ The extension decides which images are listed; their content decides how they ar
 - Pages in subfolders keep folder order.
 - Archives inside an archive (one per issue) show their pages in place.
 - macOS, hidden and empty entries are skipped.
+- A book's ComicInfo.xml (the one nearest the top) gives its series, number, year, publisher, `Manga` and the other fields Book info lists. ComicRack CE's `ComicBook.xml` fills the fields the ComicInfo.xml has no value for, and stands in for a missing one; only ComicInfo's own fields are read from it, never ComicRack's library data (read progress, rating, notes, color adjustment).
 
 ## Layout and direction
 

@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmanataData
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
@@ -35,6 +36,19 @@ data class ComicInfo(
     enum class Manga(val xml: String) { UNKNOWN("Unknown"), NO("No"), YES("Yes"), YES_RTL("YesAndRightToLeft") }
 
     /**
+     * Only what ComicInfo v2.1 defines ([ComicInfoWriter.ORDER]): other elements (ComicRack CE's
+     * library data in a ComicBook.xml, other tools' extras) and Emanata data left out.
+     */
+    fun standardOnly(): ComicInfo =
+        copy(fields = fields.filter { (name, _) -> ComicInfoWriter.rank(name) < ComicInfoWriter.ORDER.size }, emanata = null)
+
+    /** These fields, then those of [other] this has no value for (in any case); [other]'s pages only when this has none. */
+    fun filledFrom(other: ComicInfo): ComicInfo {
+        val named = fields.mapTo(HashSet()) { it.first.lowercase(Locale.ROOT) }
+        return of(fields + other.fields.filter { it.first.lowercase(Locale.ROOT) !in named }, pages.ifEmpty { other.pages }, emanata)
+    }
+
+    /**
      * One `<Page>`: the [image] index it describes, its `Type` and whether it is a two-page
      * spread; [attributes] holds every attribute as named in the file, in file order.
      */
@@ -63,6 +77,13 @@ data class ComicInfo(
     companion object {
         const val FILE_NAME = "ComicInfo.xml"
 
+        /**
+         * ComicRack CE's own file: a `<ComicBook>` holding ComicInfo's elements plus its library
+         * data (read progress, rating, notes, color adjustment…). Only ComicInfo's own fields are
+         * read from it ([standardOnly]), where the ComicInfo.xml has none ([read]).
+         */
+        const val COMIC_BOOK_NAME = "ComicBook.xml"
+
         /** Largest ComicInfo.xml read; real ones are a few kilobytes. */
         const val MAX_BYTES = 256 * 1024
 
@@ -70,6 +91,9 @@ data class ComicInfo(
 
         /** True for a path whose file name is ComicInfo.xml. */
         fun isComicInfo(path: String): Boolean = path.substringAfterLast('/').substringAfterLast('\\').equals(FILE_NAME, ignoreCase = true)
+
+        /** True for a path whose file name is ComicBook.xml ([COMIC_BOOK_NAME]). */
+        fun isComicBook(path: String): Boolean = path.substringAfterLast('/').substringAfterLast('\\').equals(COMIC_BOOK_NAME, ignoreCase = true)
 
         /** [xml] read leniently: what parsed before an error is kept. */
         fun parse(xml: String): ComicInfo {
@@ -119,18 +143,45 @@ data class ComicInfo(
         }
 
         /**
-         * The ComicInfo.xml nearest the top of [reader]; null when there is none or it cannot
-         * be read, or when it is not stored before entry index [before].
+         * The ComicInfo.xml nearest the top of [reader], its fields with no value filled from the
+         * ComicBook.xml nearest the top ([standardOnly]; ComicRack CE's own rule), its `<Pages>`
+         * too when it has none; either alone when the other is missing or cannot be read. Only
+         * files stored before entry index [before] are read; null when none is.
          */
         fun read(reader: ArchiveReader, before: Int = Int.MAX_VALUE): ComicInfo? {
-            val entry = entryOf(reader) ?: return null
-            if (entry.index >= before) return null
-            return runCatching { reader.read(entry) { parse(readUpTo(it, MAX_BYTES)) } }.getOrNull()
+            fun parsed(entry: ArchiveEntry?): ComicInfo? = entry?.takeIf { it.index < before }
+                ?.let { e -> runCatching { reader.read(e) { parse(readUpTo(it, MAX_BYTES)) } }.getOrNull() }
+            val info = parsed(nearest(reader.entries.filter { isComicInfo(it.path) }))
+            val book = parsed(nearest(reader.entries.filter { isComicBook(it.path) }))?.standardOnly()
+            return when {
+                book == null -> info
+                info == null -> book
+                else -> info.filledFrom(book)
+            }
         }
 
-        /** The ComicInfo.xml entry [read] reads; null when there is none. */
-        fun entryOf(reader: ArchiveReader): ArchiveEntry? = reader.entries.filter { isComicInfo(it.path) }
-            .minByOrNull { e -> e.path.count { it == '/' || it == '\\' } }
+        /** The entry [read] reads first: the ComicInfo.xml nearest the top, else the ComicBook.xml nearest it; null when there is neither. */
+        fun entryOf(reader: ArchiveReader): ArchiveEntry? = nearest(reader.entries.filter { isComicInfo(it.path) })
+            ?: nearest(reader.entries.filter { isComicBook(it.path) })
+
+        private fun nearest(entries: List<ArchiveEntry>): ArchiveEntry? = entries.minByOrNull { e -> e.path.count { it == '/' || it == '\\' } }
+
+        /** A ComicInfo of [fields] (each named once, in any case) and [pages], its values read from them. */
+        internal fun of(fields: List<Pair<String, String>>, pages: List<Page>, emanata: EmanataData?): ComicInfo {
+            val values = HashMap<String, String>()
+            for ((name, value) in fields) values.putIfAbsent(name.lowercase(Locale.ROOT), value)
+            return ComicInfo(
+                series = values["series"],
+                number = values["number"],
+                year = values["year"]?.toIntOrNull()?.takeIf { it in PLAUSIBLE_YEARS } ?: 0,
+                publisher = values["publisher"],
+                manga = mangaOf(values["manga"]),
+                pageCount = values["pagecount"]?.toIntOrNull()?.takeIf { it > 0 } ?: 0,
+                pages = pages,
+                fields = fields,
+                emanata = emanata
+            )
+        }
 
         /** At most [max] bytes of [input]. */
         private fun readUpTo(input: InputStream, max: Int): ByteArray {
@@ -227,16 +278,6 @@ data class ComicInfo(
             text.append(ch, start, length)
         }
 
-        fun result() = ComicInfo(
-            series = values["series"],
-            number = values["number"],
-            year = values["year"]?.toIntOrNull()?.takeIf { it in PLAUSIBLE_YEARS } ?: 0,
-            publisher = values["publisher"],
-            manga = mangaOf(values["manga"]),
-            pageCount = values["pagecount"]?.toIntOrNull()?.takeIf { it > 0 } ?: 0,
-            pages = pages,
-            fields = fields,
-            emanata = emanataRead
-        )
+        fun result() = of(fields, pages, emanataRead)
     }
 }

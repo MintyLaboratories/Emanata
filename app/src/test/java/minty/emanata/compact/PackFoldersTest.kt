@@ -66,6 +66,17 @@ class PackFoldersTest {
     }
 
     @Test
+    fun comicRacksComicBookXmlGoesAlongAsAnExtra() {
+        assertNull(PackFolders.why(files("01.jpg", "ComicBook.xml")))
+        assertNull(PackFolders.why(files("01.jpg", "comicbook.XML", "ComicInfo.xml")))
+        assertEquals(PackFolders.Why.NO_IMAGES, PackFolders.why(files("ComicBook.xml")))
+        assertEquals(PackFolders.Why.OTHER_FILES, PackFolders.why(files("01.jpg", "ComicBook.xml.bak")))
+        val dir = tmp.newFolder("Rack")
+        for (n in listOf("1.jpg", "ComicBook.xml", "ComicInfo.xml")) File(dir, n).writeBytes(byteArrayOf(1))
+        assertEquals(listOf("ComicBook.xml", "ComicInfo.xml"), PackFolders.of(dir).extras.map { it.name })
+    }
+
+    @Test
     fun dotFilesDotFoldersAndEmptyFilesAreUnusualNeverPages() {
         assertTrue(PackFolders.isUnusual(PackFolders.Child(".cover.jpg")))
         assertTrue(PackFolders.isUnusual(PackFolders.Child(".notes.txt")))

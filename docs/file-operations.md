@@ -376,7 +376,7 @@ Solid RAR and 7z archives, told from their headers, unpack every page before the
 
 - **Pack** stores the images as they are.
 - **Pack compacted** makes each smaller losslessly by the Compact rules, extensions changed and nothing else. It warns as Compact does.
-- A `ComicInfo.xml` beside the images goes into the book too, in line with its pages (as Compact does).
+- A `ComicInfo.xml` beside the images goes into the book too, in line with its pages (as Compact does). ComicRack CE's `ComicBook.xml` goes in as it is.
 - It is one queued operation, a folder at a time. Canceled, the folder stays as it was.
 
 ### Folders that can't be packed
@@ -433,8 +433,10 @@ Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
 - `Type="FrontCover"` on a cover you chose.
-- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen cover and your spread choices, each page by its new name, bound to a hash of the pages. Other readers ignore it.
+- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen cover, your spread choices and the seam checks already made between pages copied as they were, each page by its new name, bound to a hash of the pages. Other readers ignore it.
 - The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
+
+Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, AI picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
 
 What goes in, unreviewed:
 - The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.
@@ -463,6 +465,27 @@ How the book is written:
 - Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
 
 Everything kept for the book follows it, as for any book written in place below, its file name charset too: its pages keep their names. Every page is the same, so page sizes, seams, previews and the book's facts follow too.
+
+### Emanata's element
+
+The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`), never by its prefix or place. Other readers ignore it.
+
+```xml
+<em:Emanata xmlns:em="urn:emanata:meta" v="2" pages="9f86d081884c7d65" tool="Emanata 1.0" written="2026-12-10">
+  <em:Book dir="rtl" from="book" vetted="true" cover="02.jpg" />
+  <em:Img k="02.jpg" n="183402" />
+  <em:Alone k="04.jpg" />
+  <em:Pair a="05.jpg" b="06.jpg" />
+  <em:Seam a="07.jpg" b="08.jpg" ltr="match 0.93" rtl="none 0.20" />
+</em:Emanata>
+```
+
+- `dir`: `ltr`, `rtl` or `ttb`; `from`: `book`, `folder` or `detected`; a direction without `vetted="true"` is unconfirmed.
+- Pages are named by their entry names. `em:Img` gives the byte size of each page another record names; `em:Pair`'s `b` is the page after `a` when written. `em:Seam` holds a seam check's verdicts, reading left to right and right to left.
+- `pages`: XXH3-64 (seed 0), as 16 lowercase hex digits, of the book's pages in natural order of their paths, each written as its path in UTF-8, NUL, its uncompressed size in decimal, NUL, its CRC-32 in decimal, NUL. All of it comes from the archive's directory.
+- Which entries are pages is fixed per `v`: an image or archive extension, not empty, not hidden nor under a hidden or `__MACOSX` folder. `v="1"`: `jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `avif`, `heic`, `heif`, `jxl`, `tif`, `tiff`, `zip`, `cbz`, `rar`, `cbr`, `7z`, `cb7`, `tar`, `cbt`; `v="2"` adds `jp2`, `j2k`, `jpx`.
+- So recompressing the archive, storing its entries in another order, or editing its ComicInfo.xml, comment or other files leaves the data whole. Changing, renaming, adding or removing a page breaks the binding: then a page's data holds only while its name and byte size still match, pairs and seams only while both pages match and stay next to each other, and the direction always. Two pages of the same size swapped pass this check.
+- Without CRC-32s (TAR, and RAR or 7z as read today) the name and size check always decides.
 
 ### What the new file takes over
 

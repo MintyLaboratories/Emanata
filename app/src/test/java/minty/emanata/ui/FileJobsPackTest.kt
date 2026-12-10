@@ -370,6 +370,19 @@ class FileJobsPackTest {
     }
 
     @Test
+    fun comicRacksComicBookXmlGoesInAsItIs() {
+        val dir = folder("Rack", 2)
+        val xml = "<ComicBook><Series>A series</Series><PageCount>5</PageCount><CurrentPage>3</CurrentPage></ComicBook>"
+        File(dir, "ComicBook.xml").writeText(xml)
+        pack(plan(dir)) as FileWork.Outcome.Done
+        val cbz = File(tmp.root, "Rack.cbz")
+        // Another tool's file: copied byte for byte, no ComicInfo.xml made for it.
+        assertEquals(listOf("1.jpg", "2.jpg", "ComicBook.xml"), names(cbz))
+        ZipFile(cbz).use { z -> assertEquals(xml, z.getInputStream(z.getEntry("ComicBook.xml")).readBytes().decodeToString()) }
+        assertFalse(dir.exists())
+    }
+
+    @Test
     fun aComicInfoThatCannotBeReadGoesInAsItIsAndIsSaidSo() {
         val dir = folder("Broken", 2)
         File(dir, "ComicInfo.xml").writeText("<ComicInfo><Title>A title</ComicInfo>")

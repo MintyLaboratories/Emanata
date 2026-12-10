@@ -110,7 +110,8 @@ class InPlaceEmbed(
                 )
             }
             val found = ComicBookInfo.find(layout.comment)
-            val embed = EmbedBuilder.of(embedding.metadata(pages.map { it.path }), outPages, others, hash(), embedding.tool, embedding.written)
+            val names = pages.map { it.path }
+            val embed = EmbedBuilder.of(embedding.metadata(names), outPages, others, hash(), embedding.tool, embedding.written, embedding.seams(names))
             val xml = ComicInfoSplice.splice(source ?: ComicInfoSplice.EMPTY, outPages, found?.fields.orEmpty(), embed)
                 ?: throw Refused(Why.INFO_KEPT, book.name)
             // From the old ComicInfo.xml when nothing follows it but the directory; else from the directory.

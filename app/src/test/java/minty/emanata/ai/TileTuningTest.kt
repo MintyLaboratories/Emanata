@@ -45,7 +45,7 @@ class TileTuningTest {
 
     @Test
     fun sizesRankByAPagesTimeNotByTimePerPixel() {
-        // As CuNNy 4x12 timed on the tablet: 512 px tiles cost less per core pixel, but a 1000 x 1500 page takes 12 of them against 15 of 384 px.
+        // Synthetic times: 512 px tiles cost less per core pixel, but a 1000 x 1500 page takes 12 of them against 15 of 384 px.
         val g = Geometry(2, 0, 9)
         val t = listOf(timing(384, 70, 70), timing(512, 118, 118))
         assertTrue("cheaper per pixel", 118.0 / (TilePlan.core(512, g) * TilePlan.core(512, g)) < 70.0 / (TilePlan.core(384, g) * TilePlan.core(384, g)))
@@ -169,9 +169,9 @@ class TileTuningTest {
     }
 
     @Test
-    fun theClockBeforeTheTimingDoesNotPickTheSize() {
-        // The GPU's clock follows the load: small tiles start fast on the clock a larger load left and settle slower (192 px: 21 then 46 ms);
-        // large ones start slow on the idle clock and settle faster (384 px: 160 then 90 ms). As CuNNy 8x32 on the tablet.
+    fun aSizeIsTimedOnceItsClockHasSettled() {
+        // A synthetic clock that follows the load: small tiles start fast and settle slower (192 px: 21 then 46 ms),
+        // large ones start slow and settle faster (384 px: 160 then 90 ms). It models the rule, not a device's result.
         val now = longArrayOf(0)
         var shape = 0
         var since = 0L

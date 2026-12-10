@@ -392,6 +392,8 @@ How the sizes are timed:
 - Untimed for the first 0.5 s, then timed in windows of at least 3 tiles and 150 ms, until two windows in a row agree within 15% (or 2 ms). The size's tile time is the slower of those two. At most 6 windows: then the slower of the last two.
 - The last size's buffers are freed first.
 - Runs wait while the reader turns a page or zooms. A size it interrupted settles again.
+- The rule only ensures a timing has settled: the GPU's governor does not always ramp alike, so the clock a timing settles at can differ from the one pages get at that size.
+- Tile times are whole ms. For tiles of 15 to 20 ms a page's time can be off by more than 5%, so a near tie can turn on rounding.
 
 Which size is taken:
 

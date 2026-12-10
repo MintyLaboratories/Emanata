@@ -163,8 +163,10 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  * Each size is timed as a page loads the GPU: its tiles back to back, untimed until the GPU's
  * clock has followed the load ([Pacing.settleMs]; it settles lower for small tiles than for
  * large ones), then in windows until two in a row agree ([agree]), its time the slower of
- * those two. So the clock the GPU had before the timing does not pick the size, and one fast
- * window does not win.
+ * those two. So a size counts only once its timing has settled, and one fast window does not
+ * win. The clock a timing settles at can still differ from the one pages get at that size: the
+ * GPU's governor does not always ramp alike. Tile times are whole ms: for tiles of 15 to 20 ms,
+ * a page's time ([pageMs]) can be off by more than [TIE], so a near tie can turn on rounding.
  *
  * What is kept ([TileChoice]) is timed again under a new key ([TileTuning.keyOf]: another OS
  * build or [TileTuning.VERSION]), and, at most [MAX_TIMINGS] times in all, once pages show the

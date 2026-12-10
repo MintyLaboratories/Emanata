@@ -311,6 +311,9 @@ class ChannelZipReaderTest {
             Page("d.jpg", ByteArray(35_000) { random.nextInt(150).toByte() }, stored = false, local = 4, central = 300),
             Page("e.jpg", ByteArray(20_000) { random.nextInt().toByte() }, stored = true, local = 3_000, central = 9),
             Page("f.jpg", ByteArray(28_000) { random.nextInt(150).toByte() }, stored = false, local = 3_000, central = 9),
+            // Longer by exactly the slack the first fetch allows, and by one byte more.
+            Page("g.jpg", ByteArray(22_000) { random.nextInt().toByte() }, stored = true, local = 9 + SLACK, central = 9),
+            Page("h.jpg", ByteArray(26_000) { random.nextInt(150).toByte() }, stored = false, local = 10 + SLACK, central = 9),
         )
         // Fillers keep the pages out of the runs fetched for the file's ends.
         val ends = RemoteChannel.MIN_BLOCK_BYTES * 2
@@ -329,18 +332,19 @@ class ChannelZipReaderTest {
             for (page in pages.reversed()) {
                 val before = channel.fetches
                 assertArrayEquals(page.name, page.data, reader.read(reader.entries.first { it.path == page.name }) { it.readBytes() })
-                assertEquals(page.name, if (page.local - page.central > 1_000) 2 else 1, channel.fetches - before)
+                assertEquals(page.name, if (page.local - page.central > SLACK) 2 else 1, channel.fetches - before)
             }
         }
     }
 
     @Test
-    fun anEntryLongerThanARunWithAShorterLocalHeaderAsksForNoByteTwice() {
+    fun anEntryLongerThanARunWhoseDataStartsInTheFirstStreamAsksForNoByteTwice() {
         val random = Random(10)
-        // Local extra fields shorter than the directory's: the data starts before the guessed place, inside the first stream.
+        // Local extra fields shorter than the directory's, or longer by exactly the slack: the data starts inside the first stream.
         val pages = listOf(
             Page("a.jpg", ByteArray(20_000) { random.nextInt().toByte() }, stored = true, local = 4, central = 300),
             Page("b.jpg", ByteArray(24_000) { random.nextInt(150).toByte() }, stored = false, local = 4, central = 300),
+            Page("c.jpg", ByteArray(22_000) { random.nextInt().toByte() }, stored = true, local = 300 + SLACK, central = 300),
         )
         // Fillers keep the pages out of the runs fetched for the file's ends.
         val ends = RemoteChannel.MIN_BLOCK_BYTES * 2
@@ -370,5 +374,10 @@ class ChannelZipReaderTest {
                 assertTrue(page.name, channel.aheads > 0)
             }
         }
+    }
+
+    private companion object {
+        /** ChannelZipReader's LOCAL_SLACK_BYTES: how much longer a local name and extra field may be and still come in the first fetch. */
+        const val SLACK = 1024
     }
 }

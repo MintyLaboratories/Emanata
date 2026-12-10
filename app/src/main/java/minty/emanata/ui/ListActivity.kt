@@ -3447,23 +3447,24 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         }
     }
 
+    /** The [DEEP_SEARCH_LIMIT] best matches for [text] below [root] ([NameMatch.best]), books and folders. */
     private fun deepSearch(root: File, text: String, alive: () -> Boolean): List<BookEntry> {
         val showHidden = prefs.showHidden
         val snap = snapshot()
         val rootPath = root.absolutePath
         val match = NameMatch.Query(text)
-        return root.walkTopDown()
+        val ranked = root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
             .onEnter { showHidden || !it.name.startsWith(".") }
             .takeWhile { alive() }
-            .filter { it != root && NameMatch.rank(match, it.name) != NameMatch.NONE }
-            .filter { it.isDirectory || Formats.isOpenable(it.name) }
-            .take(DEEP_SEARCH_LIMIT)
+            .filter { it != root }
+            .map { it to NameMatch.rank(match, it.name) }
+            .filter { (f, rank) -> rank != NameMatch.NONE && (f.isDirectory || Formats.isOpenable(f.name)) }
+        return NameMatch.best(ranked, DEEP_SEARCH_LIMIT)
             .map { f ->
                 val where = f.parentFile?.absolutePath?.removePrefix(rootPath)?.trimStart('/').orEmpty()
                 entryFor(f, snap).copy(subtitle = where.ifEmpty { f.parentFile?.name.orEmpty() })
             }
-            .toList()
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {

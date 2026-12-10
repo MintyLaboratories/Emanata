@@ -48,6 +48,29 @@ object NameMatch {
         return ORDERED
     }
 
+    /**
+     * The best [limit] of [ranked] (item, rank) pairs: by rank, in their given order within a rank,
+     * [NONE] left out. Reads until [ranked] ends or [limit] are [LITERAL], none better then being possible.
+     */
+    fun <T> best(ranked: Sequence<Pair<T, Int>>, limit: Int): List<T> {
+        if (limit <= 0) return emptyList()
+        val byRank = Array(ANY_ORDER + 1) { ArrayList<T>() }
+        var kept = 0
+        for ((item, rank) in ranked) {
+            if (rank == NONE) continue
+            if (kept == limit) {
+                val worst = (ANY_ORDER downTo LITERAL).first { byRank[it].isNotEmpty() }
+                if (rank >= worst) continue
+                byRank[worst].removeAt(byRank[worst].lastIndex)
+                kept--
+            }
+            byRank[rank] += item
+            kept++
+            if (byRank[LITERAL].size == limit) break
+        }
+        return byRank.flatMap { it }
+    }
+
     private const val APOSTROPHES = "'‘’ʼ`´＇"
 
     /** Letters with no decomposition that read as plain Latin letters. */

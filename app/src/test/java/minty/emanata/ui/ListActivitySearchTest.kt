@@ -315,6 +315,25 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun searchingSubfoldersKeepsTheBestMatchesNotTheFirstFound() {
+        // More weak matches than are kept, in a folder walked before the literal one.
+        val weak = File(dir, "a weak").apply { mkdirs() }
+        repeat(520) { File(weak, "Zorp x Tales $it.cbz").writeBytes(ByteArray(0)) }
+        val literal = File(File(dir, "z literal").apply { mkdirs() }, "Zorp Tales.cbz").apply { writeBytes(ByteArray(0)) }
+        prefs.deepSearch = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", false)
+        idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) {
+            activity.listed().size > 100
+        }
+        // The literal matches (it and the shelf's own book) lead; 500 are kept.
+        val listed = activity.listed()
+        assertEquals(setOf(literal.name, book.name), listed.take(2).toSet())
+        assertEquals(500, listed.size)
+    }
+
+    @Test
     fun whileSearchingBestMatchesComeFirstThenTheChosenSort() {
         val page = TestImages.png(4, 6)
         val names = listOf("Tales of Zorp.cbz", "Zorp's New Tales.cbz", "Zorp_Tales_-_01.cbz", "Zorp_Tales_-_02.cbz")

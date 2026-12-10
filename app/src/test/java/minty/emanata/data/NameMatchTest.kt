@@ -123,6 +123,26 @@ class NameMatchTest {
     }
 
     @Test
+    fun bestKeepsTheBestRanksNotTheFirstFound() {
+        val ranked = (List(600) { "weak$it" to ANY_ORDER } + listOf("in order" to ORDERED, "skip" to NONE, "literal" to LITERAL, "side by side" to ADJACENT)).asSequence()
+        val best = NameMatch.best(ranked, 500)
+        assertEquals(500, best.size)
+        assertEquals(listOf("literal", "side by side", "in order", "weak0", "weak1"), best.take(5))
+        // Within a rank the first found are kept.
+        assertEquals("weak496", best.last())
+        assertEquals(emptyList<String>(), NameMatch.best(ranked, 0))
+        assertEquals(listOf("literal", "in order"), NameMatch.best(sequenceOf("in order" to ORDERED, "literal" to LITERAL), 5))
+    }
+
+    @Test
+    fun bestStopsOnceEveryKeptMatchIsLiteral() {
+        var read = 0
+        val ranked = generateSequence(0) { it + 1 }.map { read++; it to if (it % 2 == 0) LITERAL else ORDERED }
+        assertEquals(listOf(0, 2, 4), NameMatch.best(ranked, 3))
+        assertEquals(5, read)
+    }
+
+    @Test
     fun twentyThousandNamesPerKeystrokeAreFast() {
         val words = listOf("zorp", "tales", "quux", "chronicle", "annual", "digital", "scans", "vol", "special", "edition")
         val random = java.util.Random(7)

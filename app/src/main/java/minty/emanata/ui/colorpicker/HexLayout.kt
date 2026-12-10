@@ -121,6 +121,9 @@ class HexLayout(val cells: List<Cell>) {
             return PickerColors.fromOklch(lightness, share * PickerColors.maxChroma(lightness, hue), hue)
         }
 
+        /** The default coarse pane, made once. */
+        val COARSE: HexLayout by lazy { coarse() }
+
         const val RINGS = 6
         const val GRAYS = 15
 

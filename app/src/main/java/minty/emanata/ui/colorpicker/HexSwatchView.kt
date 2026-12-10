@@ -33,7 +33,7 @@ import kotlin.math.sin
 class HexSwatchView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
     /** The hexagons shown; a new layout keeps [color]. */
-    var layout: HexLayout = HexLayout.coarse()
+    var layout: HexLayout = HexLayout.COARSE
         set(v) {
             field = v
             requestLayout()

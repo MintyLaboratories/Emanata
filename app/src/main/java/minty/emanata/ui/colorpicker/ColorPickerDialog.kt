@@ -139,17 +139,21 @@ class ColorPickerDialog : DialogFragment() {
     private fun dpPx(dp: Float): Int = (dp * resources.displayMetrics.density).roundToInt()
 
     /** Width the coarse pane needs at its smallest pitch, in dp. */
-    private fun coarseDp(): Float = HexLayout.coarse().width * HexSwatchView.MIN_PITCH_DP / HexLayout.PITCH + COARSE_MARGIN_DP
+    private fun coarseDp(): Float = HexLayout.COARSE.width * HexSwatchView.MIN_PITCH_DP / HexLayout.PITCH + COARSE_MARGIN_DP
 
-    private fun wide(): Boolean = resources.configuration.screenWidthDp >= FINE_PANE_DP + coarseDp() + PANES_EXTRA_DP
+    /** Width both panes need side by side, in dp. */
+    private fun wideDp(): Float = FINE_PANE_DP + coarseDp() + PANES_EXTRA_DP
+
+    /** The most the dialog may take, in dp. */
+    private fun roomDp(): Float = resources.configuration.screenWidthDp * SCREEN_SHARE
+
+    private fun wide(): Boolean = roomDp() >= wideDp()
 
     override fun onStart() {
         super.onStart()
         // AlertDialog caps its width below what the swatches want on tablets; take what they need, up to the screen.
-        val screen = resources.configuration.screenWidthDp
-        val want = (if (wide()) FINE_PANE_DP + coarseDp() + PANES_EXTRA_DP else coarseDp() + STACKED_EXTRA_DP)
-        val width = minOf(want, screen * SCREEN_SHARE)
-        dialog?.window?.setLayout(dpPx(width), ViewGroup.LayoutParams.WRAP_CONTENT)
+        val want = if (wide()) wideDp() else coarseDp() + STACKED_EXTRA_DP
+        dialog?.window?.setLayout(dpPx(minOf(want, roomDp())), ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

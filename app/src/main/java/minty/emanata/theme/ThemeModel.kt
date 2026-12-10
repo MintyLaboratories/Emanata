@@ -74,7 +74,7 @@ enum class ThemeRole(val res: String, val key: ThemeKey) {
 
 /**
  * One mode of a theme: its [keys] (every [ThemeKey]), and [fixed], roles set by hand instead of derived.
- * Changing a key drops the fixed roles derived from it ([with]).
+ * Changing a key drops the fixed roles derived from it, changing the neutral drops them all ([with]).
  */
 data class ThemePalette(val keys: Map<ThemeKey, Int>, val fixed: Map<ThemeRole, Int> = emptyMap()) {
     init {
@@ -83,9 +83,11 @@ data class ThemePalette(val keys: Map<ThemeKey, Int>, val fixed: Map<ThemeRole, 
 
     operator fun get(key: ThemeKey): Int = keys.getValue(key)
 
-    fun with(key: ThemeKey, color: Int): ThemePalette = ThemePalette(keys + (key to opaque(color)), fixed.filterKeys { it.key != key })
+    fun with(key: ThemeKey, color: Int): ThemePalette = ThemePalette(keys + (key to opaque(color)), withoutFixed(key).fixed)
 
-    fun withoutFixed(key: ThemeKey): ThemePalette = copy(fixed = fixed.filterKeys { it.key != key })
+    /** Without the roles fixed from [key]; for the neutral, without any: every role is made readable on its surfaces. */
+    fun withoutFixed(key: ThemeKey): ThemePalette =
+        copy(fixed = if (key == ThemeKey.NEUTRAL) emptyMap() else fixed.filterKeys { it.key != key })
 
     companion object {
         fun opaque(color: Int): Int = color or (0xFF shl 24)
@@ -114,7 +116,7 @@ data class ThemePreset(
     /** Both modes as stored, a missing one made now: what a copy keeps. */
     fun complete(): ThemePreset = copy(light = palette(false), dark = palette(true))
 
-    /** [key] of mode [dark] set to [color]; the roles fixed from [key] go in both modes, as they may refer to each other. */
+    /** [key] of mode [dark] set to [color]; the roles fixed from [key] ([ThemePalette.withoutFixed]) go in both modes, as they may refer to each other. */
     fun with(dark: Boolean, key: ThemeKey, color: Int): ThemePreset {
         val full = complete()
         val l = full.light!!.withoutFixed(key)

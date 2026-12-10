@@ -110,6 +110,20 @@ class ThemeDerivationTest {
     }
 
     @Test
+    fun aCopyOfInfinityWithItsNeutralChangedIsReadable() {
+        val copy = ThemePresets.infinity(context).copy(id = "c", builtIn = false)
+        // Light grays and tints, some at the lightness floor (L 0.80); dark ones, some at the ceiling (L 0.35).
+        val light = listOf(0xC0C0C8, 0xD8D0C0, 0xBDBDBD, 0xC4BFB0, 0xFFFFFF, 0xF0E8FF)
+        val dark = listOf(0x505060, 0x3A3A3A, 0x404850, 0x000000, 0x202830)
+        val found = light.flatMap { shortfalls("light #%06X".format(it), ThemeDerivation.derive(copy.with(dark = false, ThemeKey.NEUTRAL, it))) } +
+            dark.flatMap { shortfalls("dark #%06X".format(it), ThemeDerivation.derive(copy.with(dark = true, ThemeKey.NEUTRAL, it))) }
+        assertEquals(emptyList<String>(), found)
+        // Nothing of Infinity's is kept by hand then, in either mode.
+        val edited = copy.with(dark = false, ThemeKey.NEUTRAL, 0xC0C0C8)
+        assertTrue(edited.light!!.fixed.isEmpty() && edited.dark!!.fixed.isEmpty())
+    }
+
+    @Test
     fun aThemeWithOneModeGetsTheOtherByInversionAndStaysReadable() {
         for (p in ThemePresets.handmade()) {
             val lightOnly = p.copy(dark = null, builtIn = false)
@@ -135,12 +149,13 @@ class ThemeDerivationTest {
     }
 
     @Test
-    fun changingAKeyDropsOnlyItsOwnFixedRoles() {
+    fun changingAKeyDropsItsOwnFixedRolesAndTheNeutralAll() {
         val keys = ThemePresets.handmade().first().palette(false).keys
         val fixed = mapOf(ThemeRole.PRIMARY to 1, ThemeRole.ON_PRIMARY to 2, ThemeRole.SECONDARY to 3)
         val p = ThemePalette(keys, fixed).with(ThemeKey.PRIMARY, 0x123456)
         assertEquals(mapOf(ThemeRole.SECONDARY to 3), p.fixed)
         assertEquals(0xFF123456.toInt(), p[ThemeKey.PRIMARY])
+        assertEquals(emptyMap<ThemeRole, Int>(), ThemePalette(keys, fixed + (ThemeRole.BACKGROUND to 4)).with(ThemeKey.NEUTRAL, 0x123456).fixed)
     }
 
     @Test

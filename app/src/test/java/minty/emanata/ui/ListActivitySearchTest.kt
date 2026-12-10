@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
 import android.os.Environment
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
@@ -20,6 +21,9 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SearchOpen
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
+import minty.emanata.data.SortKey
+import minty.emanata.data.SortLevel
+import minty.emanata.data.TabSort
 import minty.emanata.data.ToolbarButton
 import minty.emanata.data.ToolbarButtons
 import minty.emanata.net.Metered
@@ -46,6 +50,8 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** Searching sites from the library: the search field's site picker, and selection ⋮ "Search…" for one book or folder. */
 @RunWith(RobolectricTestRunner::class)
@@ -277,6 +283,81 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun filesFindsABookWhoseQueryWasRewrittenFromItsName() {
+        val page = TestImages.png(4, 6)
+        val grouped = Fixtures.zip(File(dir, "[Grp] Zorp_Tales_-_01.cbz"), "01.png" to page)
+        val bracketed = Fixtures.zip(File(dir, "Title [x] (2019).cbz"), "01.png" to page)
+        val activity = launch()
+        for ((file, query) in listOf(grouped to "Zorp Tales - 01", bracketed to "Title (2019)")) {
+            val search = activity.searchFor(file)
+            activity.settle()
+            assertEquals(query, search.input.text.toString())
+            search.tap(null)
+            activity.settle()
+            assertEquals(query, activity.searchView!!.query.toString())
+            assertEquals(file.name, activity.listed().first())
+            activity.searchItem().collapseActionView()
+            activity.settle()
+        }
+    }
+
+    @Test
+    fun searchingSubfoldersMatchesTheSameWay() {
+        val inner = Fixtures.zip(File(folder, "[Grp] Zorp_Tales_-_07.cbz"), "01.png" to TestImages.png(4, 6))
+        prefs.deepSearch = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales 07", false)
+        idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) {
+            inner.name in activity.listed()
+        }
+        assertEquals(listOf(inner.name), activity.listed())
+    }
+
+    @Test
+    fun searchingSubfoldersKeepsTheBestMatchesNotTheFirstFound() {
+        // More weak matches than are kept, in a folder walked before the literal one.
+        val weak = File(dir, "a weak").apply { mkdirs() }
+        repeat(520) { File(weak, "Zorp x Tales $it.cbz").writeBytes(ByteArray(0)) }
+        val literal = File(File(dir, "z literal").apply { mkdirs() }, "Zorp Tales.cbz").apply { writeBytes(ByteArray(0)) }
+        prefs.deepSearch = true
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", false)
+        idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) {
+            activity.listed().size > 100
+        }
+        // The literal matches (it and the shelf's own book) lead; 500 are kept.
+        val listed = activity.listed()
+        assertEquals(setOf(literal.name, book.name), listed.take(2).toSet())
+        assertEquals(500, listed.size)
+    }
+
+    @Test
+    fun whileSearchingBestMatchesComeFirstThenTheChosenSort() {
+        val page = TestImages.png(4, 6)
+        val names = listOf("Tales of Zorp.cbz", "Zorp's New Tales.cbz", "Zorp_Tales_-_01.cbz", "Zorp_Tales_-_02.cbz")
+        for (name in names) Fixtures.zip(File(dir, name), "01.png" to page)
+        val activity = launch()
+        val unsearched = activity.listed()
+        activity.openSearch()
+        activity.searchView!!.setQuery("Zorp_Tales", false)
+        activity.settle()
+        // Literal, then words side by side, then in order, then in any order.
+        assertEquals(listOf("Zorp_Tales_-_01.cbz", "Zorp_Tales_-_02.cbz", book.name, "Zorp's New Tales.cbz", "Tales of Zorp.cbz"), activity.listed())
+        activity.searchItem().collapseActionView()
+        activity.settle()
+        assertEquals(unsearched, activity.listed())
+
+        prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.NAME, flipped = true)))
+        val flipped = launch()
+        flipped.openSearch()
+        flipped.searchView!!.setQuery("Zorp_Tales", false)
+        flipped.settle()
+        assertEquals(listOf("Zorp_Tales_-_02.cbz", "Zorp_Tales_-_01.cbz", book.name, "Zorp's New Tales.cbz", "Tales of Zorp.cbz"), flipped.listed())
+    }
+
+    @Test
     fun aBlankQuerySearchesNowhere() {
         val activity = launch()
         val search = activity.searchFor(folder)
@@ -301,6 +382,25 @@ class ListActivitySearchTest {
         typed.input.setText("my own")
         idleUntil("the series read") { activity.searchRead?.isCompleted != false }
         assertEquals("my own", typed.input.text.toString())
+    }
+
+    @Test
+    fun closingSearchForStopsTheComicInfoRead() {
+        val activity = launch()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        activity.searchComicInfo = { started.countDown(); release.await(10, TimeUnit.SECONDS); null }
+        try {
+            val search = activity.searchFor(tagged)
+            assertTrue(started.await(10, TimeUnit.SECONDS))
+            val read = activity.searchRead!!
+            assertTrue(read.isActive)
+            search.dialog.dismiss()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(read.isCancelled)
+        } finally {
+            release.countDown()
+        }
     }
 
     @Test

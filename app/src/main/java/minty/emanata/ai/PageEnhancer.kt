@@ -645,12 +645,16 @@ class ReaderAi internal constructor(
                     if (s.shrunk) Log.i(TAG, "page $index: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
                 }
                 onModels()
+                val inW = readable.width
+                val inH = readable.height
+                // A model's work on a step's input: a page run in pieces counts their overlaps.
+                val work = { i: Int, px: Long -> runSessions[i]?.workPixels(px, inW, inH) ?: px }
                 val run = Urgency.later {
                     AiPages.chain(
-                        runSessions, readable, shownPlan, target.scaling, target.linear, limitsFor(runs, steps), canceled, gate, hold = held,
-                        expect = { i, px -> (rateOf(runs[i]) * px / 1e6).toLong() },
+                        runSessions, readable, shownPlan, target.scaling, target.linear, limitsFor(runs, steps) { work(it.index, it.pixels) }, canceled, gate, hold = held,
+                        expect = { i, px -> (rateOf(runs[i]) * work(i, px) / 1e6).toLong() },
                         onStep = { i, px, stats ->
-                            learn(runs[i], px, stats)
+                            learn(runs[i], work(i, px), stats)
                             runSessions[i]?.heard(stats)
                         },
                         steps = steps, keepBytes = detailBytes, filters = filters, consume = true
@@ -772,9 +776,10 @@ class ReaderAi internal constructor(
      * The limits of a page whose models run [steps] of [chain]: [PageLimits.DEFAULT_TIMEOUT_MS],
      * or for a slower chain [WARM] times what its models' page times ([AiModel.pageMs]) say
      * it takes started cool, up to [MAX_TIMEOUT_MS], so a slow chain picked for a book can finish.
+     * [work]: the pixels a step's model works through ([Session.workPixels]).
      */
-    internal fun limitsFor(chain: List<AiModel>, steps: List<ChainStep>): PageLimits {
-        val cool = steps.sumOf { priorRate(chain[it.index]) * it.pixels / 1e6 }
+    internal fun limitsFor(chain: List<AiModel>, steps: List<ChainStep>, work: (ChainStep) -> Long = { it.pixels }): PageLimits {
+        val cool = steps.sumOf { priorRate(chain[it.index]) * work(it) / 1e6 }
         return limits.copy(timeoutMs = (cool * WARM).toLong().coerceIn(limits.timeoutMs, maxOf(limits.timeoutMs, MAX_TIMEOUT_MS)))
     }
 

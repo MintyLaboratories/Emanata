@@ -1641,6 +1641,8 @@ class ReaderAiTest {
         assertEquals(65_500L, ai.limitsFor(slowPair, listOf(ChainStep(0, reference), ChainStep(1, reference))).timeoutMs)
         // A 3 MP scan through the slow descreen alone: 30.8 s cool, 77 s in the reader.
         assertEquals(77_000L, ai.limitsFor(slowPair.take(1), listOf(ChainStep(0, 2 * reference))).timeoutMs)
+        // A 1.5 MP page in pieces whose inputs hold twice its pixels: timed by that work.
+        assertEquals(77_000L, ai.limitsFor(slowPair.take(1), listOf(ChainStep(0, reference))) { 2 * it.pixels }.timeoutMs)
         // A 6 MP one: held to the most a page may take.
         assertEquals(ReaderAi.MAX_TIMEOUT_MS, ai.limitsFor(slowPair.take(1), listOf(ChainStep(0, 4 * reference))).timeoutMs)
     }

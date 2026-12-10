@@ -58,8 +58,8 @@ class DecodeException(
  * PNG and AVIF, jxl-coder's Mitchell filter for JPEG XL. Only images past the cap take it.
  *
  * Quick previews ([preview]) are the one exception: JPEG and WebP decode already
- * shrunk toward [Previews.TARGET], AVIF from a thumbnail or first layer inside the
- * file, to stand in until the exact page is ready. A layered AVIF's first layer also
+ * shrunk toward [Previews.TARGET], JPEG 2000 from a coarse resolution level, AVIF from
+ * a thumbnail or first layer inside the file, to stand in until the exact page is ready. A layered AVIF's first layer also
  * stands in while its page decodes ([standingIn]).
  *
  * JPEG XL decodes natively into the bitmap ([JxlPages]), else with jxl-coder, and AVIF
@@ -89,7 +89,12 @@ object Decoders {
                     kind == ImageKind.JXL -> decodeJxl(bytes, sampled.capPixels, standIn = sampled != target)
                     kind == ImageKind.AVIF -> decodeAvif(bytes, sampled)
                     kind == ImageKind.TIFF -> decodeTiff(Tiff.ByteInput(bytes), sampled.capPixels)
-                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels)
+                    kind == ImageKind.JP2 -> Jp2.decode(bytes, sampled.capPixels, sampled.coverWidth, sampled.coverHeight) {
+                        sinks.get()?.let { sink ->
+                            sinks.set(null)
+                            sink.coarse()
+                        }
+                    }
                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> PlatformPages.placed(PlatformPages.wanted(kind == ImageKind.JPEG)) {
                         decodePlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), sampled.capPixels)
                     }
@@ -170,6 +175,13 @@ object Decoders {
          * its first layer, as soon as it is decoded); must leave it as it is.
          */
         fun decoded(full: Bitmap)
+
+        /**
+         * Called instead of [decoded] for a JPEG 2000 cover that skipped resolution levels
+         * for its box ([Jp2.coverLevels]): a preview resampled from it sits off its place on
+         * the page, so the quick one ([preview], placed by [Jp2.window]) makes it.
+         */
+        fun coarse() = Unit
     }
 
     /** Where this thread's next decode leaves its preview ([capturing]). */
@@ -448,7 +460,7 @@ object Decoders {
 
     /**
      * Opens a [RegionReader] over encoded [bytes] as stored, before any EXIF orientation;
-     * null when the platform has none for them. Tests stand in for it: Robolectric has none.
+     * null when the platform has none for them. Tests may stand in for it.
      */
     @VisibleForTesting
     internal var openRegions: (ByteArray) -> RegionReader? = { bytes -> newRegionDecoder(bytes)?.let { PlatformRegions(it) } }
@@ -754,20 +766,21 @@ object Decoders {
     /**
      * Kinds with a quick preview: JPEG and WebP decoders shrink while decoding, far
      * faster than a full decode (libjpeg-turbo's DCT scaling down to 1/8, libwebp's
-     * scaled output); AVIF when the file holds a thumbnail or a layered image's small
-     * first layer ([AvifPreview]). JPEG XL (jxl-coder has no progressive pass), PNG and
-     * TIFF decode whole.
+     * scaled output); JPEG 2000 decodes only its coarse resolution levels ([Jp2.preview]);
+     * AVIF when the file holds a thumbnail or a layered image's small first layer
+     * ([AvifPreview]). JPEG XL (jxl-coder has no progressive pass), PNG and TIFF decode whole.
      */
-    private val QUICK = setOf(ImageKind.JPEG, ImageKind.WEBP, ImageKind.AVIF)
+    private val QUICK = setOf(ImageKind.JPEG, ImageKind.WEBP, ImageKind.AVIF, ImageKind.JP2)
 
     /** File extensions of the [QUICK] kinds, for judging pages before reading them ([QuickPreviews]). */
-    val QUICK_EXTENSIONS = setOf("jpg", "jpeg", "webp", "avif")
+    val QUICK_EXTENSIONS = setOf("jpg", "jpeg", "webp", "avif") + Jp2.EXTENSIONS
 
     /** Kinds whose quick preview is as good as one made from the full decode, so a capture takes their bytes. */
     private val QUICK_ENCODED = setOf(ImageKind.JPEG, ImageKind.WEBP)
 
     /**
-     * All of [input] when it holds a JPEG or WebP image, the start of it an AVIF
+     * All of [input] when it holds a JPEG, WebP or JPEG 2000 image (OpenJPEG refuses a
+     * codestream that ends early, whatever levels it skips), the start of it an AVIF
      * preview needs ([AvifPreview.needed]), or null when it has no quick preview
      * ([preview]), having read only its first [ImageKind.HEADER_BYTES] (AVIF: its
      * metadata).
@@ -840,6 +853,7 @@ object Decoders {
         val kind = ImageKind.sniff(bytes)
         if (kind !in QUICK) return null
         if (kind == ImageKind.AVIF) return reported(kind) { quickAvif(bytes) }
+        if (kind == ImageKind.JP2) return reported(kind) { Jp2.preview(bytes) }
         return reported(kind) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 quickPlatform(ImageDecoder.createSource(ByteBuffer.wrap(bytes)), kind == ImageKind.JPEG)

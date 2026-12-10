@@ -504,6 +504,11 @@ class SessionsTest {
         // Its largest buffer unknown: all 240 MB of its working memory taken for it, past 128 MB.
         assertFalse(untiled(maxBuffer = 128L shl 20).whole(400, 600))
         assertTrue(untiled(maxBuffer = 128L shl 20).whole(300, 400))
+        // 5 % of the buffer kept spare: 520 x 520 at 150 bytes a pixel (38.7 MiB) fits 40 MiB but not 95 % of it.
+        val tight = untiled(buffer = 150, maxBuffer = 40L shl 20)
+        assertTrue(tight.model.onGpu)
+        assertFalse(tight.whole(520, 520))
+        assertTrue(tight.whole(512, 512))
     }
 
     @Test
@@ -527,18 +532,18 @@ class SessionsTest {
     }
 
     @Test
-    fun anUntiledModelTilesAPagePastItsMemoryWithTheCatalogsReachAsMargin() {
+    fun anUntiledModelRunsAPagePastItsMemoryInPiecesWithTheCatalogsReachAsMargin() {
         val s = untiled()
         // The largest tile within 300 MB, its margin the catalog's reach.
         assertEquals(512, s.size)
-        // 600 x 600: 360 MB, past the 300 MB.
+        // 600 x 600: 360 MB, past the 300 MB; two rows of 254 and 250 MB, each reading 120 px past the cut at 304.
         val model = s.model as FakeModel
         model.inputs.clear()
         val src = ModelProbe.content(600, 600, ModelProbe.Pattern.NOISE)
         val run = TileEngine.run(s, src)
         assertNotNull(run.bitmap)
-        assertEquals(TilePlan.tiles(600, 600, 512, Geometry(1, 0, 120)).map { it.input }, model.inputs)
-        assertTrue(model.inputs.all { it.width == 512 && it.height == 512 })
+        assertEquals(listOf(Box(0, 0, 600, 424), Box(0, 184, 600, 416)), model.inputs)
+        assertEquals(2, run.stats.planned)
     }
 
     @Test

@@ -42,7 +42,7 @@ class ImageSourceDetailTest {
         share = tmp.newFolder("share")
         val fake = FakeRemoteFs(share)
         Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
-        // Robolectric has no region decoder: crops of the whole decode stand in.
+        // Crops of the whole decode stand in for the platform's region decoder, counting what opens.
         Decoders.openRegions = { bytes ->
             val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             opened += intArrayOf(image.width, image.height)

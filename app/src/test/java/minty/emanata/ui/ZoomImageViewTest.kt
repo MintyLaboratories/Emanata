@@ -35,7 +35,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
-import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -454,18 +453,30 @@ class ZoomImageViewTest {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val frame = FrameLayout(activity)
         activity.setContentView(frame)
-        /** A tall page's 26 x 256 preview, a little shorter than the page, at fit width in a 320 x 470 view, from its bottom when [atBottom]. */
-        fun standIn(atBottom: Boolean) = ZoomImageView(activity).also { v ->
+        /** A tall page's 26 x [h] preview at fit width in a 320 x 470 view, from its bottom when [atBottom]. */
+        fun standIn(atBottom: Boolean, h: Int = 256) = ZoomImageView(activity).also { v ->
             frame.removeAllViews()
             frame.addView(v, FrameLayout.LayoutParams(320, 470))
             pass(0)
             v.startAtBottom = atBottom
-            v.setImageBitmap(Bitmap.createBitmap(26, 256, Bitmap.Config.ARGB_8888))
+            v.setImageBitmap(Bitmap.createBitmap(26, h, Bitmap.Config.ARGB_8888))
             v.setFitMode(ZoomImageView.FitMode.WIDTH)
             pass(0)
         }
 
-        // Landed at its bottom, back glides it up most of a screen; the page's own bitmap arrives meanwhile.
+        /**
+         * How many of the page's rows, in its own bitmap's pixels, [v] shows now that it showed at
+         * offset [from] on the stand-in, [standInH] tall shown: a step back keeps about a tenth of
+         * the screen in view, as on the page itself.
+         */
+        fun overlap(v: ZoomImageView, from: Float, standInH: Float): Float {
+            val m = values(v)
+            val pageH = v.drawable.intrinsicHeight * m[Matrix.MSCALE_Y]
+            return -m[Matrix.MTRANS_Y] + 470f - -from / standInH * pageH
+        }
+
+        // Landed at its bottom, back glides it up most of a screen; the page's own bitmap, 1.6 % taller, arrives meanwhile.
+        val previewH = 256 * 320f / 26
         val up = standIn(atBottom = true)
         val from = values(up)[Matrix.MTRANS_Y]
         assertEquals(470f - 3151f, from, 0.5f)
@@ -473,7 +484,16 @@ class ZoomImageViewTest {
         assertTrue(up.flinging)
         up.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
         pass(500)
-        assertEquals((from + 0.9f * 470).roundToInt().toFloat(), values(up)[Matrix.MTRANS_Y], 1f)
+        assertTrue("${overlap(up, from, previewH)} rows kept", overlap(up, from, previewH) in 0.05f * 470..0.1f * 470 + 1)
+
+        // On a long strip whose preview is 4 % shorter than the page, the step still keeps rows shown before.
+        val strip = standIn(atBottom = true, h = 500)
+        val stripFrom = values(strip)[Matrix.MTRANS_Y]
+        val stripH = 500 * 320f / 26
+        assertTrue(strip.scrollPage(-0.9f))
+        strip.swapBitmap(Bitmap.createBitmap(320, 6400, Bitmap.Config.ARGB_8888), null)
+        pass(500)
+        assertTrue("${overlap(strip, stripFrom, stripH)} rows kept", overlap(strip, stripFrom, stripH) in 0.05f * 470..0.1f * 470 + 1)
 
         // One gliding down to the preview's bottom ends at the page's.
         val down = standIn(atBottom = false)
@@ -490,7 +510,7 @@ class ZoomImageViewTest {
         ShadowSystemClock.advanceBy(Duration.ofMillis(300))
         late.swapBitmap(Bitmap.createBitmap(320, 3200, Bitmap.Config.ARGB_8888), null)
         pass(500)
-        assertEquals((lateFrom + 0.9f * 470).roundToInt().toFloat(), values(late)[Matrix.MTRANS_Y], 1f)
+        assertTrue("${overlap(late, lateFrom, previewH)} rows kept", overlap(late, lateFrom, previewH) in 0.05f * 470..0.1f * 470 + 1)
     }
 
     @Test

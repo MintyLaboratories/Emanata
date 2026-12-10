@@ -18,8 +18,6 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
-import java.nio.ByteBuffer
-import java.util.zip.CRC32
 
 /** A page decoded for the reader gives its sides as a seam check would find them, with no second read or decode. */
 @RunWith(RobolectricTestRunner::class)
@@ -71,19 +69,7 @@ class PageSidesTest {
         }
     }
 
-    /**
-     * [png] with an empty eXIf chunk before its pixels: refused a region decode, its sides come
-     * from a whole decode, as those of formats with no region decode (JPEG XL, AVIF) do.
-     */
-    private fun withExif(png: ByteArray): ByteArray {
-        val data = byteArrayOf(0x4D, 0x4D, 0, 0x2A, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0)
-        val type = "eXIf".toByteArray(Charsets.US_ASCII)
-        val crc = CRC32().apply { update(type); update(data) }.value
-        val chunk = ByteBuffer.allocate(12 + data.size).putInt(data.size).put(type).put(data).putInt(crc.toInt()).array()
-        // After the signature and the IHDR chunk.
-        val at = 8 + 8 + 13 + 4
-        return png.copyOfRange(0, at) + chunk + png.copyOfRange(at, png.size)
-    }
+    private fun withExif(png: ByteArray) = TestImages.withEmptyExif(png)
 
     @Test
     fun sidesOfADecodedPageAgreeWithThoseOfAWholeDecode() {

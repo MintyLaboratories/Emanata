@@ -33,6 +33,7 @@ import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
 import minty.emanata.reader.PreviewStore
+import minty.emanata.theme.LiveTheme
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.PureBlack
 import minty.emanata.util.FileUtils
@@ -49,6 +50,7 @@ class App : Application() {
         Library(this).publishNameCharsets()
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
         PureBlack.register(this)
+        LiveTheme.register(this)
         Locales.apply(prefs.localeTag)
         ShareSpeeds.init(this)
         Remotes.init(this)

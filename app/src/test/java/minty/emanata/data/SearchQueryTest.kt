@@ -28,6 +28,10 @@ class SearchQueryTest {
         // A year inside a bracket or brace tag goes with the tag.
         assertEquals("Zorp Tales (2020)", SearchQuery.ofBook("[Scans (2019)] Zorp Tales (2020).cbz"))
         assertEquals("Zorp Tales 01", SearchQuery.ofBook("{HQ (2018)} Zorp Tales 01.cbz"))
+        // A name starting with its year: the words after it, without tags.
+        assertEquals("Zorp Tales", SearchQuery.ofBook("(2019) Zorp Tales (Digital).cbz"))
+        assertEquals("Zorp Tales 01", SearchQuery.ofBook("[Grp] _(2019)_ Zorp_Tales_01.cbz"))
+        assertEquals("(2019)", SearchQuery.ofBook("(2019).cbz"))
         // Only years from 1900 to 2099, in parentheses.
         assertEquals("Zorp Tales", SearchQuery.ofBook("Zorp Tales (1899) (2150).pdf"))
     }

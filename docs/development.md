@@ -19,6 +19,11 @@ Notes on the code, the project layout, how to build and test the app, and its be
 ```
 app/src/main/java/minty/emanata/
   App.kt                     application; applies theme + locale
+  theme/                     theme presets (F1022-F1027): Oklab, ThemeDerivation
+                             (key colors to every role), ThemePresets, ThemeStore,
+                             ThemeJson; LiveTheme lays a preset over the color
+                             resources (ColorTable: a resources.arsc for a
+                             ResourcesLoader) in each ThemedActivity
   compact/                   Compact, Make compatible, Repack and Pack: Compactor
                              (flat CBZ), OutputMarks (comment marks), PageWork
                              (each page), PackFolders, LibJxl (JNI)
@@ -57,10 +62,10 @@ The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn
 
 ```bash
 ./gradlew assembleDebug
-./gradlew assembleRelease   # signed + R8-minified
+./gradlew assembleRelease   # R8-minified; signed when signing is set up (Release signing)
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the release APK to `app/build/outputs/apk/release/app-release.apk`.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`, the release APK to `app/build/outputs/apk/release/app-release.apk` when signed, else `app-release-unsigned.apk` there.
 
 On Windows, if no such JDK is on PATH:
 
@@ -72,7 +77,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 ### Tests
 
-Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric).
+Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric 4.18.1). A class runs on SDK 34 (the target SDK) unless its `@Config` names another, with legacy graphics unless it asks for `@GraphicsMode(NATIVE)`, native SQLite, and the paused main looper, whose frames come every 15 ms.
 
 Native logic that needs no Android has host tests in `app/src/test/cpp`, built with CMake and a C compiler on Linux or WSL. They cover:
 
@@ -85,9 +90,34 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 ```
 
+### Continuous integration
+
+GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.
+
+- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug` and `testDebugUnitTest` on JDK 25, with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test reports are uploaded when a run fails.
+- `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.3`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
+- The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
+- The job fails when the tag is not `v` + the contents of `VERSION`.
+
+### Version
+
+The root `VERSION` file holds the version name, `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (minor and patch under 100). The version code is derived from it: `MAJOR * 10000 + MINOR * 100 + PATCH` (1.3 → 10300). Raise `VERSION` for each release; a commit always builds the same pair. About shows the version name.
+
 ### Release signing
 
-`app/build.gradle.kts` reads `keystore.properties` from the project root and, if present, signs the release build with `keystore/release.jks`. Both files are listed in `.gitignore` and **must not be committed**. If `keystore.properties` is absent the release build still compiles, just unsigned.
+Each of the four values comes from the first source that sets it:
+
+| Value | Environment variable | Gradle property | `keystore.properties` |
+|---|---|---|---|
+| Keystore file | `EMANATA_SIGNING_STORE_FILE` | `emanata.signing.storeFile` | `storeFile` |
+| Keystore password | `EMANATA_SIGNING_STORE_PASSWORD` | `emanata.signing.storePassword` | `storePassword` |
+| Key alias | `EMANATA_SIGNING_KEY_ALIAS` | `emanata.signing.keyAlias` | `keyAlias` |
+| Key password | `EMANATA_SIGNING_KEY_PASSWORD` | `emanata.signing.keyPassword` | `keyPassword` |
+
+- Gradle properties belong in the user's `~/.gradle/gradle.properties`, not the project's. `keystore.properties` sits in the project root; a relative `storeFile` is resolved from there.
+- Keystores (`*.jks`, `*.keystore`, `*.p12`, `*.pfx`, `keystore/`) and `keystore.properties` are git-ignored; **never commit them**.
+- None set: the release APK is built unsigned. Some but not all set: `assembleRelease` fails before compiling, naming the missing values (never their contents).
+- `EMANATA_SIGNING_REQUIRED=true` (or `-Pemanata.signing.required=true`) makes an unsigned release an error too.
 
 - Release uses `isMinifyEnabled = true` + `isShrinkResources = true` (R8).
 - The proguard rules keep commons-compress whole so the reflection paths in the archive backends survive minification, and the classes native code calls back by name (libarchive's `LibArchive$Source`, among others).
@@ -117,7 +147,7 @@ Time with it, not the debug build, which is debuggable and runs the app's own co
 
 ### JVM benchmarks
 
-Unit-test classes named `*Bench` time pure Kotlin code on the PC JVM. They skip unless `EMANATA_BENCH` is set:
+Unit-test classes named `*Bench` time app code on the PC JVM (`DeJpegBench` under Robolectric's native graphics). They skip unless `EMANATA_BENCH` is set:
 
 ```bash
 EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun
@@ -279,7 +309,7 @@ ArtCNN and CuNNy DS 2x (GPU fp16), ms per page at each tile size (bench build, t
 | ArtCNN C4F32 | 1949 | 2189 | 1727 | 1589 | 384: 1744, 384: 1732 | 1750 |
 
 - The tile timing ranks sizes by an isolated noise tile's time per core pixel, so its pick depends on the GPU clock while it times (8x32: 384 px with the GPU at 545 MHz, 192 px at 285 MHz, where 384 px tiles passed 150 ms), and the cheapest tile per pixel need not make the fastest page (4x12: 1.5 s in the 512 px tiles it picked, 0.9 s in 384 px).
-- At the same tile the two builds time alike (0 to 6 %) except where the GPU clock differed (4x12 at 512 px, 4x16 and 4x32 at 384 px: 12 to 24 %; C4F16 at 512 px, the bench build 35 % slower).
+- At the same tile the two builds time alike (0 to 6 %) except at four: 4x12 at 512 px (debug 24 % slower, its median GPU clock lower: 220 against 285 MHz); 4x16 and 4x32 at 384 px (debug 12 to 15 % slower) and C4F16 at 512 px (bench 35 % slower; its pages split into 1.0-1.4 s and 1.8-1.9 s), all at the same median clock (285 MHz): run-to-run spread, not the clock. Against a second debug run of C4F16 at 512 px, at a median 421 MHz, the bench build was 42 % slower.
 - The light sizes take 30 to 50 % longer than their work per pixel suggests: a tile's fixed cost stays, and the GPU's clock sampled lower for them (220 to 285 MHz against 545 MHz for 8x32 at 384 px; sampled, not controlled).
 
 Anime4K chains (`ShaderCatalog`, GLES), ms per page in the tiles each picks (388 to 410 px at 1000x1500, 348 to 466 px at 2000x3000), same conditions. 1000x1500 is the catalog time: the slower of two runs, chains of one network shape sharing the slower time. 2000x3000 is one run:
@@ -296,7 +326,7 @@ Anime4K chains (`ShaderCatalog`, GLES), ms per page in the tiles each picks (388
 
 Findings:
 
-- Balanced v3 in one go took 3.0 s at 1000x1500 and 3.1 s at 1203x1799, and 2.8 to 2.9 s a page in the reader (synthetic JPEG pages of both sizes); its graphics memory peaked at 297 and 414 MB, against 109 MB in tiles.
+- Balanced v3 in one go took 3.0 s at 1000x1500 and 3.1 s at 1203x1799, and 2.8 to 2.9 s a page in the reader (synthetic JPEG pages of both sizes); its graphics memory peaked at 297 and 414 MB, against 109 MB in tiles. Past one GPU buffer, pages run in pieces (medians of 5, bench build): 2000x3000 took 16.0 s in 4 pieces, against 53.5 s in 512 px tiles, and 2480x3508 16.5 s in 5; graphics memory peaked at 334 and 436 MB. In the reader, 2000x3000 pages took 16.4 to 17.9 s each (synthetic JPEG pages, debug build).
 - Warm, models took up to 1.5 times as long as cool (single pages of the download check reached 21.4 s), still within the page time; the AI gate stops runs once the forecast headroom reaches 0.9.
 - Real-ESRGAN AnimeVideo v3 and LSDIR Compact C3 differ from the CPU by a mean of 1.6 to 1.9 codes in fp16 (more than rounding), so they run in fp32.
 - 3x and 4x models run at their own scale and the page is then reduced to its shown size, so their time and memory are those of a 3000x4500 or 4000x6000 output whatever size the page is shown at (2x here); the 96 MB 4x output adds about 120 MB to the peak, and a model whose output would pass 32 MP runs as its 2x version or as the fallback upscaler says, never on a reduced input ([AI engine](ai-engine.md#output-over-32-mp)).

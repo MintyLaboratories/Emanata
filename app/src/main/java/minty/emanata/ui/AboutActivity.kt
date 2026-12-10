@@ -11,7 +11,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.isVisible
 import minty.emanata.BuildConfig
 import minty.emanata.R
@@ -26,7 +25,7 @@ import java.util.Locale
  * Version, source and upstream links, the app's license, feedback issues on GitHub, a tip jar, every third-party license,
  * and the authors and licenses of the AI models the app downloads.
  */
-class AboutActivity : AppCompatActivity() {
+class AboutActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_about)

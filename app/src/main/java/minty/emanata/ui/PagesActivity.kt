@@ -5,7 +5,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.ProgressBar
 import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -27,7 +26,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Shows a grid of page thumbnails, hidden pages left out, and returns the chosen page to the viewer. */
-class PagesActivity : AppCompatActivity() {
+class PagesActivity : ThemedActivity() {
 
     private var adapter: ThumbAdapter? = null
     private var source: PageSource? = null

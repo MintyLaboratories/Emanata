@@ -35,6 +35,7 @@ import minty.emanata.files.Node
 import minty.emanata.files.PagePlan
 import minty.emanata.files.Transfer
 import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.EmanataData
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
@@ -43,6 +44,8 @@ import minty.emanata.reader.ArchiveJunk
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.NameCharset
+import minty.emanata.reader.PageSeams
+import minty.emanata.reader.PreviewStore
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Formats
 import kotlinx.coroutines.asExecutor
@@ -504,7 +507,7 @@ internal class FileJobs(
                         always = how == Rebuild.REPACK, mustConvert = { how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
                         meter = meter,
                         embed = embed?.let { e ->
-                            embedding { names -> e.reviewed[path] ?: sources.book(path, id, names) }
+                            embedding(book) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
                         }
                     )
                     val open = {
@@ -638,7 +641,7 @@ internal class FileJobs(
                         marks = if (compacted) listOf(OutputMarks.Operation.PACK, OutputMarks.Operation.COMPACT) else listOf(OutputMarks.Operation.PACK),
                         meter = meter,
                         embed = embed?.let { e ->
-                            embedding { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
+                            embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
                         }
                     )
                     val began = System.nanoTime()
@@ -715,7 +718,7 @@ internal class FileJobs(
             try {
                 val id = BookIds.find(book)
                 val plan = (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw InPlaceEmbed.Refused(InPlaceEmbed.Why.NOT_ZIP, book.name)).use { reader ->
-                    embedder.plan(book, reader, embedding { names -> reviewed[path] ?: sources.book(path, id, names) })
+                    embedder.plan(book, reader, embedding(book) { names -> reviewed[path] ?: sources.book(path, id, names) })
                 }
                 // Every page stays byte for byte, under its name and in its place.
                 val count = plan.pages.size
@@ -748,9 +751,31 @@ internal class FileJobs(
             ?: FileWork.Outcome.Done(last, count = done, summary = summary())
     }
 
-    /** "Embed metadata" written by this app today, embedding what [metadata] gives for a book's page names. */
-    private fun embedding(metadata: (List<String>) -> BookMetadata) =
-        Compactor.Embedding("Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString(), metadata)
+    /**
+     * "Embed metadata" written by this app today, embedding what [metadata] gives for a book's
+     * page names, and the seam verdicts stored for [book] ([knownSeams]).
+     */
+    private fun embedding(book: File?, metadata: (List<String>) -> BookMetadata) =
+        Compactor.Embedding(
+            "Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString(),
+            seams = { names -> book?.let { knownSeams(it, names) }.orEmpty() }, metadata = metadata
+        )
+
+    /**
+     * The seam verdicts stored for [book] whose pages are [names] (book order, none hidden),
+     * between each page and the next, both directions checked; none when they were stored for
+     * another page list. Blocking.
+     */
+    private fun knownSeams(book: File, names: List<String>): List<EmanataData.Seam> {
+        val found = runCatching { PageSeams(PageSeams.dirIn(app.cacheDir)).read(PreviewStore.bookId(book), names) }.getOrNull() ?: return emptyList()
+        val ltr = found.of(rightToLeft = false)
+        val rtl = found.of(rightToLeft = true)
+        return (0 until names.size - 1).mapNotNull { i ->
+            val l = ltr.getOrNull(i) ?: return@mapNotNull null
+            val r = rtl.getOrNull(i) ?: return@mapNotNull null
+            EmanataData.Seam(names[i], names[i + 1], l, r)
+        }
+    }
 
     /**
      * Where [plan]'s new file goes in [parent], and whether over the file there: as planned,

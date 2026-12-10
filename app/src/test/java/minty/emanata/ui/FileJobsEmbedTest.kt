@@ -17,10 +17,15 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileWork
 import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.EmanataData
 import minty.emanata.reader.ArchiveReader
+import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.NameCharset
+import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
+import minty.emanata.reader.SpreadSeams.Seam
+import minty.emanata.reader.SpreadSeams.Verdict
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.bookId
@@ -286,6 +291,44 @@ class FileJobsEmbedTest {
         assertTrue(library.isFavorite(now))
         assertEquals("Shift_JIS", library.nameCharset(now))
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** Stores a verdict for the seam after each page of [names] in [book] but the last. */
+    private fun storeSeams(book: File, names: List<String>) {
+        val found = PageSeams.Found(names.size)
+        for (i in 0 until names.size - 2) found.set(i, Verdict(Seam.MATCH, 0.8), Verdict(Seam.NO_MATCH, 0.4))
+        PageSeams(PageSeams.dirIn(context.cacheDir)).write("id:${bookId(book).hex}", names, found)
+    }
+
+    @Test
+    fun seamVerdictsKnownForTheBookAreEmbedded() {
+        val book = zip("Book.cbz", pages + ("ComicInfo.xml" to info))
+        val names = pages.map { it.first }
+        storeSeams(book, names)
+        embed(book) as FileWork.Outcome.Done
+        val data = ComicInfo.parse(comicInfo(book).toByteArray()).emanata!!
+        assertEquals(listOf(EmanataData.Seam("01.png", "02.png", Verdict(Seam.MATCH, 0.8), Verdict(Seam.NO_MATCH, 0.4))), data.seams)
+        assertEquals(setOf("01.png", "02.png"), data.sizes.keys)
+    }
+
+    @Test
+    fun aRebuildEmbedsTheSeamsOfPagesItCopiedAsTheyWere() {
+        val book = zip("Book.cbz", pages)
+        val names = pages.map { it.first }
+        storeSeams(book, names)
+        val paths = listOf(book.absolutePath)
+        val outcome = jobs.rebuild(paths, FileJobs.Rebuild.REPACK, false, false, jobs.look(paths), Going, embed = FileJobs.Embed(mapOf(book.absolutePath to rtl)))
+        assertTrue(outcome is FileWork.Outcome.Done)
+        val data = ComicInfo.parse(comicInfo(File(tmp.root, "Book (repacked).cbz")).toByteArray()).emanata!!
+        assertEquals(listOf("01.png" to "02.png"), data.seams.map { it.a to it.b })
+    }
+
+    @Test
+    fun seamsStoredForAnotherPageListAreNotEmbedded() {
+        val book = zip("Book.cbz", pages)
+        storeSeams(book, listOf("01.png", "02.png"))
+        embed(book) as FileWork.Outcome.Done
+        assertTrue(ComicInfo.parse(comicInfo(book).toByteArray()).emanata!!.seams.isEmpty())
     }
 
     private class StoppedHere : Error("Stopped")

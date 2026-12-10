@@ -63,12 +63,16 @@
         <item name="colorOnSurfaceInverse">@color/md_inverse_on_surface</item>
         <item name="colorPrimaryInverse">@color/md_inverse_primary</item>
 
-        <item name="colorIconFolder">@color/md_primary</item>
-        <item name="colorIconArchive">@color/md_secondary</item>
-        <item name="colorIconPdf">@color/md_error</item>
+        <item name="colorIconFolder">@color/icon_folder</item>
+        <item name="colorIconArchive">@color/icon_archive</item>
+        <item name="colorIconPdf">@color/icon_pdf</item>
         <item name="colorIconImage">@color/md_tertiary</item>
-        <item name="colorIconRecent">@color/md_on_primary_container</item>
-        <item name="colorIconRecentContainer">@color/md_primary_container</item>
+        <item name="colorIconRecent">@color/icon_recent</item>
+        <item name="colorIconRecentContainer">@color/icon_recent_container</item>
+        <item name="colorRead">@color/status_read</item>
+        <item name="colorOnRead">@color/status_on_read</item>
+        <item name="colorInProgress">@color/status_progress</item>
+        <item name="colorOnInProgress">@color/status_on_progress</item>
 
         <item name="colorFavorite">@color/star_active</item>
         <item name="colorSelection">@color/md_primary</item>

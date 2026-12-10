@@ -37,7 +37,6 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.widget.SearchView
 import androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -98,6 +97,7 @@ import minty.emanata.data.ListSettings
 import minty.emanata.data.LocationSpace
 import minty.emanata.data.MissingFolder
 import minty.emanata.data.MoreAction
+import minty.emanata.data.NameMatch
 import minty.emanata.data.Prefs
 import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
@@ -155,7 +155,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
-class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
+class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Host, LargeBookWarning.Host {
 
     private lateinit var prefs: Prefs
     private lateinit var library: Library
@@ -355,6 +355,9 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     internal val searchTargets: ViewGroup? get() = searchPopup?.contentView as? ViewGroup
     private var deepJob: Job? = null
     private var deepResults: List<BookEntry>? = null
+
+    /** Names normalized for searching ([NameMatch.normalize]), by name: each keystroke then only compares. */
+    private val matchNames = HashMap<String, String>()
     private val allEntries = ArrayList<BookEntry>()
 
     /** Known sections of the favorites shown; a missing path is still being classified. */
@@ -1717,17 +1720,24 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     /** The Book ID of file [e]: as listed, else as found since ([BookIds.known]); null while unknown. */
     private fun idOf(e: BookEntry): BookId? = e.id ?: if (e.isDir) null else BookIds.known(e.path, e.size, e.lastModified)
 
+    /** [name] normalized for searching, kept for the next keystroke. */
+    private fun matchName(name: String): String {
+        if (matchNames.size > MATCH_NAMES_KEPT) matchNames.clear()
+        return matchNames.getOrPut(name) { NameMatch.normalize(name) }
+    }
+
     /**
-     * Shows the entries matching the search in the tab's order. Unless [resort], the
-     * order uses the values the list was last sorted by, so values found since fill
-     * in without moving rows.
+     * Shows the entries matching the search ([NameMatch]) in the tab's order; while searching,
+     * best matches first, the tab's order within each rank. Unless [resort], the order uses
+     * the values the list was last sorted by, so values found since fill in without moving rows.
      */
     private fun applyFilterAndSort(resort: Boolean = true) {
-        val deep = deepResults
-        val searched = when {
-            query.isBlank() -> allEntries
-            deep != null -> deep
-            else -> allEntries.filter { it.name.contains(query, ignoreCase = true) }
+        val match = NameMatch.Query(query).takeIf { query.isNotBlank() }
+        val ranks = HashMap<String, Int>()
+        val searched = if (match == null) allEntries else (deepResults ?: allEntries).filter { e ->
+            val rank = NameMatch.rank(match, e.name, matchName(e.name))
+            ranks[e.path] = rank
+            rank != NameMatch.NONE
         }
 
         val sorting = sortingNow()
@@ -1741,7 +1751,9 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         val passing = if (filter.isActive) searched.filter { filter.accepts(it, live, browsing) } else searched
 
         shown.clear()
-        shown.addAll(passing.sortedWith(LibrarySort.comparator(sort, order)).map { withFacts(it, hidden) })
+        val chosen = LibrarySort.comparator(sort, order)
+        val comparator = if (match == null) chosen else compareBy<BookEntry> { ranks[it.path] ?: NameMatch.NONE }.then(chosen)
+        shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
         // What is still listed stays selected, as listed now.
         val selecting = selection.active
         selection.retain(shown)
@@ -3364,13 +3376,17 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         searchView?.setQuery(text, true)
     }
 
+    /** Reads a book's ComicInfo for "Search…" (blocking); tests stand in a slow one. */
+    internal var searchComicInfo = { entry: BookEntry -> BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir) }
+
     /**
      * Selection ⋮ "Search…" for [entry]: its query ([SearchQuery]), editable, searched in the
      * files listed or on an enabled site. A book's ComicInfo series, read in the background
      * (on a share only where the network rules allow), replaces the file name's query unless
-     * it was typed into.
+     * it was typed into. The read is canceled when the dialog closes or another starts.
      */
     private fun searchFor(entry: BookEntry) {
+        searchRead?.cancel()
         val dialog = WebSearch.ForItem(
             this, prefs, lifecycleScope,
             if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.ofBook(entry.name),
@@ -3378,13 +3394,15 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         )
         searchItem = dialog
         if (entry.isDir || !Formats.isArchiveName(entry.name)) return
-        searchRead = lifecycleScope.launch {
+        val read = lifecycleScope.launch {
             val info = withContext(AppDispatchers.io) {
-                if (WebSearch.readsComicInfo(entry.path)) BookFactsReader.comicInfo(entry.file, prefs.charset, cacheDir) else null
+                if (isActive && WebSearch.readsComicInfo(entry.path)) searchComicInfo(entry) else null
             }
             if (info?.series.isNullOrBlank()) return@launch
             dialog.better(SearchQuery.ofBook(entry.name, info))
         }
+        searchRead = read
+        dialog.dialog.setOnDismissListener { read.cancel() }
     }
 
     /** True while the library toolbar shows the Search button, whose field "Search…" can fill. */
@@ -3428,22 +3446,24 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         }
     }
 
+    /** The [DEEP_SEARCH_LIMIT] best matches for [text] below [root] ([NameMatch.best]), books and folders. */
     private fun deepSearch(root: File, text: String, alive: () -> Boolean): List<BookEntry> {
         val showHidden = prefs.showHidden
         val snap = snapshot()
         val rootPath = root.absolutePath
-        return root.walkTopDown()
+        val match = NameMatch.Query(text)
+        val ranked = root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
             .onEnter { showHidden || !it.name.startsWith(".") }
             .takeWhile { alive() }
-            .filter { it != root && it.name.contains(text, ignoreCase = true) }
-            .filter { it.isDirectory || Formats.isOpenable(it.name) }
-            .take(DEEP_SEARCH_LIMIT)
+            .filter { it != root }
+            .map { it to NameMatch.rank(match, it.name) }
+            .filter { (f, rank) -> rank != NameMatch.NONE && (f.isDirectory || Formats.isOpenable(f.name)) }
+        return NameMatch.best(ranked, DEEP_SEARCH_LIMIT)
             .map { f ->
                 val where = f.parentFile?.absolutePath?.removePrefix(rootPath)?.trimStart('/').orEmpty()
                 entryFor(f, snap).copy(subtitle = where.ifEmpty { f.parentFile?.name.orEmpty() })
             }
-            .toList()
     }
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
@@ -3754,6 +3774,9 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
         private const val ID_READS = 4
         private const val DEEP_SEARCH_DEPTH = 8
         private const val DEEP_SEARCH_LIMIT = 500
+
+        /** Normalized names kept for searching before the cache starts over. */
+        private const val MATCH_NAMES_KEPT = 50_000
 
         /** Room for the name and details below a cover that is still recognizable. */
         private const val MIN_CELL_DP = 120

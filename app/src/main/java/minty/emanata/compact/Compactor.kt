@@ -6,6 +6,7 @@ import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
+import minty.emanata.meta.EmanataData
 import minty.emanata.meta.EmbedBuilder
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveEntry
@@ -104,9 +105,15 @@ class Compactor(
     /**
      * "Embed metadata" for one book: [metadata] gives what is embedded for the book's pages
      * (their entry names in book order, pages left out included), naming pages by those names;
-     * the Emanata element says [tool] wrote it on [written] (`yyyy-MM-dd`).
+     * [seams] the seam verdicts already known between those pages, kept for pages written as
+     * they were ([EmbedBuilder]); the Emanata element says [tool] wrote it on [written] (`yyyy-MM-dd`).
      */
-    class Embedding(val tool: String?, val written: String?, val metadata: (pages: List<String>) -> BookMetadata)
+    class Embedding(
+        val tool: String?,
+        val written: String?,
+        val seams: (pages: List<String>) -> List<EmanataData.Seam> = { emptyList() },
+        val metadata: (pages: List<String>) -> BookMetadata
+    )
 
     /** Hears how long each part of a book's work took, so this device's speeds can be learned. */
     interface Meter {
@@ -451,7 +458,8 @@ class Compactor(
         val at = names.indices.firstOrNull { '/' !in names[it] && '\\' !in names[it] && ComicInfo.isComicInfo(names[it]) }
         val embed = request.embed?.let { e ->
             val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
-            EmbedBuilder.of(e.metadata(sourcePages.map { it.path }), outPages, entries, hash(), e.tool, e.written)
+            val sourceNames = sourcePages.map { it.path }
+            EmbedBuilder.of(e.metadata(sourceNames), outPages, entries, hash(), e.tool, e.written, e.seams(sourceNames))
         }
         val xml = if (at != null) {
             val piece = pieces[at]

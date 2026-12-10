@@ -27,7 +27,8 @@
         worth syncing to cloud backup and nothing sensitive to leak through one.
         From Android 12, allowBackup no longer stops device-to-device transfer, so
         dataExtractionRules keeps the network shares out of it.
-        networkSecurityConfig allows plain HTTP only to this device: WebDAV shares
+        networkSecurityConfig permits plain HTTP; the app sends it only within the
+        user's own network (see the file): WebDAV shares and search site icons
         elsewhere use HTTPS. SMB shares are not governed by it.
     -->
     <application
@@ -86,6 +87,10 @@
         <activity
             android:name=".ui.AboutActivity"
             android:label="@string/about" />
+
+        <activity
+            android:name=".ui.ThemeActivity"
+            android:label="@string/pref_theme" />
 
         <activity
             android:name=".ui.ModelsActivity"

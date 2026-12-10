@@ -208,6 +208,7 @@
     <string name="search_site_no_name">Enter a name</string>
     <string name="search_site_same_name">Another site has this name</string>
     <string name="search_site_not_web">Enter an http or https address</string>
+    <string name="search_site_user_info">Remove the user name and @ before the host</string>
     <string name="search_site_no_query">Put {q} where the search goes</string>
     <string name="pref_search_open">Open search results in</string>
     <string name="search_open_overlay">An overlay over the app</string>
@@ -1464,7 +1465,10 @@ Built into the app; nothing to download. %2$s</string>
 
     <string name="pref_tap_zones">Tap zones (previous/next)</string>
     <string name="pref_tap_zones_mirror">Mirror left/right zones in right-to-left books</string>
-    <string name="tap_zones_disabled">Disabled</string>
+    <string name="tap_zones_disabled">Off</string>
+    <string name="tap_zones_off_desc">Taps at the edges act as in the middle: they show or hide the bars</string>
+    <string name="pref_tap_zone_width">Tap zone width</string>
+    <string name="pref_tap_zone_width_desc">Percent of the screen at each end</string>
     <string name="tap_zones_left_right">Left / Right</string>
     <string name="tap_zones_right_left">Right / Left</string>
     <string name="tap_zones_top_bottom">Top / Bottom</string>
@@ -1473,6 +1477,10 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_brightness_gesture">Swipe vertically to change brightness</string>
     <string name="pref_double_tap">Double-tap to zoom</string>
     <string name="pref_double_tap_desc">In the middle of the page; taps where they turn the page act at once</string>
+    <string name="pref_double_tap_anywhere_on_desc">Anywhere on the page; taps where they turn the page wait to rule out a second tap</string>
+    <string name="pref_double_tap_zones_off_desc">Anywhere on the page, since tap zones are off</string>
+    <string name="pref_double_tap_anywhere">Double-tap to zoom anywhere</string>
+    <string name="pref_double_tap_anywhere_desc">Taps where they turn the page wait to rule out a double tap, so turning takes longer</string>
     <string name="pref_fling">Momentum scrolling</string>
     <string name="pref_fling_desc">Zoomed pages keep gliding after a flick</string>
 
@@ -1576,7 +1584,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_clear_library_check">Delete them for good</string>
     <string name="confirm_clear_library_export">Export first</string>
     <string name="confirm_reset_title">Reset all settings?</string>
-    <string name="confirm_reset_msg">Returns every setting to its default, including theme, language and startup location. Per-book adjustments and reading progress are kept, as are favorites, history, bookmarks and folder layouts.</string>
+    <string name="confirm_reset_msg">Returns every setting to its default, including theme, language and startup location. Per-book adjustments and reading progress are kept, as are your own themes, favorites, history, bookmarks and folder layouts.</string>
     <string name="confirm_clear_stats_msg">Sets books read, pages read, reading time, days read and streaks back to zero. Read marks stay.</string>
     <string name="confirm_clear_stats_title">Clear reading statistics?</string>
     <string name="confirm_clear_book_bookmarks_title">Clear this book\'s bookmarks?</string>
@@ -2018,6 +2026,69 @@ Built into the app; nothing to download. %2$s</string>
         <item>4</item>
         <item>6</item>
     </string-array>
+    <!-- Theme screen (F1022-F1027) -->
+    <string name="theme_summary">%1$s · %2$s</string>
+    <string name="theme_appearance">Appearance</string>
+    <string name="theme_presets">Themes</string>
+    <string name="theme_preview">Preview</string>
+    <string name="theme_preview_light">Light</string>
+    <string name="theme_preview_dark">Dark</string>
+    <string name="theme_keys">Key colors</string>
+    <string name="theme_keys_hint">Every other color is made from these and kept readable.</string>
+    <string name="theme_read_only">Built-in themes stay as they are: Save as… makes your own copy to change.</string>
+    <string name="theme_unsupported">Themes other than Infinity need Android 11 or later.</string>
+    <string name="theme_save_as">Save as…</string>
+    <string name="theme_rename">Rename…</string>
+    <string name="theme_delete">Delete</string>
+    <string name="theme_export">Export…</string>
+    <string name="theme_import">Import…</string>
+    <string name="theme_name">Name</string>
+    <string name="theme_copy_name">%1$s copy</string>
+    <string name="theme_name_taken">You have a theme of that name</string>
+    <string name="theme_name_empty">Give it a name</string>
+    <string name="theme_imported_name">Imported theme</string>
+    <string name="theme_delete_title">Delete theme “%1$s”?</string>
+    <string name="theme_delete_msg">Your theme goes for good. If it was chosen, Infinity is used; your other themes stay.</string>
+    <string name="theme_import_failed">That file is not an Emanata theme</string>
+    <string name="theme_apply_failed">Could not apply this theme; Infinity is shown</string>
+    <string name="theme_exported">Theme exported</string>
+    <string name="theme_chosen">Chosen</string>
+    <string name="theme_light_color">%1$s, light: %2$s</string>
+    <string name="theme_dark_color">%1$s, dark: %2$s</string>
+    <string name="theme_infinity">Infinity</string>
+    <string name="theme_strawberry">Strawberry</string>
+    <string name="theme_system">System</string>
+    <string name="theme_system_desc">Your wallpaper\'s colors</string>
+    <string name="theme_emanata">Emanata</string>
+    <string name="theme_newsprint">Newsprint</string>
+    <string name="theme_ink">Ink</string>
+    <string name="theme_pumpkin">Pumpkin</string>
+    <string name="theme_anaglyph">Anaglyph</string>
+    <string name="theme_group_accent">Accents</string>
+    <string name="theme_group_neutral">Neutral</string>
+    <string name="theme_group_status">Status</string>
+    <string name="theme_group_icons">Icons</string>
+    <string name="theme_key_primary">Primary</string>
+    <string name="theme_key_secondary">Secondary</string>
+    <string name="theme_key_tertiary">Tertiary</string>
+    <string name="theme_key_neutral">Background</string>
+    <string name="theme_key_error">Error</string>
+    <string name="theme_key_read">Read</string>
+    <string name="theme_key_progress">In progress</string>
+    <string name="theme_key_folder">Folders</string>
+    <string name="theme_key_archive">Archives</string>
+    <string name="theme_key_pdf">PDFs</string>
+    <string name="theme_key_recent">Recent</string>
+    <string name="theme_sample_title">Library</string>
+    <string name="theme_sample_book">A book</string>
+    <string name="theme_sample_progress">3 / 24</string>
+    <string name="theme_sample_button">Open</string>
+    <string name="theme_sample_tonal">Later</string>
+    <string name="theme_sample_chip">Favorites</string>
+    <string name="theme_sample_error">Not found</string>
+    <string name="color_entry_hex">Hex color</string>
+    <string name="color_entry_prefix" translatable="false">#</string>
+    <string name="color_entry_invalid">Six hex digits, like 4F46E5</string>
 </resources>
 
 

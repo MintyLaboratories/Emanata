@@ -169,7 +169,7 @@ import kotlin.math.max
  *
  * or, to bench one model or shader chain closely: `--es do a3 [--es kind ncnn|catalog|user|shader]
  *  --es ref <.param path | catalog id | imported model id | shader id> [--es size 1000x1500] [--es tiles 128,192,256,384, 0 for the size it opened at]
- *  [--ei reps 3] [--ef cool 0.85] [--ei stops 5] [--es seam <WxH>] [--ez seamonly false] [--es label <name>] [--ez fp16 true] [--ei threads 4]`
+ *  [--ei reps 3] [--ef cool 0.85] [--ei stops 5] [--es seam <WxH>] [--ez seamonly false] [--ez seamcpu true] [--ez save false] [--es label <name>] [--ez fp16 true] [--ei threads 4]`
  *
  * or, for a shader chain against its ncnn twin: `--es do a3psnr --es shader <shader id> --es ref <.param of the twin>
  *  [--es size 1000x1500] [--es tiles <tile>] [--ez fp16 true] [--ei threads 4]`
@@ -183,7 +183,8 @@ import kotlin.math.max
  *   pages, thermal state and forecast `before` and `after`), then `stops` pages each canceled
  *   half way through by the median page time (`stops`: [A3Runs.stopsJson]). Lines name it by
  *   `label`, else the ref's file name. With `seam`, seams on a page of that size at each tile
- *   size (`a3seam`, [a3Seams]); `seamonly` skips the timing.
+ *   size (`a3seam`, [a3Seams]; `seamcpu` false skips the CPU reference, `save` writes crops around piece cuts); `seamonly` skips the timing.
+ *   A page run in pieces (tile 0, [Session.pieces]) logs `pieces`, their count.
  * - a3psnr: the chain and its twin, each at the first of `tiles` (else its own tile), on one
  *   synthetic page: PSNR (RGB and BT.601 luma) and the largest difference, over the whole output
  *   and without a 16 px border of the page (`inner16`); both outputs saved as PNG.
@@ -259,7 +260,8 @@ class AiCheckService : Service() {
                     a3(
                         intent?.getStringExtra("kind") ?: "ncnn", intent?.getStringExtra("ref").orEmpty(), size[0], size[1], tiles, reps, cool,
                         intent?.getIntExtra("stops", 5)?.coerceIn(1, 21) ?: 5, seam, fp16, threads, intent?.getStringExtra("label"),
-                        intent?.getBooleanExtra("seamonly", false) ?: false
+                        intent?.getBooleanExtra("seamonly", false) ?: false, intent?.getBooleanExtra("seamcpu", true) ?: true,
+                        intent?.getBooleanExtra("save", false) ?: false
                     )
                     return@hold
                 }
@@ -975,7 +977,7 @@ class AiCheckService : Service() {
 
     private fun a3(
         kind: String, ref: String, w: Int, h: Int, tiles: List<Int>, reps: Int, cool: Float, stops: Int, seam: List<Int>?,
-        fp16: Boolean, threads: Int, label: String?, seamOnly: Boolean
+        fp16: Boolean, threads: Int, label: String?, seamOnly: Boolean, seamCpu: Boolean = true, save: Boolean = false
     ) {
         val name = label ?: ref.substringAfterLast('/')
         val m0 = mem()
@@ -1020,7 +1022,7 @@ class AiCheckService : Service() {
                 val median = Stats.percentile(pages.sorted(), 50)
                 val stopped = (0 until stops).map { a3Stop(session, page, median / 2) }
                 log(
-                    JSONObject().put("a3time", name).put("kind", kind).put("page", "${w}x$h").put("tile", size).put("whole", size == 0 && s.whole(w, h)).put("tiles", planned).put("cooledS", waited)
+                    JSONObject().put("a3time", name).put("kind", kind).put("page", "${w}x$h").put("tile", size).put("whole", size == 0 && s.whole(w, h)).put("pieces", if (size == 0) s.pieces(w, h)?.size ?: 0 else 0).put("tiles", planned).put("cooledS", waited)
                         .put("warmUpMs", warmMs).put("pages", JSONArray(pages)).put("pageMs", Stats.summary(pages)).put("tileMs", Stats.summary(tileMs))
                         .put("fallback", fallback?.name ?: JSONObject.NULL)
                         .put("memWarm", warmSampler.peaks.toJson()).put("mem", sampler.peaks.toJson()).put("sysRun", DeviceClocks.summary(sampler.clocks))
@@ -1028,7 +1030,7 @@ class AiCheckService : Service() {
                 )
             }
             page.recycle()
-            if (seam != null) a3Seams(name, s, opened.cpuRef, tiles, seam[0], seam[1])
+            if (seam != null) a3Seams(name, s, opened.cpuRef, tiles, seam[0], seam[1], seamCpu, save)
         }
         log(JSONObject().put("a3closed", name).put("graphicsMb", graphicsKb() / 1024))
     }
@@ -1047,15 +1049,18 @@ class AiCheckService : Service() {
 
     /**
      * Seams at each tile size on a [w] x [h] synthetic page: ncnn against the CPU's fp32 run of the
-     * whole page, split into pixels within 2 of a tile join and the rest (pass: joins no worse than
+     * whole page (with [cpuCheck]), split into pixels within 2 of a tile join and the rest (pass: joins no worse than
      * the rest plus one code); shaders against the same chain in other tiles (pass: at most 1 code).
+     * A page run in pieces ([Session.pieces], size 0) against the next size's tiles: `cuts`, the
+     * difference within [CUT_BAND] px of each cut against the rest ([cutBands]); with [save],
+     * crops around each cut of both outputs, the page and their difference times 16 as PNG, and both whole outputs.
      */
-    private fun a3Seams(name: String, s: Session, cpuRef: (() -> Session?)?, tiles: List<Int>, w: Int, h: Int) {
+    private fun a3Seams(name: String, s: Session, cpuRef: (() -> Session?)?, tiles: List<Int>, w: Int, h: Int, cpuCheck: Boolean = true, save: Boolean = false) {
         val page = SyntheticPage.draw(w, h)
         val g = s.geometry
         val ow = w * g.scale
         // CPU fp32 in 320 px tiles (joins apart from every size tested): a whole-page tile of a wide model needs gigabytes.
-        val reference: IntArray? = cpuRef?.invoke()?.use { cpu ->
+        val reference: IntArray? = cpuRef?.takeIf { cpuCheck }?.invoke()?.use { cpu ->
             val whole = Session(cpu.model, cpu.geometry, 320)
             TileEngine.run(whole, page, UNLIMITED).bitmap?.let { b -> pixels(b).also { b.recycle() } }
         }
@@ -1068,7 +1073,9 @@ class AiCheckService : Service() {
                 log(line.put("failed", true))
                 continue
             }
-            val plan = if (size == 0) emptyList() else TilePlan.tiles(w, h, size, g)
+            val pieces = if (size == 0) s.pieces(w, h) else null
+            if (size == 0) line.put("pieces", pieces?.size ?: 0)
+            val plan = pieces ?: if (size == 0) emptyList() else TilePlan.tiles(w, h, size, g)
             val joinX = plan.map { it.dx }.filter { it > 0 }.toSet()
             val joinY = plan.map { it.dy }.filter { it > 0 }.toSet()
             val nearX = BooleanArray(ow) { x -> joinX.any { abs(x - it) <= 2 } }
@@ -1094,6 +1101,19 @@ class AiCheckService : Service() {
                 // Without a margin-wide border, where a page in one go sees the model's own padding and tiles the repeated edge.
                 val inner = (g.margin * g.scale).let { b -> outs[otherSize]!!.indices.filter { i -> (i % ow) in b until ow - b && (i / ow) in b until h * g.scale - b } }
                 if (inner.isNotEmpty()) line.put("vsTileInnerMax", diff(IntArray(inner.size) { out[inner[it]] }, IntArray(inner.size) { outs[otherSize]!![inner[it]] }).max)
+                if (pieces != null && pieces.size > 1) {
+                    val cutX = joinX.sorted()
+                    val cutY = joinY.sorted()
+                    line.put("cuts", cutBands(out, outs[otherSize]!!, ow, h * g.scale, cutX, cutY, g.margin * g.scale))
+                    if (save) {
+                        saveCuts(name, page, out, outs[otherSize]!!, ow, h * g.scale, cutX, cutY, otherSize)
+                        for ((kind, px) in listOf("pieces" to out, "tiles$otherSize" to outs[otherSize]!!)) {
+                            val full = Bitmap.createBitmap(px, ow, h * g.scale, Bitmap.Config.ARGB_8888)
+                            save(full, "a3full-$name-$kind.png")
+                            full.recycle()
+                        }
+                    }
+                }
                 if (reference == null) line.put("pass", d.max <= 1)
             }
             log(line)
@@ -1212,6 +1232,62 @@ class AiCheckService : Service() {
             Thread.sleep(5_000)
         }
         return (SystemClock.elapsedRealtime() - t0) / 1000
+    }
+
+    /**
+     * [a] against [b] (both [ow] x [oh]) without a [border] px frame: per cut (vertical at
+     * [cutX], horizontal at [cutY]) the pixels within [CUT_BAND] of it, `bands` all of those,
+     * `rest` the pixels farther from every cut; each with its largest and mean difference and
+     * pixels over 2 codes (max over RGB).
+     */
+    private fun cutBands(a: IntArray, b: IntArray, ow: Int, oh: Int, cutX: List<Int>, cutY: List<Int>, border: Int): JSONObject {
+        class Acc { var max = 0; var sum = 0L; var n = 0L; var over2 = 0L
+            fun add(d: Int) { max = max(max, d); sum += d; n++; if (d > 2) over2++ }
+            fun json(): JSONObject = JSONObject().put("max", max).put("mean", if (n == 0L) 0.0 else Stats.round1(sum * 1000.0 / n) / 1000).put("over2", over2).put("px", n)
+        }
+        val perX = cutX.associateWith { Acc() }
+        val perY = cutY.associateWith { Acc() }
+        val bands = Acc()
+        val rest = Acc()
+        for (y in border until oh - border) for (x in border until ow - border) {
+            val i = y * ow + x
+            var d = 0
+            for (sh in 0..16 step 8) d = max(d, abs(((a[i] shr sh) and 0xFF) - ((b[i] shr sh) and 0xFF)))
+            var near = false
+            for (c in cutX) if (abs(x - c) < CUT_BAND) { perX[c]!!.add(d); near = true }
+            for (c in cutY) if (abs(y - c) < CUT_BAND) { perY[c]!!.add(d); near = true }
+            if (near) bands.add(d) else rest.add(d)
+        }
+        val each = JSONArray()
+        for ((c, acc) in perX) each.put(acc.json().put("x", c))
+        for ((c, acc) in perY) each.put(acc.json().put("y", c))
+        return JSONObject().put("band", CUT_BAND).put("bands", bands.json()).put("rest", rest.json()).put("each", each)
+    }
+
+    /** Crops [CUT_CROP] px square around the middle of each cut: [page], [pieces]' output, [tiles]' output and their difference times 16, as PNG. */
+    private fun saveCuts(name: String, page: Bitmap, pieces: IntArray, tiles: IntArray, ow: Int, oh: Int, cutX: List<Int>, cutY: List<Int>, tile: Int) {
+        val centers = cutX.map { "x$it" to (it to oh / 2) } + cutY.map { "y$it" to (ow / 2 to it) }
+        for ((label, c) in centers) {
+            val x0 = (c.first - CUT_CROP / 2).coerceIn(0, max(0, ow - CUT_CROP))
+            val y0 = (c.second - CUT_CROP / 2).coerceIn(0, max(0, oh - CUT_CROP))
+            val cw = minOf(CUT_CROP, ow)
+            val ch = minOf(CUT_CROP, oh)
+            fun crop(px: IntArray, f: (Int, Int) -> Int = { a, _ -> a }, other: IntArray? = null): Bitmap {
+                val sub = IntArray(cw * ch) { k -> val i = (y0 + k / cw) * ow + x0 + k % cw; f(px[i], other?.get(i) ?: 0) }
+                return Bitmap.createBitmap(sub, cw, ch, Bitmap.Config.ARGB_8888)
+            }
+            val diff16 = { a: Int, b: Int ->
+                var d = 0
+                for (sh in 0..16 step 8) d = max(d, abs(((a shr sh) and 0xFF) - ((b shr sh) and 0xFF)))
+                val v = minOf(255, d * 16)
+                (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+            }
+            val src = Bitmap.createBitmap(page, x0, y0, cw, ch)
+            for ((kind, bmp) in listOf("page" to src, "pieces" to crop(pieces), "tiles$tile" to crop(tiles), "diff16" to crop(pieces, diff16, tiles))) {
+                save(bmp, "a3cut-$name-$label-$kind.png")
+                bmp.recycle()
+            }
+        }
     }
 
     // ------------------------------------------------------------------ helpers
@@ -1354,6 +1430,12 @@ class AiCheckService : Service() {
 
         /** Limits no timed page reaches. */
         val UNLIMITED = PageLimits(timeoutMs = 3_600_000L)
+
+        /** Output pixels each side of a piece cut counted as near it ([cutBands]). */
+        const val CUT_BAND = 32
+
+        /** Side of the crops saved around each piece cut ([saveCuts]). */
+        const val CUT_CROP = 256
 
         /** The thermal headroom answers NaN when asked again sooner than this. */
         const val HEADROOM_GAP_MS = 1_100L

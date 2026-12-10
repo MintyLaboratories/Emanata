@@ -1,20 +1,80 @@
 package minty.emanata.ui
 
 import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import minty.emanata.data.SearchSite
+import minty.emanata.net.Metered
+import minty.emanata.net.SiteIcons
 import minty.emanata.reader.TestImages
+import minty.emanata.testing.idleUntil
+import minty.emanata.util.AppDispatchers
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
-/** Search site icons decoded with their size read first: sampled down when large, refused when huge or not images. */
+/** Search site icons: decoded with their size read first, and loaded once for every list waiting for them. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SiteIconViewsTest {
+
+    private val site = SearchSite("Alpha", "https://a.example/?q={q}")
+    private val client = SiteIcons.client
+    private val probe = Metered.probe
+
+    /** Paths asked for, in order; each answer waits for [answer] to open. */
+    private val asked = ArrayList<String>()
+    private val answer = CountDownLatch(1)
+    private val icon = TestImages.png(16, 16)
+
+    /** Whether the site has a favicon; without one, its home page is asked next. */
+    @Volatile
+    private var favicon = true
+
+    @Before
+    fun setUp() {
+        SiteIconViews.forget()
+        SiteIconViews.dir(ApplicationProvider.getApplicationContext()).deleteRecursively()
+        Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
+        Metered.forget()
+        SiteIcons.client = {
+            OkHttpClient.Builder().addInterceptor { chain ->
+                val path = chain.request().url.encodedPath
+                synchronized(asked) { asked += path }
+                answer.await(10, TimeUnit.SECONDS)
+                val found = favicon && path == "/favicon.ico"
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(if (found) 200 else 404).message("")
+                    .body(if (found) icon.toResponseBody("image/png".toMediaType()) else "".toResponseBody(null)).build()
+            }.build()
+        }
+    }
+
+    @After
+    fun tearDown() {
+        answer.countDown()
+        idleUntil("icon loads ended") { !SiteIconViews.busy }
+        SiteIcons.client = client
+        Metered.probe = probe
+        Metered.forget()
+        SiteIconViews.forget()
+    }
 
     @Test
     fun samplesBringAnIconTo256PixelsAndHugeOnesAreRefused() {
@@ -38,5 +98,36 @@ class SiteIconViewsTest {
         // Wider than any icon: not decoded.
         assertNull(SiteIconViews.decode(TestImages.png(30_000, 1)))
         assertNull(SiteIconViews.decode("<html>no icon</html>".toByteArray()))
+    }
+
+    @Test
+    fun everyListWaitingForAnIconHearsOfIt() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(AppDispatchers.main + Job())
+        var first = 0
+        var second = 0
+        SiteIconViews.load(context, scope, listOf(site), ddg = false) { first++ }
+        // A second list opens while the first still waits for the icon.
+        SiteIconViews.load(context, scope, listOf(site), ddg = false) { second++ }
+        answer.countDown()
+        idleUntil("the icon fetched") { !SiteIconViews.busy }
+        assertEquals(1 to 1, first to second)
+        assertEquals(listOf("/favicon.ico"), synchronized(asked) { asked.toList() })
+        assertTrue(SiteIconViews.hasIcon(site))
+        scope.cancel()
+    }
+
+    @Test
+    fun aFetchStopsOnceItsScreenCloses() {
+        favicon = false
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(AppDispatchers.main + Job())
+        SiteIconViews.load(context, scope, listOf(site), ddg = false) {}
+        idleUntil("the favicon asked for") { synchronized(asked) { asked.isNotEmpty() } }
+        scope.cancel()
+        answer.countDown()
+        idleUntil("the fetch ended") { !SiteIconViews.busy }
+        // The home page, asked next, is not.
+        assertEquals(listOf("/favicon.ico"), synchronized(asked) { asked.toList() })
     }
 }

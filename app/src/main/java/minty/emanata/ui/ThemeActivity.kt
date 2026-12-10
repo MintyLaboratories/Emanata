@@ -1,0 +1,343 @@
+package minty.emanata.ui
+
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.ContextThemeWrapper
+import android.view.LayoutInflater
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.view.isVisible
+import androidx.lifecycle.lifecycleScope
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.button.MaterialButtonToggleGroup
+import com.google.android.material.card.MaterialCardView
+import com.google.android.material.color.MaterialColors
+import com.google.android.material.textfield.TextInputEditText
+import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import minty.emanata.R
+import minty.emanata.data.Prefs
+import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.ThemeColors
+import minty.emanata.theme.ThemeDerivation
+import minty.emanata.theme.ThemeJson
+import minty.emanata.theme.ThemeKey
+import minty.emanata.theme.ThemePreset
+import minty.emanata.theme.ThemePresets
+import minty.emanata.theme.ThemeResources
+import minty.emanata.theme.ThemeStore
+import minty.emanata.util.AppDispatchers
+
+/**
+ * The Theme screen (F1025): Appearance (System / Light / Dark), the presets, a preview of real components
+ * in the chosen preset's light and dark, and its key colors. Built-ins are read-only (Save as… copies one);
+ * the user's own can be renamed, deleted, exported and changed key by key ([ColorEntry]). Every change
+ * applies at once ([LiveTheme]): this screen is made again behind a short fade.
+ */
+class ThemeActivity : ThemedActivity() {
+    private lateinit var store: ThemeStore
+    private lateinit var prefs: Prefs
+    private var dialog: AlertDialog? = null
+
+    /** Exports the chosen preset, as the Export button does: it is still the chosen one when the file comes back. */
+    private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri == null) return@registerForActivityResult
+        val text = ThemeJson.export(exported(current()))
+        lifecycleScope.launch {
+            val ok = withContext(AppDispatchers.io) {
+                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.isSuccess
+            }
+            toast(if (ok) R.string.theme_exported else R.string.op_failed)
+        }
+    }
+
+    private val importLauncher = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        lifecycleScope.launch {
+            val text = withContext(AppDispatchers.io) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(8192)
+                        while (out.size() <= MAX_IMPORT_BYTES) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            out.write(buf, 0, n)
+                        }
+                        if (out.size() > MAX_IMPORT_BYTES) null else out.toString(Charsets.UTF_8.name())
+                    }
+                }.getOrNull()
+            }
+            val preset = text?.let { ThemeJson.import(it, "") }
+            if (preset == null) {
+                toast(R.string.theme_import_failed)
+                return@launch
+            }
+            store.add(preset.copy(name = freeName(preset.name.ifBlank { getString(R.string.theme_imported_name) })))
+            applyOrShow()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_theme)
+        store = ThemeStore(this)
+        prefs = Prefs(this)
+        val toolbar = findViewById<MaterialToolbar>(R.id.theme_toolbar)
+        setSupportActionBar(toolbar)
+        toolbar.setNavigationOnClickListener { finish() }
+        setUpMode()
+        show()
+    }
+
+    override fun onDestroy() {
+        dialog?.dismiss()
+        dialog = null
+        super.onDestroy()
+    }
+
+    private fun setUpMode() {
+        val group = findViewById<MaterialButtonToggleGroup>(R.id.theme_mode)
+        val values = resources.getStringArray(R.array.theme_values).toList()
+        val names = resources.getStringArray(R.array.theme_entries)
+        val ids = listOf(R.id.theme_mode_system, R.id.theme_mode_light, R.id.theme_mode_dark)
+        ids.forEachIndexed { i, id -> findViewById<MaterialButton>(id).text = names[i] }
+        group.check(ids[values.indexOf(prefs.theme).coerceAtLeast(0)])
+        group.addOnButtonCheckedListener { _, id, checked ->
+            if (!checked) return@addOnButtonCheckedListener
+            val value = values[ids.indexOf(id)]
+            if (value == prefs.theme) return@addOnButtonCheckedListener
+            prefs.theme = value
+            AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
+        }
+    }
+
+    private val dark: Boolean
+        get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+
+    /** The preset shown: the chosen one, or Infinity where presets are not supported. */
+    private fun current(): ThemePreset = if (LiveTheme.supported) store.current() else ThemePresets.infinity(this)
+
+    /** Fills the screen for the preset chosen now. */
+    internal fun show() {
+        val current = current()
+        val supported = LiveTheme.supported
+        findViewById<View>(R.id.theme_unsupported).isVisible = !supported
+        fillPresets(current, if (supported) store.all() else listOf(current))
+        findViewById<View>(R.id.theme_save_as).apply { isVisible = supported; setOnClickListener { saveAs(current) } }
+        findViewById<View>(R.id.theme_rename).apply { isVisible = supported && !current.builtIn; setOnClickListener { rename(current) } }
+        findViewById<View>(R.id.theme_delete).apply { isVisible = supported && !current.builtIn; setOnClickListener { delete(current) } }
+        findViewById<View>(R.id.theme_export).apply { isVisible = supported; setOnClickListener { export(current) } }
+        findViewById<View>(R.id.theme_import).apply { isVisible = supported; setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
+        val colors = ThemeDerivation.derive(current)
+        preview(findViewById(R.id.theme_preview_light), colors, dark = false)
+        preview(findViewById(R.id.theme_preview_dark), colors, dark = true)
+        findViewById<View>(R.id.theme_read_only).isVisible = supported && current.builtIn
+        listOf(R.id.theme_keys_title, R.id.theme_keys_hint, R.id.theme_keys).forEach { findViewById<View>(it).isVisible = supported }
+        fillKeys(current)
+    }
+
+    private fun fillPresets(current: ThemePreset, presets: List<ThemePreset>) {
+        val list = findViewById<LinearLayout>(R.id.theme_presets)
+        list.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+        for (preset in presets) {
+            val row = inflater.inflate(R.layout.item_theme_preset, list, false) as MaterialCardView
+            val chosen = preset.id == current.id
+            row.tag = preset.id
+            row.isChecked = chosen
+            row.findViewById<TextView>(R.id.preset_name).text = ThemeText.name(this, preset)
+            row.findViewById<TextView>(R.id.preset_desc).apply {
+                isVisible = preset.id == ThemePresets.SYSTEM
+                setText(R.string.theme_system_desc)
+            }
+            row.findViewById<View>(R.id.preset_check).visibility = if (chosen) View.VISIBLE else View.INVISIBLE
+            val swatches = row.findViewById<LinearLayout>(R.id.preset_swatches)
+            val palette = preset.palette(dark)
+            for (key in listOf(ThemeKey.PRIMARY, ThemeKey.SECONDARY, ThemeKey.TERTIARY, ThemeKey.NEUTRAL)) {
+                swatches.addView(ImageView(this).apply {
+                    setImageDrawable(swatch(palette[key], SWATCH_DP))
+                    layoutParams = LinearLayout.LayoutParams(dp(SWATCH_DP), dp(SWATCH_DP)).apply { marginStart = dp(4) }
+                })
+            }
+            row.setOnClickListener { choose(preset.id) }
+            list.addView(row)
+        }
+    }
+
+    private fun fillKeys(current: ThemePreset) {
+        val list = findViewById<LinearLayout>(R.id.theme_keys)
+        list.removeAllViews()
+        val inflater = LayoutInflater.from(this)
+        val light = current.palette(false)
+        val darkPalette = current.palette(true)
+        for (group in ThemeKey.Group.entries) {
+            list.addView(TextView(this).apply {
+                setTextAppearance(R.style.TextAppearance_Emanata_Label)
+                setTextColor(MaterialColors.getColor(this, com.google.android.material.R.attr.colorOnSurfaceVariant))
+                setPadding(0, dp(12), 0, dp(4))
+                text = ThemeText.group(this@ThemeActivity, group)
+            })
+            for (key in ThemeKey.entries.filter { it.group == group }) {
+                val row = inflater.inflate(R.layout.item_theme_key, list, false)
+                row.tag = key.id
+                val name = ThemeText.key(this, key)
+                row.findViewById<TextView>(R.id.key_name).text = name
+                keyButton(row.findViewById(R.id.key_light), light[key], getString(R.string.theme_light_color, name, ThemeJson.hex(light[key]))) { edit(current, key, dark = false) }
+                keyButton(row.findViewById(R.id.key_dark), darkPalette[key], getString(R.string.theme_dark_color, name, ThemeJson.hex(darkPalette[key]))) { edit(current, key, dark = true) }
+                list.addView(row)
+            }
+        }
+    }
+
+    private fun keyButton(button: MaterialButton, color: Int, description: String, onClick: () -> Unit) {
+        button.text = ThemeJson.hex(color)
+        button.icon = swatch(color, 18)
+        button.iconTint = null
+        button.contentDescription = description
+        button.setOnClickListener { onClick() }
+    }
+
+    private fun swatch(color: Int, sizeDp: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(color)
+        setSize(dp(sizeDp), dp(sizeDp))
+        setStroke(dp(1), MaterialColors.getColor(this@ThemeActivity, com.google.android.material.R.attr.colorOutline, 0))
+    }
+
+    /** Real components in [colors]' light or [dark] mode, in a context of their own carrying them. */
+    private fun preview(frame: FrameLayout, colors: ThemeColors, dark: Boolean) {
+        frame.removeAllViews()
+        val context = previewContext(colors, dark)
+        val view = LayoutInflater.from(context).inflate(R.layout.theme_preview, frame, false)
+        view.findViewById<TextView>(R.id.preview_mode).setText(if (dark) R.string.theme_preview_dark else R.string.theme_preview_light)
+        pill(view.findViewById(R.id.preview_read), R.attr.colorRead)
+        pill(view.findViewById(R.id.preview_progress), R.attr.colorInProgress)
+        frame.addView(view)
+    }
+
+    private fun previewContext(colors: ThemeColors, dark: Boolean): Context {
+        val base = ThemeResources.inMode(this, dark)
+        if (LiveTheme.supported) LiveTheme.loaderFor(this, colors)?.let { base.resources.addLoaders(it) }
+        return ContextThemeWrapper(base, R.style.Theme_Emanata).apply {
+            if (dark && prefs.pureBlack) theme.applyStyle(R.style.ThemeOverlay_Emanata_PureBlack, true)
+        }
+    }
+
+    private fun pill(view: TextView, role: Int) {
+        view.background = GradientDrawable().apply {
+            cornerRadius = 40f * resources.displayMetrics.density
+            setColor(MaterialColors.getColor(view, role))
+        }
+    }
+
+    private fun choose(id: String) {
+        if (id == store.currentId) return
+        store.select(id)
+        applyOrShow()
+    }
+
+    /** Applies the preset chosen now; when its colors are the ones shown, only the screen is filled again. */
+    private fun applyOrShow() {
+        if (!LiveTheme.reload(this)) show()
+        if (LiveTheme.failed(this)) Toast.makeText(applicationContext, R.string.theme_apply_failed, Toast.LENGTH_LONG).show()
+    }
+
+    private fun edit(current: ThemePreset, key: ThemeKey, dark: Boolean) {
+        if (current.builtIn) return saveAs(current)
+        val palette = current.palette(dark)
+        val name = ThemeText.key(this, key)
+        val title = getString(if (dark) R.string.theme_dark_color else R.string.theme_light_color, name, ThemeJson.hex(palette[key]))
+        dialog = ColorEntry.ask(this, title, palette[key]) { color ->
+            store.update(current.with(dark, key, color))
+            applyOrShow()
+        }
+    }
+
+    private fun saveAs(current: ThemePreset) {
+        askName(getString(R.string.theme_save_as), freeName(getString(R.string.theme_copy_name, ThemeText.name(this, current))), except = null) { name ->
+            store.saveAs(current, name)
+            applyOrShow()
+        }
+    }
+
+    private fun rename(current: ThemePreset) {
+        askName(getString(R.string.theme_rename), current.name, except = current.id) { name ->
+            store.rename(current.id, name)
+            show()
+        }
+    }
+
+    private fun delete(current: ThemePreset) {
+        dialog = confirm(this, getString(R.string.theme_delete_title, current.name), getString(R.string.theme_delete_msg), R.string.delete) {
+            store.delete(current.id)
+            applyOrShow()
+        }
+    }
+
+    private fun export(current: ThemePreset) {
+        exportLauncher.launch(ThemeText.name(this, current).replace(UNSAFE, "_") + ".json")
+    }
+
+    /** [preset] as a file holds it: both modes, and its shown name. */
+    private fun exported(preset: ThemePreset): ThemePreset = preset.complete().copy(name = ThemeText.name(this, preset))
+
+    /** True when no built-in and none of the user's themes ([except] aside) is called [name]. */
+    private fun nameFree(name: String, except: String? = null) = store.nameFree(name, except, ThemeText.builtInNames(this))
+
+    /** [name], or with " (2)", " (3)"… added until no theme has it. */
+    private fun freeName(name: String): String {
+        if (nameFree(name)) return name
+        var n = 2
+        while (!nameFree("$name ($n)")) n++
+        return "$name ($n)"
+    }
+
+    /** Asks for a theme name, refusing an empty one and one a built-in or the user's other themes ([except] aside) have. */
+    private fun askName(title: String, initial: String, except: String?, onName: (String) -> Unit) {
+        val view = LayoutInflater.from(this).inflate(R.layout.dialog_theme_name, null)
+        val layout = view.findViewById<TextInputLayout>(R.id.theme_name_layout)
+        val input = view.findViewById<TextInputEditText>(R.id.theme_name_input)
+        input.setText(initial)
+        input.selectAll()
+        val d = AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(view)
+            .setPositiveButton(R.string.save, null)
+            .setNegativeButton(R.string.cancel, null)
+            .showKeepingFullscreen()
+        dialog = d
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val name = input.text?.toString()?.trim().orEmpty()
+            layout.error = when {
+                name.isEmpty() -> getString(R.string.theme_name_empty)
+                !nameFree(name, except) -> getString(R.string.theme_name_taken)
+                else -> null
+            }
+            if (layout.error != null) return@setOnClickListener
+            d.dismiss()
+            onName(name)
+        }
+    }
+
+    private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private companion object {
+        const val SWATCH_DP = 18
+        const val MAX_IMPORT_BYTES = 64 * 1024
+        val UNSAFE = Regex("""[\\/:*?"<>|\s]+""")
+    }
+}

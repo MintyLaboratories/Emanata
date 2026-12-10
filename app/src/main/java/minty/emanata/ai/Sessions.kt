@@ -287,7 +287,8 @@ internal object Sessions {
      * With [untiled] (a 1x model the catalog marks): its reach is taken as given where the probe
      * cannot settle it, tiles are the largest that fit by the measured bytes per pixel (up to
      * [TileSizing.SIZES]' largest), and on the GPU a page whose working memory fits the budget
-     * one tile may take runs in one go ([Session.whole]).
+     * one tile may take runs in one go, a larger one in the fewest large pieces that do
+     * ([Session.pieces]).
      */
     fun attempt(
         runtime: InferenceRuntime,
@@ -374,24 +375,36 @@ internal object Sessions {
     }
 
     /**
-     * Whether a page fits untiled: its input ([TilePlan.whole]) at [perPixel] working bytes
-     * within [budgetBytes], and at [bufferPerPixel] bytes of its largest buffer within one GPU
-     * buffer of [maxBufferBytes] (with [bufferPerPixel] 0, unknown: [perPixel], as no buffer
-     * holds more than all of them); null when [perPixel] is unknown.
+     * Whether one run may take a [w] x [h] input untiled (a whole page's, [TilePlan.whole], or
+     * a piece's, [TilePlan.pieces]): at [perPixel] working bytes within [budgetBytes], and at
+     * [bufferPerPixel] bytes of its largest buffer within [BUFFER_SHARE] of one GPU buffer of
+     * [maxBufferBytes] (with [bufferPerPixel] 0, unknown: [perPixel], as no buffer holds more
+     * than all of them); null when [perPixel] is unknown.
      */
-    fun wholeFits(geometry: Geometry, perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): ((Int, Int) -> Boolean)? {
+    fun wholeFits(perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): ((Int, Int) -> Boolean)? {
         if (perPixel <= 0) return null
         val buffer = if (bufferPerPixel > 0) bufferPerPixel else perPixel
+        val most = bufferShare(maxBufferBytes)
         return { w, h ->
-            val tile = TilePlan.whole(w, h, geometry).input
-            val px = tile.width.toLong() * tile.height
-            px * perPixel <= budgetBytes && px * buffer <= maxBufferBytes
+            val px = w.toLong() * h
+            px * perPixel <= budgetBytes && px * buffer <= most
         }
     }
 
+    /**
+     * Share of the GPU's largest buffer an untiled input is planned to fill: the largest buffer
+     * per pixel, measured on a 512 px tile, came out a little larger on a 2,480 kpx input (past
+     * 128 MiB on the reference tablet), so large inputs keep this much spare.
+     */
+    const val BUFFER_SHARE = 0.95
+
+    /** [BUFFER_SHARE] of [maxBufferBytes]. */
+    private fun bufferShare(maxBufferBytes: Long): Long =
+        if (maxBufferBytes == Long.MAX_VALUE) maxBufferBytes else (maxBufferBytes * BUFFER_SHARE).toLong()
+
     /** Input pixels of the largest page that fits untiled by [wholeFits]' measures, for the log. */
     private fun wholeMost(perPixel: Long, bufferPerPixel: Long, budgetBytes: Long, maxBufferBytes: Long): Long =
-        min(budgetBytes / perPixel, maxBufferBytes / (if (bufferPerPixel > 0) bufferPerPixel else perPixel))
+        min(budgetBytes / perPixel, bufferShare(maxBufferBytes) / (if (bufferPerPixel > 0) bufferPerPixel else perPixel))
 
     /**
      * The model on the GPU at the first precision and size that passes [ModelProbe.verify]
@@ -533,10 +546,10 @@ internal object Sessions {
                             val perPixel = max(measured * element / 4, check.peakBytes / px)
                             // The check's last run was a tile of this size: its largest buffer grows with the tile's pixels.
                             val bufferPerPixel = (model.largestBuffer() + px - 1) / px
-                            val whole = if (untiled) wholeFits(g, perPixel, bufferPerPixel, budget, info.maxBufferBytes) else null
+                            val whole = if (untiled) wholeFits(perPixel, bufferPerPixel, budget, info.maxBufferBytes) else null
                             if (whole != null) {
                                 Log.i(
-                                    TAG, "$name: pages up to ${wholeMost(perPixel, bufferPerPixel, budget, info.maxBufferBytes) / 1000} kpx in one go, " +
+                                    TAG, "$name: pages up to ${wholeMost(perPixel, bufferPerPixel, budget, info.maxBufferBytes) / 1000} kpx in one go, larger ones in pieces that size, " +
                                         "$perPixel working bytes and $bufferPerPixel of the largest buffer per pixel, ${budget shr 20} MB"
                                 )
                             }

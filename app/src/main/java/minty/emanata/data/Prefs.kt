@@ -59,6 +59,16 @@ class Prefs(context: Context) {
         get() = str(KEY_THEME, "system")
         set(v) = put(KEY_THEME, v)
 
+    /** The theme preset's id ([minty.emanata.theme.ThemeStore]); Infinity by default. */
+    var themePreset: String
+        get() = str(KEY_THEME_PRESET, "infinity")
+        set(v) = put(KEY_THEME_PRESET, v)
+
+    /** The user's own theme presets as JSON ([minty.emanata.theme.ThemeJson]); kept by Reset all settings. */
+    var themeCustoms: String
+        get() = str(KEY_THEME_CUSTOMS, "")
+        set(v) = put(KEY_THEME_CUSTOMS, v)
+
     /** Pure black backgrounds in dark mode ([minty.emanata.ui.PureBlack]). */
     var pureBlack: Boolean
         get() = bool(KEY_PURE_BLACK, false)
@@ -265,6 +275,11 @@ class Prefs(context: Context) {
     /** The tap zones a book that reads [topToBottom] or not uses ([TapZones.forBook]). */
     fun tapZonesFor(topToBottom: Boolean): TapZones = TapZones.forBook(sp.getString(KEY_TAP_ZONE_LAYOUT, null), topToBottom)
 
+    /** Each turn zone's width in percent of the screen along its axis, [TapZones.MIN_WIDTH] to [TapZones.MAX_WIDTH]. */
+    var tapZoneWidth: Int
+        get() = TapZones.clampWidth(integer(KEY_TAP_ZONE_WIDTH, TapZones.DEFAULT_WIDTH))
+        set(v) = put(KEY_TAP_ZONE_WIDTH, TapZones.clampWidth(v))
+
     /** Swap the left and right tap zones in right-to-left books. */
     var mirrorTapZones: Boolean
         get() = bool(KEY_TAP_ZONES_MIRROR, true)
@@ -281,6 +296,11 @@ class Prefs(context: Context) {
     var doubleTapZoom: Boolean
         get() = bool(KEY_DOUBLE_TAP, true)
         set(v) = put(KEY_DOUBLE_TAP, v)
+
+    /** "Double-tap to zoom anywhere": a tap in a turn zone waits for a possible second tap, which zooms. */
+    var doubleTapAnywhere: Boolean
+        get() = bool(KEY_DOUBLE_TAP_ANYWHERE, false)
+        set(v) = put(KEY_DOUBLE_TAP_ANYWHERE, v)
 
     /** "Momentum scrolling": a zoomed page keeps gliding after the finger lifts. */
     var fling: Boolean
@@ -801,8 +821,11 @@ class Prefs(context: Context) {
         private fun filterKey(tab: String) = "pref_library_filter_$tab"
 
         private const val KEY_KEEP_SIMPLE = "pref_keep_simple"
-        private const val KEY_THEME = "pref_theme"
+        const val KEY_THEME = "pref_theme"
         const val KEY_PURE_BLACK = "pref_pure_black"
+        const val KEY_THEME_PRESET = "pref_theme_preset"
+        /** Not `pref_`: Reset all settings keeps the user's own themes. */
+        const val KEY_THEME_CUSTOMS = "theme_customs"
         private const val KEY_LOCALE = "pref_locale"
         private const val KEY_CHARSET = "pref_name_charset"
         private const val KEY_FULLSCREEN = "pref_fullscreen"
@@ -824,9 +847,11 @@ class Prefs(context: Context) {
         private const val KEY_NIGHT = "pref_night"
         private const val KEY_TAP_ZONE_LAYOUT = "pref_tap_zone_layout"
         private const val KEY_TAP_ZONES_MIRROR = "pref_tap_zones_mirror"
+        const val KEY_TAP_ZONE_WIDTH = "pref_tap_zone_width"
         private const val KEY_VOLUME_KEYS = "pref_volume_keys"
         private const val KEY_BRIGHTNESS_GESTURE = "pref_brightness_gesture"
         private const val KEY_DOUBLE_TAP = "pref_double_tap"
+        const val KEY_DOUBLE_TAP_ANYWHERE = "pref_double_tap_anywhere"
         private const val KEY_FLING = "pref_fling"
         private const val KEY_SHOW_HIDDEN = "pref_show_hidden"
         private const val KEY_THUMBS = "pref_thumbs"
@@ -933,13 +958,13 @@ class Prefs(context: Context) {
         fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
 
         private val KNOWN_KEYS = setOf(
-            KEY_KEEP_SIMPLE, KEY_THEME, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
+            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
             KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,
             KEY_PINCH_PEEK, KEY_TITLE_DISPLAY, KEY_SHORTEN_PREFIXES, KEY_PATHVIEW, KEY_LIST_STATUSBAR,
             KEY_QUICK_FAB, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_AUTO_CROP, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_PER_SERIES,
-            KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_ADJUST_BRIGHTNESS,
+            KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_TAP_ZONE_WIDTH, KEY_DOUBLE_TAP_ANYWHERE, KEY_ADJUST_BRIGHTNESS,
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,

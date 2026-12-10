@@ -22,6 +22,12 @@
     <attr name="colorIconRecent" format="color" />
     <attr name="colorIconRecentContainer" format="color" />
 
+    <!-- Status pills on covers: read, and in progress. -->
+    <attr name="colorRead" format="color" />
+    <attr name="colorOnRead" format="color" />
+    <attr name="colorInProgress" format="color" />
+    <attr name="colorOnInProgress" format="color" />
+
     <!-- Status: favorites, the selection check mark, the AI load bar and the AI indicator. -->
     <attr name="colorFavorite" format="color" />
     <attr name="colorSelection" format="color" />

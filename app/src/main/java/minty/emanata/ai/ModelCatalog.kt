@@ -190,10 +190,10 @@ object ModelCatalog {
 
     /**
      * ArtCNN DS's sizes, lightest first: 4 blocks of 16 or 32 filters. Page times in the tiles
-     * the reader's tile timing ([TileTiming]) picked, the slower where picks differed (GPU fp16,
-     * thermal status 0, median of 10 pages; debug and bench builds, which time alike within a
-     * few percent): C4F16 1.84 s (picked 192 and 512 px tiles: 1.15 to 1.84 s), C4F32 1.75 s
-     * (384 px).
+     * the reader's tile timing ([TileTiming]) picked, the slower where picks or builds differed
+     * (GPU fp16, thermal status 0, median of 10 pages; debug and bench builds, alike at C4F32's
+     * 384 px tile, 35 % apart at C4F16's 512 px at equal GPU clocks, as docs/development.md
+     * lists): C4F16 1.84 s (picked 192 and 512 px tiles: 1.15 to 1.84 s), C4F32 1.75 s (384 px).
      */
     val ARTCNN_LEVELS = listOf("C4F16", "C4F32")
 
@@ -268,7 +268,7 @@ object ModelCatalog {
             blurb = ModelBlurb.ARTIFACT_REMOVAL
         ),
         // Reach 90-120 px (24 blocks at a quarter of the size, after a pixel unshuffle): untiled where a page fits.
-        // pageMs: a page in one go; in 512 px tiles with the 120 px margin a page takes about 4 times as long.
+        // pageMs: a page in one go; a page past one GPU buffer runs in a few pieces ([Session.pieces]); in 512 px tiles with the 120 px margin a page takes about 4 times as long.
         CatalogModel(
             "opencomic-ai-artifact-removal-balanced-v3-ps", "OpenComic AI Artifact Removal Balanced v3", AiStep.ARTIFACTS, 1, ModelSource.OPENCOMIC,
             file("artifact-removal/models/opencomic-ai-artifact-removal-balanced-v3-ps.param", 34_114, "5a2be4c0f4b55fdf5aa325ec7549d07e843d9c2e3ef88eb5432f92221120c858"),

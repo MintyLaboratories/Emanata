@@ -97,7 +97,7 @@ object SettingsSearch {
         val key = pref.key ?: return null
         val title = pref.title?.takeIf { it.isNotBlank() } ?: return null
         val summary = runCatching { pref.summary?.toString() }.getOrNull().orEmpty()
-        val options = (pref as? ListPreference)?.entries?.joinToString("\n").orEmpty()
+        val options = (pref as? ListPreference)?.entries?.joinToString("\n") ?: (pref as? SearchableSetting)?.searchText.orEmpty()
         return SettingEntry(key, title, summary, place, AdvancedSettings.isAdvanced(pref), options)
     }
 }

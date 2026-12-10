@@ -39,7 +39,13 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 ## Theme, language and file list
 
-- **Theme:** system / light / dark.
+- **Theme** opens the Theme screen; the row shows the theme and appearance ("Infinity · System"). Settings search finds it by the appearances, theme names and key color names.
+  - **Appearance:** System / Light / Dark, for any theme.
+  - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins stay as they are; Save as… copies one. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
+  - **Preview:** real components in the theme's light and dark, side by side.
+  - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives the whole theme anew, as every color must read on the new surfaces. Colors are entered as hex for now.
+  - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
+  - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance only.
 - **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
 - **Per-app language:** system or English (Simplified, en-US).
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.
@@ -51,10 +57,10 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 - The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
 - Tap a site to edit or delete it; drag its handle to reorder; **Add site** adds one at the end.
-- The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
+- The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked), with no user name before an `@` (in `https://comics.example@other.example/`, the site asked is `other.example`). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
 - The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
 - **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
-- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`…). Icons are fetched when one of those lists opens, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; never from `https` to `http`, nor from a public site into your own network. The app never asks Google's icon service.
+- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`…). Icons are fetched when one of those lists opens, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site into your own network, also when one of its other names leads there; never from an `.onion` site. The app never asks Google's icon service.
 - Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off).
 - Backups include the sites.
 
@@ -76,10 +82,10 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 ### Gestures
 
-- Tap zone layout and right-to-left mirroring.
+- Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
 - Volume keys.
 - Brightness drag.
-- Double-tap zoom.
+- Double-tap zoom, and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
 - **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
 ## Clearing and resetting

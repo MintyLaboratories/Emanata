@@ -14,7 +14,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -71,7 +70,7 @@ import java.util.concurrent.atomic.AtomicReference
  * and a way to stop, and none of them is ever selected for you. In a share folder
  * ([Prefs.similarShares]) everything is read only and nothing can be deleted.
  */
-class CleanupActivity : AppCompatActivity(), LargeBookWarning.Host {
+class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     private sealed class Row {
         /** A header; [similar] marks the similar-books one. */

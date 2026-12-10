@@ -66,24 +66,25 @@ object Previews {
     /**
      * The [size] preview of [page] (by default its own, [sizeOf]): halved by the
      * platform's bilinear filter (an exact 2x2 average at that scale) while it stays
-     * twice the preview size, then Lanczos3, as work nobody waits on ([Urgency]). Leaves
-     * [page] as it is; never returns it.
+     * twice the preview size, then Lanczos3, as work nobody waits on ([Urgency]). [window]
+     * is the part of [page] the preview shows, in its pixels (all of it by default); taps
+     * past its edges repeat them. Leaves [page] as it is; never returns it.
      */
-    fun make(page: Bitmap, size: IntArray = sizeOf(page.width, page.height)): Bitmap =
+    fun make(page: Bitmap, size: IntArray = sizeOf(page.width, page.height), window: Resampler.Window? = null): Bitmap =
         Traces.section("preview make") {
             Urgency.later {
-                if (!BitmapUtils.isHardware(page)) return@later made(page, size)
+                if (!BitmapUtils.isHardware(page)) return@later made(page, size, window)
                 // A page kept on the GPU is read back once.
                 val soft = page.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Hardware bitmap not readable")
                 try {
-                    made(soft, size)
+                    made(soft, size, window)
                 } finally {
                     soft.recycle()
                 }
             }
         }
 
-    private fun made(page: Bitmap, size: IntArray): Bitmap {
+    private fun made(page: Bitmap, size: IntArray, window: Resampler.Window?): Bitmap {
         var src = page
         try {
             repeat(halvings(page.width, page.height, size[0], size[1])) {
@@ -91,7 +92,14 @@ object Previews {
                 if (src !== page) src.recycle()
                 src = half
             }
-            val plan = Target(size[0], size[1], Fit.STRETCH).plan(src.width.toDouble(), src.height.toDouble())
+            val plan = if (window == null) {
+                Target(size[0], size[1], Fit.STRETCH).plan(src.width.toDouble(), src.height.toDouble())
+            } else {
+                // Halving floors odd sides, so each axis shrank by its own ratio, not exactly 2^n.
+                fun x(v: Double) = v * src.width / page.width
+                fun y(v: Double) = v * src.height / page.height
+                Plan(size[0], size[1], x(window.x), y(window.y), x(window.width), y(window.height))
+            }
             return when {
                 plan.isIdentity(src.width, src.height) && src !== page -> src.also { src = page }
                 plan.isIdentity(src.width, src.height) -> src.copy(Bitmap.Config.ARGB_8888, false)

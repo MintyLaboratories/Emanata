@@ -78,9 +78,14 @@ class ZoomImageViewTapTest {
     @Test
     fun withDoubleTapATapWaitsForNoSecondOne() {
         val v = page(doubleTap = true)
+        val timeout = ViewConfiguration.getDoubleTapTimeout().toLong()
         tap(v, 900f, 1000f)
         assertEquals(0, taps.size)
-        pass(ViewConfiguration.getDoubleTapTimeout() + 100L)
+        pass(timeout - 10)
+        assertEquals("acted before the double-tap timeout", 0, taps.size)
+        pass(20)
+        assertEquals(listOf(0.9f to 0.5f), taps)
+        pass(timeout)
         assertEquals(1, taps.size)
     }
 

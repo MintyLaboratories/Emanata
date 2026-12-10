@@ -175,6 +175,20 @@ class ThemeActivityTest {
     }
 
     @Test
+    fun aKeptScreenNoActivityTakesIsLetGo() {
+        val first = open()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        ThemeFade.capture(first.get())
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.KEEP_MS - 100))
+        assertTrue(ThemeFade.pending)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
+        assertFalse(ThemeFade.pending)
+        // A screen made later gets no stale cover.
+        val next = Robolectric.buildActivity(ThemeActivity::class.java).create().get()
+        assertNull(next.window.decorView.findViewWithTag<View>(ThemeFade.TAG))
+    }
+
+    @Test
     fun editingABuiltInOffersACopyThenItsKeyColorsChange() {
         val controller = open()
         keyRow(controller.get(), ThemeKey.PRIMARY).findViewById<MaterialButton>(R.id.key_light).performClick()
@@ -226,10 +240,30 @@ class ThemeActivityTest {
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         assertEquals(context.getString(R.string.theme_name_taken), layout.error)
         assertTrue(dialog.isShowing)
+        // A built-in's name is taken too.
+        for (builtIn in listOf("ink", " Infinity", "SYSTEM")) {
+            layout.error = null
+            input.setText(builtIn)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            assertEquals(builtIn, context.getString(R.string.theme_name_taken), layout.error)
+        }
         input.setText("Other")
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         assertFalse(dialog.isShowing)
         assertEquals(listOf("Mine", "Other"), ThemeStore(context).customs().map { it.name })
+    }
+
+    @Test
+    fun anImportNamedAsABuiltInGetsANameOfItsOwn() {
+        val activity = open().get()
+        activity.findViewById<View>(R.id.theme_import).performClick()
+        val asked = shadowOf(activity).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/ink.json")
+        val json = ThemeJson.export(ThemeStore(context).find(ThemePresets.PUMPKIN)!!.copy(name = "Ink"))
+        shadowOf(activity.contentResolver).registerInputStream(uri, json.byteInputStream())
+        activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+        idleUntil("the theme imported") { ThemeStore(context).customs().isNotEmpty() }
+        assertEquals(listOf("Ink (2)"), ThemeStore(context).customs().map { it.name })
     }
 
     @Test

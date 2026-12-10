@@ -208,7 +208,7 @@ internal object TileTiming {
     /** The most times a model's sizes are timed on a device. */
     const val MAX_TIMINGS = 3
 
-    /** Times a size starts its timing again when the reader's hold began during a timed run, before runs count anyway. */
+    /** Times a size settles again when the reader's hold began during one of its runs, before its runs go on after the wait. */
     const val HELD_RETRIES = 3
 
     /** Tiles of a page, past its first (the GPU's warm-up), whose pace [roomFor] reads at least. */
@@ -260,8 +260,9 @@ internal object TileTiming {
      * GPU's work for that shape), its buffers freed before another size runs (as after a page).
      * Stops at a size that fails, whose tiles take past [SPIKE] times [TILE_MS], or that would
      * take past [SKIP_PAST] times [TILE_MS] at the least time per pixel of the sizes below.
-     * Runs wait while [hold] (the reader turning a page or zooming); a size during whose timed
-     * run it began settles again, up to [HELD_RETRIES] times. [trying] hears each size before
+     * [hold] (the reader turning a page or zooming) is read after every run: no run starts while
+     * it holds, and the size then settles again, up to [HELD_RETRIES] times (past that, its
+     * settling or window goes on after the wait). [trying] hears each size before
      * its first run. A size that fails is timed no more and ends the climb. Throws
      * [CancellationException] once [canceled], checked before every run.
      */
@@ -304,10 +305,17 @@ internal object TileTiming {
             var restarts = 0
             settle@ while (true) {
                 TileEngine.held(hold, canceled)
-                val start = clock()
+                var start = clock()
                 var runs = 0
                 do {
                     run(size) ?: return null
+                    if (hold()) {
+                        // The reader took the GPU: no run until it lets go, then settling starts over.
+                        if (restarts++ < HELD_RETRIES) continue@settle
+                        TileEngine.held(hold, canceled)
+                        start = clock()
+                        runs = -1
+                    }
                 } while (++runs < MAX_BURST && clock() - start < pacing.settleMs)
                 val done = ArrayList<List<Long>>()
                 while (done.size < pacing.maxWindows) {

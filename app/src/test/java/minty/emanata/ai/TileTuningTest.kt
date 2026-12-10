@@ -255,6 +255,32 @@ class TileTuningTest {
     }
 
     @Test
+    fun noRunStartsWhileTheReaderHoldsTheGpuDuringSettling() {
+        val now = longArrayOf(0)
+        // The reader takes the GPU during the second settling run and lets go after three polls.
+        var holding = false
+        var polls = 0
+        var runs = 0
+        var ranHeld = 0
+        val m = Clocked(FakeModel(), now) { w ->
+            if (holding) ranHeld++
+            if (++runs == 2) holding = true
+            lightMs(w)
+        }
+        val hold = {
+            if (holding && ++polls > 3) holding = false
+            holding
+        }
+        val pacing = TileTiming.Pacing(settleMs = 200, windowRuns = 3, windowMs = 0)
+        val t = TileTiming.time(m, listOf(192), Geometry(2, 0, 5), { now[0] }, { false }, hold = hold, pacing = pacing)
+        assertEquals("no run while held", 0, ranHeld)
+        assertTrue("waited until it let go", polls > 3)
+        // Two runs, the wait, then settling afresh (200 ms at 42 ms a tile: 5 runs) and two windows of three.
+        assertEquals(List(2 + 5 + 6) { 192 }, m.widths)
+        assertEquals(42L, t.single().ms)
+    }
+
+    @Test
     fun aSizeFarPastTheBoundIsNotTried() {
         val now = longArrayOf(0)
         // 192 at 100 ms: 384 would take about 400, past twice the bound.

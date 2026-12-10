@@ -147,6 +147,9 @@ See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 
 `ResampleCheckService` (debug and bench builds, shell only) checks the native and GPU resamplers against the Kotlin model and times setups on synthetic pages; with `--ez trace true` each GPU job logs its steps under `ResampleGpu`. See its KDoc.
 
+- `--es sources 1000x1500,2000x3000` picks the pages timed; each result also gives `allocMs` (making the output bitmap) and `freezeMs` (the immutable copy the reader makes of a mutable page before showing it).
+- Setup `gpukeep` is the GPU keeping its output on the GPU: the shader stores into an `AHardwareBuffer` wrapped as a hardware bitmap, so nothing is copied back. Calibration times it beside the GPU's other setups where the driver can bind such a buffer as a shader image (`GL_EXT_EGL_image_storage`, Android 10+); only pages decoded for the screen without sharpening get it. `--es do kept` checks its pixels against the copied output and its graphics memory over 100 pages.
+
 On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, bench build in the foreground, plugged in, thermal status 0), shrinking synthetic pages to the service's default output size with Lanczos3 took (wall / process CPU ms, medians of 7 runs of 15 pages, each run alternating the two setups):
 
 | Page, anti-ringing | GPU | Native CPU, 4 threads on the large cores |

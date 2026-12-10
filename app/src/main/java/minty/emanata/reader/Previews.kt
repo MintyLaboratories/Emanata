@@ -66,21 +66,28 @@ object Previews {
     /**
      * The [size] preview of [page] (by default its own, [sizeOf]): halved by the
      * platform's bilinear filter (an exact 2x2 average at that scale) while it stays
-     * twice the preview size, then Lanczos3, as work nobody waits on ([Urgency]). Leaves
-     * [page] as it is; never returns it.
+     * twice the preview size, then Lanczos3, as work nobody waits on ([Urgency]). [window]
+     * is the part of [page] the preview shows, in its pixels (all of it by default); taps
+     * past its edges repeat them. Leaves [page] as it is; never returns it.
      */
-    fun make(page: Bitmap, size: IntArray = sizeOf(page.width, page.height)): Bitmap =
-        Traces.section("preview make") { Urgency.later { made(page, size) } }
+    fun make(page: Bitmap, size: IntArray = sizeOf(page.width, page.height), window: Resampler.Window? = null): Bitmap =
+        Traces.section("preview make") { Urgency.later { made(page, size, window) } }
 
-    private fun made(page: Bitmap, size: IntArray): Bitmap {
+    private fun made(page: Bitmap, size: IntArray, window: Resampler.Window?): Bitmap {
         var src = page
         try {
-            repeat(halvings(page.width, page.height, size[0], size[1])) {
+            val halvings = halvings(page.width, page.height, size[0], size[1])
+            repeat(halvings) {
                 val half = halve(src)
                 if (src !== page) src.recycle()
                 src = half
             }
-            val plan = Target(size[0], size[1], Fit.STRETCH).plan(src.width.toDouble(), src.height.toDouble())
+            val plan = if (window == null) {
+                Target(size[0], size[1], Fit.STRETCH).plan(src.width.toDouble(), src.height.toDouble())
+            } else {
+                val f = (1 shl halvings).toDouble()
+                Plan(size[0], size[1], window.x / f, window.y / f, window.width / f, window.height / f)
+            }
             return when {
                 plan.isIdentity(src.width, src.height) && src !== page -> src.also { src = page }
                 plan.isIdentity(src.width, src.height) -> src.copy(Bitmap.Config.ARGB_8888, false)

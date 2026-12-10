@@ -86,4 +86,22 @@ class PreviewsTest {
         assertEquals(90, preview.height)
         assertNotSame(page, preview)
     }
+
+    @Test
+    fun aWindowMovesWhatThePreviewShows() {
+        // Black left of x = 512, white from it: the preview's edge falls near column 128.
+        val page = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
+        page.eraseColor(Color.WHITE)
+        val black = IntArray(512) { Color.BLACK }
+        for (y in 0 until 1024) page.setPixels(black, 0, 512, 0, y, 512, 1)
+        fun edge(preview: Bitmap) = (0 until preview.width).first { Color.red(preview.getPixel(it, 100)) >= 128 }
+        val plain = Previews.make(page, intArrayOf(256, 256))
+        assertEquals(256 to 256, plain.width to plain.height)
+        val whole = Previews.make(page, intArrayOf(256, 256), Resampler.Window.of(1024, 1024))
+        assertEquals(edge(plain), edge(whole))
+        // A window starting 4 page pixels in, one preview pixel, shows the edge a column earlier.
+        val moved = Previews.make(page, intArrayOf(256, 256), Resampler.Window(4.0, 0.0, 1024.0, 1024.0))
+        assertEquals(256 to 256, moved.width to moved.height)
+        assertEquals(edge(plain) - 1, edge(moved))
+    }
 }

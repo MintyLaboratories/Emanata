@@ -105,7 +105,7 @@ class ViewerActivityDropTest {
         assertFalse(viewer.isFinishing)
         assertEquals(context.getString(R.string.more_undrop), viewer.item(R.id.menu_drop).title.toString())
         viewer.click(R.id.menu_drop)
-        assertFalse(library.isDropped(bookId(book)))
+        idleUntil("undropped") { !library.isDropped(bookId(book)) }
         assertEquals(before, library.exportAll().toString())
     }
 

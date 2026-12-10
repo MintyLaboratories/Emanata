@@ -3847,9 +3847,11 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
         val ref = keptBook() ?: return
         val f = file ?: return
         if (library.isDropped(ref.id)) {
-            library.setDropped(listOf(ref), false)
-            toast(R.string.marked_undropped)
-            invalidateOptionsMenu()
+            lifecycleScope.launch {
+                withContext(AppDispatchers.io) { library.setDropped(listOf(ref), false) }
+                toast(R.string.marked_undropped)
+                invalidateOptionsMenu()
+            }
             return
         }
         val name = keptName(ref)

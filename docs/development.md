@@ -19,6 +19,11 @@ Notes on the code, the project layout, how to build and test the app, and its be
 ```
 app/src/main/java/minty/emanata/
   App.kt                     application; applies theme + locale
+  theme/                     theme presets (F1022-F1027): Oklab, ThemeDerivation
+                             (key colors to every role), ThemePresets, ThemeStore,
+                             ThemeJson; LiveTheme lays a preset over the color
+                             resources (ColorTable: a resources.arsc for a
+                             ResourcesLoader) in each ThemedActivity
   compact/                   Compact, Make compatible, Repack and Pack: Compactor
                              (flat CBZ), OutputMarks (comment marks), PageWork
                              (each page), PackFolders, LibJxl (JNI)

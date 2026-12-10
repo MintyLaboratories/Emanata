@@ -13,8 +13,9 @@ import minty.emanata.R
 import minty.emanata.theme.ThemeJson
 
 /**
- * Asks for one color: the swap point for the color picker (F1026). Today a plain hex field with a swatch;
- * the picker replaces [ask]'s body, keeping its signature, and every caller takes it.
+ * Asks for one color: the swap point for the color picker (F1026). Today a plain hex field with a swatch.
+ * The picker is a DialogFragment answering through a fragment result, so wiring it replaces [ask] with a
+ * request-key call; the caller listens for the result and keeps the key it is editing in saved state.
  */
 object ColorEntry {
     /** Shows a dialog titled [title] starting at [initial]; [onPick] gets the opaque color chosen, not called on Cancel. */

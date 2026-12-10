@@ -51,8 +51,8 @@ data class PageLimits(val timeoutMs: Long = DEFAULT_TIMEOUT_MS, val maxOutputPix
     }
 }
 
-/** What one page's run did: tiles run of all planned, each tile's milliseconds, the whole run's. */
-class RunStats(val tiles: Int, val planned: Int, val tileMs: LongArray, val totalMs: Long) {
+/** What one page's run did: tiles run of all planned, each tile's milliseconds, the whole run's, and the tile [size] (0: not tiles). */
+class RunStats(val tiles: Int, val planned: Int, val tileMs: LongArray, val totalMs: Long, val size: Int = 0) {
     /**
      * The run's time for all [planned] tiles: [totalMs] once all ran; else, with at least
      * [TileEngine.PACE_AFTER] run, the time outside tiles, the first tile's (it carries the
@@ -85,8 +85,8 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
 /**
  * A model ready to run tiles: opened ([model]), measured ([geometry]), with its tile [size],
  * computing in fp16 when [fp16]; with [pick], each page's tile size is its choice for the
- * page's width and height, at most [size] ([sizeFor]); with [tooLarge], its size was chosen
- * past the default by timing ([TileTuning]) and can be given up ([shrink]); with [paced], it
+ * page's width and height, at most [size] ([sizeFor]); with [tooLarge], sizes past the default
+ * may be given up as too large for the device ([shrink]; true when one was); with [paced], it
  * hears how its pages ran ([heard]). Closing it closes the model; a run in progress then falls
  * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size. With
  * [untiled] (whether one run may take an input of so many pixels wide and high), a 1x page
@@ -98,7 +98,7 @@ internal class Session(
     val size: Int,
     val fp16: Boolean = false,
     private val pick: ((Int, Int) -> Int)? = null,
-    private val tooLarge: (() -> Unit)? = null,
+    private val tooLarge: ((Int) -> Boolean)? = null,
     private val paced: ((RunStats) -> Unit)? = null,
     private val untiled: ((Int, Int) -> Boolean)? = null
 ) : AutoCloseable {
@@ -112,20 +112,25 @@ internal class Session(
     var ceiling: Int = size
         private set
 
+    /** The tile size of the latest run ([TileEngine.run]); [size] before any. */
+    @Volatile
+    var lastSize: Int = size
+        internal set
+
     /** The tile size for a [width] x [height] page: [pick]'s within [ceiling] when it fits, else [ceiling]; always [size] for a model of one size. */
     fun sizeFor(width: Int, height: Int): Int =
         if (model.fixedSize != null) size else pick?.invoke(width, height)?.takeIf { it <= ceiling && TilePlan.fits(it, geometry) } ?: ceiling
 
     /**
      * After a run in [failed] px tiles took a feature map past the GPU's largest buffer: runs
-     * take the next smaller of [TileSizing.SIZES] that fits from now on, and a size chosen past
-     * the default is given up ([shrink]). False when none is smaller, or the model runs one size.
+     * take the next smaller of [TileSizing.SIZES] that fits from now on, and [failed] is given
+     * up when past the default ([shrink]). False when none is smaller, or the model runs one size.
      */
     fun smaller(failed: Int): Boolean {
         if (model.fixedSize != null) return false
         val next = TileSizing.SIZES.filter { it < failed && TilePlan.fits(it, geometry) }.maxOrNull() ?: return false
         ceiling = minOf(ceiling, next)
-        shrink()
+        shrink(failed)
         return true
     }
 
@@ -171,18 +176,13 @@ internal class Session(
     }
 
     /**
-     * After a run failed: remembers [size] as too large on this device when it was chosen past
-     * the default ([TileTuning]), so the model opens next in smaller tiles. False when there
-     * is nothing to give up.
+     * After a run in [failed] px tiles (by default the latest run's) failed: remembers it as too
+     * large on this device when it is past the default ([TileTuning]), so the model opens next
+     * in smaller tiles. False when there is nothing to give up.
      */
-    fun shrink(): Boolean = tooLarge?.let { it(); true } ?: false
+    fun shrink(failed: Int = lastSize): Boolean = tooLarge?.invoke(failed) ?: false
 
-    /**
-     * Hears a page's run ([stats]): with its tile times, a size on trial, or a choice timed past
-     * [TileTiming.TILE_MS], is kept or given up ([TileTiming.trialPasses],
-     * [TileTiming.pickPasses]), and a choice of size timed while the device was slow is timed
-     * again ([TileTiming.roomFor]).
-     */
+    /** Hears a page's run ([stats]): its tile times explore or hold the tile sizes ([TileTiming.heard]). */
     fun heard(stats: RunStats) = paced?.invoke(stats)
 
     override fun close() = model.close()
@@ -265,6 +265,7 @@ internal object TileEngine {
         while (run == null) {
             val size = session.sizeFor(src.width, src.height)
             val pieces = if (shrinkTo == null) session.pieces(src.width, src.height) else null
+            session.lastSize = size
             try {
                 run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
             } catch (e: BufferTooLarge) {
@@ -310,7 +311,7 @@ internal object TileEngine {
         var start = clock()
         // Time spent once the first tile was done.
         var firstSpent = 0L
-        fun stats(done: Int) = RunStats(done, tiles.size, times.copyOf(done), clock() - start)
+        fun stats(done: Int) = RunStats(done, tiles.size, times.copyOf(done), clock() - start, if (pieces == null) size else 0)
         fun fallback(why: Fallback, done: Int) = PageRun(null, why, stats(done))
 
         val outW = shrink?.width?.toLong() ?: (src.width.toLong() * g.scale)

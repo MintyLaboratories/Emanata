@@ -28,6 +28,7 @@ import minty.emanata.ai.AiStep
 import minty.emanata.ai.CatalogModel
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.FileSet
+import minty.emanata.ai.Geometry
 import minty.emanata.ai.GlesShaders
 import minty.emanata.ai.GrayPages
 import minty.emanata.ai.ImportState
@@ -73,10 +74,10 @@ import kotlin.math.max
  * Only the shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.AiCheckService
- *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|all] [--es engines gpu,cpu[,litert]]
+ *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|explore|all] [--es engines gpu,cpu[,litert]]
  *  [--es tiles 128,192,256,384, or auto for the size it chose] [--es size 1000x1500] [--es small 300x420] [--ei reps 3] [--ei cooldown 10] [--ef cool <headroom>] [--ez fp16 true]
  *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--ez keep false] [--es tflite <.tflite of the same model>]
- *  [--ei settle 500] [--ei window 150] [--ei windowruns 3] [--ei windows 6]`
+ *  [--ei settle 500] [--ei window 150] [--ei windowruns 3] [--ei windows 6] [--ei most 40]`
  *
  * `engines` may also name `litert`: the same model through LiteRT on the GPU ([LiteRt]), from
  * `tflite`, a conversion for one tile size (`tools/litert/convert.py`, pushed to the device
@@ -97,11 +98,12 @@ import kotlin.math.max
  *
  * - open: per engine, the time to open, measure and check the model, its geometry, tile size
  *   and precision (the checks themselves go to the log under "AiSessions"). With `tune`, GPU
- *   tiles are chosen as the reader chooses a catalog model's: timed among
- *   [TileSizing.CANDIDATES] ([TileTiming]), from a store cleared first (`tuned`: the choice kept,
- *   with each size's tile time, a size on trial and those tried), each size as `settle`, `window`,
- *   `windowruns` and `windows` say ([TileTiming.Pacing]; defaults: the reader's). With `keep`,
- *   the store is not cleared: an open takes what earlier runs kept, a size on trial included.
+ *   tiles are chosen as the reader chooses a catalog model's: [TileSizing.CANDIDATES] screened by
+ *   timing them ([TileTiming]), from a store cleared first (`tuned`: what is kept: the size chosen,
+ *   each size's timed tile, the sizes pages explore with their pages' paces and page times), each
+ *   size timed as `settle`, `window`, `windowruns` and `windows` say ([TileTiming.Pacing];
+ *   defaults: the reader's). With `keep`, the store is not cleared: an open takes what earlier
+ *   runs kept, an exploration under way included.
  * - check: tiled output at each size, the chosen one included, against one tile covering the
  *   whole of a `small` page on the CPU in fp32 (seams, plus fp16 rounding on the GPU), and the
  *   GPU's against the CPU's.
@@ -109,6 +111,10 @@ import kotlin.math.max
  *   (`tileLaterMs`: past each page's first) and per page (`pages`: each one), peak resident and graphics memory, thermal status and headroom, and the
  *   clocks sampled every 100 ms through the timed pages (`sysRun`: [DeviceClocks.summary]).
  *   Given `cool`, first waits for the thermal headroom to fall below it, up to [COOL_TIME_MAX_S].
+ * - explore (not part of all): pages of `size` run and heard as the reader's are, in the size
+ *   the session gives each, until a size is chosen (at most `most` pages), then `reps` pages
+ *   more: each page's size, time and tile pace (`explorePage`), then what was explored and
+ *   chosen, with the pages after it (`explored`). Given `cool`, first waits as time does.
  * - limits: a page whose time runs out falls back to exactly the Lanczos3 page; a page
  *   canceled after three tiles stops within one; a sample of each output saved as PNG.
  * - sustain (not part of all): per engine, `rounds` runs, each after a `cooldown` s pause,
@@ -324,11 +330,12 @@ class AiCheckService : Service() {
                         log(
                             JSONObject().put("open", name).put("onGpu", s.model.onGpu).put("ms", openMs)
                                 .put("scale", g.scale).put("trim", g.trim).put("context", g.context).put("margin", g.margin).put("tile", s.size).put("fp16", s.fp16)
-                                .put("tuned", tuning?.let { t -> keptChoice(t, s.fp16) } ?: JSONObject.NULL)
+                                .put("tuned", tuning?.let { t -> keptChoice(t, s.fp16, g) } ?: JSONObject.NULL)
                         )
                         if (what == "check" || what == "all") seams(s, files, threads, small[0], small[1])
                         if (what == "time" || what == "all") time(s, tiles.ifEmpty { listOf(s.size) }, size[0], size[1], reps, cooldown, timeCool)
                         if (what == "limits" || what == "all") limits(s, size[0], size[1])
+                        if (what == "explore") explore(s, tuning, size[0], size[1], reps, intent?.getIntExtra("most", 40)?.coerceIn(1, 200) ?: 40, timeCool)
                         if (what == "sustain") sustain(s, size[0], size[1], seconds, rounds, cooldown, cool, idle)
                     }
                     log(JSONObject().put("closed", name).put("graphicsMb", graphicsKb() / 1024).put("rssMb", rssKb() / 1024))
@@ -356,12 +363,15 @@ class AiCheckService : Service() {
         return TileTuning(TileSizing.CANDIDATES, TileChoices(dir), TileTuning.keyOf(param.name), pacing)
     }
 
-    /** What [tuning] keeps for the GPU in fp16 or fp32 ([fp16]): the size chosen and the largest that may run. */
-    private fun keptChoice(tuning: TileTuning, fp16: Boolean): JSONObject {
+    /** What [tuning] keeps for the GPU in fp16 or fp32 ([fp16]) ([TileChoice]); page times at [geometry]. */
+    private fun keptChoice(tuning: TileTuning, fp16: Boolean, geometry: Geometry): JSONObject {
         val c = tuning.choices.get("${LibNcnn.gpu()?.name}|${if (fp16) "fp16" else "fp32"}|${tuning.key}")
         return JSONObject().put("size", c.size).put("ceiling", if (c.ceiling == Int.MAX_VALUE) JSONObject.NULL else c.ceiling)
-            .put("tileMs", JSONObject().apply { for ((size, ms) in c.tileMs) put("$size", if (ms == Long.MAX_VALUE) JSONObject.NULL else ms) })
-            .put("timings", c.timings).put("trial", c.trial).put("misses", c.misses).put("tried", JSONArray(c.tried.sorted()))
+            .put("tileMs", JSONObject().apply { for ((size, ms) in c.tileMs) put("$size", ms) })
+            .put("timings", c.timings).put("order", JSONArray(c.order)).put("dropped", JSONArray(c.dropped.sorted())).put("misses", c.misses)
+            .put("pages", JSONObject().apply { for ((size, ms) in c.pages) put("$size", JSONArray(ms)) })
+            .put("pace", JSONObject().apply { for (size in c.pages.keys) c.pace(size)?.let { put("$size", it) } })
+            .put("pageMs", JSONObject().apply { for (size in c.pages.keys) c.pace(size)?.let { put("$size", TileTiming.pageMs(it, size, geometry)) } })
     }
 
     // ------------------------------------------------------------------ check
@@ -490,6 +500,69 @@ class AiCheckService : Service() {
                     .put("sysRun", DeviceClocks.summary(clocks)).put("before", before).put("after", state())
             )
         }
+        page.recycle()
+    }
+
+    // ------------------------------------------------------------------ explore
+
+    /**
+     * Pages of [w] x [h] through [s] as the reader runs them, each heard ([Session.heard]), until
+     * [tuning]'s choice is made, at most [most] pages; then [reps] pages more. Waits for the
+     * headroom to fall below [cool] first, when given.
+     */
+    private fun explore(s: Session, tuning: TileTuning?, w: Int, h: Int, reps: Int, most: Int, cool: Float?) {
+        val page = SyntheticPage.draw(w, h)
+        val waitedS = cool?.let { coolDown(it, COOL_TIME_MAX_S) } ?: 0L
+        val before = state()
+        fun chosen() = tuning?.let { keptChoice(it, s.fp16, s.geometry).getInt("size") } ?: s.size
+        val t0 = SystemClock.elapsedRealtime()
+        var n = 0
+        while (n < most && chosen() <= 0) {
+            val p0 = SystemClock.elapsedRealtime()
+            val run = TileEngine.run(s, page, UNLIMITED)
+            val ms = SystemClock.elapsedRealtime() - p0
+            run.bitmap?.recycle()
+            s.heard(run.stats)
+            n++
+            val later = run.stats.tileMs.take(run.stats.tiles).drop(1)
+            log(
+                JSONObject().put("explorePage", n).put("tile", run.stats.size).put("ms", ms).put("tiles", run.stats.planned).put("pace", TileTiming.pace(run.stats) ?: JSONObject.NULL)
+                    .put("firstTileMs", run.stats.tileMs.firstOrNull() ?: JSONObject.NULL).put("worstLaterMs", later.maxOrNull() ?: JSONObject.NULL)
+                    .put("chosen", chosen()).put("thermal", state().opt("thermal")).put("gpuMhzAfter", clocksNow().gpuMhz ?: JSONObject.NULL)
+            )
+        }
+        val exploreMs = SystemClock.elapsedRealtime() - t0
+        val pages = ArrayList<Long>()
+        val tileMs = ArrayList<Long>()
+        val tileLater = ArrayList<Long>()
+        val sizes = ArrayList<Int>()
+        val clocks = ArrayList<DeviceClocks.Snapshot>()
+        repeat(reps) {
+            val running = AtomicBoolean(true)
+            val sampler = thread(name = "ai-clocks") {
+                var k = 0
+                while (running.get()) {
+                    if (k++ % 5 == 0) clocks += clocksNow()
+                    Thread.sleep(20)
+                }
+            }
+            val p0 = SystemClock.elapsedRealtime()
+            val run = TileEngine.run(s, page, UNLIMITED)
+            pages += SystemClock.elapsedRealtime() - p0
+            running.set(false)
+            sampler.join()
+            run.bitmap?.recycle()
+            s.heard(run.stats)
+            sizes += run.stats.size
+            tileMs += run.stats.tileMs.toList()
+            tileLater += run.stats.tileMs.take(run.stats.tiles).drop(1)
+        }
+        log(
+            JSONObject().put("explored", engineOf(s)).put("page", "${w}x$h").put("cooledS", waitedS).put("pagesToChoose", n).put("exploreMs", exploreMs)
+                .put("tuned", tuning?.let { keptChoice(it, s.fp16, s.geometry) } ?: JSONObject.NULL).put("tiles", JSONArray(sizes.distinct()))
+                .put("pageMs", Stats.summary(pages)).put("pages", JSONArray(pages)).put("tileMs", Stats.summary(tileMs)).put("tileLaterMs", Stats.summary(tileLater))
+                .put("sysRun", DeviceClocks.summary(clocks)).put("before", before).put("after", state())
+        )
         page.recycle()
     }
 

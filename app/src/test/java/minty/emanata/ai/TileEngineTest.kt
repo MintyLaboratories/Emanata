@@ -570,7 +570,7 @@ class TileEngineTest {
     fun aTilePastTheGpuBufferRunsThePageInSmallerTiles() {
         val model = FakeModel(scale = 1, reach = 3, bufferAbove = 100, onRun = ::bounded)
         var gaveUp = 0
-        val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128, tooLarge = { gaveUp++ })
+        val s = Session(model, ModelProbe.measure(FakeModel(scale = 1, reach = 3)), 128, tooLarge = { failed -> assertEquals(128, failed); gaveUp++; true })
         model.inputs.clear()
         val src = page(200, 150)
         val run = TileEngine.run(s, src)

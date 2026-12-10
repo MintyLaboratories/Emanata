@@ -2,7 +2,10 @@ package minty.emanata.reader
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -96,8 +99,9 @@ class DecodersEdgeTest {
     }
 
     /**
-     * Pages 1800 px tall, their side strips decoded alone, sampled by 8. Strips of the
-     * 900 px tall pages, sampled by 4, are too coarse for this art to tell a seam.
+     * Pages 1800 px tall, their side strips decoded alone, sampled by 8; seed 4 matches here.
+     * Side strips of pages 900 px tall (sampled by 4) often abstain (UNKNOWN) where a whole
+     * decode matches: an app limit (F586 Gap), not a fixture one.
      */
     private val pageWidth = 1200
     private val pages by lazy { spread(pageWidth, 1800) }
@@ -112,10 +116,65 @@ class DecodersEdgeTest {
         }
     }
 
+    /** The ARGB pixels of [rect] of [bytes], decoded alone by the platform region decoder, sampled by [sample]. */
+    private fun region(bytes: ByteArray, rect: Rect, sample: Int): Pair<IntArray, Int> {
+        val decoder = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size)
+        val strip = try {
+            decoder.decodeRegion(rect, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            })!!
+        } finally {
+            decoder.recycle()
+        }
+        val pixels = IntArray(strip.width * strip.height).also { strip.getPixels(it, 0, strip.width, 0, 0, strip.width, strip.height) }
+        return pixels to strip.width
+    }
+
+    private fun same(a: SpreadSeams.Edge, b: SpreadSeams.Edge) =
+        a.bands.size == b.bands.size && a.bands.zip(b.bands).all { (x, y) -> x.contentEquals(y) }
+
     @Test
-    fun stripsHereComeFromARegionDecoder() {
-        val png = encode(slices[0], width, Bitmap.CompressFormat.PNG)
-        assertNotNull(BitmapRegionDecoder.newInstance(png, 0, png.size))
+    fun sidesComeFromRegionStrips() {
+        val w = pageWidth / 2
+        val h = 1800
+        val sample = Decoders.edgeSample(h)
+        val columns = SpreadSeams.COLUMNS * sample
+        fun side(bytes: ByteArray, right: Boolean): SpreadSeams.Edge {
+            val (pixels, sw) = region(bytes, if (right) Rect(w - columns, 0, w, h) else Rect(0, 0, columns, h), sample)
+            return SpreadSeams.edge(pixels, sw, pixels.size / sw, right)!!
+        }
+        for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.JPEG)) {
+            val bytes = encode(pages.first, w, format, quality = 85)
+            val sides = Decoders.sides(bytes)!!
+            assertTrue("$format left", same(sides.left, side(bytes, right = false)))
+            assertTrue("$format right", same(sides.right, side(bytes, right = true)))
+        }
+        // The same pixels decoded whole give other sides: the checks above tell the paths apart.
+        val png = encode(pages.first, w, Bitmap.CompressFormat.PNG)
+        val whole = Decoders.sides(TestImages.withEmptyExif(png))!!
+        assertFalse(same(whole.left, side(png, right = false)))
+        assertFalse(same(whole.right, side(png, right = true)))
+    }
+
+    @Test
+    fun edgesComeFromRegionStrips() {
+        val slice = slices[0]
+        val h = slice.size / width
+        val sample = Decoders.edgeSample(width)
+        val rows = Seams.ROWS * sample
+        fun strip(bytes: ByteArray, bottom: Boolean): FloatArray {
+            val (pixels, sw) = region(bytes, if (bottom) Rect(0, h - rows, width, h) else Rect(0, 0, width, rows), sample)
+            return Seams.profile(pixels, sw, pixels.size / sw, bottom)!!.values
+        }
+        for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.JPEG)) {
+            val bytes = encode(slice, width, format, quality = 95)
+            for (bottom in listOf(true, false)) assertArrayEquals("$format $bottom", strip(bytes, bottom), Decoders.edge(bytes, bottom)!!.values, 0f)
+        }
+        // The same pixels decoded whole give another edge: the checks above tell the paths apart.
+        val png = encode(slice, width, Bitmap.CompressFormat.PNG)
+        val whole = TestImages.withEmptyExif(png)
+        for (bottom in listOf(true, false)) assertFalse("$bottom", strip(png, bottom).contentEquals(Decoders.edge(whole, bottom)!!.values))
     }
 
     @Test

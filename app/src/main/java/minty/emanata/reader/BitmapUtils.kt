@@ -7,6 +7,7 @@ import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
 import android.os.Build
+import androidx.annotation.VisibleForTesting
 import minty.emanata.util.Timing
 import minty.emanata.util.Traces
 import java.io.ByteArrayOutputStream
@@ -216,17 +217,46 @@ object BitmapUtils {
         return out
     }
 
-    /** True for a bitmap whose pixels live on the GPU alone ([Bitmap.Config.HARDWARE]): the CPU cannot read them. */
-    fun isHardware(b: Bitmap): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && b.config == Bitmap.Config.HARDWARE
+    /**
+     * How bitmaps whose pixels live on the GPU alone are told apart and read back: the
+     * platform's way ([Bitmap.Config.HARDWARE]); tests, whose JVM makes none, put in their own.
+     */
+    internal interface GpuBitmaps {
+        fun isHardware(b: Bitmap): Boolean
 
-    /** [make] run on a software copy of [hardware], freed after; the copy read back from the GPU once. */
+        /** An immutable ARGB_8888 copy of [hardware]'s pixels; null when they cannot be read. */
+        fun readBack(hardware: Bitmap): Bitmap?
+    }
+
+    private object PlatformGpuBitmaps : GpuBitmaps {
+        override fun isHardware(b: Bitmap): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && b.config == Bitmap.Config.HARDWARE
+
+        override fun readBack(hardware: Bitmap): Bitmap? = hardware.copy(Bitmap.Config.ARGB_8888, false)
+    }
+
+    @VisibleForTesting
+    @Volatile
+    internal var gpuBitmaps: GpuBitmaps = PlatformGpuBitmaps
+
+    /** True for a bitmap whose pixels live on the GPU alone ([Bitmap.Config.HARDWARE]): the CPU cannot read them. */
+    fun isHardware(b: Bitmap): Boolean = gpuBitmaps.isHardware(b)
+
+    /** [hardware]'s pixels read back from the GPU once into a new immutable ARGB_8888 bitmap; throws when they cannot be. */
+    fun readBack(hardware: Bitmap): Bitmap =
+        Traces.section("hardware copy") { gpuBitmaps.readBack(hardware) } ?: throw IllegalStateException("Hardware bitmap not readable")
+
+    /** [make] run on a software copy of [hardware] ([readBack]), freed after unless [make] hands it back. */
     private inline fun fromSoftware(hardware: Bitmap, make: (Bitmap) -> Bitmap): Bitmap {
-        val soft = Traces.section("hardware copy") { hardware.copy(Bitmap.Config.ARGB_8888, false) } ?: throw IllegalStateException("Hardware bitmap not readable")
-        try {
-            return make(soft)
-        } finally {
+        val soft = readBack(hardware)
+        val out = try {
+            make(soft)
+        } catch (t: Throwable) {
             soft.recycle()
+            throw t
         }
+        // A crop of the whole bitmap is the copy itself.
+        if (out !== soft) soft.recycle()
+        return out
     }
 
     /** Bitmaps [resample] and [crop] sharpened ([Scaling.sharpen]), by identity, held weakly. */

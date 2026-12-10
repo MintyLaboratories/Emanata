@@ -75,7 +75,7 @@ object Previews {
             Urgency.later {
                 if (!BitmapUtils.isHardware(page)) return@later made(page, size, window)
                 // A page kept on the GPU is read back once.
-                val soft = page.copy(Bitmap.Config.ARGB_8888, false) ?: throw IllegalStateException("Hardware bitmap not readable")
+                val soft = BitmapUtils.readBack(page)
                 try {
                     made(soft, size, window)
                 } finally {

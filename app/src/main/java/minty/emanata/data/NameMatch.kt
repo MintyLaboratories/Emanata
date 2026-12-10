@@ -77,10 +77,11 @@ object NameMatch {
     private val PLAIN = mapOf('ø' to "o", 'Ø' to "o", 'đ' to "d", 'Đ' to "d", 'ł' to "l", 'Ł' to "l", 'æ' to "ae", 'Æ' to "ae", 'œ' to "oe", 'Œ' to "oe")
 
     /**
-     * [text] for matching: compatibility forms unfolded (full width, ligatures), Latin diacritics
-     * dropped, case folded (`ß` as `ss`), apostrophes dropped, every run of other characters
-     * that are not letters, digits or marks (`_`, punctuation, symbols, spaces) as one space,
-     * no space at either end. Marks other than Latin diacritics stay (Japanese voicing marks).
+     * [text] for matching: compatibility forms unfolded (full width, ligatures), combining
+     * diacritics (U+0300-036F) dropped in any script (`é` as `e`, `й` as `и`, Greek tonos), case
+     * folded (`ß` as `ss`), apostrophes dropped, every run of other characters that are not
+     * letters, digits or marks (`_`, punctuation, symbols, spaces) as one space, no space at
+     * either end. Other marks stay (Japanese voicing marks).
      */
     fun normalize(text: String): String {
         if (text.all { it < '\u0080' }) return ascii(text)

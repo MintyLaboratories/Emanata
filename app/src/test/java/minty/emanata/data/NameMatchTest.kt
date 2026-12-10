@@ -73,6 +73,9 @@ class NameMatchTest {
         assertEquals(ADJACENT, rank("Café Über", "cafe-uber.cbz"))
         // A dotted capital I folds to i.
         assertEquals(ADJACENT, rank("istanbul zorp", "İSTANBUL_Zorp.cbz"))
+        // Combining diacritics go in every script.
+        assertEquals("и е", NameMatch.normalize("й ё"))
+        assertEquals("αθηνα", NameMatch.normalize("Αθήνα"))
     }
 
     @Test

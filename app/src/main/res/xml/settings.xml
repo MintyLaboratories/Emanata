@@ -620,6 +620,11 @@
             app:key="pref_site_icons_ddg"
             app:summary="@string/pref_site_icons_ddg_summary"
             app:title="@string/pref_site_icons_ddg" />
+        <!-- What Drop does unless a folder keeps its own choice; stored as pref_drop. -->
+        <Preference
+            app:key="drop_default"
+            app:persistent="false"
+            app:title="@string/pref_drop" />
     </minty.emanata.ui.CollapsibleCategory>
 
     <minty.emanata.ui.CollapsibleCategory

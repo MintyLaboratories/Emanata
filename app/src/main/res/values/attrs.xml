@@ -24,6 +24,8 @@
 
     <!-- Status: favorites, the selection check mark, the AI load bar and the AI indicator. -->
     <attr name="colorFavorite" format="color" />
+    <!-- A Dropped book: its cover's tint (at half strength) and its type icon. -->
+    <attr name="colorDropped" format="color" />
     <attr name="colorSelection" format="color" />
     <attr name="colorOnSelection" format="color" />
     <attr name="colorAiLoadLight" format="color" />

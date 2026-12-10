@@ -84,6 +84,7 @@
     <color name="on_reader">#FFFFFFFF</color>
 
     <color name="star_active">#F59E0B</color>
+    <color name="dropped">#8C2828</color>
 
     <!-- Highlights and tracks over the black reader. -->
     <color name="reader_accent">#FFC0C1FF</color>

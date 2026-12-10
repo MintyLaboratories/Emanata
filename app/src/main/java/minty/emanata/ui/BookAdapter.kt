@@ -3,8 +3,8 @@ package minty.emanata.ui
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.Color
-import android.graphics.LightingColorFilter
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.data.BookEntry
@@ -555,11 +556,11 @@ class BookAdapter(
         holder.itemView.setOnLongClickListener { onLongClick(item); true }
     }
 
-    /** A Dropped book's cover and type icon tinted dark red at about half brightness; others as they are. */
+    /** A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its type icon in that red; others as they are. */
     private fun tintDropped(holder: BookHolder, item: BookEntry) {
-        holder.thumb.colorFilter = if (item.dropped) DROPPED_FILTER else null
-        val icon = if (item.dropped) DROPPED_ICON else EntryIcons.tintFor(holder.itemView.context, item)
-        holder.placeholder.imageTintList = ColorStateList.valueOf(icon)
+        val dropped = if (item.dropped) MaterialColors.getColor(holder.itemView, R.attr.colorDropped) else null
+        holder.thumb.colorFilter = dropped?.let { PorterDuffColorFilter(ColorUtils.setAlphaComponent(it, DROPPED_ALPHA), PorterDuff.Mode.SRC_ATOP) }
+        holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(holder.itemView.context, item))
     }
 
     /**
@@ -871,11 +872,8 @@ class BookAdapter(
         /** How opaque a missing item's row is. */
         const val MISSING_ALPHA = 0.38f
 
-        /** A Dropped book's cover: each channel halved, red lifted, so it reads dark red at about half brightness. */
-        val DROPPED_FILTER = LightingColorFilter(Color.rgb(128, 96, 96), Color.rgb(48, 0, 0))
-
-        /** A Dropped book's type icon, where it has no cover. */
-        val DROPPED_ICON = Color.rgb(140, 40, 40)
+        /** How much of the Dropped red lies over a dropped book's cover: half, so the cover shows at about half brightness. */
+        const val DROPPED_ALPHA = 128
 
         /** How much of the theme's primary color tints a selected row. */
         const val SELECTED_TINT = 0.3f

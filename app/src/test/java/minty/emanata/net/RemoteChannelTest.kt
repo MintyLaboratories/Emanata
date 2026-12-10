@@ -601,6 +601,8 @@ class RemoteChannelTest {
         // Just before the channel's first run ahead takes an array, a stream keeps a run of its own: past what is kept,
         // the channel's run, were it kept by then, is let go and its array spare.
         var streamed = false
+        // Room on any heap, so the run ahead reaches its array whatever the test JVM holds.
+        RemoteChannel.heapRoom = { Long.MAX_VALUE / 2 }
         RemoteChannel.beforeAheadArray = {
             if (!streamed) {
                 streamed = true

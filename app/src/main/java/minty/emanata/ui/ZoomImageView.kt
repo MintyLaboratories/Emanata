@@ -434,11 +434,12 @@ class ZoomImageView @JvmOverloads constructor(
         // A page showing its right or bottom end (one landed at its bottom) keeps that end in place.
         val atRight = pinnedToEnd(transX, contentW() * oldScaleX, viewW)
         val atBottom = pinnedToEnd(transY, contentH() * oldScaleY, viewH)
-        // A glide under way ([scrollPage]) goes on where it was headed: the page's bottom end, or as far down it;
-        // one due to have ended whose last frame has not run ends at the next.
+        // A glide under way ([scrollPage]) goes on where it was headed: the page's bottom end, or as far down it
+        // in page content; one due to have ended whose last frame has not run ends at the next.
         val glideLeft = if (scroller.isFinished || glideEndsAt == 0L) 0L else maxOf(glideEndsAt - AnimationUtils.currentAnimationTimeMillis(), 1L)
         val glideTo = scroller.finalY.toFloat()
-        val glideToBottom = pinnedToEnd(glideTo, contentH() * oldScaleY, viewH)
+        val oldShownH = contentH() * oldScaleY
+        val glideToBottom = pinnedToEnd(glideTo, oldShownH, viewH)
         stopFling()
         val zoom = (currentScale / minScale).takeIf { it > 1f + ONE_TO_ONE } ?: 1f
         clearShaders(pageShaders)
@@ -476,7 +477,8 @@ class ZoomImageView @JvmOverloads constructor(
         applyMatrix()
         if (glideLeft > 0) {
             val bottom = viewH - h * scaleY
-            val to = (if (glideToBottom) bottom else glideTo).coerceIn(minOf(bottom, 0f), 0f)
+            // The same rows of the page as the stand-in's target: its shape differs from the page's by a few percent.
+            val to = (if (glideToBottom) bottom else glideTo * (h * scaleY) / oldShownH).coerceIn(minOf(bottom, 0f), 0f)
             matrix.getValues(values)
             val y = values[Matrix.MTRANS_Y].roundToInt()
             scroller.startScroll(values[Matrix.MTRANS_X].roundToInt(), y, 0, to.roundToInt() - y, glideLeft.toInt())

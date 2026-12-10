@@ -243,7 +243,9 @@ class PageAdapterPreviewTest {
             image()?.let { v -> v.width > 0 && v.drawable?.intrinsicWidth == 26 && abs(top() - (v.height - 256f * v.width / 26)) <= 0.5f } == true
         }
         val from = top()
-        val to = (from + PageAdapter.TALL_STEP * image()!!.height).roundToInt().toFloat()
+        val viewH = image()!!.height.toFloat()
+        val previewH = 256f * image()!!.width / 26
+        val to = (from + PageAdapter.TALL_STEP * viewH).roundToInt().toFloat()
         // Frames only as the clock moves, as on a device.
         ShadowChoreographer.setPaused(true)
         try {
@@ -254,7 +256,11 @@ class PageAdapterPreviewTest {
             source.gate.countDown()
             idleUntil("the page shown") { image()!!.drawable.intrinsicWidth == image()!!.width }
             repeat(30) { pass(16) }
-            assertEquals(to, top(), 1f)
+            assertTrue(!image()!!.flinging)
+            // The step keeps about a tenth of the screen of the rows shown before it, in the page's own pixels.
+            val pageH = image()!!.drawable.intrinsicHeight * FloatArray(9).also { image()!!.imageMatrix.getValues(it) }[Matrix.MSCALE_Y]
+            val kept = -top() + viewH - -from / previewH * pageH
+            assertTrue("$kept rows kept", kept in 0.05f * viewH..(1 - PageAdapter.TALL_STEP) * viewH + 1)
         } finally {
             ShadowChoreographer.setPaused(false)
         }

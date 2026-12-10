@@ -104,4 +104,16 @@ class PreviewsTest {
         assertEquals(256 to 256, moved.width to moved.height)
         assertEquals(edge(plain) - 1, edge(moved))
     }
+
+    @Test
+    fun aWholeWindowOfAnOddPageMatchesNoWindow() {
+        // Halving floors 1361 x 2041 to 680 x 1020: the window scales by that, not by 2.
+        val w = 1361
+        val h = 2041
+        val page = Bitmap.createBitmap(IntArray(w * h) { i -> Color.rgb(i % w * 255 / w, i / w * 255 / h, (i % w + i / w) % 256) }, w, h, Bitmap.Config.ARGB_8888)
+        val size = Previews.sizeOf(w, h)
+        assertEquals(1, Previews.halvings(w, h, size[0], size[1]))
+        fun pixels(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+        assertArrayEquals(pixels(Previews.make(page, size)), pixels(Previews.make(page, size, Resampler.Window.of(w, h))))
+    }
 }

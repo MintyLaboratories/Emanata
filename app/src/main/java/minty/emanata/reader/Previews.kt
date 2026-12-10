@@ -76,8 +76,7 @@ object Previews {
     private fun made(page: Bitmap, size: IntArray, window: Resampler.Window?): Bitmap {
         var src = page
         try {
-            val halvings = halvings(page.width, page.height, size[0], size[1])
-            repeat(halvings) {
+            repeat(halvings(page.width, page.height, size[0], size[1])) {
                 val half = halve(src)
                 if (src !== page) src.recycle()
                 src = half
@@ -85,8 +84,10 @@ object Previews {
             val plan = if (window == null) {
                 Target(size[0], size[1], Fit.STRETCH).plan(src.width.toDouble(), src.height.toDouble())
             } else {
-                val f = (1 shl halvings).toDouble()
-                Plan(size[0], size[1], window.x / f, window.y / f, window.width / f, window.height / f)
+                // Halving floors odd sides, so each axis shrank by its own ratio, not exactly 2^n.
+                fun x(v: Double) = v * src.width / page.width
+                fun y(v: Double) = v * src.height / page.height
+                Plan(size[0], size[1], x(window.x), y(window.y), x(window.width), y(window.height))
             }
             return when {
                 plan.isIdentity(src.width, src.height) && src !== page -> src.also { src = page }

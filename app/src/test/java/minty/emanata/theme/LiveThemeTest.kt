@@ -2,26 +2,38 @@ package minty.emanata.theme
 
 import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.os.Looper
 import android.util.TypedValue
+import android.view.View
+import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Fixtures
+import minty.emanata.reader.TestImages
+import minty.emanata.testing.idleUntil
 import minty.emanata.ui.AboutActivity
 import minty.emanata.ui.SettingsActivity
+import minty.emanata.ui.ViewerActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertSame
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
+import java.time.Duration
 
 /** A preset's colors laid over the app's resources, in light and dark, applied without restarting. */
 @RunWith(RobolectricTestRunner::class)
@@ -29,6 +41,9 @@ import org.robolectric.annotation.Config
 class LiveThemeTest {
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     @Before
     fun setUp() {
@@ -79,5 +94,35 @@ class LiveThemeTest {
         assertTrue(old !== now)
         val pumpkin = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.PUMPKIN)!!)
         assertEquals(pumpkin.light.getValue(ThemeRole.PRIMARY), color(now, primary))
+    }
+
+    @Test
+    fun theReaderKeepsItsPageThroughAChangeAndHiddenScreensAreMadeAgain() {
+        val book = Fixtures.zip(File(tmp.newFolder(), "Sample v01.cbz"), *(0 until 4).map { Fixtures.entry("p%02d.png".format(it), TestImages.png(40, 60)) }.toTypedArray())
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)
+        val reader = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().windowFocusChanged(true)
+        idleUntil("the book open") { reader.get().findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && reader.get().openSettled() }
+        val shown = reader.get()
+        val page = shown.findViewById<TextView>(R.id.viewer_page_text).text.toString()
+        assertTrue(page, "3" in page)
+        val about = Robolectric.buildActivity(AboutActivity::class.java).setup()
+        val oldAbout = about.get()
+        about.pause().stop()
+        // Settings opened over the reader; the preset changes there.
+        reader.pause().stop()
+        val settings = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        choose(ThemePresets.INK)
+        idle()
+        settings.pause()
+        reader.start().resume()
+        idle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LiveTheme.hiddenDelayMs + 100))
+        assertSame(shown, reader.get())
+        assertEquals(page, reader.get().findViewById<TextView>(R.id.viewer_page_text).text.toString())
+        assertTrue(!LiveTheme.stale(reader.get()))
+        // Another screen behind was made again, with the new colors.
+        assertTrue(oldAbout !== about.get())
+        val ink = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.INK)!!)
+        assertEquals(ink.light.getValue(ThemeRole.PRIMARY), color(about.get(), primary))
     }
 }

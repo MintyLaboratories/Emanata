@@ -10,6 +10,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import minty.emanata.ui.PureBlack
@@ -17,22 +18,18 @@ import java.io.File
 import java.util.WeakHashMap
 
 /**
- * Applies the chosen theme preset at once, without restarting the app: one ResourcesLoader (Android 11+)
- * lays the preset's colors ([ColorTable]) over the app's color resources in every activity ([attach]). A change
- * swaps the loader's table, so everything resolved afterwards takes the new colors; activities are made
- * again for the views already drawn: the one shown at once behind a short fade ([ThemeFade]), those
- * behind it before they show again. One that keeps through a day/night change (the reader, crop) is not
- * made again, keeping its page and zoom: it is told ([Retint]) and its new sheets and dialogs take the
- * new colors. Infinity, the app's own colors, needs no table. The application's own resources keep
- * the shipped colors ([ThemeResources.shipped]).
+ * Applies the chosen theme preset at once, without restarting the app: a ResourcesLoader (Android 11+)
+ * lays the preset's colors ([ColorTable]) over the app's color resources in each activity as it is made
+ * ([attach]). A change makes a new loader and makes the live activities again: the one shown at once
+ * behind a short fade ([ThemeFade]), those behind it before they show again. One that keeps through a
+ * day/night change (the reader, crop) is not made again, keeping its page and zoom, and keeps the colors
+ * it was made with, its sheets and dialogs too, until it is opened again. Infinity, the app's own colors,
+ * needs no loader. The application's own resources keep the shipped colors ([ThemeResources.shipped]).
  */
 object LiveTheme {
-    /** An activity that takes a theme change itself instead of being made again. */
-    fun interface Retint {
-        fun onThemeChanged()
-    }
 
     /** Presets need resource loaders: Android 11 and later. */
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.R)
     val supported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
 
     /** Bumped by every change; each live activity notes the one it was made with. */
@@ -44,8 +41,8 @@ object LiveTheme {
     var colors: ThemeColors? = null
         private set
 
+    /** The loader of [colors] (a ResourcesLoader), null for the app's own; replaced, not changed, so live activities keep theirs. */
     private var loader: Any? = null
-    private var provider: AutoCloseable? = null
     private val made = WeakHashMap<Activity, Int>()
     private var shown: Activity? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -60,35 +57,37 @@ object LiveTheme {
     fun register(app: Application) {
         if (!supported || registeredIn === app) return
         registeredIn = app
+        // A new process (or, in tests, a new application): no activity of an earlier one counts.
+        made.clear()
+        shown = null
         set(app, ThemeStore(app).colors(), remake = false)
         app.registerActivityLifecycleCallbacks(callbacks)
     }
 
-    /** Applies the chosen preset as stored now ([ThemeStore]), when it differs from what is shown. */
-    fun reload(context: Context) {
-        if (!supported) return
+    /**
+     * Applies the chosen preset as stored now ([ThemeStore]) when its colors differ from those shown; true
+     * when they did. The activity shown is made again unless not [remakeShown] (its caller makes it again).
+     */
+    fun reload(context: Context, remakeShown: Boolean = true): Boolean {
+        if (!supported) return false
         val now = ThemeStore(context).colors()
-        if (now != colors) set(context.applicationContext, now, remake = true)
+        if (now == colors) return false
+        set(context.applicationContext, now, remake = true, remakeShown = remakeShown)
+        return true
     }
 
-    /** Lays [next] over the app's colors (null: the app's own), then makes the live activities again unless not [remake]. */
-    private fun set(context: Context, next: ThemeColors?, remake: Boolean) {
-        if (!supported) return
-        val l = loader() as ResourcesLoader
-        val old = provider
-        val fresh = next?.let { provider(context, it) }
-        colors = next
-        provider = fresh
-        l.setProviders(listOfNotNull(fresh))
-        old?.close()
-        // Activities made with the app's own colors carry no loader yet; one kept through the change ([Retint]) needs it.
-        if (next != null) for (activity in made.keys) if (!activity.isDestroyed) activity.resources.addLoaders(l)
-        generation++
-        if (remake) remakeLive()
-    }
-
+    /** A loader of its own laying [colors] over the resources it is added to, as the Theme screen's previews use. */
     @RequiresApi(Build.VERSION_CODES.R)
-    private fun loader(): Any = loader ?: ResourcesLoader().also { loader = it }
+    fun loaderFor(context: Context, colors: ThemeColors): ResourcesLoader = ResourcesLoader().apply { addProvider(provider(context, colors)) }
+
+    /** Lays [next] over the app's colors for activities made from now on (null: the app's own), then makes the live ones again unless not [remake]. */
+    private fun set(context: Context, next: ThemeColors?, remake: Boolean, remakeShown: Boolean = true) {
+        if (!supported) return
+        loader = next?.let { loaderFor(context, it) }
+        colors = next
+        generation++
+        if (remake) remakeLive(remakeShown)
+    }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun provider(context: Context, colors: ThemeColors): ResourcesProvider {
@@ -125,17 +124,16 @@ object LiveTheme {
     fun attach(base: Context): Context {
         if (!supported || !registered) return base
         refreshSystem(base)
-        // With the app's own colors nothing is laid over; a change adds the loader to live activities ([set]).
-        if (colors != null) (loader as? ResourcesLoader)?.let { base.resources.addLoaders(it) }
+        (loader as? ResourcesLoader)?.let { base.resources.addLoaders(it) }
         return base
     }
 
     /** True when [activity] was made before the last change. */
     fun stale(activity: Activity): Boolean = made[activity]?.let { it != generation } == true
 
-    private fun remakeLive() {
+    private fun remakeLive(shownToo: Boolean) {
         val front = shown
-        if (front != null && stale(front)) remake(front, fade = true)
+        if (shownToo && front != null && stale(front)) remake(front, fade = true)
         main.removeCallbacks(flush)
         main.postDelayed(flush, hiddenDelayMs)
     }
@@ -150,7 +148,6 @@ object LiveTheme {
         if (activity.isFinishing || activity.isDestroyed) return
         if (keeps(activity)) {
             made[activity] = generation
-            (activity as? Retint)?.onThemeChanged()
             return
         }
         if (fade) ThemeFade.capture(activity)
@@ -202,9 +199,7 @@ object LiveTheme {
     internal fun resetForTest() {
         made.clear()
         shown = null
-        if (supported && loader != null) (loader as ResourcesLoader).setProviders(emptyList())
-        provider?.close()
-        provider = null
+        loader = null
         colors = null
         main.removeCallbacks(flush)
     }

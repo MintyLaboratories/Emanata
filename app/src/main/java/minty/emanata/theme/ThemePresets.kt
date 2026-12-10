@@ -2,6 +2,7 @@ package minty.emanata.theme
 
 import android.content.Context
 import android.os.Build
+import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 
 /**
@@ -21,6 +22,7 @@ object ThemePresets {
     /** Built-in ids in the order the Theme screen lists them. */
     val ORDER = listOf(INFINITY, STRAWBERRY, SYSTEM, EMANATA, NEWSPRINT, INK, PUMPKIN, ANAGLYPH)
 
+    @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.S)
     val systemSupported: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     /** Every built-in available here, in [ORDER]. */

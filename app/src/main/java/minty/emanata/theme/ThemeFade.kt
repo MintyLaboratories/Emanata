@@ -41,6 +41,9 @@ object ThemeFade {
         cover.animate().alpha(0f).setDuration(FADE_MS).withEndAction { decor.removeView(cover) }.start()
     }
 
+    /** True while a screen is kept and not yet played. */
+    internal val pending: Boolean get() = shot != null
+
     /** Tags the fading cover, for tests. */
     const val TAG = "theme-fade"
 }

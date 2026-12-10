@@ -39,6 +39,12 @@ class ThemeRolesTest {
         "LetterIcon.kt" to "a fixed palette of dark colors under white letters (at least 4.5:1)"
     )
 
+    /** Code naming color resources on purpose, and why. */
+    private val colorResourcesAllowed = mapOf(
+        "ThemeResources.kt" to "maps each theme role to the color resource a preset sets",
+        "ThemePresets.kt" to "reads the wallpaper's colors (android.R.color.system_*) for the System preset"
+    )
+
     private fun parse(file: File): Element {
         val text = file.readText().removePrefix("﻿")
         return DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
@@ -98,8 +104,7 @@ class ThemeRolesTest {
         val found = File("src/main/java/minty/emanata/ui").walk().filter { it.extension == "kt" && it.name !in codeAllowed }
             .flatMap { f -> f.readLines().withIndex().filter { literal.containsMatchIn(it.value) }.map { "${f.name}:${it.index + 1}: ${it.value.trim()}" } }
             .toList()
-        // ThemeResources maps each theme role to the color resource a preset sets.
-        val colorResources = File("src/main/java").walk().filter { it.extension == "kt" && it.name != "ThemeResources.kt" }
+        val colorResources = File("src/main/java").walk().filter { it.extension == "kt" && it.name !in colorResourcesAllowed }
             .flatMap { f -> f.readLines().withIndex().filter { "R.color." in it.value }.map { "${f.name}:${it.index + 1}" } }
             .toList()
         assertEquals("Literal colors in UI code; resolve a theme role with MaterialColors.getColor", emptyList<String>(), found + colorResources)

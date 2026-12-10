@@ -461,9 +461,14 @@ internal object Sessions {
                     val sizes = if (slot == null) usual else {
                         val chosen = slot.choice.size
                         if (chosen > 0) {
-                            // A size on trial runs this open's pages first; one that no longer fits is given up.
+                            // A size on trial runs this open's pages first; one undecided after a few opens is dropped, one past this open's memory waits.
+                            val c = slot.choice
+                            if (c.trial > 0 && (c.trial <= chosen || c.opens >= TileTiming.TRIAL_OPENS)) {
+                                Log.i(TAG, "$name: $precision, ${c.trial} px tiles on trial undecided after ${c.opens} opens: dropped")
+                                slot.save(c.copy(trial = 0, misses = 0, opens = 0))
+                            }
                             val trial = slot.choice.trial
-                            if (trial > 0 && (trial <= chosen || trial !in wide)) slot.save(slot.choice.trialFailed())
+                            if (trial > 0 && trial !in wide) Log.i(TAG, "$name: $precision, $trial px tiles on trial do not fit in ${budget shr 20} MB now: a later open")
                             (listOf(trial).filter { it > chosen && it in wide } + wide.filter { it <= chosen } + usual).distinct()
                         } else if (chosen == TileChoice.NONE || timings == null && slot.choice.timings >= TileTiming.MAX_TIMINGS) {
                             // None passed when timed, or timed as often as may be: the usual sizes, untimed.
@@ -482,7 +487,7 @@ internal object Sessions {
                                 Log.i(TAG, "$name: $precision tiles timed: ${t.joinToString()}")
                                 TileTiming.blamed(t, maxTile)?.let { slot.failed(it) } ?: slot.trying(0)
                             }
-                            TileTiming.rank(t, g, budget).also { r ->
+                            TileTiming.rank(t, g, budget, tried = slot.choice.tried).also { r ->
                                 Log.i(TAG, "$name: $precision sizes by a ${TileTiming.PAGE.width}x${TileTiming.PAGE.height} page's time: " +
                                     r.joinToString { s -> "$s px ${TileTiming.pageMs(t.first { it.size == s }, g)} ms" })
                             }.plus(usual).distinct()
@@ -499,21 +504,28 @@ internal object Sessions {
                         val check = try {
                             ModelProbe.verify(model, cpu, g, size, cpuSize, canceled)
                         } catch (e: ModelProbe.Unfit) {
-                            if (slot == null || size <= maxTile || e.reason != ModelRefusal.DOES_NOT_RUN || e.reference) throw e
-                            Log.w(TAG, "$name: $precision, $size px tiles fail to run: smaller from now on")
-                            slot.failed(size)
+                            if (slot == null || e.reference) throw e
+                            if (size > maxTile && e.reason == ModelRefusal.DOES_NOT_RUN) {
+                                Log.w(TAG, "$name: $precision, $size px tiles fail to run: smaller from now on")
+                                slot.failed(size)
+                            } else if (onTrial) {
+                                Log.w(TAG, "$name: $precision, $size px tiles on trial: ${e.message}; given up")
+                                slot.save(slot.choice.trialFailed())
+                            } else throw e
                             continue
                         } catch (e: BufferTooLarge) {
                             Log.w(TAG, "$name: $precision, $size px tiles: ${e.message}; trying smaller")
                             if (slot != null && size > maxTile) slot.failed(size)
-                            if (onTrial) slot?.let { it.save(it.choice.trialFailed()) }
+                            // At or below the cap the ceiling stays: the trial alone is given up.
+                            if (onTrial) slot.save(slot.choice.trialFailed())
                             continue
                         } finally {
                             if (unproven) slot?.trying(0)
                         }
                         Log.i(TAG, "$name: $precision, $size px tiles, margin ${g.margin}: $check (${SystemClock.elapsedRealtime() - t0} ms)")
                         if (check.passes) anyPassed = true else anyFailed = true
-                        if (onTrial && (!check.passes || check.peakBytes > budget)) slot?.let { it.save(it.choice.trialFailed()) }
+                        // A trial whose check fails is given up; one over this open's memory waits for a later open.
+                        if (onTrial && !check.passes) slot.save(slot.choice.trialFailed())
                         if (check.passes && check.peakBytes > budget) {
                             Log.w(TAG, "$name: $precision, $size px tiles held ${check.peakBytes shr 20} MB, over ${budget shr 20} MB")
                             continue
@@ -524,58 +536,17 @@ internal object Sessions {
                             if (slot != null && (slot.choice.size <= 0 || choiceFailed)) {
                                 val t = timings
                                 slot.save(
-                                    if (t == null) slot.choice.copy(size = size, trying = 0)
+                                    if (t == null) slot.choice.let { c -> c.copy(size = size, trying = 0, misses = if (c.trial > 0) c.misses else 0) }
                                     else {
                                         val trial = TileTiming.trial(t, g, budget, size, slot.choice.tried)
                                         if (trial > 0) Log.i(TAG, "$name: $trial px tiles, timed past ${TileTiming.TIMED_MS} ms, run the next open's pages on trial")
-                                        slot.choice.copy(size = size, trying = 0, timings = slot.choice.timings + 1, tileMs = TileTiming.tileMs(t), trial = trial)
+                                        slot.choice.copy(size = size, trying = 0, timings = slot.choice.timings + 1, tileMs = TileTiming.tileMs(t), trial = trial, misses = 0, opens = 0)
                                     }
                                 )
                             }
+                            if (onTrial) slot.save(slot.choice.copy(opens = slot.choice.opens + 1))
                             val tooLarge = if (slot != null && size > maxTile) { { slot.failed(size) } } else null
-                            // The next larger candidate that fits: pages fast enough for it have the sizes timed again, as do pages too slow in a size past the default.
-                            val next = wide.filter { it > size && it in candidates }.minOrNull()
-                            val paced = if (slot != null && onTrial) {
-                                // Pages decide: the size is kept once one ends its tiles in time and sooner, given up after a few that do not.
-                                val hear: (RunStats) -> Unit = { stats ->
-                                    val c = slot.choice
-                                    if (c.trial == size) {
-                                        val pace = TileTiming.pace(stats)
-                                        when (TileTiming.trialPasses(c, stats, g)) {
-                                            true -> {
-                                                Log.i(TAG, "$name: $size px tiles on trial took $pace ms in a page: kept in place of ${c.size} px")
-                                                slot.save(c.copy(size = size, trial = 0, misses = 0, tileMs = c.tileMs + (size to (pace ?: 0L))))
-                                            }
-                                            false -> slot.save(c.trialMissed().also {
-                                                val given = if (it.trial == 0) "given up, ${c.size} px from the next open" else "miss ${it.misses} of ${TileTiming.TRIAL_PAGES}"
-                                                Log.i(TAG, "$name: $size px tiles on trial took $pace ms in a page: $given")
-                                            })
-                                            null -> {}
-                                        }
-                                    }
-                                }
-                                hear
-                            } else if (slot != null && slot.choice.timings < TileTiming.MAX_TIMINGS) {
-                                var slow = 0
-                                val hear: (RunStats) -> Unit = { stats ->
-                                    val c = slot.choice
-                                    if (c.size == size) {
-                                        // With a size on trial, the next open's pages answer for it, not a new timing.
-                                        if (next != null && c.trial == 0 && TileTiming.roomGrew(c, stats, size, next)) {
-                                            Log.i(TAG, "$name: pages say $next px tiles would now take at most ${TileTiming.TILE_MS} ms: timed again at the next open")
-                                            slot.retime()
-                                        } else if (size > maxTile && TileTiming.tooSlow(stats)) {
-                                            if (++slow >= TileTiming.SLOW_PAGES) {
-                                                Log.i(TAG, "$name: $size px tiles took past ${TileTiming.TILE_MS * TileTiming.SPIKE} ms for $slow pages: timed again at the next open")
-                                                slot.retime()
-                                            }
-                                        } else if (TileTiming.pace(stats) != null) {
-                                            slow = 0
-                                        }
-                                    }
-                                }
-                                hear
-                            } else null
+                            val paced = slot?.let { s -> hearer(s, name, size, maxTile, g, wide.filter { it in candidates }) }
                             val px = size.toLong() * size
                             val perPixel = max(measured * element / 4, check.peakBytes / px)
                             // The check's last run was a tile of this size: its largest buffer grows with the tile's pixels.
@@ -616,5 +587,65 @@ internal object Sessions {
             }
         }
         return null
+    }
+
+    /**
+     * What a session of model [name] in [size] tiles at [geometry] does with each page's run,
+     * by [slot]'s choice as it then stands: a size on trial is kept or given up
+     * ([TileTiming.trialPasses]), a choice [TileChoice.proving] itself is kept or given up for
+     * a smaller one ([TileTiming.pickPasses], [TileTiming.fallback]), and a choice of size
+     * timed while the device was slow, or past [maxTile] and now too slow, is timed again at
+     * the next open ([TileTiming.roomGrew] for the next of [larger], [TileTiming.tooSlow]).
+     * Every paced page's tile time is kept ([TileChoice.paces]).
+     */
+    private fun hearer(slot: TileSlot, name: String, size: Int, maxTile: Int, geometry: Geometry, larger: List<Int>): (RunStats) -> Unit {
+        var slow = 0
+        return { stats ->
+            val c = slot.choice
+            val pace = TileTiming.pace(stats)
+            val heard = if (pace != null && (c.size == size || c.trial == size)) c.copy(paces = c.paces + (size to pace)) else c
+            when {
+                c.trial == size -> when (TileTiming.trialPasses(c, stats, geometry)) {
+                    true -> {
+                        Log.i(TAG, "$name: $size px tiles on trial took $pace ms in a page: kept in place of ${c.size} px")
+                        slot.save(heard.copy(size = size, trial = 0, misses = 0, opens = 0, tileMs = c.tileMs + (size to pace!!)))
+                    }
+                    false -> slot.save(heard.trialMissed().also {
+                        val given = if (it.trial == 0) "given up, ${c.size} px from the next open" else "miss ${it.misses} of ${TileTiming.TRIAL_PAGES}"
+                        Log.i(TAG, "$name: $size px tiles on trial took $pace ms in a page: $given")
+                    })
+                    null -> {}
+                }
+                c.size != size -> {}
+                c.proving -> when (TileTiming.pickPasses(stats)) {
+                    true -> {
+                        Log.i(TAG, "$name: $size px tiles, timed at ${c.tileMs[size]} ms, took $pace ms in a page: kept")
+                        slot.save(heard.copy(misses = 0, tileMs = c.tileMs + (size to pace!!)))
+                    }
+                    false -> slot.save(heard.pickMissed(TileTiming.fallback(heard, geometry)).also {
+                        val given = if (it.size != size) "given up, ${if (it.size > 0) "${it.size} px" else "timed again"} from the next open" else "miss ${it.misses} of ${TileTiming.TRIAL_PAGES}"
+                        Log.i(TAG, "$name: $size px tiles, timed at ${c.tileMs[size]} ms, took $pace ms in a page: $given")
+                    })
+                    null -> {}
+                }
+                c.timings < TileTiming.MAX_TIMINGS -> {
+                    slot.save(heard)
+                    // The next larger size not given up; with a size on trial, its pages answer for it, not a new timing.
+                    val next = larger.filter { it > size && it !in c.tried }.minOrNull()
+                    if (next != null && c.trial == 0 && TileTiming.roomGrew(c, stats, size, next)) {
+                        Log.i(TAG, "$name: pages say $next px tiles would now take at most ${TileTiming.TILE_MS} ms: timed again at the next open")
+                        slot.retime()
+                    } else if (size > maxTile && TileTiming.tooSlow(stats)) {
+                        if (++slow >= TileTiming.SLOW_PAGES) {
+                            Log.i(TAG, "$name: $size px tiles took past ${TileTiming.TILE_MS * TileTiming.SPIKE} ms for $slow pages: timed again at the next open")
+                            slot.retime()
+                        }
+                    } else if (pace != null) {
+                        slow = 0
+                    }
+                }
+                else -> slot.save(heard)
+            }
+        }
     }
 }

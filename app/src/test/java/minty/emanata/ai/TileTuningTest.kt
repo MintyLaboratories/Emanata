@@ -163,6 +163,57 @@ class TileTuningTest {
     }
 
     @Test
+    fun aTrialIsJudgedAgainstTheChosenSizesPagesWhereKnown() {
+        val g = Geometry(2, 0, 5)
+        // 256 px timed at 70 ms (2.45 s a page), its pages at 50 (1.75 s); 384 px pages at 140 ms take 2.1 s.
+        val c = TileChoice(256, tileMs = mapOf(256 to 70L), trial = 384)
+        fun page(ms: Long) = RunStats(8, 15, LongArray(8) { if (it == 0) 400 else ms }, 2000)
+        assertEquals("sooner than the timed tiles", true, TileTiming.trialPasses(c, page(140), g))
+        assertEquals("not sooner than its pages", false, TileTiming.trialPasses(c.copy(paces = mapOf(256 to 50L)), page(140), g))
+        assertEquals("another size's pace says nothing of it", true, TileTiming.trialPasses(c.copy(paces = mapOf(192 to 10L)), page(140), g))
+    }
+
+    @Test
+    fun sizesGivenUpOnPagesAreNotRanked() {
+        val g = Geometry(2, 0, 5)
+        val t = listOf(timing(192, 50), timing(256, 70), timing(384, 150))
+        assertEquals(listOf(384, 256, 192), TileTiming.rank(t, g))
+        assertEquals(listOf(256, 192), TileTiming.rank(t, g, tried = setOf(384)))
+    }
+
+    @Test
+    fun aChoiceTimedPastThePagesBoundIsJudgedByItsPages() {
+        val g = Geometry(2, 0, 5)
+        val timed = mapOf(192 to 60L, 256 to 119L, 384 to 231L, 512 to 200L)
+        val c = TileChoice(512, tileMs = timed)
+        assertTrue(c.proving)
+        assertFalse("within the pages' bound", c.copy(tileMs = timed + (512 to TileTiming.TILE_MS)).proving)
+        assertFalse("a size on trial is judged instead", c.copy(trial = 768).proving)
+        assertFalse("no choice", c.copy(size = 0).proving)
+        assertFalse("past the spike (never ranked)", c.copy(tileMs = timed + (512 to Long.MAX_VALUE)).proving)
+        fun page(ms: Long) = RunStats(8, 12, LongArray(8) { if (it == 0) 400 else ms }, 2000)
+        assertEquals(true, TileTiming.pickPasses(page(TileTiming.TILE_MS)))
+        assertEquals(false, TileTiming.pickPasses(page(TileTiming.TILE_MS + 1)))
+        assertNull(TileTiming.pickPasses(RunStats(3, 12, longArrayOf(400, 90, 90), 600)))
+        // Falls back to the smaller size that takes a page through soonest within the bound, by its pages' pace where known.
+        assertEquals("384 px, 80 ms in pages", 384, TileTiming.fallback(c.copy(paces = mapOf(384 to 80L)), g))
+        assertEquals("as timed: 192 px (54 tiles at 60 ms against 35 at 119)", 192, TileTiming.fallback(c, g))
+        assertEquals("not one given up", 192, TileTiming.fallback(c.copy(paces = mapOf(384 to 80L), tried = setOf(384)), g))
+        assertEquals("only smaller ones", 0, TileTiming.fallback(c.copy(size = 192), g))
+        assertEquals("none within the bound", 0, TileTiming.fallback(c.copy(tileMs = mapOf(192 to 151L, 512 to 200L)), g))
+        // Misses count to the given up, which takes the fallback in its place.
+        var m = c
+        repeat(TileTiming.TRIAL_PAGES - 1) { n ->
+            m = m.pickMissed(384)
+            assertEquals(c.copy(misses = n + 1), m)
+        }
+        assertEquals(c.copy(size = 384, tried = setOf(512)), m.pickMissed(384))
+        assertEquals("0: timed again", c.copy(size = 0, tried = setOf(512)), m.pickMissed(0))
+        val within = TileChoice(384, tileMs = mapOf(384 to 97L))
+        assertEquals("not proving: nothing to miss", within, within.pickMissed(256))
+    }
+
+    @Test
     fun onlyASizeLeftOutForItsTimedTimeIsTimedAgainForFastPages() {
         val fast = RunStats(6, 70, longArrayOf(300, 40, 40, 40, 40, 40), 500)
         assertFalse("within the timed bound: lost on cost", TileTiming.roomGrew(TileChoice(192, tileMs = mapOf(256 to TileTiming.TIMED_MS)), fast, 192, 256))
@@ -475,10 +526,29 @@ class TileTuningTest {
         choices.put("a", given)
         assertEquals(given, TileChoices(dir).get("a"))
         assertEquals("no trial written when none", "256 2147483647 0 1 tried=384 tried=512", file.readText().trim())
+        val paced = TileChoice(384, 511, 0, 2, mapOf(384 to 231L), misses = 1, opens = 2, paces = mapOf(384 to 94L, 256 to 60L))
+        choices.put("a", paced)
+        assertEquals(paced, TileChoices(dir).get("a"))
+        assertEquals("384 511 0 2 384:231 misses=1 opens=2 pace=256:60 pace=384:94", file.readText().trim())
+        file.writeText("256 511 0 2 384:210 trial=384 opens=-1\n")
+        assertEquals(TileChoice(), choices.get("a"))
         file.writeText("256 511 0 2 384:210 trial=384 misses=-1\n")
         assertEquals(TileChoice(), choices.get("a"))
         file.writeText("256 511 0 2 384:210\n")
         assertEquals("written before trials", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
+    }
+
+    @Test
+    fun aSizeGivenUpStaysGivenUpWhenAnotherSessionSaves() {
+        val choices = TileChoices(tmp.newFolder())
+        choices.put("a", TileChoice(256, timings = 1, trial = 384))
+        val older = TileSlot(choices, "a")
+        val newer = TileSlot(choices, "a")
+        newer.save(newer.choice.trialFailed())
+        assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), choices.get("a"))
+        older.retime()
+        assertEquals(TileChoice(0, timings = 1, tried = setOf(384)), choices.get("a"))
+        assertEquals(setOf(384), older.choice.tried)
     }
 
     @Test
@@ -511,8 +581,8 @@ class TileTuningTest {
 
     private fun gpuWidths(runtime: FakeRuntime) = (runtime.opened.last() as Clocked).widths
 
-    /** What is kept for the model in fp16, less its tile times ([TileChoice.tileMs]). */
-    private fun kept(dir: File) = keptTimes(dir).copy(tileMs = emptyMap())
+    /** What is kept for the model in fp16, less its tile times ([TileChoice.tileMs], [TileChoice.paces]). */
+    private fun kept(dir: File) = keptTimes(dir).copy(tileMs = emptyMap(), paces = emptyMap())
 
     private fun keptTimes(dir: File) = TileChoices(dir).get("Test GPU|fp16|model-a")
 
@@ -749,14 +819,15 @@ class TileTuningTest {
         val dir = tmp.newFolder()
         val first = timedWithTrial(dir)
         // Pages at 256 px fast enough for 384 px: the trial answers that, not a new timing.
-        first.heard(page(30))
+        first.heard(page(60))
         assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+        assertEquals("the page's pace kept", 60L, keptTimes(dir).paces[256])
         val trial = runtime(::trialMs)
         val s = open(trial, tuning(dir))
         assertEquals("the next open runs pages in the trial size", 384, s.size)
         assertTrue(gpuWidths(trial).all { it == 384 })
         s.heard(RunStats(3, 15, longArrayOf(400, 90, 90), 600))
-        assertEquals("too few tiles say nothing", TileChoice(256, timings = 1, trial = 384), kept(dir))
+        assertEquals("too few tiles say nothing", TileChoice(256, timings = 1, trial = 384, opens = 1), kept(dir))
         s.heard(page(96))
         assertEquals(TileChoice(384, timings = 1), kept(dir))
         assertEquals("the page's tile time", 96L, keptTimes(dir).tileMs[384])
@@ -779,19 +850,23 @@ class TileTuningTest {
         val s = open(runtime(::trialMs), tuning(dir))
         assertEquals(384, s.size)
         s.heard(page(TileTiming.TILE_MS + 10))
-        assertEquals(TileChoice(256, timings = 1, trial = 384, misses = 1), kept(dir))
+        assertEquals(TileChoice(256, timings = 1, trial = 384, misses = 1, opens = 1), kept(dir))
         // Misses count across opens.
         val again = open(runtime(::trialMs), tuning(dir))
         assertEquals(384, again.size)
         repeat(TileTiming.TRIAL_PAGES - 2) { again.heard(page(160)) }
-        assertEquals(TileChoice(256, timings = 1, trial = 384, misses = TileTiming.TRIAL_PAGES - 1), kept(dir))
+        assertEquals(TileChoice(256, timings = 1, trial = 384, misses = TileTiming.TRIAL_PAGES - 1, opens = 2), kept(dir))
         again.heard(page(160))
         assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
         again.heard(page(96))
         assertEquals("given up: later pages say nothing", TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
         val back = runtime(::trialMs)
-        assertEquals(256, open(back, tuning(dir)).size)
+        val backAt = open(back, tuning(dir))
+        assertEquals(256, backAt.size)
         assertTrue("not tried again", gpuWidths(back).none { it > 256 })
+        // Pages with room for 384 px (60 ms x 2.25) do not have it timed again; 512 px, the next not given up, has none.
+        backAt.heard(page(60))
+        assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
         // Timed again: 384 px is still past the bound, and not put on trial again.
         TileSlot(TileChoices(dir), "Test GPU|fp16|model-a").retime()
         val retimed = runtime(::trialMs)
@@ -837,5 +912,145 @@ class TileTuningTest {
         val next = runtime(::trialMs)
         assertEquals(256, open(next, tuning(dir)).size)
         assertTrue(gpuWidths(next).none { it > 256 })
+    }
+
+    @Test
+    fun aSizeGivenUpIsNotTakenWhenTimedWithinTheBoundAgain() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        val s = open(runtime(::trialMs), tuning(dir))
+        repeat(TileTiming.TRIAL_PAGES) { s.heard(page(160)) }
+        assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
+        // Timed again with 384 px now at 150 ms: it would take a page through sooner (15 x 150 against 35 x 70), but its pages gave it up.
+        TileSlot(TileChoices(dir), "Test GPU|fp16|model-a").retime()
+        val retimed = runtime({ w -> if (w in 257..384) TileTiming.TILE_MS else trialMs(w) })
+        assertEquals(256, open(retimed, tuning(dir)).size)
+        assertEquals(TileChoice(256, timings = 2, tried = setOf(384)), kept(dir))
+    }
+
+    @Test
+    fun aChoiceTimedPastThePagesBoundIsKeptOrGivenUpByItsPages() {
+        val dir = tmp.newFolder()
+        // 384 px timed at 188 ms: within the timed bound, past the pages'; 512 px estimated past 300 ms, not timed.
+        val first = runtime({ w -> if (w <= 192) 90 else if (w <= 256) 110 else if (w <= 384) 188 else 400 })
+        val s = open(first, tuning(dir))
+        assertEquals(384, s.size)
+        assertFalse("512 px not timed", 512 in gpuWidths(first))
+        assertEquals(TileChoice(384, timings = 1), kept(dir))
+        assertTrue(keptTimes(dir).proving)
+        // Its first page ends its tiles within 150 ms: kept, at the page's time.
+        s.heard(page(80))
+        assertEquals(80L, keptTimes(dir).tileMs[384])
+        assertFalse(keptTimes(dir).proving)
+        // The next has room for 512 px (80 ms x 1.78 = 142): timed again, and 512 px at 170 ms is taken.
+        s.heard(page(80))
+        assertEquals(TileChoice(0, timings = 1), kept(dir))
+        val slowly = { w: Int -> if (w <= 192) 41L else if (w <= 256) 119L else if (w <= 384) 231L else 170L }
+        val big = open(runtime(slowly), tuning(dir))
+        assertEquals(512, big.size)
+        assertEquals(TileChoice(512, timings = 2), kept(dir))
+        // Its pages run its tiles at 205 ms: after three it is given up, for 384 px, which its pages ran at 80 ms.
+        repeat(TileTiming.TRIAL_PAGES - 1) { big.heard(page(205)) }
+        assertEquals(TileChoice(512, timings = 2, misses = TileTiming.TRIAL_PAGES - 1), kept(dir))
+        big.heard(page(205))
+        assertEquals(TileChoice(384, timings = 2, tried = setOf(512)), kept(dir))
+        big.heard(page(205))
+        assertEquals("given up: later pages say nothing", TileChoice(384, timings = 2, tried = setOf(512)), kept(dir))
+        // Next open: 384 px, untimed; timed at 231 ms, it proves itself on its pages; 512 px is not timed again for pages with room for it.
+        val back = runtime(slowly)
+        val again = open(back, tuning(dir))
+        assertEquals(384, again.size)
+        assertTrue(gpuWidths(back).all { it == 384 })
+        assertTrue(keptTimes(dir).proving)
+        again.heard(page(94))
+        again.heard(page(60))
+        assertEquals(TileChoice(384, timings = 2, tried = setOf(512)), kept(dir))
+        assertEquals(94L, keptTimes(dir).tileMs[384])
+    }
+
+    @Test
+    fun aChoiceGivenUpWithNoSmallerSizeInTimeIsTimedAgain() {
+        val dir = tmp.newFolder()
+        // Every size past the pages' bound; 256 px the fastest page, within the timed one.
+        val s = open(runtime({ w -> if (w <= 192) 155 else if (w <= 256) 160 else 400 }), tuning(dir))
+        assertEquals(256, s.size)
+        repeat(TileTiming.TRIAL_PAGES) { s.heard(page(170)) }
+        assertEquals(TileChoice(0, timings = 1, tried = setOf(256)), kept(dir))
+        assertEquals("timed again: 256 px left out", 192, open(runtime({ w -> if (w <= 192) 155 else if (w <= 256) 160 else 400 }), tuning(dir)).size)
+        assertEquals(TileChoice(192, timings = 2, tried = setOf(256)), kept(dir))
+    }
+
+    @Test
+    fun aTrialShortOfMemoryWaitsForALaterOpen() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        // 200 MB: 384 px tiles (about 226 MB by the estimate) do not fit.
+        val low = runtime(::trialMs)
+        val s = Sessions.open(low, fakeFiles(tmp.root), threads = 4, memoryBytes = 200L shl 20, tuning = tuning(dir), clock = { now[0] })!!
+        assertEquals(256, s.size)
+        assertTrue(gpuWidths(low).none { it > 256 })
+        assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+        val full = runtime(::trialMs)
+        assertEquals("run at the next open with the memory", 384, open(full, tuning(dir)).size)
+        assertEquals(TileChoice(256, timings = 1, trial = 384, opens = 1), kept(dir))
+    }
+
+    @Test
+    fun aTrialHoldingMoreThanTheBudgetWaitsForALaterOpen() {
+        val dir = tmp.newFolder()
+        // 3,000 bytes a pixel: 384 px tiles hold 442 MB, within 512 MB, past 300.
+        val heavy = { FakeModel(bytesPerPixel = 3000) }
+        assertEquals(256, open(runtime(::trialMs, heavy), tuning(dir)).size)
+        assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+        val low = runtime(::trialMs, heavy)
+        val s = Sessions.open(low, fakeFiles(tmp.root), threads = 4, memoryBytes = 300L shl 20, tuning = tuning(dir), clock = { now[0] })!!
+        assertEquals(256, s.size)
+        assertTrue("checked, over the budget", 384 in gpuWidths(low))
+        assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+        assertEquals(384, open(runtime(::trialMs, heavy), tuning(dir)).size)
+    }
+
+    @Test
+    fun aTrialThatFailsAtOrBelowTheCapIsGivenUpAndTheCeilingStays() {
+        // Tiles up to 384 px without tuning; 512 px may be chosen, so the sizes are timed.
+        fun openAt(rt: FakeRuntime, dir: File) = Sessions.open(rt, fakeFiles(tmp.root), threads = 4, maxTile = 384, tuning = tuning(dir), clock = { now[0] })!!
+        for (failing in listOf({ FakeModel(bufferAbove = 256) }, { FakeModel(failsAbove = 256) })) {
+            val dir = tmp.newFolder()
+            assertEquals(256, openAt(runtime(::trialMs), dir).size)
+            assertEquals(TileChoice(256, timings = 1, trial = 384), kept(dir))
+            val s = openAt(runtime(::trialMs, failing), dir)
+            assertTrue("fp16 kept", s.fp16)
+            assertEquals(256, s.size)
+            assertEquals(TileChoice(256, timings = 1, tried = setOf(384)), kept(dir))
+        }
+    }
+
+    @Test
+    fun aTrialUndecidedAfterSeveralOpensIsDropped() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        repeat(TileTiming.TRIAL_OPENS) { n ->
+            val s = open(runtime(::trialMs), tuning(dir))
+            assertEquals(384, s.size)
+            // Pages too small for a pace.
+            s.heard(RunStats(3, 15, longArrayOf(400, 90, 90), 600))
+            assertEquals(TileChoice(256, timings = 1, trial = 384, opens = n + 1), kept(dir))
+        }
+        val last = runtime(::trialMs)
+        assertEquals(256, open(last, tuning(dir)).size)
+        assertTrue(gpuWidths(last).none { it > 256 })
+        assertEquals("dropped, not given up", TileChoice(256, timings = 1), kept(dir))
+    }
+
+    @Test
+    fun aTrialThatPassesHandsItsSessionToTheChoicesHearing() {
+        val dir = tmp.newFolder()
+        timedWithTrial(dir)
+        val s = open(runtime(::trialMs), tuning(dir))
+        s.heard(page(96))
+        assertEquals(TileChoice(384, timings = 1), kept(dir))
+        // Its next page has room for 512 px (50 ms x 1.78 = 89), left out at 400 ms: timed again.
+        s.heard(page(50))
+        assertEquals(TileChoice(0, timings = 1), kept(dir))
     }
 }

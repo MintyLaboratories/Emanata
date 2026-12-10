@@ -3159,7 +3159,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     private fun tapAction(x: Float, y: Float): TapZones.Action {
         val zones = if (mode == MODE_CONTINUOUS) TapZones.DISABLED else prefs.tapZonesFor(topToBottom())
         val rtl = readingDir == "rtl" && mode == MODE_PAGED
-        return zones.action(x, y, rtl, prefs.mirrorTapZones)
+        return zones.action(x, y, rtl, prefs.mirrorTapZones, prefs.tapZoneWidth)
     }
 
     /**

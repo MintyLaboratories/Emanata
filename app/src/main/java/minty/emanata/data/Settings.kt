@@ -18,6 +18,7 @@ import minty.emanata.net.RemoteChannel
 import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.TallPages
+import minty.emanata.reader.TapZones
 
 /** Library screen settings as one value, so a screen can diff what changed. */
 data class ListSettings(
@@ -105,6 +106,7 @@ data class ReaderSettings(
     val detectDirection: Boolean,
     val tapZones: String,
     val mirrorTapZones: Boolean,
+    val tapZoneWidth: Int = TapZones.DEFAULT_WIDTH,
     val volumeKeys: Boolean,
     val brightnessGesture: Boolean,
     val doubleTapZoom: Boolean,
@@ -152,6 +154,7 @@ data class ReaderSettings(
             detectDirection = p.detectDirection,
             tapZones = p.tapZones,
             mirrorTapZones = p.mirrorTapZones,
+            tapZoneWidth = p.tapZoneWidth,
             volumeKeys = p.volumeKeys,
             brightnessGesture = p.brightnessGesture,
             doubleTapZoom = p.doubleTapZoom,

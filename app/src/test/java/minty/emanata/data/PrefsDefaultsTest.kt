@@ -32,6 +32,31 @@ class PrefsDefaultsTest {
     }
 
     @Test
+    fun tapZonesAreFifteenPercentWide() {
+        val prefs = Prefs(context)
+        assertEquals(15, prefs.tapZoneWidth)
+        // The settings screen writes the same defaults.
+        PreferenceManager.setDefaultValues(context, R.xml.settings, true)
+        assertEquals(15, Prefs(context).tapZoneWidth)
+    }
+
+    @Test
+    fun theTapZoneWidthIsHeldTo5To33Percent() {
+        val prefs = Prefs(context)
+        prefs.tapZoneWidth = 2
+        assertEquals(5, prefs.tapZoneWidth)
+        prefs.tapZoneWidth = 50
+        assertEquals(33, prefs.tapZoneWidth)
+        prefs.tapZoneWidth = 20
+        assertEquals(20, prefs.tapZoneWidth)
+        // A value stored out of range (an edited backup) reads clamped.
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putInt(Prefs.KEY_TAP_ZONE_WIDTH, 90).commit()
+        assertEquals(33, prefs.tapZoneWidth)
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putInt(Prefs.KEY_TAP_ZONE_WIDTH, 0).commit()
+        assertEquals(5, prefs.tapZoneWidth)
+    }
+
+    @Test
     fun momentumScrollingIsOn() {
         assertTrue(Prefs(context).fling)
     }

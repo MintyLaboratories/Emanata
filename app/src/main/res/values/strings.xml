@@ -1464,7 +1464,10 @@ Built into the app; nothing to download. %2$s</string>
 
     <string name="pref_tap_zones">Tap zones (previous/next)</string>
     <string name="pref_tap_zones_mirror">Mirror left/right zones in right-to-left books</string>
-    <string name="tap_zones_disabled">Disabled</string>
+    <string name="tap_zones_disabled">Off</string>
+    <string name="tap_zones_off_desc">Taps at the edges act as in the middle: they show or hide the bars</string>
+    <string name="pref_tap_zone_width">Tap zone width</string>
+    <string name="pref_tap_zone_width_summary">%1$d %% of the screen at each end</string>
     <string name="tap_zones_left_right">Left / Right</string>
     <string name="tap_zones_right_left">Right / Left</string>
     <string name="tap_zones_top_bottom">Top / Bottom</string>

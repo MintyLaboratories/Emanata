@@ -76,7 +76,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 ### Gestures
 
-- Tap zone layout and right-to-left mirroring.
+- Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
 - Volume keys.
 - Brightness drag.
 - Double-tap zoom.

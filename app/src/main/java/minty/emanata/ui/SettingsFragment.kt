@@ -61,6 +61,7 @@ import minty.emanata.net.ShareBackup
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.TallPages
+import minty.emanata.reader.TapZones
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Locales
@@ -403,6 +404,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
         findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)?.let { setUpTallThreshold(it) }
         findPreference<ListPreference>("pref_wide_pages")?.let { setUpWidePages(it) }
+        setUpTapZones()
 
         findPreference<Preference>(Prefs.KEY_NETWORK_CACHE)?.setOnPreferenceChangeListener { _, value ->
             val bytes = ((value as String).toLongOrNull() ?: return@setOnPreferenceChangeListener false) shl 20
@@ -945,6 +947,24 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 String.format(Locale.getDefault(), "%.2f", p.value / 100.0),
                 String.format(Locale.getDefault(), "%.2f", TallPages.minAspect(p.value, aspect))
             )
+        }
+    }
+
+    /** The tap zone layout says what Off leaves at the edges; the width shows in percent and only while zones are on. */
+    private fun setUpTapZones() {
+        val width = findPreference<SeekBarPreference>(Prefs.KEY_TAP_ZONE_WIDTH)
+        width?.summaryProvider = Preference.SummaryProvider<SeekBarPreference> { p ->
+            getString(R.string.pref_tap_zone_width_summary, TapZones.clampWidth(p.value))
+        }
+        findPreference<ListPreference>("pref_tap_zone_layout")?.apply {
+            summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
+                if (TapZones.of(p.value) == TapZones.DISABLED) "${p.entry}\n${getString(R.string.tap_zones_off_desc)}" else p.entry
+            }
+            width?.isEnabled = TapZones.of(value) != TapZones.DISABLED
+            setOnPreferenceChangeListener { _, chosen ->
+                width?.isEnabled = TapZones.of(chosen as? String) != TapZones.DISABLED
+                true
+            }
         }
     }
 

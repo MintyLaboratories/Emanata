@@ -36,19 +36,25 @@ import minty.emanata.theme.ThemeKey
 import minty.emanata.theme.ThemePreset
 import minty.emanata.theme.ThemePresets
 import minty.emanata.theme.ThemeResources
+import minty.emanata.theme.ThemeRole
 import minty.emanata.theme.ThemeStore
+import minty.emanata.ui.colorpicker.ColorPickerDialog
 import minty.emanata.util.AppDispatchers
 
 /**
  * The Theme screen (F1025): Appearance (System / Light / Dark), the presets, a preview of real components
  * in the chosen preset's light and dark, and its key colors. Built-ins are read-only (Save as… copies one);
- * the user's own can be renamed, deleted, exported and changed key by key ([ColorEntry]). Every change
+ * the user's own can be renamed, deleted, exported and changed key by key ([ColorPickerDialog]). Every change
  * applies at once ([LiveTheme]): this screen is made again behind a short fade.
  */
 class ThemeActivity : ThemedActivity() {
     private lateinit var store: ThemeStore
     private lateinit var prefs: Prefs
     private var dialog: AlertDialog? = null
+
+    /** The key color the open picker edits; kept through recreation so its answer lands on the same key. */
+    private data class Editing(val presetId: String, val key: ThemeKey, val dark: Boolean)
+    private var editing: Editing? = null
 
     /** Exports the chosen preset, as the Export button does: it is still the chosen one when the file comes back. */
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -97,8 +103,27 @@ class ThemeActivity : ThemedActivity() {
         val toolbar = findViewById<MaterialToolbar>(R.id.theme_toolbar)
         setSupportActionBar(toolbar)
         toolbar.setNavigationOnClickListener { finish() }
+        editing = savedInstanceState?.let { state ->
+            val id = state.getString(STATE_PRESET) ?: return@let null
+            val key = state.getString(STATE_KEY)?.let(ThemeKey::of) ?: return@let null
+            Editing(id, key, state.getBoolean(STATE_DARK))
+        }
+        supportFragmentManager.setFragmentResultListener(PICK_KEY, this) { _, result ->
+            val target = editing ?: return@setFragmentResultListener
+            editing = null
+            ColorPickerDialog.picked(result)?.let { picked(target, it) }
+        }
         setUpMode()
         show()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        editing?.let {
+            outState.putString(STATE_PRESET, it.presetId)
+            outState.putString(STATE_KEY, it.key.id)
+            outState.putBoolean(STATE_DARK, it.dark)
+        }
     }
 
     override fun onDestroy() {
@@ -259,10 +284,19 @@ class ThemeActivity : ThemedActivity() {
         val palette = current.palette(dark)
         val name = ThemeText.key(this, key)
         val title = getString(if (dark) R.string.theme_dark_color else R.string.theme_light_color, name, ThemeJson.hex(palette[key]))
-        dialog = ColorEntry.ask(this, title, palette[key]) { color ->
-            store.update(current.with(dark, key, color))
-            applyOrShow()
-        }
+        // The mode's key colors as the picker's theme row; the contrast badge measures against the mode's background.
+        val offered = ThemeKey.entries.map { palette[it] }.distinct().toIntArray()
+        val background = if (key == ThemeKey.NEUTRAL) null else ThemeDerivation.derive(current).of(dark).getValue(ThemeRole.BACKGROUND)
+        editing = Editing(current.id, key, dark)
+        ColorPickerDialog.show(supportFragmentManager, PICK_KEY, palette[key], title, offered, background)
+    }
+
+    /** Stores [color] for [target]'s key and applies it. */
+    private fun picked(target: Editing, color: Int) {
+        val preset = store.find(target.presetId)?.takeUnless { it.builtIn } ?: return
+        if (preset.palette(target.dark)[target.key] == color) return
+        store.update(preset.with(target.dark, target.key, color))
+        applyOrShow()
     }
 
     private fun saveAs(current: ThemePreset) {
@@ -336,6 +370,10 @@ class ThemeActivity : ThemedActivity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val PICK_KEY = "theme_key_color"
+        const val STATE_PRESET = "editing_preset"
+        const val STATE_KEY = "editing_key"
+        const val STATE_DARK = "editing_dark"
         const val SWATCH_DP = 18
         const val MAX_IMPORT_BYTES = 64 * 1024
         val UNSAFE = Regex("""[\\/:*?"<>|\s]+""")

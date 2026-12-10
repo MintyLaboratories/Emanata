@@ -74,4 +74,23 @@ class SettingsDropTest {
         assertEquals(DropChoice(DropDoes.DELETE, search = true, site = "Beta"), prefs.dropChoice)
         assertEquals(context.getString(R.string.drop_summary_search, "Beta", context.getString(R.string.drop_delete)), row.summary.toString())
     }
+
+    /** Opens Settings' Drop dialog and taps Done, first picking site [pick] when given. */
+    private fun saveDropDefault(pick: Int? = null) {
+        settings().findPreference<Preference>("drop_default")!!.performClick()
+        idle()
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        pick?.let { dialog.findViewById<android.widget.Spinner>(R.id.drop_site)!!.setSelection(it) }
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+    }
+
+    @Test
+    fun aStoredSiteNotOfferedNowStaysUnlessAnotherIsPicked() {
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Gamma")
+        saveDropDefault()
+        assertEquals(DropChoice(DropDoes.MARK, search = true, site = "Gamma"), prefs.dropChoice)
+        saveDropDefault(pick = 1)
+        assertEquals("Beta", prefs.dropChoice.site)
+    }
 }

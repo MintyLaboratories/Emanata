@@ -59,11 +59,14 @@ internal object DropDialog {
             isEnabled = searchable
         }
 
+        /** Where [start]'s site is among [sites]; -1 when it is not set, disabled or removed (the first is shown). */
+        private val startSite = sites.indexOfFirst { it.name.equals(start.site, ignoreCase = true) }
+
         val site: Spinner = Spinner(context).apply {
             id = R.id.drop_site
             contentDescription = context.getString(R.string.drop_site)
             adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, sites.map { it.name })
-            setSelection(sites.indexOfFirst { it.name.equals(start.site, ignoreCase = true) }.coerceAtLeast(0))
+            setSelection(startSite.coerceAtLeast(0))
         }
 
         val mark: RadioButton = RadioButton(context).apply {
@@ -109,13 +112,17 @@ internal object DropDialog {
             site = sites.getOrNull(site.selectedItemPosition)?.name ?: start.site
         )
 
-        /** What a folder or Settings keeps: [choice], with the choices this drop could not offer as they were. */
+        /**
+         * What a folder or Settings keeps: [choice], with the choices this drop could not offer as
+         * they were; a site named but not offered now stays named unless another was picked in its place.
+         */
         fun kept(): DropChoice {
             val now = choice()
+            val picked = start.site == null || startSite >= 0 || site.selectedItemPosition != 0
             return DropChoice(
                 does = if (delete.isEnabled) now.does else start.does,
                 search = if (search.isEnabled && sites.isNotEmpty()) now.search else start.search,
-                site = now.site
+                site = if (picked) now.site else start.site
             )
         }
 

@@ -233,7 +233,7 @@ class ThemeActivity : ThemedActivity() {
 
     private fun previewContext(colors: ThemeColors, dark: Boolean): Context {
         val base = ThemeResources.inMode(this, dark)
-        if (LiveTheme.supported) base.resources.addLoaders(LiveTheme.loaderFor(this, colors))
+        if (LiveTheme.supported) LiveTheme.loaderFor(this, colors)?.let { base.resources.addLoaders(it) }
         return ContextThemeWrapper(base, R.style.Theme_Emanata).apply {
             if (dark && prefs.pureBlack) theme.applyStyle(R.style.ThemeOverlay_Emanata_PureBlack, true)
         }
@@ -255,6 +255,7 @@ class ThemeActivity : ThemedActivity() {
     /** Applies the preset chosen now; when its colors are the ones shown, only the screen is filled again. */
     private fun applyOrShow() {
         if (!LiveTheme.reload(this)) show()
+        if (LiveTheme.failed(this)) Toast.makeText(applicationContext, R.string.theme_apply_failed, Toast.LENGTH_LONG).show()
     }
 
     private fun edit(current: ThemePreset, key: ThemeKey, dark: Boolean) {

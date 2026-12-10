@@ -10,11 +10,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import minty.emanata.ui.PureBlack
 import java.io.File
+import java.util.Collections
 import java.util.WeakHashMap
 
 /**
@@ -43,6 +45,9 @@ object LiveTheme {
 
     /** The loader of [colors] (a ResourcesLoader), null for the app's own; replaced, not changed, so live activities keep theirs. */
     private var loader: Any? = null
+
+    /** Loaders [loader] was before: an activity made again may get back the resources that carried one. */
+    private val replaced: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
     private val made = WeakHashMap<Activity, Int>()
     private var shown: Activity? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
@@ -72,28 +77,49 @@ object LiveTheme {
         if (!supported) return false
         val now = ThemeStore(context).colors()
         if (now == colors) return false
-        set(context.applicationContext, now, remake = true, remakeShown = remakeShown)
-        return true
+        return set(context.applicationContext, now, remake = true, remakeShown = remakeShown)
     }
 
-    /** A loader of its own laying [colors] over the resources it is added to, as the Theme screen's previews use. */
-    @RequiresApi(Build.VERSION_CODES.R)
-    fun loaderFor(context: Context, colors: ThemeColors): ResourcesLoader = ResourcesLoader().apply { addProvider(provider(context, colors)) }
+    /** True when the chosen preset's colors could not be laid over the app's, which shows its own instead. */
+    fun failed(context: Context): Boolean = supported && colors == null && ThemeStore(context).colors() != null
 
-    /** Lays [next] over the app's colors for activities made from now on (null: the app's own), then makes the live ones again unless not [remake]. */
-    private fun set(context: Context, next: ThemeColors?, remake: Boolean, remakeShown: Boolean = true) {
-        if (!supported) return
-        loader = next?.let { loaderFor(context, it) }
-        colors = next
+    /**
+     * A loader of its own laying [colors] over the resources it is added to, as the Theme screen's previews
+     * use; null when it cannot be made (no room for its table, a table the system refuses).
+     */
+    @RequiresApi(Build.VERSION_CODES.R)
+    fun loaderFor(context: Context, colors: ThemeColors): ResourcesLoader? =
+        runCatching { ResourcesLoader().apply { addProvider(provider(context, colors)) } }
+            .onFailure { Log.w(TAG, "theme colors not applied", it) }
+            .getOrNull()
+
+    /** The table a loader reads; tests make it fail. */
+    @VisibleForTesting
+    internal var tableOf: (Context, ThemeColors) -> ByteArray = { c, colors -> table(c, colors) }
+
+    /**
+     * Lays [next] over the app's colors for activities made from now on (null: the app's own), then makes
+     * the live ones again unless not [remake]. When its loader cannot be made, the app's own colors are
+     * laid instead. False when nothing shown changes.
+     */
+    private fun set(context: Context, next: ThemeColors?, remake: Boolean, remakeShown: Boolean = true): Boolean {
+        if (!supported) return false
+        val nextLoader = next?.let { loaderFor(context, it) }
+        val applied = if (nextLoader == null) null else next
+        if (applied == null && colors == null && next != null) return false
+        loader?.let { replaced += it }
+        loader = nextLoader
+        colors = applied
         generation++
         if (remake) remakeLive(remakeShown)
+        return true
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun provider(context: Context, colors: ThemeColors): ResourcesProvider {
         val file = File.createTempFile("theme", ".arsc", context.cacheDir)
         try {
-            file.writeBytes(table(context, colors))
+            file.writeBytes(tableOf(context, colors))
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { ResourcesProvider.loadFromTable(it, null) }
         } finally {
             file.delete()
@@ -124,6 +150,8 @@ object LiveTheme {
     fun attach(base: Context): Context {
         if (!supported || !registered) return base
         refreshSystem(base)
+        val old = replaced.filter { it !== loader }.map { it as ResourcesLoader }
+        if (old.isNotEmpty()) base.resources.removeLoaders(*old.toTypedArray())
         (loader as? ResourcesLoader)?.let { base.resources.addLoaders(it) }
         return base
     }
@@ -200,9 +228,12 @@ object LiveTheme {
         made.clear()
         shown = null
         loader = null
+        replaced.clear()
         colors = null
+        tableOf = { c, colors -> table(c, colors) }
         main.removeCallbacks(flush)
     }
 
     private const val NIGHT_SDK = 8
+    private const val TAG = "LiveTheme"
 }

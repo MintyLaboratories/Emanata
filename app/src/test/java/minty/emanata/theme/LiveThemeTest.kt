@@ -19,7 +19,9 @@ import minty.emanata.ui.SettingsActivity
 import minty.emanata.ui.ViewerActivity
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -33,6 +35,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 
 /** A preset's colors laid over the app's resources, in light and dark, applied without restarting. */
@@ -104,6 +107,46 @@ class LiveThemeTest {
         assertTrue(old !== now)
         val pumpkin = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.PUMPKIN)!!)
         assertEquals(pumpkin.light.getValue(ThemeRole.PRIMARY), color(now, primary))
+    }
+
+    @Test
+    fun backToInfinityTheShownScreenDropsThePresetsColors() {
+        val shipped = ThemeResources.shipped(context).light.getValue(ThemeRole.PRIMARY)
+        choose(ThemePresets.STRAWBERRY)
+        val controller = Robolectric.buildActivity(AboutActivity::class.java).setup()
+        val shown = controller.get()
+        assertNotEquals(shipped, color(shown, primary))
+        // Made again, it may get back the resources that carried the preset.
+        choose(ThemePresets.INFINITY)
+        idle()
+        assertTrue(shown !== controller.get())
+        assertEquals(shipped, color(controller.get(), primary))
+        assertEquals(shipped, color(Robolectric.buildActivity(SettingsActivity::class.java).setup().get(), primary))
+    }
+
+    @Test
+    fun aLoaderThatCannotBeMadeLeavesTheAppsOwnColorsWithoutThrowing() {
+        val shipped = ThemeResources.shipped(context).light.getValue(ThemeRole.PRIMARY)
+        LiveTheme.tableOf = { _, _ -> throw IOException("no room") }
+        Prefs(context).themePreset = ThemePresets.STRAWBERRY
+        assertFalse(LiveTheme.reload(context))
+        assertNull(LiveTheme.colors)
+        assertTrue(LiveTheme.failed(context))
+        val first = Robolectric.buildActivity(AboutActivity::class.java).setup()
+        assertEquals(shipped, color(first.get(), primary))
+        first.pause().stop().destroy()
+        // From a preset that applied: back to the app's own, the shown screen made again.
+        LiveTheme.tableOf = { c, colors -> LiveTheme.table(c, colors) }
+        assertTrue(LiveTheme.reload(context))
+        val controller = Robolectric.buildActivity(AboutActivity::class.java).setup()
+        val shown = controller.get()
+        LiveTheme.tableOf = { _, _ -> throw IOException("no room") }
+        Prefs(context).themePreset = ThemePresets.PUMPKIN
+        assertTrue(LiveTheme.reload(context))
+        idle()
+        assertTrue(shown !== controller.get())
+        assertNull(LiveTheme.colors)
+        assertEquals(shipped, color(controller.get(), primary))
     }
 
     @Test

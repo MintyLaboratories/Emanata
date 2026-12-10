@@ -50,6 +50,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.time.Duration
 
 /** The Theme screen: choosing a preset, previewing it, copying and editing one, all applied at once. */
@@ -268,6 +269,20 @@ class ThemeActivityTest {
         assertEquals("Infinity.json", export.getStringExtra(Intent.EXTRA_TITLE))
         activity.findViewById<View>(R.id.theme_import).performClick()
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, shadowOf(activity).nextStartedActivityForResult.intent.action)
+    }
+
+    @Test
+    fun aPresetThatCannotBeAppliedLeavesTheScreenWorkingOnInfinity() {
+        LiveTheme.tableOf = { _, _ -> throw java.io.IOException("no room") }
+        val controller = open()
+        row(controller.get(), ThemePresets.PUMPKIN).performClick()
+        idle()
+        assertEquals(context.getString(R.string.theme_apply_failed), ShadowToast.getTextOfLatestToast())
+        val activity = controller.get()
+        // Chosen and shown, its preview drawn without its colors; the app keeps its own.
+        assertEquals(listOf(ThemePresets.PUMPKIN), rows(activity).filter { it.isChecked }.map { it.tag })
+        assertEquals(ThemeResources.shipped(context).light.getValue(ThemeRole.PRIMARY), color(activity, primary))
+        assertNotNull(activity.findViewById<FrameLayout>(R.id.theme_preview_light).getChildAt(0))
     }
 
     @Test

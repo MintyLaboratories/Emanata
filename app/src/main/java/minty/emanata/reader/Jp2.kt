@@ -11,8 +11,9 @@ import java.util.concurrent.Semaphore
  * bundles it. The library decodes into a Java `int[]` it then copies into the bitmap, so a
  * decode holds its pixels twice, once on the Java heap. Past the cap or [heapPixels], it
  * skips the image's finest resolution levels: OpenJPEG's own power-of-two reduction, which
- * also skips their decoding work. Zoom detail reads rectangles ([regions]), each decoding
- * only the code-blocks under it.
+ * also skips their decoding work. Quick previews and covers take the coarsest level that
+ * still covers them ([preview], [coverCap]). Zoom detail reads rectangles ([regions]), each
+ * decoding only the code-blocks under it.
  */
 object Jp2 {
     /**
@@ -70,13 +71,49 @@ object Jp2 {
      * image and crashes the app.
      */
     fun decode(bytes: ByteArray, capPixels: Long): Bitmap {
-        val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image")
-        if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported")
+        val header = decodable(bytes)
         val heap = heapPixels()
         val reduce = reduceFor(header.width, header.height, minOf(capPixels, heap)).coerceAtMost(header.levels)
         val w = reduced(header.width, reduce)
         val h = reduced(header.height, reduce)
         if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        return whole(bytes, reduce)
+    }
+
+    /**
+     * The preview ([Previews.TARGET]) of [bytes], made from its coarsest resolution level that
+     * still covers it ([levelsCovering]), more levels skipped past [heapPixels]: OpenJPEG then
+     * skips the finer levels' code-blocks and wavelet steps, so a 2000 x 3000 page decodes in
+     * a fraction of the time of a whole decode. The level is resampled as [window] places it
+     * on the image. Throws [DecodeException] as [decode] does; a cut file does not decode
+     * (OpenJPEG's strict mode, its default, refuses a codestream that ends early).
+     */
+    fun preview(bytes: ByteArray): Bitmap {
+        val header = decodable(bytes)
+        val size = Previews.sizeOf(header.width, header.height)
+        var reduce = levelsCovering(header.width, header.height, size[0], size[1]).coerceAtMost(header.levels)
+        val heap = heapPixels()
+        fun pixels(r: Int) = reduced(header.width, r).toLong() * reduced(header.height, r)
+        while (reduce < header.levels && pixels(reduce) > heap) reduce++
+        if (pixels(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        val level = whole(bytes, reduce)
+        if (level.width == header.width && level.height == header.height && size[0] == header.width && size[1] == header.height) return level
+        try {
+            return Previews.make(level, size, if (header.atOrigin) window(header.width, header.height, level.width, level.height) else null)
+        } finally {
+            level.recycle()
+        }
+    }
+
+    /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read or has a component under 8 bits. */
+    private fun decodable(bytes: ByteArray): Header {
+        val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image")
+        if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported")
+        return header
+    }
+
+    /** [bytes] decoded whole with [reduce] levels skipped, within the decode [gate]. */
+    private fun whole(bytes: ByteArray, reduce: Int): Bitmap {
         gate.acquireUninterruptibly()
         try {
             return openJpeg(bytes, reduce, null) ?: throw DecodeException("Could not decode this JP2 image")
@@ -84,6 +121,45 @@ object Jp2 {
             gate.release()
         }
     }
+
+    /**
+     * Most levels a [w] x [h] image can skip and still cover a [boxW] x [boxH] box on both
+     * sides ([reduced]: an image off the grid's origin may come a pixel short); 0 when it
+     * does not cover it at full size.
+     */
+    internal fun levelsCovering(w: Int, h: Int, boxW: Int, boxH: Int): Int {
+        var k = 0
+        while (k < 30 && reduced(w, k + 1) >= maxOf(boxW, 1) && reduced(h, k + 1) >= maxOf(boxH, 1)) k++
+        return k
+    }
+
+    /**
+     * Where a [w] x [h] image lies on a [levelW] x [levelH] bitmap of one of its reduced
+     * levels, in that bitmap's pixels; null when no level is that size. A level's sample n
+     * sits on the image's pixel `n * 2^k`, not at the middle of the `2^k` pixels it stands
+     * for, so the image starts `(2^k - 1) / 2` image pixels, `(2^k - 1) / 2^(k+1)` level
+     * pixels, into the level: resampling the level as if it were a box average would move
+     * the image that much left and up (3.5 pixels of the page at 3 levels).
+     */
+    internal fun window(w: Int, h: Int, levelW: Int, levelH: Int): Resampler.Window? {
+        val k = (0..30).firstOrNull { reduced(w, it) == levelW && reduced(h, it) == levelH } ?: return null
+        val step = (1L shl k).toDouble()
+        val start = (step - 1) / (2 * step)
+        return Resampler.Window(start, start, w / step, h / step)
+    }
+
+    /**
+     * Most pixels a cover of a [w] x [h] JPEG 2000 image needs to cover a [boxW] x [boxH]
+     * box: the coarsest level's that still does ([levelsCovering]), as a cap
+     * ([Target.capPixels]) whose reduction ([reduceFor]) skips no more levels than that.
+     */
+    fun coverCap(w: Int, h: Int, boxW: Int, boxH: Int): Long {
+        val k = levelsCovering(w, h, boxW, boxH)
+        return reduced(w, k).toLong() * reduced(h, k)
+    }
+
+    /** File extensions of JPEG 2000 images. */
+    val EXTENSIONS = setOf("jp2", "j2k", "jpx")
 
     /**
      * A [RegionReader] over [bytes], a JPEG 2000 image [w] x [h]; null when its header does

@@ -3,6 +3,9 @@ package minty.emanata.reader
 import android.app.Application
 import android.graphics.Bitmap
 import minty.emanata.compact.PageProbe
+import minty.emanata.data.BookEntry
+import minty.emanata.data.EntryType
+import minty.emanata.data.Thumbs
 import minty.emanata.data.FolderReads
 import minty.emanata.files.BookUris
 import minty.emanata.files.ConvertEstimate
@@ -53,11 +56,13 @@ class Jp2Test {
             calls += bytes.size to reduce
             areas += area?.toList()
             val header = Jp2.header(bytes)!!
+            // OpenJPEG's strict mode, its default, refuses a codestream cut before its end marker.
+            val whole = bytes[bytes.size - 2] == 0xFF.toByte() && bytes[bytes.size - 1] == 0xD9.toByte()
             val a = area ?: intArrayOf(0, 0, header.width, header.height)
             // OpenJPEG's reduced area: each edge divided by the reduction, rounded up.
             val w = Jp2.reduced(a[2], reduce) - Jp2.reduced(a[0], reduce)
             val h = Jp2.reduced(a[3], reduce) - Jp2.reduced(a[1], reduce)
-            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF336699.toInt()) }
+            if (!whole) null else Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF336699.toInt()) }
         }
     }
 
@@ -345,6 +350,134 @@ class Jp2Test {
         Decoders.openJp2Regions = realRegions
         assertFalse(Decoders.detail(tall, banded, Long.MAX_VALUE) is RegionDetail)
         assertNull(areas.last())
+    }
+
+    @Test
+    fun quickPreviewDecodesTheCoarsestLevelCoveringIt() {
+        // 2000 x 3000 makes a 171 x 256 preview: 3 levels leave 250 x 375, 4 would leave 125 x 188.
+        val page = Jp2Streams.codestream(2000, 3000)
+        assertTrue(QuickPreviews().worthReading("scans/0001.jp2"))
+        assertTrue(QuickPreviews().worthReading("0001.J2K"))
+        assertArrayEquals("read whole", page, Decoders.quickBytes(page.inputStream()))
+        val preview = Decoders.preview(page)!!
+        assertEquals(listOf(page.size to 3), calls)
+        assertEquals(171 to 256, preview.width to preview.height)
+    }
+
+    @Test
+    fun quickPreviewLevelsFollowTheImage() {
+        fun levelFor(bytes: ByteArray): Int {
+            Decoders.preview(bytes)!!.also { val size = Previews.sizeOf(Jp2.header(bytes)!!.width, Jp2.header(bytes)!!.height); assertEquals(size[0] to size[1], it.width to it.height) }
+            return calls.last().second
+        }
+        // Fewer levels than would cover the preview: all of them.
+        assertEquals(2, levelFor(Jp2Streams.codestream(2000, 3000, levels = 2)))
+        // One resolution level: nothing to skip.
+        assertEquals(0, levelFor(Jp2Streams.codestream(2000, 3000, levels = 0)))
+        // Odd sides, rounded up as OpenJPEG does: 2041 / 8 = 255.1 makes 256, the preview's height.
+        assertEquals(3, levelFor(Jp2Streams.codestream(1361, 2041)))
+        // 2040 / 8 = 255, a pixel short.
+        assertEquals(2, levelFor(Jp2Streams.codestream(1360, 2040)))
+        // Larger pages skip more: 8000 x 12000 to 250 x 375 at 5 levels.
+        assertEquals(5, levelFor(Jp2Streams.codestream(8000, 12000)))
+        // Already within the preview: decoded whole, given as it is.
+        val small = Jp2Streams.codestream(100, 150)
+        assertEquals(0, levelFor(small))
+        // 16 bits per sample go through (the library cuts them to 8).
+        assertEquals(3, levelFor(Jp2Streams.codestream(2000, 3000, bits = listOf(16))))
+    }
+
+    @Test
+    fun quickPreviewsOfEncoderFilesReadTheirHeaders() {
+        // Fixtures written by tools/jp2-fixtures.py (Pillow's OpenJPEG).
+        val levels0 = Jp2.header(fixture("levels0-gray.j2k"))!!
+        assertEquals(listOf(33, 21, 0, 8), listOf(levels0.width, levels0.height, levels0.levels, levels0.depth))
+        val rgba = Jp2.header(fixture("odd-rgba.jp2"))!!
+        assertEquals(listOf(45, 29, 2, 8), listOf(rgba.width, rgba.height, rgba.levels, rgba.depth))
+        assertTrue(rgba.lossy)
+        val deep = Jp2.header(fixture("gray16.jp2"))!!
+        assertEquals(listOf(31, 19, 3, 16, 16), listOf(deep.width, deep.height, deep.levels, deep.depth, deep.deepest))
+        assertFalse(deep.lossy)
+        val tiled = Jp2.header(fixture("tiled.jp2"))!!
+        assertEquals(listOf(64, 48, 3), listOf(tiled.width, tiled.height, tiled.levels))
+        for (name in listOf("levels0-gray.j2k", "odd-rgba.jp2", "gray16.jp2", "tiled.jp2")) {
+            val bytes = fixture(name)
+            val preview = Decoders.preview(bytes)!!
+            val header = Jp2.header(bytes)!!
+            assertEquals(name, header.width to header.height, preview.width to preview.height)
+            assertEquals(name, 0, calls.last().second)
+        }
+    }
+
+    @Test
+    fun quickPreviewFailuresSaySo() {
+        // Headers whole, data cut: OpenJPEG refuses it, whatever levels it would skip.
+        val cut = fixture("tiled-cut.jp2")
+        assertEquals(64, Jp2.header(cut)!!.width)
+        assertEquals("Could not decode this JP2 image", decodeFailure { Decoders.preview(cut) }.message)
+        // Cut inside the headers.
+        assertEquals("Not a valid JP2 image", decodeFailure { Decoders.preview(jp2.copyOf(60)) }.message)
+        assertEquals("JP2 images under 8 bits per sample are not supported", decodeFailure { Decoders.preview(withDepth(j2k, 0, 4)) }.message)
+        Jp2.heapPixels = { 10 }
+        assertTrue(decodeFailure { Decoders.preview(Jp2Streams.codestream(2000, 3000, levels = 1)) }.message!!.contains("too large"))
+        // Past the heap budget at the covering level, more levels are skipped.
+        Jp2.heapPixels = { 40_000 }
+        Decoders.preview(Jp2Streams.codestream(2000, 3000))
+        assertEquals(4, calls.last().second)
+        Jp2.openJpeg = realOpenJpeg
+        assertEquals("No JP2 decoder on this device", decodeFailure { Decoders.preview(jp2) }.message)
+    }
+
+    @Test
+    fun levelWindowPutsTheImageWhereTheLevelSamplesIt() {
+        // At k levels, sample n sits on image pixel n * 2^k: the image starts (2^k - 1) / 2^(k+1) level pixels in.
+        assertEquals(Resampler.Window(0.4375, 0.4375, 250.0, 375.0), Jp2.window(2000, 3000, 250, 375))
+        assertEquals(Resampler.Window(0.25, 0.25, 683.5, 1023.5), Jp2.window(1367, 2047, 684, 1024))
+        assertEquals(Resampler.Window(0.0, 0.0, 37.0, 23.0), Jp2.window(37, 23, 37, 23))
+        assertNull("no level of that size", Jp2.window(2000, 3000, 251, 375))
+    }
+
+    @Test
+    fun pagesOfABookGiveQuickPreviews() {
+        val page = Jp2Streams.codestream(2000, 3000)
+        val book = Fixtures.zip(File(temp.root, "scans.cbz"), entry("001.jp2", page), entry("002.jp2", page))
+        PageSources.open(book, "UTF-8", File(temp.root, "cache")).use { source ->
+            val preview = source.loadPreview(1)!!
+            assertEquals(171 to 256, preview.width to preview.height)
+        }
+        assertEquals(page.size to 3, calls.last())
+    }
+
+    @Test
+    fun coversDecodeTheCoarsestLevelCoveringTheirBox() {
+        assertEquals(250L * 375, Jp2.coverCap(2000, 3000, 200, 300))
+        assertEquals(2000L * 3000, Jp2.coverCap(2000, 3000, 2400, 300))
+        val full = Target(capPixels = 16_000_000L)
+        val target = Thumbs.coverTarget("p/001.jp2", 200, 300, full) { intArrayOf(2000, 3000) }
+        assertEquals(250L * 375, target.capPixels)
+        Decoders.decode(Jp2Streams.codestream(2000, 3000), target).also { assertEquals(250 to 375, it.width to it.height) }
+        assertEquals(3, calls.last().second)
+        // Wide enough to be a wraparound: whole, for its barcode and front.
+        assertEquals(full, Thumbs.coverTarget("p/001.jp2", 200, 300, full) { intArrayOf(3000, 2000) })
+        // Other formats, a sized target, an unknown size: as they were.
+        assertEquals(full, Thumbs.coverTarget("p/001.png", 200, 300, full) { intArrayOf(2000, 3000) })
+        val sized = Target(400, 600, capPixels = 16_000_000L)
+        assertEquals(sized, Thumbs.coverTarget("p/001.jp2", 200, 300, sized) { intArrayOf(2000, 3000) })
+        assertEquals(full, Thumbs.coverTarget("p/001.jp2", 200, 300, full) { error("unreadable") })
+    }
+
+    @Test
+    fun aJp2BookCoverDecodesReduced() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>()
+        Thumbs.clear(context)
+        val book = Fixtures.zip(File(temp.root, "cover.cbz"), entry("001.jp2", Jp2Streams.codestream(2000, 3000)))
+        val entry = BookEntry(book, book.name, false, EntryType.ARCHIVE, book.length(), book.lastModified())
+        val cover = Thumbs.load(context, entry, "UTF-8", 200, 300)!!
+        assertEquals(200 to 300, cover.width to cover.height)
+        assertEquals(3, calls.last().second)
+        val image = File(temp.root, "loose.jp2").apply { writeBytes(Jp2Streams.codestream(2000, 3000)) }
+        Thumbs.load(context, BookEntry(image, image.name, false, EntryType.IMAGE, image.length(), image.lastModified()), "UTF-8", 200, 300)!!
+        assertEquals(3, calls.last().second)
     }
 
     private fun decodeFailure(block: () -> Unit): DecodeException {

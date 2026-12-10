@@ -140,6 +140,7 @@ Dense examples:
 - Switching tab or folder drops covers still loading, so the view shown goes first.
 - Facts found later (page counts, read marks) change only a row's text, never its cover.
 - Books whose cover page is a layered AVIF show every visible cover from its first layer first, then each full cover replaces it in place.
+- A JPEG 2000 cover page decodes only its coarsest resolution level that still covers the cell, unless it is wide enough to be a wraparound.
 
 ### Bookmark covers
 
@@ -193,7 +194,7 @@ The model:
 
 - Page grids show each page's **preview** at once, then the exact page in its place.
 - Previews (256 px) are kept on disk whenever a page is decoded, for any reason.
-- A page never decoded gets a quick one where its format allows: JPEG at 1/8 scale, WebP scaled while decoding, AVIF from an embedded thumbnail or a layered file's small first layer.
+- A page never decoded gets a quick one where its format allows: JPEG at 1/8 scale, WebP scaled while decoding, JPEG 2000 from its coarsest resolution level that still covers the preview, AVIF from an embedded thumbnail or a layered file's small first layer.
 - A layered AVIF page shows its first layer while the full page decodes.
 - Folder peeks reuse the library's covers and make missing ones nearest the middle of the view first.
 - From list view, folder peeks use covers at the size the grid last drew them.

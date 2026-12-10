@@ -435,6 +435,21 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun continueReadingPassesOverDroppedBooks() {
+        // Unfinished and read last, then dropped; the first unread by name is dropped too.
+        library.setDropped(listOf(ref(one), ref(tagged)), true)
+        val activity = launch()
+        shadowOf(activity).clickMenuItem(R.id.menu_continue)
+        var started: android.content.Intent? = null
+        idleUntil("the next book opened") {
+            started = started ?: shadowOf(activity).nextStartedActivity
+            started != null
+        }
+        assertEquals(three.absolutePath, started!!.getStringExtra(ViewerActivity.EXTRA_PATH))
+        assertEquals(0, started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
+
+    @Test
     fun theHistoryTabShowsDroppedBooksTooAndOldMenuOrdersGetTheItems() {
         // An order saved before Drop existed: Drop and Undrop come after Mark as unread.
         PreferenceManager.getDefaultSharedPreferences(context).edit().putString("pref_more_actions", "mark_read,mark_unread,book_info").commit()

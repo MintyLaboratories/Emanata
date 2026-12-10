@@ -809,14 +809,14 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
     /**
      * As the app starts, reopens the book read last where it was left, asking first unless
      * the setting says always: Yes / No, with "Don't ask again" making the answer the
-     * setting ([ResumeMode.afterAnswer]). Nothing is offered for a finished book, nor for
-     * one that is gone.
+     * setting ([ResumeMode.afterAnswer]). Nothing is offered for a finished or dropped book,
+     * nor for one that is gone.
      */
     private fun offerResume() {
         val mode = prefs.startupResume
         if (mode == ResumeMode.NO) return
         val last = library.history().firstOrNull { it.path.isNotEmpty() } ?: return
-        if (library.isRead(last.id) || Remotes.isOrphan(last.path)) return
+        if (library.isRead(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
         val page = last.page.coerceAtLeast(0)
@@ -3174,7 +3174,7 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
 
     /**
      * What to read next in [dir]: the most recently read book if it is unfinished, else the
-     * first unread book after it, else the first unread book.
+     * first unread book after it, else the first unread book. A dropped book counts as read.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = dir.listFiles()
@@ -3183,10 +3183,10 @@ class ListActivity : AppCompatActivity(), LocationSheet.Host, TabDialogFragment.
             ?: return null
         if (books.isEmpty()) return null
         val history = library.historyMap()
-        val read = library.readSet()
-        // Books never seen have no history and no read mark.
+        val done = library.readSet() + library.droppedSet()
+        // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
-        fun isRead(f: File) = ids[f]?.let { it in read } == true
+        fun isRead(f: File) = ids[f]?.let { it in done } == true
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {

@@ -127,6 +127,17 @@ class ListActivityStartupResumeTest {
     }
 
     @Test
+    fun aDroppedBookIsNeitherOfferedNorReopened() {
+        library.setDropped(listOf(ref(book)), true)
+        start()
+        assertNull(offered())
+        prefs.startupResume = ResumeMode.YES
+        val controller = start()
+        assertNull(offered())
+        assertNull(controller.opened())
+    }
+
+    @Test
     fun aRecreatedScreenDoesNotAskAgain() {
         val controller = start()
         offered()!!.dismiss()

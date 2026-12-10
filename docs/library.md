@@ -26,7 +26,7 @@ Browse local storage by folder, in list and grid layouts.
 ### Folder rows
 
 - Folder rows show "N items · M read". A folder whose items are all read gets the read badge.
-- **Continue reading** jumps to the next unfinished book in a folder.
+- **Continue reading** jumps to the next unfinished book in a folder, passing over dropped ones.
 - A whole folder can be marked read or unread.
 
 ### Search
@@ -237,7 +237,7 @@ The model:
 - **Resume reading at startup:** Ask (default), Yes or No.
 - As the app starts, Ask offers to reopen the book read last at its page.
 - Ticking *Don't ask again* turns the answer into Yes or No.
-- A finished book is not offered.
+- A finished or dropped book is not offered.
 
 ### Opening a book
 

@@ -138,4 +138,100 @@ class TilePlanTest {
         assertEquals(Box(1, 1, 194, 122), TilePlan.whole(97, 61, Geometry(2, 3, 3)).crop)
         assertTrue(listOf(t, trimmed).all { it.input.width % TilePlan.ALIGN == 0 && it.input.height % TilePlan.ALIGN == 0 })
     }
+
+    /** One run's input limit as the tablet's GPU buffer gives it for Balanced v3: 2,485 kpx. */
+    private val limit = 2_485_000L
+    private val balanced = Geometry(1, 0, 120)
+    private fun fitsLimit(w: Int, h: Int) = w.toLong() * h <= limit
+    private fun piecesOf(w: Int, h: Int, g: Geometry = balanced, fits: (Int, Int) -> Boolean = ::fitsLimit) = TilePlan.pieces(w, h, g, 1000, 1000, fits)
+
+    /**
+     * Checks [pieces] of a [w] x [h] page for [g]: every output pixel from exactly one core;
+     * every core pixel saw [Geometry.margin] past it or the page's edge, read as [TilePlan.whole]
+     * reads it; inputs a multiple of [TilePlan.ALIGN] and on its place in the period; each fits.
+     */
+    private fun assertCovers(pieces: List<Tile>, w: Int, h: Int, g: Geometry = balanced, fits: (Int, Int) -> Boolean = ::fitsLimit) {
+        val s = g.scale
+        val hits = IntArray(w * s * h * s)
+        val whole = TilePlan.whole(w, h, g).input
+        for (t in pieces) {
+            assertTrue("$t fits", fits(t.input.width, t.input.height))
+            assertTrue("$t aligned", t.input.width % TilePlan.ALIGN == 0 && t.input.height % TilePlan.ALIGN == 0)
+            assertEquals("$t on the whole page's x phase", Math.floorMod(whole.x, TilePlan.ALIGN), Math.floorMod(t.input.x, TilePlan.ALIGN))
+            assertEquals("$t on the whole page's y phase", Math.floorMod(whole.y, TilePlan.ALIGN), Math.floorMod(t.input.y, TilePlan.ALIGN))
+            // The crop maps to the input: output pixel (dx, dy) is input pixel dx / s, offset by the trim.
+            assertEquals(t.dx, (t.input.x * s + g.trim + t.crop.x))
+            assertEquals(t.dy, (t.input.y * s + g.trim + t.crop.y))
+            // The core in page pixels, and the context each side must have seen.
+            val x0 = t.dx / s
+            val y0 = t.dy / s
+            val x1 = x0 + t.crop.width / s
+            val y1 = y0 + t.crop.height / s
+            assertTrue("$t left", if (x0 == 0) t.input.x == whole.x else t.input.x <= x0 - g.margin)
+            assertTrue("$t top", if (y0 == 0) t.input.y == whole.y else t.input.y <= y0 - g.margin)
+            assertTrue("$t right", if (x1 == w) t.input.x + t.input.width >= w + (g.trim + s - 1) / s else t.input.x + t.input.width >= x1 + g.margin)
+            assertTrue("$t bottom", if (y1 == h) t.input.y + t.input.height >= h + (g.trim + s - 1) / s else t.input.y + t.input.height >= y1 + g.margin)
+            for (y in t.dy until t.dy + t.crop.height) for (x in t.dx until t.dx + t.crop.width) hits[y * w * s + x]++
+        }
+        assertTrue("every output pixel from exactly one piece", hits.all { it == 1 })
+    }
+
+    @Test
+    fun aPageThatFitsIsOnePieceTheWholePage() {
+        for ((w, h) in listOf(1000 to 1500, 1600 to 1550, 1203 to 1799, 5 to 7)) {
+            assertEquals(listOf(TilePlan.whole(w, h, balanced)), piecesOf(w, h))
+        }
+        val trimmed = Geometry(2, 3, 3)
+        assertEquals(listOf(TilePlan.whole(97, 61, trimmed)), piecesOf(97, 61, trimmed))
+    }
+
+    @Test
+    fun piecesAroundTheLimitAreTheFewestThatFit() {
+        // Just under: 1600 x 1552 input, 2,483 kpx.
+        assertEquals(1, piecesOf(1600, 1550)!!.size)
+        // Just over: 1600 x 1560 does not fit; two columns of 920 x 1560 (2,870 kpx in all) before two rows of 1600 x 904 and 896 (2,880).
+        val over = piecesOf(1600, 1560)!!
+        assertEquals(listOf(Box(0, 0, 920, 1560), Box(680, 0, 920, 1560)), over.map { it.input })
+        assertEquals(listOf(Box(0, 0, 800, 1560), Box(120, 0, 800, 1560)), over.map { it.crop })
+        assertEquals(listOf(0 to 0, 800 to 0), over.map { it.dx to it.dy })
+        // Twice the limit: two pieces would take 2000 x 1320 each, past it; three rows.
+        assertEquals(3, piecesOf(2000, 2400)!!.size)
+        // The tablet's 2000 x 3000 page: three rows, the middle one 2000 x 1240 (2,480 kpx).
+        val page = piecesOf(2000, 3000)!!
+        assertEquals(listOf(Box(0, 0, 2000, 1120), Box(0, 880, 2000, 1240), Box(0, 1880, 2000, 1120)), page.map { it.input })
+        // Four times: six pieces, two columns of three rows, the fewest input pixels of the six-piece layouts.
+        val four = piecesOf(3000, 3300)!!
+        assertEquals(6, four.size)
+        assertEquals(2, four.map { it.dx }.distinct().size)
+        // Very tall and very wide: one column, one row.
+        val tall = piecesOf(1000, 12000)!!
+        assertEquals(6, tall.size)
+        assertTrue(tall.all { it.dx == 0 && it.input.width == 1000 })
+        val wide = piecesOf(12000, 1000)!!
+        assertEquals(6, wide.size)
+        assertTrue(wide.all { it.dy == 0 && it.input.height == 1000 })
+        // Rows top to bottom, each left to right.
+        assertEquals(four.sortedWith(compareBy({ it.dy }, { it.dx })), four)
+    }
+
+    @Test
+    fun piecesCoverThePageWithTheMarginAtEveryCut() {
+        for ((w, h) in listOf(1600 to 1560, 2000 to 2400, 2000 to 3000, 3000 to 3300, 1000 to 12000, 12000 to 1000, 1203 to 1799, 2497 to 3511)) {
+            assertCovers(piecesOf(w, h)!!, w, h)
+        }
+        // A margin not a multiple of the period, a trim, and scales: on the whole page's phase all the same.
+        val small: (Int, Int) -> Boolean = { w, h -> w.toLong() * h <= 4000 }
+        for (g in listOf(Geometry(1, 0, 3), Geometry(1, 3, 3), Geometry(1, 5, 11), Geometry(2, 3, 3), Geometry(3, 0, 5))) {
+            for ((w, h) in listOf(97 to 61, 130 to 211, 211 to 130, 300 to 40)) assertCovers(piecesOf(w, h, g, small)!!, w, h, g, small)
+        }
+    }
+
+    @Test
+    fun noPiecesWhereNoneFitsOrTheLayoutIsCapped() {
+        // Pieces at most 100 px wide: no core is left beside two 120 px margins.
+        assertEquals(null, piecesOf(2000, 3000, fits = { w, h -> w <= 100 && w.toLong() * h <= 40_000 }))
+        // At most two rows of one column: three would be needed.
+        assertEquals(null, TilePlan.pieces(2000, 3000, balanced, 1, 2, ::fitsLimit))
+        assertEquals(3, TilePlan.pieces(2000, 3000, balanced, 1, 3, ::fitsLimit)!!.size)
+    }
 }

@@ -111,6 +111,68 @@ object TilePlan {
         return Tile(Box(-m, -m, aligned(width), aligned(height)), Box(off, off, width * s, height * s), 0, 0)
     }
 
+    /**
+     * The fewest large pieces covering a [width] x [height] page, each input one run takes whole
+     * as [fits] says (by its input's width and height), at most [maxColumns] x [maxRows]: rows
+     * top to bottom, each left to right; null when none fits. One piece is [whole]. Ties go to
+     * the fewest input pixels in all, then the fewest columns.
+     *
+     * Cores split each axis evenly at multiples of [ALIGN] and abut: every output pixel comes
+     * from the one piece whose core holds it, the rest of each piece's output is dropped (as
+     * tiles drop their margins). At a cut a piece reads [Geometry.margin] rounded up to [ALIGN]
+     * past its core, so the pixels it keeps saw all their context; at the page's edges it reads
+     * as [whole] does. Every input starts on [whole]'s place in the [ALIGN] period and is a
+     * multiple of it wide and high (the far edge reads further), so each pixel meets the
+     * model's blocks as it does in [whole].
+     */
+    fun pieces(width: Int, height: Int, geometry: Geometry, maxColumns: Int, maxRows: Int, fits: (Int, Int) -> Boolean): List<Tile>? {
+        require(width > 0 && height > 0) { "Empty page" }
+        var best: List<Tile>? = null
+        var bestPixels = Long.MAX_VALUE
+        for (cols in 1..minOf(maxColumns, width)) {
+            val xs = spans(width, cols, geometry) ?: continue
+            for (rows in 1..minOf(maxRows, height)) {
+                if (best != null && cols * rows > best.size) break
+                val ys = spans(height, rows, geometry) ?: continue
+                if (xs.any { x -> ys.any { y -> !fits(x.inLength, y.inLength) } }) continue
+                val pixels = xs.sumOf { it.inLength.toLong() } * ys.sumOf { it.inLength.toLong() }
+                if (best != null && cols * rows == best.size && pixels >= bestPixels) continue
+                best = ys.flatMap { y -> xs.map { x -> x.tile(y, geometry) } }
+                bestPixels = pixels
+                break
+            }
+        }
+        return best
+    }
+
+    /** One piece's extent along an axis: its core from [coreStart], [coreLength] long, in input that [before] reaches back of it, [inLength] long. */
+    private class Span(val coreStart: Int, val coreLength: Int, val before: Int, val inLength: Int) {
+        /** The tile of this column span and row span [y]. */
+        fun tile(y: Span, g: Geometry): Tile = Tile(
+            Box(coreStart - before, y.coreStart - y.before, inLength, y.inLength),
+            Box(before * g.scale - g.trim, y.before * g.scale - g.trim, coreLength * g.scale, y.coreLength * g.scale),
+            coreStart * g.scale, y.coreStart * g.scale
+        )
+    }
+
+    /** An axis of [length] cut into [n] pieces as [pieces] says; null when [n] leaves a piece no core. */
+    private fun spans(length: Int, n: Int, geometry: Geometry): List<Span>? {
+        val s = geometry.scale
+        // As [whole] reads past the page's edge: just enough for the trim.
+        val edge = (geometry.trim + s - 1) / s
+        // At a cut: the margin, on the same place in the period as the page's edge.
+        val cut = (geometry.margin + ALIGN - 1) / ALIGN * ALIGN + edge % ALIGN
+        val core = ((length + n - 1) / n + ALIGN - 1) / ALIGN * ALIGN
+        if (n > 1 && (n - 1).toLong() * core >= length) return null
+        return List(n) { i ->
+            val start = i * core
+            val coreLength = if (i == n - 1) length - start else core
+            val before = if (i == 0) edge else cut
+            val after = if (i == n - 1) edge else cut
+            Span(start, coreLength, before, (coreLength + before + after + ALIGN - 1) / ALIGN * ALIGN)
+        }
+    }
+
     /** Output pixels of a [size] input tile: [Geometry.scale] times it, less the trim on both sides. */
     fun outputSize(size: Int, geometry: Geometry): Int = size * geometry.scale - 2 * geometry.trim
 }

@@ -88,6 +88,10 @@
             android:label="@string/about" />
 
         <activity
+            android:name=".ui.ThemeActivity"
+            android:label="@string/pref_theme" />
+
+        <activity
             android:name=".ui.ModelsActivity"
             android:label="@string/ai_models_title" />
 

@@ -811,7 +811,7 @@ class Prefs(context: Context) {
         private fun filterKey(tab: String) = "pref_library_filter_$tab"
 
         private const val KEY_KEEP_SIMPLE = "pref_keep_simple"
-        private const val KEY_THEME = "pref_theme"
+        const val KEY_THEME = "pref_theme"
         const val KEY_PURE_BLACK = "pref_pure_black"
         const val KEY_THEME_PRESET = "pref_theme_preset"
         /** Not `pref_`: Reset all settings keeps the user's own themes. */

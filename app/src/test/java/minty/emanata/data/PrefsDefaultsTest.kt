@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.net.Remotes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -29,6 +30,33 @@ class PrefsDefaultsTest {
     @Test
     fun autoNextChapterIsOn() {
         assertTrue(Prefs(context).autoNext)
+    }
+
+    @Test
+    fun tapZonesAreFifteenPercentWideAndDoubleTapAnywhereIsOff() {
+        val prefs = Prefs(context)
+        assertEquals(15, prefs.tapZoneWidth)
+        assertFalse(prefs.doubleTapAnywhere)
+        // The settings screen writes the same defaults.
+        PreferenceManager.setDefaultValues(context, R.xml.settings, true)
+        assertEquals(15, Prefs(context).tapZoneWidth)
+        assertFalse(Prefs(context).doubleTapAnywhere)
+    }
+
+    @Test
+    fun theTapZoneWidthIsHeldTo5To33Percent() {
+        val prefs = Prefs(context)
+        prefs.tapZoneWidth = 2
+        assertEquals(5, prefs.tapZoneWidth)
+        prefs.tapZoneWidth = 50
+        assertEquals(33, prefs.tapZoneWidth)
+        prefs.tapZoneWidth = 20
+        assertEquals(20, prefs.tapZoneWidth)
+        // A value stored out of range (an edited backup) reads clamped.
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putInt(Prefs.KEY_TAP_ZONE_WIDTH, 90).commit()
+        assertEquals(33, prefs.tapZoneWidth)
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putInt(Prefs.KEY_TAP_ZONE_WIDTH, 0).commit()
+        assertEquals(5, prefs.tapZoneWidth)
     }
 
     @Test

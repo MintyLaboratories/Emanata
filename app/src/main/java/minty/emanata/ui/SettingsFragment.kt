@@ -61,6 +61,7 @@ import minty.emanata.net.ShareBackup
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.TallPages
+import minty.emanata.reader.TapZones
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Locales
@@ -403,6 +404,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
         findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)?.let { setUpTallThreshold(it) }
         findPreference<ListPreference>("pref_wide_pages")?.let { setUpWidePages(it) }
+        setUpTapZones(prefs)
 
         findPreference<Preference>(Prefs.KEY_NETWORK_CACHE)?.setOnPreferenceChangeListener { _, value ->
             val bytes = ((value as String).toLongOrNull() ?: return@setOnPreferenceChangeListener false) shl 20
@@ -945,6 +947,43 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 String.format(Locale.getDefault(), "%.2f", p.value / 100.0),
                 String.format(Locale.getDefault(), "%.2f", TallPages.minAspect(p.value, aspect))
             )
+        }
+    }
+
+    /**
+     * The tap zone layout says what Off leaves at the edges; the width slider shows its value
+     * and is enabled only while zones are on; Double-tap to zoom says where it works.
+     */
+    private fun setUpTapZones(prefs: Prefs) {
+        val width = findPreference<SeekBarPreference>(Prefs.KEY_TAP_ZONE_WIDTH)
+        val doubleTap = findPreference<Preference>("pref_double_tap")
+        var zonesOff = TapZones.of(prefs.tapZones) == TapZones.DISABLED
+        var anywhere = prefs.doubleTapAnywhere
+        fun showTapZoneState() {
+            width?.isEnabled = !zonesOff
+            doubleTap?.summary = getString(
+                when {
+                    zonesOff -> R.string.pref_double_tap_zones_off_desc
+                    anywhere -> R.string.pref_double_tap_anywhere_on_desc
+                    else -> R.string.pref_double_tap_desc
+                }
+            )
+        }
+        showTapZoneState()
+        findPreference<ListPreference>("pref_tap_zone_layout")?.apply {
+            summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
+                if (TapZones.of(p.value) == TapZones.DISABLED) "${p.entry}\n${getString(R.string.tap_zones_off_desc)}" else p.entry
+            }
+            setOnPreferenceChangeListener { _, chosen ->
+                zonesOff = TapZones.of(chosen as? String) == TapZones.DISABLED
+                showTapZoneState()
+                true
+            }
+        }
+        findPreference<Preference>(Prefs.KEY_DOUBLE_TAP_ANYWHERE)?.setOnPreferenceChangeListener { _, value ->
+            anywhere = value == true
+            showTapZoneState()
+            true
         }
     }
 

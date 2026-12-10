@@ -155,7 +155,8 @@ The fit modes are fit screen, fit width, fit height and stretch.
 ### Zoom / pan
 
 - Pinch to zoom, drag to pan, double-tap to zoom or reset.
-- Where tap zones turn pages, double-tap works in the middle third, so turning never waits for a second tap.
+- Where tap zones turn pages, double-tap works only between them, so turning never waits for a second tap.
+- **Double-tap to zoom anywhere** (advanced, off by default) makes a tap in a turn zone wait to rule out a second tap (the system's double-tap timeout) before it turns; a double tap there zooms as in the middle. With tap zones off, double-tap zooms anywhere whatever this setting says.
 
 #### How zoom is rendered
 
@@ -216,9 +217,12 @@ Paging left or right, drag up for brighter, down for darker.
 
 Tap zones are left/right, right/left, top/bottom, bottom/top or off.
 
-- The outer thirds turn the page as the finger lifts. In two-page mode they turn a whole spread.
-- The middle third toggles the UI.
+- A turn zone at each end of the screen turns the page as the finger lifts. In two-page mode it turns a whole spread.
+- **Tap zone width** sets each zone's width in percent of the screen along its axis: 5 to 33 %, 15 % by default.
+- The rest, between the zones, toggles the UI.
+- Off: taps at the edges act as in the middle; they toggle the UI.
 - Books read top to bottom take top/bottom in place of the default left/right.
+- Continuous reading has no turn zones: every tap toggles the UI.
 
 Volume keys turn pages too.
 

@@ -2760,7 +2760,7 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
             mode = adapterMode(),
             onTap = { x, y -> onTap(x, y) },
             doubleTapZoom = prefs.doubleTapZoom,
-            tapsAtOnce = { x, y -> tapAction(x, y) != TapZones.Action.MENU },
+            tapsAtOnce = ::tapsAtOnce,
             twoPage = spread,
             rtl = readingDir == "rtl",
             verticalDrag = if (brightnessGestureEnabled()) brightnessDrag else null,
@@ -3159,8 +3159,16 @@ class ViewerActivity : AppCompatActivity(), Calibrator.Reading, LargeBookWarning
     private fun tapAction(x: Float, y: Float): TapZones.Action {
         val zones = if (mode == MODE_CONTINUOUS) TapZones.DISABLED else prefs.tapZonesFor(topToBottom())
         val rtl = readingDir == "rtl" && mode == MODE_PAGED
-        return zones.action(x, y, rtl, prefs.mirrorTapZones)
+        return zones.action(x, y, rtl, prefs.mirrorTapZones, prefs.tapZoneWidth)
     }
+
+    /**
+     * Whether a tap at ([x], [y]) acts as the finger lifts with double-tap zoom on
+     * ([ZoomImageView.tapsAtOnce]): in a turn zone, unless "Double-tap to zoom anywhere"
+     * makes it wait for a possible second tap, which then zooms.
+     */
+    private fun tapsAtOnce(x: Float, y: Float): Boolean =
+        !prefs.doubleTapAnywhere && tapAction(x, y) != TapZones.Action.MENU
 
     /**
      * A "previous page" action on the chapter's first page: counted toward "Previous

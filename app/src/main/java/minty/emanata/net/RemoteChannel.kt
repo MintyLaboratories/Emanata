@@ -385,6 +385,7 @@ class RemoteChannel(
                 return
             }
             val start = next
+            beforeAheadArray()
             val bytes = arrayOf(length)
             val a = Ahead(start, length) { self ->
                 val n = Timing.span("share read ahead ${length / 1024} KB") { fill(start, bytes, length, input.background) { open && !self.dropped } }
@@ -678,6 +679,9 @@ class RemoteChannel(
         /** The heap free now, and its most; runs come ahead only while a quarter of it stays free. Replaced in tests. */
         internal var heapRoom: () -> Long = { Runtime.getRuntime().let { it.maxMemory() - (it.totalMemory() - it.freeMemory()) } }
         internal var heapMax: () -> Long = { Runtime.getRuntime().maxMemory() }
+
+        /** Runs just before a channel's run ahead takes its array ([fetchAhead]); replaced in tests. */
+        internal var beforeAheadArray: () -> Unit = {}
 
         /** True while battery saver holds back read-ahead (the Battery settings): no run is fetched ahead. */
         @Volatile

@@ -192,8 +192,8 @@ object ModelCatalog {
      * ArtCNN DS's sizes, lightest first: 4 blocks of 16 or 32 filters. Page times in the tile
      * size this device's pages chose ([TileTiming]) in two cold sessions, the slower (bench
      * build, GPU fp16, thermal status 0, median of 10 pages of 1000x1500 after the choice):
-     * C4F16 1.30 s (192 px both times; 384 and 512 px within 3 % of it in pages), C4F32 1.65 s
-     * (512 px both times).
+     * C4F16 1.30 s (192 px both times; 384 and 512 px within 3 % of it in the first session's
+     * pages, 512 px 2.32 s in the second's), C4F32 1.64 s (512 px both times).
      */
     val ARTCNN_LEVELS = listOf("C4F16", "C4F32")
 
@@ -359,7 +359,7 @@ object ModelCatalog {
             "C4F32",
             hosted("artcnn-c4f32-ds/artcnn-c4f32-ds.param", 1449, "9370c1573e7dc880d168f63c1b890338afd1f6364bcdcfb14cf941649320328f"),
             hosted("artcnn-c4f32-ds/artcnn-c4f32-ds.bin", 190940, "71dbfbd804f2d5f2703a961bcaf41fef311f6d79f619701058ffb8e6f81f9cc9"),
-            pageMs = 1_650
+            pageMs = 1_640
         ),
         cunny(
             "faster",

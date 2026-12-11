@@ -117,7 +117,7 @@ class ComicInfoSpliceTest {
         val bom = byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte())
         val utf8 = ComicInfoSplice.splice(bom + "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ComicInfo/>".toByteArray(), one)!!
         assertArrayEquals(bom, utf8.copyOf(3))
-        assertTrue(String(utf8, Charsets.UTF_8).startsWith("﻿<?xml version=\"1.0\" encoding=\"UTF-8\"?><ComicInfo>"))
+        assertTrue(String(utf8, Charsets.UTF_8).startsWith("\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?><ComicInfo>"))
     }
 
     @Test

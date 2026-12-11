@@ -64,10 +64,10 @@ internal class TileTuning(
  * screen and their checks, in the order pages explore them, [pages] each one's counted pages
  * ([PagePace]), [dropped] those whose first counted page ran too slow, and [waited] the opens
  * at which a size still to explore could not be held ([TileTiming.waited]);
- * once one is chosen they stay as measured, [misses] counts its pages in a row that drifted
- * ([TileTiming.drifted]), [struck] is the session that saw [TileTiming.SLOW_PAGES] of them
- * (0: none), and [redo] is set once another session saw them too: the size runs on until the
- * next open explores afresh ([settled]).
+ * once one is chosen they stay as measured, its own first pages join its [pages]
+ * ([TileTiming.BASE_PAGES]), [misses] counts its pages in a row that drifted after them
+ * ([TileTiming.drifted]), and [redo] is set at [TileTiming.SLOW_PAGES] of them: the size runs
+ * on until the next open explores afresh ([settled]).
  */
 internal data class TileChoice(
     val size: Int = 0,
@@ -80,7 +80,6 @@ internal data class TileChoice(
     val dropped: Set<Int> = emptySet(),
     val misses: Int = 0,
     val waited: Int = 0,
-    val struck: Long = 0,
     val redo: Boolean = false
 ) {
     /** True while pages explore [order]: no size chosen yet. */
@@ -113,12 +112,12 @@ internal data class TileChoice(
         return copy(
             size = if (lost) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0,
             order = order.filter { it < failed }, pages = pages.filterKeys { it < failed }, dropped = dropped.filter { it < failed }.toSet(),
-            misses = if (lost) 0 else misses, struck = if (lost) 0 else struck, redo = redo && !lost
+            misses = if (lost) 0 else misses, redo = redo && !lost
         )
     }
 
     /** Exploration ended and none begun: the sizes are screened afresh. */
-    fun again(): TileChoice = copy(size = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, struck = 0, redo = false)
+    fun again(): TileChoice = copy(size = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false)
 
     companion object {
         /** [size] when the sizes were screened and none passed its check. */
@@ -154,9 +153,8 @@ internal class TileChoices(private val dir: File) {
         val dropped = values("drop").map { it.toInt() }.toSet()
         val misses = values("misses").map { it.toInt() }.firstOrNull() ?: 0
         val waited = values("waited").map { it.toInt() }.firstOrNull() ?: 0
-        val struck = values("struck").map { it.toLong() }.firstOrNull() ?: 0L
         val redo = values("redo").firstOrNull() == "1"
-        TileChoice(v[0], v[1], v[2], v[3], ms, order, pages, dropped, misses, waited, struck, redo)
+        TileChoice(v[0], v[1], v[2], v[3], ms, order, pages, dropped, misses, waited, redo)
             .takeIf {
                 v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && it.waited >= 0 &&
                     pages.values.flatten().all { p -> p.pace >= 0 && p.wallUs >= 0 }
@@ -181,8 +179,7 @@ internal class TileChoices(private val dir: File) {
                 choice.order.joinToString("") { " order=$it" } +
                 choice.pages.entries.sortedBy { it.key }.joinToString("") { (size, ms) -> ms.joinToString("") { " page=$size:${it.pace}:${it.wallUs}" } } +
                 choice.dropped.sorted().joinToString("") { " drop=$it" } + (if (choice.misses > 0) " misses=${choice.misses}" else "") +
-                (if (choice.waited > 0) " waited=${choice.waited}" else "") + (if (choice.struck != 0L) " struck=${choice.struck}" else "") +
-                (if (choice.redo) " redo=1" else "")
+                (if (choice.waited > 0) " waited=${choice.waited}" else "") + (if (choice.redo) " redo=1" else "")
             tmp.writeText(String.format(Locale.ROOT, "%d %d %d %d%s\n", choice.size, choice.ceiling, choice.trying, choice.timings, named))
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { Log.w(TAG, "cannot keep tile choice: ${it.message}") }
@@ -253,12 +250,12 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  *   frames), the one that takes a [PAGE] through soonest at its pages' time per tile, all
  *   between tiles included ([commit]; within [TIE], the smaller); with none within it, the
  *   smallest screened.
- * - Drift: a chosen size whose pages run past [TILE_MS] (when it was within it), or more than
- *   [DRIFT] slower than when chosen, for [SLOW_PAGES] pages in a row ([drifted]) in one session,
- *   and again in a later session before any of its pages that did not, starts a new
- *   exploration at the next open (a run of slow pages that one session's heat explains does
- *   not), at most [MAX_TIMINGS] explorations in all under a key ([TileTuning.keyOf]: another
- *   OS build or [TileTuning.VERSION] explores afresh).
+ * - Drift: a chosen size's first [BASE_PAGES] pages once chosen join its pace (its two
+ *   explored pages may come while the GPU's clock still ramps); after them, its pages running
+ *   past [TILE_MS] (when its pace was within it), or more than [DRIFT] slower than its pace,
+ *   for [SLOW_PAGES] pages in a row ([drifted]) start a new exploration at the next open, at
+ *   most [MAX_TIMINGS] explorations in all under a key ([TileTuning.keyOf]: another OS build or
+ *   [TileTuning.VERSION] explores afresh).
  *
  * A timing runs each size as a page loads the GPU: its tiles back to back, untimed until the
  * GPU's clock has followed the load ([Pacing.settleMs]), then in windows until two in a row
@@ -279,8 +276,16 @@ internal object TileTiming {
      */
     const val EXPLORE_PAGES = 2
 
-    /** Share slower than its pace when chosen that a chosen size's page may run before it counts toward [SLOW_PAGES]. */
+    /** Share slower than its pace in pages that a chosen size's page may run before it counts toward [SLOW_PAGES]. */
     const val DRIFT = 0.25
+
+    /**
+     * A chosen size's pages, past those that explored it, that join its pace before drift is
+     * counted. Four: CuNNy 4x16's 512 px pages explored at 76 and 92 ms (pace 84) while the GPU
+     * clock ramped (492-818 MHz); its tiles over the next 10 pages ran at a 101 ms median, four
+     * pages at 106-116 ms, past 25 % over 84. The median of six pages follows the pace a size keeps.
+     */
+    const val BASE_PAGES = 4
 
     /**
      * The page sizes are compared by: the catalog's page ([CatalogModel.pageMs]). A choice is
@@ -319,7 +324,7 @@ internal object TileTiming {
     /** Tiles of a page, past its first (the GPU's warm-up), whose median is its [pace], at least. */
     const val PACED_TILES = 3
 
-    /** Pages in a row that drift ([drifted]), in each of two sessions, before a chosen size is explored again. */
+    /** Pages in a row that drift ([drifted]) before a chosen size is explored again. */
     const val SLOW_PAGES = 3
 
     /** Opens at which a size still to explore could not be held before it leaves the exploration ([waited]). */
@@ -545,21 +550,18 @@ internal object TileTiming {
      *   counted page whose tiles ran past [SPIKE] times [TILE_MS] drops it; once every size of
      *   [TileChoice.order] is explored or dropped, the size is chosen ([done]), also on any
      *   counted page when the last size left to explore was taken out ([TileChoice.below]);
-     * - chosen: a page in it that [drifted] counts a miss (a page that did not clears them, and
-     *   another session's strike); at [SLOW_PAGES] the session strikes ([TileChoice.struck]),
-     *   and when another session struck before, the next open explores again ([TileChoice.redo]),
-     *   [MAX_TIMINGS] times at most.
+     * - chosen: a page in it joins its pages until it has [EXPLORE_PAGES] and [BASE_PAGES];
+     *   after them, a page that [drifted] counts a miss (one that did not clears them); at
+     *   [SLOW_PAGES] the next open explores again ([TileChoice.redo]), [MAX_TIMINGS] times at most.
      */
-    fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: (Int) -> Geometry, available: Collection<Int>, session: Long): TileChoice {
+    fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: (Int) -> Geometry, available: Collection<Int>): TileChoice {
         if (choice.size > 0) {
             if (choice.redo || size != choice.size) return choice
-            if (!drifted(choice, page.pace)) return choice.copy(misses = 0, struck = if (choice.struck == session) session else 0)
+            val have = choice.pages[size].orEmpty()
+            if (have.size < EXPLORE_PAGES + BASE_PAGES) return choice.copy(pages = choice.pages + (size to have + page))
+            if (!drifted(choice, page.pace)) return choice.copy(misses = 0)
             if (choice.misses + 1 < SLOW_PAGES) return choice.copy(misses = choice.misses + 1)
-            return when {
-                choice.struck == 0L || choice.struck == session -> choice.copy(misses = 0, struck = session)
-                choice.timings < MAX_TIMINGS -> choice.copy(misses = 0, struck = 0, redo = true)
-                else -> choice.copy(misses = 0, struck = 0)
-            }
+            return choice.copy(misses = 0, redo = choice.timings < MAX_TIMINGS)
         }
         if (!choice.exploring) return choice
         if (choice.next(choice.order) == 0 || size != choice.next(available)) return done(choice, geometry)
@@ -576,8 +578,8 @@ internal object TileTiming {
         if (c.exploring && c.next(c.order) == 0) c.copy(size = commit(c, geometry), waited = 0) else c
 
     /** [heard] with every size at [geometry]. */
-    fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: Geometry, available: Collection<Int>, session: Long = 1): TileChoice =
-        heard(choice, size, page, { geometry }, available, session)
+    fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: Geometry, available: Collection<Int>): TileChoice =
+        heard(choice, size, page, { geometry }, available)
 
     /**
      * [choice] after an open that could hold only [held] of the sizes to explore, each size's

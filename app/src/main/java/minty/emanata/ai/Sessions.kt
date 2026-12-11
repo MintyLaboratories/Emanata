@@ -4,7 +4,6 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.max
 import kotlin.math.min
 
@@ -495,7 +494,7 @@ internal object Sessions {
                                 timings = t
                                 val screened = TileTiming.order(TileTiming.screen(t, g, budget).filter { it in candidates && it in wide }, usual.firstOrNull() ?: 0)
                                 Log.i(TAG, "$name: $precision sizes screened for pages: ${screened.joinToString { "$it px" }.ifEmpty { "none" }}")
-                                slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, struck = 0, redo = false) }
+                                slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false) }
                             }
                             // Dropped sizes never run again in this exploration: not checked.
                             explore = (pending ?: slot.choice.order).filter { it in wide && it !in slot.choice.dropped }
@@ -659,8 +658,6 @@ internal object Sessions {
     private fun hearer(slot: TileSlot, name: String, geometry: (Int) -> Geometry, available: List<Int>): (RunStats) -> Unit {
         // The tile size of this session's latest paced page.
         var last = 0
-        // This session, as a drift's strike names it ([TileChoice.struck]).
-        val session = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
         return hear@{ stats ->
             val size = stats.size
             val page = TileTiming.pagePace(stats) ?: return@hear
@@ -668,7 +665,7 @@ internal object Sessions {
             last = size
             if (!counted) return@hear
             var was = slot.choice
-            val now = slot.update { c -> TileTiming.heard(c.also { was = it }, size, page, geometry, available, session) }
+            val now = slot.update { c -> TileTiming.heard(c.also { was = it }, size, page, geometry, available) }
             if (now == was) return@hear
             val ms = page.wallUs * TileTiming.tilesFor(TileTiming.PAGE, size, geometry(size)) / 1000
             val took = "$size px tiles took ${page.pace} ms in a page ($ms ms a ${TileTiming.PAGE.width}x${TileTiming.PAGE.height} page)"
@@ -681,15 +678,14 @@ internal object Sessions {
                 was.exploring -> Log.i(
                     TAG, "$name: $took, " + if (size in now.dropped) "past ${TileTiming.TILE_MS * TileTiming.SPIKE} ms: dropped" else "page ${now.pages[size]?.size} of ${TileTiming.EXPLORE_PAGES}"
                 )
+                now.pages[size].orEmpty().size > was.pages[size].orEmpty().size -> if (now.pages[size]?.size == TileTiming.EXPLORE_PAGES + TileTiming.BASE_PAGES) Log.i(
+                    TAG, "$name: $took; ${now.pages[size]?.size} pages give it a pace of ${now.pace(size)} ms, held to from now on"
+                )
                 now.redo && !was.redo -> Log.i(
-                    TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms) for " +
-                        "${TileTiming.SLOW_PAGES} pages, as in an earlier session: explored again at the next open"
+                    TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace (${was.pace(was.size)} ms) for " +
+                        "${TileTiming.SLOW_PAGES} pages in a row: explored again at the next open"
                 )
-                now.struck == session && was.struck != session -> Log.i(
-                    TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms) for " +
-                        "${TileTiming.SLOW_PAGES} pages: explored again if a later session's pages do the same"
-                )
-                now.misses > was.misses -> Log.i(TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms): ${now.misses} of ${TileTiming.SLOW_PAGES}")
+                now.misses > was.misses -> Log.i(TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace (${was.pace(was.size)} ms): ${now.misses} of ${TileTiming.SLOW_PAGES}")
             }
         }
     }

@@ -369,7 +369,7 @@ class AiCheckService : Service() {
         return JSONObject().put("size", c.size).put("ceiling", if (c.ceiling == Int.MAX_VALUE) JSONObject.NULL else c.ceiling)
             .put("tileMs", JSONObject().apply { for ((size, ms) in c.tileMs) put("$size", ms) })
             .put("timings", c.timings).put("order", JSONArray(c.order)).put("dropped", JSONArray(c.dropped.sorted())).put("misses", c.misses)
-            .put("waited", c.waited).put("struck", c.struck != 0L).put("redo", c.redo)
+            .put("waited", c.waited).put("redo", c.redo)
             .put("pages", JSONObject().apply { for ((size, p) in c.pages) put("$size", JSONArray(p.map { JSONArray(listOf(it.pace, it.wallUs)) })) })
             .put("pace", JSONObject().apply { for (size in c.pages.keys) c.pace(size)?.let { put("$size", it) } })
             .put("pageMs", JSONObject().apply { for (size in c.pages.keys) TileTiming.pageMsOf(c, size, geometry(size))?.let { put("$size", it) } })

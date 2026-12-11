@@ -1,5 +1,6 @@
 package minty.emanata.debug
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -432,6 +433,7 @@ class ResampleCheckService : Service() {
      * same pixels. `atClose`: the app's own log since the first job began holds one trim at
      * close that took programs and no trim done at once ([ResampleRuns.trimmedAtClose]).
      */
+    @SuppressLint("VisibleForTests") // A device test: waits for the trims as the unit tests do.
     private fun trimAtCloseCheck() {
         val c = Case(3000, 4000, Resampler.Window.of(3000, 4000), 600, 800, Scaling.DEFAULT)
         val src = noise(c.srcW, c.srcH, 3, true)

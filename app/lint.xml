@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!--
+        The data sync service type is an inlined int: only calls that take it need Android 10+,
+        and NewApi checks those; ServiceCompat.startForeground drops it below Android 10.
+    -->
+    <issue id="InlinedApi">
+        <ignore regexp="FOREGROUND_SERVICE_TYPE_DATA_SYNC" />
+    </issue>
+</lint>

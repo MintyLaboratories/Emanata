@@ -1,5 +1,6 @@
 package minty.emanata.data
 
+import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -245,6 +246,7 @@ class SettingsRepository internal constructor(private val app: Context) {
     }
 
     companion object {
+        @SuppressLint("StaticFieldLeak") // Holds the application context only.
         @Volatile
         private var instance: SettingsRepository? = null
 

@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -311,6 +312,7 @@ class ModelPicker(
     }
 
     /** Where each step's picker was left, for the life of the app (its application object: one a process). */
+    @SuppressLint("StaticFieldLeak") // app is the application context, which lives as long as the process.
     private object Left {
         private var app: Context? = null
         private val y = EnumMap<AiStep, Int>(AiStep::class.java)

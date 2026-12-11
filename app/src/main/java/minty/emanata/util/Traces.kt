@@ -1,5 +1,6 @@
 package minty.emanata.util
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.os.Trace
 import minty.emanata.BuildConfig
@@ -31,6 +32,7 @@ object Traces {
         BuildConfig.TRACES && usable && (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Trace.isEnabled())
 
     /** Runs [block] inside the section [name]. */
+    @SuppressLint("UnclosedTrace") // The finally below ends it.
     inline fun <T> section(name: String, block: () -> T): T {
         if (!BuildConfig.TRACES || !usable) return block()
         Trace.beginSection(name.take(MAX_NAME))

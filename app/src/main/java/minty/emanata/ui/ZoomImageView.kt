@@ -1027,6 +1027,7 @@ class ZoomImageView @JvmOverloads constructor(
      * [hole], where the detail goes. The shader runs only on the bands around the hole,
      * each scissored by a plain rectangle clip, so the GPU never shades what the detail hides.
      */
+    @SuppressLint("WrongCall") // Part of onDraw: the plain page is ImageView's own onDraw.
     private fun drawPage(canvas: Canvas, hole: RectF?) {
         val kernel = pageKernel
         val colored = this.colored

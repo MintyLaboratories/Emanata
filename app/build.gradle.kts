@@ -169,6 +169,12 @@ android {
             "okhttp3/internal/publicsuffix/**"
         )
     }
+
+    // Per-check settings are in lint.xml. Fatal checks also run in lintVitalRelease and
+    // lintVitalBench, so assembleRelease and assembleBench fail on them.
+    lint {
+        fatal += "NewApi"
+    }
 }
 
 kotlin {

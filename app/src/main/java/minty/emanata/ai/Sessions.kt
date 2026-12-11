@@ -497,7 +497,8 @@ internal object Sessions {
                                 Log.i(TAG, "$name: $precision sizes screened for pages: ${screened.joinToString { "$it px" }.ifEmpty { "none" }}")
                                 slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, struck = 0, redo = false) }
                             }
-                            explore = (pending ?: slot.choice.order).filter { it in wide }
+                            // Dropped sizes never run again in this exploration: not checked.
+                            explore = (pending ?: slot.choice.order).filter { it in wide && it !in slot.choice.dropped }
                             (explore + usual).distinct()
                         }
                     }
@@ -508,8 +509,8 @@ internal object Sessions {
                     for (size in sizes) {
                         // Once a size to explore passed, the usual sizes are not needed.
                         if (passed.isNotEmpty() && size !in explore) break
-                        // A size past the cap not yet known to run on this device: marked while it first runs.
-                        val unproven = slot != null && size > maxTile && size > slot.choice.size && timings?.any { it.size == size && !it.failed } != true
+                        // A size past the cap not yet known to run on this device (in a timing or on pages): marked while it first runs.
+                        val unproven = slot != null && size > maxTile && size > slot.choice.size && size !in slot.choice.tileMs && slot.choice.pages[size].isNullOrEmpty()
                         if (unproven) slot?.trying(size)
                         val t0 = SystemClock.elapsedRealtime()
                         val check = try {

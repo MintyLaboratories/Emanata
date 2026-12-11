@@ -1012,6 +1012,35 @@ class TileTuningTest {
     }
 
     @Test
+    fun aSizeKnownToRunIsNotMarkedAtLaterChecksAndADroppedOneIsNotChecked() {
+        val dir = tmp.newFolder()
+        val key = "Test GPU|fp16|model-a"
+        // What is kept as each tile past the cap runs.
+        val seen = ArrayList<Pair<Int, Int>>()
+        val watched = { runtime(gpuMs = { w -> if (w > TileSizing.DEFAULT_MAX) seen += w to TileChoices(dir).get(key).trying; lightMs(w) }) }
+        open(watched(), tuning(dir))
+        assertTrue("timed: marked while it first runs", (512 to 512) in seen)
+        seen.clear()
+        // A later open while exploring: every size ran in the timing, none marked at its check.
+        open(watched(), tuning(dir))
+        assertTrue(seen.map { it.first }.containsAll(listOf(256, 384, 512)))
+        assertTrue(seen.all { it.second == 0 })
+        // A size neither timed nor run on pages is marked at its check; one with pages is known to run.
+        TileChoices(dir).put(key, kept(dir).copy(pages = mapOf(384 to pp(90L))))
+        seen.clear()
+        open(watched(), tuning(dir))
+        assertTrue((512 to 512) in seen)
+        assertTrue((256 to 256) in seen)
+        assertTrue(seen.filter { it.first == 384 }.let { r -> r.isNotEmpty() && r.all { it.second == 0 } })
+        // A dropped size is not checked again.
+        TileChoices(dir).put(key, kept(dir).copy(pages = mapOf(384 to pp(spike + 1)), dropped = setOf(384)))
+        val dropped = runtime()
+        open(dropped, tuning(dir))
+        assertTrue(384 !in gpuWidths(dropped))
+        assertTrue(512 in gpuWidths(dropped))
+    }
+
+    @Test
     fun theLastSizeToExploreFailingItsCheckLeavesTheOthersToChoose() {
         val dir = tmp.newFolder()
         allButLargest(dir)

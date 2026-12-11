@@ -59,7 +59,8 @@ internal class TileTuning(
  * known to run is tried and cleared after, so a size that ends the app (out of memory) is not
  * tried again; [timings]: the explorations begun (each screens the sizes by timing them);
  * [tileMs]: each size that ran when they were last timed, and its tiles' time as the screen saw
- * it ([TileTiming.tileMs]). While no size is chosen, [order] holds the sizes that passed the
+ * it ([TileTiming.tileMs]): known to run, as is a size with [pages], so not marked [trying] at
+ * a later check. While no size is chosen, [order] holds the sizes that passed the
  * screen and their checks, in the order pages explore them, [pages] each one's counted pages
  * ([PagePace]), [dropped] those whose first counted page ran too slow, and [waited] the opens
  * at which a size still to explore could not be held ([TileTiming.waited]);

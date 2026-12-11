@@ -43,7 +43,7 @@ class TileTuningTest {
     @Test
     fun theScreenLetsThroughWhatAPageMayMeetAndDoesNotRank() {
         val g = Geometry(2, 0, 8)
-        // 8x32 on the tablet: 384 px timed at 188-231 ms ran about 96 ms in pages; the timing no longer rules it out.
+        // 8x32 in bench sessions: 384 px timed at 188-231 ms ran about 96 ms in pages; the timing no longer rules it out.
         assertEquals(listOf(192, 256, 384, 512), TileTiming.screen(listOf(timing(512, 200), timing(384, 231), timing(256, 119), timing(192, 41)), g))
         assertEquals("at the spike bound", listOf(192, 512), TileTiming.screen(listOf(timing(192, 37), timing(512, 100, spike)), g))
         assertEquals("past it", listOf(192), TileTiming.screen(listOf(timing(192, 37), timing(512, 100, spike + 1)), g))
@@ -93,7 +93,7 @@ class TileTuningTest {
     @Test
     fun pagesChooseTheSizeThatTakesAPageThroughSoonestWithinTheBound() {
         val g = Geometry(2, 0, 9)
-        // 8x32's pages on the tablet: 192 px 49 ms (54 tiles), 256 px 95 (35), 384 px 96 (15), 512 px 191 (12).
+        // 8x32's bench pages: 192 px 49 ms (54 tiles), 256 px 95 (35), 384 px 96 (15), 512 px 191 (12).
         val cunny = explored(mapOf(192 to 49L, 256 to 95L, 384 to 96L, 512 to 191L))
         assertEquals(384, TileTiming.commit(cunny, g))
         // 512 px at 118 ms (12 tiles: 1,416 ms) against 384 px at 70 (15: 1,050 ms).
@@ -114,7 +114,7 @@ class TileTuningTest {
         assertEquals(384, TileTiming.commit(explored(mapOf(384 to 140L, 512 to 40L), dropped = setOf(512)), g))
         assertEquals("among those a session may run", 384, TileTiming.commit(explored(mapOf(384 to 140L, 512 to 40L)), g, among = listOf(192, 384)))
         assertEquals("no sizes", 0, TileTiming.commit(TileChoice(), g))
-        // Pages compare by their time per tile with all between tiles, not the tiles' median alone: CuNNy 4x12 on the tablet,
+        // Pages compare by their time per tile with all between tiles, not the tiles' median alone: CuNNy 4x12 in a bench session,
         // 192 px tiles at 22 ms (1,188 ms a page, within 5 % of 384 px's 1,140) took 23.4 ms each in all, 384 px ones 74.3.
         val m7 = Geometry(2, 0, 7)
         val cunny4x12 = TileChoice(order = listOf(192, 384), pages = mapOf(192 to List(2) { PagePace(22, 23_400) }, 384 to List(2) { PagePace(76, 74_300) }))
@@ -264,7 +264,7 @@ class TileTuningTest {
         }
     }
 
-    /** About a light 2x model's timed tiles on the reference tablet. */
+    /** About a light 2x model's timed tiles in bench sessions. */
     private fun lightMs(width: Int): Long = when {
         width <= 192 -> 42
         width <= 256 -> 60

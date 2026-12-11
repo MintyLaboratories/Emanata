@@ -369,6 +369,7 @@ class AiCheckService : Service() {
         return JSONObject().put("size", c.size).put("ceiling", if (c.ceiling == Int.MAX_VALUE) JSONObject.NULL else c.ceiling)
             .put("tileMs", JSONObject().apply { for ((size, ms) in c.tileMs) put("$size", ms) })
             .put("timings", c.timings).put("order", JSONArray(c.order)).put("dropped", JSONArray(c.dropped.sorted())).put("misses", c.misses)
+            .put("waited", c.waited).put("struck", c.struck != 0L).put("redo", c.redo)
             .put("pages", JSONObject().apply { for ((size, p) in c.pages) put("$size", JSONArray(p.map { JSONArray(listOf(it.pace, it.wallUs)) })) })
             .put("pace", JSONObject().apply { for (size in c.pages.keys) c.pace(size)?.let { put("$size", it) } })
             .put("pageMs", JSONObject().apply { for (size in c.pages.keys) TileTiming.pageMsOf(c, size, geometry(size))?.let { put("$size", it) } })
@@ -460,9 +461,8 @@ class AiCheckService : Service() {
             val before = state()
             val rssBefore = rssKb()
             val w0 = SystemClock.elapsedRealtime()
-            // Pages in the session's own size are heard as the reader's are: a size on trial is judged by them.
-            val hear = size == s.size
-            TileEngine.run(session, page, UNLIMITED).also { if (hear) s.heard(it.stats) }.bitmap?.recycle()
+            // Pages in a fixed size, not heard: they neither explore nor hold the sizes (explore does).
+            TileEngine.run(session, page, UNLIMITED).bitmap?.recycle()
             val warmMs = SystemClock.elapsedRealtime() - w0
             val pages = ArrayList<Long>()
             val tileMs = ArrayList<Long>()
@@ -488,7 +488,6 @@ class AiCheckService : Service() {
                 running.set(false)
                 sampler.join()
                 run.bitmap?.recycle()
-                if (hear) s.heard(run.stats)
                 tileMs += run.stats.tileMs.toList()
                 tileLater += run.stats.tileMs.take(run.stats.tiles).drop(1)
                 tiles = run.stats.planned

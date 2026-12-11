@@ -403,20 +403,20 @@ Screen, at a model's first open:
 Explore, on the pages the reader runs:
 
 - The session holds every size that passed, checked, and runs each page in the size being explored: first the size the 192 px cap would give, then the others smallest first.
-- After a switch of size the first page with a pace is not counted (the GPU's clock ramps); then 2 pages are. A page's pace is the median of its tiles past the first; a page with fewer than 3 such tiles, a page that stopped before its last tile (heat, its time limit), a page run in pieces and a canceled page do not count and do not advance the exploration.
+- After a switch of size the first page with a pace is not counted (the GPU's clock ramps); then 2 pages are. A page's pace is the median of its tiles past the first; a page with fewer than 3 such tiles, a page that stopped before its last tile (heat, its time limit), a page run in pieces, a page shrunk as it is made (wider margins, a resample in each tile's time) and a canceled page do not count and do not advance the exploration.
 - A size whose first counted page runs past 300 ms a tile is dropped at once.
-- What was explored is kept after every counted page, so an exploration goes on across opens and survives the app's end. A size short of memory at an open waits; if every other size is explored in that session, the choice is made without it.
+- What was explored is kept after every counted page, so an exploration goes on across opens and survives the app's end. A size short of memory at an open waits for a later open: nothing is chosen while it waits, and pages run in the best size explored so far. At the third open short of memory it leaves the exploration, and the sizes explored choose.
 - Two pages: in two bench sessions of 10 pages per model at one size, two pages' median was within 6% of all pages' in 15 of 18 series; the other three were runs of several pages at another GPU clock, which three pages did not catch either.
 
 Commit:
 
-- Of the sizes explored and not dropped whose tile pace in pages is within 150 ms (where a run stops for a cancel or a page turn), the one that takes a 1000x1500 page through soonest: its pages' time per tile past the first, all between tiles included, times the tiles that page needs at that size and margin. The tiles' median alone favored small tiles: CuNNy 4x12's 192 px tiles at 22 ms (whole ms) came within 5% of 384 px, though 192 px pages took 14% longer. Page times within 5% go to the smaller size. With none within 150 ms, the smallest size.
+- Once every size is explored, dropped or left out: of the sizes explored and not dropped whose tile pace in pages is within 150 ms (where a run stops for a cancel or a page turn), the one that takes a 1000x1500 page through soonest: its pages' time per tile past the first, all between tiles included, times the tiles that page needs at that size and margin. The tiles' median alone favored small tiles: CuNNy 4x12's 192 px tiles at 22 ms (whole ms) came within 5% of 384 px, though 192 px pages took 14% longer. Page times within 5% go to the smaller size. With none within 150 ms, the smallest size.
 - The choice is kept per GPU, precision, model files, OS build and rule (`TileTuning.VERSION` 4), with each size's paces. Later opens check the chosen size alone.
 
 Drift:
 
 - A chosen size's page past 150 ms a tile (when its pace was within it), or more than 25% slower than its pace when chosen, counts; a page that does not clears the count.
-- 3 such pages in a row start a new exploration (screen and pages) at the next open, three explorations at most per key. A new OS build or rule explores afresh.
+- 3 such pages in a row in one session, then again in a later session before any of its pages runs within the bounds, start a new exploration (screen and pages) at the next open; the size runs on until then. Slow pages that one session's heat explains do not: in a cool bench session, 4x16's 512 px pages ran 101-116 ms against an explored pace of 84 ms, near the 25% line. Three explorations at most per key. A new OS build or rule explores afresh.
 
 Cost: each size explored costs 3 pages (1 while the clock ramps, 2 counted), so 12 pages for the 4 sizes, once per model and key. While exploring, every screened size is checked at each open.
 

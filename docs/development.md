@@ -298,7 +298,7 @@ Medians of 3 pages after a warm-up on the same tablet, each model started cool (
 
 ArtCNN, CuNNy and Anime4K:
 
-ArtCNN and CuNNy DS 2x (GPU fp16): each size's page time as the tile choice explored it on pages, from a cleared tile store, in two cold sessions 15 min apart (bench build, app in front, thermal status 0, USB power; `AiCheckService --es do explore --ez tune true`): the mean of the 2 counted pages of 1000x1500, with the tiles' median pace in ms in brackets (session 1 / session 2); then the size the pages chose and the median of 10 pages at it. The catalog takes the slower chosen page time, rounded up:
+ArtCNN and CuNNy DS 2x (GPU fp16): each size's page time as the tile choice explored it on pages, from a cleared tile store, in two cold sessions 15 min apart (bench build, app in front, thermal status 0, USB power; `AiCheckService --es do explore --ez tune true`): the mean of the 2 counted pages of 1000x1500, with the tiles' median pace in ms in brackets (session 1 / session 2); then the size the pages chose and the median of 10 pages at it. The catalog takes the slower chosen page time, rounded up to 10 ms:
 
 | Model | 192 px | 256 px | 384 px | 512 px | Chosen 1: page ms | Chosen 2: page ms | Catalog |
 |---|---|---|---|---|---|---|---|
@@ -310,7 +310,7 @@ ArtCNN and CuNNy DS 2x (GPU fp16): each size's page time as the tile choice expl
 | CuNNy 4x32 | 2152 (39) / 2134 (39) | 2588 (73) / 2561 (73) | 2168 (145) / 2100 (140) | 1514 (122) / 1518 (124) | 512: 1454 | 512: 1482 | 1490 |
 | CuNNy 8x32 | 4254 (60) / 4325 (60) | 4194 (121) / 4267 (123) | 2556 (167) / 2142 (140) | 2758 (226) / 2581 (217) | 192: 4093 | 384: 1922 | 3300 (rule: 4100) |
 | ArtCNN C4F16 | 1343 (23) / 1382 (25) | 1586 (44) / 1578 (45) | 1374 (90) / 1352 (89) | 1344 (122) / 2316 (191) | 192: 1299 | 192: 1280 | 1300 |
-| ArtCNN C4F32 | 2374 (44) / 2336 (43) | 2873 (81) / 2810 (80) | 2076 (139) / 2312 (154) | 1703 (137) / 1645 (131) | 512: 1638 | 512: 1614 | 1650 |
+| ArtCNN C4F32 | 2374 (44) / 2336 (43) | 2873 (81) / 2810 (80) | 2076 (139) / 2312 (154) | 1703 (137) / 1645 (131) | 512: 1638 | 512: 1614 | 1640 |
 
 - Pages chose the same size in both sessions for 7 of 9 models; 4x16 chose 192 and 512 px, whose pages ran within 4 % of each other. 8x32 chose 192 px in session 1, where its 384 px tiles ran 165 to 170 ms in pages (GPU near 317 MHz), past the 150 ms bound, and 384 px (1.92 s) in session 2, where they ran 140 ms. In earlier sessions on AC power its 384 px tiles ran about 96 ms in pages (GPU up to 600 MHz). The catalog keeps 3,300 ms for 8x32: the rule's 4,100 would pass the default upscaler's 3,400.
 - Earlier rules ranked sizes by a synthetic timing (`TileTuning.VERSION` 2 and 3), and their picks differed between sessions for 3 to 4 of 9 models: the GPU's clock governor gives a timing burst a different clock than pages, in both directions. Pages also get different clocks per tile size: 192 and 256 px tiles ran at 220 to 285 MHz, 512 px ones at 420 to 820 MHz.

@@ -415,10 +415,13 @@ Commit:
 
 Drift:
 
-- A chosen size's page past 150 ms a tile (when its pace was within it), or more than 25% slower than its pace when chosen, counts; a page that does not clears the count.
-- 3 such pages in a row in one session, then again in a later session before any of its pages runs within the bounds, start a new exploration (screen and pages) at the next open; the size runs on until then. Slow pages that one session's heat explains do not: in a cool bench session, 4x16's 512 px pages ran 101-116 ms against an explored pace of 84 ms, near the 25% line. Three explorations at most per key. A new OS build or rule explores afresh.
+- A chosen size's first 4 counted pages join its 2 explored pages; its pace is the median of the 6. The explored pages may come while the GPU's clock still ramps: in a cool bench session, 4x16's 512 px pages explored at 84 ms, then ran at a 101 ms median, some pages at 106-116 ms.
+- After them, a page past 150 ms a tile (when its pace was within it), or more than 25% slower than its pace, counts; a page that does not clears the count.
+- 3 such pages in a row start a new exploration (screen and pages) at the next open; the size runs on until then. Three explorations at most per key. A new OS build or rule explores afresh.
 
-Cost: each size explored costs 3 pages (1 while the clock ramps, 2 counted), so 12 pages for the 4 sizes, once per model and key. While exploring, every screened size is checked at each open.
+A size that fails to run, or a failed check, may take the last size left to explore out of an exploration; the sizes explored then choose at the next counted page or open.
+
+Cost: each size explored costs 3 pages (1 while the clock ramps, 2 counted), so 12 pages for the 4 sizes, once per model and key. While exploring, every screened size not dropped is checked at each open; a size that ran in the timing or on pages is not marked as being tried at its check.
 
 A size that is too large:
 

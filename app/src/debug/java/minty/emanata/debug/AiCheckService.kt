@@ -330,7 +330,7 @@ class AiCheckService : Service() {
                         log(
                             JSONObject().put("open", name).put("onGpu", s.model.onGpu).put("ms", openMs)
                                 .put("scale", g.scale).put("trim", g.trim).put("context", g.context).put("margin", g.margin).put("tile", s.size).put("fp16", s.fp16)
-                                .put("tuned", tuning?.let { t -> keptChoice(t, s.fp16, g) } ?: JSONObject.NULL)
+                                .put("tuned", tuning?.let { t -> keptChoice(t, s.fp16, s::geometryFor) } ?: JSONObject.NULL)
                         )
                         if (what == "check" || what == "all") seams(s, files, threads, small[0], small[1])
                         if (what == "time" || what == "all") time(s, tiles.ifEmpty { listOf(s.size) }, size[0], size[1], reps, cooldown, timeCool)
@@ -364,14 +364,15 @@ class AiCheckService : Service() {
     }
 
     /** What [tuning] keeps for the GPU in fp16 or fp32 ([fp16]) ([TileChoice]); page times at [geometry]. */
-    private fun keptChoice(tuning: TileTuning, fp16: Boolean, geometry: Geometry): JSONObject {
+    private fun keptChoice(tuning: TileTuning, fp16: Boolean, geometry: (Int) -> Geometry): JSONObject {
         val c = tuning.choices.get("${LibNcnn.gpu()?.name}|${if (fp16) "fp16" else "fp32"}|${tuning.key}")
         return JSONObject().put("size", c.size).put("ceiling", if (c.ceiling == Int.MAX_VALUE) JSONObject.NULL else c.ceiling)
             .put("tileMs", JSONObject().apply { for ((size, ms) in c.tileMs) put("$size", ms) })
             .put("timings", c.timings).put("order", JSONArray(c.order)).put("dropped", JSONArray(c.dropped.sorted())).put("misses", c.misses)
-            .put("pages", JSONObject().apply { for ((size, ms) in c.pages) put("$size", JSONArray(ms)) })
+            .put("pages", JSONObject().apply { for ((size, p) in c.pages) put("$size", JSONArray(p.map { JSONArray(listOf(it.pace, it.wallUs)) })) })
             .put("pace", JSONObject().apply { for (size in c.pages.keys) c.pace(size)?.let { put("$size", it) } })
-            .put("pageMs", JSONObject().apply { for (size in c.pages.keys) c.pace(size)?.let { put("$size", TileTiming.pageMs(it, size, geometry)) } })
+            .put("pageMs", JSONObject().apply { for (size in c.pages.keys) TileTiming.pageMsOf(c, size, geometry(size))?.let { put("$size", it) } })
+            .put("margin", JSONObject().apply { for (size in c.pages.keys) put("$size", geometry(size).margin) })
     }
 
     // ------------------------------------------------------------------ check
@@ -514,7 +515,7 @@ class AiCheckService : Service() {
         val page = SyntheticPage.draw(w, h)
         val waitedS = cool?.let { coolDown(it, COOL_TIME_MAX_S) } ?: 0L
         val before = state()
-        fun chosen() = tuning?.let { keptChoice(it, s.fp16, s.geometry).getInt("size") } ?: s.size
+        fun chosen() = tuning?.let { keptChoice(it, s.fp16, s::geometryFor).getInt("size") } ?: s.size
         val t0 = SystemClock.elapsedRealtime()
         var n = 0
         while (n < most && chosen() <= 0) {
@@ -526,7 +527,7 @@ class AiCheckService : Service() {
             n++
             val later = run.stats.tileMs.take(run.stats.tiles).drop(1)
             log(
-                JSONObject().put("explorePage", n).put("tile", run.stats.size).put("ms", ms).put("tiles", run.stats.planned).put("pace", TileTiming.pace(run.stats) ?: JSONObject.NULL)
+                JSONObject().put("explorePage", n).put("tile", run.stats.size).put("ms", ms).put("tiles", run.stats.planned).put("pace", TileTiming.pace(run.stats) ?: JSONObject.NULL).put("wallUs", TileTiming.pagePace(run.stats)?.wallUs ?: JSONObject.NULL)
                     .put("firstTileMs", run.stats.tileMs.firstOrNull() ?: JSONObject.NULL).put("worstLaterMs", later.maxOrNull() ?: JSONObject.NULL)
                     .put("chosen", chosen()).put("thermal", state().opt("thermal")).put("gpuMhzAfter", clocksNow().gpuMhz ?: JSONObject.NULL)
             )
@@ -559,7 +560,7 @@ class AiCheckService : Service() {
         }
         log(
             JSONObject().put("explored", engineOf(s)).put("page", "${w}x$h").put("cooledS", waitedS).put("pagesToChoose", n).put("exploreMs", exploreMs)
-                .put("tuned", tuning?.let { keptChoice(it, s.fp16, s.geometry) } ?: JSONObject.NULL).put("tiles", JSONArray(sizes.distinct()))
+                .put("tuned", tuning?.let { keptChoice(it, s.fp16, s::geometryFor) } ?: JSONObject.NULL).put("tiles", JSONArray(sizes.distinct()))
                 .put("pageMs", Stats.summary(pages)).put("pages", JSONArray(pages)).put("tileMs", Stats.summary(tileMs)).put("tileLaterMs", Stats.summary(tileLater))
                 .put("sysRun", DeviceClocks.summary(clocks)).put("before", before).put("after", state())
         )

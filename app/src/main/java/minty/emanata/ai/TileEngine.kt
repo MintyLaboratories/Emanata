@@ -87,7 +87,8 @@ class PageScan(val opaque: Boolean, val gray: Boolean)
  * computing in fp16 when [fp16]; with [pick], each page's tile size is its choice for the
  * page's width and height, at most [size] ([sizeFor]); with [tooLarge], sizes past the default
  * may be given up as too large for the device ([shrink]; true when one was); with [paced], it
- * hears how its pages ran ([heard]). Closing it closes the model; a run in progress then falls
+ * hears how its pages ran ([heard]); with [geometries], a size runs at its own margin there
+ * ([geometryFor]). Closing it closes the model; a run in progress then falls
  * back. A model of one tile size ([TileModel.fixedSize]) runs only at that size. With
  * [untiled] (whether one run may take an input of so many pixels wide and high), a 1x page
  * runs in one go where it fits, else in the fewest large pieces that fit ([pieces]).
@@ -100,7 +101,8 @@ internal class Session(
     private val pick: ((Int, Int) -> Int)? = null,
     private val tooLarge: ((Int) -> Boolean)? = null,
     private val paced: ((RunStats) -> Unit)? = null,
-    private val untiled: ((Int, Int) -> Boolean)? = null
+    private val untiled: ((Int, Int) -> Boolean)? = null,
+    private val geometries: Map<Int, Geometry> = emptyMap()
 ) : AutoCloseable {
     init {
         require(TilePlan.fits(size, geometry)) { "Tile $size too small for margin ${geometry.margin}" }
@@ -117,9 +119,12 @@ internal class Session(
     var lastSize: Int = size
         internal set
 
+    /** The geometry tiles of [size] run at: their own margin where it was widened for them, else [geometry]. */
+    fun geometryFor(size: Int): Geometry = geometries[size] ?: geometry
+
     /** The tile size for a [width] x [height] page: [pick]'s within [ceiling] when it fits, else [ceiling]; always [size] for a model of one size. */
     fun sizeFor(width: Int, height: Int): Int =
-        if (model.fixedSize != null) size else pick?.invoke(width, height)?.takeIf { it <= ceiling && TilePlan.fits(it, geometry) } ?: ceiling
+        if (model.fixedSize != null) size else pick?.invoke(width, height)?.takeIf { it <= ceiling && TilePlan.fits(it, geometryFor(it)) } ?: ceiling
 
     /**
      * After a run in [failed] px tiles took a feature map past the GPU's largest buffer: runs
@@ -301,10 +306,10 @@ internal object TileEngine {
         clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
-        val shrink = shrinkTo?.let { Shrink.of(src.width, src.height, session.geometry, it, scaling, size) }
+        val shrink = shrinkTo?.let { Shrink.of(src.width, src.height, session.geometryFor(size), it, scaling, size) }
         if (shrinkTo != null && shrink == null) return PageRun(null, Fallback.TOO_LARGE, RunStats.NONE)
         // A shrunk run's tiles keep wider margins: the resampler reads past each core.
-        val g = shrink?.geometry ?: session.geometry
+        val g = shrink?.geometry ?: session.geometryFor(size)
         val tiles = pieces ?: TilePlan.tiles(src.width, src.height, size, g)
         val times = LongArray(tiles.size)
         // Moved on by the time held, which counts toward neither the limit nor the pace.

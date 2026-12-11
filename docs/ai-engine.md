@@ -397,6 +397,7 @@ Screen, at a model's first open:
 
 - Each size is timed as a page loads the GPU: smallest first, its tiles back to back, untimed for the first 0.5 s, then in windows of at least 3 tiles and 150 ms until two windows in a row agree within 15% (or 2 ms; at most 6 windows). No run starts while the reader turns a page or zooms; a size it interrupted settles again, up to 3 times. The last size's buffers are freed first.
 - A size passes when it runs, its timed tile takes at most 300 ms (deliberately loose: timed tiles can run about 2 times slower than page tiles), it fits the tile memory budget and one GPU buffer, and then passes the GPU check above. The timing does not rank.
+- A size whose fp16 check shows seams is checked again at a margin 8 px wider, as above, while that pays for that size; it then runs at its own margin. The other sizes keep theirs.
 - A size is not timed when the least time per pixel of the sizes below puts it past 600 ms. Past 300 ms a timed size ends the climb.
 
 Explore, on the pages the reader runs:
@@ -409,7 +410,7 @@ Explore, on the pages the reader runs:
 
 Commit:
 
-- Of the sizes explored and not dropped whose pace in pages is within 150 ms (where a run stops for a cancel or a page turn), the one that takes a 1000x1500 page through soonest at that pace (pace times the tiles that page needs at that size and margin). Page times within 5% go to the smaller size. With none within 150 ms, the smallest size.
+- Of the sizes explored and not dropped whose tile pace in pages is within 150 ms (where a run stops for a cancel or a page turn), the one that takes a 1000x1500 page through soonest: its pages' time per tile past the first, all between tiles included, times the tiles that page needs at that size and margin. The tiles' median alone favored small tiles: CuNNy 4x12's 192 px tiles at 22 ms (whole ms) came within 5% of 384 px, though 192 px pages took 14% longer. Page times within 5% go to the smaller size. With none within 150 ms, the smallest size.
 - The choice is kept per GPU, precision, model files, OS build and rule (`TileTuning.VERSION` 4), with each size's paces. Later opens check the chosen size alone.
 
 Drift:

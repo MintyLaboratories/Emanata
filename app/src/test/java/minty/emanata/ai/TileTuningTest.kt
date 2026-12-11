@@ -29,6 +29,12 @@ class TileTuningTest {
     /** A size's timing with one tile per window, the windows' times [ms]. */
     private fun timing(size: Int, vararg ms: Long, peak: Long = 0) = TileTiming.Timing(size, ms.map { listOf(it) }, peakBytes = peak)
 
+    /** Counted pages at tile paces [pace], each taking its pace per tile in all. */
+    private fun pp(vararg pace: Long) = pace.map { PagePace(it, it * 1000) }
+
+    /** [TileTiming.heard] for a page whose time per tile is its tile [pace]. */
+    private fun TileTiming.heard(c: TileChoice, size: Int, pace: Long, g: Geometry, available: Collection<Int>) = heard(c, size, PagePace(pace, pace * 1000), g, available)
+
     private val bound = TileTiming.TILE_MS
     private val spike = TileTiming.TILE_MS * TileTiming.SPIKE
 
@@ -74,15 +80,15 @@ class TileTuningTest {
         assertEquals(118L * TileTiming.tilesFor(TileTiming.PAGE, 512, g), TileTiming.pageMs(118, 512, g))
         assertEquals("a page 512 px tiles cover in 2 x 3", 6 * 118L, TileTiming.pageMs(118, 512, g, Dims(976, 1464)))
         // A size's pace in pages: the median of its counted pages', of two their mean.
-        assertEquals(95L, TileChoice(pages = mapOf(384 to listOf(90L, 100L))).pace(384))
-        assertEquals(100L, TileChoice(pages = mapOf(384 to listOf(140L, 90L, 100L))).pace(384))
-        assertEquals(90L, TileChoice(pages = mapOf(384 to listOf(90L))).pace(384))
-        assertNull(TileChoice(pages = mapOf(384 to listOf(90L))).pace(512))
+        assertEquals(95L, TileChoice(pages = mapOf(384 to pp(90L, 100L))).pace(384))
+        assertEquals(100L, TileChoice(pages = mapOf(384 to pp(140L, 90L, 100L))).pace(384))
+        assertEquals(90L, TileChoice(pages = mapOf(384 to pp(90L))).pace(384))
+        assertNull(TileChoice(pages = mapOf(384 to pp(90L))).pace(512))
     }
 
     /** A choice whose pages explored [paces] (two pages each at that pace), in [order]. */
     private fun explored(paces: Map<Int, Long>, order: List<Int> = paces.keys.sorted(), dropped: Set<Int> = emptySet()) =
-        TileChoice(order = order, pages = paces.mapValues { listOf(it.value, it.value) }, dropped = dropped)
+        TileChoice(order = order, pages = paces.mapValues { pp(it.value, it.value) }, dropped = dropped)
 
     @Test
     fun pagesChooseTheSizeThatTakesAPageThroughSoonestWithinTheBound() {
@@ -104,10 +110,22 @@ class TileTuningTest {
         assertEquals(256, TileTiming.commit(explored(mapOf(256 to 160L, 384 to 200L)), g))
         assertEquals(256, TileTiming.commit(explored(mapOf(256 to 400L, 384 to 200L), dropped = setOf(256)), g))
         // Only sizes explored count: one page, or dropped, is not enough to be chosen.
-        assertEquals(384, TileTiming.commit(TileChoice(order = listOf(384, 512), pages = mapOf(384 to listOf(140L, 140L), 512 to listOf(40L))), g))
+        assertEquals(384, TileTiming.commit(TileChoice(order = listOf(384, 512), pages = mapOf(384 to pp(140L, 140L), 512 to pp(40L))), g))
         assertEquals(384, TileTiming.commit(explored(mapOf(384 to 140L, 512 to 40L), dropped = setOf(512)), g))
         assertEquals("among those a session may run", 384, TileTiming.commit(explored(mapOf(384 to 140L, 512 to 40L)), g, among = listOf(192, 384)))
         assertEquals("no sizes", 0, TileTiming.commit(TileChoice(), g))
+        // Pages compare by their time per tile with all between tiles, not the tiles' median alone: CuNNy 4x12 on the tablet,
+        // 192 px tiles at 22 ms (1,188 ms a page, within 5 % of 384 px's 1,140) took 23.4 ms each in all, 384 px ones 74.3.
+        val m7 = Geometry(2, 0, 7)
+        val cunny4x12 = TileChoice(order = listOf(192, 384), pages = mapOf(192 to List(2) { PagePace(22, 23_400) }, 384 to List(2) { PagePace(76, 74_300) }))
+        assertEquals(54, TileTiming.tilesFor(TileTiming.PAGE, 192, m7))
+        assertEquals(15, TileTiming.tilesFor(TileTiming.PAGE, 384, m7))
+        assertEquals(384, TileTiming.commit(cunny4x12, m7))
+        assertEquals(1263L, TileTiming.pageMsOf(cunny4x12, 192, m7))
+        // Each size's page at its own margin.
+        val wide384 = TileChoice(order = listOf(192, 384), pages = mapOf(192 to pp(22, 22), 384 to pp(70, 70)))
+        assertEquals(384, TileTiming.commit(wide384, m7))
+        assertEquals("384 px at a margin of 40: more tiles", 192, TileTiming.commit(wide384, { s -> if (s == 384) Geometry(2, 0, 40) else m7 }))
     }
 
     @Test
@@ -117,7 +135,7 @@ class TileTuningTest {
         repeat(2000) {
             val g = Geometry(2, 0, random.nextInt(0, 24))
             // Two pages per size at random paces, some past the bound, some past the spike.
-            val pages = sizes.associateWith { s -> List(TileTiming.EXPLORE_PAGES) { random.nextLong(5, 350) * s / 256 } }
+            val pages = sizes.associateWith { s -> List(TileTiming.EXPLORE_PAGES) { random.nextLong(5, 350) * s / 256 }.map { PagePace(it, it * random.nextLong(900, 1400)) } }
             var c = TileChoice(order = TileTiming.order(sizes, 192))
             var n = 0
             while (c.size == 0) {
@@ -127,9 +145,10 @@ class TileTuningTest {
             }
             // The oracle: every size whose first page was not past the spike and whose mean pace is within the bound,
             // each page time; the smallest of those within 5 % of the least; else the smallest size.
-            val kept = sizes.filter { pages.getValue(it)[0] <= spike }
-            val mean = kept.associateWith { pages.getValue(it).sum() / 2 }
-            val cost = kept.filter { mean.getValue(it) <= bound }.associateWith { mean.getValue(it) * TileTiming.tilesFor(TileTiming.PAGE, it, g) }
+            val kept = sizes.filter { pages.getValue(it)[0].pace <= spike }
+            val mean = kept.associateWith { pages.getValue(it).sumOf { p -> p.pace } / 2 }
+            val wall = kept.associateWith { pages.getValue(it).sumOf { p -> p.wallUs } / 2 }
+            val cost = kept.filter { mean.getValue(it) <= bound }.associateWith { wall.getValue(it) * TileTiming.tilesFor(TileTiming.PAGE, it, g) / 1000 }
             val best = cost.values.minOrNull()
             val oracle = if (best == null) sizes.min() else cost.filter { (_, ms) -> ms <= best * (1 + TileTiming.TIE) }.keys.min()
             assertEquals("paces $pages, margin ${g.margin}", oracle, c.size)
@@ -146,7 +165,7 @@ class TileTuningTest {
         assertEquals(192, c.next(all))
         assertEquals("another size's page says nothing", c, TileTiming.heard(c, 384, 90, g, all))
         c = TileTiming.heard(c, 192, 49, g, all)
-        assertEquals(mapOf(192 to listOf(49L)), c.pages)
+        assertEquals(mapOf(192 to pp(49L)), c.pages)
         c = TileTiming.heard(c, 192, 51, g, all)
         assertEquals(256, c.next(all))
         // 256 px's first counted page past the spike bound: dropped, no second page.
@@ -157,7 +176,7 @@ class TileTuningTest {
         c = TileTiming.heard(c, 384, spike, g, all)
         assertEquals(384, c.next(all))
         c = TileTiming.heard(c, 384, 90, g, all)
-        assertEquals(mapOf(192 to listOf(49L, 51L), 256 to listOf(spike + 1), 384 to listOf(spike, 90L)), c.pages)
+        assertEquals(mapOf(192 to pp(49L, 51L), 256 to pp(spike + 1), 384 to pp(spike, 90L)), c.pages)
         // A later page past the spike does not drop: only the first counted one.
         c = TileTiming.heard(c, 512, 191, g, all)
         assertEquals(0, c.size)
@@ -176,7 +195,7 @@ class TileTuningTest {
     @Test
     fun aSessionRunsTheChosenSizeOrTheNextToExplore() {
         val g = Geometry(2, 0, 9)
-        val c = TileChoice(order = listOf(192, 256, 384), pages = mapOf(192 to listOf(49L, 49L), 256 to listOf(95L, 95L)))
+        val c = TileChoice(order = listOf(192, 256, 384), pages = mapOf(192 to pp(49L, 49L), 256 to pp(95L, 95L)))
         assertEquals(384, TileTiming.sizeToRun(c, g, listOf(192, 256, 384), 192))
         assertEquals("the next one not available: the best explored so far", 192, TileTiming.sizeToRun(c, g, listOf(192, 256), 192))
         assertEquals(384, TileTiming.sizeToRun(TileChoice(384), g, listOf(192, 384), 192))
@@ -191,8 +210,8 @@ class TileTuningTest {
         assertFalse(TileTiming.drifted(chosen, 96))
         assertFalse("within 25 % and the bound", TileTiming.drifted(chosen, 120))
         assertTrue("past 25 %", TileTiming.drifted(chosen, 121))
-        assertTrue("past the bound", TileTiming.drifted(chosen.copy(pages = mapOf(384 to listOf(140L, 140L))), bound + 1))
-        val slow = chosen.copy(size = 192, pages = mapOf(192 to listOf(160L, 160L)))
+        assertTrue("past the bound", TileTiming.drifted(chosen.copy(pages = mapOf(384 to pp(140L, 140L))), bound + 1))
+        val slow = chosen.copy(size = 192, pages = mapOf(192 to pp(160L, 160L)))
         assertFalse("chosen past the bound: only 25 % slower counts", TileTiming.drifted(slow, 200))
         assertTrue(TileTiming.drifted(slow, 201))
         assertFalse("no page measured it", TileTiming.drifted(TileChoice(192), 400))
@@ -494,12 +513,12 @@ class TileTuningTest {
         val dir = tmp.newFolder()
         val choices = TileChoices(dir)
         val exploring = TileChoice(
-            0, 511, 0, 2, mapOf(192 to 41L, 384 to 231L), order = listOf(192, 256, 384), pages = mapOf(192 to listOf(49L, 51L), 256 to listOf(310L)), dropped = setOf(256)
+            0, 511, 0, 2, mapOf(192 to 41L, 384 to 231L), order = listOf(192, 256, 384), pages = mapOf(192 to pp(49L, 51L), 256 to pp(310L)), dropped = setOf(256)
         )
         choices.put("a", exploring)
         assertEquals(exploring, TileChoices(dir).get("a"))
         val file = dir.listFiles()!!.single()
-        assertEquals("0 511 0 2 192:41 384:231 order=192 order=256 order=384 page=192:49 page=192:51 page=256:310 drop=256", file.readText().trim())
+        assertEquals("0 511 0 2 192:41 384:231 order=192 order=256 order=384 page=192:49:49000 page=192:51:51000 page=256:310:310000 drop=256", file.readText().trim())
         val chosen = exploring.copy(size = 192, misses = 2)
         choices.put("a", chosen)
         assertEquals(chosen, TileChoices(dir).get("a"))
@@ -508,6 +527,8 @@ class TileTuningTest {
         assertEquals(TileChoice(), choices.get("a"))
         file.writeText("192 511 0 2 page=192:-5\n")
         assertEquals(TileChoice(), choices.get("a"))
+        file.writeText("0 511 0 2 order=192 page=192:49\n")
+        assertEquals("a page without its time per tile: its tile pace", TileChoice(0, 511, 0, 2, order = listOf(192), pages = mapOf(192 to pp(49))), choices.get("a"))
         file.writeText("256 511 0 2 384:210 trial=384 tried=512 pace=384:94\n")
         assertEquals("written by an earlier rule: what it names unknown is left out", TileChoice(256, 511, 0, 2, mapOf(384 to 210L)), choices.get("a"))
     }
@@ -518,10 +539,10 @@ class TileTuningTest {
         choices.put("a", TileChoice(order = listOf(192, 384), timings = 1))
         val older = TileSlot(choices, "a")
         val newer = TileSlot(choices, "a")
-        newer.update { it.copy(pages = mapOf(192 to listOf(40L))) }
+        newer.update { it.copy(pages = mapOf(192 to pp(40L))) }
         // The older slot read the choice first: its change is made to the one kept, not to what it read.
-        older.update { it.copy(pages = it.pages + (384 to listOf(90L))) }
-        assertEquals(mapOf(192 to listOf(40L), 384 to listOf(90L)), choices.get("a").pages)
+        older.update { it.copy(pages = it.pages + (384 to pp(90L))) }
+        assertEquals(mapOf(192 to pp(40L), 384 to pp(90L)), choices.get("a").pages)
         assertEquals(choices.get("a"), older.choice)
     }
 
@@ -541,8 +562,8 @@ class TileTuningTest {
         assertEquals(TileChoice(256), TileChoice(256).settled())
         assertEquals(TileChoice(0, 255, 0), TileChoice(384, 511).below(256))
         // Sizes at or past the failed one leave the exploration, with their pages.
-        val exploring = TileChoice(order = listOf(192, 384, 512), pages = mapOf(192 to listOf(40L), 512 to listOf(90L)), dropped = setOf(512))
-        assertEquals(TileChoice(ceiling = 383, order = listOf(192), pages = mapOf(192 to listOf(40L))), exploring.below(384))
+        val exploring = TileChoice(order = listOf(192, 384, 512), pages = mapOf(192 to pp(40L), 512 to pp(90L)), dropped = setOf(512))
+        assertEquals(TileChoice(ceiling = 383, order = listOf(192), pages = mapOf(192 to pp(40L))), exploring.below(384))
     }
 
     // ------------------------------------------------------------------ opening
@@ -601,7 +622,7 @@ class TileTuningTest {
         assertEquals(exploration, ran)
         val c = kept(dir)
         assertEquals(384, c.size)
-        assertEquals(TileSizing.CANDIDATES.associateWith { size -> List(TileTiming.EXPLORE_PAGES) { pageMs(size) } }, c.pages)
+        assertEquals(TileSizing.CANDIDATES.associateWith { size -> List(TileTiming.EXPLORE_PAGES) { PagePace(pageMs(size), pageMs(size) * 1000) } }, c.pages)
         assertEquals("then pages run in it", listOf(384, 384), List(2) { page(s, ::pageMs) })
         // Opened again: the size chosen, checked alone, not timed or explored.
         val again = runtime()
@@ -644,10 +665,10 @@ class TileTuningTest {
         page(s, ::pageMs, stopped = true)
         assertTrue(kept(dir).pages.isEmpty())
         page(s, ::pageMs)
-        assertEquals(mapOf(192 to listOf(60L)), kept(dir).pages)
+        assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
         // A page in pieces (no tile size) says nothing.
         s.heard(RunStats(8, 8, LongArray(8) { 30 }, 300, 0))
-        assertEquals(mapOf(192 to listOf(60L)), kept(dir).pages)
+        assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
     }
 
     @Test
@@ -705,6 +726,30 @@ class TileTuningTest {
         assertEquals(512, other.size)
         assertEquals(TileChoice(timings = 1, order = listOf(192, 256, 384, 512)), kept(dir, "model-a-new-build"))
         assertEquals(192, other.sizeFor(1000, 1500))
+    }
+
+    @Test
+    fun aSizeWhoseFp16SeamsShowIsCheckedAgainAtAWiderMarginAndRunsThere() {
+        val base = open(runtime(), null).geometry.margin
+        val dir = tmp.newFolder()
+        // fp16 rounding shows within base + 4 px of the edge of tiles past 256 px: hidden by one widening, 8 px.
+        val runtime = runtime(gpuModel = { FakeModel(borderNoise = base + 4, borderNoiseAbove = 256) })
+        val s = open(runtime, tuning(dir))
+        assertTrue(s.fp16)
+        assertEquals(listOf(192, 256, 384, 512), kept(dir).order)
+        assertEquals(base, s.geometryFor(192).margin)
+        assertEquals(base, s.geometryFor(256).margin)
+        assertEquals(base + TilePlan.ALIGN, s.geometryFor(384).margin)
+        assertEquals(base + TilePlan.ALIGN, s.geometryFor(512).margin)
+        // Pages in 384 px tiles run at its margin: a page takes that many of them.
+        exploration.take(6).forEach { _ -> page(s, ::pageMs) }
+        assertEquals(384, s.sizeFor(1000, 1500))
+        val src = Bitmap.createBitmap(1000, 1500, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF808080.toInt()) }
+        val model = runtime.opened.last() as Clocked
+        val from = model.widths.size
+        TileEngine.run(s, src, clock = { now[0] }).bitmap?.recycle()
+        assertEquals(TileTiming.tilesFor(Dims(1000, 1500), 384, s.geometryFor(384)), model.widths.size - from)
+        src.recycle()
     }
 
     @Test
@@ -820,7 +865,7 @@ class TileTuningTest {
         assertTrue(gpuWidths(runtime).none { it >= 384 })
         assertEquals(TileChoice(0, 383, 0, 1, order = listOf(192, 256)), kept(dir))
         // Ended while exploring 512 px pages for the first time: settled below it at the next open.
-        TileChoices(dir).put("Test GPU|fp16|model-a", TileChoice(0, trying = 512, timings = 1, order = listOf(192, 256, 384, 512), pages = mapOf(512 to listOf(90L))))
+        TileChoices(dir).put("Test GPU|fp16|model-a", TileChoice(0, trying = 512, timings = 1, order = listOf(192, 256, 384, 512), pages = mapOf(512 to pp(90L))))
         assertEquals(384, open(runtime(), tuning(dir)).size)
         assertEquals(TileChoice(0, 511, 0, 1, order = listOf(192, 256, 384)), kept(dir))
     }
@@ -942,12 +987,12 @@ class TileTuningTest {
         // Canceled after two tiles: nothing heard, the page does not count.
         val from = model.widths.size
         assertThrows(CancellationException::class.java) { run(canceled = { model.widths.size - from >= 2 }) }
-        assertEquals(mapOf(192 to listOf(60L)), kept(dir).pages)
+        assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
         // Held by the reader for a while before a tile: the hold is waited out, the page counts at its tiles' pace.
         var polls = 0
         assertEquals(192, run(hold = { polls++ in 2..4 }))
         assertTrue(polls > 4)
-        assertEquals(mapOf(192 to listOf(60L, 60L)), kept(dir).pages)
+        assertEquals(mapOf(192 to pp(60L, 60L)), kept(dir).pages)
         assertEquals("the next size explored", 256, run())
         src.recycle()
     }

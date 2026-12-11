@@ -60,8 +60,8 @@ internal class TileTuning(
  * tried again; [timings]: the explorations begun (each screens the sizes by timing them);
  * [tileMs]: each size that ran when they were last timed, and its tiles' time as the screen saw
  * it ([TileTiming.tileMs]). While no size is chosen, [order] holds the sizes that passed the
- * screen and their checks, in the order pages explore them, [pages] each one's counted pages'
- * tile paces ([TileTiming.pace]), and [dropped] those whose first counted page ran too slow;
+ * screen and their checks, in the order pages explore them, [pages] each one's counted pages
+ * ([PagePace]), and [dropped] those whose first counted page ran too slow;
  * once one is chosen they stay as measured, and [misses] counts its pages in a row that drifted
  * ([TileTiming.drifted]).
  */
@@ -72,7 +72,7 @@ internal data class TileChoice(
     val timings: Int = 0,
     val tileMs: Map<Int, Long> = emptyMap(),
     val order: List<Int> = emptyList(),
-    val pages: Map<Int, List<Long>> = emptyMap(),
+    val pages: Map<Int, List<PagePace>> = emptyMap(),
     val dropped: Set<Int> = emptySet(),
     val misses: Int = 0
 ) {
@@ -86,8 +86,13 @@ internal data class TileChoice(
     /** The size of [order] pages explore next, of those [available] this open; 0 when none is left. */
     fun next(available: Collection<Int>): Int = order.firstOrNull { it in available && !explored(it) } ?: 0
 
-    /** [s]'s pace in pages: the median of its counted pages' paces (of two, their mean); null before any. */
-    fun pace(s: Int): Long? = pages[s]?.takeIf { it.isNotEmpty() }?.sorted()?.let { p -> (p[(p.size - 1) / 2] + p[p.size / 2]) / 2 }
+    /** [s]'s tile pace in pages: the median of its counted pages' ([PagePace.pace]; of two, their mean); null before any. */
+    fun pace(s: Int): Long? = median(pages[s]?.map { it.pace })
+
+    /** [s]'s time per tile in pages, all between tiles included: the median of its counted pages' ([PagePace.wallUs]), in µs; null before any. */
+    fun wallUs(s: Int): Long? = median(pages[s]?.map { it.wallUs })
+
+    private fun median(v: List<Long>?): Long? = v?.takeIf { it.isNotEmpty() }?.sorted()?.let { p -> (p[(p.size - 1) / 2] + p[p.size / 2]) / 2 }
 
     /** As an open finds it: a size left [trying] ended the app, so the ceiling falls below it and a choice at or past it is dropped. */
     fun settled(): TileChoice = if (trying <= 0) this else below(trying)
@@ -109,6 +114,13 @@ internal data class TileChoice(
 }
 
 /**
+ * A counted page in one tile size: its tiles' [pace] (ms, the median of those past the first:
+ * what a cancel or a page turn waits for), and its time per tile past the first with all it did
+ * between tiles ([wallUs], µs: what a page takes).
+ */
+internal data class PagePace(val pace: Long, val wallUs: Long)
+
+/**
  * [TileChoice]s and [mark]s by key, one small file each under [dir]: kept across runs, never backed up
  * (another device learns its own), written whole so a file is never half written. Reads and
  * writes hold one lock for the process, so sessions of one model update a choice in turn ([update]).
@@ -124,12 +136,12 @@ internal class TileChoices(private val dir: File) {
         val ms = timed.associate { it.substringBefore(':').toInt() to it.substringAfter(':').toLong() }
         fun values(name: String) = named.filter { it.startsWith("$name=") }.map { it.substringAfter('=') }
         val order = values("order").map { it.toInt() }
-        val pages = values("page").map { it.substringBefore(':').toInt() to it.substringAfter(':').toLong() }
-            .groupBy({ it.first }, { it.second })
+        val pages = values("page").map { it.split(':') }
+            .groupBy({ it[0].toInt() }, { p -> p[1].toLong().let { PagePace(it, p.getOrNull(2)?.toLong() ?: (it * 1000)) } })
         val dropped = values("drop").map { it.toInt() }.toSet()
         val misses = values("misses").map { it.toInt() }.firstOrNull() ?: 0
         TileChoice(v[0], v[1], v[2], v[3], ms, order, pages, dropped, misses)
-            .takeIf { v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && pages.values.flatten().all { p -> p >= 0 } }
+            .takeIf { v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && pages.values.flatten().all { p -> p.pace >= 0 && p.wallUs >= 0 } }
     }.getOrNull() ?: TileChoice()
 
     /** Keeps [choice] under [key]; a failed write is logged and forgotten. */
@@ -148,7 +160,7 @@ internal class TileChoices(private val dir: File) {
             val tmp = File(dir, file.name + ".tmp")
             val named = choice.tileMs.entries.joinToString("") { (size, ms) -> " $size:$ms" } +
                 choice.order.joinToString("") { " order=$it" } +
-                choice.pages.entries.sortedBy { it.key }.joinToString("") { (size, ms) -> ms.joinToString("") { " page=$size:$it" } } +
+                choice.pages.entries.sortedBy { it.key }.joinToString("") { (size, ms) -> ms.joinToString("") { " page=$size:${it.pace}:${it.wallUs}" } } +
                 choice.dropped.sorted().joinToString("") { " drop=$it" } + (if (choice.misses > 0) " misses=${choice.misses}" else "")
             tmp.writeText(String.format(Locale.ROOT, "%d %d %d %d%s\n", choice.size, choice.ceiling, choice.trying, choice.timings, named))
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
@@ -214,9 +226,10 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  *   not counted (the clock ramps), then [EXPLORE_PAGES] are ([explore]); a size whose first
  *   counted page runs past [SPIKE] times [TILE_MS] is dropped at once. A page counts when it ran
  *   all its tiles and has a [pace].
- * - Commit: of the sizes explored whose pace is within [TILE_MS] (where a run stops for a
+ * - Commit: of the sizes explored whose tile pace is within [TILE_MS] (where a run stops for a
  *   cancel, a page turn or the reader's frames), the one that takes a [PAGE] through soonest at
- *   that pace ([commit]; within [TIE], the smaller); with none within it, the smallest screened.
+ *   its pages' time per tile, all between tiles included ([commit]; within [TIE], the smaller);
+ *   with none within it, the smallest screened.
  * - Drift: a chosen size whose pages run past [TILE_MS] (when it was within it), or more than
  *   [DRIFT] slower than when chosen, for [SLOW_PAGES] pages in a row ([drifted]) starts a new
  *   exploration at the next open, at most [MAX_TIMINGS] explorations in all under a key
@@ -462,57 +475,68 @@ internal object TileTiming {
     fun order(sizes: List<Int>, first: Int): List<Int> = (sizes.filter { it == first } + sizes.sorted()).distinct()
 
     /**
-     * The size [choice]'s pages choose at [geometry], of its [TileChoice.order] ([among] them
-     * only, when given): of those explored and not dropped whose pace is within [TILE_MS], the
-     * one that takes a [page] through soonest at that pace ([pageMs]; of times within [TIE] of
-     * the least, the smallest); with none, the smallest; 0 when there are no sizes.
+     * The size [choice]'s pages choose, each size's tiles at [geometry] of it, of its
+     * [TileChoice.order] ([among] them only, when given): of those explored and not dropped
+     * whose tile pace is within [TILE_MS], the one that takes a [page] through soonest at its
+     * time per tile in pages ([TileChoice.wallUs], times the tiles the page takes; of times
+     * within [TIE] of the least, the smallest); with none, the smallest; 0 when there are no sizes.
      */
-    fun commit(choice: TileChoice, geometry: Geometry, among: Collection<Int>? = null, page: Dims = PAGE): Int {
+    fun commit(choice: TileChoice, geometry: (Int) -> Geometry, among: Collection<Int>? = null, page: Dims = PAGE): Int {
         val sizes = choice.order.filter { among == null || it in among }
-        val cost = sizes.filter { it !in choice.dropped && (choice.pages[it]?.size ?: 0) >= EXPLORE_PAGES }
-            .associateWith { choice.pace(it)!! }
-            .filterValues { it <= TILE_MS }
-            .mapValues { (size, pace) -> pageMs(pace, size, geometry, page) }
+        val cost = sizes.filter { it !in choice.dropped && (choice.pages[it]?.size ?: 0) >= EXPLORE_PAGES && choice.pace(it)!! <= TILE_MS }
+            .associateWith { pageMsOf(choice, it, geometry(it), page)!! }
         if (cost.isEmpty()) return sizes.minOrNull() ?: 0
         val least = cost.values.min()
         return cost.filterValues { it <= least * (1 + TIE) }.keys.min()
     }
 
+    /** [commit] with every size at [geometry]. */
+    fun commit(choice: TileChoice, geometry: Geometry, among: Collection<Int>? = null, page: Dims = PAGE): Int = commit(choice, { geometry }, among, page)
+
+    /** A [page]'s time in tiles of [size] at [geometry] at [choice]'s time per tile in pages for it ([TileChoice.wallUs]); null before any page. */
+    fun pageMsOf(choice: TileChoice, size: Int, geometry: Geometry, page: Dims = PAGE): Long? = choice.wallUs(size)?.let { it * tilesFor(page, size, geometry) / 1000 }
+
     /**
      * The size a page of a session runs in, of the sizes [available] to it (checked at its
-     * open): the size chosen; while exploring, the next to explore, else the best explored so
-     * far ([commit]); [fallback] when none of them is available.
+     * open, each at [geometry] of it): the size chosen; while exploring, the next to explore,
+     * else the best explored so far ([commit]); [fallback] when none of them is available.
      */
-    fun sizeToRun(choice: TileChoice, geometry: Geometry, available: Collection<Int>, fallback: Int): Int = when {
+    fun sizeToRun(choice: TileChoice, geometry: (Int) -> Geometry, available: Collection<Int>, fallback: Int): Int = when {
         choice.size > 0 -> choice.size.takeIf { it in available }
         choice.exploring -> choice.next(available).takeIf { it > 0 } ?: commit(choice, geometry, available).takeIf { it > 0 }
         else -> null
     } ?: fallback
 
+    /** [sizeToRun] with every size at [geometry]. */
+    fun sizeToRun(choice: TileChoice, geometry: Geometry, available: Collection<Int>, fallback: Int): Int = sizeToRun(choice, { geometry }, available, fallback)
+
     /**
-     * [choice] after a counted page in [size] tiles that ran at [pace] ms a tile, at [geometry],
+     * [choice] after a counted [page] in [size] tiles, each size's tiles at [geometry] of it,
      * in a session that may run [available] sizes:
      * - exploring: the page joins [size]'s pages when it is the size explored next; a first
-     *   counted page past [SPIKE] times [TILE_MS] drops it; once none of [available] is left to
-     *   explore, the size is chosen ([commit]);
+     *   counted page whose tiles ran past [SPIKE] times [TILE_MS] drops it; once none of
+     *   [available] is left to explore, the size is chosen ([commit]);
      * - chosen: a page in it that [drifted] counts a miss (a page that did not clears them); at
      *   [SLOW_PAGES] the next open explores again ([TileChoice.again]), [MAX_TIMINGS] times at most.
      */
-    fun heard(choice: TileChoice, size: Int, pace: Long, geometry: Geometry, available: Collection<Int>): TileChoice {
+    fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: (Int) -> Geometry, available: Collection<Int>): TileChoice {
         if (choice.size > 0) {
             if (size != choice.size) return choice
-            if (!drifted(choice, pace)) return if (choice.misses == 0) choice else choice.copy(misses = 0)
+            if (!drifted(choice, page.pace)) return if (choice.misses == 0) choice else choice.copy(misses = 0)
             if (choice.misses + 1 < SLOW_PAGES) return choice.copy(misses = choice.misses + 1)
             return if (choice.timings < MAX_TIMINGS) choice.again() else choice.copy(misses = 0)
         }
         if (!choice.exploring || size != choice.next(available)) return choice
         val first = choice.pages[size].isNullOrEmpty()
         val c = choice.copy(
-            pages = choice.pages + (size to choice.pages[size].orEmpty() + pace),
-            dropped = if (first && pace > TILE_MS * SPIKE) choice.dropped + size else choice.dropped
+            pages = choice.pages + (size to choice.pages[size].orEmpty() + page),
+            dropped = if (first && page.pace > TILE_MS * SPIKE) choice.dropped + size else choice.dropped
         )
         return if (c.next(available) == 0) c.copy(size = commit(c, geometry)) else c
     }
+
+    /** [heard] with every size at [geometry]. */
+    fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: Geometry, available: Collection<Int>): TileChoice = heard(choice, size, page, { geometry }, available)
 
     /**
      * Whether a page whose tiles ran at [pace] ms drifted from [choice]'s chosen size: past
@@ -526,6 +550,9 @@ internal object TileTiming {
 
     /** Each size of [timings] that ran, and its tile time ([Timing.ms]), as the screen saw it. */
     fun tileMs(timings: List<Timing>): Map<Int, Long> = timings.filter { !it.failed && it.medians.isNotEmpty() }.associate { it.size to it.ms }
+
+    /** A page's run ([stats]) as a counted page: its [pace], and its time per tile past the first with all between them; null without a pace. */
+    fun pagePace(stats: RunStats): PagePace? = pace(stats)?.let { PagePace(it, max(0L, stats.totalMs - stats.tileMs[0]) * 1000 / (stats.tiles - 1)) }
 
     /** A page's tiles past the first ([stats]), at least [PACED_TILES], at their median; null with fewer. */
     fun pace(stats: RunStats): Long? {

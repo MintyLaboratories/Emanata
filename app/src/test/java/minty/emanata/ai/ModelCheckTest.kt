@@ -117,6 +117,11 @@ class ModelCheckTest {
         // One that fits is run whole.
         val small = ModelCheck.picture(20)
         assertTrue(ModelCheck.oneTile(s, small) === small)
+        // A size that runs at its own wider margin: cut to that margin's core.
+        val wide = Session(FakeModel(), Geometry(2, 0, 16), 64, geometries = mapOf(64 to Geometry(2, 0, 24)))
+        val narrow = ModelCheck.oneTile(wide, p)
+        assertEquals(TilePlan.core(64, wide.geometryFor(64)), narrow.width)
+        assertEquals(1, TilePlan.tiles(narrow.width, narrow.height, 64, wide.geometryFor(64)).size)
     }
 
     @Test

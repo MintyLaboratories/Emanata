@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -646,7 +647,7 @@ class ZoomImageView @JvmOverloads constructor(
         // Every move restarts the wait for the view to settle.
         cancelDetailRender()
         settler.removeCallbacks(settle)
-        if (PageShader.moving(zoomScaling.filter) != zoomScaling.filter) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && PageShader.moving(zoomScaling.filter) != zoomScaling.filter) {
             moving = true
             settler.removeCallbacks(still)
             settler.postDelayed(still, SETTLE_MS)
@@ -733,6 +734,7 @@ class ZoomImageView @JvmOverloads constructor(
     private val stepValues = FloatArray(9)
 
     /** [shader]'s paint for [bitmap] drawn under [m]: [zoomScaling]'s anti-ringing and sharpening, a screen pixel's step in [bitmap]'s pixels. */
+    @SuppressLint("NewApi") // A PageShader exists only on Android 13+ (shader() makes none below).
     private fun paintFor(shader: PageShader, bitmap: Bitmap, d: BitmapDrawable, colored: Boolean, m: Matrix): Paint {
         m.getValues(stepValues)
         val sx = abs(stepValues[Matrix.MSCALE_X]).takeIf { it > 0f } ?: 1f
@@ -931,7 +933,9 @@ class ZoomImageView @JvmOverloads constructor(
     private var sharpFailed = false
 
     /** The bitmaps the shaders hold; for tests. */
-    internal val shadersHold: List<Bitmap> get() = (pageShaders + detailShaders + bandShaders).mapNotNull { it?.held }
+    internal val shadersHold: List<Bitmap>
+        @SuppressLint("NewApi") // Holds no PageShader below Android 13.
+        get() = (pageShaders + detailShaders + bandShaders).mapNotNull { it?.held }
 
     private fun shaderSlot(kernel: PageShader.Kernel, colored: Boolean) = kernel.ordinal * 2 + if (colored) 1 else 0
 
@@ -969,6 +973,7 @@ class ZoomImageView @JvmOverloads constructor(
             ?: if (sharp && !shaderFailed) shader(shaders, kernel, colored, bitmap, sharpens) else null
     }
 
+    @SuppressLint("NewApi") // Holds no PageShader below Android 13.
     private fun clearShaders(shaders: Array<PageShader?>) = shaders.forEach { it?.clear() }
 
     /**
@@ -1022,6 +1027,7 @@ class ZoomImageView @JvmOverloads constructor(
      * [hole], where the detail goes. The shader runs only on the bands around the hole,
      * each scissored by a plain rectangle clip, so the GPU never shades what the detail hides.
      */
+    @SuppressLint("WrongCall") // Part of onDraw: the plain page is ImageView's own onDraw.
     private fun drawPage(canvas: Canvas, hole: RectF?) {
         val kernel = pageKernel
         val colored = this.colored
@@ -1074,6 +1080,7 @@ class ZoomImageView @JvmOverloads constructor(
         canvas.concat(detailDraw)
         val colored = this.colored
         val shader = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> null
             !oneToOne -> shader(detailShaders, PageShader.Kernel.FILTERED, colored, tile)
             colored -> shader(detailShaders, PageShader.Kernel.NEAREST, true, tile)
             else -> null
@@ -1290,6 +1297,7 @@ class ZoomImageView @JvmOverloads constructor(
             canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
             canvas.concat(bandDraw)
             val shader = when {
+                Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU -> null
                 !oneToOne -> shader(bandShaders, PageShader.Kernel.FILTERED, colored, band)
                 colored -> shader(bandShaders, PageShader.Kernel.NEAREST, true, band)
                 else -> null

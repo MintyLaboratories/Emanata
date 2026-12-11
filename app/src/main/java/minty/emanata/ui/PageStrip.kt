@@ -16,7 +16,14 @@ class PageStrip<T>(first: T, pageCount: Int, private val layout: PageLayout) {
     class Chapter<T>(val value: T, val first: Int, val count: Int)
 
     /** Item positions [position] until [position] + [count] left the strip, with [chapters]. */
-    class Removal<T>(val position: Int, val count: Int, val chapters: List<T>)
+    class Removal<T>(val position: Int, val count: Int, val chapters: List<T>) {
+        /** Where item [item] is after the removal; -1 when it left, or was -1. */
+        fun moved(item: Int): Int = when {
+            item < position -> item
+            item < position + count -> -1
+            else -> item - count
+        }
+    }
 
     private val list = ArrayList<Chapter<T>>()
 

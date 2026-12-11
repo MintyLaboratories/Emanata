@@ -55,14 +55,20 @@ class DecodeRunsTest {
         // The reader's 8 threads anywhere are the 8-thread setup: once, with the large cores' 2 to compare.
         assertEquals(
             listOf("coder", "page/8/any", "page/2/big", "platform"),
-            DecodeRuns.defaultSetups(threads = 8, pinned = false, bigThreads = 2).map { it.key }
+            DecodeRuns.defaultSetups(threads = 8, pinned = false, bigThreads = 2, sdk = 34).map { it.key }
         )
         assertEquals(
             listOf("coder", "page/4/big", "page/8/any", "platform"),
-            DecodeRuns.defaultSetups(threads = 4, pinned = true, bigThreads = 4).map { it.key }
+            DecodeRuns.defaultSetups(threads = 4, pinned = true, bigThreads = 4, sdk = 34).map { it.key }
         )
         // No large cores: nothing pinned.
-        assertEquals(listOf("coder", "page/8/any", "platform"), DecodeRuns.defaultSetups(threads = 8, pinned = false, bigThreads = 0).map { it.key })
+        assertEquals(listOf("coder", "page/8/any", "platform"), DecodeRuns.defaultSetups(threads = 8, pinned = false, bigThreads = 0, sdk = 34).map { it.key })
+    }
+
+    @Test
+    fun platformIsTimedFromAndroid9() {
+        assertEquals(listOf("coder", "page/8/any"), DecodeRuns.defaultSetups(threads = 8, pinned = false, bigThreads = 0, sdk = 27).map { it.key })
+        assertEquals("platform", DecodeRuns.defaultSetups(threads = 8, pinned = false, bigThreads = 0, sdk = 28).last().key)
     }
 
     @Test

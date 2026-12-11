@@ -7,6 +7,8 @@
     (SiteIcons.ownNetwork: those addresses, carrier-grade NAT and private names, checked
     for every request).
 -->
-<network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+<network-security-config xmlns:tools="http://schemas.android.com/tools">
+    <base-config
+        cleartextTrafficPermitted="true"
+        tools:ignore="InsecureBaseConfiguration" />
 </network-security-config>

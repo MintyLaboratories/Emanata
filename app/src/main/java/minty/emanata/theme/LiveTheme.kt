@@ -1,5 +1,6 @@
 package minty.emanata.theme
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -28,6 +29,7 @@ import java.util.WeakHashMap
  * it was made with, its sheets and dialogs too, until it is opened again. Infinity, the app's own colors,
  * needs no loader. The application's own resources keep the shipped colors ([ThemeResources.shipped]).
  */
+@SuppressLint("StaticFieldLeak") // shown is only the resumed activity, cleared when it pauses or is destroyed.
 object LiveTheme {
 
     /** Presets need resource loaders: Android 11 and later. */

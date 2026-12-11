@@ -1,5 +1,6 @@
 package minty.emanata.ai
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -28,6 +29,7 @@ object AiConditions {
     private const val TAG = "AiConditions"
 
     /** The thermal status that stops runs: moderate, where the system starts throttling. */
+    @SuppressLint("InlinedApi") // A constant; below Android 10 Heat rates battery temperature on the same scale.
     const val HOT = PowerManager.THERMAL_STATUS_MODERATE
 
     /**
@@ -53,11 +55,10 @@ object AiConditions {
     fun gate(context: Context): () -> Fallback? {
         val pm = context.getSystemService(PowerManager::class.java) ?: return { null }
         val prefs = Prefs(context)
-        val sdk = Build.VERSION.SDK_INT
         val heat = Heat(
-            sdk, SystemClock::elapsedRealtime,
-            thermal = { if (sdk >= 29) pm.currentThermalStatus else null },
-            headroom = { if (sdk >= 30) pm.getThermalHeadroom(FORECAST_S) else Float.NaN },
+            Build.VERSION.SDK_INT, SystemClock::elapsedRealtime,
+            thermal = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) pm.currentThermalStatus else null },
+            headroom = { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) pm.getThermalHeadroom(FORECAST_S) else Float.NaN },
             batteryTenthsC = { batteryTenthsC(context) }
         )
         return { stop(Thrift.of(pm.isPowerSaveMode, prefs).pausedAi, heat.status(), heat.headroom()) }

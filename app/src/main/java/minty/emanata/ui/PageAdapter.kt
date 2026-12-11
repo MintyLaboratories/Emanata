@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
@@ -875,6 +876,7 @@ class PageAdapter(
         )
     }
 
+    @SuppressLint("RecyclerView") // prefetchFrom keeps position as the read-ahead start; forget() moves it with removals.
     override fun onBindViewHolder(holder: PageHolder, position: Int) {
         // Turned before it shows: a page slides in as it will stay.
         holder.turner?.let { turner ->
@@ -935,6 +937,7 @@ class PageAdapter(
     private fun forget(removal: PageStrip.Removal<Segment>?) {
         removal ?: return
         removal.chapters.forEach { retire(it) }
+        prefetchFrom = removal.moved(prefetchFrom)
         notifyItemRangeRemoved(removal.position, removal.count)
     }
 

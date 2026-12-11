@@ -21,7 +21,8 @@ pushed books, the app's own results file, and traces under /data/misc/perfetto-t
 A session's "engine" (kotlin, native, gpu), "pixelthreads" (workers for pages shown),
 "laterthreads" (for pages read ahead) and "pinned" ("on"/"off": workers on the large or little
 cores) pick how pages are resampled, so one build A/Bs them (plans/engines.json interleaves the
-setups per book). "jxl" ("native"/"coder") picks how JPEG XL pages decode (plans/jxl.json);
+setups per book); with "engine" gpu, "gpukeep" ("on"/"off") keeps the GPU's output on the GPU
+for pages shown (plans/gpu-keep.json). "jxl" ("native"/"coder") picks how JPEG XL pages decode (plans/jxl.json);
 "jxllaterthreads", "jxllater" ("big"/"little") and "jxllaternice" (0-19) place native JPEG XL
 decodes of pages read ahead (plans/jxl-later.json). "platformcores" ("any", "big", "prime") pins
 the platform's one-thread decodes (JPEG, PNG, WebP), "platformahead" ("on"/"off") pins those of
@@ -29,7 +30,8 @@ pages read ahead too, "decoders" sets how many pages decode at
 once, "preload" the pages read ahead, "seams" ("on"/"off") joining spreads by their seams,
 which runs the seam scans, and "wide" ("nothing", "orientation", "image") what a wide page does
 in portrait (all settings, put back after the run; each result's "widePages" names the one in
-effect); "behind" ("on"/"off") prepares the screen behind or not (plans/behind.json).
+effect); "behind" ("on"/"off") prepares the screen behind or not (plans/behind.json);
+"sharpen" (0-100) sets the sharpening after scaling (pages kept on the GPU need 0).
 
 `ab` installs two builds in turn (A B B A, A B B A, ...) and runs the plan on each, so drift in
 temperature or background work falls on both alike; results carry "variant": "a" or "b". After

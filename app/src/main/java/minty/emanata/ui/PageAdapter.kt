@@ -1505,7 +1505,8 @@ class PageAdapter(
         target: Target,
         canceled: () -> Boolean
     ): Bitmap? = try {
-        Cancellation.during(canceled) { source.loadPage(index, target) }
+        // Only drawn and sized: the page may stay on the GPU.
+        Cancellation.during(canceled) { Decoders.forScreen { source.loadPage(index, target) } }
     } catch (e: CancellationException) {
         throw e
     } catch (t: Throwable) {

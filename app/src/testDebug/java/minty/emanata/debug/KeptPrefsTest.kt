@@ -31,7 +31,7 @@ class KeptPrefsTest {
     private val twoPagesByKey = BenchPlan.of(
         Intent().putExtra("do", "read").putExtra("path", "/books/a.cbz").putExtra("layout", "two")
             .putExtra("input", "key").putExtra("crop", true).putExtra("doubletap", "off")
-            .putExtra("preload", 4).putExtra("seams", "off").putExtra("wide", "orientation")
+            .putExtra("preload", 4).putExtra("seams", "off").putExtra("wide", "orientation").putExtra("sharpen", 0)
     )!!
 
     private fun mine() = prefs.apply {
@@ -47,6 +47,7 @@ class KeptPrefsTest {
         preload = 1
         joinSpreads = true
         widePages = WidePages.NOTHING
+        sharpen = 60
     }
 
     @Test
@@ -61,6 +62,7 @@ class KeptPrefsTest {
         assertEquals(4, prefs.preload)
         assertFalse(prefs.joinSpreads)
         assertEquals(WidePages.ORIENTATION, prefs.widePages)
+        assertEquals(0, prefs.sharpen)
         assertTrue(file.exists())
         kept.restore()
         assertEquals(before, KeptPrefs.snapshot(prefs).toString())

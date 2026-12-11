@@ -35,6 +35,9 @@ import minty.emanata.theme.ThemePresets
 import minty.emanata.theme.ThemeResources
 import minty.emanata.theme.ThemeRole
 import minty.emanata.theme.ThemeStore
+import minty.emanata.ui.colorpicker.ColorPickerDialog
+import minty.emanata.ui.colorpicker.HexSwatchView
+import minty.emanata.ui.colorpicker.PickerColors
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -214,14 +217,10 @@ class ThemeActivityTest {
         assertTrue(screen.findViewById<View>(R.id.theme_rename).isShown)
         assertFalse(screen.findViewById<View>(R.id.theme_read_only).isShown)
 
-        keyRow(screen, ThemeKey.PRIMARY).findViewById<MaterialButton>(R.id.key_light).performClick()
-        val entry = latestDialog()
-        val input = entry.findViewById<TextInputEditText>(R.id.color_entry_input)!!
-        assertEquals("4F46E5", input.text.toString())
-        input.setText("12")
-        assertFalse(entry.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled)
-        input.setText("0A7A3C")
-        entry.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        val picker = openPicker(screen, ThemeKey.PRIMARY, dark = false)
+        assertEquals("#4F46E5", pickerHex(picker).text.toString())
+        pickerHex(picker).text = "0A7A3C"
+        picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         val edited = ThemeStore(context).current()
         assertEquals(0xFF0A7A3C.toInt(), edited.palette(false)[ThemeKey.PRIMARY])
@@ -230,6 +229,92 @@ class ThemeActivityTest {
         assertNotSame(screen, now)
         assertEquals(colors.light.getValue(ThemeRole.PRIMARY), color(now, primary))
         assertEquals("#0A7A3C", keyRow(now, ThemeKey.PRIMARY).findViewById<MaterialButton>(R.id.key_light).text.toString())
+        // The picker closed with the old screen and is not brought back on the new one.
+        assertFalse(picker.isShowing)
+        assertNull(now.supportFragmentManager.findFragmentByTag(ColorPickerDialog.TAG))
+    }
+
+    /** Taps [key]'s light or [dark] button and returns the picker it opens. */
+    private fun openPicker(activity: ThemeActivity, key: ThemeKey, dark: Boolean): AlertDialog {
+        keyRow(activity, key).findViewById<MaterialButton>(if (dark) R.id.key_dark else R.id.key_light).performClick()
+        idle()
+        return shownPicker()!!
+    }
+
+    private fun shownPicker(): AlertDialog? =
+        (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing && it.findViewById<View>(R.id.color_picker_hex) != null }
+
+    private fun pickerHex(picker: AlertDialog) = picker.findViewById<TextView>(R.id.color_picker_hex)!!
+
+    @Test
+    fun thePickerOffersTheModesKeyColorsAndMeasuresContrastOnItsBackground() {
+        val store = ThemeStore(context)
+        val copy = store.saveAs(store.find(ThemePresets.PUMPKIN)!!, "Mine")
+        val activity = open().get()
+        val picker = openPicker(activity, ThemeKey.TERTIARY, dark = true)
+        val offered = picker.findViewById<HexSwatchView>(R.id.color_picker_offered)!!.layout.cells.map { it.color }
+        val keys = copy.palette(true)
+        assertEquals(ThemeKey.entries.map { keys[it] }.distinct(), offered)
+        val background = ThemeDerivation.derive(copy).dark.getValue(ThemeRole.BACKGROUND)
+        val ratio = PickerColors.contrast(keys[ThemeKey.TERTIARY], background)
+        val badge = picker.findViewById<TextView>(R.id.color_picker_contrast)!!
+        assertTrue(badge.isShown)
+        assertTrue(badge.text.toString(), badge.text.contains(String.format(java.util.Locale.getDefault(), "%.1f", Math.floor(ratio * 10) / 10)))
+        picker.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        // The background itself has nothing to be measured against.
+        val neutral = openPicker(activity, ThemeKey.NEUTRAL, dark = true)
+        assertFalse(neutral.findViewById<TextView>(R.id.color_picker_contrast)!!.isShown)
+    }
+
+    @Test
+    fun cancelingThePickerChangesNothing() {
+        val store = ThemeStore(context)
+        val copy = store.saveAs(store.find(ThemePresets.INK)!!, "Mine")
+        val controller = open()
+        val screen = controller.get()
+        val picker = openPicker(screen, ThemeKey.ERROR, dark = false)
+        pickerHex(picker).text = "#00FF00"
+        picker.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        fun unchanged() {
+            val now = ThemeStore(context).current()
+            assertEquals(copy.id, now.id)
+            assertEquals(copy.palette(false), now.palette(false))
+            assertEquals(copy.palette(true), now.palette(true))
+        }
+        assertFalse(picker.isShowing)
+        assertSame(screen, controller.get())
+        unchanged()
+        // Back cancels too.
+        val again = openPicker(screen, ThemeKey.ERROR, dark = false)
+        pickerHex(again).text = "#00FF00"
+        again.onBackPressed()
+        idle()
+        assertFalse(again.isShowing)
+        assertSame(screen, controller.get())
+        unchanged()
+    }
+
+    @Test
+    fun aPickerOpenThroughRotationStillEditsItsKey() {
+        val store = ThemeStore(context)
+        val copy = store.saveAs(store.find(ThemePresets.NEWSPRINT)!!, "Mine")
+        val controller = open()
+        val picker = openPicker(controller.get(), ThemeKey.FOLDER, dark = true)
+        // A short code, applied only on OK, survives as typed.
+        pickerHex(picker).text = "#F0A"
+        controller.recreate()
+        idle()
+        val restored = shownPicker()!!
+        assertNotSame(picker, restored)
+        assertEquals("#F0A", pickerHex(restored).text.toString())
+        restored.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val edited = ThemeStore(context).current()
+        assertEquals(0xFFFF00AA.toInt(), edited.palette(true)[ThemeKey.FOLDER])
+        assertEquals(copy.palette(false), edited.palette(false))
+        assertEquals("#FF00AA", keyRow(controller.get(), ThemeKey.FOLDER).findViewById<MaterialButton>(R.id.key_dark).text.toString())
     }
 
     @Test

@@ -80,6 +80,7 @@ internal class BenchRunner(private val app: Application) {
         val keptThreads = NativeResampler.threads
         val keptLater = NativeResampler.laterThreads
         val keptPinned = NativeResampler.pinned
+        val keptGpuKeep = NativeResampler.gpuKeep
         val keptJxl = JxlPages.enabled
         val keptJxlLater = JxlPages.laterThreads
         val keptJxlLittle = JxlPages.laterOnLittle
@@ -92,6 +93,7 @@ internal class BenchRunner(private val app: Application) {
         plan.pixelThreads?.let { NativeResampler.threads = it }
         plan.laterThreads?.let { NativeResampler.laterThreads = it }
         plan.pinned?.let { NativeResampler.pinned = it }
+        plan.gpuKeep?.let { NativeResampler.gpuKeep = it }
         plan.jxlNative?.let { JxlPages.enabled = it }
         plan.jxlLaterThreads?.let { JxlPages.laterThreads = it }
         plan.jxlLaterOnLittle?.let { JxlPages.laterOnLittle = it }
@@ -117,6 +119,7 @@ internal class BenchRunner(private val app: Application) {
             NativeResampler.threads = keptThreads
             NativeResampler.laterThreads = keptLater
             NativeResampler.pinned = keptPinned
+            NativeResampler.gpuKeep = keptGpuKeep
             JxlPages.enabled = keptJxl
             JxlPages.laterThreads = keptJxlLater
             JxlPages.laterOnLittle = keptJxlLittle

@@ -71,7 +71,18 @@ object Previews {
      * past its edges repeat them. Leaves [page] as it is; never returns it.
      */
     fun make(page: Bitmap, size: IntArray = sizeOf(page.width, page.height), window: Resampler.Window? = null): Bitmap =
-        Traces.section("preview make") { Urgency.later { made(page, size, window) } }
+        Traces.section("preview make") {
+            Urgency.later {
+                if (!BitmapUtils.isHardware(page)) return@later made(page, size, window)
+                // A page kept on the GPU is read back once.
+                val soft = BitmapUtils.readBack(page)
+                try {
+                    made(soft, size, window)
+                } finally {
+                    soft.recycle()
+                }
+            }
+        }
 
     private fun made(page: Bitmap, size: IntArray, window: Resampler.Window?): Bitmap {
         var src = page

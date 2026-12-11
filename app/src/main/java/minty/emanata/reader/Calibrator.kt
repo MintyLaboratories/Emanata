@@ -388,7 +388,8 @@ object Calibrator : CalibrationControl {
             val cores = CpuCores.device
             // Platform JPEG is timed only where there are large cores to pin it to.
             val candidates = Calibration.candidates(
-                cores, Runtime.getRuntime().availableProcessors(), gpu = true, jxl = probe.hasJxl, jpeg = cores.big != 0L && probe.hasJpeg
+                cores, Runtime.getRuntime().availableProcessors(), gpu = true, jxl = probe.hasJxl, jpeg = cores.big != 0L && probe.hasJpeg,
+                gpuKeep = NativeResampler.keepUsable()
             )
             val before = tuning ?: Tuning.defaults(CpuCores.device, Runtime.getRuntime().availableProcessors())
             val run = CalibrationRun(
@@ -700,11 +701,20 @@ object Calibrator : CalibrationControl {
             val cpu0 = cpuMs()
             val t0 = System.nanoTime()
             val ok = when (candidate.kind) {
-                Candidate.Kind.PIXELS -> NativeResampler.resample(
-                    src ?: return null, dst ?: return null, Resampler.Window.of(PAGE_W, PAGE_H), false, Scaling.DEFAULT,
-                    engine = if (candidate.gpu) PixelEngine.GPU else PixelEngine.NATIVE, fallback = false, urgent = { true },
-                    workers = candidate.threads, pin = candidate.pinned
-                )
+                Candidate.Kind.PIXELS -> if (candidate.kept) {
+                    // As a page shown gets it: a hardware bitmap made, then let go of.
+                    val out = dst ?: return null
+                    NativeResampler.resampleKept(
+                        src ?: return null, Resampler.Window.of(PAGE_W, PAGE_H), out.width, out.height, false, Scaling.DEFAULT,
+                        urgent = { true }, pin = candidate.pinned
+                    )?.recycle() != null
+                } else {
+                    NativeResampler.resample(
+                        src ?: return null, dst ?: return null, Resampler.Window.of(PAGE_W, PAGE_H), false, Scaling.DEFAULT,
+                        engine = if (candidate.gpu) PixelEngine.GPU else PixelEngine.NATIVE, fallback = false, urgent = { true },
+                        workers = candidate.threads, pin = candidate.pinned
+                    )
+                }
                 Candidate.Kind.JXL -> {
                     val bytes = jxl ?: return null
                     val out = jxlOut ?: return null

@@ -33,6 +33,14 @@ class ResampleRunsTest {
     }
 
     @Test
+    fun timingSourcesAreAListOrTheTwoStandardPages() {
+        assertEquals(listOf(1000 to 1500, 2000 to 3000), ResampleRuns.sources("1000x1500, 2000X3000"))
+        assertEquals(listOf(2000 to 3000, 4000 to 6000), ResampleRuns.sources(null))
+        assertEquals(listOf(2000 to 3000, 4000 to 6000), ResampleRuns.sources(""))
+        for (bad in listOf("1000x1500,", "1000x1500,x", "screen", "0x6000")) assertNull(bad, ResampleRuns.sources(bad))
+    }
+
+    @Test
     fun setupsReadAsEngineThreadsCores() {
         assertEquals(Setup(PixelEngine.NATIVE, 4, Cores.BIG), Setup.of("native/4/big", 2))
         assertEquals(Setup(PixelEngine.NATIVE, 1, Cores.LITTLE), Setup.of(" native/1/little ", 2))
@@ -49,7 +57,12 @@ class ResampleRunsTest {
         assertEquals("gpu/big", Setup.of("gpu/1/big", 2)!!.key)
         assertEquals(Setup(PixelEngine.NATIVE, 2, Cores.PRIME), Setup.of("native/2/prime", 4))
         assertEquals("native/1/prime", Setup.of("native/1/prime", 4)!!.key)
-        for (bad in listOf("cuda", "native/x", "native/0", "native/4/mid", "kotlin/4/big", "kotlin/8/prime", "gpu/mid", "gpu/big/any")) assertNull(bad, Setup.of(bad, 2))
+        // The GPU keeping its output, placed alike.
+        assertEquals(Setup(PixelEngine.GPU, 1, Cores.ANY, kept = true), Setup.of("gpukeep", 2))
+        assertEquals(Setup(PixelEngine.GPU, 1, Cores.BIG, kept = true), Setup.of("gpukeep/1/big", 2))
+        assertEquals("gpukeep/big", Setup.of("gpukeep/big", 2)!!.key)
+        assertEquals("gpukeep", Setup.of("gpukeep/1", 2)!!.key)
+        for (bad in listOf("cuda", "native/x", "native/0", "native/4/mid", "kotlin/4/big", "kotlin/8/prime", "gpu/mid", "gpu/big/any", "gpukeep/mid")) assertNull(bad, Setup.of(bad, 2))
     }
 
     @Test

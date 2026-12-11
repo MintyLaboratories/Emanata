@@ -1311,7 +1311,7 @@ class ReaderAiTest {
         install(upscale)
         var failing = false
         val widths = ArrayList<Int>()
-        // On the GPU, tile times like a light 2x model's: 384 px the cheapest per pixel; failing runs while asked to.
+        // On the GPU, tile times like a light 2x model's; failing runs while asked to. Pages chose 384 px on this device before.
         val tuned = FakeRuntime(make = { onGpu, _ ->
             val inner = FakeModel(onGpu = onGpu)
             if (!onGpu) inner else object : TileModel by inner {
@@ -1323,6 +1323,7 @@ class ReaderAiTest {
             }
         })
         val dir = tmp.newFolder()
+        TileChoices(dir).put("Test GPU|fp16|${TileTuning.keyOf(upscale.fingerprint)}", TileChoice(384, timings = 1))
         val reader = ReaderAi(
             prefs, { own[it] }, models, store, tuned, { stop }, { downloads += it.id }, threads = 2, clock = { now },
             thresholds = { thresholds }, tiles = TileChoices(dir)
@@ -1336,7 +1337,7 @@ class ReaderAiTest {
             failing = false
             widths.clear()
             assertTrue(reader.enhance(b, 2, target, 40, 60) { false } is AiOutcome.Done)
-            assertEquals("opened again and timed below the size that failed", 256, widths.last())
+            assertEquals("opened again, screened below the size that failed, pages explore from the default", 192, widths.last())
             assertTrue(widths.none { it >= 384 })
         } finally {
             reader.close()

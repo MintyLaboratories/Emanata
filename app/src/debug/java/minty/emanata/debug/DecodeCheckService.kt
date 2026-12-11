@@ -109,7 +109,7 @@ class DecodeCheckService : Service() {
         val threads = JxlPages.threads
         val asked = intent?.getStringExtra("setups")?.split(',')
         val big = CpuCores.device.let { if (it.big != 0L) NativeResampler.defaultThreads(it, Runtime.getRuntime().availableProcessors()) else 0 }
-        val setups = asked?.mapNotNull { Setup.of(it, threads) } ?: DecodeRuns.defaultSetups(threads, JxlPages.pinned, big)
+        val setups = asked?.mapNotNull { Setup.of(it, threads) } ?: DecodeRuns.defaultSetups(threads, JxlPages.pinned, big, Build.VERSION.SDK_INT)
         val dirs = intent?.getStringExtra("dirs")?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
         val most = intent?.getIntExtra("pages", 16)?.coerceIn(1, 1000) ?: 16
         val synthetic = intent?.getBooleanExtra("synthetic", true) ?: true
@@ -239,8 +239,12 @@ class DecodeCheckService : Service() {
             bitmap.apply { if (r == LibJxl.PAGE_OPAQUE) setHasAlpha(false) }
         }
         Engine.PLATFORM -> LibJxl.onCores(mask(setup.cores)) {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(page.bytes))) { d, _, _ ->
-                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(page.bytes))) { d, _, _ ->
+                    d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                }
+            } else {
+                error("${setup.key} needs Android 9 (ImageDecoder)")
             }
         }
         Engine.FACTORY -> LibJxl.onCores(mask(setup.cores)) {
@@ -424,12 +428,20 @@ class DecodeCheckService : Service() {
         }
     }
 
-    /** [bytes] decoded by the platform into software ARGB_8888 pixels in sRGB. */
-    private fun platformSrgb(bytes: ByteArray): Bitmap =
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, _, _ ->
-            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            d.setTargetColorSpace(ColorSpace.get(ColorSpace.Named.SRGB))
+    /** [bytes] decoded by the platform into software ARGB_8888 pixels in sRGB: ImageDecoder, below Android 9 BitmapFactory. */
+    private fun platformSrgb(bytes: ByteArray): Bitmap {
+        val srgb = ColorSpace.get(ColorSpace.Named.SRGB)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inPreferredColorSpace = srgb
+            }) ?: error("BitmapFactory failed on a reference image")
         }
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, _, _ ->
+            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            d.setTargetColorSpace(srgb)
+        }
+    }
 
     /** The premultiplied RGBA bytes of [b], as ARGB_8888. */
     private fun rawRgba(b: Bitmap): ByteArray {

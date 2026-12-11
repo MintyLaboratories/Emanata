@@ -319,6 +319,20 @@ class ZoomImageViewTest {
         assertNull(v.shadedBitmap)
     }
 
+    @Test
+    @Config(sdk = [32])
+    fun beforeApi33MovesAndLooksDrawWithoutShaders() {
+        val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+        v.zoomScaling = Scaling(ScaleFilter.LANCZOS6)
+        v.look = Look.of(Filters.INVERT, Adjustments.NEUTRAL)
+        v.zoomTo(2f, 150f, 200f)
+        v.draw(Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)))
+        pass(160)
+        assertFalse(v.isDirty)
+        assertNull(v.shadedFilter)
+        assertTrue(v.shadersHold.isEmpty())
+    }
+
     /** Records render requests; [deliver] completes the last one. */
     private class RecordingDetail : ZoomImageView.DetailSource {
         class Request(val region: Region, val width: Int, val height: Int, val done: (Bitmap) -> Unit) {

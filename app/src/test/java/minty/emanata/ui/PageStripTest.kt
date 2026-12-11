@@ -81,6 +81,22 @@ class PageStripTest {
     }
 
     @Test
+    fun itemsMoveWithRemovals() {
+        val strip = single(10)
+        strip.append("b", 10)
+        // Items 0 until 10 leave: item 12 is item 2 now, the items that left are gone.
+        val front = strip.dropTo(10)!!
+        assertEquals(2, front.moved(12))
+        assertEquals(-1, front.moved(3))
+        assertEquals(-1, front.moved(-1))
+        strip.append("c", 5)
+        // Items 10 until 15 leave: those before stay where they were.
+        val back = strip.dropAfter(10)!!
+        assertEquals(9, back.moved(9))
+        assertEquals(-1, back.moved(12))
+    }
+
+    @Test
     fun twoRollOversTrimEachFinishedChapter() {
         val strip = single(10)
         strip.append("b", 8)

@@ -542,7 +542,8 @@ internal object TileTiming {
      * in [session] (an id of the session hearing it, not 0), which may run [available] sizes:
      * - exploring: the page joins [size]'s pages when it is the size explored next; a first
      *   counted page whose tiles ran past [SPIKE] times [TILE_MS] drops it; once every size of
-     *   [TileChoice.order] is explored or dropped, the size is chosen ([commit]);
+     *   [TileChoice.order] is explored or dropped, the size is chosen ([done]), also on any
+     *   counted page when the last size left to explore was taken out ([TileChoice.below]);
      * - chosen: a page in it that [drifted] counts a miss (a page that did not clears them, and
      *   another session's strike); at [SLOW_PAGES] the session strikes ([TileChoice.struck]),
      *   and when another session struck before, the next open explores again ([TileChoice.redo]),
@@ -559,14 +560,19 @@ internal object TileTiming {
                 else -> choice.copy(misses = 0, struck = 0)
             }
         }
-        if (!choice.exploring || size != choice.next(available)) return choice
+        if (!choice.exploring) return choice
+        if (choice.next(choice.order) == 0 || size != choice.next(available)) return done(choice, geometry)
         val first = choice.pages[size].isNullOrEmpty()
         val c = choice.copy(
             pages = choice.pages + (size to choice.pages[size].orEmpty() + page),
             dropped = if (first && page.pace > TILE_MS * SPIKE) choice.dropped + size else choice.dropped
         )
-        return if (c.next(c.order) == 0) c.copy(size = commit(c, geometry), waited = 0) else c
+        return done(c, geometry)
     }
+
+    /** [c] with a size chosen ([commit]) when it explores and every size of its order is explored or dropped; else [c]. */
+    fun done(c: TileChoice, geometry: (Int) -> Geometry): TileChoice =
+        if (c.exploring && c.next(c.order) == 0) c.copy(size = commit(c, geometry), waited = 0) else c
 
     /** [heard] with every size at [geometry]. */
     fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: Geometry, available: Collection<Int>, session: Long = 1): TileChoice =
@@ -575,16 +581,16 @@ internal object TileTiming {
     /**
      * [choice] after an open that could hold only [held] of the sizes to explore, each size's
      * tiles at [geometry] of it: with a size still to explore not among them, the open counts
-     * ([TileChoice.waited]); at the [WAIT_OPENS]th, such sizes leave the exploration, and once
-     * every size left is explored or dropped, one is chosen ([commit]).
+     * ([TileChoice.waited]); at the [WAIT_OPENS]th, such sizes leave the exploration. Once
+     * every size left is explored or dropped (also when the last one to explore was taken out
+     * earlier: [TileChoice.below], a failed check), one is chosen ([done]).
      */
     fun waited(choice: TileChoice, held: Collection<Int>, geometry: (Int) -> Geometry): TileChoice {
         if (!choice.exploring) return choice
         val waiting = choice.order.filter { !choice.explored(it) && it !in held }.toSet()
-        if (waiting.isEmpty()) return choice
+        if (waiting.isEmpty()) return done(choice, geometry)
         if (choice.waited + 1 < WAIT_OPENS) return choice.copy(waited = choice.waited + 1)
-        val c = choice.copy(order = choice.order - waiting, pages = choice.pages - waiting, waited = 0)
-        return if (c.order.isNotEmpty() && c.next(c.order) == 0) c.copy(size = commit(c, geometry)) else c
+        return done(choice.copy(order = choice.order - waiting, pages = choice.pages - waiting, waited = 0), geometry)
     }
 
     /**

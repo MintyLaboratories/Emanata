@@ -596,7 +596,7 @@ internal object Sessions {
                         val tooLarge = { size: Int -> (size > maxTile).also { if (it) slot.failed(size) } }
                         Log.i(
                             TAG, "$name: $precision, pages explore ${passed.entries.joinToString { (s, at) -> "$s px (margin ${at.margin})" }} tiles " +
-                                "(${c.order.count { c.explored(it) }} of ${c.order.size} done), next ${TileTiming.sizeToRun(c, geometryOf, sizesRun, fallback)} px"
+                                "(${c.order.count { c.explored(it) }} of ${c.order.size} done), ${if (c.size > 0) "chosen" else "next"} ${TileTiming.sizeToRun(c, geometryOf, sizesRun, fallback)} px"
                         )
                         return Session(
                             model, base, sizesRun.max(), half, pick = pick, tooLarge = tooLarge, paced = hearer(slot, name, geometryOf, sizesRun), geometries = passed.toMap()
@@ -633,8 +633,10 @@ internal object Sessions {
     private fun waited(slot: TileSlot, name: String, precision: String, held: Collection<Int>, geometry: (Int) -> Geometry): TileChoice {
         var was = slot.choice
         val now = slot.update { c -> TileTiming.waited(c.also { was = it }, held, geometry) }
-        if (now != was) {
-            val waiting = was.order.filter { !was.explored(it) && it !in held }.joinToString { "$it px" }
+        val waiting = was.order.filter { !was.explored(it) && it !in held }.joinToString { "$it px" }
+        if (now != was && waiting.isEmpty()) {
+            Log.i(TAG, "$name: $precision, nothing left to explore: ${now.size} px chosen by pages")
+        } else if (now != was) {
             Log.i(
                 TAG, "$name: $precision, $waiting short of memory at this open (${was.waited + 1} of ${TileTiming.WAIT_OPENS})" + when {
                     now.size > 0 -> ": left out, ${now.size} px chosen by pages"

@@ -206,7 +206,7 @@ class TileTuningTest {
         val two = listOf(192, 384)
         val c = TileChoice(order = listOf(192, 384, 512), pages = mapOf(192 to pp(40L, 40L), 384 to pp(80L, 80L)))
         assertEquals("every size held: nothing counts", c, TileTiming.waited(c, listOf(192, 384, 512), { g }))
-        assertEquals("explored sizes need not be held", c.copy(order = listOf(192, 384)), TileTiming.waited(c.copy(order = listOf(192, 384)), listOf(192), { g }))
+        assertEquals("explored sizes need not be held: with none left to explore, one is chosen", 384, TileTiming.waited(c.copy(order = listOf(192, 384)), listOf(192), { g }).size)
         var w = c
         repeat(TileTiming.WAIT_OPENS - 1) { w = TileTiming.waited(w, two, { g }) }
         assertEquals(TileTiming.WAIT_OPENS - 1, w.waited)
@@ -222,6 +222,24 @@ class TileTuningTest {
         // Nothing explored and nothing held: the exploration empties.
         assertFalse(TileTiming.waited(TileChoice(order = listOf(512), waited = TileTiming.WAIT_OPENS - 1), emptyList(), { g }).exploring)
         assertEquals("a chosen size: nothing to wait for", TileChoice(384), TileTiming.waited(TileChoice(384), emptyList(), { g }))
+    }
+
+    @Test
+    fun anExplorationWithNothingLeftToExploreChooses() {
+        val g = Geometry(2, 0, 9)
+        // 512 px, the last size to explore, taken out (it failed to run, or the app ended while trying it), the others explored.
+        val c = TileChoice(timings = 1, order = listOf(192, 256, 384, 512), pages = mapOf(192 to pp(60L, 60L), 256 to pp(50L, 50L), 384 to pp(90L, 90L))).below(512)
+        assertTrue(c.exploring)
+        assertEquals(0, c.next(c.order))
+        val best = TileTiming.commit(c, g)
+        assertTrue(best > 0)
+        val chosen = c.copy(size = best)
+        assertEquals("the next open chooses", chosen, TileTiming.waited(c, listOf(192, 256, 384), { g }))
+        assertEquals("so does an open that holds none of them", chosen, TileTiming.waited(c, emptyList(), { g }))
+        assertEquals("so does the next counted page, whatever its size", chosen, TileTiming.heard(c, 192, 60, g, listOf(192, 256, 384)))
+        assertEquals(chosen, TileTiming.heard(c, best, 60, g, listOf(192, 256, 384)))
+        // With nothing explored left either, nothing is chosen: the next open explores afresh.
+        assertFalse(TileChoice(timings = 1, order = listOf(512), pages = mapOf(512 to pp(90L))).below(512).exploring)
     }
 
     @Test
@@ -966,6 +984,56 @@ class TileTuningTest {
         TileChoices(dir).put("Test GPU|fp16|model-a", TileChoice(0, trying = 512, timings = 1, order = listOf(192, 256, 384, 512), pages = mapOf(512 to pp(90L))))
         assertEquals(384, open(runtime(), tuning(dir)).size)
         assertEquals(TileChoice(0, 511, 0, 1, order = listOf(192, 256, 384)), kept(dir))
+    }
+
+    /** An exploration kept with 192 to 384 px explored at [pageMs] and 512 px still to explore, [trying] it. */
+    private fun allButLargest(dir: File, trying: Int = 0) = TileChoices(dir).put(
+        "Test GPU|fp16|model-a",
+        TileChoice(0, trying = trying, timings = 1, order = listOf(192, 256, 384, 512), pages = listOf(192, 256, 384).associateWith { pp(pageMs(it), pageMs(it)) })
+    )
+
+    /** The size chosen with 192 to 384 px explored at [pageMs]: 384 px, as when 512 px runs past the bound. */
+    private val explored3 = 384
+
+    @Test
+    fun theAppEndingOnTheLastSizeToExploreLeavesTheOthersToChoose() {
+        val dir = tmp.newFolder()
+        allButLargest(dir, trying = 512)
+        assertEquals(explored3, open(runtime(), tuning(dir)).sizeFor(1000, 1500))
+        val c = kept(dir)
+        assertEquals(explored3, c.size)
+        assertEquals(511, c.ceiling)
+        assertEquals(listOf(192, 256, 384), c.order)
+        // The next open checks the size chosen alone.
+        val again = runtime()
+        assertEquals(explored3, open(again, tuning(dir)).sizeFor(1000, 1500))
+        assertTrue(gpuWidths(again).all { it == explored3 })
+        assertEquals(c, kept(dir))
+    }
+
+    @Test
+    fun theLastSizeToExploreFailingItsCheckLeavesTheOthersToChoose() {
+        val dir = tmp.newFolder()
+        allButLargest(dir)
+        open(runtime(gpuModel = { FakeModel(breaksAbove = 384) }), tuning(dir))
+        assertEquals(explored3, kept(dir).size)
+        assertEquals(listOf(192, 256, 384), kept(dir).order)
+    }
+
+    @Test
+    fun theLastSizeToExploreFailingOnAPageLeavesTheOthersToChoose() {
+        val dir = tmp.newFolder()
+        val s = open(runtime(), tuning(dir))
+        repeat(9) { page(s, ::pageMs) }
+        assertEquals(512, s.sizeFor(1000, 1500))
+        // 512 px fails on its first page: given up; the next counted page chooses among the others.
+        assertTrue(s.shrink(512))
+        assertEquals(0, kept(dir).size)
+        assertEquals(explored3, page(s, ::pageMs))
+        assertEquals(explored3, kept(dir).size)
+        val again = runtime()
+        assertEquals(explored3, open(again, tuning(dir)).sizeFor(1000, 1500))
+        assertTrue(gpuWidths(again).all { it == explored3 })
     }
 
     @Test

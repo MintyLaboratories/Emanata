@@ -6,7 +6,6 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
-import android.os.Build
 import androidx.annotation.VisibleForTesting
 import minty.emanata.util.Timing
 import minty.emanata.util.Traces
@@ -229,7 +228,7 @@ object BitmapUtils {
     }
 
     private object PlatformGpuBitmaps : GpuBitmaps {
-        override fun isHardware(b: Bitmap): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && b.config == Bitmap.Config.HARDWARE
+        override fun isHardware(b: Bitmap): Boolean = b.config == Bitmap.Config.HARDWARE
 
         override fun readBack(hardware: Bitmap): Bitmap? = hardware.copy(Bitmap.Config.ARGB_8888, false)
     }

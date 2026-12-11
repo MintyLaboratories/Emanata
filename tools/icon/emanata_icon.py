@@ -4,7 +4,7 @@ Emits, from one set of parameters:
   out/icon.svg                       full-bleed composed icon (108 x 108 dp canvas)
   out/layer_{background,foreground,monochrome}.svg
   out/res/drawable[-<density>]/ic_launcher_{background,foreground,monochrome}.xml
-  out/res/mipmap-anydpi-v26/ic_launcher{,_round}.xml
+  out/res/mipmap-anydpi/ic_launcher{,_round}.xml
   previews/*.png                     contact sheets (with --previews; needs magick on PATH)
 
 Layers follow the adaptive icon model: a 108 dp canvas whose inner 72 dp is visible
@@ -590,7 +590,7 @@ def main(argv=None):
     out = args.out
     if out.exists():
         shutil.rmtree(out)
-    (out / "res" / "mipmap-anydpi-v26").mkdir(parents=True)
+    (out / "res" / "mipmap-anydpi").mkdir(parents=True)
     (out / "icon.svg").write_text(svg_doc(svg_background(full) + svg_foreground(full)), encoding="utf-8")
     (out / "layer_background.svg").write_text(svg_doc(svg_background(full)), encoding="utf-8")
     (out / "layer_foreground.svg").write_text(svg_doc(svg_foreground(full)), encoding="utf-8")
@@ -619,7 +619,7 @@ def main(argv=None):
         written.append(d.name)
     print("drawables: " + ", ".join(written))
     for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
-        (out / "res" / "mipmap-anydpi-v26" / name).write_text(ADAPTIVE, encoding="utf-8")
+        (out / "res" / "mipmap-anydpi" / name).write_text(ADAPTIVE, encoding="utf-8")
     print(f"wrote {out}")
 
     if args.previews:

@@ -184,12 +184,44 @@ class TileTuningTest {
         assertEquals(setOf(256), c.dropped)
         assertEquals("all explored: 192 px, the only one within the bound", 192, c.size)
         assertFalse(c.exploring)
-        // A size a session may not run waits: the others are explored, and the choice is made among them.
-        val partial = TileTiming.heard(TileTiming.heard(TileChoice(order = listOf(192, 384, 512)), 192, 40, g, listOf(192, 384)), 192, 40, g, listOf(192, 384))
-        assertEquals(384, partial.next(listOf(192, 384)))
-        val done = TileTiming.heard(TileTiming.heard(partial, 384, 80, g, listOf(192, 384)), 384, 80, g, listOf(192, 384))
-        assertEquals(384, done.size)
-        assertEquals("left unexplored", listOf(192, 384, 512), done.order)
+        // A size a session may not run waits: the others are explored, and nothing is chosen while it waits.
+        val two = listOf(192, 384)
+        val partial = TileTiming.heard(TileTiming.heard(TileChoice(order = listOf(192, 384, 512)), 192, 40, g, two), 192, 40, g, two)
+        assertEquals(384, partial.next(two))
+        val done = TileTiming.heard(TileTiming.heard(partial, 384, 80, g, two), 384, 80, g, two)
+        assertEquals(0, done.size)
+        assertTrue(done.exploring)
+        assertEquals("the session runs the best explored so far", 384, TileTiming.sizeToRun(done, g, two, 192))
+        assertEquals("its pages count for nothing", done, TileTiming.heard(done, 384, 80, g, two))
+        // A later session that may run it explores it, then chooses.
+        val all3 = listOf(192, 384, 512)
+        assertEquals(512, TileTiming.sizeToRun(done, g, all3, 192))
+        val after = TileTiming.heard(TileTiming.heard(done, 512, 90, g, all3), 512, 90, g, all3)
+        assertEquals("12 tiles of 512 px at 90 ms against 15 of 384 at 80", 512, after.size)
+    }
+
+    @Test
+    fun aSizeNoOpenCanHoldLeavesTheExplorationAfterThreeOpens() {
+        val g = Geometry(2, 0, 9)
+        val two = listOf(192, 384)
+        val c = TileChoice(order = listOf(192, 384, 512), pages = mapOf(192 to pp(40L, 40L), 384 to pp(80L, 80L)))
+        assertEquals("every size held: nothing counts", c, TileTiming.waited(c, listOf(192, 384, 512), { g }))
+        assertEquals("explored sizes need not be held", c.copy(order = listOf(192, 384)), TileTiming.waited(c.copy(order = listOf(192, 384)), listOf(192), { g }))
+        var w = c
+        repeat(TileTiming.WAIT_OPENS - 1) { w = TileTiming.waited(w, two, { g }) }
+        assertEquals(TileTiming.WAIT_OPENS - 1, w.waited)
+        assertEquals("still waiting", 0, w.size)
+        val out = TileTiming.waited(w, two, { g })
+        assertEquals(listOf(192, 384), out.order)
+        assertEquals(0, out.waited)
+        assertEquals("chosen among the sizes explored", 384, out.size)
+        // Given up while others are still to explore: they go on.
+        val early = TileChoice(order = listOf(192, 384, 512), pages = mapOf(192 to pp(40L, 40L)), waited = TileTiming.WAIT_OPENS - 1)
+        val goOn = TileTiming.waited(early, listOf(192, 384), { g })
+        assertEquals(TileChoice(order = listOf(192, 384), pages = mapOf(192 to pp(40L, 40L))), goOn)
+        // Nothing explored and nothing held: the exploration empties.
+        assertFalse(TileTiming.waited(TileChoice(order = listOf(512), waited = TileTiming.WAIT_OPENS - 1), emptyList(), { g }).exploring)
+        assertEquals("a chosen size: nothing to wait for", TileChoice(384), TileTiming.waited(TileChoice(384), emptyList(), { g }))
     }
 
     @Test
@@ -216,16 +248,39 @@ class TileTuningTest {
         assertTrue(TileTiming.drifted(slow, 201))
         assertFalse("no page measured it", TileTiming.drifted(TileChoice(192), 400))
         // Pages in a row: a page that does not drift clears the count; another size's page says nothing.
+        val one = listOf(384)
+        fun TileChoice.page(pace: Long, session: Long) = TileTiming.heard(this, 384, PagePace(pace, pace * 1000), { g }, one, session)
         var c = chosen
-        repeat(TileTiming.SLOW_PAGES - 1) { c = TileTiming.heard(c, 384, 200, g, listOf(384)) }
+        repeat(TileTiming.SLOW_PAGES - 1) { c = c.page(200, 1) }
         assertEquals(TileTiming.SLOW_PAGES - 1, c.misses)
         assertEquals(c, TileTiming.heard(c, 192, 400, g, listOf(192, 384)))
-        assertEquals(0, TileTiming.heard(c, 384, 96, g, listOf(384)).misses)
-        val again = TileTiming.heard(c, 384, 200, g, listOf(384))
-        assertEquals(TileChoice(timings = 1), again)
+        assertEquals(0, c.page(96, 1).misses)
+        // The third in a row: this session strikes; the size stays, and more slow pages in it change nothing else.
+        val struck = c.page(200, 1)
+        assertEquals(chosen.copy(struck = 1), struck)
+        var same = struck
+        repeat(TileTiming.SLOW_PAGES) { same = same.page(200, 1) }
+        assertEquals("the same session again", struck, same)
+        assertEquals("its own good page keeps its strike", struck, struck.page(96, 1))
+        // Another session's slow pages before any good one: explored again at the next open; the size runs on meanwhile.
+        var other = struck
+        repeat(TileTiming.SLOW_PAGES) { other = other.page(200, 2) }
+        assertEquals(chosen.copy(redo = true), other)
+        assertEquals(384, TileTiming.sizeToRun(other, g, listOf(192, 384), 192))
+        assertEquals("nothing heard once to redo", other, other.page(400, 2))
+        assertEquals("the next open explores afresh", TileChoice(timings = 1), other.settled())
+        // Another session's good page first clears the strike: its own slow pages strike anew.
+        var cleared = struck.page(96, 2)
+        assertEquals(chosen, cleared)
+        repeat(TileTiming.SLOW_PAGES) { cleared = cleared.page(200, 2) }
+        assertEquals(chosen.copy(struck = 2), cleared)
         // Explored as often as may be: the choice stays.
-        val last = c.copy(timings = TileTiming.MAX_TIMINGS)
-        assertEquals(last.copy(misses = 0), TileTiming.heard(last, 384, 200, g, listOf(384)))
+        val last = struck.copy(timings = TileTiming.MAX_TIMINGS)
+        var kept = last
+        repeat(TileTiming.SLOW_PAGES) { kept = kept.page(200, 2) }
+        assertEquals(last.copy(struck = 0), kept)
+        // A size that fails to run, chosen and to redo: the ceiling falls and nothing is left to redo.
+        assertEquals(TileChoice(ceiling = 383, timings = 1, order = listOf(192), pages = mapOf(192 to pp(49L, 49L))), other.below(384))
     }
 
     @Test
@@ -522,6 +577,12 @@ class TileTuningTest {
         val chosen = exploring.copy(size = 192, misses = 2)
         choices.put("a", chosen)
         assertEquals(chosen, TileChoices(dir).get("a"))
+        val marks = exploring.copy(waited = 2, struck = 7_000_000_000_123, redo = true)
+        choices.put("a", marks)
+        assertEquals(marks, TileChoices(dir).get("a"))
+        assertTrue(file.readText().trim().endsWith(" drop=256 waited=2 struck=7000000000123 redo=1"))
+        file.writeText("0 511 0 2 order=192 waited=-1\n")
+        assertEquals(TileChoice(), choices.get("a"))
         assertEquals("0 2147483647 0 1", TileChoice(timings = 1).let { choices.put("a", it); file.readText().trim() })
         file.writeText("192 511 0 2 misses=-1\n")
         assertEquals(TileChoice(), choices.get("a"))
@@ -693,13 +754,15 @@ class TileTuningTest {
     }
 
     @Test
-    fun pagesThatDriftExploreAgainAtTheNextOpen() {
+    fun pagesThatDriftInTwoSessionsExploreAgainAtTheNextOpen() {
         val dir = tmp.newFolder()
         val s = open(runtime(), tuning(dir))
         exploration.forEach { _ -> page(s, ::pageMs) }
         assertEquals(384, kept(dir).size)
-        val held = open(runtime(), tuning(dir))
         val slow = { _: Int -> 130L }
+        // The session that explored: its first page in the size chosen runs while the clock ramps.
+        assertEquals(384, page(s, slow))
+        val held = open(runtime(), tuning(dir))
         // The first page while the clock ramps; then pages 44 % slower than when chosen, not all in a row.
         page(held, slow)
         repeat(TileTiming.SLOW_PAGES - 1) { page(held, slow) }
@@ -707,8 +770,16 @@ class TileTuningTest {
         repeat(TileTiming.SLOW_PAGES - 1) { page(held, slow) }
         assertEquals(384, kept(dir).size)
         assertEquals(TileTiming.SLOW_PAGES - 1, kept(dir).misses)
+        assertEquals(0L, kept(dir).struck)
         page(held, slow)
-        assertEquals(TileChoice(timings = 1), kept(dir))
+        assertTrue("this session strikes", kept(dir).struck != 0L)
+        assertEquals(384, kept(dir).size)
+        // The session that explored drifts too: explored again at the next open; until then its pages keep the size chosen.
+        repeat(TileTiming.SLOW_PAGES) { page(s, slow) }
+        assertTrue(kept(dir).redo)
+        assertEquals(384, kept(dir).size)
+        assertEquals(listOf(384, 384), List(2) { page(s, slow) })
+        assertEquals(384, held.sizeFor(1000, 1500))
         // The next open screens and explores afresh.
         val again = runtime()
         val next = open(again, tuning(dir))
@@ -762,11 +833,38 @@ class TileTuningTest {
         assertEquals(384, s.size)
         assertTrue(gpuWidths(low).none { it > 384 })
         assertEquals("kept for a later open", listOf(192, 256, 384, 512), kept(dir).order)
-        // The exploration ends in this session: chosen among the sizes it could run.
+        assertEquals(1, kept(dir).waited)
+        // The others are explored in this session; nothing is chosen while 512 px waits, and pages run in the best so far.
         val ran = List(9) { page(s, ::pageMs) }
         assertEquals(exploration.take(9), ran)
+        assertEquals(0, kept(dir).size)
+        assertEquals(listOf(384, 384), List(2) { page(s, ::pageMs) })
+        assertEquals(6, kept(dir).pages.values.sumOf { it.size })
+        // A later open that holds it explores it, then chooses.
+        val roomy = open(runtime(), tuning(dir))
+        assertEquals(512, roomy.sizeFor(1000, 1500))
+        repeat(1 + TileTiming.EXPLORE_PAGES) { page(roomy, ::pageMs) }
         assertEquals(384, kept(dir).size)
-        assertFalse(512 in kept(dir).pages)
+        assertEquals(pp(170L, 170L), kept(dir).pages[512])
+        assertEquals(0, kept(dir).waited)
+    }
+
+    @Test
+    fun aSizeShortOfMemoryAtEveryOpenLeavesTheExplorationAtTheThird() {
+        val dir = tmp.newFolder()
+        open(runtime(), tuning(dir))
+        val low = 300L shl 20
+        val s = open(runtime(), tuning(dir), memoryBytes = low)
+        repeat(9) { page(s, ::pageMs) }
+        repeat(TileTiming.WAIT_OPENS - 2) { open(runtime(), tuning(dir), memoryBytes = low) }
+        assertEquals(TileTiming.WAIT_OPENS - 1, kept(dir).waited)
+        assertEquals(0, kept(dir).size)
+        // The third open short of memory: 512 px leaves, and the sizes explored choose.
+        val last = open(runtime(), tuning(dir), memoryBytes = low)
+        val c = kept(dir)
+        assertEquals(384, c.size)
+        assertEquals(listOf(192, 256, 384), c.order)
+        assertEquals(384, last.sizeFor(1000, 1500))
     }
 
     @Test
@@ -906,7 +1004,7 @@ class TileTuningTest {
         TileChoices(waiting).put("Test GPU|fp16|model-a", TileChoice(timings = 1, order = listOf(192, 256, 512)))
         val low = open(runtime(gpuModel = { FakeModel(breaksAbove = 128) }), tuning(waiting), memoryBytes = 300L shl 20)
         assertEquals(128, low.size)
-        assertEquals(TileChoice(timings = 1, order = listOf(512)), kept(waiting))
+        assertEquals(TileChoice(timings = 1, order = listOf(512), waited = 1), kept(waiting))
     }
 
     @Test
@@ -994,6 +1092,38 @@ class TileTuningTest {
         assertTrue(polls > 4)
         assertEquals(mapOf(192 to pp(60L, 60L)), kept(dir).pages)
         assertEquals("the next size explored", 256, run())
+        src.recycle()
+    }
+
+    @Test
+    fun aShrunkPageNeitherExploresNorDrifts() {
+        val dir = tmp.newFolder()
+        var slow = false
+        val fresh = { runtime(gpuMs = { w -> if (slow) 200 else pageMs(w) }) }
+        val src = Bitmap.createBitmap(1000, 1500, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF808080.toInt()) }
+        // A page shrunk as it is made: tiles at wider margins, each tile's time with its resample.
+        fun run(s: Session, shrunk: Boolean): RunStats =
+            TileEngine.run(s, src, clock = { now[0] }, shrinkTo = if (shrunk) intArrayOf(1000, 1500) else null).let { r -> r.bitmap?.recycle(); s.heard(r.stats); r.stats }
+        val s = open(fresh(), tuning(dir))
+        repeat(2) { run(s, false) }
+        assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
+        val shrunk = run(s, true)
+        assertEquals(0, shrunk.size)
+        assertTrue(shrunk.tiles >= TileTiming.PACED_TILES + 1)
+        assertEquals("not counted", mapOf(192 to pp(60L)), kept(dir).pages)
+        run(s, false)
+        assertEquals("the page after it runs while the clock ramps", mapOf(192 to pp(60L)), kept(dir).pages)
+        run(s, false)
+        assertEquals(mapOf(192 to pp(60L, 60L)), kept(dir).pages)
+        // Chosen: shrunk pages far slower than its pace count no drift.
+        TileChoices(dir).put("Test GPU|fp16|model-a", kept(dir).copy(size = 192))
+        val held = open(fresh(), tuning(dir))
+        repeat(2) { run(held, false) }
+        slow = true
+        repeat(TileTiming.SLOW_PAGES) { run(held, true) }
+        assertEquals(0, kept(dir).misses)
+        repeat(2) { run(held, false) }
+        assertEquals("a plain slow page after the clock ramps does", 1, kept(dir).misses)
         src.recycle()
     }
 }

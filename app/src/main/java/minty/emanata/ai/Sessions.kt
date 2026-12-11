@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import java.util.concurrent.ThreadLocalRandom
 import kotlin.math.max
 import kotlin.math.min
 
@@ -428,15 +429,16 @@ internal object Sessions {
             val precision = if (half) "fp16" else "fp32"
             val model = runtime.open(files, true, threads, half) ?: return null
             var kept = false
-            // This device's choice for the model on this GPU in this precision; none without candidates past the cap.
+            // This device's choice for the model on this GPU in this precision; none without candidates past the cap, nor for an
+            // untiled model (its pages run whole or in pieces, which pages do not explore).
             val candidates = tuning?.candidates.orEmpty()
-            val slot = tuning?.takeIf { candidates.any { it > maxTile } }?.let { TileSlot(it.choices, "${info.name}|$precision|${it.key}") }
+            val slot = tuning?.takeIf { !untiled && candidates.any { it > maxTile } }?.let { TileSlot(it.choices, "${info.name}|$precision|${it.key}") }
             // Tile times are the same at any margin: timed once, screened again as the margin widens.
             var timings: List<TileTiming.Timing>? = null
             // Sizes screened this open and none passed: kept, so later opens skip the timing.
             fun nonePassed() {
                 if (timings == null || slot == null || slot.choice.size != 0) return
-                slot.update { it.copy(size = TileChoice.NONE, trying = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet()) }
+                slot.update { it.copy(size = TileChoice.NONE, trying = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), waited = 0) }
             }
             try {
                 val weights = ModelMemory.weights(model.weightBytes(), files.bin.length(), gpu = true)
@@ -493,7 +495,7 @@ internal object Sessions {
                                 timings = t
                                 val screened = TileTiming.order(TileTiming.screen(t, g, budget).filter { it in candidates && it in wide }, usual.firstOrNull() ?: 0)
                                 Log.i(TAG, "$name: $precision sizes screened for pages: ${screened.joinToString { "$it px" }.ifEmpty { "none" }}")
-                                slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0) }
+                                slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, struck = 0, redo = false) }
                             }
                             explore = (pending ?: slot.choice.order).filter { it in wide }
                             (explore + usual).distinct()
@@ -529,7 +531,7 @@ internal object Sessions {
                         if (check.passes) anyPassed = true else anyFailed = true
                         if (!check.passes && size in explore && !(half && check.seams.noisy)) failed += size
                         if (check.passes && check.peakBytes > budget) {
-                            // Short of memory now, not wrong: a size to explore waits for a later open.
+                            // Short of memory now, not wrong: a size to explore waits for a later open ([TileTiming.waited]).
                             Log.w(TAG, "$name: $precision, $size px tiles held ${check.peakBytes shr 20} MB, over ${budget shr 20} MB")
                             continue
                         }
@@ -542,9 +544,10 @@ internal object Sessions {
                             model.trim()
                             // No size to explore passed: those whose check failed leave the exploration; with none left, this size is chosen.
                             if (slot != null && failed.isNotEmpty()) slot.update { c -> c.copy(order = c.order - failed.toSet(), pages = c.pages - failed.toSet()) }
+                            val at = g
+                            slot?.let { waited(it, name, precision, emptyList()) { at } }
                             if (slot != null && (slot.choice.size <= 0 && !slot.choice.exploring || choiceFailed)) slot.update { it.copy(size = size, trying = 0, misses = 0) }
                             val tooLarge = slot?.takeIf { size > maxTile }?.let { s -> { failed: Int -> (failed > maxTile).also { if (it) s.failed(failed) } } }
-                            val at = g
                             val paced = slot?.let { s -> hearer(s, name, { at }, listOf(size)) }
                             val px = size.toLong() * size
                             val perPixel = max(measured * element / 4, check.peakBytes / px)
@@ -581,13 +584,14 @@ internal object Sessions {
                     }
                     if (slot != null && passed.isNotEmpty()) {
                         model.trim()
-                        // Sizes whose check failed leave this exploration; those short of memory wait.
+                        // Sizes whose check failed leave this exploration; those short of memory wait ([TileTiming.waited]).
                         val out = failed.toSet() - passed.keys
-                        val c = slot.update { c -> if (out.isEmpty()) c else c.copy(order = c.order - out, pages = c.pages - out) }
+                        slot.update { c -> if (out.isEmpty()) c else c.copy(order = c.order - out, pages = c.pages - out) }
                         val sizesRun = passed.keys.toList()
                         val fallback = usual.firstOrNull { it in passed } ?: sizesRun.min()
                         val base = passed.getValue(fallback)
                         val geometryOf = { size: Int -> passed[size] ?: base }
+                        val c = waited(slot, name, precision, sizesRun, geometryOf)
                         val pick = { _: Int, _: Int -> TileTiming.sizeToRun(slot.choice, geometryOf, sizesRun, fallback) }
                         val tooLarge = { size: Int -> (size > maxTile).also { if (it) slot.failed(size) } }
                         Log.i(
@@ -625,6 +629,23 @@ internal object Sessions {
         return null
     }
 
+    /** [slot]'s choice after an open of model [name] in [precision] that could hold [held] of the sizes to explore ([TileTiming.waited]), kept. */
+    private fun waited(slot: TileSlot, name: String, precision: String, held: Collection<Int>, geometry: (Int) -> Geometry): TileChoice {
+        var was = slot.choice
+        val now = slot.update { c -> TileTiming.waited(c.also { was = it }, held, geometry) }
+        if (now != was) {
+            val waiting = was.order.filter { !was.explored(it) && it !in held }.joinToString { "$it px" }
+            Log.i(
+                TAG, "$name: $precision, $waiting short of memory at this open (${was.waited + 1} of ${TileTiming.WAIT_OPENS})" + when {
+                    now.size > 0 -> ": left out, ${now.size} px chosen by pages"
+                    now.waited == 0 -> ": left out"
+                    else -> ": waits"
+                }
+            )
+        }
+        return now
+    }
+
     /**
      * What a session of model [name], each size's tiles at [geometry] of it, whose pages may run
      * [available] tile sizes, does with each page's run: a page that ran all its tiles, in the
@@ -635,6 +656,8 @@ internal object Sessions {
     private fun hearer(slot: TileSlot, name: String, geometry: (Int) -> Geometry, available: List<Int>): (RunStats) -> Unit {
         // The tile size of this session's latest paced page.
         var last = 0
+        // This session, as a drift's strike names it ([TileChoice.struck]).
+        val session = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE)
         return hear@{ stats ->
             val size = stats.size
             val page = TileTiming.pagePace(stats) ?: return@hear
@@ -642,7 +665,7 @@ internal object Sessions {
             last = size
             if (!counted) return@hear
             var was = slot.choice
-            val now = slot.update { c -> TileTiming.heard(c.also { was = it }, size, page, geometry, available) }
+            val now = slot.update { c -> TileTiming.heard(c.also { was = it }, size, page, geometry, available, session) }
             if (now == was) return@hear
             val ms = page.wallUs * TileTiming.tilesFor(TileTiming.PAGE, size, geometry(size)) / 1000
             val took = "$size px tiles took ${page.pace} ms in a page ($ms ms a ${TileTiming.PAGE.width}x${TileTiming.PAGE.height} page)"
@@ -655,7 +678,14 @@ internal object Sessions {
                 was.exploring -> Log.i(
                     TAG, "$name: $took, " + if (size in now.dropped) "past ${TileTiming.TILE_MS * TileTiming.SPIKE} ms: dropped" else "page ${now.pages[size]?.size} of ${TileTiming.EXPLORE_PAGES}"
                 )
-                now.size == 0 -> Log.i(TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms) for ${TileTiming.SLOW_PAGES} pages: explored again at the next open")
+                now.redo && !was.redo -> Log.i(
+                    TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms) for " +
+                        "${TileTiming.SLOW_PAGES} pages, as in an earlier session: explored again at the next open"
+                )
+                now.struck == session && was.struck != session -> Log.i(
+                    TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms) for " +
+                        "${TileTiming.SLOW_PAGES} pages: explored again if a later session's pages do the same"
+                )
                 now.misses > was.misses -> Log.i(TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace when chosen (${was.pace(was.size)} ms): ${now.misses} of ${TileTiming.SLOW_PAGES}")
             }
         }

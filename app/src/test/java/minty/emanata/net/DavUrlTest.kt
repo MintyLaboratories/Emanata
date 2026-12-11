@@ -65,7 +65,7 @@ class DavUrlTest {
     @Test
     fun theNetworkSecurityConfigLeavesPlainHttpToTheApp() {
         val xml = java.io.File("src/main/res/xml/network_security_config.xml").readText()
-        assertTrue(xml.contains("""<base-config cleartextTrafficPermitted="true" />"""))
+        assertTrue(Regex("""<base-config\s[^>]*cleartextTrafficPermitted="true"""").containsMatchIn(xml))
         assertTrue(java.io.File("src/main/AndroidManifest.xml").readText().contains("@xml/network_security_config"))
     }
 

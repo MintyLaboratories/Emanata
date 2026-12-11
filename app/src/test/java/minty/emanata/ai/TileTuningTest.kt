@@ -802,6 +802,15 @@ class TileTuningTest {
     }
 
     @Test
+    fun aSizeAtTheCapPastTheGpuBufferLowersNoCeiling() {
+        val dir = tmp.newFolder()
+        // Every size from 192 px up takes a buffer past the GPU's: the GPU's limit, not a size too large for the device.
+        val s = open(runtime(gpuModel = { FakeModel(bufferAbove = 128) }), tuning(dir))
+        assertEquals(128, s.size)
+        assertEquals(TileChoice(128, timings = 1), kept(dir))
+    }
+
+    @Test
     fun aSizeTheAppEndedOnIsNotTriedAgain() {
         val dir = tmp.newFolder()
         TileChoices(dir).put("Test GPU|fp16|model-a", TileChoice(trying = 384))

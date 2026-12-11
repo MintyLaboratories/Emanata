@@ -51,7 +51,7 @@ data class PageLimits(val timeoutMs: Long = DEFAULT_TIMEOUT_MS, val maxOutputPix
     }
 }
 
-/** What one page's run did: tiles run of all planned, each tile's milliseconds, the whole run's, and the tile [size] (0: not tiles). */
+/** What one page's run did: tiles run of all planned, each tile's milliseconds, the whole run's, and the tile [size] (0: pieces, or a shrunk run's tiles). */
 class RunStats(val tiles: Int, val planned: Int, val tileMs: LongArray, val totalMs: Long, val size: Int = 0) {
     /**
      * The run's time for all [planned] tiles: [totalMs] once all ran; else, with at least
@@ -316,7 +316,8 @@ internal object TileEngine {
         var start = clock()
         // Time spent once the first tile was done.
         var firstSpent = 0L
-        fun stats(done: Int) = RunStats(done, tiles.size, times.copyOf(done), clock() - start, if (pieces == null) size else 0)
+        // The size only for plain tiles: pieces and shrunk tiles (wider margins, a resample in each tile's time) do not pace it.
+        fun stats(done: Int) = RunStats(done, tiles.size, times.copyOf(done), clock() - start, if (pieces == null && shrink == null) size else 0)
         fun fallback(why: Fallback, done: Int) = PageRun(null, why, stats(done))
 
         val outW = shrink?.width?.toLong() ?: (src.width.toLong() * g.scale)

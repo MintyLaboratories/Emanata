@@ -7,4 +7,8 @@
     <issue id="InlinedApi">
         <ignore regexp="FOREGROUND_SERVICE_TYPE_DATA_SYNC" />
     </issue>
+    <!-- Moving the adaptive icons to mipmap-anydpi breaks incremental resource merges in existing build directories (the icons go missing). -->
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
 </lint>

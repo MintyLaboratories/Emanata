@@ -15,7 +15,7 @@ Browse local storage by folder, in list and grid layouts.
 ### Toolbar buttons
 
 - The buttons are Sort, Filter, Favorite (☆/★ for the folder browsed) and Search. The others step aside while searching.
-- Settings → **Toolbar buttons** shows, hides and reorders them (checkboxes and drag handles). A hidden one stays in the menu.
+- Settings → **Toolbar buttons** shows, hides and reorders them (checkboxes and drag handles). A hidden one stays in the menu; a hidden Search is the menu's first item and opens the same search field.
 
 ### Recent row
 
@@ -31,7 +31,7 @@ Browse local storage by folder, in list and grid layouts.
 
 ### Search
 
-- Search is incremental, within the current folder.
+- Search is incremental, within the current folder. An open search stays open, with its text, when the screen turns.
 - **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);

@@ -340,6 +340,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The search field is open. */
     private var searching = false
 
+    /** Search sits in the ⋮ menu, its toolbar button hidden. */
+    private var searchInMenu = false
+
+    /** The search open before a recreate: its text and the site it searched (null: Files); opened again with the menu. */
+    private var searchToReopen: String? = null
+    private var siteToReopen: String? = null
+
     /** The library's search field, and the button at its start picking where it searches. */
     internal var searchView: SearchView? = null
     internal var searchPicker: ImageButton? = null
@@ -569,6 +576,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
 
         restored = savedInstanceState
+        searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
+        siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
         // What another app hands in is shown on Browse, not on the startup tab; a
         // recreate restores the screen instead of handling it again.
         if (savedInstanceState == null) {
@@ -592,6 +601,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         trail?.let { outState.putString(STATE_TRAIL, it) }
         if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
         if (selection.active) outState.putStringArrayList(STATE_SELECTED, ArrayList(selection.keys))
+        if (searching) {
+            outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
+            searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
+        }
     }
 
     override fun onResume() {
@@ -2116,8 +2129,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
             prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
-            packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS,
-            searchable = searchFieldShown() || prefs.searchSites.enabled.isNotEmpty()
+            packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
 
@@ -3314,11 +3326,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menuInflater.inflate(R.menu.menu_list, menu)
         this.menu = menu
         searching = false
-        for ((order, button) in prefs.toolbarButtons.visible.withIndex()) addToolbarButton(menu, button, order)
+        val buttons = prefs.toolbarButtons.visible
+        // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
+        searchInMenu = ToolbarButton.SEARCH !in buttons
+        for ((order, button) in buttons.withIndex()) addToolbarButton(menu, button, order)
+        if (searchInMenu) addToolbarButton(menu, ToolbarButton.SEARCH, 0)
+        reopenSearch(menu)
         return true
     }
 
-    /** Adds [button] to the toolbar at [order] among the buttons. */
+    /** Opens the search the screen had before a recreate, with its text and target. */
+    private fun reopenSearch(menu: Menu) {
+        val text = searchToReopen ?: return
+        val site = siteToReopen?.let { prefs.searchSites.enabled(it) }
+        searchToReopen = null
+        siteToReopen = null
+        val item = menu.findItem(R.id.menu_search) ?: return
+        item.expandActionView()
+        searchIn(site)
+        searchView?.setQuery(text, false)
+    }
+
+    /** Adds [button] to the toolbar at [order] among the buttons; Search to the menu while [searchInMenu]. */
     private fun addToolbarButton(menu: Menu, button: ToolbarButton, order: Int) {
         val (id, icon) = when (button) {
             ToolbarButton.SORT -> R.id.menu_bar_sort to R.drawable.ic_sort
@@ -3331,7 +3360,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             return
         }
-        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
+        // From the menu as from the toolbar, the item opens its field in the toolbar.
+        val where = if (searchInMenu) MenuItem.SHOW_AS_ACTION_NEVER else MenuItem.SHOW_AS_ACTION_ALWAYS
+        item.setShowAsAction(where or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
         val searchView = SearchView(toolbar.context)
         item.actionView = searchView
         this.searchView = searchView
@@ -3444,7 +3475,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         SiteIconViews.load(this, lifecycleScope, sites, prefs.siteIconsDdg) { drawPicker() }
     }
 
-    /** Opens the search field on the files listed and searches them for [text] at once; nothing without the Search button. */
+    /** Opens the search field (on the toolbar or from the menu) on the files listed and searches them for [text] at once. */
     private fun searchFiles(text: String) {
         val item = menu?.findItem(R.id.menu_search) ?: return
         item.expandActionView()
@@ -3466,7 +3497,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dialog = WebSearch.ForItem(
             this, prefs, lifecycleScope,
             if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.ofBook(entry.name),
-            files = searchFieldShown(), searchFiles = ::searchFiles
+            searchFiles = ::searchFiles
         )
         searchItem = dialog
         if (entry.isDir || !Formats.isArchiveName(entry.name)) return
@@ -3481,12 +3512,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         dialog.dialog.setOnDismissListener { read.cancel() }
     }
 
-    /** True while the library toolbar shows the Search button, whose field "Search…" can fill. */
-    private fun searchFieldShown(): Boolean = ToolbarButton.SEARCH in prefs.toolbarButtons.visible
-
-    /** Shows the toolbar buttons that apply here, hidden while searching; the star tells whether the folder is a favorite. */
+    /**
+     * Shows the toolbar buttons that apply here, hidden while searching; the star tells whether
+     * the folder is a favorite. Search in the menu leaves it while its field is open.
+     */
     private fun updateToolbarButtons() {
         val menu = menu ?: return
+        if (searchInMenu) menu.findItem(R.id.menu_search)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_sort)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_filter)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_favorite)?.apply {
@@ -3823,6 +3855,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_TRAIL = "trail"
         private const val STATE_OFFER = "resume_offer"
         private const val STATE_SELECTED = "selected"
+        private const val STATE_SEARCH = "search"
+        private const val STATE_SEARCH_SITE = "search_site"
 
         /** How faint a button or ⋮ menu item the selection cannot use now shows. */
         private const val DISABLED_ALPHA = 0.38f

@@ -3,7 +3,8 @@
   The library's overflow menu. Browsing and housekeeping actions stay at the top
   level; the presentation knobs (sort, grid dimensions, hidden files) and the bulk tools
   live in two submenus so the list never needs a scroll. The toolbar buttons (Sort,
-  Filter, Favorite, Search) are added in code, in the order the settings give.
+  Filter, Favorite, Search) are added in code, in the order the settings give; Search,
+  hidden from the toolbar, is added as this menu's first item (order 0, before these 1s).
 -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
@@ -11,42 +12,50 @@
     <item
         android:id="@+id/menu_grid"
         android:title="@string/menu_grid"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_continue"
         android:title="@string/menu_continue"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_new_folder"
         android:title="@string/menu_new_folder"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_add_favorite"
         android:title="@string/menu_add_favorite"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_refresh"
         android:title="@string/menu_refresh"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <!-- Favorites, History and Bookmarks: titled for the tab in code. -->
     <item
         android:id="@+id/menu_clear_all"
         android:title="@string/menu_clear_all_history"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_clear_missing"
         android:title="@string/menu_clear_missing_history"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_view"
         android:title="@string/menu_group_view"
+        android:orderInCategory="1"
         app:showAsAction="never">
         <menu>
             <item
@@ -74,6 +83,7 @@
     <item
         android:id="@+id/menu_tools"
         android:title="@string/menu_group_tools"
+        android:orderInCategory="1"
         app:showAsAction="never">
         <menu>
             <item
@@ -101,16 +111,19 @@
     <item
         android:id="@+id/menu_settings"
         android:title="@string/menu_settings"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_about"
         android:title="@string/menu_about"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
     <item
         android:id="@+id/menu_exit"
         android:title="@string/menu_exit"
+        android:orderInCategory="1"
         app:showAsAction="never" />
 
 </menu>

@@ -236,7 +236,7 @@ internal class OperationStack(
         val count = view.findViewById<TextView>(R.id.op_folded)
         count.visibility = if (folded > 0) View.VISIBLE else View.GONE
         count.text = activity.getString(R.string.op_folded_badge, folded)
-        count.contentDescription = activity.getString(R.string.op_folded, folded)
+        count.contentDescription = activity.resources.getQuantityString(R.plurals.op_folded, folded, folded)
         if (folded > 0) {
             count.setOnClickListener { showFolded(view) }
             ViewCompat.replaceAccessibilityAction(count, AccessibilityActionCompat.ACTION_CLICK, activity.getString(R.string.op_folded_show), null)

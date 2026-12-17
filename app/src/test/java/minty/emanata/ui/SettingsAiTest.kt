@@ -624,7 +624,7 @@ class SettingsAiTest {
         awaitSummary(pref, context.getString(R.string.ai_none))
         assertNull(Prefs(context).aiModel(AiStep.UPSCALE))
         val manager = fragment.findPreference<Preference>("ai_models")!!
-        assertTrue(manager.summary.toString().startsWith(context.getString(R.string.ai_models_summary, 1, "").trimEnd()))
+        assertTrue(manager.summary.toString().startsWith(context.resources.getQuantityString(R.plurals.ai_models_summary, 1, 1, "").trimEnd()))
     }
 
     @Test

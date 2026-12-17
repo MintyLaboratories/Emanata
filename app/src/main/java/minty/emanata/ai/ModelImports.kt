@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import minty.emanata.data.FreeSpace
 import minty.emanata.reader.NativeResampler
 import java.io.File
 import java.io.IOException
@@ -341,7 +342,7 @@ object ModelImports {
         var kept = false
         try {
             if (!dir.mkdirs()) return ImportState.Failed(storing(context.noBackupFilesDir))
-            if (dir.usableSpace < param.bytes + bin.bytes + ModelDownloader.SPARE_BYTES) return ImportState.Failed(ImportFailure.SPACE)
+            if (!store.space.claim(dir, param.bytes + bin.bytes + ModelDownloader.SPARE_BYTES)) return ImportState.Failed(ImportFailure.SPACE)
             val files = store.userFiles(dir)
             try {
                 copy(context, paramUri, files.param, MAX_PARAM_BYTES, canceled)
@@ -350,7 +351,7 @@ object ModelImports {
                 return ImportState.Failed(ImportFailure.TOO_LARGE)
             } catch (e: IOException) {
                 Log.w(TAG, "$name: ${e.message}")
-                return ImportState.Failed(if (dir.usableSpace < ModelDownloader.SPARE_BYTES) ImportFailure.SPACE else ImportFailure.UNREADABLE)
+                return ImportState.Failed(if (FreeSpace.now(dir) < ModelDownloader.SPARE_BYTES) ImportFailure.SPACE else ImportFailure.UNREADABLE)
             }
             val budget = memory(context)
             // A binary or broken .param: ncnn reads text ones only.
@@ -461,7 +462,7 @@ object ModelImports {
 
     /** Why storing under [dir] failed: no space, or the storage itself. */
     private fun storing(dir: File): ImportFailure =
-        if (dir.usableSpace < ModelDownloader.SPARE_BYTES) ImportFailure.SPACE else ImportFailure.STORAGE
+        if (FreeSpace.now(dir) < ModelDownloader.SPARE_BYTES) ImportFailure.SPACE else ImportFailure.STORAGE
 
     /** The device's thermal headroom now (1: throttling); NaN where unknown. */
     private fun headroom(context: Context): Float =

@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import android.content.Context
+import minty.emanata.data.FreeSpace
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -19,9 +20,9 @@ import java.util.concurrent.TimeUnit
  * ([UserModel]) live under [userRoot], one folder each holding [USER_PARAM], [USER_BIN] and
  * what the user named it and the check measured ([USER_INFO]); one being imported waits in
  * [staging] until taken in (what the app's end leaves there goes at the next start, with the
- * folders of models the catalog dropped).
+ * folders of models the catalog dropped). Downloads and imports [FreeSpace.claim] their room in [space].
  */
-class ModelStore(val root: File) {
+class ModelStore(val root: File, val space: FreeSpace = FreeSpace.plain) {
     fun dir(set: FileSet): File = File(root, set.id)
 
     internal fun target(set: FileSet, file: ModelFile) = File(dir(set), file.name)
@@ -169,7 +170,7 @@ class ModelStore(val root: File) {
         const val USER_INFO = "model.properties"
 
         /** The app's store: not backed up (the files download again) and not cleared with the cache. */
-        fun of(context: Context) = ModelStore(File(context.noBackupFilesDir, "ai-models"))
+        fun of(context: Context) = ModelStore(File(context.noBackupFilesDir, "ai-models"), FreeSpace.of(context))
     }
 }
 
@@ -225,8 +226,8 @@ class ModelDownloader(private val store: ModelStore, private val client: OkHttpC
         val dir = store.dir(set)
         if (!dir.isDirectory && !dir.mkdirs()) throw DownloadException(DownloadFailure.SPACE, "Cannot create $dir")
         val left = set.bytes - store.bytesHeld(set)
-        if (left > 0 && dir.usableSpace < left + SPARE_BYTES) {
-            throw DownloadException(DownloadFailure.SPACE, "${left shr 20} MB needed, ${dir.usableSpace shr 20} MB free")
+        if (left > 0 && !store.space.claim(dir, left + SPARE_BYTES)) {
+            throw DownloadException(DownloadFailure.SPACE, "${left shr 20} MB needed, ${store.space.bytes(dir) shr 20} MB free")
         }
         var before = 0L
         for (file in set.files) {

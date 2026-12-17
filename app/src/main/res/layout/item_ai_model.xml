@@ -2,6 +2,7 @@
 <!-- An AI model picker's row (ModelPicker): radio, short name and speed, info button; a family's level slider; what the info button shows. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical">
@@ -68,13 +69,15 @@
             </LinearLayout>
         </LinearLayout>
 
+        <!-- Described in code: more or less about the row's model. -->
         <ImageButton
             android:id="@+id/ai_model_info"
             android:layout_width="@dimen/ai_model_info_size"
             android:layout_height="@dimen/ai_model_info_size"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:scaleType="center"
-            android:src="@drawable/ic_info" />
+            android:src="@drawable/ic_info"
+            tools:ignore="ContentDescription" />
     </LinearLayout>
 
     <LinearLayout

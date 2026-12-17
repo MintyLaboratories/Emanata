@@ -1,5 +1,6 @@
 package minty.emanata.ai
 
+import minty.emanata.data.FreeSpace
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.CancellationException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
@@ -120,6 +122,29 @@ class ModelDownloaderTest {
         assertTrue(store.installed(updated))
         assertArrayEquals(data, installedBytes(updated, updated.bin))
         assertEquals(listOf("/m/test-model.bin"), requests.map { it.path })
+    }
+
+    @Test
+    fun theRoomLeftIsClaimedBeforeAnyRequestCachesDeletedForIt() {
+        val m = model()
+        var cached = 0L
+        val allocated = ArrayList<Long>()
+        val volumes = object : FreeSpace.Volumes {
+            override fun of(dir: File) = UUID(0, 1)
+            override fun allocatable(volume: UUID) = cached
+            override fun allocate(volume: UUID, bytes: Long) {
+                allocated += bytes
+            }
+        }
+        val full = ModelStore(tmp.newFolder("full"), FreeSpace(volumes) { 0L })
+        val e = assertThrows(DownloadException::class.java) { ModelDownloader(full).download(m) }
+        assertEquals(DownloadFailure.SPACE, e.failure)
+        assertTrue(requests.isEmpty())
+        assertTrue(allocated.isEmpty())
+        cached = Long.MAX_VALUE
+        ModelDownloader(full).download(m)
+        assertTrue(full.installed(m))
+        assertEquals(listOf(m.bytes + ModelDownloader.SPARE_BYTES), allocated)
     }
 
     @Test

@@ -546,6 +546,26 @@ class CompactorTest {
     }
 
     @Test
+    fun theBooksRoomIsClaimedOnceBeforeAnyWork() {
+        val source = zip("Claim.cbz", (1..4).map { "$it.png" to page(PNG) })
+        val before = source.readBytes()
+        val request = Compactor.Request(source, halve, inPlace = true, suffix = "compacted", smallerOnly = true)
+        val need = 2 * 4 * 2000L + Compactor.SPARE_BYTES
+        val asked = mutableListOf<Pair<File, Long>>()
+        // Refused although plenty is free now: the claim decides.
+        val refused = assertThrows(ChangeRefused::class.java) {
+            Compactor(scratch, 2, claim = { dir, bytes -> asked += dir to bytes; false }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
+        }
+        assertEquals(ChangeRefused.Why.FULL, refused.why)
+        assertEquals(listOf(source.parentFile!! to need), asked)
+        assertArrayEquals(before, source.readBytes())
+        asked.clear()
+        val made = Compactor(scratch, 2, claim = { dir, bytes -> asked += dir to bytes; true }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
+        assertTrue(made is Compactor.Result.Rebuilt)
+        assertEquals(listOf(source.parentFile!! to need), asked)
+    }
+
+    @Test
     fun newFilesLeftByRunsThatEndedEarlyAreSweptOnceStale() {
         val source = zip("Swept.cbz", listOf("1.png" to page(PNG)))
         val stale = File(tmp.root, ".Other.cbr.123456789.part").apply { writeBytes(ByteArray(10)) }

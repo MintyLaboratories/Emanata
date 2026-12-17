@@ -151,7 +151,7 @@ class ViewerActivityAiPaceTest {
         read(viewer, 11..11, ms = 0)
         assertNotNull(shownNote(viewer))
         val note = shownNote(viewer)!!
-        assertEquals(viewer.getString(R.string.ai_pace_note, 10, 10), note.view.findViewById<android.widget.TextView>(com.google.android.material.R.id.snackbar_text).text.toString())
+        assertEquals(viewer.resources.getQuantityString(R.plurals.ai_pace_note, 10, 10, 10), note.view.findViewById<android.widget.TextView>(com.google.android.material.R.id.snackbar_text).text.toString())
         assertEquals(ViewerActivity.AI_PACE_NOTE_MS, note.duration)
 
         val sheet = openSheetFrom(viewer, note)

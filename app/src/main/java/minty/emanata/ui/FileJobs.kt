@@ -16,6 +16,7 @@ import minty.emanata.data.BookCaches
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
+import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.data.LikenessStore
 import minty.emanata.data.OpenBooks
@@ -436,7 +437,7 @@ internal class FileJobs(
         // One operation at a time: whatever is there was left by one that ended early.
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
         val workers = CompactWorkers.max()
-        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads)
+        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
         val convert: ((ByteArray) -> PageWork.Made?)? = when (how) {
             Rebuild.COMPACT -> pages!!::compact
             Rebuild.COMPATIBLE -> pages!!::compatible
@@ -566,7 +567,7 @@ internal class FileJobs(
         val seen = settled(chosen)
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
         val workers = CompactWorkers.max()
-        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads)
+        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
         // Pages kept as they are stream from where they are, never read whole.
         val convert: ((ByteArray) -> PageWork.Made?)? = pages?.let { it::compact }
         val cost: (ByteArray) -> Long = pages?.let { it::memoryFor } ?: { it.size.toLong() }

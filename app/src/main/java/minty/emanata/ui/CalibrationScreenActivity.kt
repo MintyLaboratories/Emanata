@@ -223,7 +223,7 @@ class CalibrationScreenActivity : ThemedActivity() {
         when (s) {
             State.RUNNING -> {
                 title.setText(R.string.calibration_title)
-                text.text = getString(R.string.calibration_text, control.estimateSeconds())
+                text.text = control.estimateSeconds().let { resources.getQuantityString(R.plurals.calibration_text, it, it) }
                 showProgress()
             }
             State.SAVER -> {

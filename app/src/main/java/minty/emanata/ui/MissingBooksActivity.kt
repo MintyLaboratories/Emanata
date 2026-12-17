@@ -129,7 +129,11 @@ class MissingBooksActivity : ThemedActivity() {
 
     private fun progressText(p: MissingBooks.Progress): String =
         if (p.checking > 0) getString(R.string.missing_checking, p.checked, p.checking)
-        else getString(R.string.missing_scanning, p.location, p.folders, p.books)
+        else getString(
+            R.string.missing_scanning, p.location,
+            resources.getQuantityString(R.plurals.missing_scanning_folders, p.folders, p.folders),
+            resources.getQuantityString(R.plurals.missing_scanning_books, p.books, p.books)
+        )
 
     /** What is kept for [book], as a short list. */
     private fun keptText(book: MissingBooks.Missing): String {

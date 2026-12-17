@@ -3,6 +3,7 @@ package minty.emanata.reader
 import android.util.Log
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.FreeSpace
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
@@ -94,7 +95,7 @@ class NestedArchives(
                     if (!copy) throw UnavailableException("Nested archive ${entry.path} is not cached")
                     dir.mkdirs()
                     trim(dir, maxBytes - limit)
-                    if (dir.usableSpace < limit + FREE_SPACE_RESERVE) {
+                    if (FreeSpace.now(dir) < limit + FREE_SPACE_RESERVE) {
                         throw StorageException("No space to copy nested archive ${entry.path}")
                     }
                     val part = storage { File.createTempFile(target.name, PART_SUFFIX, dir) }

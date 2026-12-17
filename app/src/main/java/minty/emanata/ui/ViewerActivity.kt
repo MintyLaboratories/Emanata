@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContentValues
@@ -736,7 +737,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         })
 
         seekHold = SeekHold(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-        seek.setOnTouchListener { _, e -> onSeekTouch(e) }
+        watchSeekHolds()
         onBackPressedDispatcher.addCallback(this, seekBack)
 
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -3365,6 +3366,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     // ------------------------------------------------------------------ seek preview strip
 
+    /** Watches the slider's touches for a hold ([onSeekTouch]). */
+    @SuppressLint("ClickableViewAccessibility") // A slider has no click; holds and drags only.
+    private fun watchSeekHolds() {
+        seek.setOnTouchListener { _, e -> onSeekTouch(e) }
+    }
+
     /**
      * Watches the seek bar's touches for a hold ([SeekHold]): one that stays still for
      * [SeekHold.HOLD_MS] opens the preview strip, and the rest of that touch is kept from
@@ -4615,7 +4622,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val done = keepUp.sample(chain, finished) ?: return
         if (sheetDialog != null || !hasWindowFocus() || isFinishing) return
         keepUp.shown(chain)
-        val note = Snackbar.make(findViewById(R.id.viewer_root), getString(R.string.ai_pace_note, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
+        val note = Snackbar.make(findViewById(R.id.viewer_root), resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
             .setAction(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }
         if (bottomBar.visibility == View.VISIBLE) note.anchorView = bottomBar
         aiPaceNote = note
@@ -5071,7 +5078,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             f.parent?.let { row(R.string.info_folder, it) }
             row(R.string.info_format, BookInfo.format(f.name, kind, getString(R.string.info_format_mismatch)))
             row(R.string.info_size, FileUtils.formatSize(this@ViewerActivity, size))
-            row(R.string.info_pages, if (hidden > 0) getString(R.string.info_pages_hidden, pages, hidden) else pages.toString())
+            row(R.string.info_pages, if (hidden > 0) resources.getQuantityString(R.plurals.info_pages_hidden, hidden, pages, hidden) else pages.toString())
             row(R.string.menu_reading_dir, direction)
             val read = src.nameCharset
             val book = favoriteFile()?.absolutePath

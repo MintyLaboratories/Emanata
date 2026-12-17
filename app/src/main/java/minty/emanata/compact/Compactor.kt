@@ -1,6 +1,7 @@
 package minty.emanata.compact
 
 import minty.emanata.data.BookIds
+import minty.emanata.data.FreeSpace
 import minty.emanata.data.Xxh3
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
@@ -59,8 +60,10 @@ class Compactor(
     private val limit: () -> Int = { maxWorkers },
     private val threads: ThreadFactory = ThreadFactory { r -> Thread(r, "compact").apply { isDaemon = true } },
     private val memory: Long = Runtime.getRuntime().maxMemory() / 2,
-    /** The bytes free for files where a file is; tests stand in their own. */
-    private val free: (File) -> Long = { it.usableSpace },
+    /** The bytes free for files where a file is now, checked as files are written; tests stand in their own. */
+    private val free: (File) -> Long = FreeSpace::now,
+    /** True when the bytes fit where a file is, cached files deleted to make room ([FreeSpace.claim]); checked once before a book's work. */
+    private val claim: (File, Long) -> Boolean = { dir, bytes -> free(dir) >= bytes },
     /** Pages larger than this are copied as they are; tests stand in a smaller one. */
     private val maxPage: Long = MAX_PAGE_BYTES,
     /** The hash of output marks ([OutputMarks]). */
@@ -225,9 +228,9 @@ class Compactor(
         // Every file kept and read from where it is: no pieces, only the new file.
         val noPieces = request.convert == null && files.all { reader.looseFile(it) != null }
         val enough = when {
-            noPieces -> free(dir) >= room + SPARE_BYTES
-            sameVolume(scratch, dir) -> free(dir) >= 2 * room + SPARE_BYTES
-            else -> free(scratch) >= room + SPARE_BYTES && free(dir) >= room + SPARE_BYTES
+            noPieces -> claim(dir, room + SPARE_BYTES)
+            sameVolume(scratch, dir) -> claim(dir, 2 * room + SPARE_BYTES)
+            else -> claim(scratch, room + SPARE_BYTES) && claim(dir, room + SPARE_BYTES)
         }
         if (!enough) throw ChangeRefused(ChangeRefused.Why.FULL)
         val work = File(scratch, "book-${System.nanoTime()}")

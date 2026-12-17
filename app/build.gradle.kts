@@ -176,9 +176,15 @@ android {
     }
 
     // Per-check settings are in lint.xml. Fatal checks also run in lintVitalRelease and
-    // lintVitalBench, so assembleRelease and assembleBench fail on them.
+    // lintVitalBench, so assembleRelease and assembleBench fail on them. lintDebug (CI)
+    // fails on any error, these warnings raised to errors included.
     lint {
         fatal += "NewApi"
+        error += setOf(
+            "StaticFieldLeak", "InlinedApi", "UnclosedTrace",
+            "DataExtractionRules", "InsecureBaseConfiguration", "UnusedResources"
+        )
+        abortOnError = true
     }
 }
 

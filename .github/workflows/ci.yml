@@ -51,7 +51,11 @@ jobs:
       - name: Build and test
         run: sh ./gradlew --console=plain "-PtestForks=$TEST_FORKS" -PtestTimeoutMin=90 :app:assembleDebug :app:testDebugUnitTest
 
-      - name: Upload test reports
+      # Fails on any error-severity check (app/build.gradle.kts lint block, app/lint.xml).
+      - name: Lint
+        run: sh ./gradlew --console=plain :app:lintDebug
+
+      - name: Upload test and lint reports
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -59,5 +63,6 @@ jobs:
           path: |
             app/build/reports/tests/
             app/build/test-results/
+            app/build/reports/lint-results-debug.*
           retention-days: 14
           if-no-files-found: ignore

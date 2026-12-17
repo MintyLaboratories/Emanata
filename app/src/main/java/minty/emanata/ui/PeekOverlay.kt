@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.graphics.Rect
@@ -324,6 +325,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
         return trackPinch(ev)
     }
 
+    @SuppressLint("ClickableViewAccessibility") // Holds touches between the grid's views and follows pinches; a tap closes it through the scrim.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (pinching) {
             trackPinch(event)

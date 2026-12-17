@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -124,6 +125,7 @@ class CropView @JvmOverloads constructor(
         canvas.drawCircle(cropRect.right, cropRect.bottom, r, handlePaint)
     }
 
+    @SuppressLint("ClickableViewAccessibility") // Drags the crop and its corners; a tap does nothing.
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (bitmap == null || displayRect.isEmpty) return false
         val x = event.x

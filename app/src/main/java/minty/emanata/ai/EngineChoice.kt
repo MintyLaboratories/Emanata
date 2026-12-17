@@ -76,8 +76,10 @@ internal class EngineTiming(
      *
      * With [against] (the GPU's page time), the CPU is timed for a chance to win: at most a
      * page's tiles, and cut off ([Run.cut]) as soon as it cannot ([pick] chooses the GPU over
-     * it): after the first run when that run alone takes longer than such a page, after each
-     * later one at the median of those of its phase (settling or timed) so far.
+     * it): after the first run when that run alone takes longer than such a page, else after
+     * each timed tile at their median so far. Settling tiles do not judge it: on the reference
+     * tablet a CPU tile at a cold clock took twice as long as once settled. A losing CPU so
+     * costs at most [settleMs] and one tile.
      */
     fun time(
         model: TileModel, size: Int, geometry: Geometry, clock: () -> Long, canceled: () -> Boolean,
@@ -126,14 +128,12 @@ internal class EngineTiming(
             val first = one() ?: return end(null, failed = true)
             val alone = PageTime(size, first[0], first[1])
             if (first[2] == 0L && loses(alone)) return end(alone, cut = true)
-            // Untimed until settled; its tiles still judge whether it can win.
+            // Untimed until settled: the CPU's clock ramps meanwhile, so these tiles do not judge it.
             val settling = Phase()
             while (ran < most && settling.ms.size < MAX_RUNS && clock() - start < settleMs) {
                 val r = one() ?: return end(null, failed = true)
                 if (r[2] == 1L && dropped++ < TileTiming.HELD_RETRIES) continue
                 settling.add(r)
-                val p = settling.page()!!
-                if (loses(p)) return end(p, cut = true)
             }
             val timed = Phase()
             val w0 = clock()

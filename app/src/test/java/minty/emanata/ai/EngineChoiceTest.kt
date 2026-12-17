@@ -144,12 +144,18 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aCpuSlowWhileSettlingIsCutOffThere() {
+    fun aCpuSlowWhileSettlingIsJudgedOnlyOnceTimed() {
         val gpu = page(30L * tiles192, 10L * tiles192)
-        val m = Timed(FakeModel(onGpu = false), { 40 }, { 160 })
-        val r = engines(settleMs = 500).time(m, 192, g, { now[0] }, { false }, against = gpu)
-        assertTrue(r.cut)
-        assertEquals(2, r.ran)
+        // 60 ms tiles while the clock ramps (200 ms), then 20 ms: it wins.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i < 4) 60 else 20 }, { 80 })
+        val r = engines(settleMs = 200).time(m, 192, g, { now[0] }, { false }, against = gpu)
+        assertFalse(r.cut)
+        assertEquals(PageTime(192, 20L * tiles192, 80L * tiles192), r.page)
+        // Slow once settled too: cut off at its first timed tile.
+        val slow = Timed(FakeModel(onGpu = false), { 40 }, { 160 })
+        val cut = engines(settleMs = 200).time(slow, 192, g, { now[0] }, { false }, against = gpu)
+        assertTrue(cut.cut)
+        assertEquals("the first, 4 settling, 1 timed", 6, cut.ran)
     }
 
     @Test

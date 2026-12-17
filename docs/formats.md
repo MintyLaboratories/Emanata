@@ -114,12 +114,23 @@ The strength is not part of a processed page's key. It is part of every plain pa
 
 ### How it works
 
-- RCAS runs as native code on the CPU, whichever engine resampled the page (`src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers).
+- RCAS runs as native code on the CPU after a resample into a software bitmap, whichever engine resampled the page (`src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers), at the CPU cost below.
 - Where the native code is not available, `Rcas` in Kotlin runs. The native code matches it bit for bit.
-- After the GPU engine too it runs on the CPU, at the CPU cost below; there is no GPU pass yet. The cost is the same for every engine, so calibration leaves it out.
+- A page kept on the GPU (Android 13 and later, where calibration picked it for sharpened pages) is left unsharpened, and the page view sharpens it as it draws it (`PageShader`): at 1:1 from the pixel and its four neighbors, as the CPU sharpens a whole page; zoomed in, after enlarging, at screen pixels.
 - A region rendered alone (a zoomed detail, a band of a tall page) also resamples the one-pixel strips past its edges as their neighbors (its read holds their taps), so it joins the rest without a seam.
 - The GPU zoom shader enlarges a sharpened bitmap as it is, never sharpening it twice.
-- Only a bitmap no pass sharpened (a quick stand-in) is sharpened by the zoom shader as it enlarges, the same way (five filtered samples from one window).
+- A bitmap no pass sharpened (a quick stand-in, a page kept on the GPU) is sharpened by the zoom shader as it enlarges, the same way (five filtered samples from one window).
+
+### Sharpening as the page is drawn
+
+Against the CPU path, on synthetic pages (JVM, the host's Skia running the shaders; strength 100, Lanczos3):
+
+- At 1:1 the result matches the CPU's within 1 code per channel, edges included: past a page's own edges both repeat the edge pixels.
+- A page cut from a larger picture (a half of a spread, a crop) has no source pixels past its edges, so its outermost pixels are sharpened against themselves; the CPU reads the pixels just past the cut.
+- Zoomed in before the detail lands (1.25x to 2.5x): the CPU path enlarges its sharpened page, the GPU sharpens the enlargement at screen pixels. They differ by about 2 codes on average (at most about 30), and look as sharp: the mean step between neighbors is within 1.5 % of each other. Once the zoom settles, the detail drawn over the page is sharpened on the CPU either way.
+- While a page is drawn shrunk (the old page standing in for a new size), it is drawn unsharpened.
+- Below Android 13 there are no runtime shaders: sharpened pages are never kept on the GPU there.
+- A sharpening shader that cannot run is logged, and sharpened pages go back to the CPU path for the rest of the process; a page shown at that moment stays unsharpened until it is decoded again.
 
 ### Cost
 
@@ -202,6 +213,8 @@ Calibration (`Calibrator`, choices in `Calibration`) times decoding and scaling 
 | Resampler on the CPU | 1, 2, one-per-large-core and one-per-core workers | 2000x3000 |
 | Resampler on the GPU | calling thread pinned to the large cores (where there are any) and not | 2000x3000 |
 | Resampler on the GPU, output kept on the GPU | placed alike, where the GPU can keep its output | 2000x3000 |
+| The same, then drawn once at 1:1 through the sharpening shader, off screen | placed alike, where the GPU can keep its output, on Android 13 and later | 2000x3000 |
+| Sharpening on the CPU | the resampler's CPU worker setups | the target |
 | Native JPEG XL decodes | 2, one-per-large-core and one-per-core threads | 4000x6000 |
 | Platform JPEG decodes | pinned and not | 4000x6000 |
 
@@ -237,8 +250,9 @@ CPU times leave out the UI threads.
 - Squared capacity matches a battery measurement on a 2 large + 6 little chip, where 8 JPEG XL threads used 19% less energy than the 2 large cores for 2.1x the CPU time. Capacity alone would have picked the large cores.
 - The GPU wins only when more than 20% faster than every CPU setup, since its own power is not measured.
 - Each class of page shown gets its own pick (`Tuning.screen`):
-  - Sharpened pages, whose sharpening reads the pixels on the CPU, and every software bitmap: the CPU or the GPU copying its output back.
+  - Every software bitmap: the CPU or the GPU copying its output back.
   - Plain pages: the same, or the GPU keeping its output, when that wins against every CPU setup by the same rule. Where both GPU setups win, the one picked as above among the two.
+  - Sharpened pages: the same choice, each way with what its sharpening costs. A CPU setup pays its own resample and its workers' sharpening; the GPU copying back pays the sharpening of the CPU setup picked; the GPU keeping its output pays one sharpened draw of the page. Frames drawn after the first (page turns, panning) are not counted.
 - The reader logs how each class is resampled, once per change: `NativeResampler: Pages shown plain: gpu kept big`.
 - Platform JPEG decodes stay pinned unless, left to the system, they run on several threads and over 5% faster.
 - Each calibration picks on its own timings, with no regard to the setup in effect, so a setup near the edge may change from one calibration to the next.

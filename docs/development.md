@@ -191,7 +191,7 @@ See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 - `--es sources 1000x1500,2000x3000` picks the pages timed; each result also gives `allocMs` (making the output bitmap) and `freezeMs` (the immutable copy the reader makes of a mutable page before showing it).
 - Setup `gpukeep` is the GPU keeping its output on the GPU: the shader stores into an `AHardwareBuffer` wrapped as a hardware bitmap, so nothing is copied back.
   - Offered where the driver can bind such a buffer as a shader image (`GL_EXT_EGL_image_storage`, Android 10+) and, once per process, kept output of three small cases equals the copied output byte for byte; outputs past the driver's largest texture side go the usual way.
-  - Calibration ranks `gpukeep` against the CPU setups for plain pages shown, by the same rule as the copied GPU; sharpened pages and software bitmaps take the copied GPU or the CPU. Only pages decoded for the screen without sharpening get it.
+  - Calibration ranks `gpukeep` against the CPU setups for plain pages shown, by the same rule as the copied GPU, and `gpukeep-sharpen` (kept, then drawn once sharpened) for sharpened pages on Android 13 and later; software bitmaps take the copied GPU or the CPU. Only pages decoded for the screen get it; sharpened ones are sharpened as they are drawn.
   - A failed bind turns it off for the process; other failures fall back for that page, and three in a row turn it off.
   - `--es do kept` reports whether it is offered and how long that first ask took (`usable`, `usableMs`), checks its pixels against the copied output, what `BitmapUtils.resample`, `crop` and `Previews.make` make of a kept page (`readBack`), and its graphics memory over 100 pages.
 
@@ -218,6 +218,12 @@ The GPU ties the chosen setup within the runs' spread and is not 20% faster than
 - The cause (the page, the screen's other UI or composition) is not known.
 - As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open.
 - That tablet's verdict holds behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) is slower than 8 unpinned threads (24.5 to 26.6 ms).
+
+### Sharpening check
+
+`SharpenCheckService` (debug and bench builds, shell only) checks native sharpening against its Kotlin model and times it; see its KDoc.
+
+- `--es do draw` (Android 13+) draws a calibration-sized page, kept on the GPU where it can be, through the 1:1 sharpening shader off screen and compares it with native sharpening of the same pixels (`maxDiff`, `pixelsOff`, `meanDiff`), then times off-screen draws: 1:1 plain and sharpened, 2.5x through the zoom shader plain and sharpened, and a software page's first draw (`drawTimes`).
 
 ### Energy per page
 

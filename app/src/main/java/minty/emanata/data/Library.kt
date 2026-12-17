@@ -995,7 +995,7 @@ class Library(context: Context) {
 
     /**
      * Hands everything kept for book [from] to [to], a copy of it made anew (another ID):
-     * its favorite in its place, read mark, history, bookmarks, hidden pages and own
+     * its favorite in its place, read and Dropped marks, history, bookmarks, hidden pages and own
      * settings, replacing what [to] kept of them; [from] keeps nothing after. Book page `i`
      * of [from] is page [moves]`[i]` of [to] (gone where -1), of [pageCount] pages; hidden
      * pages, history and bookmarks follow their pages ([movePages]).
@@ -1170,7 +1170,7 @@ class Library(context: Context) {
     }
 
     /**
-     * Forgets everything kept for books [ids]: favorites, read marks, history, bookmarks,
+     * Forgets everything kept for books [ids]: favorites, read and Dropped marks, history, bookmarks,
      * hidden pages, their own settings and where they were seen.
      */
     fun forgetBooks(ids: Set<BookId>) {
@@ -1197,7 +1197,7 @@ class Library(context: Context) {
     }
 
     /**
-     * Clears what cannot be made again: favorites, read marks, history, bookmarks, hidden
+     * Clears what cannot be made again: favorites, read and Dropped marks, history, bookmarks, hidden
      * pages, books' own settings, where books were seen, folder layouts and folders'
      * tall-page answers. Reading statistics stay.
      */

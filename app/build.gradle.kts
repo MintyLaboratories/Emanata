@@ -25,6 +25,7 @@ val appVersionCode = Regex("""(\d{1,5})\.(\d{1,2})(?:\.(\d{1,2}))?""").matchEnti
 // Release signing from outside the repository. Each value comes from the first that is set of:
 // the environment variable EMANATA_SIGNING_<NAME>, the Gradle property emanata.signing.<name> (e.g. in
 // the user's ~/.gradle/gradle.properties), and keystore.properties in the project root (git-ignored).
+// A blank value counts as unset (CI passes an unset secret as ""), so the next source is read.
 // Names: STORE_FILE / storeFile, STORE_PASSWORD / storePassword, KEY_ALIAS / keyAlias, KEY_PASSWORD / keyPassword.
 // None set: the release APK is left unsigned. assembleRelease fails when some but not all are set, or
 // when none are and EMANATA_SIGNING_REQUIRED (or emanata.signing.required) is true.
@@ -34,10 +35,11 @@ val keystoreProps = Properties().apply {
         FileInputStream(keystorePropsFile).use { load(it) }
     }
 }
+fun String?.nonBlank(): String? = this?.takeIf { it.isNotBlank() }
 fun signingValue(env: String, key: String): String? =
-    (providers.environmentVariable("EMANATA_SIGNING_$env").orNull
-        ?: providers.gradleProperty("emanata.signing.$key").orNull
-        ?: keystoreProps.getProperty(key))?.takeIf { it.isNotBlank() }
+    providers.environmentVariable("EMANATA_SIGNING_$env").orNull.nonBlank()
+        ?: providers.gradleProperty("emanata.signing.$key").orNull.nonBlank()
+        ?: keystoreProps.getProperty(key).nonBlank()
 val signing = mapOf(
     "storeFile" to signingValue("STORE_FILE", "storeFile"),
     "storePassword" to signingValue("STORE_PASSWORD", "storePassword"),
@@ -45,8 +47,8 @@ val signing = mapOf(
     "keyPassword" to signingValue("KEY_PASSWORD", "keyPassword"),
 )
 val releaseSigned = signing.values.all { it != null }
-val signingRequired = (providers.environmentVariable("EMANATA_SIGNING_REQUIRED").orNull
-    ?: providers.gradleProperty("emanata.signing.required").orNull).toBoolean()
+val signingRequired = (providers.environmentVariable("EMANATA_SIGNING_REQUIRED").orNull.nonBlank()
+    ?: providers.gradleProperty("emanata.signing.required").orNull.nonBlank()).toBoolean()
 // Why assembleRelease must stop, or null; names the missing values, never their contents.
 val signingProblem: String? = when {
     releaseSigned -> null
@@ -146,12 +148,13 @@ android {
         // A fresh JVM every 10 classes: activities tests never destroy stay listening to app singletons,
         // and Robolectric's legacy graphics never frees their themes: up to ~100 MB per class; 20 such
         // classes filled 2 GB, and pages then failed to decode or convert.
-        // Test JVMs in parallel: -PtestForks (default 2). A run past 30 minutes fails instead of hanging.
+        // Test JVMs in parallel: -PtestForks (default 2). A run past -PtestTimeoutMin minutes (default 30)
+        // fails instead of hanging.
         unitTests.all {
             it.maxHeapSize = providers.gradleProperty("testHeap").getOrElse("2g")
             it.forkEvery = 10
             it.maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
-            it.timeout.set(Duration.ofMinutes(30))
+            it.timeout.set(Duration.ofMinutes(providers.gradleProperty("testTimeoutMin").map(String::toLong).getOrElse(30)))
             // Java thread priorities ignored: Windows runs a below-normal thread only when no normal one
             // waits, so on a busy machine the app's background readers (similar books, analysis) stall
             // for minutes; Android's scheduler only weighs them less.
@@ -269,12 +272,15 @@ abstract class TraceSectionCheck : DefaultTask() {
 }
 
 // Fails a release build up front when signingProblem says so (release signing, top of this file).
+// Only tasks that package a release depend on it; unit tests, which compile the release code for
+// NoticesTest and checkReleaseMinified, do not. When both run, it runs before release compiling starts.
 val checkReleaseSigning = tasks.register("checkReleaseSigning") {
     val problem = signingProblem
     doLast { if (problem != null) throw GradleException(problem) }
 }
-tasks.matching { it.name in setOf("preReleaseBuild", "assembleRelease", "bundleRelease") }
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle") }
     .configureEach { dependsOn(checkReleaseSigning) }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { mustRunAfter(checkReleaseSigning) }
 
 // Section names from util/Traces.kt callers, one per kind of call site.
 val traceProbes = listOf("book open", "freeze copy", "open: book id", "Resize shown", "processed read")

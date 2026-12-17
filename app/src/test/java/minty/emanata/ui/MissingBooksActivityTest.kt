@@ -81,6 +81,26 @@ class MissingBooksActivityTest {
     }
 
     @Test
+    fun aBookKeptOnlyAsDroppedIsListedAndTheConfirmationNamesTheMark() {
+        val root = Environment.getExternalStorageDirectory()
+        val gone = BookRef(BookId(0x0789), File(root, "Comics/dropped.cbz").path)
+        library.setDropped(listOf(gone), true)
+
+        val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+        val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
+        idleUntil("the missing book's row") { list.adapter!!.itemCount == 1 && list.childCount == 1 }
+        assertTrue(list.getChildAt(0).findViewById<TextView>(R.id.subtitle).text.contains("Dropped"))
+
+        activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+        idle()
+        val confirm = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(confirm.findViewById<TextView>(android.R.id.message)!!.text.contains("Dropped marks"))
+        confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("the book forgotten") { !library.hasData(gone.id) }
+        assertFalse(library.isDropped(gone.id))
+    }
+
+    @Test
     fun untickingLeavesABookBe() {
         val root = Environment.getExternalStorageDirectory()
         val gone = BookRef(BookId(0x0456), File(root, "Comics/gone.cbz").path)

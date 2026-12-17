@@ -8,7 +8,7 @@ import org.junit.Test
 
 class TapZonesTest {
 
-    /** Actions for taps at the left, middle and right (or top, middle and bottom) thirds. */
+    /** Actions for taps near the left end, in the middle and near the right end (or top and bottom). */
     private fun along(zones: TapZones, rtl: Boolean = false, mirror: Boolean = true): List<TapZones.Action> {
         val vertical = zones == TapZones.TOP_BOTTOM || zones == TapZones.BOTTOM_TOP
         return listOf(0.1f, 0.5f, 0.9f).map { f ->
@@ -17,7 +17,7 @@ class TapZonesTest {
     }
 
     @Test
-    fun eachLayoutTurnsFromItsOuterThirds() {
+    fun eachLayoutTurnsFromItsEnds() {
         assertEquals(listOf(PREVIOUS, MENU, NEXT), along(TapZones.LEFT_RIGHT))
         assertEquals(listOf(NEXT, MENU, PREVIOUS), along(TapZones.RIGHT_LEFT))
         assertEquals(listOf(PREVIOUS, MENU, NEXT), along(TapZones.TOP_BOTTOM))

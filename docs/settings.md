@@ -102,7 +102,7 @@ Every Clear or Reset asks first.
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear reading statistics** | Reading statistics; read marks stay | In Settings → Your data, or in Reading statistics in the library. |
 
-"Everything kept about your books and folders" is: favorites, read marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
+"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
 
 Also available: clear history, clear bookmarks and reset all settings. Resetting settings keeps per-book adjustments and reading progress.
 

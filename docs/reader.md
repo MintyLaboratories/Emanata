@@ -217,7 +217,7 @@ Paging left or right, drag up for brighter, down for darker.
 
 Tap zones are left/right, right/left, top/bottom, bottom/top or off.
 
-- A turn zone at each end of the screen turns the page as the finger lifts. In two-page mode it turns a whole spread.
+- A turn zone at each end of the screen turns the page as the finger lifts (after the double-tap wait with **Double-tap to zoom anywhere** on). In two-page mode it turns a whole spread.
 - **Tap zone width** sets each zone's width in percent of the screen along its axis: 5 to 33 %, 15 % by default.
 - The rest, between the zones, toggles the UI.
 - Off: taps at the edges act as in the middle; they toggle the UI.

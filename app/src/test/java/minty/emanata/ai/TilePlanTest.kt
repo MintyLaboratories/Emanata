@@ -139,8 +139,12 @@ class TilePlanTest {
         assertTrue(listOf(t, trimmed).all { it.input.width % TilePlan.ALIGN == 0 && it.input.height % TilePlan.ALIGN == 0 })
     }
 
-    /** One run's input limit as the tablet's GPU buffer gives it for Balanced v3: 2,485 kpx. */
+    /**
+     * One run's input limit for Balanced v3: 2,485 kpx, a whole GPU buffer as large as the
+     * tablet's. The app plans to 95 % of the buffer, 2,361 kpx there ([plannedLimit]).
+     */
     private val limit = 2_485_000L
+    private val plannedLimit = 2_361_000L
     private val balanced = Geometry(1, 0, 120)
     private fun fitsLimit(w: Int, h: Int) = w.toLong() * h <= limit
     private fun piecesOf(w: Int, h: Int, g: Geometry = balanced, fits: (Int, Int) -> Boolean = ::fitsLimit) = TilePlan.pieces(w, h, g, 1000, 1000, fits)
@@ -196,9 +200,14 @@ class TilePlanTest {
         assertEquals(listOf(0 to 0, 800 to 0), over.map { it.dx to it.dy })
         // Twice the limit: two pieces would take 2000 x 1320 each, past it; three rows.
         assertEquals(3, piecesOf(2000, 2400)!!.size)
-        // The tablet's 2000 x 3000 page: three rows, the middle one 2000 x 1240 (2,480 kpx).
+        // A 2000 x 3000 page at the whole buffer: three rows, the middle one 2000 x 1240 (2,480 kpx).
         val page = piecesOf(2000, 3000)!!
         assertEquals(listOf(Box(0, 0, 2000, 1120), Box(0, 880, 2000, 1240), Box(0, 1880, 2000, 1120)), page.map { it.input })
+        // At the planned 95 % that middle row does not fit: two columns of two rows, as the tablet runs it.
+        val planned = piecesOf(2000, 3000, fits = { w, h -> w.toLong() * h <= plannedLimit })!!
+        assertEquals(4, planned.size)
+        assertEquals(2, planned.map { it.dx }.distinct().size)
+        assertCovers(planned, 2000, 3000, fits = { w, h -> w.toLong() * h <= plannedLimit })
         // Four times: six pieces, two columns of three rows, the fewest input pixels of the six-piece layouts.
         val four = piecesOf(3000, 3300)!!
         assertEquals(6, four.size)

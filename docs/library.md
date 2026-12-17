@@ -78,7 +78,7 @@ Values found in the background:
 
 ## Drop
 
-**Drop…** abandons books you won't read. It is in the selection's ⋮ menu (books not dropped) and the reader's ⋮ menu.
+**Drop…** abandons books you won't read. It is in the selection's ⋮ menu (books not dropped) and the reader's ⋮ menu (not for a copy another app handed over).
 
 - It asks what to do, starting from the folder's own choice, else Settings' ([Drop](settings.md#drop)):
   - **Search for the book to rate it** on a [search site](settings.md#search-sites) (one book at a time), with the query **Search…** uses. Results open as **Open search results in** says.

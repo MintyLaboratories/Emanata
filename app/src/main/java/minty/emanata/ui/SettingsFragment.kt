@@ -948,15 +948,25 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Shows the threshold and the page shape it makes tall on this screen. */
+    /**
+     * Shows the threshold and the page shape it makes tall on this screen, following the bar
+     * while it is dragged.
+     */
     private fun setUpTallThreshold(pref: SeekBarPreference) {
         val aspect = ScreenShape.portraitAspect(requireContext())
-        pref.summaryProvider = Preference.SummaryProvider<SeekBarPreference> { p ->
+        val summary = Preference.SummaryProvider<SeekBarPreference> { p ->
             getString(
                 R.string.pref_tall_threshold_summary,
                 String.format(Locale.getDefault(), "%.2f", p.value / 100.0),
                 String.format(Locale.getDefault(), "%.2f", TallPages.minAspect(p.value, aspect))
             )
+        }
+        pref.summaryProvider = summary
+        // The bar stores a dragged value without rebinding its row. Setting the provider again
+        // rebinds the row in place, after the value is stored, so the summary reads the new value.
+        pref.setOnPreferenceChangeListener { _, _ ->
+            pref.summaryProvider = summary
+            true
         }
     }
 

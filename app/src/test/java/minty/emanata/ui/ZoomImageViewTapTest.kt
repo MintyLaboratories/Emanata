@@ -27,8 +27,8 @@ import java.time.Duration
 class ZoomImageViewTapTest {
     private val taps = ArrayList<Pair<Float, Float>>()
 
-    /** Taps at the outer thirds act at once, as where tap zones turn the page. */
-    private val edges: (Float, Float) -> Boolean = { x, _ -> x < 1f / 3f || x > 2f / 3f }
+    /** Taps near either end act at once, as where tap zones (15 % wide by default) turn the page. */
+    private val edges: (Float, Float) -> Boolean = { x, _ -> x < 0.15f || x > 0.85f }
 
     private fun page(doubleTap: Boolean, atOnce: ((Float, Float) -> Boolean)? = null): ZoomImageView {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()

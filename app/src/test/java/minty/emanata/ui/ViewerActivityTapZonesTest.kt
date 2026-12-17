@@ -323,7 +323,8 @@ class ViewerActivityTapZonesTest {
         val image = viewer.decoded()
         prefs.doubleTapAnywhere = true
         idle()
-        doubleTap(image, 0.05f, 0.5f)
+        // At the next-page end: a tap there turns at once unless the setting applies.
+        doubleTap(image, 0.95f, 0.5f)
         assertEquals(0, viewer.pager().currentItem)
         assertTrue(image.isZoomed)
     }

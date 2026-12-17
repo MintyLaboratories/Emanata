@@ -13,7 +13,12 @@ class AppVersionTest {
 
     @Test
     fun versionNameIsTheFilesWithTheBuildTypeSuffix() {
-        assertEquals("$name-debug", BuildConfig.VERSION_NAME)
+        assertEquals(name + SUFFIXES.getValue(BuildConfig.BUILD_TYPE), BuildConfig.VERSION_NAME)
+    }
+
+    private companion object {
+        /** versionNameSuffix per build type, as app/build.gradle.kts sets them. */
+        val SUFFIXES = mapOf("debug" to "-debug", "bench" to "-bench", "release" to "")
     }
 
     @Test

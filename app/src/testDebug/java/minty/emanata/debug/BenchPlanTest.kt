@@ -71,6 +71,13 @@ class BenchPlanTest {
     }
 
     @Test
+    fun zoomingInputIsPagedOnly() {
+        assertEquals(BenchPlan.ZOOM, BenchPlan.of(read().putExtra("input", "zoom"))!!.input)
+        assertEquals(BenchPlan.DRAG, BenchPlan.of(read().putExtra("input", "zoom").putExtra("layout", "continuous"))!!.input)
+        assertNull(BenchPlan.of(read().putExtra("input", "pinch")))
+    }
+
+    @Test
     fun unknownValuesRefuseThePlan() {
         assertNull(BenchPlan.of(read().putExtra("platformcores", "little")))
         assertNull(BenchPlan.of(read().putExtra("seams", "maybe")))

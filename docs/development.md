@@ -103,13 +103,13 @@ cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-tes
 GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.
 
 - `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug` and `testDebugUnitTest` on JDK 25, with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test reports are uploaded when a run fails.
-- `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.3`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
+- `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.0.0`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
 - The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
 - The job fails when the tag is not `v` + the contents of `VERSION`.
 
 ### Version
 
-The root `VERSION` file holds the version name, `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (minor and patch under 100). The version code is derived from it: `MAJOR * 10000 + MINOR * 100 + PATCH` (1.3 → 10300). Raise `VERSION` for each release; a commit always builds the same pair. About shows the version name.
+The root `VERSION` file holds the version name, `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` (minor and patch under 100). The version code is derived from it: `MAJOR * 10000 + MINOR * 100 + PATCH` (1.0.0 → 10000, 1.2.3 → 10203). Raise `VERSION` for each release; a commit always builds the same pair. About shows the version name.
 
 ### Release signing
 

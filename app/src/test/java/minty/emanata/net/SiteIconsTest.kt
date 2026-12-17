@@ -499,6 +499,21 @@ class SiteIconsTest {
     }
 
     @Test
+    fun tailscaleNamesAreTheUsersOwnNetwork() {
+        for (host in listOf("box.tail0a1b2c.ts.net", "BOX.tail0a1b2c.TS.NET.", "ts.net")) {
+            assertFalse(host, SiteIcons.askDdg(host))
+            assertTrue(host, SiteIcons.ownNetwork(host))
+            assertFalse(host, SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://$host/i.png".toHttpUrl()))
+        }
+        assertTrue(SiteIcons.mayGo("http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://nas.tail0a1b2c.ts.net/i.png".toHttpUrl()))
+        for (host in listOf("ts.net.example", "posts.network", "xts.net")) assertTrue(host, SiteIcons.askDdg(host))
+        // Asked in plain http, DuckDuckGo never.
+        pages["/ddg/box.tail0a1b2c.ts.net.ico"] = image("ddg")
+        assertNull(SiteIcons.fetch(dir, "http://box.tail0a1b2c.ts.net:${lan.port}", ddg = true, decodes))
+        assertEquals(listOf("/favicon.ico", "/"), asked)
+    }
+
+    @Test
     fun onionSitesAreNeverAsked() {
         pages["/favicon.ico"] = image("fav")
         assertNull(SiteIcons.fetch(dir, "https://zorp.onion:${server.port}", ddg = true, decodes))

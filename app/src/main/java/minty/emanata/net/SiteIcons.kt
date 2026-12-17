@@ -187,7 +187,7 @@ object SiteIcons {
     private val NUMERIC_LABEL = Regex("[0-9]+|0[xX][0-9A-Fa-f]*")
     private val PRIVATE_SUFFIXES = listOf(
         "local", "localhost", "localdomain", "lan", "home", "home.arpa", "internal", "intranet", "corp", "private",
-        "test", "invalid", "onion", "fritz.box"
+        "test", "invalid", "onion", "fritz.box", "ts.net"
     )
 
     private fun bare(host: String) = host.lowercase(Locale.ROOT).removePrefix("[").removeSuffix("]").removeSuffix(".")
@@ -195,7 +195,7 @@ object SiteIcons {
     /**
      * True when DuckDuckGo may be asked for [host]'s icon: a public name. Not for an IP address (a
      * last label of digits is read as one, as browsers do), a name without a dot, or a private
-     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`…): those are the user's own network or
+     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`, Tailscale's `.ts.net`…): those are the user's own network or
      * private, which DuckDuckGo cannot know and should not learn.
      */
     internal fun askDdg(host: String): Boolean {

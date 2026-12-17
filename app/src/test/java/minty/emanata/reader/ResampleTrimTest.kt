@@ -124,6 +124,17 @@ class ResampleTrimTest {
         NativeResampler.trimUnlessGpu()
         NativeResampler.awaitTrims()
         assertEquals(1, k.threads.size)
+        // Software bitmaps on the CPU, plain pages shown kept on the GPU: its buffers stay.
+        NativeResampler.engine = PixelEngine.NATIVE
+        NativeResampler.awaitTrims()
+        NativeResampler.screen = mapOf(PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true))
+        try {
+            NativeResampler.trimUnlessGpu()
+            NativeResampler.awaitTrims()
+            assertEquals(2, k.threads.size)
+        } finally {
+            NativeResampler.screen = emptyMap()
+        }
     }
 
     @Test

@@ -126,7 +126,9 @@ class CalibrationActivity : Activity() {
             appendLine(
                 "In effect: pixels ${NativeResampler.engine.key}${if (NativeResampler.gpuUsable) "" else " (GPU off)"} " +
                     "${NativeResampler.threads}/${NativeResampler.laterThreads} " +
-                    "pinned ${NativeResampler.pinned}, GPU caller pinned ${NativeResampler.gpuPinned}; jxl ${JxlPages.threads}/${JxlPages.laterThreads} pinned ${JxlPages.pinned}; " +
+                    "pinned ${NativeResampler.pinned}, GPU caller pinned ${NativeResampler.gpuPinned}; " +
+                    "pages shown ${NativeResampler.screen.entries.joinToString { "${it.key.key} ${it.value}" }.ifEmpty { "as pixels" }}; " +
+                    "jxl ${JxlPages.threads}/${JxlPages.laterThreads} pinned ${JxlPages.pinned}; " +
                     "platform JPEG pinned ${PlatformPages.jpegPinned}"
             )
             appendLine("Cores: large ${java.lang.Long.toBinaryString(cores.big)} little ${java.lang.Long.toBinaryString(cores.little)} prime ${java.lang.Long.toBinaryString(cores.prime)}")

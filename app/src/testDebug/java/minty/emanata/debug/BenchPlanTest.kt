@@ -4,6 +4,9 @@ import android.app.Application
 import android.content.Intent
 import minty.emanata.data.WidePages
 import minty.emanata.reader.CoreSet
+import minty.emanata.reader.PageClass
+import minty.emanata.reader.PixelEngine
+import minty.emanata.reader.ScreenPick
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -74,5 +77,15 @@ class BenchPlanTest {
         assertNull(BenchPlan.of(read().putExtra("platformahead", "maybe")))
         assertNull(BenchPlan.of(read().putExtra("behind", "maybe")))
         assertNull(BenchPlan.of(read().putExtra("wide", "rotate")))
+    }
+
+    @Test
+    fun anEngineGivenSetsEveryPageClassAndKeepsPlainPagesOnlyOnTheGpu() {
+        val gpu = BenchPlan.screen(PixelEngine.GPU, gpuPinned = false, keep = true)
+        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true), gpu[PageClass.PLAIN])
+        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false), gpu[PageClass.SHARPENED])
+        val native = BenchPlan.screen(PixelEngine.NATIVE, gpuPinned = true, keep = true)
+        assertEquals(PageClass.entries.associateWith { ScreenPick(PixelEngine.NATIVE, gpuPinned = true) }, native)
+        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = true), BenchPlan.screen(PixelEngine.GPU, gpuPinned = true, keep = false)[PageClass.PLAIN])
     }
 }

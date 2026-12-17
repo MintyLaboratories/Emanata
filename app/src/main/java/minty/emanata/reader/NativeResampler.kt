@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -366,14 +367,25 @@ object NativeResampler {
     var gpuPinned: Boolean = true
 
     /**
-     * Whether pages shown on screen keep the GPU's output on the GPU ([resampleKept]) while
-     * [engine] is the GPU: calibration's pick ([Calibration.Tuning.gpuKeep]).
+     * How pages shown on screen are resampled, by [PageClass]: calibration's picks
+     * ([Tuning.screen]); a class left out goes as [engine] says.
      */
     @Volatile
-    var gpuKeep: Boolean = false
+    var screen: Map<PageClass, ScreenPick> = emptyMap()
 
-    /** True when shown pages are to be resampled through [resampleKept]. */
-    val keepsOnGpu: Boolean get() = engine == PixelEngine.GPU && gpuKeep
+    /** The pick for pages shown of [pageClass] when it keeps the GPU's output on the GPU ([resampleKept]); else null. */
+    fun keeps(pageClass: PageClass): ScreenPick? = screen[pageClass]?.takeIf { it.kept }
+
+    /** How pages shown of each class were last resampled, as logged ([shown]). */
+    private val shownHow = ConcurrentHashMap<PageClass, String>()
+
+    /**
+     * Logs how a page shown of [pageClass] was resampled ([how]: kept on the GPU, or the engine
+     * of software bitmaps), once per change for each class.
+     */
+    fun shown(pageClass: PageClass, how: String) {
+        if (shownHow.put(pageClass, how) != how) Log.i(TAG, "Pages shown ${pageClass.key}: $how")
+    }
 
     /** Pins work nobody waits on to the little cores instead, for A/B runs (slower and, by the power model, costlier). */
     @Volatile
@@ -457,9 +469,9 @@ object NativeResampler {
 
     private const val TAG = "NativeResampler"
 
-    /** [trim]s unless pages are resampled on the GPU, whose buffers serve them alone. */
+    /** [trim]s unless pages are resampled on the GPU ([engine], [screen]), whose buffers serve them alone. */
     fun trimUnlessGpu() {
-        if (engine != PixelEngine.GPU) trim()
+        if (engine != PixelEngine.GPU && screen.values.none { it.engine == PixelEngine.GPU }) trim()
     }
 
     /** A minute: page turns at reading pace keep the buffers, a pause frees them. */

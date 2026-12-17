@@ -376,7 +376,7 @@ class AiCheckService : Service() {
                 put(
                     precision, JSONObject().put("engine", c.engine.name.lowercase()).put("gpuSize", c.gpu.size).put("gpuPageMs", c.gpu.pageMs).put("gpuCpuMs", c.gpu.cpuMs)
                         .put("cpuSize", c.cpu?.size ?: JSONObject.NULL).put("cpuPageMs", c.cpu?.pageMs ?: JSONObject.NULL).put("cpuCpuMs", c.cpu?.cpuMs ?: JSONObject.NULL)
-                        .put("cut", c.cut).put("tookMs", c.tookMs)
+                        .put("cut", c.cut).put("tookMs", c.tookMs).put("onTrial", c.onTrial).put("pagesUs", JSONArray(c.pages))
                 )
             }
         }
@@ -526,7 +526,7 @@ class AiCheckService : Service() {
 
     /**
      * Pages of [w] x [h] through [s] as the reader runs them, each heard ([Session.heard]), until
-     * [tuning]'s choice is made, at most [most] pages; then [reps] pages more. Waits for the
+     * [tuning]'s choice is made (on the CPU: until its trial against the GPU is decided), at most [most] pages; then [reps] pages more. Waits for the
      * headroom to fall below [cool] first, when given.
      */
     private fun explore(s: Session, tuning: TileTuning?, w: Int, h: Int, reps: Int, most: Int, cool: Float?) {
@@ -534,9 +534,12 @@ class AiCheckService : Service() {
         val waitedS = cool?.let { coolDown(it, COOL_TIME_MAX_S) } ?: 0L
         val before = state()
         fun chosen() = tuning?.let { keptChoice(it, s.fp16, s::geometryFor).getInt("size") } ?: s.size
+        // A CPU session runs until its trial against the GPU is decided; a GPU one until pages chose its tile size.
+        fun onTrial() = tuning?.engines != null && LibNcnn.gpu()?.name?.let { g -> listOf("fp16", "fp32").any { tuning.engine(g, it)?.onTrial == true } } == true
+        fun pending() = if (s.model.onGpu) chosen() <= 0 else onTrial()
         val t0 = SystemClock.elapsedRealtime()
         var n = 0
-        while (n < most && chosen() <= 0) {
+        while (n < most && pending()) {
             val p0 = SystemClock.elapsedRealtime()
             val run = TileEngine.run(s, page, UNLIMITED)
             val ms = SystemClock.elapsedRealtime() - p0
@@ -547,7 +550,7 @@ class AiCheckService : Service() {
             log(
                 JSONObject().put("explorePage", n).put("tile", run.stats.size).put("ms", ms).put("tiles", run.stats.planned).put("pace", TileTiming.pace(run.stats) ?: JSONObject.NULL).put("wallUs", TileTiming.pagePace(run.stats)?.wallUs ?: JSONObject.NULL)
                     .put("firstTileMs", run.stats.tileMs.firstOrNull() ?: JSONObject.NULL).put("worstLaterMs", later.maxOrNull() ?: JSONObject.NULL)
-                    .put("chosen", chosen()).put("thermal", state().opt("thermal")).put("gpuMhzAfter", clocksNow().gpuMhz ?: JSONObject.NULL)
+                    .put("chosen", chosen()).put("onTrial", onTrial()).put("thermal", state().opt("thermal")).put("gpuMhzAfter", clocksNow().gpuMhz ?: JSONObject.NULL)
             )
         }
         val exploreMs = SystemClock.elapsedRealtime() - t0

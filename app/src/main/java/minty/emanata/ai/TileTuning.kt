@@ -39,6 +39,13 @@ internal class TileTuning(
     /** Keeps [choice] as the engine for the model against GPU [gpu] in [precision]. */
     fun engineChosen(gpu: String, precision: String, choice: EngineChoice) = choices.putText(EngineTiming.key(gpu, precision, key), choice.text())
 
+    /** The engine for the model against GPU [gpu] in [precision] as [change] makes it from the one kept (none: nothing kept), kept; null when none. */
+    fun engineUpdate(gpu: String, precision: String, change: (EngineChoice?) -> EngineChoice?): EngineChoice? =
+        EngineChoice.parse(choices.updateText(EngineTiming.key(gpu, precision, key)) { change(EngineChoice.parse(it))?.text() })
+
+    /** Where the model's tile choice for GPU [gpu] in [precision] is kept ([TileSlot]). */
+    fun slotKey(gpu: String, precision: String) = "$gpu|$precision|$key"
+
     private fun fp16Key(gpu: String) = "$gpu|fp16 fails|$key"
 
     companion object {
@@ -258,6 +265,12 @@ internal class TileChoices(private val dir: File) {
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { Log.w(TAG, "cannot keep line: ${it.message}") }
         Unit
+    }
+
+    /** The line under [key] as [change] makes it from the one kept (null: none), kept when it differs; null when none. */
+    fun updateText(key: String, change: (String?) -> String?): String? = synchronized(LOCK) {
+        val old = text(key)
+        change(old).also { if (it != null && it != old) putText(key, it) }
     }
 
     private fun fileOf(key: String): File {

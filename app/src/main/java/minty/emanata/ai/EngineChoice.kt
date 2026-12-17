@@ -15,43 +15,54 @@ internal enum class Engine { GPU, CPU }
 internal data class PageTime(val size: Int, val pageMs: Long, val cpuMs: Long)
 
 /**
- * The engine a model runs on with this GPU setup ([engine]), as timing both on the same tiles
- * chose it ([EngineTiming.pick]): the [gpu]'s page time, the [cpu]'s (null when the CPU could not
- * run a tile; when [cut], the CPU's time when it was cut off, so a lower bound), and how long the
- * timing took ([tookMs]: what it added to the open).
+ * The engine a model runs on with this GPU setup ([engine]), as timing both chose it
+ * ([EngineTiming.pick]): the [gpu]'s page time, the [cpu]'s (null when the CPU could not run a
+ * tile; when [cut], the CPU's time when it was cut off, so a lower bound; once its trial pages
+ * are in, their page time), how long the timing took ([tookMs]: what it added to the open), and
+ * the CPU's trial [pages] in the reader ([PagePace.wallUs] each): a CPU picked by its timing
+ * runs on trial ([onTrial]) until [EngineTiming.TRIAL_PAGES] of them decide ([EngineTiming.tried]).
  */
-internal data class EngineChoice(val engine: Engine, val gpu: PageTime, val cpu: PageTime?, val cut: Boolean, val tookMs: Long) {
+internal data class EngineChoice(
+    val engine: Engine, val gpu: PageTime, val cpu: PageTime?, val cut: Boolean, val tookMs: Long, val pages: List<Long> = emptyList()
+) {
+    /** True while the CPU runs on trial: picked by its timing, its pages not yet in. */
+    val onTrial: Boolean get() = engine == Engine.CPU && pages.size < EngineTiming.TRIAL_PAGES
+
     /** As [TileChoices.putText] keeps it: one line. */
     fun text(): String = String.format(
-        Locale.ROOT, "%s %d %d %d %d %d %d %d %d", engine.name.lowercase(Locale.ROOT), gpu.size, gpu.pageMs, gpu.cpuMs,
-        cpu?.size ?: 0, cpu?.pageMs ?: -1, cpu?.cpuMs ?: -1, if (cut) 1 else 0, tookMs
+        Locale.ROOT, "%s %d %d %d %d %d %d %d %d %s", engine.name.lowercase(Locale.ROOT), gpu.size, gpu.pageMs, gpu.cpuMs,
+        cpu?.size ?: 0, cpu?.pageMs ?: -1, cpu?.cpuMs ?: -1, if (cut) 1 else 0, tookMs, pages.joinToString(",").ifEmpty { "-" }
     )
 
     override fun toString(): String =
-        "${engine.name}: GPU ${gpu.pageMs} ms a page (${gpu.size} px, CPU time ${gpu.cpuMs} ms), " +
-            (cpu?.let { "CPU ${if (cut) "past " else ""}${it.pageMs} ms (${it.size} px, CPU time ${it.cpuMs} ms)" } ?: "CPU no tile") + ", timed in $tookMs ms"
+        "${engine.name}${if (onTrial) " on trial" else ""}: GPU ${gpu.pageMs} ms a page (${gpu.size} px, CPU time ${gpu.cpuMs} ms), " +
+            (cpu?.let { "CPU ${if (cut) "past " else ""}${it.pageMs} ms (${it.size} px, CPU time ${it.cpuMs} ms)" } ?: "CPU no tile") +
+            ", timed in $tookMs ms" + if (pages.isEmpty()) "" else ", ${pages.size} CPU pages at ${pages.joinToString("/")} µs a tile"
 
     companion object {
         /** [text] read back; null for anything else. */
         fun parse(text: String?): EngineChoice? = runCatching {
             val p = text!!.trim().split(' ')
-            if (p.size != 9) return null
+            if (p.size != 10) return null
             val engine = Engine.valueOf(p[0].uppercase(Locale.ROOT))
-            val n = p.drop(1).map { it.toLong() }
+            val n = p.subList(1, 9).map { it.toLong() }
             if (n[0] <= 0 || n[1] < 0 || n[2] < 0 || n[7] < 0 || n[6] !in 0L..1L) return null
             val cpu = if (n[3] > 0 && n[4] >= 0 && n[5] >= 0) PageTime(n[3].toInt(), n[4], n[5]) else null
-            EngineChoice(engine, PageTime(n[0].toInt(), n[1], n[2]), cpu, n[6] == 1L, n[7])
+            val pages = if (p[9] == "-") emptyList() else p[9].split(',').map { it.toLong().also { us -> require(us >= 0) } }
+            EngineChoice(engine, PageTime(n[0].toInt(), n[1], n[2]), cpu, n[6] == 1L, n[7], pages)
         }.getOrNull()
     }
 }
 
 /**
- * Chooses between the GPU and the CPU for a model on this device by timing both on the same
- * tiles, once per model, GPU, precision and OS build ([key]): empirical autotuning with the
- * outcome kept (as FFTW's wisdom), validation first (a GPU setup is timed only once it passed its
- * checks, [Sessions]). The CPU must be faster by [FASTER] to be chosen ([pick]); its timing stops
- * once it falls behind ([time]). [cpuClock]: the process's CPU time in ms; [settleMs]: how long
- * tiles run untimed first.
+ * Chooses between the GPU and the CPU for a model on this device, once per model, GPU,
+ * precision and OS build ([key]): empirical autotuning with the outcome kept (as FFTW's wisdom),
+ * validation first (a GPU setup is timed only once it passed its checks, [Sessions]), and, as
+ * the tile size's choice does, a timing that screens and pages that decide: a CPU its timing
+ * picks runs the reader's next pages on trial, and those pages' time is what [pick] judges
+ * ([tried]). The CPU must be faster by [FASTER] to be chosen; its timing stops once it falls
+ * behind ([time]). [cpuClock]: the process's CPU time in ms; [settleMs]: how long tiles run
+ * untimed first.
  */
 internal class EngineTiming(
     val cpuClock: () -> Long = Process::getElapsedCpuTime,
@@ -200,6 +211,13 @@ internal class EngineTiming(
         const val MAX_RUNS = 64
 
         /**
+         * The CPU's counted pages on trial ([EngineChoice.onTrial]), as a tile size's exploring
+         * counts ([TileTiming.EXPLORE_PAGES]); each session's first page is not counted (the
+         * clock ramps).
+         */
+        const val TRIAL_PAGES = TileTiming.EXPLORE_PAGES
+
+        /**
          * The engine for a page that takes [gpu] on the GPU and [cpu] on the CPU (null: the CPU
          * runs no tile): the CPU when its page time is shorter by more than [FASTER] (the GPU's
          * past the CPU's times 1 + [FASTER]); the GPU when it is so much shorter; between, a tie,
@@ -213,7 +231,26 @@ internal class EngineTiming(
             else -> Engine.GPU
         }
 
+        /**
+         * [choice] after a counted CPU page on trial whose time per tile was [wallUs] (µs), in a
+         * session whose page takes [tiles] tiles: the page joins its [EngineChoice.pages]; at
+         * [TRIAL_PAGES], their median (of two, their mean) times [tiles] is the CPU's page time,
+         * and [pick] decides on it, the CPU time as timed. [choice] itself when not on trial.
+         */
+        fun tried(choice: EngineChoice, wallUs: Long, tiles: Int): EngineChoice {
+            if (!choice.onTrial || choice.cpu == null) return choice
+            val pages = choice.pages + wallUs
+            if (pages.size < TRIAL_PAGES) return choice.copy(pages = pages)
+            val cpu = choice.cpu.copy(pageMs = median(pages) * tiles / 1000)
+            return choice.copy(engine = pick(choice.gpu, cpu), cpu = cpu, pages = pages)
+        }
+
+        /** [choice] once the CPU's pages on trial kept running out of time: the GPU. [choice] itself when not on trial. */
+        fun stalled(choice: EngineChoice): EngineChoice = if (choice.onTrial) choice.copy(engine = Engine.GPU) else choice
+
         /** Where a model's engine choice for [gpu] in [precision] is kept, by the model's tuning [key] ([TileTuning.keyOf]: version, OS build, model files). */
         fun key(gpu: String, precision: String, key: String) = "$gpu|$precision|engine|$key"
+
+        private fun median(v: List<Long>): Long = v.sorted().let { p -> (p[(p.size - 1) / 2] + p[p.size / 2]) / 2 }
     }
 }

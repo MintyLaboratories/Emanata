@@ -219,6 +219,42 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun anOpenSearchKeepsItsTextAndTargetThroughARecreate() {
+        val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+        screen.get().apply {
+            settle()
+            openSearch()
+            searchView!!.setQuery("zorp tales", false)
+            settle()
+        }
+        screen.recreate()
+        screen.get().apply {
+            settle()
+            assertTrue(searchItem().isActionViewExpanded)
+            assertEquals("zorp tales", searchView!!.query.toString())
+            assertNull(searchSite)
+            assertEquals(listOf(book.name), listed())
+            pick(a)
+        }
+        screen.recreate()
+        screen.get().apply {
+            settle()
+            assertEquals(a, searchSite)
+            assertEquals("zorp tales", searchView!!.query.toString())
+            assertEquals(3, listed().size)
+            searchItem().collapseActionView()
+            settle()
+        }
+        // Closed, it stays closed.
+        screen.recreate()
+        screen.get().apply {
+            settle()
+            assertFalse(searchItem().isActionViewExpanded)
+            assertEquals(3, listed().size)
+        }
+    }
+
+    @Test
     fun theBrowserAppChoiceHandsTheAddressOff() {
         prefs.searchOpen = SearchOpen.BROWSER
         val activity = launch()

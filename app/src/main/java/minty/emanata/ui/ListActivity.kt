@@ -340,6 +340,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The search field is open. */
     private var searching = false
 
+    /** Search sits in the ⋮ menu, its toolbar button hidden. */
+    private var searchInMenu = false
+
+    /** The search open before a recreate: its text and the site it searched (null: Files); opened again with the menu. */
+    private var searchToReopen: String? = null
+    private var siteToReopen: String? = null
+
     /** The library's search field, and the button at its start picking where it searches. */
     internal var searchView: SearchView? = null
     internal var searchPicker: ImageButton? = null
@@ -569,6 +576,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
 
         restored = savedInstanceState
+        searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
+        siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
         // What another app hands in is shown on Browse, not on the startup tab; a
         // recreate restores the screen instead of handling it again.
         if (savedInstanceState == null) {
@@ -592,6 +601,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         trail?.let { outState.putString(STATE_TRAIL, it) }
         if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
         if (selection.active) outState.putStringArrayList(STATE_SELECTED, ArrayList(selection.keys))
+        if (searching) {
+            outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
+            searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
+        }
     }
 
     override fun onResume() {
@@ -3315,7 +3328,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         this.menu = menu
         searching = false
         for ((order, button) in prefs.toolbarButtons.visible.withIndex()) addToolbarButton(menu, button, order)
+        reopenSearch(menu)
         return true
+    }
+
+    /** Opens the search the screen had before a recreate, with its text and target. */
+    private fun reopenSearch(menu: Menu) {
+        val text = searchToReopen ?: return
+        val site = siteToReopen?.let { prefs.searchSites.enabled(it) }
+        searchToReopen = null
+        siteToReopen = null
+        val item = menu.findItem(R.id.menu_search) ?: return
+        item.expandActionView()
+        searchIn(site)
+        searchView?.setQuery(text, false)
     }
 
     /** Adds [button] to the toolbar at [order] among the buttons. */
@@ -3823,6 +3849,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_TRAIL = "trail"
         private const val STATE_OFFER = "resume_offer"
         private const val STATE_SELECTED = "selected"
+        private const val STATE_SEARCH = "search"
+        private const val STATE_SEARCH_SITE = "search_site"
 
         /** How faint a button or ⋮ menu item the selection cannot use now shows. */
         private const val DISABLED_ALPHA = 0.38f

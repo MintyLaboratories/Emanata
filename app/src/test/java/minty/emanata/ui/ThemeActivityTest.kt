@@ -186,22 +186,89 @@ class ThemeActivityTest {
         assertNull(next.window.decorView.findViewWithTag<View>(ThemeFade.TAG))
     }
 
-    @Test
-    fun aScreenThatCannotBeDrawnInSoftwareIsCopiedFromTheWindowWithoutFailingTheChange() {
-        val first = open()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+    /**
+     * Runs [test] with software drawing refused, as by a window showing hardware bitmaps, and
+     * window copies handed to [copies] (the bitmap to fill and what to tell when done).
+     */
+    private fun withWindowCopies(copies: MutableList<Pair<android.graphics.Bitmap, (Boolean) -> Unit>>, test: () -> Unit) {
         val software = ThemeFade.draw
-        // As a window showing hardware bitmaps refuses a software draw.
+        val window = ThemeFade.copy
         ThemeFade.draw = { throw IllegalArgumentException("Software rendering doesn't support hardware bitmaps") }
+        ThemeFade.copy = { _, into, done -> copies += into to done }
         try {
-            ThemeFade.capture(first.get())
-            val next = Robolectric.buildActivity(ThemeActivity::class.java).create().get()
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.FADE_MS * 3))
-            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.KEEP_MS + 100))
-            assertFalse(ThemeFade.pending)
-            assertNull(next.window.decorView.findViewWithTag<View>(ThemeFade.TAG))
+            test()
         } finally {
             ThemeFade.draw = software
+            ThemeFade.copy = window
+        }
+    }
+
+    private fun cover(activity: Activity): View? = activity.window.decorView.findViewWithTag(ThemeFade.TAG)
+
+    @Test
+    fun aScreenThatCannotBeDrawnInSoftwareFadesFromACopyOfTheWindowLandingAfterTheNewScreen() {
+        val first = open()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        val copies = ArrayList<Pair<android.graphics.Bitmap, (Boolean) -> Unit>>()
+        withWindowCopies(copies) {
+            ThemeFade.capture(first.get())
+            val (into, done) = copies.single()
+            assertEquals(first.get().window.decorView.width, into.width)
+            assertTrue(ThemeFade.pending)
+            // Made before the copy lands: it waits for it.
+            val next = Robolectric.buildActivity(ThemeActivity::class.java).create().get()
+            assertNull(cover(next))
+            assertTrue(ThemeFade.pending)
+            into.eraseColor(0xFF112233.toInt())
+            done(true)
+            val shown = cover(next) as android.widget.ImageView
+            assertSame(into, (shown.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+            assertFalse(ThemeFade.pending)
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.FADE_MS * 3))
+            assertNull(cover(next))
+        }
+    }
+
+    @Test
+    fun aWindowCopyLandingBeforeTheNewScreenIsLaidOverIt() {
+        val first = open()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        val copies = ArrayList<Pair<android.graphics.Bitmap, (Boolean) -> Unit>>()
+        withWindowCopies(copies) {
+            ThemeFade.capture(first.get())
+            copies.single().second(true)
+            assertTrue(ThemeFade.pending)
+            val next = Robolectric.buildActivity(ThemeActivity::class.java).create().get()
+            assertNotNull(cover(next))
+            assertFalse(ThemeFade.pending)
+        }
+    }
+
+    @Test
+    fun aFailedWindowCopyLeavesNoCover() {
+        val first = open()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        val copies = ArrayList<Pair<android.graphics.Bitmap, (Boolean) -> Unit>>()
+        withWindowCopies(copies) {
+            // Failing after the new screen was made, and before it.
+            ThemeFade.capture(first.get())
+            val waiting = Robolectric.buildActivity(ThemeActivity::class.java).create().get()
+            val (into, done) = copies.single()
+            done(false)
+            assertNull(cover(waiting))
+            assertFalse(ThemeFade.pending)
+            assertTrue(into.isRecycled)
+            ThemeFade.capture(first.get())
+            copies.last().second(false)
+            assertFalse(ThemeFade.pending)
+            assertNull(cover(Robolectric.buildActivity(ThemeActivity::class.java).create().get()))
+            // One that never lands is let go of.
+            ThemeFade.capture(first.get())
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.KEEP_MS + 100))
+            assertFalse(ThemeFade.pending)
+            copies.last().second(true)
+            assertTrue(copies.last().first.isRecycled)
+            assertNull(cover(Robolectric.buildActivity(ThemeActivity::class.java).create().get()))
         }
     }
 

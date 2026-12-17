@@ -55,31 +55,50 @@ object ThemeFade {
     private fun keep(bitmap: Bitmap, of: String) {
         shot = bitmap
         shotOf = of
+        main.removeCallbacks(expire)
         main.postDelayed(expire, KEEP_MS)
     }
 
+    /**
+     * Copies [Activity]'s window as it shows into the bitmap, then tells, on the main thread,
+     * whether it did ([PixelCopy]); tests put in their own.
+     */
+    @VisibleForTesting
+    internal var copy: (Activity, Bitmap, (Boolean) -> Unit) -> Unit = { activity, into, done ->
+        PixelCopy.request(activity.window, into, { done(it == PixelCopy.SUCCESS) }, main)
+    }
+
+    /** Counts window copies started: a copy landing after a later one started is dropped. */
+    private var copies = 0
+
     private fun copyWindow(activity: Activity, width: Int, height: Int, of: String) {
-        val copy = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
+        val into = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
         copying = of
+        val run = ++copies
+        // A copy that never lands is let go of as a kept screen is.
+        main.postDelayed(expire, KEEP_MS)
         runCatching {
-            PixelCopy.request(activity.window, copy, { result ->
-                if (copying != of) {
-                    copy.recycle()
-                    return@request
+            copy(activity, into) landed@{ copied ->
+                if (run != copies || copying != of) {
+                    into.recycle()
+                    return@landed
                 }
                 copying = null
                 val replaced = waiting?.get()
                 waiting = null
-                if (result != PixelCopy.SUCCESS) {
-                    copy.recycle()
-                    return@request
+                if (!copied) {
+                    into.recycle()
+                    return@landed
                 }
-                keep(copy, of)
+                keep(into, of)
                 if (replaced != null) play(replaced)
-            }, main)
+            }
         }.onFailure {
-            copying = null
-            copy.recycle()
+            if (run == copies) {
+                copying = null
+                waiting = null
+            }
+            into.recycle()
         }
     }
 

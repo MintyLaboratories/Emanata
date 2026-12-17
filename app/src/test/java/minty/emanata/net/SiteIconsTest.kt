@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
 import okhttp3.tls.HandshakeCertificates
 import okhttp3.tls.HeldCertificate
 import okio.Buffer
@@ -24,7 +25,12 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
+import java.net.SocketAddress
 import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
 
 /** Search sites' icons: the site's favicon, an icon its home page links to, DuckDuckGo's when asked; kept and noted. */
 class SiteIconsTest {
@@ -343,8 +349,89 @@ class SiteIconsTest {
         moved["/favicon.ico"] = "http://shelf:${lan.port}/lan.ico"
         assertArrayEquals(image("lan"), SiteIcons.fetch(dir, "http://nas.lan:${lan.port}", ddg = false, decodes))
         assertEquals(listOf("/favicon.ico", "/lan.ico"), asked)
-        assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://192.0.2.9/i.png".toHttpUrl()))
+        assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://169.254.0.9/i.png".toHttpUrl()))
         assertTrue(SiteIcons.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "https://cdn.example/i.png".toHttpUrl()))
+        // A public address is public: where it leads is checked when connecting.
+        assertTrue(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://192.0.2.9/i.png".toHttpUrl()))
+        assertFalse(SiteIcons.mayGo("https://192.0.2.9/".toHttpUrl(), "https://192.0.2.9/".toHttpUrl(), "https://box.lan/i.png".toHttpUrl()))
+    }
+
+    /** Sockets that reach this machine whatever address they are given: an address that skips the name lookup still reaches the test servers. */
+    private val toLoopback = object : SocketFactory() {
+        override fun createSocket(): Socket = object : Socket() {
+            override fun connect(endpoint: SocketAddress, timeout: Int) =
+                super.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), (endpoint as InetSocketAddress).port), timeout)
+        }
+
+        override fun createSocket(host: String, port: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(host: String, port: Int, localHost: InetAddress, localPort: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(host: InetAddress, port: Int): Socket = throw UnsupportedOperationException()
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress, localPort: Int): Socket = throw UnsupportedOperationException()
+    }
+
+    /** [testClient] whose every address reaches this machine, certificates checked but not their names (the test certificate names no address). */
+    private fun anyAddressClient() = testClient().socketFactory(toLoopback).hostnameVerifier { _, _ -> true }
+
+    @Test
+    fun aSiteAtAPublicAddressNeverLeadsIntoTheUsersOwnNetwork() {
+        // Loopback is the user's own network here; the site's address is not.
+        SiteIcons.ownAddress = ownAddress
+        SiteIcons.client = { anyAddressClient().build() }
+        moved["/favicon.ico"] = "http://169.254.1.2:${lan.port}/lan.ico"
+        pages["/"] = "<link rel=icon href=https://box.lan:${server.port}/lan.png><link rel=icon href=https://rebind.example:${server.port}/r.png><link rel=icon href=/own.png>".toByteArray()
+        pages["/lan.ico"] = image("lan")
+        pages["/lan.png"] = image("lan")
+        pages["/r.png"] = image("rebind")
+        pages["/own.png"] = image("own")
+        assertArrayEquals(image("own"), SiteIcons.fetch(dir, "https://203.0.113.5:${server.port}", ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/own.png"), asked)
+        assertEquals(0, lan.requestCount)
+    }
+
+    @Test
+    fun aPublicSitesRequestThatConnectsIntoTheUsersNetworkIsNotSent() {
+        // 0.0.0.0 reaches this machine on some systems and is never looked up: only the address connected tells.
+        SiteIcons.ownAddress = ownAddress
+        SiteIcons.client = { anyAddressClient().build() }
+        moved["/favicon.ico"] = "https://0.0.0.0:${server.port}/z.ico"
+        pages["/"] = "<link rel=icon href=https://0.0.0.0:${server.port}/z.png><link rel=icon href=/own.png>".toByteArray()
+        pages["/z.ico"] = image("zero")
+        pages["/z.png"] = image("zero")
+        pages["/own.png"] = image("own")
+        assertArrayEquals(image("own"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/own.png"), asked)
+        // A site in the user's network may.
+        dir.listFiles()!!.forEach { it.delete() }
+        asked.clear()
+        assertArrayEquals(image("zero"), SiteIcons.fetch(dir, "https://nas.lan:${server.port}", ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/z.ico"), asked)
+    }
+
+    @Test
+    fun throughAProxyTheProxyIsReachedAndNothingIsFiltered() {
+        // The proxy is in the user's network (loopback); the app connects to it, never to the sites.
+        SiteIcons.ownAddress = ownAddress
+        val proxy = MockWebServer()
+        val answers = server.dispatcher
+        proxy.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse =
+                if (request.method == "CONNECT") MockResponse().setSocketPolicy(SocketPolicy.UPGRADE_TO_SSL_AT_END) else answers.dispatch(request)
+
+            override fun peek(): MockResponse = MockResponse().setSocketPolicy(SocketPolicy.UPGRADE_TO_SSL_AT_END)
+        }
+        proxy.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), true)
+        proxy.start()
+        try {
+            SiteIcons.client = { testClient().proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.lan", proxy.port))).build() }
+            pages["/"] = "<link rel=icon href=https://cdn.example/c.png>".toByteArray()
+            pages["/c.png"] = image("cdn")
+            // The linked icon, on another name, came through the proxy. (Under load the test server's
+            // tunnel has dropped the first request, so the whole list is not compared.)
+            assertArrayEquals(image("cdn"), SiteIcons.fetch(dir, "https://$HOST", ddg = false, decodes))
+            assertEquals(listOf("/", "/c.png"), asked.takeLast(2))
+        } finally {
+            proxy.shutdown()
+        }
     }
 
     @Test
@@ -409,6 +496,21 @@ class SiteIconsTest {
             assertTrue(host, SiteIcons.mayGo("http://$host/".toHttpUrl(), "http://$host/".toHttpUrl(), "http://$host/i.png".toHttpUrl()))
         }
         for (host in listOf(ip(100, 63, 255, 255), ip(100, 128, 0, 1), "100.064.0.1", ip(100, 64, 0), ip(100, 64, 0, 1, 5))) assertFalse(host, SiteIcons.ownNetwork(host))
+    }
+
+    @Test
+    fun tailscaleNamesAreTheUsersOwnNetwork() {
+        for (host in listOf("box.tail0a1b2c.ts.net", "BOX.tail0a1b2c.TS.NET.", "ts.net")) {
+            assertFalse(host, SiteIcons.askDdg(host))
+            assertTrue(host, SiteIcons.ownNetwork(host))
+            assertFalse(host, SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://$host/i.png".toHttpUrl()))
+        }
+        assertTrue(SiteIcons.mayGo("http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://nas.tail0a1b2c.ts.net/i.png".toHttpUrl()))
+        for (host in listOf("ts.net.example", "posts.network", "xts.net")) assertTrue(host, SiteIcons.askDdg(host))
+        // Asked in plain http, DuckDuckGo never.
+        pages["/ddg/box.tail0a1b2c.ts.net.ico"] = image("ddg")
+        assertNull(SiteIcons.fetch(dir, "http://box.tail0a1b2c.ts.net:${lan.port}", ddg = true, decodes))
+        assertEquals(listOf("/favicon.ico", "/"), asked)
     }
 
     @Test

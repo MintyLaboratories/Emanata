@@ -5,11 +5,15 @@ import okhttp3.Call
 import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.Locale
@@ -124,11 +128,15 @@ object SiteIcons {
      * only bytes [decodes] accepts count. Only the origin is asked for: no path, query or name of
      * the user's. Plain HTTP goes only to the user's own network ([ownNetwork]): a public http
      * site is asked over https. An `.onion` site is never asked. Links and redirects are followed
-     * only where [mayGo]; for a public site, other names resolving into the user's network are not
-     * asked ([PublicOnly]). Each request starts only while [may] (the network rules), and all end
-     * within [FETCH_MS] of the start. Returns the icon, or null. Without any, notes that none was
-     * found, unless a request got no answer or was not made: the next fetch tries again. Failing to
-     * keep the icon or the note on disk loses only that.
+     * only where [mayGo]. A public site (any outside the user's network, IP addresses included)
+     * never reaches into the user's network by another name: such names lose those addresses at
+     * lookup ([PublicOnly]), and a request whose connection got there anyway is not sent
+     * ([PublicRoute]). The site's own name is exempt: the user entered it, and it may resolve
+     * into their network. Through a system proxy neither check applies: the app connects to the
+     * proxy, which reaches the site. Each request starts only while [may] (the network rules),
+     * and all end within [FETCH_MS] of the start. Returns the icon, or null. Without any, notes
+     * that none was found, unless a request got no answer or was not made: the next fetch tries
+     * again. Failing to keep the icon or the note on disk loses only that.
      */
     fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
         val asked = "$origin/".toHttpUrlOrNull() ?: return null
@@ -137,7 +145,12 @@ object SiteIcons {
         val until = System.nanoTime() + fetchMs * 1_000_000
         val left = { (until - System.nanoTime()).takeIf { it > 0 && may() } }
         val given = client()
-        val http = given.newBuilder().followRedirects(false).apply { if (askDdg(base.host)) dns(PublicOnly(given.dns, base.host)) }.build()
+        val http = given.newBuilder().followRedirects(false).apply {
+            if (!ownNetwork(base.host)) {
+                dns(PublicOnly(given.dns, setOf(base.host) + proxyHosts(given, base)))
+                addNetworkInterceptor(PublicRoute(base.host))
+            }
+        }.build()
         val goes = { from: HttpUrl, to: HttpUrl -> mayGo(base, from, to) }
         var failed = false
         fun icon(url: HttpUrl): ByteArray? = when (val got = get(http, url, MAX_ICON_BYTES, cut = false, left, goes)) {
@@ -174,7 +187,7 @@ object SiteIcons {
     private val NUMERIC_LABEL = Regex("[0-9]+|0[xX][0-9A-Fa-f]*")
     private val PRIVATE_SUFFIXES = listOf(
         "local", "localhost", "localdomain", "lan", "home", "home.arpa", "internal", "intranet", "corp", "private",
-        "test", "invalid", "onion", "fritz.box"
+        "test", "invalid", "onion", "fritz.box", "ts.net"
     )
 
     private fun bare(host: String) = host.lowercase(Locale.ROOT).removePrefix("[").removeSuffix("]").removeSuffix(".")
@@ -182,8 +195,8 @@ object SiteIcons {
     /**
      * True when DuckDuckGo may be asked for [host]'s icon: a public name. Not for an IP address (a
      * last label of digits is read as one, as browsers do), a name without a dot, or a private
-     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`…): those are the user's own network or
-     * private, which DuckDuckGo cannot know and should not learn.
+     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`, Tailscale's `.ts.net`…): those are the
+     * user's own network or private, which DuckDuckGo cannot know and should not learn.
      */
     internal fun askDdg(host: String): Boolean {
         val h = bare(host)
@@ -207,22 +220,18 @@ object SiteIcons {
         return !askDdg(h)
     }
 
-    /** True for a dotted IPv4 address in 100.64/10 (carrier-grade NAT, also used by mesh VPNs); leading zeros refused, as [DavUrl.isPrivate] does. */
-    private fun isCgnat(h: String): Boolean {
-        val parts = h.split('.')
-        if (parts.size != 4) return false
-        val n = parts.map { p -> p.takeIf { it.length in 1..3 && it.all { c -> c in '0'..'9' } && (it == "0" || it[0] != '0') }?.toInt()?.takeIf { it <= 255 } ?: return false }
-        return n[0] == 100 && n[1] in 64..127
-    }
+    /** True for a dotted IPv4 address in 100.64/10 (carrier-grade NAT, also used by mesh VPNs), read as [DavUrl.isPrivate] reads one. */
+    private fun isCgnat(h: String): Boolean = DavUrl.ipv4(h)?.let { (a, b) -> a == 100 && b in 64..127 } == true
 
     /**
      * True when [origin]'s fetch may go from [from] to [to] (an icon link or a redirect): never from
      * https to http, to plain http outside the user's network ([ownNetwork]), to an `.onion` host,
-     * nor from a public site ([askDdg]) into the user's own network.
+     * nor from a public site (not [ownNetwork]) to a host [ownNetwork] names. Where a public name
+     * or address really leads is checked when connecting ([PublicOnly], [PublicRoute]).
      */
     internal fun mayGo(origin: HttpUrl, from: HttpUrl, to: HttpUrl): Boolean =
         !(from.isHttps && !to.isHttps) && (to.isHttps || ownNetwork(to.host)) && !isOnion(to.host) &&
-            (!askDdg(origin.host) || askDdg(to.host))
+            (ownNetwork(origin.host) || !ownNetwork(to.host))
 
     /** True for an address in the user's own network: loopback, private, link-local, carrier-grade NAT, unique local. */
     private fun isOwnAddress(address: InetAddress): Boolean {
@@ -239,21 +248,51 @@ object SiteIcons {
     @VisibleForTesting
     internal var ownAddress: (InetAddress) -> Boolean = ::isOwnAddress
 
+    /** A public site's request refused for leading into the user's own network: no icon there, not a network failure. */
+    private interface IntoOwnNetwork
+
     /** A name of a public site's fetch that led only into the user's own network. */
-    private class OwnNetworkName(host: String) : UnknownHostException("$host is in the user's own network")
+    private class OwnNetworkName(host: String) : UnknownHostException("$host is in the user's own network"), IntoOwnNetwork
+
+    /** A public site's request whose connection reached the user's own network. */
+    private class OwnNetworkRoute(host: String) : IOException("$host connected into the user's own network"), IntoOwnNetwork
 
     /**
-     * Name lookups for a public site's fetch through [inner]: any host but the site's own ([own],
-     * which the user chose) loses the addresses in the user's network ([ownAddress]), so a public
-     * name that resolves there (DNS rebinding) is never asked.
+     * Name lookups for a public site's fetch through [inner]: any host but [exempt] (the site's own
+     * name, which the user chose, and the proxies the app connects to) loses the addresses in the
+     * user's network ([ownAddress]), so a public name that resolves there (DNS rebinding) is never
+     * asked. IP addresses are not looked up: [PublicRoute] checks them.
      */
-    private class PublicOnly(private val inner: Dns, private val own: String) : Dns {
+    private class PublicOnly(private val inner: Dns, exempt: Set<String>) : Dns {
+        private val exempt = exempt.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
+
         override fun lookup(hostname: String): List<InetAddress> {
             val all = inner.lookup(hostname)
-            if (hostname.equals(own, ignoreCase = true)) return all
+            if (hostname.lowercase(Locale.ROOT) in exempt) return all
             return all.filterNot(ownAddress).ifEmpty { throw OwnNetworkName(hostname) }
         }
     }
+
+    /**
+     * Fails each request of a public site's fetch, redirects included, whose connection reached an
+     * address in the user's own network ([ownAddress]), before anything is sent: the address
+     * actually connected, as OWASP's SSRF guidance asks. The site's own name [own] is exempt. A
+     * route through a proxy is not checked: its address is the proxy's.
+     */
+    private class PublicRoute(private val own: String) : Interceptor {
+        override fun intercept(chain: Interceptor.Chain): Response {
+            val request = chain.request()
+            val route = chain.connection()?.route()
+            val address = route?.takeIf { it.proxy.type() == Proxy.Type.DIRECT }?.socketAddress?.address
+            if (address != null && !request.url.host.equals(own, ignoreCase = true) && ownAddress(address)) throw OwnNetworkRoute(request.url.host)
+            return chain.proceed(request)
+        }
+    }
+
+    /** The hosts of the proxies [client] uses for [url]. */
+    private fun proxyHosts(client: OkHttpClient, url: HttpUrl): List<String> =
+        (client.proxy?.let(::listOf) ?: runCatching { client.proxySelector.select(url.toUri()) }.getOrNull().orEmpty())
+            .mapNotNull { (it.address() as? InetSocketAddress)?.hostString }
 
     /** The icons the home page [page], read from [at], links to where [goes], at most [MAX_LINKS], SVG left out. */
     private fun linkedIcons(at: HttpUrl, page: ByteArray, goes: (HttpUrl) -> Boolean): List<HttpUrl> =
@@ -286,8 +325,8 @@ object SiteIcons {
      * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing].
      * Redirects are followed, at most [MAX_REDIRECTS], to http and https addresses where [goes];
      * else [Got.Missing], as for a client error status, an empty body, plain HTTP outside the
-     * user's network, an `.onion` host, or a name leading only into the user's network. [left]
-     * gives the nanoseconds each request may take (its call timeout, when shorter than the
+     * user's network, an `.onion` host, or a public site's request led into the user's network.
+     * [left] gives the nanoseconds each request may take (its call timeout, when shorter than the
      * client's), or null: then [Got.Failed], with no request.
      */
     private fun get(http: OkHttpClient, url: HttpUrl, max: Int, cut: Boolean, left: () -> Long?, goes: (HttpUrl, HttpUrl) -> Boolean): Got {
@@ -329,6 +368,6 @@ object SiteIcons {
             Read.Answer(if (bytes.isEmpty()) Got.Missing else Got.Bytes(bytes, url))
         }
     } catch (e: IOException) {
-        Read.Answer(if (generateSequence<Throwable>(e) { it.cause }.any { it is OwnNetworkName }) Got.Missing else Got.Failed)
+        Read.Answer(if (generateSequence<Throwable>(e) { it.cause }.any { it is IntoOwnNetwork }) Got.Missing else Got.Failed)
     }
 }

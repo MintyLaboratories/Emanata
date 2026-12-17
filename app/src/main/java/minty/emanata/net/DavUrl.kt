@@ -62,7 +62,7 @@ data class DavUrl(val secure: Boolean, override val host: String, override val p
          * The first two numbers of a dotted IPv4 address; null when [host] is not one. A
          * number with a leading zero is refused: some resolvers read it as octal.
          */
-        private fun ipv4(host: String): Pair<Int, Int>? {
+        internal fun ipv4(host: String): Pair<Int, Int>? {
             val parts = host.split('.')
             if (parts.size != 4) return null
             val n = parts.map { p ->

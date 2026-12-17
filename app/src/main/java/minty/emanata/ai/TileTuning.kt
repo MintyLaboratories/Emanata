@@ -119,11 +119,15 @@ internal data class TileChoice(
     fun margin(s: Int): Int? = pages[s]?.lastOrNull { it.margin != null }?.margin
 
     /**
-     * Whether the chosen size's pages are held to [TileTiming.TILE_MS]: its first
-     * pages, those that explored it ([needs]), ran within it at their median.
+     * Whether the chosen size's pages are held to [TileTiming.TILE_MS]: pages explored it (it
+     * is in [order] and not [dropped], so its first [needs] pages are those that explored it)
+     * and ran within it at their median. A size chosen without being explored (the smallest,
+     * with none within the bound, or the only size whose check passed) is not, whatever its
+     * later pages run at.
      */
     val bounded: Boolean
-        get() = median(pages[size]?.take(needs(size))?.map { it.pace })?.let { it <= TileTiming.TILE_MS } ?: false
+        get() = size in order && size !in dropped &&
+            median(pages[size]?.take(needs(size))?.map { it.pace })?.let { it <= TileTiming.TILE_MS } ?: false
 
     private fun median(v: List<Long>?): Long? = v?.takeIf { it.isNotEmpty() }?.sorted()?.let { p -> (p[(p.size - 1) / 2] + p[p.size / 2]) / 2 }
 

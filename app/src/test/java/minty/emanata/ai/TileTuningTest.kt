@@ -464,6 +464,24 @@ class TileTuningTest {
     }
 
     @Test
+    fun onlyExploringPagesHoldAChosenSizeToTheBound() {
+        val g = Geometry(2, 0, 9)
+        val all = listOf(192, 384)
+        // 192 px dropped at its first page (past the screen), 384 px explored past the bound: none within it, the smallest chosen.
+        var c = TileTiming.heard(TileChoice(order = all), 192, spike + 10, g, all)
+        c = TileTiming.heard(TileTiming.heard(c, 384, bound + 50, g, all), 384, bound + 50, g, all)
+        assertEquals(192, c.size)
+        assertEquals(setOf(192), c.dropped)
+        // Its pages once chosen run fast: they do not hold it to the bound.
+        repeat(3) { c = TileTiming.heard(c, 192, 60, g, all) }
+        assertEquals(listOf(spike + 10, 60L, 60L, 60L), c.pages[192]?.map { it.pace })
+        assertFalse(c.bounded)
+        // Chosen with no exploration (the only size whose check passed): neither.
+        assertFalse(TileChoice(size = 192, pages = mapOf(192 to pp(60L, 60L))).bounded)
+        assertTrue("explored within it", explored(mapOf(192 to 60L)).copy(size = 192).bounded)
+    }
+
+    @Test
     fun basePagesThatPushItsPacePastTheBoundDoNotLetPagesOffIt() {
         val g = Geometry(2, 0, 9)
         fun TileChoice.page(pace: Long) = TileTiming.heard(this, size, PagePace(pace, pace * 1000), { g }, listOf(size))

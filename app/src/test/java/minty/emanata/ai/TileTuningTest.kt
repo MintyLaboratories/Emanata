@@ -150,8 +150,8 @@ class TileTuningTest {
         val sizes = TileSizing.CANDIDATES
         repeat(2000) {
             val g = Geometry(2, 0, random.nextInt(0, 24))
-            // Two pages per size at random paces, some past the bound, some past the spike.
-            val pages = sizes.associateWith { s -> List(TileTiming.EXPLORE_PAGES) { random.nextLong(5, 350) * s / 256 }.map { PagePace(it, it * random.nextLong(900, 1400)) } }
+            // Three pages per size at random paces, some past the bound, some past the spike; the third counts when the first two disagree.
+            val pages = sizes.associateWith { s -> List(TileTiming.EXPLORE_PAGES + 1) { random.nextLong(5, 350) * s / 256 }.map { PagePace(it, it * random.nextLong(900, 1400)) } }
             var c = TileChoice(order = TileTiming.order(sizes, 192))
             var n = 0
             while (c.size == 0) {
@@ -159,16 +159,19 @@ class TileTuningTest {
                 c = TileTiming.heard(c, s, pages.getValue(s)[c.pages[s]?.size ?: 0], g, sizes)
                 n++
             }
-            // The oracle: every size whose first page was not past the spike and whose mean pace is within the bound,
-            // each page time; the smallest of those within 5 % of the least; else the smallest size.
+            // The oracle: every size whose first page was not past the spike and whose pages' median pace is within the bound
+            // (two pages, or three when the first two's times per tile differ past 15 %), each page time; the smallest of
+            // those within 5 % of the least; else the smallest size.
             val kept = sizes.filter { pages.getValue(it)[0].pace <= spike }
-            val mean = kept.associateWith { pages.getValue(it).sumOf { p -> p.pace } / 2 }
-            val wall = kept.associateWith { pages.getValue(it).sumOf { p -> p.wallUs } / 2 }
+            fun counted(s: Int) = pages.getValue(s).let { p -> if (Math.abs(p[0].wallUs - p[1].wallUs) <= minOf(p[0].wallUs, p[1].wallUs) * 0.15) p.take(2) else p }
+            fun mid(v: List<Long>) = v.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+            val mean = kept.associateWith { mid(counted(it).map { p -> p.pace }) }
+            val wall = kept.associateWith { mid(counted(it).map { p -> p.wallUs }) }
             val cost = kept.filter { mean.getValue(it) <= bound }.associateWith { wall.getValue(it) * TileTiming.tilesFor(TileTiming.PAGE, it, g) / 1000 }
             val best = cost.values.minOrNull()
             val oracle = if (best == null) sizes.min() else cost.filter { (_, ms) -> ms <= best * (1 + TileTiming.TIE) }.keys.min()
             assertEquals("paces $pages, margin ${g.margin}", oracle, c.size)
-            assertEquals("a dropped size takes one page", sizes.sumOf { if (it in kept) TileTiming.EXPLORE_PAGES else 1 }, n)
+            assertEquals("a dropped size takes one page", sizes.sumOf { if (it in kept) counted(it).size else 1 }, n)
         }
     }
 
@@ -192,9 +195,14 @@ class TileTuningTest {
         c = TileTiming.heard(c, 384, spike, g, all)
         assertEquals(384, c.next(all))
         c = TileTiming.heard(c, 384, 90, g, all)
-        assertEquals(mapOf(192 to pp(49L, 51L), 256 to pp(spike + 1), 384 to pp(spike, 90L)), c.pages)
+        // Its two pages disagree: a third.
+        assertEquals(384, c.next(all))
+        c = TileTiming.heard(c, 384, spike, g, all)
+        assertEquals(mapOf(192 to pp(49L, 51L), 256 to pp(spike + 1), 384 to pp(spike, 90L, spike)), c.pages)
         // A later page past the spike does not drop: only the first counted one.
         c = TileTiming.heard(c, 512, 191, g, all)
+        assertEquals(0, c.size)
+        c = TileTiming.heard(c, 512, spike + 5, g, all)
         assertEquals(0, c.size)
         c = TileTiming.heard(c, 512, spike + 5, g, all)
         assertEquals(setOf(256), c.dropped)
@@ -214,6 +222,31 @@ class TileTuningTest {
         assertEquals(512, TileTiming.sizeToRun(done, g, all3, 192))
         val after = TileTiming.heard(TileTiming.heard(done, 512, 90, g, all3), 512, 90, g, all3)
         assertEquals("12 tiles of 512 px at 90 ms against 15 of 384 at 80", 512, after.size)
+    }
+
+    @Test
+    fun twoExploredPagesThatDisagreeTakeAThird() {
+        val g = Geometry(2, 0, 5)
+        val all = listOf(192, 384)
+        // CuNNy faster in a bench session: one 192 px page at 10 ms tiles among pages at 16; 384 px pages at 52 and 47 ms.
+        var c = TileChoice(order = all)
+        c = TileTiming.heard(c, 192, PagePace(16, 15_700), { g }, all)
+        c = TileTiming.heard(c, 192, PagePace(10, 10_800), { g }, all)
+        assertEquals("15.7 against 10.8 µs a tile: a third page", 3, c.needs(192))
+        assertFalse(c.explored(192))
+        assertEquals(192, c.next(all))
+        c = TileTiming.heard(c, 192, PagePace(16, 15_900), { g }, all)
+        assertTrue(c.explored(192))
+        assertEquals("the median of three", 15_700L, c.wallUs(192))
+        c = TileTiming.heard(c, 384, PagePace(52, 52_000), { g }, all)
+        c = TileTiming.heard(c, 384, PagePace(47, 47_100), { g }, all)
+        assertEquals("within 15 %: two pages", 2, c.needs(384))
+        assertEquals(384, c.size)
+        assertTrue(TileTiming.agrees(100_000, 115_000))
+        assertFalse(TileTiming.agrees(100_000, 115_001))
+        // Chosen after three pages: four more join its pace, and the bound is read from the three.
+        assertEquals(3 + TileTiming.BASE_PAGES, (1..6).fold(c.copy(size = 192)) { x, _ -> TileTiming.heard(x, 192, PagePace(16, 16_000), { g }, all) }.pages[192]?.size)
+        assertTrue(c.copy(size = 192).bounded)
     }
 
     @Test

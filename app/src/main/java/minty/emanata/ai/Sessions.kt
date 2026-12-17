@@ -691,11 +691,11 @@ internal object Sessions {
                     }
                 )
                 was.exploring -> Log.i(
-                    TAG, "$name: $took, " + if (size in now.dropped) "past ${TileTiming.SCREEN_MS} ms: dropped" else "page ${now.pages[size]?.size} of ${TileTiming.EXPLORE_PAGES}"
+                    TAG, "$name: $took, " + if (size in now.dropped) "past ${TileTiming.SCREEN_MS} ms: dropped" else "page ${now.pages[size]?.size} of ${now.needs(size)}"
                 )
                 now.redo && !was.redo -> Log.i(TAG, "$name: $took, $past for ${TileTiming.SLOW_PAGES} pages in a row: explored again at the next open")
                 now.misses > was.misses -> Log.i(TAG, "$name: $took, $past: ${now.misses} of ${TileTiming.SLOW_PAGES}")
-                now.pages[size].orEmpty().size > was.pages[size].orEmpty().size -> if (now.pages[size]?.size == TileTiming.EXPLORE_PAGES + TileTiming.BASE_PAGES) Log.i(
+                now.pages[size].orEmpty().size > was.pages[size].orEmpty().size -> if (now.pages[size]?.size == now.needs(size) + TileTiming.BASE_PAGES) Log.i(
                     TAG, "$name: $took; ${now.pages[size]?.size} pages give it a pace of ${now.pace(size)} ms, held to from now on"
                 )
             }

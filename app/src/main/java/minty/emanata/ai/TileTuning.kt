@@ -89,8 +89,18 @@ internal data class TileChoice(
     val exploring: Boolean
         get() = size == 0 && order.isNotEmpty()
 
-    /** Whether pages are done with [s]: [TileTiming.EXPLORE_PAGES] counted, or [dropped]. */
-    fun explored(s: Int): Boolean = s in dropped || (pages[s]?.size ?: 0) >= TileTiming.EXPLORE_PAGES
+    /** Whether pages are done with [s]: the pages it [needs] counted, or [dropped]. */
+    fun explored(s: Int): Boolean = s in dropped || (pages[s]?.size ?: 0) >= needs(s)
+
+    /**
+     * The counted pages that explore [s]: [TileTiming.EXPLORE_PAGES], one more when the first two
+     * disagree ([TileTiming.agrees]), so the median of three sets it rather than the mean of two.
+     */
+    fun needs(s: Int): Int {
+        val p = pages[s]
+        val two = TileTiming.EXPLORE_PAGES
+        return if (p == null || p.size < two || TileTiming.agrees(p[0].wallUs, p[1].wallUs)) two else two + 1
+    }
 
     /** The size of [order] pages explore next, of those [available] this open; 0 when none is left. */
     fun next(available: Collection<Int>): Int = order.firstOrNull { it in available && !explored(it) } ?: 0
@@ -106,10 +116,10 @@ internal data class TileChoice(
 
     /**
      * Whether the chosen size's pages are held to [TileTiming.TILE_MS]: its first
-     * [TileTiming.EXPLORE_PAGES] pages (those that explored it) ran within it at their median.
+     * pages, those that explored it ([needs]), ran within it at their median.
      */
     val bounded: Boolean
-        get() = median(pages[size]?.take(TileTiming.EXPLORE_PAGES)?.map { it.pace })?.let { it <= TileTiming.TILE_MS } ?: false
+        get() = median(pages[size]?.take(needs(size))?.map { it.pace })?.let { it <= TileTiming.TILE_MS } ?: false
 
     private fun median(v: List<Long>?): Long? = v?.takeIf { it.isNotEmpty() }?.sorted()?.let { p -> (p[(p.size - 1) / 2] + p[p.size / 2]) / 2 }
 
@@ -259,7 +269,7 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  *   timing does not rank.
  * - Explore: pages run in each screened size in turn ([TileChoice.order]: the size the cap would
  *   give first, then the others smallest first). After a switch of size the first paced page is
- *   not counted (the clock ramps), then [EXPLORE_PAGES] are ([heard]); a size whose first
+ *   not counted (the clock ramps), then [EXPLORE_PAGES] are, or three when two disagree ([TileChoice.needs]; [heard]); a size whose first
  *   counted page runs past [SCREEN_MS] is dropped at once, as is one whose pages stop before
  *   their last tile [STOPPED_PAGES] times in a row ([stopped]). A page counts when it ran all
  *   its tiles and has a [pace]. A size an open cannot hold (short of memory) waits for a later
@@ -308,7 +318,12 @@ internal object TileTiming {
      * clock, which three pages did not catch either (median of three: 14 to 32 % off there).
      * A page time from two explored pages ([pageMsOf]) came within 0 to 11 % of the median of
      * the 10 pages that followed at the size chosen in 17 of 18 series; in one the 10 pages ran
-     * 29 % slower (CuNNy 4x16's 512 px, a ramping clock). Both are more than [TIE].
+     * 29 % slower (CuNNy 4x16's 512 px, a ramping clock). Both are more than [TIE]. Two
+     * pages whose time per tile disagree past [AGREE] take a third ([TileChoice.needs]): a
+     * single page off the rest otherwise moves their mean by half its error (CuNNy faster's
+     * 192 px: one page at 10 ms tiles, 582 ms, among pages at 15 to 16 ms, about 850 ms, put
+     * it at 715 ms, under 384 px's 737; its next 10 pages ran 844 ms). 13 of 144 explored sizes
+     * in four bench sessions disagreed so.
      */
     const val EXPLORE_PAGES = 2
 
@@ -336,7 +351,7 @@ internal object TileTiming {
      */
     const val TIE = 0.05
 
-    /** Two windows' tile times agree within this share of the lesser, or within [AGREE_MS]. */
+    /** Two windows' tile times agree within this share of the lesser, or within [AGREE_MS]; so do two explored pages ([agrees]). */
     const val AGREE = 0.15
 
     /** Two windows' tile times this close agree whatever their share: the clock counts whole ms. */
@@ -406,6 +421,9 @@ internal object TileTiming {
 
     /** True when tile times [a] and [b] (ms) agree: within [AGREE] of the lesser, or [AGREE_MS]. */
     fun agree(a: Long, b: Long): Boolean = kotlin.math.abs(a - b) <= max(AGREE_MS, (minOf(a, b) * AGREE).toLong())
+
+    /** True when two explored pages' times per tile [a] and [b] (µs) agree: within [AGREE] of the lesser. */
+    fun agrees(a: Long, b: Long): Boolean = kotlin.math.abs(a - b) <= minOf(a, b) * AGREE
 
     private fun median(ms: List<Long>): Long = ms.sorted()[ms.size / 2]
 
@@ -558,7 +576,7 @@ internal object TileTiming {
      */
     fun commit(choice: TileChoice, geometry: (Int) -> Geometry, among: Collection<Int>? = null, page: Dims = PAGE): Int {
         val sizes = choice.order.filter { among == null || it in among }
-        val cost = sizes.filter { it !in choice.dropped && (choice.pages[it]?.size ?: 0) >= EXPLORE_PAGES && choice.pace(it)!! <= TILE_MS }
+        val cost = sizes.filter { it !in choice.dropped && (choice.pages[it]?.size ?: 0) >= choice.needs(it) && choice.pace(it)!! <= TILE_MS }
             .associateWith { pageMsOf(choice, it, geometry(it), page)!! }
         if (cost.isEmpty()) return sizes.minOrNull() ?: 0
         val least = cost.values.min()
@@ -598,7 +616,7 @@ internal object TileTiming {
      *   counted page whose tiles ran past [SCREEN_MS] drops it; once every size of
      *   [TileChoice.order] is explored or dropped, the size is chosen ([done]), also on any
      *   counted page when the last size left to explore was taken out ([TileChoice.below]);
-     * - chosen: a page in it joins its pages until it has [EXPLORE_PAGES] and [BASE_PAGES]
+     * - chosen: a page in it joins its pages until it has those that explored it and [BASE_PAGES]
      *   (such a page counts a miss only past [TILE_MS], when [TileChoice.bounded]); after them,
      *   a page that [drifted] counts a miss. A page that does not clears them; at [SLOW_PAGES]
      *   the next open explores again ([TileChoice.redo]), [MAX_TIMINGS] times at most.
@@ -607,7 +625,7 @@ internal object TileTiming {
         if (choice.size > 0) {
             if (choice.redo || size != choice.size) return choice
             val have = choice.pages[size].orEmpty()
-            val joins = have.size < EXPLORE_PAGES + BASE_PAGES
+            val joins = have.size < choice.needs(size) + BASE_PAGES
             val c = if (joins) choice.copy(pages = choice.pages + (size to have + page)) else choice
             val slow = if (joins) c.bounded && page.pace > TILE_MS else drifted(c, page.pace)
             if (!slow) return c.copy(misses = 0)

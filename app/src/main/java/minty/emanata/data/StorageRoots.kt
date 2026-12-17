@@ -61,7 +61,7 @@ object StorageRoots {
         val dir = File(root.path)
         val total = runCatching { dir.totalSpace }.getOrDefault(0L)
         if (total <= 0) return null
-        return runCatching { dir.usableSpace }.getOrDefault(0L) to total
+        return FreeSpace.now(dir) to total
     }
 
     private fun kindOf(dir: String, description: String?, mounts: String): StorageRoot.Kind =

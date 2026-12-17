@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import minty.emanata.compact.LibJxl
 import minty.emanata.data.BookId
+import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.reader.BitmapDetail
 import minty.emanata.reader.HiddenPages
@@ -425,7 +426,7 @@ class ProcessedStore(
         private val DETAIL_NAME = Regex("""(\.\d+)?${Regex.escape(DETAIL_MARK)}\.""")
 
         /** Bytes free to the app on [dir]'s disk; unknown counts as plenty. */
-        private fun freeOn(dir: File): Long = runCatching { dir.usableSpace }.getOrDefault(0L).takeIf { it > 0 } ?: Long.MAX_VALUE / 4
+        private fun freeOn(dir: File): Long = FreeSpace.now(dir).takeIf { it > 0 } ?: Long.MAX_VALUE / 4
 
         /** Deletes the processed pages of book [id] in [dir]. */
         fun forget(dir: File, id: BookId) = CacheFiles.forget(dir, id.hex)

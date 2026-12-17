@@ -111,6 +111,10 @@ class RemoteChannel(
                     if (released) free()
                 }
             }
+
+            override fun done() {
+                if (!isCancelled) afterFillSet()
+            }
         }
 
         fun holds(at: Long) = at >= start && at < start + length
@@ -665,6 +669,9 @@ class RemoteChannel(
 
         /** Runs just before a channel's run ahead takes its array ([fetchAhead]); replaced in tests. */
         internal var beforeAheadArray: () -> Unit = {}
+
+        /** Runs on a run ahead's thread once its bytes are handed to its taker, before its task ends ([Ahead.take]); replaced in tests. */
+        internal var afterFillSet: () -> Unit = {}
 
         /** True while battery saver holds back read-ahead (the Battery settings): no run is fetched ahead. */
         @Volatile

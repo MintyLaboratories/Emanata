@@ -248,6 +248,7 @@ class RemoteChannelTest {
         RemoteChannel.heapRoom = heapRoom
         RemoteChannel.heapMax = heapMax
         RemoteChannel.beforeAheadArray = {}
+        RemoteChannel.afterFillSet = {}
     }
 
     @Test
@@ -798,6 +799,43 @@ class RemoteChannelTest {
             assertEquals(listOf(0L, 4096L), input.asked.toList())
         } finally {
             input.go.countDown()
+            background.shutdownNow()
+        }
+    }
+
+    @Test
+    fun aRunTakenFreesItsBudgetAsItsBytesComeBeforeItsFillEnds() {
+        val big = ByteArray(20_000) { (it * 7).toByte() }
+        val background = Executors.newSingleThreadExecutor()
+        val budget = RemoteChannel.aheadBytes
+        val held = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        // The first run ahead's thread stops once its bytes are handed over, before its task ends.
+        RemoteChannel.afterFillSet = {
+            if (held.count > 0) {
+                held.countDown()
+                go.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            }
+        }
+        try {
+            val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = background)
+            channel.streamAt(0, 20_000).use { stream ->
+                val got = ByteArrayOutputStream()
+                got.write(stream.readNBytes(4096))
+                // Taking the run ahead starts the next: only that one is counted, though the taken run's task has not ended.
+                got.write(stream.readNBytes(1))
+                assertTrue(held.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+                assertEquals(budget + 4096, RemoteChannel.aheadBytes)
+                go.countDown()
+                got.write(stream.readBytes())
+                assertArrayEquals(big, got.toByteArray())
+            }
+            channel.close()
+            background.shutdown()
+            assertTrue(background.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            assertEquals(budget, RemoteChannel.aheadBytes)
+        } finally {
+            go.countDown()
             background.shutdownNow()
         }
     }

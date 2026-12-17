@@ -1,6 +1,5 @@
 package minty.emanata.theme
 
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -17,6 +16,7 @@ import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import minty.emanata.ui.PureBlack
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -50,8 +50,13 @@ object LiveTheme {
     /** Loaders [loader] was before: an activity made again may get back the resources that carried one. */
     private val replaced: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
     private val made = WeakHashMap<Activity, Int>()
-    @SuppressLint("StaticFieldLeak") // Only the resumed activity, cleared when it pauses or is destroyed.
-    private var shown: Activity? = null
+    /** The resumed activity, cleared when it pauses or is destroyed; held weakly, as a static field. */
+    private var shownRef: WeakReference<Activity>? = null
+    private var shown: Activity?
+        get() = shownRef?.get()
+        set(value) {
+            shownRef = value?.let { WeakReference(it) }
+        }
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val flush = Runnable { remakeHidden() }
     private var registeredIn: Application? = null

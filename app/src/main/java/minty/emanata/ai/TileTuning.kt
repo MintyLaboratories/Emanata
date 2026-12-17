@@ -293,7 +293,7 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  *   smaller); with none within it, the smallest screened.
  * - Drift: a chosen size explored within [TILE_MS] is held to it ([TileChoice.bounded]): each
  *   page past it counts, its first pages once chosen included. Those first [BASE_PAGES] pages
- *   also join its pace (its two explored pages may come while the GPU's clock still ramps);
+ *   also join its pace (its explored pages may come while the GPU's clock still ramps);
  *   after them, a page more than [DRIFT] slower than that pace counts too. [SLOW_PAGES] pages
  *   in a row ([drifted]) start a new exploration at the next open, at most [MAX_TIMINGS]
  *   explorations in all under a key ([TileTuning.keyOf]: another OS build or
@@ -305,9 +305,10 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  */
 internal object TileTiming {
     /**
-     * The longest a chosen size's tiles may take in pages, in ms: the wait before a cancel or a
-     * page turn takes effect. Held to pages' tiles, for choosing ([commit]) and for drift
-     * ([drifted]). Longer than shader chains' [ShaderSessions.TILE_MS] (150 ms): a chain runs
+     * The longest a chosen size's median tile in pages may take, in ms: about the wait before a
+     * cancel or a page turn takes effect. It bounds the median, not single tiles: in four bench
+     * sessions on AC power a committed size's single tiles ran up to 201 ms, a page's first tile
+     * up to 314 ms. Held to pages' tiles, for choosing ([commit]) and for drift ([drifted]). Longer than shader chains' [ShaderSessions.TILE_MS] (150 ms): a chain runs
      * alike in tiles of any size, so smaller tiles cost it little, while an ncnn model's smaller
      * tiles can cost seconds a page (CuNNy 8x32 in bench sessions: 384 px tiles at 140 to 172 ms
      * in pages, 1.92 s a page; 192 px, 4.09 s).
@@ -316,10 +317,12 @@ internal object TileTiming {
 
     /**
      * The most a size's timed tiles may take to pass the screen ([screen]), and its first
-     * counted page's tiles while exploring, in ms: 1.5 times [TILE_MS]. In seven bench sessions
-     * timed tiles ran up to 1.9 times slower than the same size's tiles in pages (CuNNy 4x24's
-     * 512 px: timed 229 ms, 119 in pages), and the slowest timed tile of a size pages ran
-     * within [TILE_MS] took 239 ms; no first counted page ran past 228 ms.
+     * counted page's median tile while exploring, in ms: 1.5 times [TILE_MS]. In seven bench
+     * sessions timed tiles ran up to 2.06 times slower than the same size's exploring pages'
+     * tiles (ArtCNN C4F16's 512 px: timed 192 ms, 93 in pages), and the slowest timed tile of a
+     * size pages ran within [TILE_MS] took 239 ms; no first counted page ran past 229 ms. It
+     * bounds medians, not single tiles: single exploring tiles ran up to 355 ms, a page's first
+     * tile up to 426 ms, and a cancel or a page turn waits for the running one.
      */
     const val SCREEN_MS = 300L
 
@@ -334,7 +337,7 @@ internal object TileTiming {
      * pages whose time per tile disagree past [AGREE] take a third ([TileChoice.needs]): a
      * single page off the rest otherwise moves their mean by half its error (CuNNy faster's
      * 192 px: one page at 10 ms tiles, 582 ms, among pages at 15 to 16 ms, about 850 ms, put
-     * it at 715 ms, under 384 px's 737; its next 10 pages ran 844 ms). 13 of 144 explored sizes
+     * it at 715 ms, under 384 px's 737; its next 10 pages ran 844 ms). 14 of 144 explored sizes
      * in four bench sessions disagreed so.
      */
     const val EXPLORE_PAGES = 2
@@ -346,7 +349,7 @@ internal object TileTiming {
      * A chosen size's pages, past those that explored it, that join its pace before drift is
      * counted. Four: CuNNy 4x16's 512 px pages explored at 76 and 92 ms (pace 84) while the GPU
      * clock ramped (492-818 MHz); its tiles over the next 10 pages ran at a 101 ms median, four
-     * pages at 106-116 ms, past 25 % over 84. The median of six pages follows the pace a size keeps.
+     * pages at 106-116 ms, past 25 % over 84. The median of six pages (seven after a third explored page) follows the pace a size keeps.
      */
     const val BASE_PAGES = 4
 
@@ -376,8 +379,10 @@ internal object TileTiming {
      * A size whose tile would take more than this many ms at the least time per pixel of the
      * sizes below is not timed: 1.5 times [SCREEN_MS], as larger tiles often run cheaper per
      * pixel on a GPU (ArtCNN C4F32: 512 px estimated at 300 ms from 384 px's 169, timed 127 to
-     * 145 ms). The highest estimate in three bench sessions was 370 ms (CuNNy 8x32's 512 px,
-     * timed 207 to 216). It limits how long a timed tile may hold up a page turn at a first open.
+     * 145 ms). The highest estimate in seven bench sessions was 391 ms (CuNNy 8x32's 512 px,
+     * timed 201 ms; 201 to 300 ms in four sessions on AC power). Timed tiles ran 0.51 to 1.93
+     * times their estimate, so it limits a timed tile's hold on a page turn at a first open to
+     * about 870 ms.
      */
     const val SKIP_MS = 450L
 
@@ -623,7 +628,7 @@ internal object TileTiming {
 
     /**
      * [choice] after a counted [page] in [size] tiles, each size's tiles at [geometry] of it,
-     * in [session] (an id of the session hearing it, not 0), which may run [available] sizes:
+     * in a session that may run [available] sizes:
      * - exploring: the page joins [size]'s pages when it is the size explored next; a first
      *   counted page whose tiles ran past [SCREEN_MS] drops it; once every size of
      *   [TileChoice.order] is explored or dropped, the size is chosen ([done]), also on any

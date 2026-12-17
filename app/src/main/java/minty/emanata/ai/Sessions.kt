@@ -230,7 +230,11 @@ object TileSizing {
  *   fp32;
  * - any other seams, or output unlike the CPU's (a feature map past what the GPU addresses,
  *   broken arithmetic): the next smaller size, then fp32.
- * A model no GPU setup passes runs on the CPU. Opening runs alone, as a page does ([TileEngine]).
+ * A model no GPU setup passes runs on the CPU. With [TileTuning.engines], the first GPU setup that
+ * passes is then timed against the CPU, which runs the model instead when faster by
+ * [EngineTiming.FASTER] ([EngineTiming.pick]); the outcome is kept per GPU, precision and
+ * [TileTuning.key], so later opens go straight to the engine chosen. Opening runs alone, as a
+ * page does ([TileEngine]).
  *
  * Memory: the model's weights and its tiles' working memory stay within the memory it is
  * given ([ModelMemory]). Weights count as loading them took ([ModelMemory.weights]), the CPU's
@@ -284,7 +288,10 @@ internal object Sessions {
      * without. A size past [maxTile] that fails to run is remembered as too
      * large ([TileChoice.ceiling]), also when the app ends while it runs for the first time.
      * A model that fails its checks in fp16 at every size is opened in fp32 from then on
-     * ([TileTuning.fp16Fails]).
+     * ([TileTuning.fp16Fails]). With its [TileTuning.engines], the GPU setup that passed is timed
+     * against the CPU at the first open under a key ([choose]); where the CPU won, later opens
+     * skip the GPU. CPU tiles are sized as without [tuning] (at most [maxTile], in the CPU's
+     * memory), never by the GPU's tile choice.
      *
      * With [untiled] (a 1x model the catalog marks): its reach is taken as given where the probe
      * cannot settle it, tiles are the largest that fit by the measured bytes per pixel (up to
@@ -358,10 +365,30 @@ internal object Sessions {
             } else size ?: TileSizing.SIZES.lastOrNull {
                 TilePlan.fits(it, geometry) && it.toLong() * it * TileSizing.bytesPerPixel(widest, geometry.scale, measured) <= work
             }
+            // The GPU timed against the CPU where tiles can run on both: not for an untiled model, whose GPU pages run whole.
+            val engines = tuning?.takeIf { it.engines != null && !only && size != null }
             if (info != null && reference != null) {
-                onGpu(runtime, files, threads, info, geometry, widest, maxTile, fp16 && info.fp16, cpu, reference, memoryBytes, weights, measured, canceled, tuning, clock, hold, only)
-                    ?.let { return Opening(it, null) }
-                Log.w(TAG, "$name: not usable on the GPU, running on the CPU")
+                val usual = if (fp16 && info.fp16 && tuning?.fp16Fails(info.name) != true) "fp16" else "fp32"
+                val before = engines?.engine(info.name, usual)
+                if (before?.engine == Engine.CPU) {
+                    Log.i(TAG, "$name: on the CPU, as timed against the GPU in $usual before ($before)")
+                } else {
+                    val s = onGpu(runtime, files, threads, info, geometry, widest, maxTile, fp16 && info.fp16, cpu, reference, memoryBytes, weights, measured, canceled, tuning, clock, hold, only)
+                    if (s != null) {
+                        if (engines == null || size == null) return Opening(s, null)
+                        val precision = if (s.fp16) "fp16" else "fp32"
+                        val choice = try {
+                            engines.engine(info.name, precision) ?: choose(engines, s, cpu, geometry, size, info, precision, name, clock, canceled, hold)
+                        } catch (e: Throwable) {
+                            s.close()
+                            throw e
+                        }
+                        if (choice?.engine != Engine.CPU) return Opening(s, null)
+                        s.close()
+                    } else {
+                        Log.w(TAG, "$name: not usable on the GPU, running on the CPU")
+                    }
+                }
             }
             if (size == null) {
                 val smallest = TileSizing.SIZES.lastOrNull { TilePlan.fits(it, geometry) }
@@ -374,6 +401,52 @@ internal object Sessions {
         } finally {
             if (!keepCpu) cpu.close()
         }
+    }
+
+    /**
+     * The engine for model [name] whose GPU [session] passed its checks in [precision] on GPU
+     * [info], against [cpu] in [cpuSize] px tiles at [geometry], timed on the same tiles by
+     * [timing]'s [TileTuning.engines] ([EngineTiming.time]; the GPU in [gpuSizeToTime], then the
+     * CPU, cut off once it cannot win) and kept ([TileTuning.engineChosen]). When the CPU wins, the
+     * GPU's tile choice is forgotten but its ceiling ([TileChoice.ceiling]): should the GPU run the
+     * model again under this key, its sizes are explored afresh. Null when the GPU's timing
+     * failed: nothing is kept, the GPU runs and the next open times again.
+     */
+    private fun choose(
+        timing: TileTuning, session: Session, cpu: TileModel, geometry: Geometry, cpuSize: Int, info: GpuInfo, precision: String, name: String,
+        clock: () -> Long, canceled: () -> Boolean, hold: () -> Boolean
+    ): EngineChoice? {
+        val engines = timing.engines ?: return null
+        val t0 = clock()
+        val slotKey = "${info.name}|$precision|${timing.key}"
+        val gpuSize = gpuSizeToTime(session, timing.choices.get(slotKey))
+        val gpu = engines.time(session.model, gpuSize, session.geometryFor(gpuSize), clock, canceled, hold)
+        val gpuPage = gpu.page
+        if (gpuPage == null) {
+            Log.w(TAG, "$name: $precision, $gpuSize px tiles failed while timed against the CPU; on the GPU")
+            return null
+        }
+        val c = engines.time(cpu, cpuSize, geometry, clock, canceled, hold, against = gpuPage)
+        val engine = if (c.cut) Engine.GPU else EngineTiming.pick(gpuPage, c.page)
+        val choice = EngineChoice(engine, gpuPage, c.page, c.cut, clock() - t0)
+        Log.i(TAG, "$name: $precision GPU against the CPU, ${gpu.ran} and ${c.ran} tiles: $choice")
+        timing.engineChosen(info.name, precision, choice)
+        if (engine == Engine.CPU) timing.choices.update(slotKey) { TileChoice(ceiling = it.ceiling) }
+        return choice
+    }
+
+    /**
+     * The tile size to time [session]'s GPU in against the CPU: the size [choice] chose, when the
+     * session may run it; else of its sizes, the one whose explored pages, or failing those its
+     * screened tiles ([TileChoice.tileMs]), take a [TileTiming.PAGE] through soonest; else the
+     * size a page that large runs in.
+     */
+    internal fun gpuSizeToTime(session: Session, choice: TileChoice): Int {
+        val sizes = session.sizes
+        if (choice.size > 0 && choice.size in sizes) return choice.size
+        val explored = sizes.mapNotNull { s -> TileTiming.pageMsOf(choice, s, session.geometryFor(s))?.let { s to it } }
+        val screened = sizes.mapNotNull { s -> choice.tileMs[s]?.let { s to TileTiming.pageMs(it, s, session.geometryFor(s)) } }
+        return (explored.ifEmpty { screened }).minByOrNull { it.second }?.first ?: session.sizeFor(TileTiming.PAGE.width, TileTiming.PAGE.height)
     }
 
     /**

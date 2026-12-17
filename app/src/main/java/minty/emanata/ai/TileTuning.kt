@@ -16,19 +16,28 @@ import kotlin.math.max
  * A model's tile sizes to choose among on the GPU ([candidates]; those past [TileSizing.DEFAULT_MAX]
  * only where they fit; none: the usual sizes), and where what this device learns of them and
  * of its fp16 ([fp16Fails]) is kept: [choices], under [key] (what identifies the model's
- * files, as [keyOf] makes it). [pacing]: how each size is timed ([TileTiming.time]).
+ * files, as [keyOf] makes it). [pacing]: how each size is timed ([TileTiming.time]). With
+ * [engines], a GPU setup that passed its checks is timed against the CPU and the faster kept
+ * ([engine]); without, the GPU runs whenever a setup passes.
  */
 internal class TileTuning(
     val candidates: List<Int>,
     val choices: TileChoices,
     val key: String,
-    val pacing: TileTiming.Pacing = TileTiming.Pacing()
+    val pacing: TileTiming.Pacing = TileTiming.Pacing(),
+    val engines: EngineTiming? = null
 ) {
     /** Whether the model failed its GPU checks in fp16 on GPU [gpu] at an earlier open ([fp16Failed]), so opens take fp32 at once. */
     fun fp16Fails(gpu: String): Boolean = choices.marked(fp16Key(gpu))
 
     /** Remembers that the model failed its GPU checks in fp16 on GPU [gpu]. */
     fun fp16Failed(gpu: String) = choices.mark(fp16Key(gpu))
+
+    /** The engine chosen for the model against GPU [gpu] in [precision] ("fp16" or "fp32"); null when not timed yet. */
+    fun engine(gpu: String, precision: String): EngineChoice? = EngineChoice.parse(choices.text(EngineTiming.key(gpu, precision, key)))
+
+    /** Keeps [choice] as the engine for the model against GPU [gpu] in [precision]. */
+    fun engineChosen(gpu: String, precision: String, choice: EngineChoice) = choices.putText(EngineTiming.key(gpu, precision, key), choice.text())
 
     private fun fp16Key(gpu: String) = "$gpu|fp16 fails|$key"
 
@@ -233,6 +242,21 @@ internal class TileChoices(private val dir: File) {
             dir.mkdirs()
             fileOf(key).writeText("1\n")
         }.onFailure { Log.w(TAG, "cannot keep mark: ${it.message}") }
+        Unit
+    }
+
+    /** The line kept under [key] ([putText]); null when none. */
+    fun text(key: String): String? = synchronized(LOCK) { runCatching { fileOf(key).takeIf { it.isFile }?.readText()?.trim() }.getOrNull() }
+
+    /** Keeps [line] under [key], written whole; a failed write is logged and forgotten. */
+    fun putText(key: String, line: String) = synchronized(LOCK) {
+        val file = fileOf(key)
+        runCatching {
+            dir.mkdirs()
+            val tmp = File(dir, file.name + ".tmp")
+            tmp.writeText(line + "\n")
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure { Log.w(TAG, "cannot keep line: ${it.message}") }
         Unit
     }
 

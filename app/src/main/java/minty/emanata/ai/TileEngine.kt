@@ -123,6 +123,9 @@ internal class Session(
     var lastSize: Int = size
         internal set
 
+    /** The tile sizes its pages may run in: those with a geometry of their own (pages explore them), else [size]. */
+    val sizes: Set<Int> get() = geometries.keys.ifEmpty { setOf(size) }
+
     /** The geometry tiles of [size] run at: their own margin where it was widened for them, else [geometry]. */
     fun geometryFor(size: Int): Geometry = geometries[size] ?: geometry
 

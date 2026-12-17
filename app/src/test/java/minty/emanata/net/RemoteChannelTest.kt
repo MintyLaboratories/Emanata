@@ -1009,7 +1009,7 @@ class RemoteChannelTest {
         val background = Executors.newFixedThreadPool(4)
         val budget = RemoteChannel.aheadBytes
         try {
-            repeat(8) { round ->
+            repeat(40) { round ->
                 // Few runs kept, so readers keep letting go of runs others still read.
                 val channel = RemoteChannel(SharedBytes(big), minBlock = 1024, maxBlock = 8192, maxCached = 32_768, background = background)
                 val start = CountDownLatch(1)

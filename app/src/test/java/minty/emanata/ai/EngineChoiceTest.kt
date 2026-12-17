@@ -329,6 +329,36 @@ class EngineChoiceTest {
         assertEquals("forgotten but the ceiling", TileChoice(ceiling = 511), TileChoices(dir).get(slot))
     }
 
+    @Test
+    fun whilePagesExploreTheGpuSizesNothingIsTimed() {
+        val dir = tmp.newFolder()
+        val s = open(runtime(gpuMs = 100, cpuMs = 20), tuning(dir, candidates = TileSizing.CANDIDATES))
+        assertTrue(s.model.onGpu)
+        assertTrue(TileChoices(dir).get("Test GPU|fp16|model-a").exploring)
+        assertEquals(0, cpuReads)
+        assertNull(tuning(dir).engine("Test GPU", "fp16"))
+    }
+
+    @Test
+    fun onceChosenTheGpuIsJudgedByItsPagesNotATimingBurst() {
+        val dir = tmp.newFolder()
+        val slot = "Test GPU|fp16|model-a"
+        // Pages chose 384 px at 50 ms a tile; a timing burst runs it at 400 ms, slower than the CPU's page.
+        TileChoices(dir).put(slot, TileChoice(size = 384, timings = 1, order = listOf(192, 384), pages = mapOf(384 to List(2) { PagePace(50, 50_000) })))
+        val s = open(runtime(gpuMs = 400, cpuMs = 20), tuning(dir, candidates = TileSizing.CANDIDATES))
+        assertTrue(s.model.onGpu)
+        val c = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU, c.engine)
+        assertEquals(TileTiming.pageMsOf(TileChoices(dir).get(slot), 384, s.geometryFor(384)), c.gpu.pageMs)
+        assertEquals(384, c.gpu.size)
+        // Chosen but no page counted at it yet: not timed.
+        val waiting = tmp.newFolder()
+        TileChoices(waiting).put(slot, TileChoice(size = 384, timings = 1, order = listOf(192, 384)))
+        cpuReads = 0
+        assertTrue(open(runtime(gpuMs = 400, cpuMs = 20), tuning(waiting, candidates = TileSizing.CANDIDATES)).model.onGpu)
+        assertEquals(0, cpuReads)
+    }
+
     // ------------------------------------------------------------------ the GPU's size
 
     @Test

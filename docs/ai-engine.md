@@ -441,10 +441,11 @@ A model no GPU setup passes, or every model without a usable Vulkan device, runs
 - It runs with one thread per large core, in fp32.
 - The CPU's fp16 kernels differ by tile shape enough to show as seams.
 
-In the reader, the first GPU setup that passes its checks is then timed against the CPU (`EngineTiming`), at a model's first open on each GPU, precision, OS build and set of model files:
+In the reader, the first GPU setup that passes its checks is then timed against the CPU (`EngineTiming`), once per GPU, precision, OS build and set of model files: at the model's first open, or, where pages explore its GPU tile sizes, at the first open after they chose one and counted a page in it.
 
 - Both run tiles of the same noise input back to back: one untimed run, untimed runs for 0.5 s, then at least 3 timed tiles over at least 300 ms. Each engine's time for a 1000x1500 page is its median tile times the tiles that page takes; its CPU time (the process's) likewise.
-- The GPU runs in its chosen tile size, else the size whose explored pages, else screened tiles, take that page through soonest. The CPU runs in its own size (below).
+- The GPU's page time is its pages' where they chose its size: a timing burst runs the GPU at another clock than pages. On the reference tablet CuNNy 8x32's 512 px tiles timed at 3.2 s a page, against 1.8-2.1 s for its 384 px pages, and the CPU, timed at 2.1 s (2.3-2.4 s in pages), would have won. The GPU is still timed in that size, for its CPU time. Without pages (no larger sizes to explore), the burst's time counts, in the size whose screened tiles take that page through soonest.
+- The CPU runs in its own size (below).
 - The CPU runs instead when its page time is shorter by more than 20 %. Within 20 % either way the two tie, and the one using less CPU time runs: the GPU, in practice.
 - The CPU is cut off as soon as it cannot win: after its first run when that run alone takes longer than the GPU's page, after each later one at the median so far. It runs at most a page's tiles. A losing CPU thus costs at most two of its tiles; the GPU's timing costs about 0.8 s, more for tiles past 100 ms.
 - The outcome is kept with the tile choices (`no_backup/tile-choices`, key `GPU|precision|engine|v$VERSION|$Build.FINGERPRINT|$model`). Later opens go straight to the engine kept: where the CPU won, the GPU is not opened or checked.

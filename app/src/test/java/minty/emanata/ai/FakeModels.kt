@@ -32,6 +32,8 @@ internal class FakeModel(
     private val edgeNoise: Boolean = false,
     /** Adds 3 codes to output from input this close to a tile's edge, as fp16 rounding of faint far context can. */
     private val borderNoise: Int = 0,
+    /** [borderNoise] only on tiles wider than this. */
+    private val borderNoiseAbove: Int = 0,
     /** Inverts the output of tiles wider than this, as a feature map past a GPU buffer can. */
     private val breaksAbove: Int = Int.MAX_VALUE,
     /** Fails runs on tiles wider than this, as an allocation past the GPU's memory can. */
@@ -91,7 +93,7 @@ internal class FakeModel(
                     if (phaseNoise && px % 4 == 0) v = brighter(v, 3)
                     if (edgeNoise && (n - 1 - px) % 5 == 0) v = brighter(v, 3)
                     val py = (c.y + y + trim) / scale
-                    if (minOf(px, py, n - 1 - px, m - 1 - py) < borderNoise) v = brighter(v, 3)
+                    if (n > borderNoiseAbove && minOf(px, py, n - 1 - px, m - 1 - py) < borderNoise) v = brighter(v, 3)
                     if (n > breaksAbove) v = v xor 0xFFFFFF
                     if (wrong) v = 0xFF808080.toInt()
                     if (tint != 0) v = redder(v, tint)

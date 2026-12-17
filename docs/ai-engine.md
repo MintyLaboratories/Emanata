@@ -391,37 +391,45 @@ Failures:
 
 ### Larger GPU tiles for catalog models
 
-Catalog models may take larger GPU tiles (`TileTuning`). At a model's first open each device times 192, 256, 384 and 512 px tiles where they fit.
+Catalog models may take larger GPU tiles (`TileTuning`): 192, 256, 384 or 512 px. Real pages choose among them on each device. A synthetic timing cannot: the GPU's clock governor gives a timing burst a different clock than real pages, in both directions and differently from session to session (CuNNy 8x32: 384 px tiles timed at 190-230 ms ran about 96 ms in pages; 192 px tiles timed at 9-18 ms ran 14-27 ms in pages). So the timing only screens, and pages decide: explore each size on real pages, commit to the best, explore again on drift. This applies to every tiled catalog model: CuNNy, ArtCNN, waifu2x (art and UpConv7), OpenComic AI's models except the untiled Artifact Removal Balanced v3, Real-ESRGAN and LSDIR. Catalog times other than CuNNy's and ArtCNN's were measured before pages chose.
 
-How the sizes are timed:
+Screen, at a model's first open:
 
-- Smallest first, each as a page runs it: its tiles back to back. The GPU's clock follows the load, and settles lower for small tiles than for large ones, so a size timed alone would be timed at whatever clock the work before it left.
-- Untimed for the first 0.5 s, then timed in windows of at least 3 tiles and 150 ms, until two windows in a row agree within 15% (or 2 ms). The size's tile time is the slower of those two. At most 6 windows: then the slower of the last two.
-- The last size's buffers are freed first.
-- No run starts while the reader turns a page or zooms (checked after every run, settling included). A size it interrupted settles again, up to 3 times; then its runs go on after the wait.
-- The rule only ensures a timing has settled: the GPU's governor does not always ramp alike, so the clock a timing settles at can differ from the one pages get at that size.
-- Tile times are whole ms. For tiles of 15 to 20 ms a page's time can be off by more than 5%, so a near tie can turn on rounding.
+- Each size is timed as a page loads the GPU: smallest first, its tiles back to back, untimed for the first 0.5 s, then in windows of at least 3 tiles and 150 ms until two windows in a row agree within 15% (or 2 ms; at most 6 windows). No run starts while the reader turns a page or zooms; a size it interrupted settles again, up to 3 times. The last size's buffers are freed first.
+- A size passes when it runs, its timed tile takes at most 300 ms, 1.5 times the pages' 200 ms bound (deliberately loose: in seven bench sessions timed tiles ran up to 2.1 times slower than the same size's exploring page tiles, though no size whose pages ran within 200 ms timed past 239 ms; in four sessions on AC power 8x32's 512 px, whose exploring page tiles ran 203-225 ms, timed 201-300 ms), it fits the tile memory budget and one GPU buffer, and then passes the GPU check above. The timing does not rank.
+- A size whose fp16 check shows seams is checked again at a margin 8 px wider, as above, while that pays for that size; it then runs at its own margin. The other sizes keep theirs.
+- A size is not timed when the least time per pixel of the sizes below puts it past 450 ms (the highest estimate in seven bench sessions: 391 ms, for 8x32's 512 px, timed at 201 ms). Past 300 ms a timed size ends the climb. A timed tile holds up a page turn at a first open for as long as it runs: timed tiles ran 0.51 to 1.93 times their estimate, so a size estimated just under 450 ms may hold one up for about 870 ms.
 
-Which size is taken:
+Explore, on the pages the reader runs:
 
-- The size that takes a 1000x1500 page through soonest: its tile time times the tiles that page needs at that size and margin. Time per pixel misleads: a 1000x1500 page takes 12 tiles of 512 px or 15 of 384, so a size cheaper per pixel can make a slower page. The choice is kept for every book, so it uses the catalog's page, not one book's.
-- Only among sizes whose tiles end within 150 ms, none of the timed tiles read past 300 ms, and within the tile memory budget. Tiles are where a run stops for a cancel or a page turn.
-- Page times within 5% go to the smaller size.
+- The session holds every size that passed, checked, and runs each page in the size being explored: first the size the 192 px cap would give, then the others smallest first.
+- After a switch of size the first page with a pace is not counted (the GPU's clock ramps); then 2 pages are, or 3 when the two's times per tile differ by more than 15%: the median of three then sets it, so one page off the rest cannot (one CuNNy faster page at 10 ms tiles among pages at 15-16 ms put 192 px under 384 px; its next 10 pages ran 15% slower than 384 px's). In four bench sessions before this rule, 14 of 144 explored sizes had two pages that disagreed so. A page's pace is the median of its tiles past the first; a page with fewer than 3 such tiles, a page that stopped before its last tile, a page run in pieces, a page shrunk as it is made (wider margins, a resample in each tile's time) and a canceled page do not count.
+- A size whose first counted page runs past 300 ms a tile is dropped at once. So is a size whose pages run out of their time before their last tile 5 times in a row with none of its pages counted between: an exploration never waits on a size whose pages never end. Only running out of time counts, each size on its own count: a page paused by heat or battery saver, or whose model failed, counts toward nothing. When every size is dropped so, none is chosen: the exploration does not count toward the three, and a later open explores afresh.
+- What was explored is kept after every counted page, so an exploration goes on across opens and survives the app's end. A size short of memory at an open waits for a later open: nothing is chosen while it waits, and pages run in the best size explored so far. At the third open short of memory it leaves the exploration, its counted pages dropped with it, and the sizes explored choose: its pages are not enough to choose it when two disagree (the case a third page settles), and a size an open often cannot hold would often not run once chosen.
+- Two pages: in two bench sessions of 10 pages per model at one size, two pages' median was within 6% of all pages' in 15 of 18 series; the other three were runs of several pages at another GPU clock, which three pages did not catch either. Against the 10 pages that followed at the size chosen, a page time from two explored pages came within 0-11% in 17 of 18 series; in one (4x16's 512 px, a ramping clock) the 10 pages ran 29% slower. That is wider than the 5% tie below: of two sizes within about 10%, either may win.
 
-That size then passes the same check as above.
+Commit:
 
-- It is kept per GPU, precision, model files, OS build and timing rule (`TileTuning.VERSION`): a system update or a new rule times every model afresh.
-- A precision where no size passes is kept as such, so it is not timed again.
+- Once every size is explored, dropped or left out: of the sizes explored and not dropped whose tile pace in pages is within 200 ms (where a run stops for a cancel or a page turn), the one that takes a 1000x1500 page through soonest: its pages' time per tile past the first, all between tiles included, times the tiles that page needs at that size and at the margin its pages ran at (kept with each page, so a size not checked at this open counts at its own margin). The tiles' median alone favored small tiles: CuNNy 4x12's 192 px tiles at 22 ms (whole ms) came within 5% of 384 px, though 192 px pages took 14% longer. Page times within 5% go to the smaller size. With none within 200 ms, the smallest size.
+- 200 ms bounds the median tile of a size's pages, not single tiles: in four bench sessions on AC power, single tiles of a committed size ran up to 201 ms, and a page's first tile up to 314 ms.
+- 200 ms, not the 150 ms shader chains keep: a chain runs alike in tiles of any size, so smaller tiles cost it little; an ncnn model's smaller tiles can cost seconds a page (CuNNy 8x32: 384 px tiles at 140-172 ms in pages, 1.92 s a page; 192 px, 4.09 s).
+- The choice is kept per GPU, precision, model files, OS build and rule (`TileTuning.VERSION` 5), with each size's paces. Later opens check the chosen size alone.
 
-The sizes are timed again at the next open, three times at most in all, in two cases:
+Drift:
 
-- Pages later run fast enough that a larger size left out for its tiles' time would now end them within 150 ms. The choice was timed while the device was slow.
-- A size past 192 px runs past 300 ms a tile for three pages in a row. The device runs slower now.
+- A size whose explored pages (2, or 3) ran within 200 ms at their median is held to that bound from its first page once chosen: every page past 200 ms a tile counts. Only explored pages set this: a size chosen without being explored within the bound (the smallest, with none within it, or the only size whose check passed) is held to the 25% below alone, whatever its later pages run at.
+- Its first 4 counted pages once chosen also join its explored pages; its pace is the median of the 6 (7 with a third explored page). The explored pages may come while the GPU's clock still ramps: in a cool bench session, 4x16's 512 px pages explored at 84 ms, then ran at a 101 ms median, some pages at 106-116 ms.
+- After them, a page more than 25% slower than that pace counts too; a page that does not count clears the count. Those first pages set only the 25% baseline: a size explored at 190 ms whose next pages run 210 ms is not let off the bound by a pace of 210.
+- 3 such pages in a row start a new exploration (screen and pages) at the next open; the size runs on until then. Three explorations at most per key. A new OS build or rule explores afresh.
+
+A size that fails to run, or a failed check, may take the last size left to explore out of an exploration; the sizes explored then choose at the next counted page or open.
+
+Cost: each size explored costs 3 pages (1 while the clock ramps, 2 counted; 4 when a third counts), so 12 to 16 pages for the 4 sizes, once per model and key. While exploring, a page may run a size whose tiles run slow, and a cancel or a page turn waits for the running tile: 300 ms bounds an exploring size's timed tile and its first counted page's median tile, not single tiles, which ran up to 355 ms (426 ms a page's first tile) in seven bench sessions. Pages in an unfavorable size run slower (in one reader session waifu2x art's 192 px pages took 4.3 s against 2.2 s at the 384 px it chose). While exploring, every screened size not dropped is checked at each open; a size that ran in the timing or on pages is not marked as being tried at its check.
 
 A size that is too large:
 
 - A size is remembered as too large when it fails to run (an allocation past the GPU's memory), at the check or on a page, or when the app ended while trying it first.
-- The model then opens again in smaller tiles.
+- The model then opens again in smaller tiles; sizes at or past it leave the exploration.
 - A failure of the default size too, or of the CPU reference, is not blamed on the larger size.
 
 Imported models keep the 192 px cap.

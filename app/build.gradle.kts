@@ -156,6 +156,8 @@ android {
             // waits, so on a busy machine the app's background readers (similar books, analysis) stall
             // for minutes; Android's scheduler only weighs them less.
             it.jvmArgs("-XX:-UseThreadPriorities")
+            // conscrypt and Robolectric's native runtime call System::load: allowed, not warned of (a later JDK blocks it).
+            it.jvmArgs("--enable-native-access=ALL-UNNAMED")
         }
     }
 

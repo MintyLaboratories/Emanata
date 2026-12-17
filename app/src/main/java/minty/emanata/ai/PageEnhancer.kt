@@ -804,7 +804,7 @@ class ReaderAi internal constructor(
      */
     private fun shrink(m: AiModel, s: Session) {
         if (!s.shrink()) return
-        Log.w(TAG, "${m.id}: failed in ${s.size} px tiles; smaller from now on")
+        Log.w(TAG, "${m.id}: failed in ${s.lastSize} px tiles; smaller from now on")
         sessions.remove(m.id)?.close()
     }
 

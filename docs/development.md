@@ -77,7 +77,7 @@ $env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
 
 ### Tests
 
-Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric 4.18.1). A class runs on SDK 34 (the target SDK) unless its `@Config` names another, with legacy graphics unless it asks for `@GraphicsMode(NATIVE)`, native SQLite, and the paused main looper, whose frames come every 15 ms.
+Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric 4.18.1). A class runs on SDK 34 (the target SDK) unless its `@Config` names another, with legacy graphics unless it asks for `@GraphicsMode(NATIVE)`, native SQLite, and the paused main looper, whose frames come every 15 ms. Test JVMs run with `--enable-native-access=ALL-UNNAMED`: conscrypt and Robolectric's native runtime load native libraries through `System::load`, which JDK 25 warns about and a later JDK blocks without it.
 
 Native logic that needs no Android has host tests in `app/src/test/cpp`, built with CMake and a C compiler on Linux or WSL. They cover:
 
@@ -306,22 +306,23 @@ Medians of 3 pages after a warm-up on the same tablet, each model started cool (
 
 ArtCNN, CuNNy and Anime4K:
 
-ArtCNN and CuNNy DS 2x (GPU fp16), ms per page at each tile size, with the tile timing run just before (bench build, app in front, thermal status 0 before and after each size, AC power, medians of 10 pages of 1000x1500 after a warm-up; `AiCheckService --es do time --ez tune true`), then the tile the tile timing picked in that session (A) and in a second one at least 15 min later after 30 s idle (B), and the page time there. The catalog takes the slower page time at a picked tile, rounded up:
+ArtCNN and CuNNy DS 2x (GPU fp16): each size's page time as the tile choice explored it on pages, from a cleared tile store, in two cold sessions 16 min apart (bench build, app in front, thermal status 0, AC power; `AiCheckService --es do explore --ez tune true`): the mean of the counted pages of 1000x1500 (2, or 3 where marked *; the rule takes the median of three), with the size's pace in ms in brackets, the median tile of its counted pages, for the chosen size its explored pages and the 4 after (session 1 / session 2); then the size the pages chose and the median of 10 pages at it. The catalog takes the slowest chosen page time of these and of the earlier pair on AC power below at the same size, rounded up to 10 ms:
 
-| Model | 192 px | 256 px | 384 px | 512 px | Picked A: page ms | Picked B: page ms | Catalog |
+| Model | 192 px | 256 px | 384 px | 512 px | Chosen 1: page ms | Chosen 2: page ms | Catalog |
 |---|---|---|---|---|---|---|---|
-| CuNNy faster | 762 | 768 | 710 | 944 | 384: 710 | 384: 709 | 710 |
-| CuNNy fast | 867 | 873 | 824 | 1084 | 384: 824 | 384: 770 | 830 |
-| CuNNy 4x12 | 1166 | 1186 | 1046 | 1334 | 384: 1046 | 384: 1031 | 1050 |
-| CuNNy 4x16 | 1128 | 1328 | 1128 | 1202 | 384: 1128 | 512: 1228 | 1230 |
-| CuNNy 4x24 | 1448 | 1784 | 1330 | 1704 | 192: 1448 | 512: 1423 | 1450 |
-| CuNNy 4x32 | 1788 | 2302 | 1624 | 1490 | 512: 1490 | 512: 1460 | 1490 |
-| CuNNy 8x32 | 3712 | 3292 | 1456 | 2255 | 256: 3292 | 256: 3276 | 3300 |
-| ArtCNN C4F16 | 1530 | 1384 | 1048 | 1314 | 384: 1048 | 512: 2025 | 2030 |
-| ArtCNN C4F32 | 2058 | 2300 | 1898 | 1596 | 512: 1596 | 192: 2052 | 2060 |
+| CuNNy faster | 889 (16) / 865 (16) | 879 (25) / 866 (24) | 745 (47) / 764 (49) | 1128 (90) / 1085 (89) | 384: 718 | 384: 727 | 730 |
+| CuNNy fast | 1005 (18) / 1025 (19) | 1012 (28) / 993 (28) | 880 (56) / 891 (56) | 1230 (100) / 1305 (107) | 384: 834 | 384: 831 | 850 |
+| CuNNy 4x12 | 1318 (24) / 1362 (24) | 1380 (39) / 1394 (39) | 1142 (74) / 1131 (73) | 1535 (126) / 1504 (124) | 384: 1103 | 384: 1090 | 1110 |
+| CuNNy 4x16 | 1464 (27) / 1296 (24) | 1478 (42) / 1467 (41) | 1343 (87) / 1339 (88) | 1572 (106)* / 1449 (104)* | 384: 1266 | 512: 1324 | 1330 |
+| CuNNy 4x24 | 1864 (33) / 1787 (32) | 1934 (55) / 2005 (57) | 1784 (106) / 1745 (118) | 1948 (144)* / 1583 (132) | 384: 1556 | 512: 1633 | 1640 |
+| CuNNy 4x32 | 2184 (40) / 2068 (38) | 2619 (74) / 2568 (73) | 1930 (129) / 2006 (127)* | 1619 (123)* / 1451 (117) | 512: 1532 | 512: 1510 | 1540 |
+| CuNNy 8x32 | 4273 (60) / 4274 (61) | 4277 (122) / 4250 (121) | 2214 (138) / 2689 (125)* | 2549 (207) / 2639 (214) | 384: 1972 | 384: 1834 | 2090 |
+| ArtCNN C4F16 | 1357 (24) / 1277 (23) | 1578 (45) / 1569 (45) | 1380 (91) / 1393 (93) | 1204 (142) / 1476 (100)* | 512: 1369 | 512: 1214 | 1370 |
+| ArtCNN C4F32 | 2414 (44) / 2283 (42) | 2807 (80) / 2881 (83) | 2430 (166) / 2400 (157) | 1777 (140) / 1800 (133)* | 512: 1744 | 512: 1648 | 1770 |
 
-- The tile timing ranks sizes by a 1000x1500 page's time (tile time x tiles), each size timed back to back after 0.5 s untimed. Five of nine picks matched across the two sessions; the four that differ have two sizes within about 10 % of each other, a size whose GPU clock differs from run to run (C4F16 at 512 px: 1.31 s in A's pages (1.09 s in a third session), 2.03 s in B's with the GPU held at 285 MHz), or a size never timed: in B, C4F32's 384 px tiles timed 169 ms, so 512 px, estimated per pixel at just past 300 ms, was skipped, though it ran faster per tile in A (127-145 ms against 150 at 384 px).
-- CuNNy 8x32 runs a page fastest in 384 px tiles (85 to 130 ms a tile, GPU at 350 to 600 MHz), but its timing finds those tiles at 160 to 210 ms (GPU at 285 to 350 MHz), past the 150 ms bound, so it picks 256 px (3.3 s a page). Untimed settling of 2 or 4 s did not change this; timing on flat blocks instead of noise gave 108-115 ms once, 207-211 ms in the next session.
+- Pages chose the same size in both sessions for 7 of 9 models; 4x16 and 4x24 chose 384 and 512 px, whose pages ran within 5 % of each other. 8x32 chose 384 px both times (1.97 and 1.83 s), its tiles at a 121 to 130 ms median in pages: 512 px tiles ran 207 to 214 ms, past the 200 ms bound. Earlier sessions on USB power ran its 384 px tiles at 140 to 172 ms in pages.
+- A session pair before the third exploring page (same day, same power) chose the same sizes but for CuNNy faster (192 px once: one 192 px page at 10 ms tiles among pages at 15 to 16 ms), CuNNy 4x16 (192 px both times, 1.22 and 1.24 s) and ArtCNN C4F16 (384 and 192 px, within 7 %). At the sizes chosen above it ran CuNNy fast at 0.81 and 0.85 s, 8x32 at 1.88 and 2.09 s and C4F32 at 1.77 and 1.68 s: these set those three catalog times.
+- Earlier rules ranked sizes by a synthetic timing (`TileTuning.VERSION` 2 and 3), and their picks differed between sessions for 3 to 4 of 9 models: the GPU's clock governor gives a timing burst a different clock than pages, in both directions. Pages also get different clocks per tile size: 192 and 256 px tiles ran at 220 to 285 MHz, 512 px ones at 420 to 820 MHz.
 - The light sizes take 30 to 50 % longer than their work per pixel suggests: a tile's fixed cost stays, and the GPU's clock stays at 220 to 285 MHz for them.
 
 Anime4K chains (`ShaderCatalog`, GLES), ms per page in the tiles each picks (388 to 410 px at 1000x1500, 348 to 466 px at 2000x3000), same conditions. 1000x1500 is the catalog time: the slower of two runs, chains of one network shape sharing the slower time. 2000x3000 is one run:

@@ -179,7 +179,8 @@ internal object ModelCheck {
     internal fun oneTile(s: Session, p: Bitmap): Bitmap {
         var side = minOf(p.width, p.height)
         while (true) {
-            val core = TilePlan.core(s.sizeFor(side, side), s.geometry)
+            val size = s.sizeFor(side, side)
+            val core = TilePlan.core(size, s.geometryFor(size))
             if (side <= core) break
             side = core
         }

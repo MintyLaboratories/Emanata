@@ -441,6 +441,12 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         return true
     }
 
+    /** Breaks this text into lines of balanced length. */
+    @SuppressLint("WrongConstant") // Layout's break strategies equal LineBreaker's (Android 10+) and exist from Android 6.
+    private fun TextView.balanceBreaks() {
+        breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+    }
+
     /**
      * Lays [items] out around the hub: as wide as the spacing asks, but small enough that the
      * buttons and their labels stay within [bounds], labels clear of every button and of each
@@ -452,7 +458,6 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
      * together (exhaustive [RingGeometry.place]); where that fails too, the text shrinks on, the
      * same search at each size, down to [textLeast], where the labels then overlap least.
      */
-    @SuppressLint("WrongConstant") // Layout's break strategies equal LineBreaker's (Android 10+) and exist from Android 6.
     private fun lay(items: List<Item>) {
         val root = root ?: return
         val size = buttonSize()
@@ -464,7 +469,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
                 // Its text changes between measures, which reads its layout params before it is placed.
                 layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 maxWidth = labelMax()
-                breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+                balanceBreaks()
                 hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
                 val h = (12 * density).roundToInt()
                 val v = (6 * density).roundToInt()

@@ -148,12 +148,13 @@ android {
         // A fresh JVM every 10 classes: activities tests never destroy stay listening to app singletons,
         // and Robolectric's legacy graphics never frees their themes: up to ~100 MB per class; 20 such
         // classes filled 2 GB, and pages then failed to decode or convert.
-        // Test JVMs in parallel: -PtestForks (default 2). A run past 30 minutes fails instead of hanging.
+        // Test JVMs in parallel: -PtestForks (default 2). A run past -PtestTimeoutMin minutes (default 30)
+        // fails instead of hanging.
         unitTests.all {
             it.maxHeapSize = providers.gradleProperty("testHeap").getOrElse("2g")
             it.forkEvery = 10
             it.maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
-            it.timeout.set(Duration.ofMinutes(30))
+            it.timeout.set(Duration.ofMinutes(providers.gradleProperty("testTimeoutMin").map(String::toLong).getOrElse(30)))
             // Java thread priorities ignored: Windows runs a below-normal thread only when no normal one
             // waits, so on a busy machine the app's background readers (similar books, analysis) stall
             // for minutes; Android's scheduler only weighs them less.

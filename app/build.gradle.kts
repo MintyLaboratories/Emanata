@@ -25,6 +25,7 @@ val appVersionCode = Regex("""(\d{1,5})\.(\d{1,2})(?:\.(\d{1,2}))?""").matchEnti
 // Release signing from outside the repository. Each value comes from the first that is set of:
 // the environment variable EMANATA_SIGNING_<NAME>, the Gradle property emanata.signing.<name> (e.g. in
 // the user's ~/.gradle/gradle.properties), and keystore.properties in the project root (git-ignored).
+// A blank value counts as unset (CI passes an unset secret as ""), so the next source is read.
 // Names: STORE_FILE / storeFile, STORE_PASSWORD / storePassword, KEY_ALIAS / keyAlias, KEY_PASSWORD / keyPassword.
 // None set: the release APK is left unsigned. assembleRelease fails when some but not all are set, or
 // when none are and EMANATA_SIGNING_REQUIRED (or emanata.signing.required) is true.
@@ -34,10 +35,11 @@ val keystoreProps = Properties().apply {
         FileInputStream(keystorePropsFile).use { load(it) }
     }
 }
+fun String?.nonBlank(): String? = this?.takeIf { it.isNotBlank() }
 fun signingValue(env: String, key: String): String? =
-    (providers.environmentVariable("EMANATA_SIGNING_$env").orNull
-        ?: providers.gradleProperty("emanata.signing.$key").orNull
-        ?: keystoreProps.getProperty(key))?.takeIf { it.isNotBlank() }
+    providers.environmentVariable("EMANATA_SIGNING_$env").orNull.nonBlank()
+        ?: providers.gradleProperty("emanata.signing.$key").orNull.nonBlank()
+        ?: keystoreProps.getProperty(key).nonBlank()
 val signing = mapOf(
     "storeFile" to signingValue("STORE_FILE", "storeFile"),
     "storePassword" to signingValue("STORE_PASSWORD", "storePassword"),
@@ -45,8 +47,8 @@ val signing = mapOf(
     "keyPassword" to signingValue("KEY_PASSWORD", "keyPassword"),
 )
 val releaseSigned = signing.values.all { it != null }
-val signingRequired = (providers.environmentVariable("EMANATA_SIGNING_REQUIRED").orNull
-    ?: providers.gradleProperty("emanata.signing.required").orNull).toBoolean()
+val signingRequired = (providers.environmentVariable("EMANATA_SIGNING_REQUIRED").orNull.nonBlank()
+    ?: providers.gradleProperty("emanata.signing.required").orNull.nonBlank()).toBoolean()
 // Why assembleRelease must stop, or null; names the missing values, never their contents.
 val signingProblem: String? = when {
     releaseSigned -> null

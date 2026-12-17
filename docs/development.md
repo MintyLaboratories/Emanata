@@ -113,7 +113,7 @@ The root `VERSION` file holds the version name, `MAJOR.MINOR` or `MAJOR.MINOR.PA
 
 ### Release signing
 
-Each of the four values comes from the first source that sets it:
+Each of the four values comes from the first source that sets it (an empty or blank value counts as unset):
 
 | Value | Environment variable | Gradle property | `keystore.properties` |
 |---|---|---|---|

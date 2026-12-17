@@ -110,11 +110,47 @@ class RemoteChannelTest {
         assertEquals(4, channel.fetches)
     }
 
+    /** [bytes] as a file on a share, holding weakly each array a read fills: [alive] counts those still reachable. */
+    private class Watched(private val bytes: ByteArray) : RemoteInput {
+        private val filled = ArrayList<java.lang.ref.WeakReference<ByteArray>>()
+        override val length: Long = bytes.size.toLong()
+
+        override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
+            synchronized(filled) { if (filled.none { it.get() === buffer }) filled += java.lang.ref.WeakReference(buffer) }
+            if (position >= bytes.size) return -1
+            val n = minOf(count.toLong(), bytes.size - position).toInt()
+            System.arraycopy(bytes, position.toInt(), buffer, offset, n)
+            return n
+        }
+
+        /** Arrays filled so far. */
+        val made: Int get() = synchronized(filled) { filled.size }
+
+        /** Arrays filled that are still reachable, once a garbage collection has run. */
+        fun alive(): Int {
+            System.gc()
+            return synchronized(filled) { filled.count { it.get() != null } }
+        }
+
+        override fun close() {}
+    }
+
+    /** [input]'s live arrays once at most [most], or after a few collections, however many then. */
+    private fun aliveAfterCollection(input: Watched, most: Int): Int {
+        var alive = input.alive()
+        repeat(20) {
+            if (alive <= most) return alive
+            Thread.sleep(10)
+            alive = input.alive()
+        }
+        return alive
+    }
+
     @Test
-    fun aLongStreamedReadReusesTheArraysOfRunsLetGo() {
+    fun aLongReadKeepsAliveOnlyTheRunsKeptAndReadsBackRight() {
         val big = ByteArray(200_000) { (it * 31 + it / 977).toByte() }
-        val input = Bytes(big)
-        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 8192)
+        val input = Watched(big)
+        val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 4096, maxCached = 8192, background = now)
         val out = ByteArrayOutputStream()
         val piece = ByteArray(700)
         while (true) {
@@ -123,16 +159,64 @@ class RemoteChannelTest {
             out.write(piece, 0, n)
         }
         assertArrayEquals(big, out.toByteArray())
-        // About 50 runs of 4 KB; arrays only for the growing ones, the first few full ones and the last.
-        assertTrue("${channel.fetches} runs", channel.fetches > 45)
-        assertTrue("${channel.allocations} arrays", channel.allocations <= 8)
+        // Streams through the same channel, each holding its run and one coming ahead while open.
+        for (at in listOf(0, 60_000, 120_000)) {
+            assertArrayEquals(big.copyOfRange(at, at + 50_000), channel.streamAt(at.toLong(), 50_000).use { it.readBytes() })
+        }
+        // About 50 runs of 4 KB read by the channel and 39 by the streams, each its own array.
+        assertTrue("${input.made} arrays", input.made > 80)
+        // Kept: 8 KB of 4 KB runs. Every other array is the collector's: nothing holds runs let go.
+        val alive = aliveAfterCollection(input, most = 2)
+        assertTrue("$alive arrays alive", alive <= 2)
 
-        // Reads back anywhere still get the file's bytes, never a reused array's old ones.
+        // Reads back anywhere still get the file's bytes.
         val buffer = ByteArray(3000)
         for (at in listOf(150_000L, 3L, 199_000L, 150_500L, 77_777L, 150_000L)) {
             channel.position(at)
             val n = channel.read(buffer, 0, buffer.size)
             assertArrayEquals("at $at", big.copyOfRange(at.toInt(), at.toInt() + n), buffer.copyOf(n))
+        }
+        channel.close()
+        assertEquals("arrays alive once closed", 0, aliveAfterCollection(input, most = 0))
+    }
+
+    /** Bytes [read] allocates on this thread. */
+    private fun allocatedBy(read: () -> Unit): Long {
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().id
+        val before = threads.getThreadAllocatedBytes(id)
+        read()
+        return threads.getThreadAllocatedBytes(id) - before
+    }
+
+    @Test
+    fun readersShareKeptRunsWithoutCopying() {
+        val big = Random(3).let { r -> ByteArray(3 shl 20) { r.nextInt().toByte() } }
+        val page = 1 shl 20
+        /** Reads [page] bytes at [at] kept by [channel], through it and through a stream, in pieces into one buffer. */
+        fun readKept(channel: RemoteChannel, at: Int) {
+            val piece = ByteArray(8192)
+            val dst = ByteBuffer.wrap(piece)
+            channel.position(at.toLong())
+            var left = page
+            while (left > 0) left -= channel.read(dst.apply { clear().limit(minOf(left, piece.size)) })
+            channel.streamAt(at.toLong(), page.toLong()).use { s -> while (s.read(piece, 0, piece.size) >= 0) Unit }
+        }
+        // Once to load the classes on the read path, then measured.
+        for (warm in listOf(true, false)) {
+            val input = Bytes(big)
+            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 64 * 1024, background = now)
+            // A run seeded, and those a stream fetched: all kept.
+            channel.seed(0, big.copyOf(page))
+            channel.streamAt(2L * page, page.toLong()).use { it.readBytes() }
+            val reads = input.reads
+            val allocated = allocatedBy {
+                readKept(channel, 0)
+                readKept(channel, 2 * page)
+            }
+            assertEquals("asked nothing", reads, input.reads)
+            if (!warm) assertTrue("$allocated bytes allocated reading 4 MB kept", allocated < 64 * 1024)
+            channel.close()
         }
     }
 
@@ -164,6 +248,7 @@ class RemoteChannelTest {
         RemoteChannel.heapRoom = heapRoom
         RemoteChannel.heapMax = heapMax
         RemoteChannel.beforeAheadArray = {}
+        RemoteChannel.afterFillSet = {}
     }
 
     @Test
@@ -599,7 +684,7 @@ class RemoteChannelTest {
         val big = ByteArray(40_000) { (it * 7 + it / 251).toByte() }
         val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, maxCached = 4096, background = now)
         // Just before the channel's first run ahead takes an array, a stream keeps a run of its own: past what is kept,
-        // the channel's run, were it kept by then, is let go and its array spare.
+        // the channel's run, were it kept by then, is let go while the channel still reads it.
         var streamed = false
         // Room on any heap, so the run ahead reaches its array whatever the test JVM holds.
         RemoteChannel.heapRoom = { Long.MAX_VALUE / 2 }
@@ -714,6 +799,43 @@ class RemoteChannelTest {
             assertEquals(listOf(0L, 4096L), input.asked.toList())
         } finally {
             input.go.countDown()
+            background.shutdownNow()
+        }
+    }
+
+    @Test
+    fun aRunTakenFreesItsBudgetAsItsBytesComeBeforeItsFillEnds() {
+        val big = ByteArray(20_000) { (it * 7).toByte() }
+        val background = Executors.newSingleThreadExecutor()
+        val budget = RemoteChannel.aheadBytes
+        val held = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        // The first run ahead's thread stops once its bytes are handed over, before its task ends.
+        RemoteChannel.afterFillSet = {
+            if (held.count > 0) {
+                held.countDown()
+                go.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            }
+        }
+        try {
+            val channel = RemoteChannel(Bytes(big), minBlock = 1024, maxBlock = 4096, background = background)
+            channel.streamAt(0, 20_000).use { stream ->
+                val got = ByteArrayOutputStream()
+                got.write(stream.readNBytes(4096))
+                // Taking the run ahead starts the next: only that one is counted, though the taken run's task has not ended.
+                got.write(stream.readNBytes(1))
+                assertTrue(held.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+                assertEquals(budget + 4096, RemoteChannel.aheadBytes)
+                go.countDown()
+                got.write(stream.readBytes())
+                assertArrayEquals(big, got.toByteArray())
+            }
+            channel.close()
+            background.shutdown()
+            assertTrue(background.awaitTermination(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            assertEquals(budget, RemoteChannel.aheadBytes)
+        } finally {
+            go.countDown()
             background.shutdownNow()
         }
     }
@@ -880,15 +1002,15 @@ class RemoteChannelTest {
 
     @Test
     fun streamsAtPlacesAndChannelReadsAtOnceComeWholeThroughTrims() {
-        // Small against the reads, so streams often take runs the channel fetched, and those runs' arrays are often reused.
+        // Small against the reads, so streams often take runs the channel fetched.
         val big = Random(11).let { r -> ByteArray(160_000) { r.nextInt().toByte() } }
         val threads = 8
         val pool = Executors.newFixedThreadPool(threads)
         val background = Executors.newFixedThreadPool(4)
         val budget = RemoteChannel.aheadBytes
         try {
-            repeat(8) { round ->
-                // Few runs kept, so readers keep letting go of each other's runs and the channel reuses their arrays.
+            repeat(40) { round ->
+                // Few runs kept, so readers keep letting go of runs others still read.
                 val channel = RemoteChannel(SharedBytes(big), minBlock = 1024, maxBlock = 8192, maxCached = 32_768, background = background)
                 val start = CountDownLatch(1)
                 val jobs = (0 until threads).map { t ->

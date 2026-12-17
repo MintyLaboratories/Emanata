@@ -338,6 +338,29 @@ class ChannelZipReaderTest {
     }
 
     @Test
+    fun pagesTurnedOneAfterAnotherAskOnceEach() {
+        val random = Random(12)
+        // Info-ZIP's extra fields, pages stored and deflated, as a book made with zip -r.
+        val pages = (0 until 16).map { i ->
+            val data = if (i % 2 == 0) ByteArray(300_000) { random.nextInt().toByte() } else ByteArray(400_000) { random.nextInt(150).toByte() }
+            Page("page $i.jpg", data, stored = i % 2 == 0, local = 13, central = 9)
+        }
+        val bytes = zipOf(pages)
+        val channel = RemoteChannel(SlowShare(bytes, most = 1 shl 20), background = { it.run() })
+        ChannelZipReader(channel, "UTF-8").use { reader ->
+            val opened = channel.fetches
+            for (page in pages) {
+                val before = channel.fetches
+                assertArrayEquals(page.name, page.data, reader.read(reader.entries.first { it.path == page.name }) { it.readBytes() })
+                assertEquals(page.name, 1, channel.fetches - before)
+            }
+            assertEquals(16, channel.fetches - opened)
+            // Each page after the first starts in the bytes its stream before reached past its end: its rest comes as a run ahead.
+            assertEquals(15, channel.aheads)
+        }
+    }
+
+    @Test
     fun anEntryLongerThanARunWhoseDataStartsInTheFirstStreamAsksForNoByteTwice() {
         val random = Random(10)
         // Local extra fields shorter than the directory's, or longer by exactly the slack: the data starts inside the first stream.

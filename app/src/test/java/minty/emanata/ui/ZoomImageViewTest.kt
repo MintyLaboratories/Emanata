@@ -528,6 +528,17 @@ class ZoomImageViewTest {
     }
 
     @Test
+    fun aGlideTargetKeepsItsRowsItsBottomEndOrItsPlace() {
+        // The same rows of a page shown 2 % taller, its bottom end, and kept within the page.
+        assertEquals(-1020f, ZoomImageView.glideTarget(-1000f, toBottom = false, oldShownH = 3000f, shownH = 3060f, bottom = -2590f), 1e-3f)
+        assertEquals(-2590f, ZoomImageView.glideTarget(-1000f, toBottom = true, oldShownH = 3000f, shownH = 3060f, bottom = -2590f), 0f)
+        assertEquals(-2590f, ZoomImageView.glideTarget(-2900f, toBottom = false, oldShownH = 3000f, shownH = 3000f, bottom = -2590f), 0f)
+        // A stand-in shown with no height: the glide ends where it was headed, never at a quotient of zero.
+        assertEquals(-1000f, ZoomImageView.glideTarget(-1000f, toBottom = false, oldShownH = 0f, shownH = 3060f, bottom = -2590f), 0f)
+        assertEquals(0f, ZoomImageView.glideTarget(0f, toBottom = false, oldShownH = 0f, shownH = 3060f, bottom = -2590f), 0f)
+    }
+
+    @Test
     fun aSwappedBitmapKeepsAZoomedPagePannedToItsRightEndThere() {
         val v = view(400, 600, 300, 600, ZoomImageView.FitMode.SCREEN)
         v.zoomTo(2f, 400f, 0f)

@@ -116,10 +116,10 @@ The strength is not part of a processed page's key. It is part of every plain pa
 
 - RCAS runs as native code on the CPU after a resample into a software bitmap, whichever engine resampled the page (`src/main/cpp/rcas.c`, NEON on arm64, in bands on the resampler's workers), at the CPU cost below.
 - Where the native code is not available, `Rcas` in Kotlin runs. The native code matches it bit for bit.
-- A page kept on the GPU (Android 13 and later, where calibration picked it for sharpened pages) is left unsharpened, and the page view sharpens it as it draws it (`PageShader`): at 1:1 from the pixel and its four neighbors, as the CPU sharpens a whole page; zoomed in, after enlarging, at screen pixels.
+- A page kept on the GPU (Android 13 and later, where calibration picked it for sharpened pages) is left unsharpened, and the page view sharpens it as it draws it (`PageShader`): at 1:1 from the pixel and its four neighbors, as the CPU sharpens a whole page. Zoomed in, it enlarges a copy of the page sharpened once that way on the GPU, made as the zoom starts and let go of at fit (as much graphics memory as the page while zoomed).
 - A region rendered alone (a zoomed detail, a band of a tall page) also resamples the one-pixel strips past its edges as their neighbors (its read holds their taps), so it joins the rest without a seam.
 - The GPU zoom shader enlarges a sharpened bitmap as it is, never sharpening it twice.
-- A bitmap no pass sharpened (a quick stand-in, a page kept on the GPU) is sharpened by the zoom shader as it enlarges, the same way (five filtered samples from one window).
+- A bitmap no pass sharpened (a quick stand-in, or a page kept on the GPU when its sharpened copy cannot be made) is sharpened by the zoom shader as it enlarges, the same way (five filtered samples from one window).
 
 ### Sharpening as the page is drawn
 
@@ -127,7 +127,8 @@ Against the CPU path, on synthetic pages (JVM, the host's Skia running the shade
 
 - At 1:1 the result matches the CPU's within 1 code per channel, edges included: past a page's own edges both repeat the edge pixels.
 - A page cut from a larger picture (a half of a spread, a crop) has no source pixels past its edges, so its outermost pixels are sharpened against themselves; the CPU reads the pixels just past the cut.
-- Zoomed in before the detail lands (1.25x to 2.5x): the CPU path enlarges its sharpened page, the GPU sharpens the enlargement at screen pixels. They differ by about 2 codes on average (at most about 30), and look as sharp: the mean step between neighbors is within 1.5 % of each other. Once the zoom settles, the detail drawn over the page is sharpened on the CPU either way.
+- Zoomed in before the detail lands, both enlarge a sharpened page: the CPU's, or the copy sharpened on the GPU. Once the zoom settles, the detail drawn over the page is sharpened on the CPU either way.
+- Sharpening the enlargement at screen pixels every frame instead (1.25x to 2.5x) differs from that by about 2 codes on average (at most about 30) and looks as sharp (the mean step between neighbors within 1.5 %), but on a Snapdragon 8 Gen 1 one full-screen frame at 2.5x took 45.8 ms against 11.4 ms enlarging plainly (off-screen draws, medians of 15).
 - While a page is drawn shrunk (the old page standing in for a new size), it is drawn unsharpened.
 - Below Android 13 there are no runtime shaders: sharpened pages are never kept on the GPU there.
 - A sharpening shader that cannot run is logged, and sharpened pages go back to the CPU path for the rest of the process; a page shown at that moment stays unsharpened until it is decoded again.

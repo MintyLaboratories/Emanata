@@ -1024,8 +1024,8 @@ class ZoomImageView @JvmOverloads constructor(
      * not sharpened already ([BitmapUtils.isSharpened]), and [bitmap] at 1:1 when its
      * sharpening was left to the draw ([BitmapUtils.sharpenedAtDraw]): made on first use, or
      * null where it cannot run, after which the view draws plainly. A sharpening shader that
-     * cannot run gives way to the plain one, and sharpened pages are no longer kept on the GPU
-     * ([NativeResampler.drawSharpeningFailed]).
+     * cannot run gives way to the plain one. Either failing ends keeping sharpened pages on the
+     * GPU ([NativeResampler.drawSharpeningFailed]).
      */
     private fun shader(shaders: Array<PageShader?>, kernel: PageShader.Kernel, colored: Boolean, bitmap: Bitmap, sharpens: Boolean = true): PageShader? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shaderFailed) return null
@@ -1050,6 +1050,8 @@ class ZoomImageView @JvmOverloads constructor(
                 } else {
                     Log.w(TAG, "Page shader unavailable, drawing plainly", it)
                     shaderFailed = true
+                    // Without page shaders nothing sharpens kept pages either.
+                    NativeResampler.drawSharpeningFailed()
                 }
                 invalidate()
             }

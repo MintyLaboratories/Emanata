@@ -875,6 +875,26 @@ class ZoomImageViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPageShaderThatCannotRunEndsKeepingSharpenedPagesToo() {
+        ZoomImageView.shaderDialect = { "not agsl" }
+        NativeResampler.forgetDrawSharpening()
+        try {
+            // A page sharpened on the CPU, enlarged: the plain zoom shader fails first.
+            val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+            v.zoomScaling = Scaling(sharpen = 60)
+            BitmapUtils.sharpenedCopy((v.drawable as BitmapDrawable).bitmap)
+            v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            assertNull(v.shadedBitmap)
+            assertFalse(NativeResampler.sharpensAtDraw)
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+            NativeResampler.forgetDrawSharpening()
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun bitmapsSharpenedOnTheCpuEnlargeWithoutSharpeningAgain() {
         ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
         try {

@@ -180,6 +180,46 @@ class RemoteChannelTest {
         assertEquals("arrays alive once closed", 0, aliveAfterCollection(input, most = 0))
     }
 
+    /** Bytes [read] allocates on this thread. */
+    private fun allocatedBy(read: () -> Unit): Long {
+        val threads = java.lang.management.ManagementFactory.getThreadMXBean() as com.sun.management.ThreadMXBean
+        val id = Thread.currentThread().id
+        val before = threads.getThreadAllocatedBytes(id)
+        read()
+        return threads.getThreadAllocatedBytes(id) - before
+    }
+
+    @Test
+    fun readersShareKeptRunsWithoutCopying() {
+        val big = Random(3).let { r -> ByteArray(3 shl 20) { r.nextInt().toByte() } }
+        val page = 1 shl 20
+        /** Reads [page] bytes at [at] kept by [channel], through it and through a stream, in pieces into one buffer. */
+        fun readKept(channel: RemoteChannel, at: Int) {
+            val piece = ByteArray(8192)
+            val dst = ByteBuffer.wrap(piece)
+            channel.position(at.toLong())
+            var left = page
+            while (left > 0) left -= channel.read(dst.apply { clear().limit(minOf(left, piece.size)) })
+            channel.streamAt(at.toLong(), page.toLong()).use { s -> while (s.read(piece, 0, piece.size) >= 0) Unit }
+        }
+        // Once to load the classes on the read path, then measured.
+        for (warm in listOf(true, false)) {
+            val input = Bytes(big)
+            val channel = RemoteChannel(input, minBlock = 1024, maxBlock = 64 * 1024, background = now)
+            // A run seeded, and those a stream fetched: all kept.
+            channel.seed(0, big.copyOf(page))
+            channel.streamAt(2L * page, page.toLong()).use { it.readBytes() }
+            val reads = input.reads
+            val allocated = allocatedBy {
+                readKept(channel, 0)
+                readKept(channel, 2 * page)
+            }
+            assertEquals("asked nothing", reads, input.reads)
+            if (!warm) assertTrue("$allocated bytes allocated reading 4 MB kept", allocated < 64 * 1024)
+            channel.close()
+        }
+    }
+
     @Test
     fun aZipReadsInPlaceFetchingOnlyWhatItNeeds() {
         val big = ByteArray(3 shl 20) { (it % 251).toByte() }

@@ -201,10 +201,13 @@ Calibration (`Calibrator`, choices in `Calibration`) times decoding and scaling 
 |---|---|---|
 | Resampler on the CPU | 1, 2, one-per-large-core and one-per-core workers | 2000x3000 |
 | Resampler on the GPU | calling thread pinned to the large cores (where there are any) and not | 2000x3000 |
+| Resampler on the GPU, output kept on the GPU | placed alike, where the GPU can keep its output | 2000x3000 |
 | Native JPEG XL decodes | 2, one-per-large-core and one-per-core threads | 4000x6000 |
 | Platform JPEG decodes | pinned and not | 4000x6000 |
 
 The 4000x6000 page is 4K class, as image decode timings use. Pages read ahead get the same setup.
+
+On Android 13 and later, each resample into a software bitmap (CPU, or GPU copying its output back) is timed with the immutable copy the reader makes of every software page it shows. Output kept on the GPU makes no copy.
 
 ### How a run goes
 
@@ -233,6 +236,10 @@ CPU times leave out the UI threads.
 - A ms on a core counts the square of its `cpu_capacity`/1024, as on chips with large and little cores raw CPU time overstates what the little ones cost.
 - Squared capacity matches a battery measurement on a 2 large + 6 little chip, where 8 JPEG XL threads used 19% less energy than the 2 large cores for 2.1x the CPU time. Capacity alone would have picked the large cores.
 - The GPU wins only when more than 20% faster than every CPU setup, since its own power is not measured.
+- Each class of page shown gets its own pick (`Tuning.screen`):
+  - Sharpened pages, whose sharpening reads the pixels on the CPU, and every software bitmap: the CPU or the GPU copying its output back.
+  - Plain pages: the same, or the GPU keeping its output, when that wins against every CPU setup by the same rule. Where both GPU setups win, the one picked as above among the two.
+- The reader logs how each class is resampled, once per change: `NativeResampler: Pages shown plain: gpu kept big`.
 - Platform JPEG decodes stay pinned unless, left to the system, they run on several threads and over 5% faster.
 - Each calibration picks on its own timings, with no regard to the setup in effect, so a setup near the edge may change from one calibration to the next.
 

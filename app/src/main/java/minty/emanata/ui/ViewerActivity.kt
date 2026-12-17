@@ -3778,9 +3778,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         menu.findItem(R.id.menu_book_chapters)?.isVisible = drawer
         menu.findItem(R.id.menu_chapters)?.isVisible = drawer
         menu.findItem(R.id.menu_unhide_pages)?.isEnabled = handHidden() > 0
+        // Hidden, as favorites are, for a copy another app handed over.
         menu.findItem(R.id.menu_drop)?.apply {
             val id = bookId
-            isVisible = id != null && file != null
+            isVisible = id != null && favoriteFile() != null
             setTitle(if (id != null && library.isDropped(id)) R.string.more_undrop else R.string.more_drop)
         }
         return super.onPrepareOptionsMenu(menu)

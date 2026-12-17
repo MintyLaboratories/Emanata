@@ -122,6 +122,14 @@ class ViewerActivityDropTest {
     }
 
     @Test
+    fun aCopyAnotherAppHandedOverOffersNoDrop() {
+        val copy = File(context.cacheDir, "opened").apply { mkdirs() }.let { book.copyTo(File(it, book.name), overwrite = true) }
+        val viewer = launch(copy.absolutePath)
+        assertFalse(viewer.item(R.id.menu_favorites).isVisible)
+        assertFalse(viewer.item(R.id.menu_drop).isVisible)
+    }
+
+    @Test
     fun searchOpensOverTheReaderWithTheBooksName() {
         prefs.searchSites = SearchSites(listOf(SearchSite("Alpha", "https://a.example/s?q={q}")))
         prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "Alpha")

@@ -38,9 +38,11 @@ internal class TileTuning(
          * version (bumped with ncnn or a new timing rule) learns afresh: every model's sizes are
          * timed again at its next open, and fp16 is checked again. 2: sizes timed under steady
          * load until two windows agree, ranked by a page's time. 3: a looser timed bound and
-         * sizes tried on pages. 4: the timing only screens; pages choose ([TileTiming]).
+         * sizes tried on pages. 4: the timing only screens; pages choose ([TileTiming]). 5: pages
+         * held to 200 ms, a third exploring page when two disagree, only pages that ran out of
+         * time drop a size.
          */
-        const val VERSION = 4
+        const val VERSION = 5
 
         /**
          * The key for a model whose files are [model] on [system] (the OS build: its GPU driver

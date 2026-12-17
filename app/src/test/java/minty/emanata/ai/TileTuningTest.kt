@@ -843,7 +843,7 @@ class TileTuningTest {
         assertTrue(a != TileTuning.keyOf("model-a", "build-2"))
         assertTrue(a != TileTuning.keyOf("model-b", "build-1"))
         assertTrue("${TileTuning.VERSION}" in a)
-        assertEquals(4, TileTuning.VERSION)
+        assertEquals(5, TileTuning.VERSION)
     }
 
     @Test

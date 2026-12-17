@@ -124,10 +124,12 @@ interface FileSet {
  * A model the app offers to download: [name] for people, run at [step], [scale] times larger
  * out than in, from [source]. Its ncnn files are [param] and [bin]. [pageMs]: its time for a
  * synthetic 1000 x 1500 page on the reference tablet's GPU, at its own scale, started cool, in
- * the tiles the reader picks for it there ([tiles]; where its picks differ, the slower).
- * [blurb]: what it does, where known. [tiles]: the GPU tile sizes each device chooses among
- * for it by timing ([TileTuning]), where they fit; empty: [TileSizing.DEFAULT_MAX] at most, or
- * for an [untiled] model the largest of [TileSizing.SIZES] that fits.
+ * the tiles the reader's pages choose for it there ([tiles]; where two sessions' choices
+ * differ, the slower); models not timed again since pages choose keep their earlier time or
+ * an estimate. [blurb]: what it does, where known. [tiles]: the GPU tile sizes each device
+ * chooses among for it, where they fit: screened by timing, chosen by pages ([TileTiming]);
+ * empty: [TileSizing.DEFAULT_MAX] at most, or for an [untiled] model the largest of
+ * [TileSizing.SIZES] that fits.
  * [level]: its size in a family of one network's sizes; null for a model in one size.
  * [untiled]: run untiled where a page fits; null for tiles always.
  */

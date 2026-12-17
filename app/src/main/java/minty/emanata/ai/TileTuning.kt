@@ -62,12 +62,14 @@ internal class TileTuning(
  * it ([TileTiming.tileMs]): known to run, as is a size with [pages], so not marked [trying] at
  * a later check. While no size is chosen, [order] holds the sizes that passed the
  * screen and their checks, in the order pages explore them, [pages] each one's counted pages
- * ([PagePace]), [dropped] those whose first counted page ran too slow, and [waited] the opens
- * at which a size still to explore could not be held ([TileTiming.waited]);
- * once one is chosen they stay as measured, its own first pages join its [pages]
- * ([TileTiming.BASE_PAGES]), [misses] counts its pages in a row that drifted after them
- * ([TileTiming.drifted]), and [redo] is set at [TileTiming.SLOW_PAGES] of them: the size runs
- * on until the next open explores afresh ([settled]).
+ * ([PagePace]), [dropped] those whose first counted page ran too slow or whose pages kept
+ * stopping short ([TileTiming.stopped]), [waited] the opens at which a size still to explore
+ * could not be held ([TileTiming.waited]), and [stopped] the pages in a row of the size explored
+ * next that stopped before their last tile; once one is chosen they stay as measured, its own
+ * first pages join its [pages] ([TileTiming.BASE_PAGES]), [misses] counts its pages in a row
+ * that drifted ([TileTiming.drifted]; past the bound also while its first pages join), and
+ * [redo] is set at [TileTiming.SLOW_PAGES] of them: the size runs on until the next open
+ * explores afresh ([settled]).
  */
 internal data class TileChoice(
     val size: Int = 0,
@@ -80,7 +82,8 @@ internal data class TileChoice(
     val dropped: Set<Int> = emptySet(),
     val misses: Int = 0,
     val waited: Int = 0,
-    val redo: Boolean = false
+    val redo: Boolean = false,
+    val stopped: Int = 0
 ) {
     /** True while pages explore [order]: no size chosen yet. */
     val exploring: Boolean
@@ -98,6 +101,16 @@ internal data class TileChoice(
     /** [s]'s time per tile in pages, all between tiles included: the median of its counted pages' ([PagePace.wallUs]), in µs; null before any. */
     fun wallUs(s: Int): Long? = median(pages[s]?.map { it.wallUs })
 
+    /** The margin [s]'s latest page with one ran at ([PagePace.margin]); null when none says. */
+    fun margin(s: Int): Int? = pages[s]?.lastOrNull { it.margin != null }?.margin
+
+    /**
+     * Whether the chosen size's pages are held to [TileTiming.TILE_MS]: its first
+     * [TileTiming.EXPLORE_PAGES] pages (those that explored it) ran within it at their median.
+     */
+    val bounded: Boolean
+        get() = median(pages[size]?.take(TileTiming.EXPLORE_PAGES)?.map { it.pace })?.let { it <= TileTiming.TILE_MS } ?: false
+
     private fun median(v: List<Long>?): Long? = v?.takeIf { it.isNotEmpty() }?.sorted()?.let { p -> (p[(p.size - 1) / 2] + p[p.size / 2]) / 2 }
 
     /**
@@ -112,12 +125,12 @@ internal data class TileChoice(
         return copy(
             size = if (lost) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0,
             order = order.filter { it < failed }, pages = pages.filterKeys { it < failed }, dropped = dropped.filter { it < failed }.toSet(),
-            misses = if (lost) 0 else misses, redo = redo && !lost
+            misses = if (lost) 0 else misses, redo = redo && !lost, stopped = 0
         )
     }
 
     /** Exploration ended and none begun: the sizes are screened afresh. */
-    fun again(): TileChoice = copy(size = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false)
+    fun again(): TileChoice = copy(size = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false, stopped = 0)
 
     companion object {
         /** [size] when the sizes were screened and none passed its check. */
@@ -128,9 +141,10 @@ internal data class TileChoice(
 /**
  * A counted page in one tile size: its tiles' [pace] (ms, the median of those past the first:
  * what a cancel or a page turn waits for), and its time per tile past the first with all it did
- * between tiles ([wallUs], µs: what a page takes).
+ * between tiles ([wallUs], µs: what a page takes), and the [margin] its tiles ran at (null:
+ * not kept, as by an earlier rule), which sets the tiles a page takes in that size.
  */
-internal data class PagePace(val pace: Long, val wallUs: Long)
+internal data class PagePace(val pace: Long, val wallUs: Long, val margin: Int? = null)
 
 /**
  * [TileChoice]s and [mark]s by key, one small file each under [dir]: kept across runs, never backed up
@@ -149,15 +163,16 @@ internal class TileChoices(private val dir: File) {
         fun values(name: String) = named.filter { it.startsWith("$name=") }.map { it.substringAfter('=') }
         val order = values("order").map { it.toInt() }
         val pages = values("page").map { it.split(':') }
-            .groupBy({ it[0].toInt() }, { p -> p[1].toLong().let { PagePace(it, p.getOrNull(2)?.toLong() ?: (it * 1000)) } })
+            .groupBy({ it[0].toInt() }, { p -> p[1].toLong().let { PagePace(it, p.getOrNull(2)?.toLong() ?: (it * 1000), p.getOrNull(3)?.toInt()) } })
         val dropped = values("drop").map { it.toInt() }.toSet()
         val misses = values("misses").map { it.toInt() }.firstOrNull() ?: 0
         val waited = values("waited").map { it.toInt() }.firstOrNull() ?: 0
         val redo = values("redo").firstOrNull() == "1"
-        TileChoice(v[0], v[1], v[2], v[3], ms, order, pages, dropped, misses, waited, redo)
+        val stopped = values("stopped").map { it.toInt() }.firstOrNull() ?: 0
+        TileChoice(v[0], v[1], v[2], v[3], ms, order, pages, dropped, misses, waited, redo, stopped)
             .takeIf {
-                v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && it.waited >= 0 &&
-                    pages.values.flatten().all { p -> p.pace >= 0 && p.wallUs >= 0 }
+                v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && it.waited >= 0 && it.stopped >= 0 &&
+                    pages.values.flatten().all { p -> p.pace >= 0 && p.wallUs >= 0 && (p.margin ?: 0) >= 0 }
             }
     }.getOrNull() ?: TileChoice()
 
@@ -177,9 +192,12 @@ internal class TileChoices(private val dir: File) {
             val tmp = File(dir, file.name + ".tmp")
             val named = choice.tileMs.entries.joinToString("") { (size, ms) -> " $size:$ms" } +
                 choice.order.joinToString("") { " order=$it" } +
-                choice.pages.entries.sortedBy { it.key }.joinToString("") { (size, ms) -> ms.joinToString("") { " page=$size:${it.pace}:${it.wallUs}" } } +
+                choice.pages.entries.sortedBy { it.key }.joinToString("") { (size, ms) ->
+                    ms.joinToString("") { " page=$size:${it.pace}:${it.wallUs}" + (it.margin?.let { m -> ":$m" } ?: "") }
+                } +
                 choice.dropped.sorted().joinToString("") { " drop=$it" } + (if (choice.misses > 0) " misses=${choice.misses}" else "") +
-                (if (choice.waited > 0) " waited=${choice.waited}" else "") + (if (choice.redo) " redo=1" else "")
+                (if (choice.waited > 0) " waited=${choice.waited}" else "") + (if (choice.redo) " redo=1" else "") +
+                (if (choice.stopped > 0) " stopped=${choice.stopped}" else "")
             tmp.writeText(String.format(Locale.ROOT, "%d %d %d %d%s\n", choice.size, choice.ceiling, choice.trying, choice.timings, named))
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { Log.w(TAG, "cannot keep tile choice: ${it.message}") }
@@ -235,26 +253,28 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
 /**
  * Chooses a model's tile size on this device by its pages, among the sizes a timing lets through:
  * - Screen: at an exploration's start each size is timed ([time]) and kept only if it runs, fits
- *   the memory budget and the GPU's buffers, and its timed tiles take at most [SPIKE] times
- *   [TILE_MS] ([screen]); then it must pass its check. The bound is loose on purpose: the GPU's
- *   clock governor gives a timing burst a different clock than real pages, in both directions
- *   (timed tiles ran up to about 2 times slower than page tiles), so a timing does not rank.
+ *   the memory budget and the GPU's buffers, and its timed tiles take at most [SCREEN_MS]
+ *   ([screen]); then it must pass its check. The bound is loose on purpose: the GPU's clock
+ *   governor gives a timing burst a different clock than real pages, in both directions, so a
+ *   timing does not rank.
  * - Explore: pages run in each screened size in turn ([TileChoice.order]: the size the cap would
  *   give first, then the others smallest first). After a switch of size the first paced page is
- *   not counted (the clock ramps), then [EXPLORE_PAGES] are ([explore]); a size whose first
- *   counted page runs past [SPIKE] times [TILE_MS] is dropped at once. A page counts when it ran
- *   all its tiles and has a [pace]. A size an open cannot hold (short of memory) waits for a
- *   later one, [WAIT_OPENS] opens at most ([waited]).
+ *   not counted (the clock ramps), then [EXPLORE_PAGES] are ([heard]); a size whose first
+ *   counted page runs past [SCREEN_MS] is dropped at once, as is one whose pages stop before
+ *   their last tile [STOPPED_PAGES] times in a row ([stopped]). A page counts when it ran all
+ *   its tiles and has a [pace]. A size an open cannot hold (short of memory) waits for a later
+ *   one, [WAIT_OPENS] opens at most ([waited]).
  * - Commit: once every size is explored, dropped or given up waiting: of those explored whose
  *   tile pace is within [TILE_MS] (where a run stops for a cancel, a page turn or the reader's
  *   frames), the one that takes a [PAGE] through soonest at its pages' time per tile, all
- *   between tiles included ([commit]; within [TIE], the smaller); with none within it, the
- *   smallest screened.
- * - Drift: a chosen size's first [BASE_PAGES] pages once chosen join its pace (its two
- *   explored pages may come while the GPU's clock still ramps); after them, its pages running
- *   past [TILE_MS] (when its pace was within it), or more than [DRIFT] slower than its pace,
- *   for [SLOW_PAGES] pages in a row ([drifted]) start a new exploration at the next open, at
- *   most [MAX_TIMINGS] explorations in all under a key ([TileTuning.keyOf]: another OS build or
+ *   between tiles included, and at the margin they ran at ([commit]; within [TIE], the
+ *   smaller); with none within it, the smallest screened.
+ * - Drift: a chosen size explored within [TILE_MS] is held to it ([TileChoice.bounded]): each
+ *   page past it counts, its first pages once chosen included. Those first [BASE_PAGES] pages
+ *   also join its pace (its two explored pages may come while the GPU's clock still ramps);
+ *   after them, a page more than [DRIFT] slower than that pace counts too. [SLOW_PAGES] pages
+ *   in a row ([drifted]) start a new exploration at the next open, at most [MAX_TIMINGS]
+ *   explorations in all under a key ([TileTuning.keyOf]: another OS build or
  *   [TileTuning.VERSION] explores afresh).
  *
  * A timing runs each size as a page loads the GPU: its tiles back to back, untimed until the
@@ -263,16 +283,32 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  */
 internal object TileTiming {
     /**
-     * The longest a tile may take, in ms, as for shader chains ([ShaderSessions.TILE_MS]): the
-     * wait before a cancel or a page turn takes effect. Held to pages' tiles.
+     * The longest a chosen size's tiles may take in pages, in ms: the wait before a cancel or a
+     * page turn takes effect. Held to pages' tiles, for choosing ([commit]) and for drift
+     * ([drifted]). Longer than shader chains' [ShaderSessions.TILE_MS] (150 ms): a chain runs
+     * alike in tiles of any size, so smaller tiles cost it little, while an ncnn model's smaller
+     * tiles can cost seconds a page (CuNNy 8x32 in bench sessions: 384 px tiles at 140 to 172 ms
+     * in pages, 1.92 s a page; 192 px, 4.09 s).
      */
-    const val TILE_MS = 150L
+    const val TILE_MS = 200L
+
+    /**
+     * The most a size's timed tiles may take to pass the screen ([screen]), and its first
+     * counted page's tiles while exploring, in ms: 1.5 times [TILE_MS]. In three bench sessions
+     * timed tiles ran up to 1.9 times slower than the same size's tiles in pages (CuNNy 4x24's
+     * 512 px: timed 229 ms, 119 in pages), and the slowest timed tile of a size pages ran
+     * within [TILE_MS] took 230 ms; no first counted page ran past 228 ms.
+     */
+    const val SCREEN_MS = 300L
 
     /**
      * Counted pages per size while exploring. Two: in two bench sessions of 10 pages per model
      * at a fixed size, the median of two pages was within 6 % of the median of all pages in
      * 15 of 18 series, and the three it missed were runs of several pages at another GPU
      * clock, which three pages did not catch either (median of three: 14 to 32 % off there).
+     * A page time from two explored pages ([pageMsOf]) came within 0 to 11 % of the median of
+     * the 10 pages that followed at the size chosen in 17 of 18 series; in one the 10 pages ran
+     * 29 % slower (CuNNy 4x16's 512 px, a ramping clock). Both are more than [TIE].
      */
     const val EXPLORE_PAGES = 2
 
@@ -293,7 +329,11 @@ internal object TileTiming {
      */
     val PAGE = Dims(1000, 1500)
 
-    /** Page times within this share of the least count as equal: the smaller size wins, with the shorter stop and less memory. */
+    /**
+     * Page times within this share of the least count as equal: the smaller size wins, with the
+     * shorter stop and less memory. Narrower than two explored pages' error ([EXPLORE_PAGES]):
+     * of two sizes within about 10 %, either may win.
+     */
     const val TIE = 0.05
 
     /** Two windows' tile times agree within this share of the lesser, or within [AGREE_MS]. */
@@ -306,14 +346,16 @@ internal object TileTiming {
     const val MAX_BURST = 64
 
     /**
-     * A size whose tile would take more than this many times [TILE_MS] at the least time per
-     * pixel of the sizes below is not timed: twice the screen's bound, as larger tiles often
-     * run cheaper per pixel on a GPU (ArtCNN C4F32: 512 px tiles timed 127-145 ms, 384 px 150-169).
+     * A size whose tile would take more than this many ms at the least time per pixel of the
+     * sizes below is not timed: 1.5 times [SCREEN_MS], as larger tiles often run cheaper per
+     * pixel on a GPU (ArtCNN C4F32: 512 px estimated at 300 ms from 384 px's 169, timed 127 to
+     * 145 ms). The highest estimate in three bench sessions was 370 ms (CuNNy 8x32's 512 px,
+     * timed 207 to 216). It limits how long a timed tile may hold up a page turn at a first open.
      */
-    const val SKIP_PAST = 4.0
+    const val SKIP_MS = 450L
 
-    /** Times past [TILE_MS] a size's timed tiles may take, and pages' tiles while exploring. */
-    const val SPIKE = 2
+    /** Pages in a row of the size explored next that stop before their last tile before it is dropped ([stopped]). */
+    const val STOPPED_PAGES = 5
 
     /** The most explorations of a model's sizes on a device. */
     const val MAX_TIMINGS = 3
@@ -371,8 +413,8 @@ internal object TileTiming {
      * [model]'s tiles of each of [sizes] at [geometry], on noise, read back whole as a page's
      * tiles are, smallest first, each as [pacing] says (its first run, untimed, sets up the
      * GPU's work for that shape), its buffers freed before another size runs (as after a page).
-     * Stops at a size that fails, whose tiles take past [SPIKE] times [TILE_MS], or that would
-     * take past [SKIP_PAST] times [TILE_MS] at the least time per pixel of the sizes below.
+     * Stops at a size that fails, whose tiles take past [SCREEN_MS], or that would take past
+     * [SKIP_MS] at the least time per pixel of the sizes below.
      * [hold] (the reader turning a page or zooming) is read after every run: no run starts while
      * it holds, and the size then settles again, up to [HELD_RETRIES] times (past that, its
      * settling or window goes on after the wait). [trying] hears each size before
@@ -446,7 +488,7 @@ internal object TileTiming {
                     if (done.size >= 2) {
                         val a = median(done[done.size - 2])
                         val b = median(window)
-                        if (agree(a, b) || minOf(a, b) > TILE_MS * SPIKE) break
+                        if (agree(a, b) || minOf(a, b) > SCREEN_MS) break
                     }
                 }
                 return done
@@ -456,7 +498,7 @@ internal object TileTiming {
             for (size in asc) {
                 // The least time per pixel so far, at this size: an estimate, to spare timing a size far past the bound.
                 val pace = timed.minOfOrNull { it.ms.toDouble() / it.size / it.size }
-                if (pace != null && pace * size * size > TILE_MS * SKIP_PAST) break
+                if (pace != null && pace * size * size > SKIP_MS) break
                 trying(size)
                 val w = windows(size)
                 if (w == null) {
@@ -465,7 +507,7 @@ internal object TileTiming {
                 }
                 val t = Timing(size, w, peakBytes = peaks[size] ?: 0L)
                 timed += t
-                if (t.ms > TILE_MS * SPIKE) break
+                if (t.ms > SCREEN_MS) break
             }
         } finally {
             dst.recycle()
@@ -496,12 +538,12 @@ internal object TileTiming {
 
     /**
      * The sizes of [timings] that pass the screen at [geometry], smallest first: they ran, every
-     * tile read took at most [SPIKE] times [TILE_MS], they held no more working memory than
-     * [budgetBytes], and they fit the margins. The timing does not rank them.
+     * tile read took at most [SCREEN_MS], they held no more working memory than [budgetBytes],
+     * and they fit the margins. The timing does not rank them.
      */
     fun screen(timings: List<Timing>, geometry: Geometry, budgetBytes: Long = Long.MAX_VALUE): List<Int> =
         timings.filter {
-            !it.failed && it.medians.isNotEmpty() && it.ms <= TILE_MS * SPIKE && it.peakBytes <= budgetBytes && TilePlan.fits(it.size, geometry)
+            !it.failed && it.medians.isNotEmpty() && it.ms <= SCREEN_MS && it.peakBytes <= budgetBytes && TilePlan.fits(it.size, geometry)
         }.map { it.size }.sorted()
 
     /** [sizes] in the order pages explore them: [first] (the size the cap gives) when among them, then the others smallest first. */
@@ -530,6 +572,12 @@ internal object TileTiming {
     fun pageMsOf(choice: TileChoice, size: Int, geometry: Geometry, page: Dims = PAGE): Long? = choice.wallUs(size)?.let { it * tilesFor(page, size, geometry) / 1000 }
 
     /**
+     * [g] at the margin [choice]'s pages of [size] ran at ([TileChoice.margin]): the geometry
+     * for a size not checked at this open, whose pages may have run wider; [g] when none says.
+     */
+    fun atMargin(choice: TileChoice, size: Int, g: Geometry): Geometry = choice.margin(size)?.let { g.copy(context = it) } ?: g
+
+    /**
      * The size a page of a session runs in, of the sizes [available] to it (checked at its
      * open, each at [geometry] of it): the size chosen; while exploring, the next to explore,
      * else the best explored so far ([commit]); [fallback] when none of them is available.
@@ -547,30 +595,47 @@ internal object TileTiming {
      * [choice] after a counted [page] in [size] tiles, each size's tiles at [geometry] of it,
      * in [session] (an id of the session hearing it, not 0), which may run [available] sizes:
      * - exploring: the page joins [size]'s pages when it is the size explored next; a first
-     *   counted page whose tiles ran past [SPIKE] times [TILE_MS] drops it; once every size of
+     *   counted page whose tiles ran past [SCREEN_MS] drops it; once every size of
      *   [TileChoice.order] is explored or dropped, the size is chosen ([done]), also on any
      *   counted page when the last size left to explore was taken out ([TileChoice.below]);
-     * - chosen: a page in it joins its pages until it has [EXPLORE_PAGES] and [BASE_PAGES];
-     *   after them, a page that [drifted] counts a miss (one that did not clears them); at
-     *   [SLOW_PAGES] the next open explores again ([TileChoice.redo]), [MAX_TIMINGS] times at most.
+     * - chosen: a page in it joins its pages until it has [EXPLORE_PAGES] and [BASE_PAGES]
+     *   (such a page counts a miss only past [TILE_MS], when [TileChoice.bounded]); after them,
+     *   a page that [drifted] counts a miss. A page that does not clears them; at [SLOW_PAGES]
+     *   the next open explores again ([TileChoice.redo]), [MAX_TIMINGS] times at most.
      */
     fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: (Int) -> Geometry, available: Collection<Int>): TileChoice {
         if (choice.size > 0) {
             if (choice.redo || size != choice.size) return choice
             val have = choice.pages[size].orEmpty()
-            if (have.size < EXPLORE_PAGES + BASE_PAGES) return choice.copy(pages = choice.pages + (size to have + page))
-            if (!drifted(choice, page.pace)) return choice.copy(misses = 0)
-            if (choice.misses + 1 < SLOW_PAGES) return choice.copy(misses = choice.misses + 1)
-            return choice.copy(misses = 0, redo = choice.timings < MAX_TIMINGS)
+            val joins = have.size < EXPLORE_PAGES + BASE_PAGES
+            val c = if (joins) choice.copy(pages = choice.pages + (size to have + page)) else choice
+            val slow = if (joins) c.bounded && page.pace > TILE_MS else drifted(c, page.pace)
+            if (!slow) return c.copy(misses = 0)
+            if (c.misses + 1 < SLOW_PAGES) return c.copy(misses = c.misses + 1)
+            return c.copy(misses = 0, redo = c.timings < MAX_TIMINGS)
         }
         if (!choice.exploring) return choice
         if (choice.next(choice.order) == 0 || size != choice.next(available)) return done(choice, geometry)
         val first = choice.pages[size].isNullOrEmpty()
         val c = choice.copy(
             pages = choice.pages + (size to choice.pages[size].orEmpty() + page),
-            dropped = if (first && page.pace > TILE_MS * SPIKE) choice.dropped + size else choice.dropped
+            dropped = if (first && page.pace > SCREEN_MS) choice.dropped + size else choice.dropped,
+            stopped = 0
         )
         return done(c, geometry)
+    }
+
+    /**
+     * [choice] after a page in [size] tiles that stopped before its last tile (heat, its time
+     * limit), each size's tiles at [geometry] of it, in a session that may run [available]
+     * sizes: while [size] is the size explored next, the page counts toward
+     * [TileChoice.stopped]; at [STOPPED_PAGES] in a row, with none counted between, the size
+     * is dropped ([done]), so an exploration never waits on a size whose pages never end.
+     */
+    fun stopped(choice: TileChoice, size: Int, geometry: (Int) -> Geometry, available: Collection<Int>): TileChoice {
+        if (!choice.exploring || size != choice.next(available)) return choice
+        if (choice.stopped + 1 < STOPPED_PAGES) return choice.copy(stopped = choice.stopped + 1)
+        return done(choice.copy(dropped = choice.dropped + size, stopped = 0), geometry)
     }
 
     /** [c] with a size chosen ([commit]) when it explores and every size of its order is explored or dropped; else [c]. */
@@ -598,19 +663,23 @@ internal object TileTiming {
 
     /**
      * Whether a page whose tiles ran at [pace] ms drifted from [choice]'s chosen size: past
-     * [TILE_MS] when its pace in pages was within it, or past [DRIFT] slower than that pace.
-     * False for a size no page measured.
+     * [TILE_MS] when the size was explored within it ([TileChoice.bounded]), or past [DRIFT]
+     * slower than its pace in pages. False for a size no page measured.
      */
     fun drifted(choice: TileChoice, pace: Long): Boolean {
         val was = choice.pace(choice.size) ?: return false
-        return was <= TILE_MS && pace > TILE_MS || pace > was * (1 + DRIFT)
+        return choice.bounded && pace > TILE_MS || pace > was * (1 + DRIFT)
     }
 
     /** Each size of [timings] that ran, and its tile time ([Timing.ms]), as the screen saw it. */
     fun tileMs(timings: List<Timing>): Map<Int, Long> = timings.filter { !it.failed && it.medians.isNotEmpty() }.associate { it.size to it.ms }
 
-    /** A page's run ([stats]) as a counted page: its [pace], and its time per tile past the first with all between them; null without a pace. */
-    fun pagePace(stats: RunStats): PagePace? = pace(stats)?.let { PagePace(it, max(0L, stats.totalMs - stats.tileMs[0]) * 1000 / (stats.tiles - 1)) }
+    /**
+     * A page's run ([stats]) as a counted page: its [pace], its time per tile past the first with
+     * all between them, and the [margin] its tiles ran at; null without a pace.
+     */
+    fun pagePace(stats: RunStats, margin: Int? = null): PagePace? =
+        pace(stats)?.let { PagePace(it, max(0L, stats.totalMs - stats.tileMs[0]) * 1000 / (stats.tiles - 1), margin) }
 
     /** A page's tiles past the first ([stats]), at least [PACED_TILES], at their median; null with fewer. */
     fun pace(stats: RunStats): Long? {

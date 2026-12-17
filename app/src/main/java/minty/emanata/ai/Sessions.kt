@@ -139,10 +139,11 @@ object TileSizing {
     const val DEFAULT_MAX = 192
 
     /**
-     * The sizes a catalog model's GPU tiles are chosen among by timing on the device
-     * ([TileTiming]), where they fit: on the reference tablet a 1000 x 1500 page took CuNNy
-     * 8x32 DS 2.9 s in 192 px tiles and 1.4 s in 384 px ones, ArtCNN C4F32 DS 2.0 s and 1.5 s
-     * in 512 px ones, while OpenComic AI's compact 2x upscaler was fastest in 192 px tiles.
+     * The sizes a catalog model's GPU tiles are chosen among on the device, where they fit:
+     * screened by timing, chosen by pages ([TileTiming]). On the reference tablet a 1000 x 1500
+     * page took CuNNy 8x32 DS 2.9 s in 192 px tiles and 1.4 s in 384 px ones, ArtCNN C4F32 DS
+     * 2.0 s and 1.5 s in 512 px ones, while OpenComic AI's compact 2x upscaler was fastest in
+     * 192 px tiles.
      */
     val CANDIDATES = listOf(192, 256, 384, 512)
 
@@ -545,10 +546,12 @@ internal object Sessions {
                             // No size to explore passed: those whose check failed leave the exploration; with none left, this size is chosen.
                             if (slot != null && failed.isNotEmpty()) slot.update { c -> c.copy(order = c.order - failed.toSet(), pages = c.pages - failed.toSet()) }
                             val at = g
-                            slot?.let { waited(it, name, precision, emptyList()) { at } }
+                            // This size at its checked margin; the others at the margin their pages ran at.
+                            val geometryOf = slot?.let { s -> { other: Int -> if (other == size) at else TileTiming.atMargin(s.choice, other, at) } }
+                            slot?.let { waited(it, name, precision, emptyList(), geometryOf!!) }
                             if (slot != null && (slot.choice.size <= 0 && !slot.choice.exploring || choiceFailed)) slot.update { it.copy(size = size, trying = 0, misses = 0) }
                             val tooLarge = slot?.takeIf { size > maxTile }?.let { s -> { failed: Int -> (failed > maxTile).also { if (it) s.failed(failed) } } }
-                            val paced = slot?.let { s -> hearer(s, name, { at }, listOf(size)) }
+                            val paced = slot?.let { s -> hearer(s, name, geometryOf!!, listOf(size)) }
                             val px = size.toLong() * size
                             val perPixel = max(measured * element / 4, check.peakBytes / px)
                             // The check's last run was a tile of this size: its largest buffer grows with the tile's pixels.
@@ -590,7 +593,8 @@ internal object Sessions {
                         val sizesRun = passed.keys.toList()
                         val fallback = usual.firstOrNull { it in passed } ?: sizesRun.min()
                         val base = passed.getValue(fallback)
-                        val geometryOf = { size: Int -> passed[size] ?: base }
+                        // Sizes checked at this open at their margin; the others at the margin their pages ran at.
+                        val geometryOf = { size: Int -> passed[size] ?: TileTiming.atMargin(slot.choice, size, base) }
                         val c = waited(slot, name, precision, sizesRun, geometryOf)
                         val pick = { _: Int, _: Int -> TileTiming.sizeToRun(slot.choice, geometryOf, sizesRun, fallback) }
                         val tooLarge = { size: Int -> (size > maxTile).also { if (it) slot.failed(size) } }
@@ -653,22 +657,33 @@ internal object Sessions {
      * [available] tile sizes, does with each page's run: a page that ran all its tiles, in the
      * size of the session's paced page before it (after a switch the clock ramps), counts toward
      * [slot]'s choice ([TileTiming.heard]): it explores the sizes, chooses one, or holds the one
-     * chosen to its pages. The choice is kept after every counted page.
+     * chosen to its pages. A page in the size explored next that stopped before its last tile
+     * counts toward dropping it ([TileTiming.stopped]). The choice is kept after every such page.
      */
     private fun hearer(slot: TileSlot, name: String, geometry: (Int) -> Geometry, available: List<Int>): (RunStats) -> Unit {
         // The tile size of this session's latest paced page.
         var last = 0
         return hear@{ stats ->
             val size = stats.size
-            val page = TileTiming.pagePace(stats) ?: return@hear
-            val counted = size > 0 && size == last && stats.tiles >= stats.planned
+            val page = TileTiming.pagePace(stats, if (size > 0) geometry(size).margin else null) ?: return@hear
+            val switched = size != last
             last = size
-            if (!counted) return@hear
+            if (size <= 0) return@hear
+            if (stats.tiles < stats.planned) {
+                var was = slot.choice
+                val now = slot.update { c -> TileTiming.stopped(c.also { was = it }, size, geometry, available) }
+                if (size in now.dropped && size !in was.dropped) {
+                    Log.i(TAG, "$name: $size px pages stopped before their last tile ${TileTiming.STOPPED_PAGES} times in a row: dropped" + if (now.size > 0) "; ${now.size} px chosen by pages" else "")
+                }
+                return@hear
+            }
+            if (switched) return@hear
             var was = slot.choice
             val now = slot.update { c -> TileTiming.heard(c.also { was = it }, size, page, geometry, available) }
             if (now == was) return@hear
             val ms = page.wallUs * TileTiming.tilesFor(TileTiming.PAGE, size, geometry(size)) / 1000
             val took = "$size px tiles took ${page.pace} ms in a page ($ms ms a ${TileTiming.PAGE.width}x${TileTiming.PAGE.height} page)"
+            val past = "past ${if (was.bounded) "${TileTiming.TILE_MS} ms or " else ""}their pace (${now.pace(was.size)} ms) by ${(TileTiming.DRIFT * 100).toInt()} %"
             when {
                 was.exploring && now.size > 0 -> Log.i(
                     TAG, "$name: $took; ${now.size} px chosen by pages: " + now.order.joinToString { s ->
@@ -676,16 +691,13 @@ internal object Sessions {
                     }
                 )
                 was.exploring -> Log.i(
-                    TAG, "$name: $took, " + if (size in now.dropped) "past ${TileTiming.TILE_MS * TileTiming.SPIKE} ms: dropped" else "page ${now.pages[size]?.size} of ${TileTiming.EXPLORE_PAGES}"
+                    TAG, "$name: $took, " + if (size in now.dropped) "past ${TileTiming.SCREEN_MS} ms: dropped" else "page ${now.pages[size]?.size} of ${TileTiming.EXPLORE_PAGES}"
                 )
+                now.redo && !was.redo -> Log.i(TAG, "$name: $took, $past for ${TileTiming.SLOW_PAGES} pages in a row: explored again at the next open")
+                now.misses > was.misses -> Log.i(TAG, "$name: $took, $past: ${now.misses} of ${TileTiming.SLOW_PAGES}")
                 now.pages[size].orEmpty().size > was.pages[size].orEmpty().size -> if (now.pages[size]?.size == TileTiming.EXPLORE_PAGES + TileTiming.BASE_PAGES) Log.i(
                     TAG, "$name: $took; ${now.pages[size]?.size} pages give it a pace of ${now.pace(size)} ms, held to from now on"
                 )
-                now.redo && !was.redo -> Log.i(
-                    TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace (${was.pace(was.size)} ms) for " +
-                        "${TileTiming.SLOW_PAGES} pages in a row: explored again at the next open"
-                )
-                now.misses > was.misses -> Log.i(TAG, "$name: ${was.size} px tiles took ${page.pace} ms in a page, past their pace (${was.pace(was.size)} ms): ${now.misses} of ${TileTiming.SLOW_PAGES}")
             }
         }
     }

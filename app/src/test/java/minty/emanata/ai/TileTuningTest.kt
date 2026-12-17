@@ -36,7 +36,15 @@ class TileTuningTest {
     private fun TileTiming.heard(c: TileChoice, size: Int, pace: Long, g: Geometry, available: Collection<Int>) = heard(c, size, PagePace(pace, pace * 1000), g, available)
 
     private val bound = TileTiming.TILE_MS
-    private val spike = TileTiming.TILE_MS * TileTiming.SPIKE
+    private val spike = TileTiming.SCREEN_MS
+
+    @Test
+    fun theBoundsArePagesTwoHundredMsAndTheScreensThreeHundred() {
+        assertEquals(200L, TileTiming.TILE_MS)
+        assertEquals(300L, TileTiming.SCREEN_MS)
+        assertEquals(450L, TileTiming.SKIP_MS)
+        assertEquals("shader chains keep theirs", 150L, ShaderSessions.TILE_MS)
+    }
 
     // ------------------------------------------------------------------ the screen
 
@@ -99,16 +107,16 @@ class TileTuningTest {
         // 512 px at 118 ms (12 tiles: 1,416 ms) against 384 px at 70 (15: 1,050 ms).
         assertEquals(384, TileTiming.commit(explored(mapOf(384 to 70L, 512 to 118L)), g))
         assertEquals(512, TileTiming.commit(explored(mapOf(384 to 70L, 512 to 80L)), g))
-        // The bound is held to pages: 512 px faster a page, but its tiles past 150 ms.
-        assertEquals(384, TileTiming.commit(explored(mapOf(384 to 140L, 512 to bound + 1)), g))
-        assertEquals("at the bound", 512, TileTiming.commit(explored(mapOf(384 to 140L, 512 to bound)), g))
+        // The bound is held to pages: 512 px faster a page, but its tiles past it.
+        assertEquals(384, TileTiming.commit(explored(mapOf(384 to 170L, 512 to bound + 1)), g))
+        assertEquals("at the bound", 512, TileTiming.commit(explored(mapOf(384 to 170L, 512 to bound)), g))
         // Page times within 5 % go to the smaller size: 24 tiles of 256 px against 6 of 512 on a 1x model without margin.
         val plain = Geometry(1, 0, 0)
         assertEquals(256, TileTiming.commit(explored(mapOf(256 to 32L, 512 to 134L)), plain))
         assertEquals(512, TileTiming.commit(explored(mapOf(256 to 32L, 512 to 115L)), plain))
         // None within the bound: the smallest, dropped or not.
-        assertEquals(256, TileTiming.commit(explored(mapOf(256 to 160L, 384 to 200L)), g))
-        assertEquals(256, TileTiming.commit(explored(mapOf(256 to 400L, 384 to 200L), dropped = setOf(256)), g))
+        assertEquals(256, TileTiming.commit(explored(mapOf(256 to bound + 10, 384 to bound + 50)), g))
+        assertEquals(256, TileTiming.commit(explored(mapOf(256 to 400L, 384 to bound + 50), dropped = setOf(256)), g))
         // Only sizes explored count: one page, or dropped, is not enough to be chosen.
         assertEquals(384, TileTiming.commit(TileChoice(order = listOf(384, 512), pages = mapOf(384 to pp(140L, 140L), 512 to pp(40L))), g))
         assertEquals(384, TileTiming.commit(explored(mapOf(384 to 140L, 512 to 40L), dropped = setOf(512)), g))
@@ -126,6 +134,14 @@ class TileTuningTest {
         val wide384 = TileChoice(order = listOf(192, 384), pages = mapOf(192 to pp(22, 22), 384 to pp(70, 70)))
         assertEquals(384, TileTiming.commit(wide384, m7))
         assertEquals("384 px at a margin of 40: more tiles", 192, TileTiming.commit(wide384, { s -> if (s == 384) Geometry(2, 0, 40) else m7 }))
+        // A size not checked at this open: at the margin its pages ran at, when they say.
+        val ranWide = wide384.copy(pages = wide384.pages + (384 to List(2) { PagePace(70, 70_000, 40) }))
+        assertEquals(40, ranWide.margin(384))
+        assertNull(ranWide.margin(192))
+        assertEquals(Geometry(2, 0, 40), TileTiming.atMargin(ranWide, 384, m7))
+        assertEquals("no margin kept", m7, TileTiming.atMargin(ranWide, 192, m7))
+        assertEquals(192, TileTiming.commit(ranWide, { s -> TileTiming.atMargin(ranWide, s, m7) }))
+        assertEquals(70L * TileTiming.tilesFor(TileTiming.PAGE, 384, Geometry(2, 0, 40)), TileTiming.pageMsOf(ranWide, 384, TileTiming.atMargin(ranWide, 384, m7)))
     }
 
     @Test
@@ -201,6 +217,29 @@ class TileTuningTest {
     }
 
     @Test
+    fun aSizeWhosePagesKeepStoppingShortIsDropped() {
+        val g = Geometry(2, 0, 9)
+        val all = listOf(192, 256, 384)
+        var c = TileChoice(order = all, pages = mapOf(192 to pp(40L, 40L)))
+        assertEquals("another size's page says nothing", c, TileTiming.stopped(c, 384, { g }, all))
+        repeat(TileTiming.STOPPED_PAGES - 1) { c = TileTiming.stopped(c, 256, { g }, all) }
+        assertEquals(TileTiming.STOPPED_PAGES - 1, c.stopped)
+        // A counted page between: the count starts over.
+        val counted = TileTiming.heard(c, 256, 50, g, all)
+        assertEquals(0, counted.stopped)
+        assertEquals(1, TileTiming.stopped(counted, 256, { g }, all).stopped)
+        // The fifth in a row: dropped, the next size explored.
+        c = TileTiming.stopped(c, 256, { g }, all)
+        assertEquals(setOf(256), c.dropped)
+        assertEquals(0, c.stopped)
+        assertEquals(384, c.next(all))
+        // The last size to explore dropped so: the explored ones choose.
+        repeat(TileTiming.STOPPED_PAGES) { c = TileTiming.stopped(c, 384, { g }, all) }
+        assertEquals(192, c.size)
+        assertEquals("chosen: nothing counts", c, TileTiming.stopped(c, 192, { g }, all))
+    }
+
+    @Test
     fun aSizeNoOpenCanHoldLeavesTheExplorationAfterThreeOpens() {
         val g = Geometry(2, 0, 9)
         val two = listOf(192, 384)
@@ -271,10 +310,14 @@ class TileTuningTest {
         assertFalse(TileTiming.drifted(chosen, 96))
         assertFalse("within 25 % and the bound", TileTiming.drifted(chosen, 120))
         assertTrue("past 25 %", TileTiming.drifted(chosen, 121))
-        assertTrue("past the bound", TileTiming.drifted(chosen.copy(pages = mapOf(384 to pp(140L, 140L))), bound + 1))
-        val slow = chosen.copy(size = 192, pages = mapOf(192 to pp(160L, 160L)))
-        assertFalse("chosen past the bound: only 25 % slower counts", TileTiming.drifted(slow, 200))
-        assertTrue(TileTiming.drifted(slow, 201))
+        val near = chosen.copy(pages = mapOf(384 to pp(180L, 180L)))
+        assertTrue(near.bounded)
+        assertFalse("at the bound, within 25 %", TileTiming.drifted(near, bound))
+        assertTrue("past the bound, within 25 %", TileTiming.drifted(near, bound + 1))
+        val slow = chosen.copy(size = 192, pages = mapOf(192 to pp(bound + 40, bound + 40)))
+        assertFalse(slow.bounded)
+        assertFalse("chosen past the bound: only 25 % slower counts", TileTiming.drifted(slow, 300))
+        assertTrue(TileTiming.drifted(slow, 301))
         assertFalse("no page measured it", TileTiming.drifted(TileChoice(192), 400))
         // Pages in a row: a page that does not drift clears the count; another size's page says nothing.
         var c = chosen
@@ -297,6 +340,37 @@ class TileTuningTest {
         val lost = redo.below(384)
         assertEquals(TileChoice(ceiling = 383, timings = 1, order = listOf(192), pages = mapOf(192 to pp(49L, 49L))), lost)
         assertEquals(192, TileTiming.waited(lost, listOf(192), { g }).size)
+    }
+
+    @Test
+    fun aSizeChosenWithinTheBoundIsHeldToItFromItsFirstPagesOn() {
+        val g = Geometry(2, 0, 9)
+        fun TileChoice.page(pace: Long) = TileTiming.heard(this, size, PagePace(pace, pace * 1000), { g }, listOf(size))
+        val chosen = explored(mapOf(192 to 49L, 384 to bound - 10)).copy(size = 384, timings = 1)
+        assertTrue(chosen.bounded)
+        // Its first pages once chosen run past the bound: each counts, though they join its pace; the third in a row explores again.
+        var c = chosen
+        repeat(TileTiming.SLOW_PAGES - 1) { c = c.page(bound + 10) }
+        assertEquals(TileTiming.SLOW_PAGES - 1, c.misses)
+        assertEquals(TileTiming.EXPLORE_PAGES + TileTiming.SLOW_PAGES - 1, c.pages[384]?.size)
+        assertTrue(c.page(bound + 10).redo)
+        // Not in a row: they set its pace (past the bound), and later pages past the bound still count, though within 25 % of it.
+        var b = chosen
+        listOf(bound + 10, bound - 10, bound + 10, bound - 10).forEach { b = b.page(it) }
+        assertEquals(0, b.misses)
+        assertEquals(TileTiming.EXPLORE_PAGES + TileTiming.BASE_PAGES, b.pages[384]?.size)
+        assertFalse("within 25 % of its pace", bound + 10 > b.pace(384)!! * (1 + TileTiming.DRIFT))
+        repeat(TileTiming.SLOW_PAGES - 1) { b = b.page(bound + 10) }
+        assertEquals(TileTiming.SLOW_PAGES - 1, b.misses)
+        assertTrue(b.page(bound + 10).redo)
+        // A size explored past the bound (none within it) is held to 25 % alone, its first pages included.
+        val past = explored(mapOf(192 to bound + 20, 384 to bound + 50)).copy(size = 192, timings = 1)
+        assertFalse(past.bounded)
+        var p = past
+        repeat(TileTiming.BASE_PAGES) { p = p.page(bound + 60) }
+        assertEquals(0, p.misses)
+        assertEquals(TileTiming.EXPLORE_PAGES + TileTiming.BASE_PAGES, p.pages[192]?.size)
+        assertFalse(TileTiming.drifted(p, bound + 60))
     }
 
     @Test
@@ -472,11 +546,16 @@ class TileTuningTest {
     @Test
     fun aSizeFarPastTheBoundIsNotTried() {
         val now = longArrayOf(0)
-        // 192 at 160 ms: 384 would take about 640, past twice the screen's bound.
+        // 192 at 160 ms: 384 would take about 640, past the skip's bound.
         val m = Clocked(FakeModel(), now) { w -> if (w <= 192) 160 else 1000 }
         val t = TileTiming.time(m, listOf(192, 384), Geometry(2, 0, 5), { now[0] }, { false })
         assertFalse(384 in m.widths)
         assertEquals(listOf(192), t.map { it.size })
+        // 192 at 112 ms puts 384 at 448, within it; at 113, 452, past it.
+        val within = Clocked(FakeModel(), now) { w -> if (w <= 192) 112 else 250 }
+        assertEquals(listOf(192, 384), TileTiming.time(within, listOf(192, 384), Geometry(2, 0, 5), { now[0] }, { false }).map { it.size })
+        val past = Clocked(FakeModel(), now) { w -> if (w <= 192) 113 else 250 }
+        assertEquals(listOf(192), TileTiming.time(past, listOf(192, 384), Geometry(2, 0, 5), { now[0] }, { false }).map { it.size })
         // ArtCNN C4F32's second timing: 384 px at 169 ms put 512 px at 300 ms by its pace per pixel, and 512 px ran faster a tile.
         val c4f32 = Clocked(FakeModel(), now) { w -> if (w <= 192) 39 else if (w <= 384) 169 else 140 }
         val sizes = TileTiming.time(c4f32, listOf(192, 384, 512), Geometry(2, 0, 5), { now[0] }, { false }).map { it.size }
@@ -597,6 +676,15 @@ class TileTuningTest {
         choices.put("a", marks)
         assertEquals(marks, TileChoices(dir).get("a"))
         assertTrue(file.readText().trim().endsWith(" drop=256 waited=2 redo=1"))
+        // Pages with the margin they ran at, and pages that stopped short.
+        val margins = exploring.copy(pages = mapOf(192 to listOf(PagePace(49, 50_000, 9), PagePace(51, 52_000, 17))), stopped = 3)
+        choices.put("a", margins)
+        assertEquals(margins, TileChoices(dir).get("a"))
+        assertTrue(file.readText().trim().endsWith(" page=192:49:50000:9 page=192:51:52000:17 drop=256 stopped=3"))
+        file.writeText("0 511 0 2 order=192 stopped=-1\n")
+        assertEquals(TileChoice(), choices.get("a"))
+        file.writeText("0 511 0 2 order=192 page=192:49:49000:-9\n")
+        assertEquals(TileChoice(), choices.get("a"))
         file.writeText("0 511 0 2 order=192 waited=-1\n")
         assertEquals(TileChoice(), choices.get("a"))
         assertEquals("0 2147483647 0 1", TileChoice(timings = 1).let { choices.put("a", it); file.readText().trim() })
@@ -657,8 +745,9 @@ class TileTuningTest {
 
     private fun gpuWidths(runtime: FakeRuntime) = (runtime.opened.last() as Clocked).widths
 
-    /** What is kept for the model in fp16, less its timed tiles ([TileChoice.tileMs]). */
-    private fun kept(dir: File, key: String = "model-a") = keptTimes(dir, key).copy(tileMs = emptyMap())
+    /** What is kept for the model in fp16, less its timed tiles ([TileChoice.tileMs]) and its pages' margins ([PagePace.margin]). */
+    private fun kept(dir: File, key: String = "model-a") =
+        keptTimes(dir, key).let { c -> c.copy(tileMs = emptyMap(), pages = c.pages.mapValues { (_, p) -> p.map { it.copy(margin = null) } }) }
 
     private fun keptTimes(dir: File, key: String = "model-a") = TileChoices(dir).get("Test GPU|fp16|$key")
 
@@ -680,7 +769,7 @@ class TileTuningTest {
         size <= 192 -> 60
         size <= 256 -> 50
         size <= 384 -> 90
-        else -> 170
+        else -> TileTiming.TILE_MS + 10
     }
 
     /** The sizes pages explore, in order: a page while the clock ramps after each switch, then two counted. */
@@ -839,6 +928,10 @@ class TileTuningTest {
         TileEngine.run(s, src, clock = { now[0] }).bitmap?.recycle()
         assertEquals(TileTiming.tilesFor(Dims(1000, 1500), 384, s.geometryFor(384)), model.widths.size - from)
         src.recycle()
+        // Each page is kept with the margin it ran at.
+        repeat(1 + TileTiming.EXPLORE_PAGES) { page(s, ::pageMs) }
+        assertEquals(listOf(base, base), keptTimes(dir).pages[256]?.map { it.margin })
+        assertEquals(listOf(base + TilePlan.ALIGN, base + TilePlan.ALIGN), keptTimes(dir).pages[384]?.map { it.margin })
     }
 
     @Test
@@ -863,8 +956,58 @@ class TileTuningTest {
         assertEquals(512, roomy.sizeFor(1000, 1500))
         repeat(1 + TileTiming.EXPLORE_PAGES) { page(roomy, ::pageMs) }
         assertEquals(384, kept(dir).size)
-        assertEquals(pp(170L, 170L), kept(dir).pages[512])
+        assertEquals(pp(pageMs(512), pageMs(512)), kept(dir).pages[512])
         assertEquals(0, kept(dir).waited)
+    }
+
+    @Test
+    fun anExploredSizeNotCheckedAtAnOpenCountsAtTheMarginItsPagesRanAt() {
+        val g = open(runtime(), null).geometry
+        val t384 = TileTiming.tilesFor(TileTiming.PAGE, 384, g)
+        val t512 = TileTiming.tilesFor(TileTiming.PAGE, 512, g)
+        // 512 px explored at a margin wide enough to take more tiles a page than at this open's.
+        val wide = (1..20).map { g.copy(context = g.margin + it * TilePlan.ALIGN) }.first { TileTiming.tilesFor(TileTiming.PAGE, 512, it) * 4 >= t512 * 5 }
+        val page384 = pageMs(384) * t384
+        // Its tiles' pace: a faster page than 384 px's at this open's margin, a slower one at its own.
+        val pace = page384 / t512 * 100 / 108
+        assertTrue(pace * t512 * (1 + TileTiming.TIE) < page384)
+        assertTrue(pace * TileTiming.tilesFor(TileTiming.PAGE, 512, wide) > page384)
+        assertTrue(pace <= TileTiming.TILE_MS)
+        val dir = tmp.newFolder()
+        TileChoices(dir).put(
+            "Test GPU|fp16|model-a",
+            TileChoice(
+                timings = 1, order = listOf(192, 256, 384, 512),
+                pages = mapOf(192 to pp(60L, 60L), 256 to pp(50L, 50L), 512 to List(2) { PagePace(pace, pace * 1000, wide.margin) })
+            )
+        )
+        // 300 MB: 512 px is not held, so not checked; pages explore 384 px and choose.
+        val s = open(runtime(), tuning(dir), memoryBytes = 300L shl 20)
+        assertEquals(listOf(384, 384, 384), List(1 + TileTiming.EXPLORE_PAGES) { page(s, ::pageMs) })
+        val c = keptTimes(dir)
+        assertEquals("512 px at the margin it ran at: more tiles, a slower page", 384, c.size)
+        assertEquals("pages keep the margin they ran at", listOf(g.margin, g.margin), c.pages[384]?.map { it.margin })
+    }
+
+    @Test
+    fun pagesThatAlwaysStopShortDropTheirSizeAndTheExplorationGoesOn() {
+        val dir = tmp.newFolder()
+        val s = open(runtime(), tuning(dir))
+        page(s, ::pageMs)
+        page(s, ::pageMs)
+        assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
+        // 192 px pages stop a tile short from now on: none counts; at the fifth in a row it is dropped.
+        repeat(TileTiming.STOPPED_PAGES - 1) { page(s, ::pageMs, stopped = true) }
+        assertEquals(TileTiming.STOPPED_PAGES - 1, kept(dir).stopped)
+        assertEquals(192, s.sizeFor(1000, 1500))
+        page(s, ::pageMs, stopped = true)
+        assertEquals(setOf(192), kept(dir).dropped)
+        assertEquals(256, s.sizeFor(1000, 1500))
+        // Every page stops short: each size is dropped in turn, and with none explored the smallest is chosen.
+        var n = 0
+        while (kept(dir).size == 0 && n++ < 3 * TileTiming.STOPPED_PAGES + 3) page(s, ::pageMs, stopped = true)
+        assertEquals(setOf(192, 256, 384, 512), kept(dir).dropped)
+        assertEquals(192, kept(dir).size)
     }
 
     @Test

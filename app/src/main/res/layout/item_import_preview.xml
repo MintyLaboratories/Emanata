@@ -35,12 +35,14 @@
                 android:text="@string/ai_import_preview_before"
                 android:textAppearance="?attr/textAppearanceBodySmall" />
 
+            <!-- Described in code: the picture's label, before or after. -->
             <ImageView
                 android:id="@+id/import_preview_before"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:adjustViewBounds="true"
-                android:scaleType="fitCenter" />
+                android:scaleType="fitCenter"
+                tools:ignore="ContentDescription" />
         </LinearLayout>
 
         <LinearLayout
@@ -56,12 +58,14 @@
                 android:text="@string/ai_import_preview_after"
                 android:textAppearance="?attr/textAppearanceBodySmall" />
 
+            <!-- Described in code, as before. -->
             <ImageView
                 android:id="@+id/import_preview_after"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:adjustViewBounds="true"
-                android:scaleType="fitCenter" />
+                android:scaleType="fitCenter"
+                tools:ignore="ContentDescription" />
         </LinearLayout>
     </minty.emanata.ui.ButtonRow>
 </LinearLayout>

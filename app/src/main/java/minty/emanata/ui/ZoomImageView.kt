@@ -35,6 +35,7 @@ import minty.emanata.reader.Region
 import minty.emanata.reader.ScaleFilter
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.Target
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -219,6 +220,7 @@ class ZoomImageView @JvmOverloads constructor(
             override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
                 stopFling()
                 detailSource?.prepare()
+                prepareSharpCopy()
                 return true
             }
 
@@ -281,6 +283,7 @@ class ZoomImageView @JvmOverloads constructor(
                 fit(fitMode)
             } else {
                 detailSource?.prepare()
+                prepareSharpCopy()
                 zoomTo(minScale * 3f, e.x, e.y)
             }
             return true
@@ -653,7 +656,8 @@ class ZoomImageView @JvmOverloads constructor(
             settler.removeCallbacks(still)
             settler.postDelayed(still, SETTLE_MS)
         }
-        if (oneToOne || !zoomed) dropDetail() else if (detailSource != null) settler.postDelayed(settle, SETTLE_MS)
+        // The sharpened copy goes once the page draws without enlarging ([dropSharpCopySoon]).
+        if (oneToOne || !zoomed) dropDetail(copy = false) else if (detailSource != null) settler.postDelayed(settle, SETTLE_MS)
         follower?.follow(this)
         updateBands()
     }
@@ -778,8 +782,9 @@ class ZoomImageView @JvmOverloads constructor(
         detailCancel = null
     }
 
-    private fun dropDetail() {
-        dropSharpCopy()
+    /** Lets go of the detail and, with [copy], of the page's sharpened copy ([sharpCopy]). */
+    private fun dropDetail(copy: Boolean = true) {
+        if (copy) dropSharpCopy()
         cancelDetailRender()
         settler.removeCallbacks(settle)
         clearShaders(detailShaders)
@@ -928,21 +933,39 @@ class ZoomImageView @JvmOverloads constructor(
     private fun sharpensPoint(shader: PageShader?): Boolean = shader != null && shader.kernel == PageShader.Kernel.NEAREST && shader.sharpen
 
     @SuppressLint("NewApi") // Compared with pageKernel alone, which is null below Android 13.
-    private fun pointKernel(): PageShader.Kernel = PageShader.Kernel.NEAREST
+    private fun enlarges(kernel: PageShader.Kernel?): Boolean = kernel == PageShader.Kernel.FILTERED
 
     /**
      * Makes a copy of a page kept on the GPU unsharpened ([BitmapUtils.sharpenedAtDraw]),
-     * sharpened once at 1:1 at the strength given; null where it cannot be made. Tests put in
-     * their own.
+     * sharpened once at 1:1 at the strength given; null where it cannot be made. Runs through
+     * [copyRunner]. Tests put in their own.
      */
     internal var sharpCopier: (Bitmap, Int) -> Bitmap? = ::sharpenedOnGpu
 
-    /** [sharpCopier]'s copy of [sharpCopyOf], the page enlargements draw from; null while none is made. */
+    /** Runs [sharpCopier] off the main thread; tests put in their own. */
+    internal var copyRunner: (Runnable) -> Unit = { copies.execute(it) }
+
+    /** [sharpCopier]'s copy of [sharpCopyOf], the page enlargements draw from; null while none has landed. */
     private var sharpCopy: Bitmap? = null
+
+    /** The page whose copy is shown or on its way; null when none is. */
     private var sharpCopyOf: Bitmap? = null
+
+    /** Counts copies started: one landing after it was let go of, or after a later one started, is dropped. */
+    private var copyRun = 0
 
     /** True once [sharpCopier] failed: enlargements of such a page then sharpen every frame. */
     private var copyFailed = false
+
+    /** True while [dropCopy] waits to run. */
+    private var copyDropDue = false
+    private val dropCopy = Runnable {
+        copyDropDue = false
+        if (sharpCopy == null && sharpCopyOf == null) return@Runnable
+        dropSharpCopy()
+        // Frees it in a frame drawn without it.
+        invalidate()
+    }
 
     /** The copy enlargements of the page draw from, if any; for tests. */
     internal val enlargesFrom: Bitmap? get() = sharpCopy
@@ -950,38 +973,82 @@ class ZoomImageView @JvmOverloads constructor(
     /**
      * What an enlargement of [page] draws from: for a page kept unsharpened, its copy sharpened
      * once at 1:1 ([sharpCopier]), which the zoom shader enlarges as it enlarges a page sharpened
-     * on the CPU, at a plain enlargement's cost per frame; else [page] itself.
+     * on the CPU, at a plain enlargement's cost per frame; null while that copy is on its way
+     * (started here if none is), when [page] is enlarged plainly; else [page] itself.
      */
-    private fun enlarged(page: Bitmap): Bitmap {
+    private fun enlarged(page: Bitmap): Bitmap? {
         val strength = BitmapUtils.sharpenedAtDraw(page)
         if (strength == 0 || !sharpensPage || sharpFailed || copyFailed) return page
-        if (sharpCopyOf === page) sharpCopy?.let { return it }
+        if (copyDropDue) {
+            settler.removeCallbacks(dropCopy)
+            copyDropDue = false
+        }
+        if (sharpCopyOf !== page) startSharpCopy(page, strength)
+        return sharpCopy
+    }
+
+    /** Starts [page]'s copy at [strength] through [copyRunner], letting go of any other. */
+    private fun startSharpCopy(page: Bitmap, strength: Int) {
         dropSharpCopy()
-        val copy = runCatching { sharpCopier(page, strength) }.getOrNull()
+        sharpCopyOf = page
+        val run = ++copyRun
+        val make = sharpCopier
+        copyRunner(
+            Runnable {
+                val copy = runCatching { make(page, strength) }.onFailure { Log.w(TAG, "Sharpened copy of the page failed", it) }.getOrNull()
+                settler.post { sharpCopyLanded(run, copy) }
+            }
+        )
+    }
+
+    private fun sharpCopyLanded(run: Int, copy: Bitmap?) {
+        if (run != copyRun) {
+            copy?.recycle()
+            return
+        }
         if (copy == null) {
             Log.w(TAG, "No sharpened copy of the page: enlargements sharpen every frame")
             copyFailed = true
-            return page
+            sharpCopyOf = null
+        } else {
+            BitmapUtils.sharpenedCopy(copy)
+            sharpCopy = copy
         }
-        BitmapUtils.sharpenedCopy(copy)
-        sharpCopy = copy
-        sharpCopyOf = page
-        return copy
+        invalidate()
     }
 
-    /** Lets go of [sharpCopy], freed once a frame without it is drawn. */
+    /** A copy about to be made of the page shown, as a zoom starts: it may land before the first enlarged frame. */
+    private fun prepareSharpCopy() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shaderFailed) return
+        val page = (drawable as? BitmapDrawable)?.bitmap?.takeUnless { it.isRecycled } ?: return
+        enlarged(page)
+    }
+
+    /** Lets go of [sharpCopy] once the page has been drawn without enlarging for [SETTLE_MS]. */
+    private fun dropSharpCopySoon() {
+        if (copyDropDue || (sharpCopy == null && sharpCopyOf == null)) return
+        copyDropDue = true
+        settler.postDelayed(dropCopy, SETTLE_MS)
+    }
+
+    /** Lets go of [sharpCopy], freed once a frame without it is drawn, and of a copy on its way. */
     private fun dropSharpCopy() {
+        if (copyDropDue) {
+            settler.removeCallbacks(dropCopy)
+            copyDropDue = false
+        }
+        if (sharpCopyOf != null) copyRun++
+        sharpCopyOf = null
         val copy = sharpCopy ?: return
         clearShaders(pageShaders)
         retired += copy
         sharpCopy = null
-        sharpCopyOf = null
     }
 
-    /** [page] drawn once at 1:1 through the sharpening shader at [strength], off screen on the GPU, into a new hardware bitmap. */
+    /** [page] drawn once at 1:1 through the sharpening shader at [strength], off screen on the GPU, into a new hardware bitmap; on [copies]' thread. */
     private fun sharpenedOnGpu(page: Bitmap, strength: Int): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
-        val shader = PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true, dialect = shaderDialect)
+        val shader = copyShader ?: PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true, dialect = shaderDialect).also { copyShader = it }
         return try {
             OffscreenDraw(page.width, page.height).hardware {
                 it.drawRect(0f, 0f, page.width.toFloat(), page.height.toFloat(), shader.paint(page, null, 255, amount = Rcas.amount(strength)))
@@ -1120,8 +1187,13 @@ class ZoomImageView @JvmOverloads constructor(
         val colored = this.colored
         // A kernel means a page bitmap to draw ([pageKernel]); without one the drawable draws itself.
         val page = if (kernel == null) null else (drawable as BitmapDrawable).bitmap
-        val source = if (page != null && kernel != pointKernel()) enlarged(page) else page
-        val shader = if (kernel == null || source == null) null else shader(pageShaders, kernel, colored, source, sharpensPage)
+        // A kept page's sharpened copy serves enlargements only; shrunk or at 1:1 it is let go of.
+        val enlarging = page != null && enlarges(kernel)
+        if (!enlarging) dropSharpCopySoon()
+        val copy = if (enlarging) enlarged(page!!) else page
+        // Enlarged plainly while its copy is on its way.
+        val source = copy ?: page
+        val shader = if (kernel == null || source == null) null else shader(pageShaders, kernel, colored, source, sharpensPage && copy != null)
         shadedPointSharp = sharpensPoint(shader)
         val saved = canvas.save()
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
@@ -1615,6 +1687,12 @@ class ZoomImageView @JvmOverloads constructor(
 
         /** Rewrites the views' AGSL; tests swap in their host's dialect. */
         internal var shaderDialect: (String) -> String = { it }
+
+        /** The one thread sharpened copies of kept pages are made on ([sharpCopier]). */
+        private val copies by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "sharp-copy").apply { isDaemon = true } } }
+
+        /** The sharpening shader copies are drawn through: made once, used on [copies]' thread only. */
+        private var copyShader: PageShader? = null
 
         private const val SHADER_SLOTS = 6
 

@@ -751,7 +751,8 @@ class ZoomImageViewTest {
             val v = ZoomImageView(ApplicationProvider.getApplicationContext<Application>()).apply {
                 measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
                 layout(0, 0, 300, 400)
-                zoomScaling = Scaling(sharpen = 60)
+                // The view's own strength differs from the page's: the page's counts.
+                zoomScaling = Scaling(sharpen = 30)
                 setImageBitmap(page)
                 setFitMode(ZoomImageView.FitMode.SCREEN)
             }
@@ -782,7 +783,10 @@ class ZoomImageViewTest {
             // Enlarged with no sharpened copy to draw from, it is sharpened at screen pixels.
             v.sharpensPage = true
             v.sharpCopier = { _, _ -> null }
+            v.copyRunner = { it.run() }
             v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            shadowOf(Looper.getMainLooper()).idle()
             draw(v)
             assertFalse(v.shadedPointSharp)
             assertTrue(v.shadedSharp)
@@ -819,11 +823,25 @@ class ZoomImageViewTest {
             BitmapUtils.sharpenAtDraw(page, 60)
             val made = ArrayList<Pair<Bitmap, Int>>()
             v.sharpCopier = { p, strength -> Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888).also { made += it to strength } }
+            val jobs = ArrayList<Runnable>()
+            v.copyRunner = { jobs += it }
+            fun land() {
+                jobs.forEach { it.run() }
+                jobs.clear()
+                shadowOf(Looper.getMainLooper()).idle()
+            }
             draw(v)
             assertTrue(v.shadedPointSharp)
-            assertTrue(made.isEmpty())
-            // Enlarged: from the copy, sharpened once at the page's strength, not again as it enlarges.
+            assertTrue(jobs.isEmpty())
+            // Enlarged: the copy is made off the draw; until it lands the page enlarges plainly.
             v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            assertEquals(1, jobs.size)
+            assertTrue(made.isEmpty())
+            assertNull(v.enlargesFrom)
+            assertFalse(v.shadedSharp)
+            // Landed: from the copy, sharpened once at the page's strength, not again as it enlarges.
+            land()
             draw(v)
             val copy = made.single().first
             assertEquals(60, made.single().second)
@@ -833,16 +851,31 @@ class ZoomImageViewTest {
             assertTrue(v.shadersHold.any { it === copy })
             v.zoomTo(2.5f, 150f, 200f)
             draw(v)
-            assertEquals(1, made.size)
-            // Back at fit: let go of, freed once a frame without it is drawn.
+            assertTrue(jobs.isEmpty())
+            // Back at fit: kept through the move, let go of once the page has drawn at 1:1 a while, freed in the next frame.
             v.fit()
+            draw(v)
+            assertSame(copy, v.enlargesFrom)
+            pass(200)
             assertNull(v.enlargesFrom)
             draw(v)
             assertTrue(copy.isRecycled)
             assertFalse(page.isRecycled)
+            // A copy landing after it was let go of is freed at once.
+            v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            v.fit()
+            draw(v)
+            pass(200)
+            land()
+            assertEquals(2, made.size)
+            assertNull(v.enlargesFrom)
+            assertTrue(made.last().first.isRecycled)
             // No copy to be had: sharpened as it enlarges, every frame.
             v.sharpCopier = { _, _ -> null }
             v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            land()
             draw(v)
             assertNull(v.enlargesFrom)
             assertTrue(v.shadedSharp)
@@ -891,6 +924,73 @@ class ZoomImageViewTest {
             ZoomImageView.shaderDialect = { it }
             NativeResampler.forgetDrawSharpening()
         }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aKeptPageDrawnShrunkWithAColoredLookIsNeitherCopiedNorSharpened() {
+        ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
+        try {
+            // The old page standing in for a smaller size.
+            val v = view(300, 400, 600, 720, ZoomImageView.FitMode.SCREEN)
+            v.zoomScaling = Scaling(sharpen = 60)
+            v.look = Look.of(Filters.NONE, Adjustments(brightness = -30))
+            BitmapUtils.sharpenAtDraw((v.drawable as BitmapDrawable).bitmap, 60)
+            val jobs = ArrayList<Runnable>()
+            v.copyRunner = { jobs += it }
+            draw(v)
+            assertNotNull(v.shadedBitmap)
+            assertTrue(jobs.isEmpty())
+            assertFalse(v.shadedPointSharp)
+            assertFalse(v.shadedSharp)
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aKeptPageEnlargedAtFitKeepsOneCopyThroughMoves() {
+        ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
+        try {
+            // The old page standing in for a larger size: enlarged without a zoom.
+            val v = view(300, 400, 150, 180, ZoomImageView.FitMode.SCREEN)
+            v.zoomScaling = Scaling(sharpen = 60)
+            BitmapUtils.sharpenAtDraw((v.drawable as BitmapDrawable).bitmap, 60)
+            val made = ArrayList<Bitmap>()
+            v.sharpCopier = { p, _ -> Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888).also { made += it } }
+            v.copyRunner = { it.run() }
+            assertFalse(v.isZoomed)
+            assertFalse(v.drawsOneToOne)
+            draw(v)
+            shadowOf(Looper.getMainLooper()).idle()
+            repeat(3) {
+                v.fit()
+                draw(v)
+                pass(200)
+            }
+            assertEquals(1, made.size)
+            assertSame(made.single(), v.enlargesFrom)
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+        }
+    }
+
+    @Test
+    fun aDoubleTapStartsTheSharpenedCopyBeforeTheFirstEnlargedFrame() {
+        val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+        v.doubleTapEnabled = true
+        BitmapUtils.sharpenAtDraw((v.drawable as BitmapDrawable).bitmap, 60)
+        val jobs = ArrayList<Runnable>()
+        v.copyRunner = { jobs += it }
+        val t = SystemClock.uptimeMillis()
+        v.onTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 150f, 200f, 0))
+        v.onTouchEvent(MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, 150f, 200f, 0))
+        pass(150)
+        val t2 = SystemClock.uptimeMillis()
+        v.onTouchEvent(MotionEvent.obtain(t2, t2, MotionEvent.ACTION_DOWN, 150f, 200f, 0))
+        assertEquals(1, jobs.size)
+        v.onTouchEvent(MotionEvent.obtain(t2, t2 + 60, MotionEvent.ACTION_UP, 150f, 200f, 0))
     }
 
     @Test

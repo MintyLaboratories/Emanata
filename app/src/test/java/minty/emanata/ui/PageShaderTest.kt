@@ -189,7 +189,147 @@ class PageShaderTest {
         val sharp = PageShader.source(PageShader.Kernel.FILTERED, false, ScaleFilter.LANCZOS3, sharpen = true)
         assertTrue(sharp.contains("rcas(") && sharp.contains("j < 8") && sharp.contains("i < 8"))
         assertTrue(!PageShader.source(PageShader.Kernel.LINEAR, false, sharpen = true).contains("rcas"))
-        assertTrue(!PageShader.source(PageShader.Kernel.NEAREST, true, sharpen = true).contains("rcas"))
+        assertTrue(!PageShader.source(PageShader.Kernel.NEAREST, true).contains("rcas"))
+        // At 1:1, five fetches: the pixel and its four neighbors.
+        for (colored in listOf(false, true)) {
+            val point = PageShader.source(PageShader.Kernel.NEAREST, colored, sharpen = true)
+            assertTrue(point.contains("rcas(") && !point.contains("spacing"))
+            assertEquals(5, Regex("image\\.eval\\(").findAll(point).count())
+        }
+    }
+
+    /** [src] sharpened through the 1:1 kernel ([PageShader.Kernel.NEAREST]) at [amount], with [look]. */
+    private fun pointSharpened(src: IntArray, w: Int, h: Int, amount: Float, look: Look = Look.NONE): IntArray =
+        shaded(shader(PageShader.Kernel.NEAREST, colored = !look.plain, sharpen = true), src, w, h, 1f, w, h, look, amount = amount)
+
+    @Test
+    fun pointSharpeningMatchesTheCpuSharpeningAWholePageEdgesIncluded() {
+        // Noise, ink on a light tone, and a page of translucent pixels the CPU leaves as they are.
+        val w = 24
+        val h = 17
+        val ink = IntArray(w * h) { i ->
+            val v = when {
+                i % w == 5 && i / w == 5 -> 60
+                i % w == 12 || i / w == 0 -> 30
+                else -> 200
+            }
+            (0xFF shl 24) or (v * 0x010101)
+        }
+        for ((name, src) in listOf("noise" to noise(w, h, 7), "ink" to ink)) {
+            for (amount in listOf(0f, 0.35f, 1f)) {
+                val got = pointSharpened(src, w, h, amount)
+                val diff = maxDiff(sharpenedCpu(src, w, h, amount), got)
+                assertTrue("$name at $amount differs by $diff", diff <= 1)
+            }
+        }
+        // Sharpening shows on soft detail, and at 0 nothing changes; hard edges between flat tones stay as they are.
+        val soft = noise(w, h, 8)
+        assertTrue(maxDiff(soft, pointSharpened(soft, w, h, 1f)) > 3)
+        assertTrue(maxDiff(soft, pointSharpened(soft, w, h, 0f)) <= 1)
+        assertTrue(maxDiff(ink, pointSharpened(ink, w, h, 1f)) <= 1)
+        // The ink stays within its five: the dot as dark, the ground as light.
+        val got = pointSharpened(ink, w, h, 1f)
+        assertEquals(60, got[5 * w + 5] and 0xFF)
+        assertEquals(200, got[8 * w + 20] and 0xFF)
+    }
+
+    /** Mean absolute channel difference (RGB) of [a] from [b] away from their outermost [margin] pixels, [w] wide. */
+    private fun meanDiff(a: IntArray, b: IntArray, w: Int, margin: Int = 4): Double {
+        val h = a.size / w
+        var sum = 0.0
+        var n = 0
+        for (y in margin until h - margin) for (x in margin until w - margin) {
+            val i = y * w + x
+            for (shift in 0..16 step 8) {
+                sum += abs(((a[i] shr shift) and 0xFF) - ((b[i] shr shift) and 0xFF))
+                n++
+            }
+        }
+        return sum / n
+    }
+
+    /** Mean luma step between neighbors across and down, away from the outermost [margin] pixels: how sharp [a] looks. */
+    private fun acutance(a: IntArray, w: Int, margin: Int = 4): Double {
+        val h = a.size / w
+        fun luma(p: Int) = 0.299 * ((p shr 16) and 0xFF) + 0.587 * ((p shr 8) and 0xFF) + 0.114 * (p and 0xFF)
+        var sum = 0.0
+        var n = 0
+        for (y in margin until h - margin) for (x in margin until w - margin) {
+            val c = luma(a[y * w + x])
+            sum += abs(luma(a[y * w + x + 1]) - c) + abs(luma(a[(y + 1) * w + x]) - c)
+            n++
+        }
+        return sum / n
+    }
+
+    /**
+     * A page shrunk to fit, zoomed in before its detail lands. The CPU path enlarges its sharpened
+     * page; a page kept on the GPU is enlarged and then sharpened at screen pixels. At strength
+     * 100 (Lanczos3, no anti-ringing) the two differ by about 2 codes on average and look as sharp
+     * (mean luma step within 5 %), both sharper than the plain enlargement and well short of the
+     * detail that lands once the zoom settles (the source resampled to that size and sharpened).
+     */
+    @Test
+    fun zoomedKeptPagesSharpenAtScreenPixelsAsSharpAsTheCpuPathEnlarges() {
+        val srcW = 240
+        val srcH = 320
+        val page = minty.emanata.reader.SyntheticPage.draw(srcW, srcH)
+        val src = IntArray(srcW * srcH).also { page.getPixels(it, 0, srcW, 0, 0, srcW, srcH) }
+        val fitW = 96
+        val fitH = 128
+        val fit = Resampler.resample(src, srcW, srcH, Resampler.Window.of(srcW, srcH), fitW, fitH, scaling = Scaling.PLAIN, threads = 1)
+        val cpuFit = sharpenedCpu(fit, fitW, fitH, 1f)
+        val plainShader = shader()
+        val sharpShader = shader(sharpen = true)
+        for (scale in listOf(1.25f, 2.5f)) {
+            val outW = (fitW * scale).toInt()
+            val outH = (fitH * scale).toInt()
+            val m = 4 * scale.toInt() + 4
+            val today = shaded(plainShader, cpuFit, fitW, fitH, scale, outW, outH)
+            val kept = shaded(sharpShader, fit, fitW, fitH, scale, outW, outH, amount = 1f)
+            val plain = shaded(plainShader, fit, fitW, fitH, scale, outW, outH)
+            val detail = sharpenedCpu(
+                Resampler.resample(src, srcW, srcH, Resampler.Window.of(srcW, srcH), outW, outH, scaling = Scaling.PLAIN, threads = 1), outW, outH, 1f
+            )
+            val apart = meanDiff(kept, today, outW, m)
+            assertTrue("x$scale: $apart apart", apart in 0.5..3.0)
+            val sharpness = acutance(kept, outW, m) / acutance(today, outW, m)
+            assertTrue("x$scale: $sharpness", sharpness in 0.95..1.05)
+            assertTrue(acutance(kept, outW, m) > acutance(plain, outW, m) * 1.05)
+            assertTrue(acutance(detail, outW, m) > acutance(kept, outW, m) * 1.15)
+        }
+    }
+
+    @Test
+    fun pointSharpeningLeavesTranslucentPixelsAsTheCpuDoes() {
+        val w = 12
+        val h = 9
+        val src = IntArray(w * h) { i -> if (i % 5 == 0) 0x80402010.toInt() else 0xFF000000.toInt() or ((i * 37) and 0xFFFFFF) }
+        val got = pointSharpened(src, w, h, 1f)
+        val expected = sharpenedCpu(src, w, h, 1f)
+        // Opaque pixels with a translucent neighbor stay as they are on both.
+        for (i in got.indices) if (src[i] ushr 24 == 0xFF) {
+            val x = i % w
+            val y = i / w
+            val five = listOf(x to y, x - 1 to y, x + 1 to y, x to y - 1, x to y + 1).map { (a, b) -> src[b.coerceIn(0, h - 1) * w + a.coerceIn(0, w - 1)] }
+            if (five.any { it ushr 24 != 0xFF }) assertEquals(src[i], got[i])
+            assertTrue(maxDiff(intArrayOf(expected[i]), intArrayOf(got[i])) <= 1)
+        }
+    }
+
+    @Test
+    fun pointSharpeningThenTheColorStageMatchesTheCpuPageThenTheLook() {
+        val w = 20
+        val h = 12
+        val src = noise(w, h, 9)
+        val cpu = sharpenedCpu(src, w, h, 1f)
+        for (look in looks.filter { it.adjustments.contrastFactor < 4f }) {
+            val got = pointSharpened(src, w, h, 1f, look)
+            val diff = maxDiff(IntArray(cpu.size) { look.apply(cpu[it]) }, got)
+            val a = look.adjustments
+            val limit = if (a.contrastFactor > 1f || a.saturationFactor > 1f) 12 else 3
+            assertTrue("${look.adjustments} invert ${look.invert} differs by $diff", diff <= limit)
+        }
     }
 
     @Test

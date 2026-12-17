@@ -41,7 +41,10 @@ import minty.emanata.reader.ScaleFilter
  *
  * [Kernel.NEAREST] (1:1) and [Kernel.LINEAR] (shrinking) fetch once, unfiltered or
  * bilinear, as a plain bitmap draw would; they exist for the color stage, which mirrors
- * [Look.apply] step for step.
+ * [Look.apply] step for step. With [sharpen], [Kernel.NEAREST] runs [Rcas] on the bitmap's
+ * own pixels: each pixel and its four neighbors, edge pixels repeating past the bitmap's
+ * edges, as the CPU sharpens a whole page ([SHARPENED_POINT]); a page kept on the GPU unsharpened
+ * is sharpened so as it is drawn at 1:1.
  *
  * The bitmap's own coordinates are the draw coordinates: draw a rectangle of its size
  * under the matrix that places it. [dialect] rewrites the source only for tests.
@@ -62,7 +65,8 @@ class PageShader internal constructor(
     }
 
     private val ringing = kernel == Kernel.FILTERED && antiRing
-    private val sharpening = kernel == Kernel.FILTERED && sharpen
+    private val sharpening = kernel != Kernel.LINEAR && sharpen
+    private val spaced = kernel == Kernel.FILTERED && sharpen
     private val shader = RuntimeShader(dialect(source(kernel, colored, filter, ringing, sharpening)))
     private val paint = Paint().apply { shader = this@PageShader.shader }
     private var bitmap: Bitmap? = null
@@ -103,7 +107,7 @@ class PageShader internal constructor(
             shader.setFloatUniform("amount", floatArrayOf(amount))
             this.amount = amount
         }
-        if (sharpening && (stepX != this.stepX || stepY != this.stepY)) {
+        if (spaced && (stepX != this.stepX || stepY != this.stepY)) {
             shader.setFloatUniform("spacing", floatArrayOf(stepX, stepY))
             this.stepX = stepX
             this.stepY = stepY
@@ -150,11 +154,15 @@ class PageShader internal constructor(
          */
         fun moving(filter: ScaleFilter): ScaleFilter = if (filter == ScaleFilter.LANCZOS6) ScaleFilter.LANCZOS3 else filter
 
-        /** The AGSL for [kernel], with the color stage when [colored]; [filter], [antiRing] and [sharpen] for [Kernel.FILTERED]. */
+        /**
+         * The AGSL for [kernel], with the color stage when [colored]; [filter] and [antiRing] for
+         * [Kernel.FILTERED], [sharpen] for it and [Kernel.NEAREST].
+         */
         fun source(
             kernel: Kernel, colored: Boolean, filter: ScaleFilter = ScaleFilter.DEFAULT, antiRing: Boolean = false, sharpen: Boolean = false
         ): String {
             val filtered = when {
+                kernel == Kernel.NEAREST && sharpen -> SHARPENED_POINT
                 kernel != Kernel.FILTERED -> SAMPLE
                 sharpen -> sharpened(filter, antiRing)
                 else -> filtered(filter, antiRing)
@@ -167,6 +175,23 @@ class PageShader internal constructor(
         private const val SAMPLE = """
 half4 filtered(float2 p) {
     return image.eval(p);
+}
+"""
+
+        /**
+         * [Rcas] at 1:1: the pixel at p and the four one pixel away, fetched unfiltered, so each
+         * is a stored 8-bit code, as the CPU reads them; past an edge the [BitmapShader]'s clamp
+         * repeats the edge pixel, as the CPU does at a page's own edges.
+         */
+        private val SHARPENED_POINT = "\nuniform float amount;\n" + """
+$RCAS
+half4 filtered(float2 p) {
+    float4 b = float4(image.eval(p + float2(0.0, -1.0)));
+    float4 d = float4(image.eval(p + float2(-1.0, 0.0)));
+    float4 e = float4(image.eval(p));
+    float4 f = float4(image.eval(p + float2(1.0, 0.0)));
+    float4 h = float4(image.eval(p + float2(0.0, 1.0)));
+    return half4(rcas(b, d, e, f, h));
 }
 """
 

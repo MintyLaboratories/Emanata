@@ -269,12 +269,15 @@ abstract class TraceSectionCheck : DefaultTask() {
 }
 
 // Fails a release build up front when signingProblem says so (release signing, top of this file).
+// Only tasks that package a release depend on it; unit tests, which compile the release code for
+// NoticesTest and checkReleaseMinified, do not. When both run, it runs before release compiling starts.
 val checkReleaseSigning = tasks.register("checkReleaseSigning") {
     val problem = signingProblem
     doLast { if (problem != null) throw GradleException(problem) }
 }
-tasks.matching { it.name in setOf("preReleaseBuild", "assembleRelease", "bundleRelease") }
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle") }
     .configureEach { dependsOn(checkReleaseSigning) }
+tasks.matching { it.name == "preReleaseBuild" }.configureEach { mustRunAfter(checkReleaseSigning) }
 
 // Section names from util/Traces.kt callers, one per kind of call site.
 val traceProbes = listOf("book open", "freeze copy", "open: book id", "Resize shown", "processed read")

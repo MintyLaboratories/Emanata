@@ -489,7 +489,7 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 
 ### What the new file takes over
 
-Either way the new file takes the book's favorite, read mark, history, bookmarks, hidden pages and own settings. Pages are renumbered where hidden ones were left out.
+Either way the new file takes the book's favorite, read and Dropped marks, history, bookmarks, hidden pages and own settings. Pages are renumbered where hidden ones were left out.
 
 - Its file name charset is dropped, the new file naming its pages in UTF-8.
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
@@ -618,7 +618,7 @@ When the comment would pass 65,535 bytes the oldest entries go first. No block i
 
 ## Book ID
 
-Everything kept for a book is kept by an ID made from its contents: favorite, read mark, history, bookmarks, hidden pages, its own settings and color adjustments, cover, page previews, sizes and seams, facts, network copy.
+Everything kept for a book is kept by an ID made from its contents: favorite, read and Dropped marks, history, bookmarks, hidden pages, its own settings and color adjustments, cover, page previews, sizes and seams, facts, network copy.
 
 - The ID is the XXH3-64 of the book's size, first 32 KB and last 32 KB (all of it under 64 KB).
 - It follows the book moved, renamed or copied anywhere, inside the app or not, even to another device.
@@ -644,7 +644,7 @@ Each book opened keeps a likeness:
 
 ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no value for, so the copy it moved into still matches.
 
-- A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read mark, history, bookmarks, hidden pages and settings over.
+- A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over.
 - What is kept by page follows the page of the same name, else of the same place.
 - It is never automatic.
 - Backups carry the likeness of each book with data kept, so a copy still matches after a restore.

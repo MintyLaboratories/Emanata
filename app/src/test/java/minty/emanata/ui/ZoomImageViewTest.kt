@@ -793,6 +793,23 @@ class ZoomImageViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aViewWithNoPageBitmapDrawsWhateverItHolds() {
+        ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
+        try {
+            val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+            v.zoomScaling = Scaling(sharpen = 60)
+            v.setImageDrawable(null)
+            draw(v)
+            v.setImageDrawable(android.graphics.drawable.ColorDrawable(0xFF336699.toInt()))
+            draw(v)
+            assertNull(v.shadedBitmap)
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun zoomsEnlargeACopySharpenedOnceThenLetItGoAtFit() {
         ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
         try {

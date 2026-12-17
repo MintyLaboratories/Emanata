@@ -1116,9 +1116,10 @@ class ZoomImageView @JvmOverloads constructor(
     private fun drawPage(canvas: Canvas, hole: RectF?) {
         val kernel = pageKernel
         val colored = this.colored
-        val page = (drawable as BitmapDrawable).bitmap
-        val source = if (kernel != null && kernel != pointKernel()) enlarged(page) else page
-        val shader = if (kernel == null) null else shader(pageShaders, kernel, colored, source, sharpensPage)
+        // A kernel means a page bitmap to draw ([pageKernel]); without one the drawable draws itself.
+        val page = if (kernel == null) null else (drawable as BitmapDrawable).bitmap
+        val source = if (page != null && kernel != pointKernel()) enlarged(page) else page
+        val shader = if (kernel == null || source == null) null else shader(pageShaders, kernel, colored, source, sharpensPage)
         shadedPointSharp = sharpensPoint(shader)
         val saved = canvas.save()
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
@@ -1128,7 +1129,7 @@ class ZoomImageView @JvmOverloads constructor(
             super.onDraw(canvas)
         } else {
             val d = drawable as BitmapDrawable
-            val bitmap = source
+            val bitmap = source!!
             val paint = paintFor(shader, bitmap, d, colored, drawMatrix)
             val w = (width - paddingLeft - paddingRight).toFloat()
             val h = (height - paddingTop - paddingBottom).toFloat()

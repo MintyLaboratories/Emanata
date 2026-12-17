@@ -275,7 +275,16 @@
     <string name="delete_selected">Delete selected</string>
     <string name="delete_selected_n">Delete %1$d (%2$s)</string>
     <!-- Forget missing books: books the library keeps data for that no location holds. -->
-    <string name="missing_scanning">%1$s · %2$d folders · %3$d books</string>
+    <!-- Where the scan is, then the folder and book counts below. -->
+    <string name="missing_scanning">%1$s · %2$s · %3$s</string>
+    <plurals name="missing_scanning_folders">
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
+    </plurals>
+    <plurals name="missing_scanning_books">
+        <item quantity="one">%1$d book</item>
+        <item quantity="other">%1$d books</item>
+    </plurals>
     <string name="missing_checking">Checking books not found yet: %1$d of %2$d</string>
     <string name="missing_none">Every book your library keeps is still there.</string>
     <plurals name="missing_found">
@@ -326,7 +335,10 @@
     </plurals>
     <string name="dupes_identical">Bit-identical copies (SHA-256 verified)</string>
     <string name="dupes_checking">Checking for exact copies…</string>
-    <string name="dupes_progress">Checking for exact copies: %1$d / %2$d files</string>
+    <plurals name="dupes_progress">
+        <item quantity="one">Checking for exact copies: %1$d / %2$d file</item>
+        <item quantity="other">Checking for exact copies: %1$d / %2$d files</item>
+    </plurals>
     <string name="dupes_stopped">Exact copies: stopped before every file was checked</string>
     <plurals name="dupes_metered">
         <item quantity="one">Exact copies: %1$d file on a share not checked. Skipped on a metered connection</item>
@@ -337,12 +349,18 @@
         <item quantity="other">Exact copies: %1$d files on shares not checked. Skipped on slow shares</item>
     </plurals>
     <string name="dupes_similar">Similar books (probable)</string>
-    <string name="dupes_similar_partial">Similar books (probable; %1$d of %2$d books compared)</string>
+    <plurals name="dupes_similar_partial">
+        <item quantity="one">Similar books (probable; %1$d of %2$d book compared)</item>
+        <item quantity="other">Similar books (probable; %1$d of %2$d books compared)</item>
+    </plurals>
     <string name="similar_progress">Hashing pages of books: %1$d / %2$d</string>
     <string name="similar_listing">Looking for books…</string>
     <string name="similar_stop">Stop</string>
     <string name="similar_compare">Compare</string>
-    <string name="similar_unread">Similar books: %1$d of %2$d books not compared yet</string>
+    <plurals name="similar_unread">
+        <item quantity="one">Similar books: %1$d of %2$d book not compared yet</item>
+        <item quantity="other">Similar books: %1$d of %2$d books not compared yet</item>
+    </plurals>
     <plurals name="similar_metered">
         <item quantity="one">Similar books: %1$d book on a share not compared. Skipped on a metered connection; Compare reads it</item>
         <item quantity="other">Similar books: %1$d books on shares not compared. Skipped on a metered connection; Compare reads them</item>
@@ -871,7 +889,10 @@
     </plurals>
     <string name="op_waiting">Waiting for the operations before it</string>
     <!-- On a bubble: older bubbles folded away. -->
-    <string name="op_folded">%1$d more</string>
+    <plurals name="op_folded">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
     <!-- What tapping the count of bubbles folded away does, as accessibility services say it. -->
     <string name="op_folded_show">Show them</string>
     <string name="new_folder_hint">Folder name</string>
@@ -1031,7 +1052,10 @@
     </plurals>
     <string name="page_format_pdf">PDF page</string>
     <string name="page_format_unknown">Unknown</string>
-    <string name="info_pages_hidden">%1$d (%2$d hidden)</string>
+    <plurals name="info_pages_hidden">
+        <item quantity="one">%1$d (%2$d hidden)</item>
+        <item quantity="other">%1$d (%2$d hidden)</item>
+    </plurals>
     <string name="menu_unhide_pages">Unhide pages…</string>
     <string name="unhide_pages_title">Hidden pages</string>
     <string name="unhide">Unhide</string>
@@ -1110,7 +1134,10 @@
     <string name="pref_recalibrate_desc">Time how fast this device decodes and resizes pages again, and pick the fastest setup that spares the battery (about %1$d s)</string>
     <string name="calibration_page">A comic page whose gutters shift one at a time</string>
     <string name="calibration_title">Optimizing for this device</string>
-    <string name="calibration_text">Timing how fast this device decodes and resizes pages, so reading stays quick without wasting battery. About %1$d seconds.</string>
+    <plurals name="calibration_text">
+        <item quantity="one">Timing how fast this device decodes and resizes pages, so reading stays quick without wasting battery. About %1$d second.</item>
+        <item quantity="other">Timing how fast this device decodes and resizes pages, so reading stays quick without wasting battery. About %1$d seconds.</item>
+    </plurals>
     <string name="calibration_getting_ready">Getting ready</string>
     <string name="calibration_round">Round %1$d of %2$d</string>
     <string name="calibration_keep">Keep old calibration</string>
@@ -1261,7 +1288,10 @@
     <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while AI works on pages of the open book</string>
     <string name="pref_ai_pace_warn">Warn when AI can\'t keep up</string>
     <string name="pref_ai_pace_warn_desc">A note in the reader when pages are turned before AI has finished them; at most once an hour, unless the models change</string>
-    <string name="ai_pace_note">AI can\'t keep up with your reading pace (%1$d of the last %2$d pages).</string>
+    <plurals name="ai_pace_note">
+        <item quantity="one">AI can\'t keep up with your reading pace (%1$d of the last %2$d page).</item>
+        <item quantity="other">AI can\'t keep up with your reading pace (%1$d of the last %2$d pages).</item>
+    </plurals>
     <string name="ai_pace_action">AI settings</string>
     <string name="ai_sizes_upscale">Upscale pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup">Clean up pages whose reading size is over %1$d%% of their pixel size.</string>
@@ -1296,7 +1326,10 @@
     <string name="ai_chain_slow_heat">Heat may pause AI processing</string>
     <string name="ai_model_short_of_memory">%1$s couldn\'t open: not enough memory is free, so its pages show without it. Close other apps, then leave and reopen the reader to try it again</string>
     <string name="ai_model_does_not_open">%1$s doesn\'t run on this device, so pages show without it</string>
-    <string name="ai_models_summary">%1$d downloaded, %2$s</string>
+    <plurals name="ai_models_summary">
+        <item quantity="one">%1$d downloaded, %2$s</item>
+        <item quantity="other">%1$d downloaded, %2$s</item>
+    </plurals>
     <string name="ai_models_title">AI models</string>
     <string name="cover_text_section">Cover text</string>
     <string name="cover_text_ppocr">PP-OCRv5 mobile text detector</string>

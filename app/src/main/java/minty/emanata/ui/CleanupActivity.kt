@@ -117,7 +117,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /** The bar's progress as the search last said: its text, then done of all. */
     @Volatile
-    private var compared = Triple(R.string.similar_progress, 0, 0)
+    private var compared: Triple<(Int, Int) -> String, Int, Int> = Triple({ d, t -> getString(R.string.similar_progress, d, t) }, 0, 0)
 
     /** What the bar says of the exact-copy check once the search is over; null when it read everything. */
     private var dupesNote: String? = null
@@ -368,7 +368,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     /** The bit-identical groups among [files] under their header, found while [alive]; empty when there are none. */
     private fun findDuplicates(files: List<File>, alive: () -> Boolean): List<Row> {
-        val groups = Duplicates.find(files.asSequence(), ::bytesOf, alive) { done, total -> onProgress(R.string.dupes_progress, done, total) }
+        val groups = Duplicates.find(files.asSequence(), ::bytesOf, alive) { done, total -> onProgress({ d, t -> resources.getQuantityString(R.plurals.dupes_progress, t, d, t) }, done, total) }
         if (groups.isEmpty()) return emptyList()
         val snap = LibrarySnapshot.load(library, prefs)
         val roots = StorageRoots.list(this)
@@ -442,7 +442,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             val contents = finder.contents(left) { context.isActive }
             Timing.span("similar books ${contents.byId.size}") {
                 finder.find(
-                    contents, { context.isActive && !stopped }, { done, total -> onProgress(R.string.similar_progress, done, total) }, readNew,
+                    contents, { context.isActive && !stopped }, { done, total -> onProgress({ d, t -> getString(R.string.similar_progress, d, t) }, done, total) }, readNew,
                     readShares = readShares, sharesAlive = mayRead
                 )
             }
@@ -452,7 +452,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             val snap = LibrarySnapshot.load(library, prefs)
             val roots = StorageRoots.list(this@CleanupActivity)
             val title = if (result.compared < result.total + unknown.get()) {
-                getString(R.string.dupes_similar_partial, result.compared, result.total + unknown.get())
+                (result.total + unknown.get()).let { all -> resources.getQuantityString(R.plurals.dupes_similar_partial, all, result.compared, all) }
             } else {
                 getString(R.string.dupes_similar)
             }
@@ -479,7 +479,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             similarBar.visibility = View.GONE
         } else {
             val notes = listOfNotNull(
-                getString(R.string.similar_unread, waiting, result.total + unknown.get()).takeIf { waiting > 0 },
+                (result.total + unknown.get()).let { all -> resources.getQuantityString(R.plurals.similar_unread, all, waiting, all) }.takeIf { waiting > 0 },
                 resources.getQuantityString(
                     if (why == NetPolicy.Why.METERED) R.plurals.similar_metered else R.plurals.similar_slow, skipped, skipped
                 ).takeIf { skipped > 0 }
@@ -531,13 +531,13 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     /** Hears [done] of [total] read, said as [text] reads, from the reading threads. */
-    private fun onProgress(text: Int, done: Int, total: Int) {
+    private fun onProgress(text: (done: Int, total: Int) -> String, done: Int, total: Int) {
         compared = Triple(text, done, total)
         if (total > 0 && progressPosted.compareAndSet(false, true)) similarBar.post {
             progressPosted.set(false)
             if (!comparing) return@post
-            val (res, d, t) = compared
-            similarText.text = getString(res, d, t)
+            val (said, d, t) = compared
+            similarText.text = said(d, t)
             similarProgress.isIndeterminate = false
             similarProgress.max = t.coerceAtLeast(1)
             similarProgress.setProgressCompat(d, false)

@@ -272,7 +272,7 @@ class CleanupSimilarTest {
         File(root, "fifth/Broken.cbz").apply { parentFile!!.mkdirs() }.writeBytes(ByteArray(2048) { (it * 7).toByte() })
         val (activity, list) = launch()
         assertEquals(View.GONE, activity.findViewById<View>(R.id.similar_bar).visibility)
-        assertEquals(context.getString(R.string.dupes_similar_partial, 3, 4), list.row(0).text(R.id.title))
+        assertEquals(context.resources.getQuantityString(R.plurals.dupes_similar_partial, 4, 3, 4), list.row(0).text(R.id.title))
     }
 
     private companion object {

@@ -120,7 +120,7 @@ class ViewerActivityHiddenPagesTest {
         assertEquals(listOf(3), library.bookmarksFor(id).map { it.page })
 
         val info = viewer.bookInfo()
-        assertTrue(info.message(), info.message().contains(context.getString(R.string.info_pages_hidden, 4, 1)))
+        assertTrue(info.message(), info.message().contains(context.resources.getQuantityString(R.plurals.info_pages_hidden, 1, 4, 1)))
         // Unhiding is the menu's own entry, no longer Book info's.
         assertEquals(View.GONE, info.getButton(AlertDialog.BUTTON_NEUTRAL).visibility)
         info.dismiss()

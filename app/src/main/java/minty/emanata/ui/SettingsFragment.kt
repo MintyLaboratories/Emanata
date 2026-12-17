@@ -927,7 +927,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val chains = ChainKind.entries.associateWith { AiChain.chosen(prefs, it) }
             ai?.summary = if (prefs.aiEnabled) listOfNotNull(ModelText.chains(context, chains, loads, prefs.saverAi), sizes).joinToString("\n")
             else getString(R.string.pref_ai_desc)
-            manager?.summary = getString(R.string.ai_models_summary, installed.count { it !is BuiltInModel }, ModelText.size(context, used))
+            val downloaded = installed.count { it !is BuiltInModel }
+            manager?.summary = resources.getQuantityString(R.plurals.ai_models_summary, downloaded, downloaded, ModelText.size(context, used))
             for ((_, step, pref) in pickers) {
                 val m = chosen(step, pref.value)
                 val text = ModelText.choice(context, m, m != null && m in installed, m?.let { d.states[it.id] })

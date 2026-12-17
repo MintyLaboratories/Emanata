@@ -4621,7 +4621,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val done = keepUp.sample(chain, finished) ?: return
         if (sheetDialog != null || !hasWindowFocus() || isFinishing) return
         keepUp.shown(chain)
-        val note = Snackbar.make(findViewById(R.id.viewer_root), getString(R.string.ai_pace_note, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
+        val note = Snackbar.make(findViewById(R.id.viewer_root), resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
             .setAction(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }
         if (bottomBar.visibility == View.VISIBLE) note.anchorView = bottomBar
         aiPaceNote = note
@@ -5077,7 +5077,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             f.parent?.let { row(R.string.info_folder, it) }
             row(R.string.info_format, BookInfo.format(f.name, kind, getString(R.string.info_format_mismatch)))
             row(R.string.info_size, FileUtils.formatSize(this@ViewerActivity, size))
-            row(R.string.info_pages, if (hidden > 0) getString(R.string.info_pages_hidden, pages, hidden) else pages.toString())
+            row(R.string.info_pages, if (hidden > 0) resources.getQuantityString(R.plurals.info_pages_hidden, hidden, pages, hidden) else pages.toString())
             row(R.string.menu_reading_dir, direction)
             val read = src.nameCharset
             val book = favoriteFile()?.absolutePath

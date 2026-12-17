@@ -26,6 +26,7 @@ import minty.emanata.ai.AiConditions
 import minty.emanata.ai.AiPages
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.CatalogModel
+import minty.emanata.ai.EngineTiming
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.FileSet
 import minty.emanata.ai.Geometry
@@ -76,7 +77,7 @@ import kotlin.math.max
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.AiCheckService
  *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|explore|all] [--es engines gpu,cpu[,litert]]
  *  [--es tiles 128,192,256,384, or auto for the size it chose] [--es size 1000x1500] [--es small 300x420] [--ei reps 3] [--ei cooldown 10] [--ef cool <headroom>] [--ez fp16 true]
- *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--ez keep false] [--es tflite <.tflite of the same model>]
+ *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--ez keep false] [--ez pick false] [--es tflite <.tflite of the same model>]
  *  [--ei settle 500] [--ei window 150] [--ei windowruns 3] [--ei windows 6] [--ei most 40]`
  *
  * `engines` may also name `litert`: the same model through LiteRT on the GPU ([LiteRt]), from
@@ -103,7 +104,9 @@ import kotlin.math.max
  *   each size's timed tile, the sizes pages explore with their pages' paces and page times), each
  *   size timed as `settle`, `window`, `windowruns` and `windows` say ([TileTiming.Pacing];
  *   defaults: the reader's). With `keep`, the store is not cleared: an open takes what earlier
- *   runs kept, an exploration under way included.
+ *   runs kept, an exploration under way included. With `pick` (and `tune`), the GPU setup that
+ *   passes is timed against the CPU and the faster runs, as the reader opens a model
+ *   ([EngineTiming]; `engine`: what is kept, the time it took included).
  * - check: tiled output at each size, the chosen one included, against one tile covering the
  *   whole of a `small` page on the CPU in fp32 (seams, plus fp16 rounding on the GPU), and the
  *   GPU's against the CPU's.
@@ -232,6 +235,7 @@ class AiCheckService : Service() {
         val timeCool = if (intent?.hasExtra("cool") == true) cool else null
         val tune = intent?.getBooleanExtra("tune", false) ?: false
         val keep = intent?.getBooleanExtra("keep", false) ?: false
+        val pick = intent?.getBooleanExtra("pick", false) ?: false
         val pacing = TileTiming.Pacing().let { d ->
             TileTiming.Pacing(
                 intent?.getIntExtra("settle", d.settleMs.toInt())?.toLong() ?: d.settleMs, intent?.getIntExtra("windowruns", d.windowRuns) ?: d.windowRuns,
@@ -316,7 +320,7 @@ class AiCheckService : Service() {
                     val litert = engine == LITERT
                     val gpu = litert || engine == "gpu"
                     val t0 = SystemClock.elapsedRealtime()
-                    val tuning = if (tune && gpu && !litert) tuningFor(param, pacing, keep) else null
+                    val tuning = if (tune && gpu && !litert) tuningFor(param, pacing, keep, pick) else null
                     liteRun = litert
                     val session = if (litert) openLiteRt(files, threads, fp16) else Sessions.open(LibNcnn, files, threads, gpu = gpu, fp16 = fp16, tuning = tuning)
                     val openMs = SystemClock.elapsedRealtime() - t0
@@ -331,6 +335,7 @@ class AiCheckService : Service() {
                             JSONObject().put("open", name).put("onGpu", s.model.onGpu).put("ms", openMs)
                                 .put("scale", g.scale).put("trim", g.trim).put("context", g.context).put("margin", g.margin).put("tile", s.size).put("fp16", s.fp16)
                                 .put("tuned", tuning?.let { t -> keptChoice(t, s.fp16, s::geometryFor) } ?: JSONObject.NULL)
+                                .put("engine", tuning?.takeIf { pick }?.let { t -> keptEngines(t) } ?: JSONObject.NULL)
                         )
                         if (what == "check" || what == "all") seams(s, files, threads, small[0], small[1])
                         if (what == "time" || what == "all") time(s, tiles.ifEmpty { listOf(s.size) }, size[0], size[1], reps, cooldown, timeCool)
@@ -358,9 +363,23 @@ class AiCheckService : Service() {
      * Tile tuning for the model of [param] as the reader tunes a catalog model's, from a store
      * cleared first unless [keep], so it times afresh; each size timed as [pacing] says.
      */
-    private fun tuningFor(param: File, pacing: TileTiming.Pacing, keep: Boolean): TileTuning {
+    private fun tuningFor(param: File, pacing: TileTiming.Pacing, keep: Boolean, pick: Boolean): TileTuning {
         val dir = File(out.parentFile, "tile-choices").apply { if (!keep) deleteRecursively() }
-        return TileTuning(TileSizing.CANDIDATES, TileChoices(dir), TileTuning.keyOf(param.name), pacing)
+        return TileTuning(TileSizing.CANDIDATES, TileChoices(dir), TileTuning.keyOf(param.name), pacing, if (pick) EngineTiming() else null)
+    }
+
+    /** The engine [tuning] keeps for the model against the GPU in fp16 and fp32 ([EngineChoice]), as kept. */
+    private fun keptEngines(tuning: TileTuning): JSONObject {
+        val gpu = LibNcnn.gpu()?.name ?: return JSONObject()
+        return JSONObject().apply {
+            for (precision in listOf("fp16", "fp32")) tuning.engine(gpu, precision)?.let { c ->
+                put(
+                    precision, JSONObject().put("engine", c.engine.name.lowercase()).put("gpuSize", c.gpu.size).put("gpuPageMs", c.gpu.pageMs).put("gpuCpuMs", c.gpu.cpuMs)
+                        .put("cpuSize", c.cpu?.size ?: JSONObject.NULL).put("cpuPageMs", c.cpu?.pageMs ?: JSONObject.NULL).put("cpuCpuMs", c.cpu?.cpuMs ?: JSONObject.NULL)
+                        .put("cut", c.cut).put("tookMs", c.tookMs).put("onTrial", c.onTrial).put("pagesUs", JSONArray(c.pages))
+                )
+            }
+        }
     }
 
     /** What [tuning] keeps for the GPU in fp16 or fp32 ([fp16]) ([TileChoice]); page times at [geometry]. */
@@ -507,7 +526,7 @@ class AiCheckService : Service() {
 
     /**
      * Pages of [w] x [h] through [s] as the reader runs them, each heard ([Session.heard]), until
-     * [tuning]'s choice is made, at most [most] pages; then [reps] pages more. Waits for the
+     * [tuning]'s choice is made (on the CPU: until its trial against the GPU is decided), at most [most] pages; then [reps] pages more. Waits for the
      * headroom to fall below [cool] first, when given.
      */
     private fun explore(s: Session, tuning: TileTuning?, w: Int, h: Int, reps: Int, most: Int, cool: Float?) {
@@ -515,9 +534,12 @@ class AiCheckService : Service() {
         val waitedS = cool?.let { coolDown(it, COOL_TIME_MAX_S) } ?: 0L
         val before = state()
         fun chosen() = tuning?.let { keptChoice(it, s.fp16, s::geometryFor).getInt("size") } ?: s.size
+        // A CPU session runs until its trial against the GPU is decided; a GPU one until pages chose its tile size.
+        fun onTrial() = tuning?.engines != null && LibNcnn.gpu()?.name?.let { g -> listOf("fp16", "fp32").any { tuning.engine(g, it)?.onTrial == true } } == true
+        fun pending() = if (s.model.onGpu) chosen() <= 0 else onTrial()
         val t0 = SystemClock.elapsedRealtime()
         var n = 0
-        while (n < most && chosen() <= 0) {
+        while (n < most && pending()) {
             val p0 = SystemClock.elapsedRealtime()
             val run = TileEngine.run(s, page, UNLIMITED)
             val ms = SystemClock.elapsedRealtime() - p0
@@ -528,7 +550,7 @@ class AiCheckService : Service() {
             log(
                 JSONObject().put("explorePage", n).put("tile", run.stats.size).put("ms", ms).put("tiles", run.stats.planned).put("pace", TileTiming.pace(run.stats) ?: JSONObject.NULL).put("wallUs", TileTiming.pagePace(run.stats)?.wallUs ?: JSONObject.NULL)
                     .put("firstTileMs", run.stats.tileMs.firstOrNull() ?: JSONObject.NULL).put("worstLaterMs", later.maxOrNull() ?: JSONObject.NULL)
-                    .put("chosen", chosen()).put("thermal", state().opt("thermal")).put("gpuMhzAfter", clocksNow().gpuMhz ?: JSONObject.NULL)
+                    .put("chosen", chosen()).put("onTrial", onTrial()).put("thermal", state().opt("thermal")).put("gpuMhzAfter", clocksNow().gpuMhz ?: JSONObject.NULL)
             )
         }
         val exploreMs = SystemClock.elapsedRealtime() - t0

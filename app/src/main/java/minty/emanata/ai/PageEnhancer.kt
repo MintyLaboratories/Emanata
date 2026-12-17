@@ -138,6 +138,8 @@ class ReaderAi internal constructor(
     private val programs: File? = null,
     /** Where this device's tile sizes for catalog models are kept ([TileTuning]); null: [TileSizing.DEFAULT_MAX] at most. */
     private val tiles: TileChoices? = null,
+    /** How a model's GPU is timed against the CPU at its first open, the faster kept with [tiles] ([TileTuning.engines]); null: the GPU whenever it passes its checks. */
+    private val engines: EngineTiming? = null,
     /** Where the page times measured here are kept for the AI settings' load estimate ([AiLoad]); null: nowhere. */
     private val times: PageTimes? = null,
     /** The screen's physical pixels per inch ([ReadSize.ppiOf]); 0 or less: unknown, pages judged at the size they show at. */
@@ -872,11 +874,12 @@ class ReaderAi internal constructor(
 
     /**
      * What this device learns of [m], kept by its files: its tile sizes to choose among (a
-     * catalog model's, [CatalogModel.tiles]; none for others) and whether it fails in fp16.
+     * catalog model's, [CatalogModel.tiles]; none for others), whether it fails in fp16, and
+     * whether the GPU or the CPU runs it ([engines]).
      */
     private fun tuningOf(m: AiModel): TileTuning? {
         val choices = tiles ?: return null
-        return TileTuning((m as? CatalogModel)?.tiles.orEmpty(), choices, TileTuning.keyOf(m.fingerprint))
+        return TileTuning((m as? CatalogModel)?.tiles.orEmpty(), choices, TileTuning.keyOf(m.fingerprint), engines = engines)
     }
 
     /** Why model [id] (for one in levels, any of its levels) did not open when last tried; null when it opened or was not tried. Any thread. */
@@ -1149,6 +1152,7 @@ class ReaderAi internal constructor(
                 thresholds = { prefs.aiThresholds },
                 programs = programsIn(app),
                 tiles = TileChoices(TileChoices.dirIn(app)),
+                engines = EngineTiming(),
                 times = PageTimes.of(app),
                 ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
                 held = held(),

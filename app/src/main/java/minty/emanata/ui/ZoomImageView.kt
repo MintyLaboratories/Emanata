@@ -1390,6 +1390,7 @@ class ZoomImageView @JvmOverloads constructor(
             contentH() * values[Matrix.MSCALE_Y] > height + EDGE_SLOP
     }
 
+    @SuppressLint("ClickableViewAccessibility") // Taps reach performClick through the gesture detector ([tapped]).
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val action = event.actionMasked
         // A drag locked to the vertical axis is brightness only: further fingers do not pinch.

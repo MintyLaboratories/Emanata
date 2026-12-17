@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContentValues
@@ -736,7 +737,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         })
 
         seekHold = SeekHold(ViewConfiguration.get(this).scaledTouchSlop.toFloat())
-        seek.setOnTouchListener { _, e -> onSeekTouch(e) }
+        watchSeekHolds()
         onBackPressedDispatcher.addCallback(this, seekBack)
 
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -3364,6 +3365,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     // ------------------------------------------------------------------ seek preview strip
+
+    /** Watches the slider's touches for a hold ([onSeekTouch]). */
+    @SuppressLint("ClickableViewAccessibility") // A slider has no click; holds and drags only.
+    private fun watchSeekHolds() {
+        seek.setOnTouchListener { _, e -> onSeekTouch(e) }
+    }
 
     /**
      * Watches the seek bar's touches for a hold ([SeekHold]): one that stays still for

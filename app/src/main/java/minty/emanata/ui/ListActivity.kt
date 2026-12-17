@@ -532,7 +532,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         fab.setOnClickListener { onFabClick() }
         fab.setOnLongClickListener { openViewRing() }
-        fab.setOnTouchListener { v, e -> onFabTouch(v, e) }
+        watchFabDrags()
         viewRing.onTap = ::onRingTap
         viewRing.onLongTap = ::onRingLongTap
         setUpSelection()
@@ -2201,8 +2201,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return true
     }
 
+    /** Lets the ring follow a finger dragged on from the button's long press ([onFabTouch]). */
+    @SuppressLint("ClickableViewAccessibility") // Takes only drags the ring follows; taps and long presses reach the button.
+    private fun watchFabDrags() {
+        fab.setOnTouchListener { v, e -> onFabTouch(v, e) }
+    }
+
     /** Notes where the finger on [v] is; once the ring follows it, its moves go to the ring until it lifts. */
-    @SuppressLint("ClickableViewAccessibility")
     private fun onFabTouch(v: View, e: MotionEvent): Boolean {
         v.getLocationInWindow(fabAt)
         val x = fabAt[0] + e.getX(0)

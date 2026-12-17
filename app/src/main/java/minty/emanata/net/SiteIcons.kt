@@ -207,13 +207,8 @@ object SiteIcons {
         return !askDdg(h)
     }
 
-    /** True for a dotted IPv4 address in 100.64/10 (carrier-grade NAT, also used by mesh VPNs); leading zeros refused, as [DavUrl.isPrivate] does. */
-    private fun isCgnat(h: String): Boolean {
-        val parts = h.split('.')
-        if (parts.size != 4) return false
-        val n = parts.map { p -> p.takeIf { it.length in 1..3 && it.all { c -> c in '0'..'9' } && (it == "0" || it[0] != '0') }?.toInt()?.takeIf { it <= 255 } ?: return false }
-        return n[0] == 100 && n[1] in 64..127
-    }
+    /** True for a dotted IPv4 address in 100.64/10 (carrier-grade NAT, also used by mesh VPNs), read as [DavUrl.isPrivate] reads one. */
+    private fun isCgnat(h: String): Boolean = DavUrl.ipv4(h)?.let { (a, b) -> a == 100 && b in 64..127 } == true
 
     /**
      * True when [origin]'s fetch may go from [from] to [to] (an icon link or a redirect): never from

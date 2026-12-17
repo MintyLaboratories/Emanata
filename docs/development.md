@@ -92,9 +92,10 @@ cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-tes
 
 ### Lint
 
-`./gradlew lintDebug` runs every check and fails on errors; the report is `app/build/reports/lint-results-debug.html`.
+`./gradlew lintDebug` runs every check and fails on errors; the report is `app/build/reports/lint-results-debug.html`. CI runs it after the tests.
 
 - `NewApi` is fatal: `lintVitalRelease` and `lintVitalBench` run it, so `assembleRelease` and `assembleBench` fail on a call above `minSdk 26` outside a version check.
+- Raised to errors, so `lintDebug` fails on them: `StaticFieldLeak`, `InlinedApi`, `UnclosedTrace`, `DataExtractionRules`, `InsecureBaseConfiguration`, `UnusedResources`.
 - Findings that are wrong or deliberate are suppressed where they occur (`@SuppressLint`, `tools:ignore`) with the reason beside them; `app/lint.xml` holds the rest. There is no baseline.
 - Strings are English only (`values/`), so translation checks report nothing.
 
@@ -102,7 +103,7 @@ cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-tes
 
 GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.
 
-- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug` and `testDebugUnitTest` on JDK 25, with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test reports are uploaded when a run fails.
+- `.github/workflows/ci.yml` (pushes to main, pull requests, by hand): `assembleDebug`, `testDebugUnitTest` and `lintDebug` on JDK 25, with the NDK and CMake versions read from `app/build.gradle.kts`. The wrapper JAR's checksum is validated, and the wrapper checks the Gradle distribution's. Gradle and Robolectric downloads are cached. Test and lint reports are uploaded when a run fails.
 - `.github/workflows/release.yml` (tag `v<VERSION>`, e.g. `v1.3`): runs CI, then builds a signed `assembleRelease` without caches and keeps the APK, R8's `mapping.txt` and their SHA-256 sums as a workflow artifact. Nothing is published to a store.
 - The release job reads four secrets, from the repository or from its `release` environment: `EMANATA_SIGNING_KEYSTORE_BASE64` (the keystore file, base64-encoded), `EMANATA_SIGNING_STORE_PASSWORD`, `EMANATA_SIGNING_KEY_ALIAS` and `EMANATA_SIGNING_KEY_PASSWORD`. A missing one fails the job.
 - The job fails when the tag is not `v` + the contents of `VERSION`.

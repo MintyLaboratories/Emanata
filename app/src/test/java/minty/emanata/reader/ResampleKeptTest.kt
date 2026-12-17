@@ -274,8 +274,12 @@ class ResampleKeptTest {
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
         NativeResampler.screen += PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
-        // Copying back picked, or no pick: the engine of software bitmaps.
-        NativeResampler.screen = mapOf(PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = true))
+        // Copying back picked, or no pick: the engine of software bitmaps, whatever another class keeps.
+        NativeResampler.screen = mapOf(
+            PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = true),
+            PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
+        )
+        assertNull(NativeResampler.keeps(PageClass.PLAIN))
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT, onScreen = true)
         NativeResampler.screen = emptyMap()
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT, onScreen = true)

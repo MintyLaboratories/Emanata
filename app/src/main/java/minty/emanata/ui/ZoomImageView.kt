@@ -923,6 +923,9 @@ class ZoomImageView @JvmOverloads constructor(
     internal var shadedPointSharp: Boolean = false
         private set
 
+    @SuppressLint("NewApi") // A PageShader exists only on Android 13+ (shader() makes none below).
+    private fun sharpensPoint(shader: PageShader?): Boolean = shader != null && shader.kernel == PageShader.Kernel.NEAREST && shader.sharpen
+
     /** The bitmap drawn through a [PageShader]; for tests. */
     internal val shadedBitmap: Bitmap?
         get() = if (pageKernel == null) null else (drawable as? BitmapDrawable)?.bitmap
@@ -1049,7 +1052,7 @@ class ZoomImageView @JvmOverloads constructor(
         val kernel = pageKernel
         val colored = this.colored
         val shader = if (kernel == null) null else shader(pageShaders, kernel, colored, (drawable as BitmapDrawable).bitmap, sharpensPage)
-        shadedPointSharp = kernel == PageShader.Kernel.NEAREST && shader?.sharpen == true
+        shadedPointSharp = sharpensPoint(shader)
         val saved = canvas.save()
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
         if (kernel == null || shader == null) {

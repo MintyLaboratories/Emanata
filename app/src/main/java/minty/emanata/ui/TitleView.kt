@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -111,6 +112,7 @@ class TitleView @JvmOverloads constructor(
     init {
         val a = context.obtainStyledAttributes(attrs, ATTRS)
         val appearance = a.getResourceId(0, R.style.TextAppearance_Emanata_ItemTitle)
+        @SuppressLint("ResourceType") // 1 indexes ATTRS, not an R.styleable array.
         val size = a.getDimension(1, 0f)
         a.recycle()
         titlePaint = paintFrom(appearance).apply { if (size > 0f) textSize = size }

@@ -26,7 +26,8 @@
         network shares with their sealed passwords) is device-local, so there is nothing
         worth syncing to cloud backup and nothing sensitive to leak through one.
         From Android 12, allowBackup no longer stops device-to-device transfer, so
-        dataExtractionRules keeps the network shares out of it.
+        dataExtractionRules keeps the network shares out of it. Below Android 12
+        allowBackup="false" stops both, so there is no fullBackupContent.
         networkSecurityConfig permits plain HTTP; the app sends it only within the
         user's own network (see the file): WebDAV shares and search site icons
         elsewhere use HTTPS. SMB shares are not governed by it.
@@ -42,6 +43,7 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Emanata"
+        tools:ignore="DataExtractionRules"
         tools:targetApi="31">
 
         <activity

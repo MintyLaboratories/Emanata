@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
@@ -95,6 +96,7 @@ class CoverPeekAdapter(
         return Holder(view, view.findViewById(R.id.peek_cover), view.findViewById(R.id.peek_icon), view.findViewById(R.id.peek_title))
     }
 
+    @SuppressLint("RecyclerView") // entries never change, so a position always names the same entry.
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val entry = entries[position]
         holder.job?.cancel()

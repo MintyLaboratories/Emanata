@@ -452,6 +452,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
      * together (exhaustive [RingGeometry.place]); where that fails too, the text shrinks on, the
      * same search at each size, down to [textLeast], where the labels then overlap least.
      */
+    @SuppressLint("WrongConstant") // Layout's break strategies equal LineBreaker's (Android 10+) and exist from Android 6.
     private fun lay(items: List<Item>) {
         val root = root ?: return
         val size = buttonSize()

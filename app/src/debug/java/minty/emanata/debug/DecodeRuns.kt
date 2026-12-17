@@ -21,13 +21,17 @@ internal object DecodeRuns {
     /**
      * The setups timed when none are asked, each once: jxl-coder, the reader's native JPEG XL
      * setup ([threads], pinned when [pinned]), one thread per large core pinned there
-     * ([bigThreads]; 0 where there are no large cores), 8 threads anywhere, and the platform.
+     * ([bigThreads]; 0 where there are no large cores), 8 threads anywhere, and the platform
+     * where Android [sdk] has ImageDecoder (9 and later).
      */
-    fun defaultSetups(threads: Int, pinned: Boolean, bigThreads: Int): List<Setup> = listOfNotNull(
+    fun defaultSetups(threads: Int, pinned: Boolean, bigThreads: Int, sdk: Int): List<Setup> = listOfNotNull(
         Setup(Engine.CODER, 1, ResampleRuns.Cores.ANY), Setup(Engine.PAGE, threads, jxlCores(pinned)),
         bigThreads.takeIf { it > 0 }?.let { Setup(Engine.PAGE, it, ResampleRuns.Cores.BIG) },
-        Setup(Engine.PAGE, 8, ResampleRuns.Cores.ANY), Setup(Engine.PLATFORM, 1, ResampleRuns.Cores.ANY)
+        Setup(Engine.PAGE, 8, ResampleRuns.Cores.ANY), Setup(Engine.PLATFORM, 1, ResampleRuns.Cores.ANY).takeIf { sdk >= PLATFORM_SDK }
     ).distinct()
+
+    /** The first Android version with ImageDecoder, which [Engine.PLATFORM] decodes through. */
+    const val PLATFORM_SDK = 28
 
     /** A page decoder under test. */
     enum class Engine(val key: String, val jxl: Boolean) {

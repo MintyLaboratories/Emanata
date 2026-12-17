@@ -42,8 +42,8 @@ object ComicInfoSplice {
         } catch (e: CharacterCodingException) {
             return null
         }
-        val bom = decoded.startsWith('﻿')
-        val text = decoded.removePrefix("﻿")
+        val bom = decoded.startsWith('\uFEFF')
+        val text = decoded.removePrefix("\uFEFF")
         if (!wellFormed(text)) return null
         val root = Scanner(text).scan() ?: return null
         if (!localName(root.qName).equals("ComicInfo", ignoreCase = true)) return null

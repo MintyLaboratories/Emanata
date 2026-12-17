@@ -46,7 +46,7 @@ class ThemeRolesTest {
     )
 
     private fun parse(file: File): Element {
-        val text = file.readText().removePrefix("﻿")
+        val text = file.readText().removePrefix("\uFEFF")
         return DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
             .parse(text.byteInputStream()).documentElement
     }

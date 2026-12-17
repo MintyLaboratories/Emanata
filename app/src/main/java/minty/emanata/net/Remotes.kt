@@ -5,6 +5,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Looper
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.asContextElement
 import minty.emanata.util.Timing
 import java.io.File
@@ -154,6 +155,7 @@ object Remotes {
     fun serve(list: List<Share>, listingsDir: File? = null, fs: (Share) -> RemoteFs) = serve({ list }, listingsDir, fs)
 
     /** Serves the shares [list] gives at each [changed]; for tests. */
+    @VisibleForTesting
     fun serve(list: () -> List<Share>, listingsDir: File? = null, fs: (Share) -> RemoteFs) {
         source = list
         listings = Listings(listingsDir)

@@ -90,6 +90,14 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 ```
 
+### Lint
+
+`./gradlew lintDebug` runs every check and fails on errors; the report is `app/build/reports/lint-results-debug.html`.
+
+- `NewApi` is fatal: `lintVitalRelease` and `lintVitalBench` run it, so `assembleRelease` and `assembleBench` fail on a call above `minSdk 26` outside a version check.
+- Findings that are wrong or deliberate are suppressed where they occur (`@SuppressLint`, `tools:ignore`) with the reason beside them; `app/lint.xml` holds the rest. There is no baseline.
+- Strings are English only (`values/`), so translation checks report nothing.
+
 ### Continuous integration
 
 GitHub Actions, on Ubuntu; actions pinned by commit SHA; read-only repository access.

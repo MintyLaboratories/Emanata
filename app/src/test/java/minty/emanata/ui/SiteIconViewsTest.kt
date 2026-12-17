@@ -118,6 +118,46 @@ class SiteIconViewsTest {
     }
 
     @Test
+    fun aListStillOpenHearsOfTheIconWhenTheScreenThatAskedFirstCloses() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val closing = CoroutineScope(AppDispatchers.main + Job())
+        val open = CoroutineScope(AppDispatchers.main + Job())
+        var gone = 0
+        var told = 0
+        SiteIconViews.load(context, closing, listOf(site), ddg = false) { gone++ }
+        idleUntil("the favicon asked for") { synchronized(asked) { asked.isNotEmpty() } }
+        // The screen turns: the new one asks while the old one's fetch still runs.
+        SiteIconViews.load(context, open, listOf(site), ddg = false) { told++ }
+        closing.cancel()
+        answer.countDown()
+        idleUntil("the icon loaded") { !SiteIconViews.busy }
+        assertEquals(0 to 1, gone to told)
+        assertTrue(SiteIconViews.hasIcon(site))
+        // The favicon came before the stop was seen: kept, and read from there.
+        assertEquals(listOf("/favicon.ico"), synchronized(asked) { asked.toList() })
+        open.cancel()
+    }
+
+    @Test
+    fun aLoadStartedAgainForAnOpenListEndsWithoutAnIcon() {
+        favicon = false
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val closing = CoroutineScope(AppDispatchers.main + Job())
+        val open = CoroutineScope(AppDispatchers.main + Job())
+        var told = 0
+        SiteIconViews.load(context, closing, listOf(site), ddg = false) {}
+        idleUntil("the favicon asked for") { synchronized(asked) { asked.isNotEmpty() } }
+        SiteIconViews.load(context, open, listOf(site), ddg = false) { told++ }
+        closing.cancel()
+        answer.countDown()
+        idleUntil("the loads ended") { !SiteIconViews.busy }
+        // The first fetch stopped after the favicon; the second asked again, then the home page, and found none.
+        assertEquals(listOf("/favicon.ico", "/favicon.ico", "/"), synchronized(asked) { asked.toList() })
+        assertEquals(0, told)
+        open.cancel()
+    }
+
+    @Test
     fun aFetchStopsOnceItsScreenCloses() {
         favicon = false
         val context = ApplicationProvider.getApplicationContext<Application>()

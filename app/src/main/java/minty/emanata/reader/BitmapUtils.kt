@@ -157,19 +157,21 @@ object BitmapUtils {
      *
      * With [onScreen], for a bitmap only ever drawn, the result may be a hardware bitmap
      * whose pixels never left the GPU ([NativeResampler.resampleKept]), when calibration
-     * picked that for its [PageClass] ([NativeResampler.keeps]) and there is no sharpening;
-     * such a bitmap must never reach code that reads its pixels. Each page shown reports how
+     * picked that for its [PageClass] ([NativeResampler.keeps]); such a bitmap must never
+     * reach code that reads its pixels. Kept with [Scaling.sharpen], it is left unsharpened
+     * for the view to sharpen as it draws it ([sharpenedAtDraw]). Each page shown reports how
      * it was resampled ([NativeResampler.shown]).
      */
     fun resample(src: Bitmap, plan: Plan, linear: Boolean, scaling: Scaling = Scaling.PLAIN, onScreen: Boolean = false): Bitmap {
         if (isHardware(src)) return fromSoftware(src) { resample(it, plan, linear, scaling, onScreen) }
         val window = Resampler.Window(plan.x, plan.y, plan.spanW, plan.spanH)
         val pageClass = PageClass.of(scaling)
-        val keep = if (onScreen && scaling.sharpen == 0) NativeResampler.keeps(pageClass) else null
+        val keep = if (onScreen) NativeResampler.keeps(pageClass) else null
         if (keep != null) {
             Timing.span("resample ${src.width}x${src.height} to ${plan.width}x${plan.height} ${scaling.filter.key} ${scaling.upRing}/${scaling.downRing} kept") {
                 NativeResampler.resampleKept(src, window, plan.width, plan.height, linear, scaling, Cancellation.current(), pin = keep.gpuPinned)
             }?.let {
+                if (scaling.sharpen > 0) sharpenAtDraw(it, scaling.sharpen)
                 NativeResampler.shown(pageClass, keep.toString())
                 return it
             }
@@ -278,9 +280,25 @@ object BitmapUtils {
     /** True when [bitmap] came from [resample] or [crop] with sharpening, or is a [copied] one: sharpening it again would overshoot. */
     fun isSharpened(bitmap: Bitmap): Boolean = bitmap in sharpenedBitmaps
 
-    /** [copy], an exact copy of [original], counted as sharpened ([isSharpened]) when [original] is. */
+    /** Pages [resample] kept on the GPU unsharpened, by identity, held weakly, with the strength ([Scaling.sharpen]) they are drawn at. */
+    private val drawSharpened: MutableMap<Bitmap, Int> = Collections.synchronizedMap(WeakHashMap())
+
+    /**
+     * The strength ([Scaling.sharpen]) to sharpen [bitmap] at as it is drawn, 0 for none: a page
+     * shown, kept on the GPU, whose sharpening [resample] left to the draw
+     * ([minty.emanata.ui.PageShader], Android 13+).
+     */
+    fun sharpenedAtDraw(bitmap: Bitmap): Int = drawSharpened[bitmap] ?: 0
+
+    /** Has [bitmap], a page shown kept on the GPU unsharpened, sharpened at [strength] as it is drawn ([sharpenedAtDraw]). */
+    internal fun sharpenAtDraw(bitmap: Bitmap, strength: Int) {
+        drawSharpened[bitmap] = strength
+    }
+
+    /** [copy], an exact copy of [original], counted as sharpened ([isSharpened]) or sharpened at draw ([sharpenedAtDraw]) when [original] is. */
     fun copied(original: Bitmap, copy: Bitmap): Bitmap {
         if (isSharpened(original)) sharpenedBitmaps.add(copy)
+        sharpenedAtDraw(original).takeIf { it > 0 }?.let { drawSharpened[copy] = it }
         return copy
     }
 

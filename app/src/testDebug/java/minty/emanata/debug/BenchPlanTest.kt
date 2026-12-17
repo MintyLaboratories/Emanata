@@ -80,10 +80,9 @@ class BenchPlanTest {
     }
 
     @Test
-    fun anEngineGivenSetsEveryPageClassAndKeepsPlainPagesOnlyOnTheGpu() {
+    fun anEngineGivenSetsEveryPageClassAndKeepsPagesOnlyOnTheGpu() {
         val gpu = BenchPlan.screen(PixelEngine.GPU, gpuPinned = false, keep = true)
-        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true), gpu[PageClass.PLAIN])
-        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false), gpu[PageClass.SHARPENED])
+        assertEquals(PageClass.entries.associateWith { ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true) }, gpu)
         val native = BenchPlan.screen(PixelEngine.NATIVE, gpuPinned = true, keep = true)
         assertEquals(PageClass.entries.associateWith { ScreenPick(PixelEngine.NATIVE, gpuPinned = true) }, native)
         assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = true), BenchPlan.screen(PixelEngine.GPU, gpuPinned = true, keep = false)[PageClass.PLAIN])

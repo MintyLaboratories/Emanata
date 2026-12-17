@@ -29,6 +29,7 @@ import androidx.appcompat.widget.AppCompatImageView
 import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Filters
 import minty.emanata.reader.Look
+import minty.emanata.reader.NativeResampler
 import minty.emanata.reader.Rcas
 import minty.emanata.reader.Region
 import minty.emanata.reader.ScaleFilter
@@ -739,9 +740,10 @@ class ZoomImageView @JvmOverloads constructor(
         m.getValues(stepValues)
         val sx = abs(stepValues[Matrix.MSCALE_X]).takeIf { it > 0f } ?: 1f
         val sy = abs(stepValues[Matrix.MSCALE_Y]).takeIf { it > 0f } ?: 1f
+        val strength = BitmapUtils.sharpenedAtDraw(bitmap).takeIf { it > 0 } ?: zoomScaling.sharpen
         return shader.paint(
             bitmap, if (colored) null else d.colorFilter, d.paint.alpha, look, zoomScaling.ring(enlarged = true),
-            Rcas.amount(zoomScaling.sharpen), 1f / sx, 1f / sy
+            Rcas.amount(strength), 1f / sx, 1f / sy
         )
     }
 
@@ -881,7 +883,8 @@ class ZoomImageView @JvmOverloads constructor(
     /**
      * Whether the page bitmap may be sharpened, as [zoomScaling] says: false for a page an AI
      * model made, which is never sharpened. The GPU sharpens an enlargement only of a bitmap
-     * not sharpened already ([BitmapUtils.isSharpened]); one that is, it enlarges plainly.
+     * not sharpened already ([BitmapUtils.isSharpened]); one that is, it enlarges plainly. A
+     * page kept on the GPU unsharpened ([BitmapUtils.sharpenedAtDraw]) is sharpened at 1:1 too.
      */
     var sharpensPage: Boolean = true
         set(value) {
@@ -905,13 +908,20 @@ class ZoomImageView @JvmOverloads constructor(
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shaderFailed) return null
             val d = drawable as? BitmapDrawable ?: return null
             if (d.bitmap?.isRecycled != false) return null
-            if (!d.isFilterBitmap) return if (colored) PageShader.Kernel.NEAREST else null
+            if (!d.isFilterBitmap) return if (colored || sharpensAtOneToOne(d.bitmap)) PageShader.Kernel.NEAREST else null
             drawMatrix.getValues(drawValues)
             if (drawValues[Matrix.MSCALE_X] < 1f - ONE_TO_ONE || drawValues[Matrix.MSCALE_Y] < 1f - ONE_TO_ONE) {
                 return if (colored) PageShader.Kernel.LINEAR else null
             }
             return PageShader.Kernel.FILTERED
         }
+
+    /** True when [bitmap], the page's, is to be sharpened as it is drawn at 1:1 ([BitmapUtils.sharpenedAtDraw]). */
+    private fun sharpensAtOneToOne(bitmap: Bitmap): Boolean = sharpensPage && !sharpFailed && BitmapUtils.sharpenedAtDraw(bitmap) > 0
+
+    /** Whether the page was last drawn at 1:1 through a sharpening shader; for tests. */
+    internal var shadedPointSharp: Boolean = false
+        private set
 
     /** The bitmap drawn through a [PageShader]; for tests. */
     internal val shadedBitmap: Bitmap?
@@ -943,14 +953,20 @@ class ZoomImageView @JvmOverloads constructor(
      * The shader in [shaders] for [kernel], with the color stage when [colored], through
      * [zoomScaling]'s filter or, while [moving], [PageShader.moving]'s, sharpening an
      * enlargement of [bitmap] when [zoomScaling] sharpens, [sharpens] allows and [bitmap] is
-     * not sharpened already ([BitmapUtils.isSharpened]): made on first use, or null where it
-     * cannot run, after which the view draws plainly. A sharpening shader that cannot run
-     * gives way to the plain one.
+     * not sharpened already ([BitmapUtils.isSharpened]), and [bitmap] at 1:1 when its
+     * sharpening was left to the draw ([BitmapUtils.sharpenedAtDraw]): made on first use, or
+     * null where it cannot run, after which the view draws plainly. A sharpening shader that
+     * cannot run gives way to the plain one, and sharpened pages are no longer kept on the GPU
+     * ([NativeResampler.drawSharpeningFailed]).
      */
     private fun shader(shaders: Array<PageShader?>, kernel: PageShader.Kernel, colored: Boolean, bitmap: Bitmap, sharpens: Boolean = true): PageShader? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || shaderFailed) return null
         val filter = if (moving && kernel == PageShader.Kernel.FILTERED) PageShader.moving(zoomScaling.filter) else zoomScaling.filter
-        val sharp = sharpens && !sharpFailed && kernel == PageShader.Kernel.FILTERED && zoomScaling.sharpen > 0 && !BitmapUtils.isSharpened(bitmap)
+        val sharp = sharpens && !sharpFailed && when (kernel) {
+            PageShader.Kernel.FILTERED -> zoomScaling.sharpen > 0 && !BitmapUtils.isSharpened(bitmap)
+            PageShader.Kernel.NEAREST -> BitmapUtils.sharpenedAtDraw(bitmap) > 0
+            PageShader.Kernel.LINEAR -> false
+        }
         if (kernel == PageShader.Kernel.FILTERED) {
             shadedFilter = filter
             shadedSharp = sharp
@@ -960,8 +976,9 @@ class ZoomImageView @JvmOverloads constructor(
         return runCatching { PageShader(kernel, colored, filter, zoomScaling.upRing > 0, sharp, shaderDialect) }
             .onFailure {
                 if (sharp) {
-                    Log.w(TAG, "Sharpening shader unavailable, enlarging without it", it)
+                    Log.w(TAG, "Sharpening shader unavailable, drawing without it", it)
                     sharpFailed = true
+                    NativeResampler.drawSharpeningFailed()
                 } else {
                     Log.w(TAG, "Page shader unavailable, drawing plainly", it)
                     shaderFailed = true
@@ -1032,6 +1049,7 @@ class ZoomImageView @JvmOverloads constructor(
         val kernel = pageKernel
         val colored = this.colored
         val shader = if (kernel == null) null else shader(pageShaders, kernel, colored, (drawable as BitmapDrawable).bitmap, sharpensPage)
+        shadedPointSharp = kernel == PageShader.Kernel.NEAREST && shader?.sharpen == true
         val saved = canvas.save()
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
         if (kernel == null || shader == null) {

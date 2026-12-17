@@ -70,7 +70,7 @@ internal data class BenchPlan(
     /** Whether its workers are pinned to large or little cores ([NativeResampler.pinned]); null keeps it. */
     val pinned: Boolean? = null,
     /**
-     * Whether plain pages shown keep the GPU's output on the GPU ([NativeResampler.keeps]), with
+     * Whether pages shown keep the GPU's output on the GPU ([NativeResampler.keeps]), with
      * [engine] the GPU; null keeps it. With [engine] or this given, every page class shown goes
      * as [engine] ([screen]).
      */
@@ -131,9 +131,12 @@ internal data class BenchPlan(
         const val KEY = "key"
         const val DRAG = "drag"
 
-        /** Pages shown of every class resampled with [engine], its caller [gpuPinned]; plain ones kept on the GPU when [keep] and [engine] is the GPU. */
+        /**
+         * Pages shown of every class resampled with [engine], its caller [gpuPinned]; kept on the GPU when [keep] and
+         * [engine] is the GPU (sharpened ones where views sharpen as they draw, [NativeResampler.keeps]).
+         */
         fun screen(engine: PixelEngine, gpuPinned: Boolean, keep: Boolean): Map<PageClass, ScreenPick> = PageClass.entries.associateWith {
-            ScreenPick(engine, gpuPinned, kept = keep && it == PageClass.PLAIN && engine == PixelEngine.GPU)
+            ScreenPick(engine, gpuPinned, kept = keep && engine == PixelEngine.GPU)
         }
 
         /** Orientations by name: `portrait`, `landscape`, or `any` (as the device is held). */

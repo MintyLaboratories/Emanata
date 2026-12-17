@@ -21,7 +21,8 @@ import java.util.concurrent.CancellationException
 /**
  * The GPU keeping its output on the GPU ([NativeResampler.resampleKept]) and who gets it:
  * only pages decoded for the screen ([Decoders.forScreen]) through [BitmapUtils.resample]
- * while calibration picked it, never with sharpening; offered once kept pixels proved equal
+ * while calibration picked it for their class, sharpened ones left for the view to sharpen
+ * where views can (Android 13+); offered once kept pixels proved equal
  * to copied ones; a failure falls back to the usual path for that page, and stops keeping for
  * the process when keeping itself broke or failures come in a row. The JVM has no hardware
  * bitmaps: [Kernels] hands out a plain one as the kept output.
@@ -102,6 +103,7 @@ class ResampleKeptTest {
         k = Kernels()
         NativeResampler.kernels = k
         NativeResampler.forgetKeep()
+        NativeResampler.forgetDrawSharpening()
         NativeResampler.cores = CpuCores(intArrayOf(261, 261, 261, 261, 805, 805, 805, 1024))
         NativeResampler.engine = PixelEngine.GPU
         NativeResampler.screen = mapOf(PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true))
@@ -263,16 +265,15 @@ class ResampleKeptTest {
     }
 
     @Test
-    fun onlyPagesForTheScreenUnsharpenedAndPickedByCalibrationStayOnTheGpu() {
+    fun onlyPagesForTheScreenPickedByCalibrationStayOnTheGpu() {
         val plan = Plan(20, 30, 0.0, 0.0, 40.0, 60.0)
         val src = page()
         val shown = BitmapUtils.resample(src, plan, false, Scaling.DEFAULT, onScreen = true)
         assertSame(k.made.single(), shown)
+        assertEquals(0, BitmapUtils.sharpenedAtDraw(shown))
         // Read by other code: copied back as ever.
         assertNotSame(k.made.single(), BitmapUtils.resample(src, plan, false, Scaling.DEFAULT))
-        // Sharpened after scaling on the CPU, even where a sharpened pick would keep.
-        BitmapUtils.resample(src, plan, false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
-        NativeResampler.screen += PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
+        // Sharpened pages with no kept pick of their own: sharpened after scaling on the CPU.
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
         // Copying back picked, or no pick: the engine of software bitmaps, whatever another class keeps.
         NativeResampler.screen = mapOf(
@@ -284,7 +285,52 @@ class ResampleKeptTest {
         NativeResampler.screen = emptyMap()
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT, onScreen = true)
         assertEquals(1, k.keptBegun)
-        assertEquals(5, k.copiedBegun)
+        assertEquals(4, k.copiedBegun)
+    }
+
+    @Test
+    fun sharpenedPagesKeptAreLeftUnsharpenedForTheViewToSharpenAsItDrawsThem() {
+        NativeResampler.screen += PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true)
+        val plan = Plan(20, 30, 0.0, 0.0, 40.0, 60.0)
+        val shown = BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT.copy(sharpen = 70), onScreen = true)
+        assertSame(k.made.single(), shown)
+        assertEquals(listOf(0L), k.cores)
+        assertEquals(70, BitmapUtils.sharpenedAtDraw(shown))
+        assertFalse(BitmapUtils.isSharpened(shown))
+        // Not for the screen: sharpened on the CPU, as ever.
+        val read = BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT.copy(sharpen = 70))
+        assertTrue(BitmapUtils.isSharpened(read))
+        assertEquals(0, BitmapUtils.sharpenedAtDraw(read))
+        assertEquals(1, k.keptBegun)
+    }
+
+    @Test
+    fun sharpenedPagesGoTheUsualWayOnceAViewCannotSharpenAsItDraws() {
+        NativeResampler.screen += PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
+        try {
+            NativeResampler.drawSharpeningFailed()
+            assertFalse(NativeResampler.sharpensAtDraw)
+            assertNull(NativeResampler.keeps(PageClass.SHARPENED))
+            val out = BitmapUtils.resample(page(), Plan(20, 30, 0.0, 0.0, 40.0, 60.0), false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
+            assertTrue(BitmapUtils.isSharpened(out))
+            assertEquals(0, k.keptBegun)
+            // Plain pages stay kept.
+            val plain = BitmapUtils.resample(page(), Plan(20, 30, 0.0, 0.0, 40.0, 60.0), false, Scaling.DEFAULT, onScreen = true)
+            assertSame(k.made.single(), plain)
+        } finally {
+            NativeResampler.forgetDrawSharpening()
+        }
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun belowAndroid13SharpenedPagesAreNeverKept() {
+        NativeResampler.screen += PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
+        assertFalse(NativeResampler.sharpensAtDraw)
+        assertNull(NativeResampler.keeps(PageClass.SHARPENED))
+        val out = BitmapUtils.resample(page(), Plan(20, 30, 0.0, 0.0, 40.0, 60.0), false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
+        assertTrue(BitmapUtils.isSharpened(out))
+        assertEquals(0, k.keptBegun)
     }
 
     @Test

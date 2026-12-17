@@ -163,6 +163,7 @@ EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun
 
 - `DeJpegBench`: the Quick filter's variants, interleaved per round, at 1 and 4 threads; `EMANATA_BENCH_PAGE=<file.jpg>` adds a real page. Writes `app/build/dejpeg-bench.txt`.
 - `DescreenPlanBench`: `QuickDescreen.uploadsAhead` per call. Writes `app/build/descreen-plan-bench.txt`.
+- `RemoteChannelBench`: time and bytes allocated per read through `RemoteChannel` from a file in memory: a whole-file read, pages read through the channel or through streams, and streams over kept runs. Writes `app/build/remote-channel-bench.txt`.
 - They compare code paths relative to each other; ART on a device is slower in absolute terms. Read medians, and rerun on a quiet machine before trusting a difference under 5 %.
 
 ### Bench script

@@ -29,7 +29,6 @@ import java.util.WeakHashMap
  * it was made with, its sheets and dialogs too, until it is opened again. Infinity, the app's own colors,
  * needs no loader. The application's own resources keep the shipped colors ([ThemeResources.shipped]).
  */
-@SuppressLint("StaticFieldLeak") // shown is only the resumed activity, cleared when it pauses or is destroyed.
 object LiveTheme {
 
     /** Presets need resource loaders: Android 11 and later. */
@@ -51,6 +50,7 @@ object LiveTheme {
     /** Loaders [loader] was before: an activity made again may get back the resources that carried one. */
     private val replaced: MutableSet<Any> = Collections.newSetFromMap(WeakHashMap())
     private val made = WeakHashMap<Activity, Int>()
+    @SuppressLint("StaticFieldLeak") // Only the resumed activity, cleared when it pauses or is destroyed.
     private var shown: Activity? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val flush = Runnable { remakeHidden() }

@@ -7,7 +7,9 @@ import minty.emanata.data.WidePages
 import minty.emanata.reader.CoreSet
 import minty.emanata.reader.JxlPages
 import minty.emanata.reader.NativeResampler
+import minty.emanata.reader.PageClass
 import minty.emanata.reader.PixelEngine
+import minty.emanata.reader.ScreenPick
 import org.json.JSONObject
 
 /**
@@ -67,7 +69,11 @@ internal data class BenchPlan(
     val laterThreads: Int? = null,
     /** Whether its workers are pinned to large or little cores ([NativeResampler.pinned]); null keeps it. */
     val pinned: Boolean? = null,
-    /** Whether pages shown keep the GPU's output on the GPU ([NativeResampler.gpuKeep]); null keeps it. */
+    /**
+     * Whether plain pages shown keep the GPU's output on the GPU ([NativeResampler.keeps]), with
+     * [engine] the GPU; null keeps it. With [engine] or this given, every page class shown goes
+     * as [engine] ([screen]).
+     */
     val gpuKeep: Boolean? = null,
     /** JPEG XL pages decoded natively ([JxlPages.enabled]) or by jxl-coder; null keeps it. */
     val jxlNative: Boolean? = null,
@@ -124,6 +130,11 @@ internal data class BenchPlan(
         const val TAP = "tap"
         const val KEY = "key"
         const val DRAG = "drag"
+
+        /** Pages shown of every class resampled with [engine], its caller [gpuPinned]; plain ones kept on the GPU when [keep] and [engine] is the GPU. */
+        fun screen(engine: PixelEngine, gpuPinned: Boolean, keep: Boolean): Map<PageClass, ScreenPick> = PageClass.entries.associateWith {
+            ScreenPick(engine, gpuPinned, kept = keep && it == PageClass.PLAIN && engine == PixelEngine.GPU)
+        }
 
         /** Orientations by name: `portrait`, `landscape`, or `any` (as the device is held). */
         val ORIENTATIONS = mapOf(

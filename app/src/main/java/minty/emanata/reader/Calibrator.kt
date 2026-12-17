@@ -409,6 +409,7 @@ object Calibrator : CalibrationControl {
             val chosen = Calibration.tuning(timings, before)
             chosen.apply()
             tuning = chosen
+            Log.i(TAG, "Pages shown: " + PageClass.entries.joinToString { "${it.key} ${chosen.screen[it] ?: chosen.engine.key}" })
             val record = JSONObject().put("fingerprint", f).put("at", System.currentTimeMillis())
                 .put("tookMs", tookMs).put("totalMs", SystemClock.elapsedRealtime() - started).put("settleMs", settleMs).put("prepMs", probe.prepMs)
                 .put("tuning", chosen.toJson())
@@ -492,7 +493,9 @@ object Calibrator : CalibrationControl {
      * Times setups on this device: resampling a 2000 x 3000 synthetic page to the screen's
      * portrait size, JPEG XL and platform JPEG decodes of a 4000 x 6000 one, 4K class as image
      * decode timings use. Encoded pages are kept in the cache for [pageFingerprint] (this
-     * install and system build, whose drawing and encoders make them).
+     * install and system build, whose drawing and encoders make them). A resample into a
+     * software bitmap is timed with the immutable copy the reader makes of each page it shows,
+     * where it makes one ([Calibration.freezes]); output kept on the GPU makes none.
      */
     private class DeviceProbe(
         private val context: Context,
@@ -682,6 +685,16 @@ object Calibrator : CalibrationControl {
 
         private val cache: File get() = File(context.cacheDir, "calibration")
 
+        /** Whether the reader shows software pages through an immutable copy here ([BitmapUtils.freezesShown]). */
+        private val freezesShown = BitmapUtils.freezesShown()
+
+        /** An immutable copy of [out] made as the reader makes one of each software page it shows, then dropped; false when it fails. */
+        private fun frozen(out: Bitmap): Boolean {
+            val copy = out.copy(out.config ?: Bitmap.Config.ARGB_8888, false) ?: return false
+            copy.recycle()
+            return true
+        }
+
         /** [bytes] decoded by the platform as the reader decodes its pages, then dropped; false when it fails. */
         private fun decodeJpeg(bytes: ByteArray): Boolean {
             val b = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -709,11 +722,12 @@ object Calibrator : CalibrationControl {
                         urgent = { true }, pin = candidate.pinned
                     )?.recycle() != null
                 } else {
+                    val out = dst ?: return null
                     NativeResampler.resample(
-                        src ?: return null, dst ?: return null, Resampler.Window.of(PAGE_W, PAGE_H), false, Scaling.DEFAULT,
+                        src ?: return null, out, Resampler.Window.of(PAGE_W, PAGE_H), false, Scaling.DEFAULT,
                         engine = if (candidate.gpu) PixelEngine.GPU else PixelEngine.NATIVE, fallback = false, urgent = { true },
                         workers = candidate.threads, pin = candidate.pinned
-                    )
+                    ) && (!Calibration.freezes(candidate, freezesShown) || frozen(out))
                 }
                 Candidate.Kind.JXL -> {
                     val bytes = jxl ?: return null

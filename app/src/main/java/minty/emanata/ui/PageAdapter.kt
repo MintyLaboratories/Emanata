@@ -2293,7 +2293,7 @@ class PageAdapter(
          * so ([BitmapUtils.isSharpened]).
          */
         internal fun frozen(bitmap: Bitmap): Bitmap {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !bitmap.isMutable) return bitmap
+            if (!BitmapUtils.freezesShown() || !bitmap.isMutable) return bitmap
             val copy = Traces.section("freeze copy") { bitmap.copy(bitmap.config ?: Bitmap.Config.ARGB_8888, false) } ?: return bitmap
             BitmapUtils.copied(bitmap, copy)
             bitmap.recycle()

@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import androidx.annotation.VisibleForTesting
 import minty.emanata.util.Timing
 import minty.emanata.util.Traces
@@ -156,17 +157,24 @@ object BitmapUtils {
      *
      * With [onScreen], for a bitmap only ever drawn, the result may be a hardware bitmap
      * whose pixels never left the GPU ([NativeResampler.resampleKept]), when calibration
-     * picked that ([NativeResampler.keepsOnGpu]) and there is no sharpening; such a bitmap
-     * must never reach code that reads its pixels.
+     * picked that for its [PageClass] ([NativeResampler.keeps]) and there is no sharpening;
+     * such a bitmap must never reach code that reads its pixels. Each page shown reports how
+     * it was resampled ([NativeResampler.shown]).
      */
     fun resample(src: Bitmap, plan: Plan, linear: Boolean, scaling: Scaling = Scaling.PLAIN, onScreen: Boolean = false): Bitmap {
         if (isHardware(src)) return fromSoftware(src) { resample(it, plan, linear, scaling, onScreen) }
         val window = Resampler.Window(plan.x, plan.y, plan.spanW, plan.spanH)
-        if (onScreen && scaling.sharpen == 0 && NativeResampler.keepsOnGpu) {
+        val pageClass = PageClass.of(scaling)
+        val keep = if (onScreen && scaling.sharpen == 0) NativeResampler.keeps(pageClass) else null
+        if (keep != null) {
             Timing.span("resample ${src.width}x${src.height} to ${plan.width}x${plan.height} ${scaling.filter.key} ${scaling.upRing}/${scaling.downRing} kept") {
-                NativeResampler.resampleKept(src, window, plan.width, plan.height, linear, scaling, Cancellation.current())
-            }?.let { return it }
+                NativeResampler.resampleKept(src, window, plan.width, plan.height, linear, scaling, Cancellation.current(), pin = keep.gpuPinned)
+            }?.let {
+                NativeResampler.shown(pageClass, keep.toString())
+                return it
+            }
         }
+        if (onScreen) NativeResampler.shown(pageClass, NativeResampler.engine.key + if (keep != null) " (kept fell back)" else "")
         val out = Bitmap.createBitmap(plan.width, plan.height, Bitmap.Config.ARGB_8888, src.hasAlpha())
         try {
             val sharpened = if (scaling.sharpen > 0) " sharpen ${scaling.sharpen}" else ""
@@ -236,6 +244,12 @@ object BitmapUtils {
     @VisibleForTesting
     @Volatile
     internal var gpuBitmaps: GpuBitmaps = PlatformGpuBitmaps
+
+    /**
+     * True where the reader shows each mutable page through an immutable copy of it
+     * (`PageAdapter.frozen`, from Android 13 on), whose texture the GPU keeps between frames.
+     */
+    fun freezesShown(sdk: Int = Build.VERSION.SDK_INT): Boolean = sdk >= Build.VERSION_CODES.TIRAMISU
 
     /** True for a bitmap whose pixels live on the GPU alone ([Bitmap.Config.HARDWARE]): the CPU cannot read them. */
     fun isHardware(b: Bitmap): Boolean = gpuBitmaps.isHardware(b)

@@ -104,7 +104,7 @@ class ResampleKeptTest {
         NativeResampler.forgetKeep()
         NativeResampler.cores = CpuCores(intArrayOf(261, 261, 261, 261, 805, 805, 805, 1024))
         NativeResampler.engine = PixelEngine.GPU
-        NativeResampler.gpuKeep = true
+        NativeResampler.screen = mapOf(PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true))
         NativeResampler.gpuPinned = true
         // Found usable, its check done: the tests count from here.
         assertTrue(NativeResampler.keepUsable())
@@ -117,7 +117,7 @@ class ResampleKeptTest {
         NativeResampler.forgetKeep()
         NativeResampler.cores = null
         NativeResampler.engine = PixelEngine.NATIVE
-        NativeResampler.gpuKeep = false
+        NativeResampler.screen = emptyMap()
     }
 
     private fun page(w: Int = 40, h: Int = 60) = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -270,16 +270,38 @@ class ResampleKeptTest {
         assertSame(k.made.single(), shown)
         // Read by other code: copied back as ever.
         assertNotSame(k.made.single(), BitmapUtils.resample(src, plan, false, Scaling.DEFAULT))
-        // Sharpened after scaling on the CPU.
+        // Sharpened after scaling on the CPU, even where a sharpened pick would keep.
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
-        // Not picked: the GPU copying back, or the CPU.
-        NativeResampler.gpuKeep = false
+        NativeResampler.screen += PageClass.SHARPENED to ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
+        BitmapUtils.resample(src, plan, false, Scaling.DEFAULT.copy(sharpen = 50), onScreen = true)
+        // Copying back picked, or no pick: the engine of software bitmaps.
+        NativeResampler.screen = mapOf(PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = true))
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT, onScreen = true)
-        NativeResampler.gpuKeep = true
-        NativeResampler.engine = PixelEngine.NATIVE
+        NativeResampler.screen = emptyMap()
         BitmapUtils.resample(src, plan, false, Scaling.DEFAULT, onScreen = true)
         assertEquals(1, k.keptBegun)
-        assertEquals(4, k.copiedBegun)
+        assertEquals(5, k.copiedBegun)
+    }
+
+    @Test
+    fun keptOutputPickedForPlainPagesOutranksTheEngineOfSoftwareBitmaps() {
+        // The CPU resamples software bitmaps; plain pages shown stay on the GPU, its caller placed as picked.
+        NativeResampler.engine = PixelEngine.NATIVE
+        NativeResampler.screen = mapOf(
+            PageClass.PLAIN to ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true),
+            PageClass.SHARPENED to ScreenPick(PixelEngine.NATIVE, gpuPinned = true)
+        )
+        val plan = Plan(20, 30, 0.0, 0.0, 40.0, 60.0)
+        val shown = BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT, onScreen = true)
+        assertSame(k.made.single(), shown)
+        assertEquals(listOf(0L), k.cores)
+        // Its kept job failing: the engine of software bitmaps, the CPU.
+        k.keptBand = PixelKernels.BAND_FAILED
+        val fell = BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT, onScreen = true)
+        assertTrue(fell.isMutable)
+        assertEquals(1, k.made.size)
+        assertEquals(2, k.keptBegun)
+        assertEquals(listOf(0L, 0L), k.cores)
     }
 
     @Test

@@ -21,6 +21,7 @@ class CalibrationTest {
         const val PINNED_V6 = "0a827e8a"
         const val PINNED_V7 = "53411940"
         const val PINNED_V8 = "c5cbe46a"
+        const val PINNED_V9 = "5f289e04"
     }
 
     private val tablet = CpuCores(intArrayOf(261, 261, 261, 261, 805, 805, 805, 1024))
@@ -154,45 +155,93 @@ class CalibrationTest {
         assertEquals(listOf("pixels/gpukeep/any"), Calibration.candidates(allBig, 8, gpu = true, jxl = false, gpuKeep = true).filter { it.kept }.map { it.key })
     }
 
+    private val gpuPlain = ScreenPick(PixelEngine.GPU, gpuPinned = true)
+    private val nativePlain = ScreenPick(PixelEngine.NATIVE, gpuPinned = true)
+    private val keptBig = ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
+
     @Test
-    fun theGpuKeepsItsOutputOnlyWhenThatSetupWinsByTheSameRules() {
+    fun plainPagesKeepTheGpuOutputWhenThatBeatsTheCopyByTheSameRules() {
         val before = Tuning.defaults(tablet, 8)
         val keep = gpu.copy(kept = true)
         val cpu = Timing(pixels(8, false), 25.0, 150.0)
-        // Copied back 15 ms, kept 12 ms: the GPU wins, kept.
+        // Copied back 15 ms, kept 12 ms: the GPU wins; plain pages kept, sharpened ones copied back.
         val wins = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 12.0, 6.0)), before)
-        assertEquals(PixelEngine.GPU to true, wins.engine to wins.gpuKeep)
-        // Copying back faster beyond the tolerance: the copy wins.
+        assertEquals(PixelEngine.GPU, wins.engine)
+        assertEquals(mapOf(PageClass.PLAIN to keptBig, PageClass.SHARPENED to gpuPlain), wins.screen)
+        // Copying back faster beyond the tolerance: the copy for both.
         val copied = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 19.0, 6.0)), before)
-        assertEquals(PixelEngine.GPU to false, copied.engine to copied.gpuKeep)
+        assertEquals(mapOf(PageClass.PLAIN to gpuPlain, PageClass.SHARPENED to gpuPlain), copied.screen)
         // Within the tolerance, the least weighed CPU time: kept.
         val near = Calibration.tuning(listOf(cpu, Timing(gpu, 18.0, 16.0), Timing(keep, 19.0, 6.0)), before)
-        assertEquals(PixelEngine.GPU to true, near.engine to near.gpuKeep)
-        // Kept timed only placed otherwise than the copy that won: not kept.
+        assertEquals(keptBig, near.screen[PageClass.PLAIN])
+        // Kept placed otherwise than the copy that won: kept, placed as it was timed.
         val elsewhere = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep.copy(pinned = false), 12.0, 6.0)), before)
-        assertEquals(PixelEngine.GPU to false, elsewhere.engine to elsewhere.gpuKeep)
+        assertEquals(PixelEngine.GPU to true, elsewhere.engine to elsewhere.gpuPinned)
+        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true), elsewhere.screen[PageClass.PLAIN])
+        // Of the kept placements, the one pick prefers.
+        val both = listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 12.0, 6.0), Timing(keep.copy(pinned = false), 12.5, 6.0, weightedMs = 3.0))
+        assertFalse(Calibration.tuning(both, before).screen.getValue(PageClass.PLAIN).gpuPinned)
     }
 
     @Test
-    fun keepingNeverBeatsTheCpuForTheGpu() {
-        // Sharpened pages never stay on the GPU: the engine is chosen on the copied GPU alone.
-        val before = Tuning.defaults(tablet, 8).copy(engine = PixelEngine.GPU, gpuKeep = true)
+    fun keptOutputIsRankedAgainstTheCpuForPlainPagesAlone() {
+        val before = Tuning.defaults(tablet, 8)
         val keep = gpu.copy(kept = true)
         val cpu = Timing(pixels(8, false), 25.0, 150.0)
+        // The copy loses to the CPU, kept beats it by over the tolerance: plain pages kept, the rest on the CPU.
         val t = Calibration.tuning(listOf(cpu, Timing(gpu, 29.7, 16.0), Timing(keep, 19.0, 6.0)), before)
-        assertEquals(PixelEngine.NATIVE to false, t.engine to t.gpuKeep)
-        // Kept timed alone, no copied GPU: the CPU.
+        assertEquals(PixelEngine.NATIVE to 8, t.engine to t.pixelThreads)
+        assertEquals(mapOf(PageClass.PLAIN to keptBig, PageClass.SHARPENED to nativePlain), t.screen)
+        // Kept timed alone, no copied GPU: the same.
         val alone = Calibration.tuning(listOf(cpu, Timing(keep, 10.0, 6.0)), before)
-        assertEquals(PixelEngine.NATIVE to false, alone.engine to alone.gpuKeep)
+        assertEquals(PixelEngine.NATIVE, alone.engine)
+        assertEquals(keptBig, alone.screen[PageClass.PLAIN])
+        // Kept faster, but not by the tolerance: the CPU for every page.
+        val close = Calibration.tuning(listOf(cpu, Timing(gpu, 29.7, 16.0), Timing(keep, 21.0, 6.0)), before)
+        assertEquals(mapOf(PageClass.PLAIN to nativePlain, PageClass.SHARPENED to nativePlain), close.screen)
+        // Nor beyond the spread of the runs.
+        val noisy = Calibration.tuning(listOf(cpu.copy(wallSpreadMs = 8.0), Timing(keep, 19.0, 6.0)), before)
+        assertEquals(nativePlain, noisy.screen[PageClass.PLAIN])
+        // The tablet as batch 25 timed it, each software setup with its 7 ms freeze copy: 32.5 against 30.1, the CPU.
+        val tablet = Calibration.tuning(listOf(Timing(pixels(8, false), 32.5, 110.0), Timing(gpu, 36.6, 25.0), Timing(keep, 30.1, 8.0)), before)
+        assertEquals(nativePlain, tablet.screen[PageClass.PLAIN])
     }
 
     @Test
-    fun keepingTheGpuOutputRoundTripsAndDefaultsOff() {
-        val t = Tuning(PixelEngine.GPU, 8, false, 4, true, gpuPinned = false, gpuKeep = true)
-        assertEquals(t, Tuning.of(t.toJson()))
-        val older = t.toJson().apply { remove("gpuKeep") }
-        assertFalse(Tuning.of(older)!!.gpuKeep)
-        assertFalse(Tuning.defaults(tablet, 8).gpuKeep)
+    fun aKeptPickInEffectGoesWhenTheCpuWins() {
+        val before = Tuning.defaults(tablet, 8).copy(engine = PixelEngine.GPU, screen = mapOf(PageClass.PLAIN to keptBig))
+        val t = Calibration.tuning(listOf(Timing(pixels(8, false), 25.0, 150.0), Timing(gpu.copy(kept = true), 24.0, 6.0)), before)
+        assertEquals(PixelEngine.NATIVE, t.engine)
+        assertEquals(mapOf(PageClass.PLAIN to nativePlain, PageClass.SHARPENED to nativePlain), t.screen)
+        // Resampling untimed: the picks in effect stay.
+        assertEquals(before.screen, Calibration.tuning(listOf(Timing(jxl(4, true), 100.0, 300.0)), before).screen)
+    }
+
+    @Test
+    fun screenPicksRoundTripAndDefaultToTheEngine() {
+        val t = Tuning(PixelEngine.NATIVE, 8, false, 4, true, gpuPinned = false, screen = mapOf(PageClass.PLAIN to keptBig, PageClass.SHARPENED to nativePlain))
+        assertEquals(t, Tuning.of(org.json.JSONObject(t.toJson().toString())))
+        assertEquals(emptyMap<PageClass, ScreenPick>(), Tuning.of(t.toJson().apply { remove("screen") })!!.screen)
+        assertTrue(Tuning.defaults(tablet, 8).screen.isEmpty())
+        // Only the GPU keeps; an unreadable class is left out.
+        val odd = org.json.JSONObject().put("plain", ScreenPick(PixelEngine.NATIVE, true).toJson().put("kept", true)).put("sharpened", org.json.JSONObject().put("engine", "cuda"))
+        assertEquals(mapOf(PageClass.PLAIN to nativePlain), Tuning.of(t.toJson().put("screen", odd))!!.screen)
+        assertEquals("gpu kept big", keptBig.toString())
+        assertEquals("native", nativePlain.toString())
+        assertEquals(PageClass.SHARPENED, PageClass.of(Scaling.DEFAULT.copy(sharpen = 5)))
+        assertEquals(PageClass.PLAIN, PageClass.of(Scaling.DEFAULT.copy(sharpen = 0)))
+    }
+
+    @Test
+    fun softwareResamplesPayTheFreezeCopyWhereTheReaderMakesOne() {
+        assertTrue(Calibration.freezes(pixels(8, false), shownFrozen = true))
+        assertTrue(Calibration.freezes(gpu, shownFrozen = true))
+        assertFalse(Calibration.freezes(gpu.copy(kept = true), shownFrozen = true))
+        assertFalse(Calibration.freezes(pixels(8, false), shownFrozen = false))
+        assertFalse(Calibration.freezes(jxl(4, true), shownFrozen = true))
+        assertFalse(Calibration.freezes(Candidate(Candidate.Kind.JPEG, 1, pinned = true), shownFrozen = true))
+        assertTrue(BitmapUtils.freezesShown(33))
+        assertFalse(BitmapUtils.freezesShown(32))
     }
 
     @Test
@@ -202,7 +251,7 @@ class CalibrationTest {
             listOf(Timing(pixels(2, true), 50.0, 90.0), Timing(pixels(8, false), 40.0, 200.0), Timing(jxl(4, true), 170.0, 600.0)),
             before
         )
-        assertEquals(Tuning(PixelEngine.NATIVE, 8, false, 4, true), t)
+        assertEquals(Tuning(PixelEngine.NATIVE, 8, false, 4, true, screen = mapOf(PageClass.PLAIN to nativePlain, PageClass.SHARPENED to nativePlain)), t)
     }
 
     @Test
@@ -380,7 +429,7 @@ class CalibrationTest {
     @Test
     fun theMethodIsPinnedToItsVersion() {
         // Never edit a pinned hash: a change to the method bumps Calibration.VERSION and pins its hash beside the others.
-        val pinned = mapOf(3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8)
+        val pinned = mapOf(3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8, 9 to PINNED_V9)
         val hash = "%08x".format(Calibrator.method().hashCode())
         assertEquals("The calibration method changed: bump Calibration.VERSION and pin $hash for it", pinned[Calibration.VERSION], hash)
         assertEquals(pinned.size, pinned.values.toSet().size)

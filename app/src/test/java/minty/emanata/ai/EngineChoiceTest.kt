@@ -392,6 +392,17 @@ class EngineChoiceTest {
     }
 
     @Test
+    fun aTimingThatFailsKeepsTheGpuAndNothingElse() {
+        val dir = tmp.newFolder()
+        val runtime = runtime(gpuMs = 100, cpuMs = 50)
+        val failing = TileTuning(emptyList(), TileChoices(dir), "model-a", engines = EngineTiming(cpuClock = { throw IllegalStateException("no clock") }))
+        val s = open(runtime, failing)
+        assertTrue(s.model.onGpu)
+        assertFalse((runtime.opened[1] as Timed).inner.closed)
+        assertNull(failing.engine("Test GPU", "fp16"))
+    }
+
+    @Test
     fun aTieKeepsTheGpuUsingLessCpuTime() {
         val dir = tmp.newFolder()
         assertTrue(open(runtime(gpuMs = 100, cpuMs = 90), tuning(dir)).model.onGpu)

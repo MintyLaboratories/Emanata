@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
+import java.util.concurrent.CancellationException
 import kotlin.math.max
 import kotlin.math.min
 
@@ -292,8 +293,9 @@ internal object Sessions {
      * ([TileTuning.fp16Fails]). With its [TileTuning.engines], the GPU setup that passed is timed
      * against the CPU once under a key ([choose]: at the first open, or for sizes pages explore,
      * the first open after the size they chose has its pace); where the CPU won, later opens
-     * skip the GPU, its pages on trial first ([trialHearer]). CPU tiles are sized as without
-     * [tuning] (at most [maxTile], in the CPU's memory), never by the GPU's tile choice.
+     * skip the GPU, its pages on trial first ([trialHearer]). A failed timing (other than a
+     * cancel) keeps the GPU and nothing else. CPU tiles are sized as without [tuning] (at most
+     * [maxTile], in the CPU's memory), never by the GPU's tile choice.
      *
      * With [untiled] (a 1x model the catalog marks): its reach is taken as given where the probe
      * cannot settle it, tiles are the largest that fit by the measured bytes per pixel (up to
@@ -384,9 +386,15 @@ internal object Sessions {
                         val precision = if (s.fp16) "fp16" else "fp32"
                         val choice = try {
                             engines.engine(info.name, precision) ?: choose(engines, s, cpu, geometry, size, info, precision, name, engines.candidates.any { it > maxTile }, clock, canceled, hold)
-                        } catch (e: Throwable) {
+                        } catch (e: CancellationException) {
                             s.close()
                             throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "$name: timing the GPU against the CPU failed (${e.message}); on the GPU", e)
+                            null
+                        } catch (e: OutOfMemoryError) {
+                            Log.w(TAG, "$name: timing the GPU against the CPU ran out of memory; on the GPU")
+                            null
                         }
                         if (choice?.engine != Engine.CPU) return Opening(s, null)
                         s.close()

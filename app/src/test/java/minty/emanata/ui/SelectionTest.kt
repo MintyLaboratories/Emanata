@@ -101,15 +101,15 @@ class SelectionTest {
     fun theMoreMenuOffersWhatApplies() {
         val all = MoreActions.DEFAULT.with(MoreAction.PEEK, true).visible
         assertEquals(
-            listOf(MoreAction.MARK_READ, MoreAction.DROP, MoreAction.BOOK_INFO, MoreAction.PEEK),
+            listOf(MoreAction.MARK_READ, MoreAction.DROP, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.PEEK),
             SelectionActions.more(listOf(book("a.cbz")), all, facts)
         )
         assertEquals(
-            listOf(MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.SHOW_IN_FOLDER, MoreAction.BOOK_INFO, MoreAction.NAME_CHARSET, MoreAction.PEEK),
+            listOf(MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.SHOW_IN_FOLDER, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.NAME_CHARSET, MoreAction.PEEK),
             SelectionActions.more(listOf(book("a.cbz", read = true)), all, SelectionActions.MoreFacts(false, { false }, { true }, { true }))
         )
         assertEquals(
-            listOf(MoreAction.CONTINUE_READING, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.SET_STARTUP, MoreAction.PEEK),
+            listOf(MoreAction.CONTINUE_READING, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.SET_STARTUP, MoreAction.SEARCH, MoreAction.PEEK),
             SelectionActions.more(listOf(folder("Sub")), all, facts)
         )
         assertEquals(
@@ -121,12 +121,10 @@ class SelectionTest {
         assertEquals(listOf(MoreAction.UNDROP), SelectionActions.more(listOf(book("a.cbz", dropped = true)), all, facts).filter { it in drops })
         assertEquals(drops, SelectionActions.more(listOf(book("a.cbz", dropped = true), book("b.cbz"), folder("Sub")), all, facts).filter { it in drops })
         assertEquals(emptyList<MoreAction>(), SelectionActions.more(listOf(folder("Sub")), all, facts).filter { it in drops })
-        // Search… for exactly one book or folder, given somewhere to search.
-        val search = SelectionActions.MoreFacts(true, { true }, { true }, { true }, searchable = true)
-        for (one in listOf(book("a.cbz"), book("a.pdf"), folder("Sub"))) assertTrue(one.name, MoreAction.SEARCH in SelectionActions.more(listOf(one), all, search))
-        assertFalse(MoreAction.SEARCH in SelectionActions.more(listOf(book("a.cbz"), folder("Sub")), all, search))
-        assertFalse(MoreAction.SEARCH in SelectionActions.more(emptyList(), all, search))
-        assertFalse(MoreAction.SEARCH in SelectionActions.more(listOf(book("a.cbz")), all, facts))
+        // Search… for exactly one book or folder: Files is always there to search.
+        for (one in listOf(book("a.cbz"), book("a.pdf"), folder("Sub"))) assertTrue(one.name, MoreAction.SEARCH in SelectionActions.more(listOf(one), all, facts))
+        assertFalse(MoreAction.SEARCH in SelectionActions.more(listOf(book("a.cbz"), folder("Sub")), all, facts))
+        assertFalse(MoreAction.SEARCH in SelectionActions.more(emptyList(), all, facts))
         // Compaction for books it can rebuild among those selected.
         val rebuild = SelectionActions.MoreFacts(true, { true }, { true }, { true }, rebuildable = { it.name.endsWith(".cbr") })
         assertEquals(

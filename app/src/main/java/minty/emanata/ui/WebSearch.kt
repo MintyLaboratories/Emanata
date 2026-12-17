@@ -97,8 +97,8 @@ object WebSearch {
     fun label(context: Context, target: Target): String = target.site?.name ?: context.getString(R.string.search_in_files)
 
     /**
-     * Selection ⋮ "Search…" for one book or folder: [query] editable at the top, then Files (when
-     * [files]) and the enabled sites. Files hands the query to [searchFiles]; a site opens its
+     * Selection ⋮ "Search…" for one book or folder: [query] editable at the top, then Files and
+     * the enabled sites. Files hands the query to [searchFiles]; a site opens its
      * results. A blank query searches nowhere.
      */
     class ForItem(
@@ -106,7 +106,6 @@ object WebSearch {
         private val prefs: Prefs,
         scope: CoroutineScope,
         query: String,
-        files: Boolean,
         private val searchFiles: (String) -> Unit
     ) {
         private val view = LayoutInflater.from(context).inflate(R.layout.dialog_search_item, null)
@@ -118,7 +117,7 @@ object WebSearch {
         private var setting = false
 
         private val sites = prefs.searchSites.enabled
-        private val targets = (if (files) listOf(Target(null)) else emptyList()) + sites.map { Target(it) }
+        private val targets = listOf(Target(null)) + sites.map { Target(it) }
         private val rows: List<View>
         val dialog: AlertDialog
 

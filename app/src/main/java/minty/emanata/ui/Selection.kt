@@ -102,9 +102,7 @@ object SelectionActions {
         /** The items are listed in History. */
         val inHistory: Boolean = false,
         /** The items are listed in Bookmarks. */
-        val inBookmarks: Boolean = false,
-        /** Something to search on: the library's search field or an enabled search site. */
-        val searchable: Boolean = false
+        val inBookmarks: Boolean = false
     )
 
     /**
@@ -150,7 +148,7 @@ object SelectionActions {
                 MoreAction.SET_STARTUP -> one?.isDir == true
                 MoreAction.SHOW_IN_FOLDER -> one != null && !facts.browsedHere(one)
                 MoreAction.BOOK_INFO -> book != null
-                MoreAction.SEARCH -> one != null && facts.searchable
+                MoreAction.SEARCH -> one != null
                 MoreAction.NAME_CHARSET -> book != null && !facts.keepSimple && facts.charsetApplies(book)
                 MoreAction.PEEK -> one != null && facts.canPeek(one)
                 MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA -> entries.any(facts.rebuildable)

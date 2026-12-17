@@ -2129,8 +2129,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
             prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
-            packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS,
-            searchable = searchFieldShown() || prefs.searchSites.enabled.isNotEmpty()
+            packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
 
@@ -3476,7 +3475,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         SiteIconViews.load(this, lifecycleScope, sites, prefs.siteIconsDdg) { drawPicker() }
     }
 
-    /** Opens the search field on the files listed and searches them for [text] at once; nothing without the Search button. */
+    /** Opens the search field (on the toolbar or from the menu) on the files listed and searches them for [text] at once. */
     private fun searchFiles(text: String) {
         val item = menu?.findItem(R.id.menu_search) ?: return
         item.expandActionView()
@@ -3498,7 +3497,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dialog = WebSearch.ForItem(
             this, prefs, lifecycleScope,
             if (entry.isDir) SearchQuery.ofFolder(entry.name) else SearchQuery.ofBook(entry.name),
-            files = searchFieldShown(), searchFiles = ::searchFiles
+            searchFiles = ::searchFiles
         )
         searchItem = dialog
         if (entry.isDir || !Formats.isArchiveName(entry.name)) return
@@ -3512,9 +3511,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         searchRead = read
         dialog.dialog.setOnDismissListener { read.cancel() }
     }
-
-    /** True while the library toolbar shows the Search button, whose field "Search…" can fill. */
-    private fun searchFieldShown(): Boolean = ToolbarButton.SEARCH in prefs.toolbarButtons.visible
 
     /**
      * Shows the toolbar buttons that apply here, hidden while searching; the star tells whether

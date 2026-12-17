@@ -450,17 +450,43 @@ class ListActivitySearchTest {
     }
 
     @Test
-    fun withoutTheSearchButtonFilesIsLeftOutAndWithNothingToSearchSoIsSearch() {
+    fun withoutTheSearchButtonFilesOpensTheFieldFromTheMenu() {
         prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, false)
         val activity = launch()
-        val search = activity.searchFor(book)
+        val search = activity.searchFor(folder)
         activity.settle()
-        assertEquals(listOf(a, c), search.targets())
-        search.dialog.dismiss()
+        assertEquals(listOf(null, a, c), search.targets())
+        search.tap(null)
         activity.settle()
+        assertTrue(activity.searchItem().isActionViewExpanded)
+        assertEquals("Zorp Folder", activity.searchView!!.query.toString())
+        assertEquals(listOf(folder.name), activity.listed())
+        activity.searchItem().collapseActionView()
+        activity.settle()
+        // With no site enabled, Search… still searches the files.
         prefs.searchSites = SearchSites(listOf(b))
-        activity.longPress(book)
-        assertFalse(MoreAction.SEARCH in activity.moreItems())
+        val files = activity.searchFor(book)
+        activity.settle()
+        assertEquals(listOf(null), files.targets())
+    }
+
+    @Test
+    fun searchForFilesWhileASearchIsOpenReplacesItsTextAndSearchesTheFiles() {
+        prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, false)
+        val activity = launch()
+        activity.searchItem().expandActionView()
+        activity.settle()
+        activity.pick(a)
+        activity.searchView!!.setQuery("something else", false)
+        activity.settle()
+        val search = activity.searchFor(folder)
+        activity.settle()
+        search.tap(null)
+        activity.settle()
+        assertTrue(activity.searchItem().isActionViewExpanded)
+        assertNull(activity.searchSite)
+        assertEquals("Zorp Folder", activity.searchView!!.query.toString())
+        assertEquals(listOf(folder.name), activity.listed())
     }
 
     @Test

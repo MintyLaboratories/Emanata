@@ -479,7 +479,7 @@ class ZoomImageView @JvmOverloads constructor(
         if (glideLeft > 0) {
             val bottom = viewH - h * scaleY
             // The same rows of the page as the stand-in's target: its shape differs from the page's by a few percent.
-            val to = (if (glideToBottom) bottom else glideTo * (h * scaleY) / oldShownH).coerceIn(minOf(bottom, 0f), 0f)
+            val to = glideTarget(glideTo, glideToBottom, oldShownH, h * scaleY, bottom)
             matrix.getValues(values)
             val y = values[Matrix.MTRANS_Y].roundToInt()
             scroller.startScroll(values[Matrix.MTRANS_X].roundToInt(), y, 0, to.roundToInt() - y, glideLeft.toInt())
@@ -1550,6 +1550,20 @@ class ZoomImageView @JvmOverloads constructor(
             val first = floor(from / step).toInt().coerceAtLeast(0)
             val last = (ceil(to / step).toInt() - 1).coerceAtMost(count - 1)
             return first..last
+        }
+
+        /**
+         * Where a glide headed to offset [glideTo] on a page shown [oldShownH] tall ends once the
+         * page shows [shownH] tall, within [bottom]..0: its bottom end when [toBottom], else the
+         * same rows of the page; [glideTo] itself when the old page showed no height.
+         */
+        fun glideTarget(glideTo: Float, toBottom: Boolean, oldShownH: Float, shownH: Float, bottom: Float): Float {
+            val to = when {
+                toBottom -> bottom
+                oldShownH > 0f -> glideTo * shownH / oldShownH
+                else -> glideTo
+            }
+            return to.coerceIn(minOf(bottom, 0f), 0f)
         }
 
         /** The scale [mode] fits a [drawableW] x [drawableH] drawable into a [viewW] x [viewH] view at; not for [FitMode.STRETCH]. */

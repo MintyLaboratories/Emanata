@@ -102,13 +102,13 @@ class EngineChoiceTest {
     // ------------------------------------------------------------------ the timing
 
     @Test
-    fun tilesSettleThenAreTimedAtTheirMedian() {
+    fun tilesSettleThenAreTimedAtTheirMean() {
         // A first run of 50 ms, then 30 ms tiles, one of 90 among them.
         val m = Timed(FakeModel(), { i -> if (i == 0) 50 else if (i == 6) 90 else 30 }, { i -> if (i == 0) 9 else 2 })
         val r = engines(settleMs = 100).time(m, 192, g, { now[0] }, { false })
         // Settling: 50, 80, 110 ms; then at least 3 tiles over at least 300 ms: 8 of them, the 90 ms one included.
         assertEquals(1 + 2 + 8, r.ran)
-        assertEquals(PageTime(192, 30L * tiles192, 2L * tiles192), r.page)
+        assertEquals("300 ms over 8 tiles", PageTime(192, 300L * tiles192 / 8, 2L * tiles192), r.page)
         assertEquals(410L, r.tookMs)
         assertFalse(r.cut)
         assertFalse(r.failed)
@@ -117,15 +117,39 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aCpuThatCannotWinIsCutOffAtItsSecondTile() {
+    fun aCpuThatFallsBehindIsCutOffOnceItsTimedTilesAreIn() {
         val gpu = page(30L * tiles192, 10L * tiles192)
         // 40 ms tiles: 1.33 times the GPU's page, past a fifth.
         val m = Timed(FakeModel(onGpu = false), { 40 }, { 160 })
         val r = engines().time(m, 192, g, { now[0] }, { false }, against = gpu)
         assertTrue(r.cut)
-        assertEquals(2, r.ran)
+        assertEquals("the first and ${EngineTiming.TIMED_TILES} timed", 1 + EngineTiming.TIMED_TILES, r.ran)
         assertEquals("the page it was cut off at", PageTime(192, 40L * tiles192, 160L * tiles192), r.page)
-        assertEquals(80L, r.tookMs)
+        assertEquals(160L, r.tookMs)
+    }
+
+    @Test
+    fun oneSlowTimedTileAmongFastOnesDoesNotCutTheCpu() {
+        // The GPU uses little CPU time: the CPU must be faster by a fifth, under 25 ms a tile.
+        val gpu = page(30L * tiles192, 1L * tiles192)
+        // A 60 ms tile (another thread ran) first among 5 ms ones: 23 ms a tile over three.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 1) 60 else 5 }, { 20 })
+        val r = engines().time(m, 192, g, { now[0] }, { false }, against = gpu)
+        assertFalse(r.cut)
+        // Timed on until 300 ms: the 60 ms tile and 48 of 5 ms.
+        assertEquals(1 + 49, r.ran)
+        assertEquals(Engine.CPU, EngineTiming.pick(gpu, r.page))
+    }
+
+    @Test
+    fun theMeanOverTheTimedSpanKeepsTheMsClocksRoundingSmall() {
+        // Tiles of 5.5 ms as a ms clock reads them: 5 and 6 in turn. A median would say 5 or 6, 9 % off.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i % 2 == 0) 5 else 6 }, { 1 })
+        val r = engines().time(m, 192, g, { now[0] }, { false })
+        val timed = r.ran - 1
+        val wall = (1..timed).sumOf { i -> if (i % 2 == 0) 5L else 6L }
+        assertEquals(wall * tiles192 / timed, r.page!!.pageMs)
+        assertTrue(kotlin.math.abs(r.page.pageMs - 55L * tiles192 / 10) <= tiles192 / 10)
     }
 
     @Test
@@ -151,11 +175,33 @@ class EngineChoiceTest {
         val r = engines(settleMs = 200).time(m, 192, g, { now[0] }, { false }, against = gpu)
         assertFalse(r.cut)
         assertEquals(PageTime(192, 20L * tiles192, 80L * tiles192), r.page)
-        // Slow once settled too: cut off at its first timed tile.
+        // Slow once settled too: cut off once its timed tiles are in.
         val slow = Timed(FakeModel(onGpu = false), { 40 }, { 160 })
         val cut = engines(settleMs = 200).time(slow, 192, g, { now[0] }, { false }, against = gpu)
         assertTrue(cut.cut)
-        assertEquals("the first, 4 settling, 1 timed", 6, cut.ran)
+        assertEquals("the first, 4 settling, 3 timed", 8, cut.ran)
+    }
+
+    @Test
+    fun aHoldWhileSettlingStartsSettlingAgainOnceTheReaderLetsGo() {
+        val gpu = page(30L * tiles192, 10L * tiles192)
+        var holding = false
+        // Settled at 20 ms tiles, then the reader holds for 300 ms during run 2; after it the clock has dropped: 3 tiles of 60 ms, then 20 again.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 2) 300L.also { holding = true } else if (i in 3..5) 60L else 20L }, { 80 })
+        val r = engines(settleMs = 200).time(m, 192, g, { now[0] }, { false }, hold = { holding.also { holding = false } }, against = gpu)
+        assertFalse("the cold tiles settle again rather than judge it", r.cut)
+        assertEquals(PageTime(192, 20L * tiles192, 80L * tiles192), r.page)
+    }
+
+    @Test
+    fun aFirstRunTheReaderHeldDuringDoesNotCutTheCpu() {
+        val gpu = page(1000, 100)
+        var holding = false
+        // The first run takes past the GPU's page, but the reader held meanwhile.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 0) 1300L.also { holding = true } else 5L }, { 4 })
+        val r = engines().time(m, 192, g, { now[0] }, { false }, hold = { holding.also { holding = false } }, against = gpu)
+        assertFalse(r.cut)
+        assertEquals(PageTime(192, 5L * tiles192, 4L * tiles192), r.page)
     }
 
     @Test
@@ -190,8 +236,8 @@ class EngineChoiceTest {
         val m = Timed(FakeModel(), { i -> if (i == 2) 500L.also { holding = true } else 30L }, { 1 })
         val r = engines().time(m, 192, g, { now[0] }, { false }, hold = { holding.also { holding = false } })
         assertEquals(PageTime(192, 30L * tiles192, 1L * tiles192), r.page)
-        // Timed: 30, 500 (held, not counted), 30, 30: three counted, past 300 ms.
-        assertEquals(5, r.ran)
+        // Timed: 30, 500 (held: not counted, timing starts over), then ten of 30 ms, the 300 ms span.
+        assertEquals(1 + 2 + 10, r.ran)
     }
 
     @Test

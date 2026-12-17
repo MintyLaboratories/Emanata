@@ -291,7 +291,7 @@ internal object Sessions {
      * A model that fails its checks in fp16 at every size is opened in fp32 from then on
      * ([TileTuning.fp16Fails]). With its [TileTuning.engines], the GPU setup that passed is timed
      * against the CPU once under a key ([choose]: at the first open, or for sizes pages explore,
-     * the first open after they chose one); where the CPU won, later opens
+     * the first open after the size they chose has its pace); where the CPU won, later opens
      * skip the GPU, its pages on trial first ([trialHearer]). CPU tiles are sized as without
      * [tuning] (at most [maxTile], in the CPU's memory), never by the GPU's tile choice.
      *
@@ -414,8 +414,9 @@ internal object Sessions {
      * The engine for model [name] whose GPU [session] passed its checks in [precision] on GPU
      * [info], against [cpu] in [cpuSize] px tiles at [geometry], kept ([TileTuning.engineChosen]).
      * Where pages explore the model's GPU sizes ([explores]: its tiles pass [maxTile] on this
-     * device), the GPU's page time is its pages' in the size they chose ([TileTiming.pageMsOf]);
-     * until they chose, nothing is timed and the GPU runs. A timing burst in
+     * device), the GPU's page time is its pages' in the size they chose ([TileTiming.pageMsOf]),
+     * once that size has the pages that set its pace ([TileChoice.needs] plus
+     * [TileTiming.BASE_PAGES]); until then nothing is timed and the GPU runs. A timing burst in
      * another size than pages run misjudged the GPU. Else the GPU's timing counts, in the size
      * of [gpuSizeToTime]. Either way the GPU is timed by [timing]'s [TileTuning.engines]
      * ([EngineTiming.time]) for its CPU time, then the CPU, cut off once it falls behind. A CPU
@@ -429,9 +430,10 @@ internal object Sessions {
         val engines = timing.engines ?: return null
         val tiles = timing.choices.get(timing.slotKey(info.name, precision))
         val chosen = tiles.size.takeIf { it > 0 && it in session.sizes }
-        val paged = chosen?.let { TileTiming.pageMsOf(tiles, it, session.geometryFor(it)) }
+        val paced = chosen?.takeIf { (tiles.pages[it]?.size ?: 0) >= tiles.needs(it) + TileTiming.BASE_PAGES }
+        val paged = paced?.let { TileTiming.pageMsOf(tiles, it, session.geometryFor(it)) }
         if (explores && paged == null && (tiles.exploring || tiles.size > 0)) {
-            Log.i(TAG, "$name: $precision on the GPU; timed against the CPU once pages chose its tile size")
+            Log.i(TAG, "$name: $precision on the GPU; timed against the CPU once pages chose its tile size and its pace")
             return null
         }
         val t0 = clock()

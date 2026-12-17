@@ -503,7 +503,7 @@ class EngineChoiceTest {
     fun onceChosenTheGpuIsJudgedByItsPagesNotATimingBurst() {
         val dir = tmp.newFolder()
         val slot = "Test GPU|fp16|model-a"
-        // Pages chose 384 px at 50 ms a tile; a timing burst runs it at 400 ms, slower than the CPU's page.
+        // Pages chose 384 px at 50 ms a tile and set its pace; a timing burst runs it at 400 ms, slower than the CPU's page.
         TileChoices(dir).put(slot, TileChoice(size = 384, timings = 1, order = listOf(192, 384), pages = mapOf(384 to List(6) { PagePace(50, 50_000) })))
         val s = open(runtime(gpuMs = 400, cpuMs = 20), tuning(dir, candidates = TileSizing.CANDIDATES))
         assertTrue(s.model.onGpu)
@@ -511,12 +511,14 @@ class EngineChoiceTest {
         assertEquals(Engine.GPU, c.engine)
         assertEquals(TileTiming.pageMsOf(TileChoices(dir).get(slot), 384, s.geometryFor(384)), c.gpu.pageMs)
         assertEquals(384, c.gpu.size)
-        // Chosen but no page counted at it yet: not timed.
-        val waiting = tmp.newFolder()
-        TileChoices(waiting).put(slot, TileChoice(size = 384, timings = 1, order = listOf(192, 384)))
-        cpuReads = 0
-        assertTrue(open(runtime(gpuMs = 400, cpuMs = 20), tuning(waiting, candidates = TileSizing.CANDIDATES)).model.onGpu)
-        assertEquals(0, cpuReads)
+        // Chosen but no page counted at it yet, or only those that explored it: not timed.
+        for (pages in listOf(emptyMap(), mapOf(384 to List(2) { PagePace(50, 50_000) }), mapOf(384 to List(5) { PagePace(50, 50_000) }))) {
+            val waiting = tmp.newFolder()
+            TileChoices(waiting).put(slot, TileChoice(size = 384, timings = 1, order = listOf(192, 384), pages = pages))
+            cpuReads = 0
+            assertTrue(open(runtime(gpuMs = 400, cpuMs = 20), tuning(waiting, candidates = TileSizing.CANDIDATES)).model.onGpu)
+            assertEquals("${pages[384]?.size} pages", 0, cpuReads)
+        }
     }
 
     // ------------------------------------------------------------------ the GPU's size

@@ -464,6 +464,22 @@ class TileTuningTest {
     }
 
     @Test
+    fun basePagesThatPushItsPacePastTheBoundDoNotLetPagesOffIt() {
+        val g = Geometry(2, 0, 9)
+        fun TileChoice.page(pace: Long) = TileTiming.heard(this, size, PagePace(pace, pace * 1000), { g }, listOf(size))
+        var c = explored(mapOf(384 to 190L)).copy(size = 384, timings = 1)
+        assertTrue(c.bounded)
+        listOf(230L, 230L, 190L, 230L).forEach { c = c.page(it) }
+        assertEquals(TileTiming.EXPLORE_PAGES + TileTiming.BASE_PAGES, c.pages[384]?.size)
+        assertEquals("the pace it keeps, past the bound", 210L, c.pace(384))
+        assertEquals(1, c.misses)
+        // Past the bound and within 25 % of that pace: still counts.
+        assertTrue(TileTiming.drifted(c, 220))
+        assertEquals(2, c.page(220).misses)
+        assertFalse(TileTiming.drifted(c, bound))
+    }
+
+    @Test
     fun windowsAgreeWithinAShareOrTheClocksStep() {
         assertTrue(TileTiming.agree(100, 115))
         assertTrue(TileTiming.agree(115, 100))

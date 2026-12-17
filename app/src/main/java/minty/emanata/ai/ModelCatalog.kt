@@ -192,20 +192,21 @@ object ModelCatalog {
 
     /**
      * ArtCNN DS's sizes, lightest first: 4 blocks of 16 or 32 filters. Page times in the tile
-     * size this device's pages chose ([TileTiming]) in two cold sessions on AC power, the slower
-     * rounded up to 10 ms (bench build, GPU fp16, thermal status 0, median of 10 pages of
-     * 1000x1500 after the choice): C4F16 1.37 s (512 px both times: 1.21 to 1.37 s; its 512 px
-     * pages ramp with the GPU's clock, 1.09 to 2.24 s), C4F32 1.75 s (512 px both times).
+     * size this device's pages chose ([TileTiming]) in two cold sessions on AC power, the
+     * slowest of those and of an earlier pair on AC power at the same size, rounded up to 10 ms
+     * (bench build, GPU fp16, thermal status 0, median of 10 pages of 1000x1500 after the
+     * choice): C4F16 1.37 s (512 px both times: 1.21 to 1.37 s; its 512 px pages ramp with the
+     * GPU's clock, 1.09 to 2.24 s), C4F32 1.77 s (512 px all four times: 1.65 to 1.77 s).
      */
     val ARTCNN_LEVELS = listOf("C4F16", "C4F32")
 
     /**
      * CuNNy DS's sizes, lightest first: upstream's two fast ones, then layers x channels, each
      * about twice the work per pixel of the one before (from 1,500 to 75,000 multiply-adds).
-     * Timed as [ARTCNN_LEVELS] are: faster 0.73 s (384 px), fast 0.84 (384), 4x12 1.11 (384),
-     * 4x16 1.33 (384 and 512 px: 1.27 and 1.32 s), 4x24 1.64 (384 and 512 px: 1.56 and 1.63 s),
-     * 4x32 1.54 (512), 8x32 1.98 (384 px both times: 1.83 and 1.97 s, its tiles at a 121 to
-     * 130 ms median in pages).
+     * Timed as [ARTCNN_LEVELS] are: faster 0.73 s (384 px), fast 0.85 (384), 4x12 1.11 (384),
+     * 4x16 1.33 (384 and 512 px: 1.27 and 1.32 s), 4x24 1.64 (384 and 512 px: 1.50 to 1.63 s),
+     * 4x32 1.54 (512), 8x32 2.09 (384 px all four times: 1.83 to 2.09 s, its tiles at a 121 to
+     * 133 ms median in pages).
      */
     val CUNNY_LEVELS = listOf("faster", "fast", "4x12", "4x16", "4x24", "4x32", "8x32")
 
@@ -359,7 +360,7 @@ object ModelCatalog {
             "C4F32",
             hosted("artcnn-c4f32-ds/artcnn-c4f32-ds.param", 1449, "9370c1573e7dc880d168f63c1b890338afd1f6364bcdcfb14cf941649320328f"),
             hosted("artcnn-c4f32-ds/artcnn-c4f32-ds.bin", 190940, "71dbfbd804f2d5f2703a961bcaf41fef311f6d79f619701058ffb8e6f81f9cc9"),
-            pageMs = 1_750
+            pageMs = 1_770
         ),
         cunny(
             "faster",
@@ -371,7 +372,7 @@ object ModelCatalog {
             "fast",
             hosted("cunny-fast-ds-rp/cunny-fast-ds-rp.param", 1462, "4adeb2f53460759798b806bf7167b15a5bf683a7ae0e987c82d372ca7f21c0d5"),
             hosted("cunny-fast-ds-rp/cunny-fast-ds-rp.bin", 10432, "98ca28c8b6ca64d9356785c1bf793a4a4a7ac1b009c363daa63d87521463c801"),
-            pageMs = 840
+            pageMs = 850
         ),
         cunny(
             "4x12",
@@ -401,7 +402,7 @@ object ModelCatalog {
             "8x32",
             hosted("cunny-8x32-ds-rp/cunny-8x32-ds-rp.param", 2710, "9c87e55c67fdcb88c9b1c0a5d5db2d5392c8a8b86569c885270dc77d471a9e2e"),
             hosted("cunny-8x32-ds-rp/cunny-8x32-ds-rp.bin", 301928, "a28337ff2ea4b8a6bd3458251a62f2f94391d9ac64087dd16d57a022b85cae4f"),
-            pageMs = 1_980
+            pageMs = 2_090
         ),
         CatalogModel(
             "realesr-animevideov3-x2", "Real-ESRGAN AnimeVideo v3 2×", AiStep.UPSCALE, 2, ModelSource.REAL_ESRGAN,

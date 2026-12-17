@@ -290,6 +290,11 @@ object BitmapUtils {
      */
     fun sharpenedAtDraw(bitmap: Bitmap): Int = drawSharpened[bitmap] ?: 0
 
+    /** Counts [copy], a page kept on the GPU then sharpened there once, as sharpened ([isSharpened]): enlarged, it is not sharpened again. */
+    fun sharpenedCopy(copy: Bitmap) {
+        sharpenedBitmaps.add(copy)
+    }
+
     /** Has [bitmap], a page shown kept on the GPU unsharpened, sharpened at [strength] as it is drawn ([sharpenedAtDraw]). */
     internal fun sharpenAtDraw(bitmap: Bitmap, strength: Int) {
         drawSharpened[bitmap] = strength

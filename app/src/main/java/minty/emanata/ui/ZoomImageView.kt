@@ -779,6 +779,7 @@ class ZoomImageView @JvmOverloads constructor(
     }
 
     private fun dropDetail() {
+        dropSharpCopy()
         cancelDetailRender()
         settler.removeCallbacks(settle)
         clearShaders(detailShaders)
@@ -926,6 +927,70 @@ class ZoomImageView @JvmOverloads constructor(
     @SuppressLint("NewApi") // A PageShader exists only on Android 13+ (shader() makes none below).
     private fun sharpensPoint(shader: PageShader?): Boolean = shader != null && shader.kernel == PageShader.Kernel.NEAREST && shader.sharpen
 
+    @SuppressLint("NewApi") // Compared with pageKernel alone, which is null below Android 13.
+    private fun pointKernel(): PageShader.Kernel = PageShader.Kernel.NEAREST
+
+    /**
+     * Makes a copy of a page kept on the GPU unsharpened ([BitmapUtils.sharpenedAtDraw]),
+     * sharpened once at 1:1 at the strength given; null where it cannot be made. Tests put in
+     * their own.
+     */
+    internal var sharpCopier: (Bitmap, Int) -> Bitmap? = ::sharpenedOnGpu
+
+    /** [sharpCopier]'s copy of [sharpCopyOf], the page enlargements draw from; null while none is made. */
+    private var sharpCopy: Bitmap? = null
+    private var sharpCopyOf: Bitmap? = null
+
+    /** True once [sharpCopier] failed: enlargements of such a page then sharpen every frame. */
+    private var copyFailed = false
+
+    /** The copy enlargements of the page draw from, if any; for tests. */
+    internal val enlargesFrom: Bitmap? get() = sharpCopy
+
+    /**
+     * What an enlargement of [page] draws from: for a page kept unsharpened, its copy sharpened
+     * once at 1:1 ([sharpCopier]), which the zoom shader enlarges as it enlarges a page sharpened
+     * on the CPU, at a plain enlargement's cost per frame; else [page] itself.
+     */
+    private fun enlarged(page: Bitmap): Bitmap {
+        val strength = BitmapUtils.sharpenedAtDraw(page)
+        if (strength == 0 || !sharpensPage || sharpFailed || copyFailed) return page
+        if (sharpCopyOf === page) sharpCopy?.let { return it }
+        dropSharpCopy()
+        val copy = runCatching { sharpCopier(page, strength) }.getOrNull()
+        if (copy == null) {
+            Log.w(TAG, "No sharpened copy of the page: enlargements sharpen every frame")
+            copyFailed = true
+            return page
+        }
+        BitmapUtils.sharpenedCopy(copy)
+        sharpCopy = copy
+        sharpCopyOf = page
+        return copy
+    }
+
+    /** Lets go of [sharpCopy], freed once a frame without it is drawn. */
+    private fun dropSharpCopy() {
+        val copy = sharpCopy ?: return
+        clearShaders(pageShaders)
+        retired += copy
+        sharpCopy = null
+        sharpCopyOf = null
+    }
+
+    /** [page] drawn once at 1:1 through the sharpening shader at [strength], off screen on the GPU, into a new hardware bitmap. */
+    private fun sharpenedOnGpu(page: Bitmap, strength: Int): Bitmap? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        val shader = PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true, dialect = shaderDialect)
+        return try {
+            OffscreenDraw(page.width, page.height).hardware {
+                it.drawRect(0f, 0f, page.width.toFloat(), page.height.toFloat(), shader.paint(page, null, 255, amount = Rcas.amount(strength)))
+            }
+        } finally {
+            shader.clear()
+        }
+    }
+
     /** The bitmap drawn through a [PageShader]; for tests. */
     internal val shadedBitmap: Bitmap?
         get() = if (pageKernel == null) null else (drawable as? BitmapDrawable)?.bitmap
@@ -1051,7 +1116,9 @@ class ZoomImageView @JvmOverloads constructor(
     private fun drawPage(canvas: Canvas, hole: RectF?) {
         val kernel = pageKernel
         val colored = this.colored
-        val shader = if (kernel == null) null else shader(pageShaders, kernel, colored, (drawable as BitmapDrawable).bitmap, sharpensPage)
+        val page = (drawable as BitmapDrawable).bitmap
+        val source = if (kernel != null && kernel != pointKernel()) enlarged(page) else page
+        val shader = if (kernel == null) null else shader(pageShaders, kernel, colored, source, sharpensPage)
         shadedPointSharp = sharpensPoint(shader)
         val saved = canvas.save()
         canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
@@ -1061,7 +1128,7 @@ class ZoomImageView @JvmOverloads constructor(
             super.onDraw(canvas)
         } else {
             val d = drawable as BitmapDrawable
-            val bitmap = d.bitmap
+            val bitmap = source
             val paint = paintFor(shader, bitmap, d, colored, drawMatrix)
             val w = (width - paddingLeft - paddingRight).toFloat()
             val h = (height - paddingTop - paddingBottom).toFloat()

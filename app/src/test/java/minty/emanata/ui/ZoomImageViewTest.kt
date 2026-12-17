@@ -779,11 +779,55 @@ class ZoomImageViewTest {
             draw(v)
             assertFalse(v.shadedPointSharp)
             assertNull(v.shadedBitmap)
-            // Enlarged, it is sharpened at screen pixels.
+            // Enlarged with no sharpened copy to draw from, it is sharpened at screen pixels.
             v.sharpensPage = true
+            v.sharpCopier = { _, _ -> null }
             v.zoomTo(2f, 150f, 200f)
             draw(v)
             assertFalse(v.shadedPointSharp)
+            assertTrue(v.shadedSharp)
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun zoomsEnlargeACopySharpenedOnceThenLetItGoAtFit() {
+        ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
+        try {
+            val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+            v.zoomScaling = Scaling(sharpen = 60)
+            val page = (v.drawable as BitmapDrawable).bitmap
+            BitmapUtils.sharpenAtDraw(page, 60)
+            val made = ArrayList<Pair<Bitmap, Int>>()
+            v.sharpCopier = { p, strength -> Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888).also { made += it to strength } }
+            draw(v)
+            assertTrue(v.shadedPointSharp)
+            assertTrue(made.isEmpty())
+            // Enlarged: from the copy, sharpened once at the page's strength, not again as it enlarges.
+            v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            val copy = made.single().first
+            assertEquals(60, made.single().second)
+            assertSame(copy, v.enlargesFrom)
+            assertTrue(BitmapUtils.isSharpened(copy))
+            assertFalse(v.shadedSharp)
+            assertTrue(v.shadersHold.any { it === copy })
+            v.zoomTo(2.5f, 150f, 200f)
+            draw(v)
+            assertEquals(1, made.size)
+            // Back at fit: let go of, freed once a frame without it is drawn.
+            v.fit()
+            assertNull(v.enlargesFrom)
+            draw(v)
+            assertTrue(copy.isRecycled)
+            assertFalse(page.isRecycled)
+            // No copy to be had: sharpened as it enlarges, every frame.
+            v.sharpCopier = { _, _ -> null }
+            v.zoomTo(2f, 150f, 200f)
+            draw(v)
+            assertNull(v.enlargesFrom)
             assertTrue(v.shadedSharp)
         } finally {
             ZoomImageView.shaderDialect = { it }

@@ -31,6 +31,9 @@ class OffscreenDraw(val width: Int, val height: Int) : AutoCloseable {
         }
     }
 
+    /** As [draw], keeping what was drawn: a new hardware bitmap; null when it could not be made. */
+    fun hardware(record: (Canvas) -> Unit): Bitmap? = rendered(record)
+
     /** The hardware bitmap [record] drew; null when it could not be made. */
     private fun rendered(record: (Canvas) -> Unit): Bitmap? {
         // A picture of its own each time, so none holds the last draw's bitmaps.

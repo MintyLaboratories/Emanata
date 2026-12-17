@@ -304,10 +304,10 @@ internal object TileTiming {
 
     /**
      * The most a size's timed tiles may take to pass the screen ([screen]), and its first
-     * counted page's tiles while exploring, in ms: 1.5 times [TILE_MS]. In three bench sessions
+     * counted page's tiles while exploring, in ms: 1.5 times [TILE_MS]. In seven bench sessions
      * timed tiles ran up to 1.9 times slower than the same size's tiles in pages (CuNNy 4x24's
      * 512 px: timed 229 ms, 119 in pages), and the slowest timed tile of a size pages ran
-     * within [TILE_MS] took 230 ms; no first counted page ran past 228 ms.
+     * within [TILE_MS] took 239 ms; no first counted page ran past 228 ms.
      */
     const val SCREEN_MS = 300L
 

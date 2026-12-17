@@ -495,7 +495,7 @@ internal object Sessions {
                                 timings = t
                                 val screened = TileTiming.order(TileTiming.screen(t, g, budget).filter { it in candidates && it in wide }, usual.firstOrNull() ?: 0)
                                 Log.i(TAG, "$name: $precision sizes screened for pages: ${screened.joinToString { "$it px" }.ifEmpty { "none" }}")
-                                slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false) }
+                                slot.update { it.copy(order = screened, pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false, stopped = emptyMap()) }
                             }
                             // Dropped sizes never run again in this exploration: not checked.
                             explore = (pending ?: slot.choice.order).filter { it in wide && it !in slot.choice.dropped }
@@ -544,7 +544,7 @@ internal object Sessions {
                         if (check.passes) {
                             model.trim()
                             // No size to explore passed: those whose check failed leave the exploration; with none left, this size is chosen.
-                            if (slot != null && failed.isNotEmpty()) slot.update { c -> c.copy(order = c.order - failed.toSet(), pages = c.pages - failed.toSet()) }
+                            if (slot != null && failed.isNotEmpty()) slot.update { c -> c.copy(order = c.order - failed.toSet(), pages = c.pages - failed.toSet(), stopped = c.stopped - failed.toSet()) }
                             val at = g
                             // This size at its checked margin; the others at the margin their pages ran at.
                             val geometryOf = slot?.let { s -> { other: Int -> if (other == size) at else TileTiming.atMargin(s.choice, other, at) } }
@@ -589,7 +589,7 @@ internal object Sessions {
                         model.trim()
                         // Sizes whose check failed leave this exploration; those short of memory wait ([TileTiming.waited]).
                         val out = failed.toSet() - passed.keys
-                        slot.update { c -> if (out.isEmpty()) c else c.copy(order = c.order - out, pages = c.pages - out) }
+                        slot.update { c -> if (out.isEmpty()) c else c.copy(order = c.order - out, pages = c.pages - out, stopped = c.stopped - out) }
                         val sizesRun = passed.keys.toList()
                         val fallback = usual.firstOrNull { it in passed } ?: sizesRun.min()
                         val base = passed.getValue(fallback)
@@ -616,7 +616,7 @@ internal object Sessions {
                 }
                 if (slot != null && slot.choice.exploring && anyFailed && !anyPassed) {
                     // No size to explore passed at any margin: none is left for pages.
-                    slot.update { it.copy(order = emptyList(), pages = emptyMap(), dropped = emptySet()) }
+                    slot.update { it.copy(order = emptyList(), pages = emptyMap(), dropped = emptySet(), stopped = emptyMap()) }
                 }
                 nonePassed()
                 if (half && anyFailed && !anyPassed && tuning != null) {
@@ -639,7 +639,7 @@ internal object Sessions {
         val now = slot.update { c -> TileTiming.waited(c.also { was = it }, held, geometry) }
         val waiting = was.order.filter { !was.explored(it) && it !in held }.joinToString { "$it px" }
         if (now != was && waiting.isEmpty()) {
-            Log.i(TAG, "$name: $precision, nothing left to explore: ${now.size} px chosen by pages")
+            Log.i(TAG, "$name: $precision, nothing left to explore: " + if (now.size > 0) "${now.size} px chosen by pages" else "none chosen, explored afresh at a later open")
         } else if (now != was) {
             Log.i(
                 TAG, "$name: $precision, $waiting short of memory at this open (${was.waited + 1} of ${TileTiming.WAIT_OPENS})" + when {
@@ -657,8 +657,9 @@ internal object Sessions {
      * [available] tile sizes, does with each page's run: a page that ran all its tiles, in the
      * size of the session's paced page before it (after a switch the clock ramps), counts toward
      * [slot]'s choice ([TileTiming.heard]): it explores the sizes, chooses one, or holds the one
-     * chosen to its pages. A page in the size explored next that stopped before its last tile
-     * counts toward dropping it ([TileTiming.stopped]). The choice is kept after every such page.
+     * chosen to its pages. A page in the size explored next that ran out of time before its last
+     * tile ([RunStats.stop]) counts toward dropping it ([TileTiming.stopped]). The choice is kept
+     * after every such page.
      */
     private fun hearer(slot: TileSlot, name: String, geometry: (Int) -> Geometry, available: List<Int>): (RunStats) -> Unit {
         // The tile size of this session's latest paced page.
@@ -671,9 +672,12 @@ internal object Sessions {
             if (size <= 0) return@hear
             if (stats.tiles < stats.planned) {
                 var was = slot.choice
-                val now = slot.update { c -> TileTiming.stopped(c.also { was = it }, size, geometry, available) }
-                if (size in now.dropped && size !in was.dropped) {
-                    Log.i(TAG, "$name: $size px pages stopped before their last tile ${TileTiming.STOPPED_PAGES} times in a row: dropped" + if (now.size > 0) "; ${now.size} px chosen by pages" else "")
+                val now = slot.update { c -> TileTiming.stopped(c.also { was = it }, size, stats.stop, geometry, available) }
+                val stuck = "$name: $size px pages ran out of time ${TileTiming.STOPPED_PAGES} times in a row"
+                if (was.exploring && !now.exploring && now.size == 0) {
+                    Log.i(TAG, "$stuck, as every other size's did: none chosen, explored afresh at a later open")
+                } else if (size in now.dropped && size !in was.dropped) {
+                    Log.i(TAG, "$stuck: dropped" + if (now.size > 0) "; ${now.size} px chosen by pages" else "")
                 }
                 return@hear
             }

@@ -63,9 +63,10 @@ internal class TileTuning(
  * a later check. While no size is chosen, [order] holds the sizes that passed the
  * screen and their checks, in the order pages explore them, [pages] each one's counted pages
  * ([PagePace]), [dropped] those whose first counted page ran too slow or whose pages kept
- * stopping short ([TileTiming.stopped]), [waited] the opens at which a size still to explore
- * could not be held ([TileTiming.waited]), and [stopped] the pages in a row of the size explored
- * next that stopped before their last tile; once one is chosen they stay as measured, its own
+ * running out of time ([TileTiming.stopped]), [waited] the opens at which a size still to explore
+ * could not be held ([TileTiming.waited]), and [stopped] each size's pages in a row that ran out
+ * of time before their last tile ([TileTiming.STOPPED_PAGES] for a size dropped so:
+ * [stalled]); once one is chosen they stay as measured, its own
  * first pages join its [pages] ([TileTiming.BASE_PAGES]), [misses] counts its pages in a row
  * that drifted ([TileTiming.drifted]; past the bound also while its first pages join), and
  * [redo] is set at [TileTiming.SLOW_PAGES] of them: the size runs on until the next open
@@ -83,7 +84,7 @@ internal data class TileChoice(
     val misses: Int = 0,
     val waited: Int = 0,
     val redo: Boolean = false,
-    val stopped: Int = 0
+    val stopped: Map<Int, Int> = emptyMap()
 ) {
     /** True while pages explore [order]: no size chosen yet. */
     val exploring: Boolean
@@ -91,6 +92,9 @@ internal data class TileChoice(
 
     /** Whether pages are done with [s]: the pages it [needs] counted, or [dropped]. */
     fun explored(s: Int): Boolean = s in dropped || (pages[s]?.size ?: 0) >= needs(s)
+
+    /** Whether [s] was dropped because its pages ran out of time [TileTiming.STOPPED_PAGES] times in a row ([TileTiming.stopped]). */
+    fun stalled(s: Int): Boolean = s in dropped && (stopped[s] ?: 0) >= TileTiming.STOPPED_PAGES
 
     /**
      * The counted pages that explore [s]: [TileTiming.EXPLORE_PAGES], one more when the first two
@@ -135,12 +139,12 @@ internal data class TileChoice(
         return copy(
             size = if (lost) 0 else size, ceiling = minOf(ceiling, failed - 1), trying = 0,
             order = order.filter { it < failed }, pages = pages.filterKeys { it < failed }, dropped = dropped.filter { it < failed }.toSet(),
-            misses = if (lost) 0 else misses, redo = redo && !lost, stopped = 0
+            misses = if (lost) 0 else misses, redo = redo && !lost, stopped = stopped.filterKeys { it < failed }
         )
     }
 
     /** Exploration ended and none begun: the sizes are screened afresh. */
-    fun again(): TileChoice = copy(size = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false, stopped = 0)
+    fun again(): TileChoice = copy(size = 0, order = emptyList(), pages = emptyMap(), dropped = emptySet(), misses = 0, waited = 0, redo = false, stopped = emptyMap())
 
     companion object {
         /** [size] when the sizes were screened and none passed its check. */
@@ -178,10 +182,11 @@ internal class TileChoices(private val dir: File) {
         val misses = values("misses").map { it.toInt() }.firstOrNull() ?: 0
         val waited = values("waited").map { it.toInt() }.firstOrNull() ?: 0
         val redo = values("redo").firstOrNull() == "1"
-        val stopped = values("stopped").map { it.toInt() }.firstOrNull() ?: 0
+        val stopped = values("stopped").map { it.split(':') }.associate { (s, n) -> s.toInt() to n.toInt() }
         TileChoice(v[0], v[1], v[2], v[3], ms, order, pages, dropped, misses, waited, redo, stopped)
             .takeIf {
-                v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && it.waited >= 0 && it.stopped >= 0 &&
+                v.size == 4 && it.size >= TileChoice.NONE && it.ceiling > 0 && it.trying >= 0 && it.timings >= 0 && it.misses >= 0 && it.waited >= 0 &&
+                    it.stopped.values.all { n -> n > 0 } &&
                     pages.values.flatten().all { p -> p.pace >= 0 && p.wallUs >= 0 && (p.margin ?: 0) >= 0 }
             }
     }.getOrNull() ?: TileChoice()
@@ -207,7 +212,7 @@ internal class TileChoices(private val dir: File) {
                 } +
                 choice.dropped.sorted().joinToString("") { " drop=$it" } + (if (choice.misses > 0) " misses=${choice.misses}" else "") +
                 (if (choice.waited > 0) " waited=${choice.waited}" else "") + (if (choice.redo) " redo=1" else "") +
-                (if (choice.stopped > 0) " stopped=${choice.stopped}" else "")
+                choice.stopped.entries.sortedBy { it.key }.joinToString("") { (size, n) -> " stopped=$size:$n" }
             tmp.writeText(String.format(Locale.ROOT, "%d %d %d %d%s\n", choice.size, choice.ceiling, choice.trying, choice.timings, named))
             Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
         }.onFailure { Log.w(TAG, "cannot keep tile choice: ${it.message}") }
@@ -270,11 +275,12 @@ internal class TileSlot(private val choices: TileChoices, private val key: Strin
  * - Explore: pages run in each screened size in turn ([TileChoice.order]: the size the cap would
  *   give first, then the others smallest first). After a switch of size the first paced page is
  *   not counted (the clock ramps), then [EXPLORE_PAGES] are, or three when two disagree ([TileChoice.needs]; [heard]); a size whose first
- *   counted page runs past [SCREEN_MS] is dropped at once, as is one whose pages stop before
- *   their last tile [STOPPED_PAGES] times in a row ([stopped]). A page counts when it ran all
- *   its tiles and has a [pace]. A size an open cannot hold (short of memory) waits for a later
- *   one, [WAIT_OPENS] opens at most ([waited]).
- * - Commit: once every size is explored, dropped or given up waiting: of those explored whose
+ *   counted page runs past [SCREEN_MS] is dropped at once, as is one whose pages run out of
+ *   their time [STOPPED_PAGES] times in a row ([stopped]; pages paused by heat or battery
+ *   saver do not count). A page counts when it ran all its tiles and has a [pace]. A size an
+ *   open cannot hold (short of memory) waits for a later one, [WAIT_OPENS] opens at most ([waited]).
+ * - Commit: once every size is explored, dropped or given up waiting (with every size dropped
+ *   for running out of time, none is chosen and a later open explores afresh, [done]): of those explored whose
  *   tile pace is within [TILE_MS] (where a run stops for a cancel, a page turn or the reader's
  *   frames), the one that takes a [PAGE] through soonest at its pages' time per tile, all
  *   between tiles included, and at the margin they ran at ([commit]; within [TIE], the
@@ -369,7 +375,7 @@ internal object TileTiming {
      */
     const val SKIP_MS = 450L
 
-    /** Pages in a row of the size explored next that stop before their last tile before it is dropped ([stopped]). */
+    /** Pages in a row of the size explored next that run out of time before their last tile before it is dropped ([stopped]). */
     const val STOPPED_PAGES = 5
 
     /** The most explorations of a model's sizes on a device. */
@@ -638,27 +644,40 @@ internal object TileTiming {
         val c = choice.copy(
             pages = choice.pages + (size to choice.pages[size].orEmpty() + page),
             dropped = if (first && page.pace > SCREEN_MS) choice.dropped + size else choice.dropped,
-            stopped = 0
+            stopped = choice.stopped - size
         )
         return done(c, geometry)
     }
 
     /**
-     * [choice] after a page in [size] tiles that stopped before its last tile (heat, its time
-     * limit), each size's tiles at [geometry] of it, in a session that may run [available]
-     * sizes: while [size] is the size explored next, the page counts toward
-     * [TileChoice.stopped]; at [STOPPED_PAGES] in a row, with none counted between, the size
-     * is dropped ([done]), so an exploration never waits on a size whose pages never end.
+     * [choice] after a page in [size] tiles that stopped before its last tile, for [why], each
+     * size's tiles at [geometry] of it, in a session that may run [available] sizes. Only a
+     * page that ran out of its time ([Fallback.TIMEOUT]) says the size itself is stuck: one
+     * paused by heat or battery saver, or whose model failed, leaves [choice] as it is (a
+     * canceled page is never heard). While [size] is the size explored next, a timeout counts
+     * toward [size]'s [TileChoice.stopped]; at [STOPPED_PAGES] in a row, with none of its pages
+     * counted between, the size is dropped ([done]), so an exploration never waits on a size
+     * whose pages never end.
      */
-    fun stopped(choice: TileChoice, size: Int, geometry: (Int) -> Geometry, available: Collection<Int>): TileChoice {
-        if (!choice.exploring || size != choice.next(available)) return choice
-        if (choice.stopped + 1 < STOPPED_PAGES) return choice.copy(stopped = choice.stopped + 1)
-        return done(choice.copy(dropped = choice.dropped + size, stopped = 0), geometry)
+    fun stopped(choice: TileChoice, size: Int, why: Fallback?, geometry: (Int) -> Geometry, available: Collection<Int>): TileChoice {
+        if (why != Fallback.TIMEOUT || !choice.exploring || size != choice.next(available)) return choice
+        val n = (choice.stopped[size] ?: 0) + 1
+        val c = choice.copy(stopped = choice.stopped + (size to n))
+        return if (n < STOPPED_PAGES) c else done(c.copy(dropped = c.dropped + size), geometry)
     }
 
-    /** [c] with a size chosen ([commit]) when it explores and every size of its order is explored or dropped; else [c]. */
-    fun done(c: TileChoice, geometry: (Int) -> Geometry): TileChoice =
-        if (c.exploring && c.next(c.order) == 0) c.copy(size = commit(c, geometry), waited = 0) else c
+    /**
+     * [c] once it explores and every size of its order is explored or dropped: a size chosen
+     * ([commit]); but when every one was dropped for running out of time
+     * ([TileChoice.stalled]), nothing was learned of the sizes, so none is chosen: the
+     * exploration is let go of ([TileChoice.again]) without counting toward [MAX_TIMINGS], and
+     * the next open explores afresh. Else [c].
+     */
+    fun done(c: TileChoice, geometry: (Int) -> Geometry): TileChoice = when {
+        !c.exploring || c.next(c.order) != 0 -> c
+        c.order.all { c.stalled(it) } -> c.again().copy(timings = max(0, c.timings - 1))
+        else -> c.copy(size = commit(c, geometry), waited = 0)
+    }
 
     /** [heard] with every size at [geometry]. */
     fun heard(choice: TileChoice, size: Int, page: PagePace, geometry: Geometry, available: Collection<Int>): TileChoice =
@@ -676,7 +695,7 @@ internal object TileTiming {
         val waiting = choice.order.filter { !choice.explored(it) && it !in held }.toSet()
         if (waiting.isEmpty()) return done(choice, geometry)
         if (choice.waited + 1 < WAIT_OPENS) return choice.copy(waited = choice.waited + 1)
-        return done(choice.copy(order = choice.order - waiting, pages = choice.pages - waiting, waited = 0), geometry)
+        return done(choice.copy(order = choice.order - waiting, pages = choice.pages - waiting, stopped = choice.stopped - waiting, waited = 0), geometry)
     }
 
     /**

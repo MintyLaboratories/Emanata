@@ -249,27 +249,84 @@ class TileTuningTest {
         assertTrue(c.copy(size = 192).bounded)
     }
 
+    /** [TileTiming.stopped] for a page in [size] that ran out of its time. */
+    private fun timedOut(c: TileChoice, size: Int, g: Geometry, available: Collection<Int>) = TileTiming.stopped(c, size, Fallback.TIMEOUT, { g }, available)
+
     @Test
-    fun aSizeWhosePagesKeepStoppingShortIsDropped() {
+    fun aSizeWhosePagesKeepRunningOutOfTimeIsDropped() {
         val g = Geometry(2, 0, 9)
         val all = listOf(192, 256, 384)
         var c = TileChoice(order = all, pages = mapOf(192 to pp(40L, 40L)))
-        assertEquals("another size's page says nothing", c, TileTiming.stopped(c, 384, { g }, all))
-        repeat(TileTiming.STOPPED_PAGES - 1) { c = TileTiming.stopped(c, 256, { g }, all) }
-        assertEquals(TileTiming.STOPPED_PAGES - 1, c.stopped)
+        assertEquals("another size's page says nothing", c, timedOut(c, 384, g, all))
+        repeat(TileTiming.STOPPED_PAGES - 1) { c = timedOut(c, 256, g, all) }
+        assertEquals(mapOf(256 to TileTiming.STOPPED_PAGES - 1), c.stopped)
         // A counted page between: the count starts over.
         val counted = TileTiming.heard(c, 256, 50, g, all)
-        assertEquals(0, counted.stopped)
-        assertEquals(1, TileTiming.stopped(counted, 256, { g }, all).stopped)
+        assertTrue(counted.stopped.isEmpty())
+        assertEquals(mapOf(256 to 1), timedOut(counted, 256, g, all).stopped)
         // The fifth in a row: dropped, the next size explored.
-        c = TileTiming.stopped(c, 256, { g }, all)
+        c = timedOut(c, 256, g, all)
         assertEquals(setOf(256), c.dropped)
-        assertEquals(0, c.stopped)
+        assertTrue(c.stalled(256))
         assertEquals(384, c.next(all))
         // The last size to explore dropped so: the explored ones choose.
-        repeat(TileTiming.STOPPED_PAGES) { c = TileTiming.stopped(c, 384, { g }, all) }
+        repeat(TileTiming.STOPPED_PAGES) { c = timedOut(c, 384, g, all) }
         assertEquals(192, c.size)
-        assertEquals("chosen: nothing counts", c, TileTiming.stopped(c, 192, { g }, all))
+        assertEquals("chosen: nothing counts", c, timedOut(c, 192, g, all))
+    }
+
+    @Test
+    fun onlyPagesThatRanOutOfTimeCountTowardDroppingASize() {
+        val g = Geometry(2, 0, 9)
+        val all = listOf(192, 256)
+        val c = TileChoice(order = all)
+        // Paused by heat or battery saver, a failed model, or no reason given: nothing counts, however many in a row.
+        for (why in listOf(Fallback.PAUSED, Fallback.FAILED, Fallback.TOO_LARGE, null)) {
+            var x = c
+            repeat(3 * TileTiming.STOPPED_PAGES) { x = TileTiming.stopped(x, 192, why, { g }, all) }
+            assertEquals("$why", c, x)
+        }
+        assertEquals(mapOf(192 to 1), timedOut(c, 192, g, all).stopped)
+    }
+
+    @Test
+    fun eachSizeKeepsItsOwnCountOfPagesThatRanOutOfTime() {
+        val g = Geometry(2, 0, 9)
+        val all = listOf(192, 256, 384)
+        var c = TileChoice(order = all)
+        repeat(TileTiming.STOPPED_PAGES - 1) { c = timedOut(c, 192, g, all) }
+        // A session that cannot run 192 px explores 256 px: its pages start a count of their own.
+        val without = listOf(256, 384)
+        repeat(TileTiming.STOPPED_PAGES - 1) { c = timedOut(c, 256, g, without) }
+        assertTrue(c.dropped.isEmpty())
+        assertEquals(mapOf(192 to TileTiming.STOPPED_PAGES - 1, 256 to TileTiming.STOPPED_PAGES - 1), c.stopped)
+        // 192 px leaves, short of memory at every open: its count leaves with it, and 256 px's goes on.
+        repeat(TileTiming.WAIT_OPENS) { c = TileTiming.waited(c, without, { g }) }
+        assertEquals(listOf(256, 384), c.order)
+        assertEquals(mapOf(256 to TileTiming.STOPPED_PAGES - 1), c.stopped)
+        assertEquals(setOf(256), timedOut(c, 256, g, without).dropped)
+        // So does a size taken out (failed to run): with what it ran.
+        assertEquals(mapOf(192 to TileTiming.STOPPED_PAGES - 1), TileChoice(order = all, stopped = mapOf(192 to 4, 384 to 2)).below(384).stopped)
+        assertTrue(TileChoice(order = all, stopped = mapOf(192 to 4)).again().stopped.isEmpty())
+    }
+
+    @Test
+    fun anExplorationWhoseEverySizeRanOutOfTimeChoosesNoneAndCountsForNothing() {
+        val g = Geometry(2, 0, 9)
+        val all = listOf(192, 256)
+        var c = TileChoice(timings = TileTiming.MAX_TIMINGS, tileMs = mapOf(192 to 40L, 256 to 60L), order = all)
+        repeat(TileTiming.STOPPED_PAGES) { c = timedOut(c, 192, g, all) }
+        assertTrue(c.exploring)
+        repeat(TileTiming.STOPPED_PAGES - 1) { c = timedOut(c, 256, g, all) }
+        assertTrue(c.exploring)
+        c = timedOut(c, 256, g, all)
+        assertEquals("none chosen; the next open explores afresh, as if this one had not begun", TileChoice(timings = TileTiming.MAX_TIMINGS - 1, tileMs = mapOf(192 to 40L, 256 to 60L)), c)
+        // One size explored, or dropped for its pace, among sizes that ran out of time: the exploration chooses.
+        val explored = TileChoice(order = all, pages = mapOf(192 to pp(40L, 40L)))
+        assertEquals(192, (1..TileTiming.STOPPED_PAGES).fold(explored) { x, _ -> timedOut(x, 256, g, all) }.size)
+        val slow = TileTiming.heard(TileChoice(order = all), 192, spike + 1, g, all)
+        assertEquals(setOf(192), slow.dropped)
+        assertEquals(192, (1..TileTiming.STOPPED_PAGES).fold(slow) { x, _ -> timedOut(x, 256, g, all) }.size)
     }
 
     @Test
@@ -710,12 +767,14 @@ class TileTuningTest {
         assertEquals(marks, TileChoices(dir).get("a"))
         assertTrue(file.readText().trim().endsWith(" drop=256 waited=2 redo=1"))
         // Pages with the margin they ran at, and pages that stopped short.
-        val margins = exploring.copy(pages = mapOf(192 to listOf(PagePace(49, 50_000, 9), PagePace(51, 52_000, 17))), stopped = 3)
+        val margins = exploring.copy(pages = mapOf(192 to listOf(PagePace(49, 50_000, 9), PagePace(51, 52_000, 17))), stopped = mapOf(384 to 3, 256 to 5))
         choices.put("a", margins)
         assertEquals(margins, TileChoices(dir).get("a"))
-        assertTrue(file.readText().trim().endsWith(" page=192:49:50000:9 page=192:51:52000:17 drop=256 stopped=3"))
-        file.writeText("0 511 0 2 order=192 stopped=-1\n")
+        assertTrue(file.readText().trim().endsWith(" page=192:49:50000:9 page=192:51:52000:17 drop=256 stopped=256:5 stopped=384:3"))
+        file.writeText("0 511 0 2 order=192 stopped=192:-1\n")
         assertEquals(TileChoice(), choices.get("a"))
+        file.writeText("0 511 0 2 order=192 stopped=3\n")
+        assertEquals("a count without its size", TileChoice(), choices.get("a"))
         file.writeText("0 511 0 2 order=192 page=192:49:49000:-9\n")
         assertEquals(TileChoice(), choices.get("a"))
         file.writeText("0 511 0 2 order=192 waited=-1\n")
@@ -787,13 +846,13 @@ class TileTuningTest {
     /**
      * A 1000 x 1500 page heard by [s] as if run in the size it gives the page: its tiles past the
      * first at [ms] of that size each, [tiles] of them (by default as many as the page needs);
-     * [stopped]: the run ended a tile early. Returns the size.
+     * [stop]: the run ended a tile early, for that reason. Returns the size.
      */
-    private fun page(s: Session, ms: (Int) -> Long, tiles: Int? = null, stopped: Boolean = false): Int {
+    private fun page(s: Session, ms: (Int) -> Long, tiles: Int? = null, stop: Fallback? = null): Int {
         val size = s.sizeFor(1000, 1500)
         val planned = tiles ?: TileTiming.tilesFor(TileTiming.PAGE, size, s.geometry)
-        val ran = if (stopped) planned - 1 else planned
-        s.heard(RunStats(ran, planned, LongArray(ran) { if (it == 0) 400 else ms(size) }, 400 + ms(size) * (ran - 1), size))
+        val ran = if (stop != null) planned - 1 else planned
+        s.heard(RunStats(ran, planned, LongArray(ran) { if (it == 0) 400 else ms(size) }, 400 + ms(size) * (ran - 1), size, stop))
         return size
     }
 
@@ -864,7 +923,8 @@ class TileTuningTest {
         page(s, ::pageMs)
         assertTrue(kept(dir).pages.isEmpty())
         // Stopped before its last tile (heat, its time): not counted, nor kept.
-        page(s, ::pageMs, stopped = true)
+        page(s, ::pageMs, stop = Fallback.PAUSED)
+        page(s, ::pageMs, stop = Fallback.TIMEOUT)
         assertTrue(kept(dir).pages.isEmpty())
         page(s, ::pageMs)
         assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
@@ -1023,24 +1083,31 @@ class TileTuningTest {
     }
 
     @Test
-    fun pagesThatAlwaysStopShortDropTheirSizeAndTheExplorationGoesOn() {
+    fun pagesThatAlwaysRunOutOfTimeDropTheirSizeAndTheExplorationGoesOn() {
         val dir = tmp.newFolder()
         val s = open(runtime(), tuning(dir))
         page(s, ::pageMs)
         page(s, ::pageMs)
         assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)
-        // 192 px pages stop a tile short from now on: none counts; at the fifth in a row it is dropped.
-        repeat(TileTiming.STOPPED_PAGES - 1) { page(s, ::pageMs, stopped = true) }
-        assertEquals(TileTiming.STOPPED_PAGES - 1, kept(dir).stopped)
+        // Pages paused by heat or battery saver mid-page, however many: nothing counts.
+        repeat(3 * TileTiming.STOPPED_PAGES) { page(s, ::pageMs, stop = Fallback.PAUSED) }
+        assertTrue(kept(dir).stopped.isEmpty())
+        assertTrue(kept(dir).dropped.isEmpty())
+        // 192 px pages run out of time from now on: none counts; at the fifth in a row it is dropped.
+        repeat(TileTiming.STOPPED_PAGES - 1) { page(s, ::pageMs, stop = Fallback.TIMEOUT) }
+        assertEquals(mapOf(192 to TileTiming.STOPPED_PAGES - 1), kept(dir).stopped)
         assertEquals(192, s.sizeFor(1000, 1500))
-        page(s, ::pageMs, stopped = true)
+        page(s, ::pageMs, stop = Fallback.TIMEOUT)
         assertEquals(setOf(192), kept(dir).dropped)
         assertEquals(256, s.sizeFor(1000, 1500))
-        // Every page stops short: each size is dropped in turn, and with none explored the smallest is chosen.
+        // Every page runs out of time: each size is dropped in turn, and with none explored none is chosen; the exploration counts for nothing.
         var n = 0
-        while (kept(dir).size == 0 && n++ < 3 * TileTiming.STOPPED_PAGES + 3) page(s, ::pageMs, stopped = true)
-        assertEquals(setOf(192, 256, 384, 512), kept(dir).dropped)
-        assertEquals(192, kept(dir).size)
+        while (kept(dir).exploring && n++ < 3 * TileTiming.STOPPED_PAGES + 3) page(s, ::pageMs, stop = Fallback.TIMEOUT)
+        assertEquals(TileChoice(), kept(dir))
+        assertEquals("pages run in the usual size meanwhile", 192, s.sizeFor(1000, 1500))
+        // The next open screens and explores afresh, its first exploration.
+        open(runtime(), tuning(dir))
+        assertEquals(TileChoice(timings = 1, order = listOf(192, 256, 384, 512)), kept(dir))
     }
 
     @Test

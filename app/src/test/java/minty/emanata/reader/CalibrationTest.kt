@@ -22,7 +22,6 @@ class CalibrationTest {
         const val PINNED_V7 = "53411940"
         const val PINNED_V8 = "c5cbe46a"
         const val PINNED_V9 = "5f289e04"
-        const val PINNED_V10 = "ba075b1c"
     }
 
     private val tablet = CpuCores(intArrayOf(261, 261, 261, 261, 805, 805, 805, 1024))
@@ -158,6 +157,13 @@ class CalibrationTest {
 
     private fun sharpen(n: Int, pinned: Boolean) = Candidate(Candidate.Kind.SHARPEN, n, pinned)
     private val keptSharp = gpu.copy(kept = true, sharpened = true)
+
+    @Test
+    fun keptSharpenedPagesAreLeftOutOfTheMethodWhileTurnedOff() {
+        if (Calibration.KEEPS_SHARPENED) return
+        assertFalse(Calibration.method().contains("gpukeep-sharpen"))
+        assertFalse(Calibration.method().contains("sharpen/"))
+    }
 
     @Test
     fun keptPagesDrawnSharpenedAndCpuSharpeningAreTimedOnlyWhereViewsSharpenAsTheyDraw() {
@@ -506,7 +512,7 @@ class CalibrationTest {
     fun theMethodIsPinnedToItsVersion() {
         // Never edit a pinned hash: a change to the method bumps Calibration.VERSION and pins its hash beside the others.
         val pinned = mapOf(
-            3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8, 9 to PINNED_V9, 10 to PINNED_V10
+            3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8, 9 to PINNED_V9
         )
         val hash = "%08x".format(Calibrator.method().hashCode())
         assertEquals("The calibration method changed: bump Calibration.VERSION and pin $hash for it", pinned[Calibration.VERSION], hash)

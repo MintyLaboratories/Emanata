@@ -393,7 +393,7 @@ object Calibrator : CalibrationControl {
             val gpuKeep = NativeResampler.keepUsable()
             val candidates = Calibration.candidates(
                 cores, Runtime.getRuntime().availableProcessors(), gpu = true, jxl = probe.hasJxl, jpeg = cores.big != 0L && probe.hasJpeg,
-                gpuKeep = gpuKeep, drawSharpen = gpuKeep && probe.drawsSharpened()
+                gpuKeep = gpuKeep, drawSharpen = gpuKeep && Calibration.KEEPS_SHARPENED && probe.drawsSharpened()
             )
             val before = tuning ?: Tuning.defaults(CpuCores.device, Runtime.getRuntime().availableProcessors())
             val run = CalibrationRun(

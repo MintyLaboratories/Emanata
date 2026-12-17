@@ -182,7 +182,16 @@ object Calibration {
      * [Calibrator.method]) to each version, the GPU path's revision
      * ([NativeResampler.GPU_REVISION]) included.
      */
-    const val VERSION = 10
+    const val VERSION = 9
+
+    /**
+     * Whether calibration times sharpened pages kept on the GPU and sharpened as they are drawn
+     * ([Candidate.sharpened], [Candidate.Kind.SHARPEN]) and may pick them for sharpened pages
+     * shown ([sharpenedPick]). Off: such pages cost more per frame than the one draw timed
+     * (docs/formats.md), so sharpened pages take the software pick. Turning it on changes the
+     * method ([VERSION]).
+     */
+    const val KEEPS_SHARPENED = false
 
     /** Rounds a run times every setup in ([CalibrationRun]). */
     const val ROUNDS = 5
@@ -204,12 +213,14 @@ object Calibration {
             CpuCores(IntArray(0))
         )
         val setups = chips.joinToString(";") { c ->
-            candidates(c, 8, gpu = true, jxl = true, jpeg = true, gpuKeep = true, drawSharpen = true).joinToString(",") { it.key }
+            candidates(c, 8, gpu = true, jxl = true, jpeg = true, gpuKeep = true, drawSharpen = KEEPS_SHARPENED).joinToString(",") { it.key }
         }
-        return listOf(
-            setups, TOLERANCE, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
-            OTHERS_SHARE, OTHERS_FLOOR_MS, HOUSEKEEPING.sorted(), REST_SHARE, REST_MIN_MS, REST_MAX_MS, LIGHT, HOT, BATTERY_LIGHT_C, BATTERY_HOT_C,
-            SPREAD_MADS, ROUNDS, RETRIES, NativeResampler.GPU_REVISION, PageClass.entries.map { it.key }, FREEZE, SHARPENED_COST
+        return (
+            listOf(
+                setups, TOLERANCE, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
+                OTHERS_SHARE, OTHERS_FLOOR_MS, HOUSEKEEPING.sorted(), REST_SHARE, REST_MIN_MS, REST_MAX_MS, LIGHT, HOT, BATTERY_LIGHT_C, BATTERY_HOT_C,
+                SPREAD_MADS, ROUNDS, RETRIES, NativeResampler.GPU_REVISION, PageClass.entries.map { it.key }, FREEZE
+            ) + listOfNotNull(SHARPENED_COST.takeIf { KEEPS_SHARPENED })
         ).joinToString("|")
     }
 

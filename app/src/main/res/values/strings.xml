@@ -1161,6 +1161,8 @@
     <string name="calibration_banner_skip">Skip</string>
     <string name="setup_resize_gpu">Resizing on the GPU</string>
     <string name="setup_resize_gpu_big">Resizing on the GPU, fed by big cores</string>
+    <string name="setup_resize_gpu_sharpen">Resizing and sharpening on the GPU</string>
+    <string name="setup_resize_gpu_sharpen_big">Resizing and sharpening on the GPU, fed by big cores</string>
     <string name="setup_jpeg_big">JPEG on big cores</string>
     <string name="setup_jpeg_any">JPEG on any core</string>
     <plurals name="setup_resize_big">
@@ -1170,6 +1172,14 @@
     <plurals name="setup_resize_any">
         <item quantity="one">Resizing on %1$d core</item>
         <item quantity="other">Resizing on %1$d cores</item>
+    </plurals>
+    <plurals name="setup_sharpen_big">
+        <item quantity="one">Sharpening on %1$d big core</item>
+        <item quantity="other">Sharpening on %1$d big cores</item>
+    </plurals>
+    <plurals name="setup_sharpen_any">
+        <item quantity="one">Sharpening on %1$d core</item>
+        <item quantity="other">Sharpening on %1$d cores</item>
     </plurals>
     <plurals name="setup_jxl_big">
         <item quantity="one">JPEG XL on %1$d big core</item>

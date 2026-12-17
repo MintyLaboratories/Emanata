@@ -133,10 +133,10 @@ object SiteIcons {
      * lookup ([PublicOnly]), and a request whose connection got there anyway is not sent
      * ([PublicRoute]). The site's own name is exempt: the user entered it, and it may resolve
      * into their network. Through a system proxy neither check applies: the app connects to the
-     * proxy, which reaches the site. Each request starts only while [may] (the network rules), and all end
-     * within [FETCH_MS] of the start. Returns the icon, or null. Without any, notes that none was
-     * found, unless a request got no answer or was not made: the next fetch tries again. Failing to
-     * keep the icon or the note on disk loses only that.
+     * proxy, which reaches the site. Each request starts only while [may] (the network rules),
+     * and all end within [FETCH_MS] of the start. Returns the icon, or null. Without any, notes
+     * that none was found, unless a request got no answer or was not made: the next fetch tries
+     * again. Failing to keep the icon or the note on disk loses only that.
      */
     fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
         val asked = "$origin/".toHttpUrlOrNull() ?: return null
@@ -195,8 +195,8 @@ object SiteIcons {
     /**
      * True when DuckDuckGo may be asked for [host]'s icon: a public name. Not for an IP address (a
      * last label of digits is read as one, as browsers do), a name without a dot, or a private
-     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`, Tailscale's `.ts.net`…): those are the user's own network or
-     * private, which DuckDuckGo cannot know and should not learn.
+     * suffix (`.local`, `.lan`, `.home.arpa`, `.onion`, Tailscale's `.ts.net`…): those are the
+     * user's own network or private, which DuckDuckGo cannot know and should not learn.
      */
     internal fun askDdg(host: String): Boolean {
         val h = bare(host)
@@ -325,8 +325,8 @@ object SiteIcons {
      * [url]'s body, at most [max] bytes: a longer one is cut there when [cut], else [Got.Missing].
      * Redirects are followed, at most [MAX_REDIRECTS], to http and https addresses where [goes];
      * else [Got.Missing], as for a client error status, an empty body, plain HTTP outside the
-     * user's network, an `.onion` host, or a public site's request led into the user's network. [left]
-     * gives the nanoseconds each request may take (its call timeout, when shorter than the
+     * user's network, an `.onion` host, or a public site's request led into the user's network.
+     * [left] gives the nanoseconds each request may take (its call timeout, when shorter than the
      * client's), or null: then [Got.Failed], with no request.
      */
     private fun get(http: OkHttpClient, url: HttpUrl, max: Int, cut: Boolean, left: () -> Long?, goes: (HttpUrl, HttpUrl) -> Boolean): Got {

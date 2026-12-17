@@ -187,6 +187,25 @@ class ThemeActivityTest {
     }
 
     @Test
+    fun aScreenThatCannotBeDrawnInSoftwareIsCopiedFromTheWindowWithoutFailingTheChange() {
+        val first = open()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        val software = ThemeFade.draw
+        // As a window showing hardware bitmaps refuses a software draw.
+        ThemeFade.draw = { throw IllegalArgumentException("Software rendering doesn't support hardware bitmaps") }
+        try {
+            ThemeFade.capture(first.get())
+            val next = Robolectric.buildActivity(ThemeActivity::class.java).create().get()
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.FADE_MS * 3))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ThemeFade.KEEP_MS + 100))
+            assertFalse(ThemeFade.pending)
+            assertNull(next.window.decorView.findViewWithTag<View>(ThemeFade.TAG))
+        } finally {
+            ThemeFade.draw = software
+        }
+    }
+
+    @Test
     fun aKeptScreenNoActivityTakesIsLetGo() {
         val first = open()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))

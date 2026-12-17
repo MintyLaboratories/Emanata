@@ -4,10 +4,13 @@ import android.app.Activity
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.annotation.VisibleForTesting
 import androidx.core.view.drawToBitmap
+import java.lang.ref.WeakReference
 
 /**
  * The quick fade of a theme change: the screen as it was ([capture]) lies over the activity made again
@@ -24,24 +27,79 @@ object ThemeFade {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val expire = Runnable { clear() }
 
-    /** Keeps [activity]'s screen as it shows now, for the activity that replaces it within [KEEP_MS]. */
+    /** The kind of activity whose window is being copied ([copyWindow]); null when none is. */
+    private var copying: String? = null
+
+    /** The activity made again before its screen's copy landed: played once it does. */
+    private var waiting: WeakReference<Activity>? = null
+
+    /** Draws a view in software; tests put in their own. */
+    @VisibleForTesting
+    internal var draw: (View) -> Bitmap = { it.drawToBitmap() }
+
+    /**
+     * Keeps [activity]'s screen as it shows now, for the activity that replaces it within [KEEP_MS]:
+     * drawn in software or, where that cannot be (pages kept on the GPU as hardware bitmaps, runtime
+     * shaders), copied from the window as it shows ([PixelCopy]), which lands a moment later.
+     */
     fun capture(activity: Activity) {
-        val decor = activity.window?.decorView ?: return
+        val window = activity.window ?: return
+        val decor = window.decorView
         if (decor.width <= 0 || decor.height <= 0) return
-        shot = runCatching { decor.drawToBitmap() }.getOrNull()
-        shotOf = activity.javaClass.name
-        main.removeCallbacks(expire)
-        if (shot != null) main.postDelayed(expire, KEEP_MS)
+        clear()
+        val of = activity.javaClass.name
+        val drawn = runCatching { draw(decor) }.getOrNull()
+        if (drawn != null) keep(drawn, of) else copyWindow(activity, decor.width, decor.height, of)
+    }
+
+    private fun keep(bitmap: Bitmap, of: String) {
+        shot = bitmap
+        shotOf = of
+        main.postDelayed(expire, KEEP_MS)
+    }
+
+    private fun copyWindow(activity: Activity, width: Int, height: Int, of: String) {
+        val copy = runCatching { Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888) }.getOrNull() ?: return
+        copying = of
+        runCatching {
+            PixelCopy.request(activity.window, copy, { result ->
+                if (copying != of) {
+                    copy.recycle()
+                    return@request
+                }
+                copying = null
+                val replaced = waiting?.get()
+                waiting = null
+                if (result != PixelCopy.SUCCESS) {
+                    copy.recycle()
+                    return@request
+                }
+                keep(copy, of)
+                if (replaced != null) play(replaced)
+            }, main)
+        }.onFailure {
+            copying = null
+            copy.recycle()
+        }
     }
 
     private fun clear() {
         main.removeCallbacks(expire)
         shot = null
         shotOf = null
+        copying = null
+        waiting = null
     }
 
-    /** Lays the screen kept for [activity]'s kind over it and fades it out; nothing when none was kept. */
+    /**
+     * Lays the screen kept for [activity]'s kind over it and fades it out; nothing when none was
+     * kept. A copy of the window still on its way plays when it lands.
+     */
     fun play(activity: Activity) {
+        if (shot == null && copying == activity.javaClass.name) {
+            waiting = WeakReference(activity)
+            return
+        }
         val bitmap = shot?.takeIf { shotOf == activity.javaClass.name } ?: return
         clear()
         val decor = activity.window?.decorView as? ViewGroup ?: return
@@ -55,8 +113,8 @@ object ThemeFade {
         cover.animate().alpha(0f).setDuration(FADE_MS).withEndAction { decor.removeView(cover) }.start()
     }
 
-    /** True while a screen is kept and not yet played. */
-    internal val pending: Boolean get() = shot != null
+    /** True while a screen is kept, or copied, and not yet played. */
+    internal val pending: Boolean get() = shot != null || copying != null
 
     /** Tags the fading cover, for tests. */
     const val TAG = "theme-fade"

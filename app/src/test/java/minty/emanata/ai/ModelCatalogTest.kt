@@ -159,6 +159,20 @@ class ModelCatalogTest {
     }
 
     @Test
+    fun cunnyAndArtCnnSortByThePageTimesTheirPagesChose() {
+        val family = ModelCatalog.all.filter { it.source == ModelSource.CUNNY || it.source == ModelSource.ARTCNN }
+        // Two cold bench sessions on AC power, each model in the tile size its pages chose: 4x24 slower than 4x32 (384 or 512 px against 512).
+        assertEquals(
+            listOf(
+                "cunny-faster-ds-rp", "cunny-fast-ds-rp", "cunny-4x12-ds-rp", "cunny-4x16-ds-rp", "artcnn-c4f16-ds", "cunny-4x32-ds-rp",
+                "cunny-4x24-ds-rp", "artcnn-c4f32-ds", "cunny-8x32-ds-rp"
+            ),
+            Models.bySpeed(family) { it.pageMs }.map { it.id }
+        )
+        assertEquals("8x32: 4.5 stars for speed", 9, ModelRatings.speed(ModelCatalog.byId("cunny-8x32-ds-rp")!!.pageMs))
+    }
+
+    @Test
     fun cunnyAndArtCnnComeInSizesLightestFirst() {
         fun family(source: ModelSource) = ModelCatalog.all.filter { it.source == source }
         val cunny = family(ModelSource.CUNNY)

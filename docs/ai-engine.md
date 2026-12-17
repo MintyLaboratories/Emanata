@@ -449,7 +449,7 @@ In the reader, the first GPU setup that passes its checks is then timed against 
   - The first build timed the GPU in a size pages had not chosen. On the reference tablet CuNNy 8x32's 512 px tiles timed at 3.2 s a page, while its 384 px pages ran 1.7-2.1 s, and the CPU (2.1 s timed, 2.3-2.5 s in pages) won wrongly.
   - In the size pages chose, GPU timings came within -7 to +12 % of the pages that followed for 3 of 4 models; for the fourth, 27 % short in one session and 5 % over in the other. The pages' figure (from 2-3 explored pages) ran 2 % under to 48 % over them. Which of the two estimates the GPU better is not established (2 sessions); waiting for the size's pace narrows the pages' spread.
 - The CPU runs in its own size (below).
-- Rule: the CPU wins when its page time is shorter by more than 20 %. Within 20 % either way the two tie, and the one using less CPU time wins: the GPU, in practice (3-17x less CPU time on the reference tablet).
+- Rule: the CPU wins when its page time is shorter by more than 20 %. Within 20 % either way the two tie, and the one using less CPU time wins: the GPU, in practice (3-23x less CPU time on the reference tablet).
 - Cut-off: the CPU's timing stops once it falls behind: after its first run when that run alone (not held) takes longer than the GPU's page, else once 3 tiles are timed, after each at their mean so far. Its settling tiles do not judge it: on the reference tablet its first tiles at a cold clock took about twice as long as settled ones (CuNNy faster: 12 ms against 5-10 ms).
   - A CPU cut off after its first run costs that run.
   - Else a CPU that falls behind costs at most its first run, settling to 0.5 s plus the tile running then (longer after a hold), and 3 timed tiles.

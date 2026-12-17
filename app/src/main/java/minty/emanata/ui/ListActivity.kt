@@ -3327,7 +3327,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menuInflater.inflate(R.menu.menu_list, menu)
         this.menu = menu
         searching = false
-        for ((order, button) in prefs.toolbarButtons.visible.withIndex()) addToolbarButton(menu, button, order)
+        val buttons = prefs.toolbarButtons.visible
+        // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
+        searchInMenu = ToolbarButton.SEARCH !in buttons
+        for ((order, button) in buttons.withIndex()) addToolbarButton(menu, button, order)
+        if (searchInMenu) addToolbarButton(menu, ToolbarButton.SEARCH, 0)
         reopenSearch(menu)
         return true
     }
@@ -3344,7 +3348,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         searchView?.setQuery(text, false)
     }
 
-    /** Adds [button] to the toolbar at [order] among the buttons. */
+    /** Adds [button] to the toolbar at [order] among the buttons; Search to the menu while [searchInMenu]. */
     private fun addToolbarButton(menu: Menu, button: ToolbarButton, order: Int) {
         val (id, icon) = when (button) {
             ToolbarButton.SORT -> R.id.menu_bar_sort to R.drawable.ic_sort
@@ -3357,7 +3361,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
             return
         }
-        item.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
+        // From the menu as from the toolbar, the item opens its field in the toolbar.
+        val where = if (searchInMenu) MenuItem.SHOW_AS_ACTION_NEVER else MenuItem.SHOW_AS_ACTION_ALWAYS
+        item.setShowAsAction(where or MenuItem.SHOW_AS_ACTION_COLLAPSE_ACTION_VIEW)
         val searchView = SearchView(toolbar.context)
         item.actionView = searchView
         this.searchView = searchView
@@ -3510,9 +3516,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** True while the library toolbar shows the Search button, whose field "Search…" can fill. */
     private fun searchFieldShown(): Boolean = ToolbarButton.SEARCH in prefs.toolbarButtons.visible
 
-    /** Shows the toolbar buttons that apply here, hidden while searching; the star tells whether the folder is a favorite. */
+    /**
+     * Shows the toolbar buttons that apply here, hidden while searching; the star tells whether
+     * the folder is a favorite. Search in the menu leaves it while its field is open.
+     */
     private fun updateToolbarButtons() {
         val menu = menu ?: return
+        if (searchInMenu) menu.findItem(R.id.menu_search)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_sort)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_filter)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_favorite)?.apply {

@@ -7,6 +7,7 @@ import android.os.Environment
 import android.view.Menu
 import android.widget.CheckBox
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.view.menu.MenuItemImpl
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -30,7 +31,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** Sort, Filter, Favorite and Search sit on the library toolbar in the order the setting gives. */
+/** Sort, Filter, Favorite and Search sit on the library toolbar in the order the setting gives; Search without its button is the ⋮ menu's first item. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class ListActivityToolbarTest {
@@ -67,8 +68,12 @@ class ListActivityToolbarTest {
     /** The toolbar buttons shown, in menu order. */
     private fun ListActivity.buttons(): List<Int> {
         val menu = menu()
-        return (0 until menu.size()).map { menu.getItem(it) }.filter { it.itemId in barIds && it.isVisible }.map { it.itemId }
+        return (0 until menu.size()).map { menu.getItem(it) as MenuItemImpl }
+            .filter { it.itemId in barIds && it.isVisible && !it.requiresOverflow() }.map { it.itemId }
     }
+
+    private fun ListActivity.listed(): List<String> =
+        (findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter).entries().map { it.name }
 
     /** No work of this test's screens runs on into the next. */
     @After
@@ -117,6 +122,70 @@ class ListActivityToolbarTest {
         assertEquals(listOf(R.id.menu_search, R.id.menu_bar_favorite, R.id.menu_bar_filter), activity.buttons())
         // A hidden button stays reachable from the menu.
         assertTrue(activity.menu().findItem(R.id.menu_sort).isVisible)
+    }
+
+    /** The ⋮ menu's items shown, in order (the toolbar's buttons left out). */
+    private fun ListActivity.overflow(): List<Int> {
+        val menu = menu()
+        return (0 until menu.size()).map { menu.getItem(it) as MenuItemImpl }.filter { it.isVisible && it.requiresOverflow() }.map { it.itemId }
+    }
+
+    @Test
+    fun searchShownOnTheToolbarIsNotInTheMenu() {
+        val activity = launch()
+        assertFalse(R.id.menu_search in activity.overflow())
+    }
+
+    @Test
+    fun withoutItsButtonSearchIsTheMenusFirstItemAndOpensTheSameField() {
+        File(dir, "two.cbz").createNewFile()
+        prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, false)
+        val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = screen.get().also { it.settle() }
+        assertEquals(listOf(R.id.menu_bar_sort, R.id.menu_bar_filter, R.id.menu_bar_favorite), activity.buttons())
+        assertEquals(R.id.menu_search, activity.overflow().first())
+        val search = activity.menu().findItem(R.id.menu_search)
+        assertEquals("Search", search.title.toString())
+        assertTrue(search.isEnabled)
+
+        // Chosen from the menu, it opens the search field in the toolbar; the buttons and the entry step aside.
+        assertTrue(activity.menu().performIdentifierAction(R.id.menu_search, 0))
+        activity.settle()
+        assertTrue(search.isActionViewExpanded)
+        val toolbar = activity.findViewById<MaterialToolbar>(R.id.toolbar)
+        assertTrue(activity.searchView!!.parent === toolbar)
+        assertTrue(activity.searchView!!.isShown)
+        assertEquals(emptyList<Int>(), activity.buttons())
+        assertFalse(R.id.menu_search in activity.overflow())
+        activity.searchView!!.setQuery("two", false)
+        activity.settle()
+        assertEquals(listOf("two.cbz"), activity.listed())
+
+        // A recreate keeps it open with its text.
+        screen.recreate()
+        val again = screen.get().also { it.settle() }
+        assertTrue(again.menu().findItem(R.id.menu_search).isActionViewExpanded)
+        assertEquals("two", again.searchView!!.query.toString())
+        assertEquals(listOf("two.cbz"), again.listed())
+
+        // Closed, the buttons and the entry come back.
+        again.menu().findItem(R.id.menu_search).collapseActionView()
+        again.settle()
+        assertEquals(listOf(R.id.menu_bar_sort, R.id.menu_bar_filter, R.id.menu_bar_favorite), again.buttons())
+        assertEquals(R.id.menu_search, again.overflow().first())
+        assertEquals(listOf("one.cbz", "two.cbz"), again.listed().sorted())
+    }
+
+    @Test
+    fun hidingTheSearchButtonLiveMovesSearchToTheMenu() {
+        val activity = launch()
+        prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, false)
+        activity.settle()
+        assertEquals(R.id.menu_search, activity.overflow().first())
+        prefs.toolbarButtons = ToolbarButtons.DEFAULT
+        activity.settle()
+        assertEquals(barIds, activity.buttons())
+        assertFalse(R.id.menu_search in activity.overflow())
     }
 
     @Test

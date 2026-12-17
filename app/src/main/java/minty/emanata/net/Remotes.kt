@@ -152,6 +152,7 @@ object Remotes {
     }
 
     /** Serves [list] through [fs], online, as if from a background thread, listings kept in [listingsDir]; for tests. */
+    @VisibleForTesting
     fun serve(list: List<Share>, listingsDir: File? = null, fs: (Share) -> RemoteFs) = serve({ list }, listingsDir, fs)
 
     /** Serves the shares [list] gives at each [changed]; for tests. */

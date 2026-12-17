@@ -96,6 +96,7 @@ cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-tes
 
 - `NewApi` is fatal: `lintVitalRelease` and `lintVitalBench` run it, so `assembleRelease` and `assembleBench` fail on a call above `minSdk 26` outside a version check.
 - Raised to errors, so `lintDebug` fails on them: `StaticFieldLeak`, `InlinedApi`, `UnclosedTrace`, `DataExtractionRules`, `InsecureBaseConfiguration`, `UnusedResources`.
+- Off in `app/lint.xml`, with the reason beside each: `UseKtx`, `Overdraw`, `NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`.
 - Findings that are wrong or deliberate are suppressed where they occur (`@SuppressLint`, `tools:ignore`) with the reason beside them; `app/lint.xml` holds the rest. There is no baseline.
 - Strings are English only (`values/`), so translation checks report nothing.
 

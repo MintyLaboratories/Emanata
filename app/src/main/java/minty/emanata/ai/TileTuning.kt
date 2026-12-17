@@ -690,7 +690,11 @@ internal object TileTiming {
     /**
      * [choice] after an open that could hold only [held] of the sizes to explore, each size's
      * tiles at [geometry] of it: with a size still to explore not among them, the open counts
-     * ([TileChoice.waited]); at the [WAIT_OPENS]th, such sizes leave the exploration. Once
+     * ([TileChoice.waited]); at the [WAIT_OPENS]th, such sizes leave the exploration, their
+     * counted pages and stop counts with them. Their pages are not used: such a size has fewer
+     * than it [TileChoice.needs] (one, or two that disagree: the case a third page settles,
+     * whose mean misleads), and a size an open often cannot hold would often not run once
+     * chosen ([sizeToRun] then runs the fallback). Once
      * every size left is explored or dropped (also when the last one to explore was taken out
      * earlier: [TileChoice.below], a failed check), one is chosen ([done]).
      */

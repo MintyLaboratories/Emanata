@@ -249,13 +249,16 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun modelsOfTenSecondsAPageOrMoreAreSlow() {
-        val slow = ModelCatalog.all.filter { it.slow }.map { it.id }.toSet()
-        assertEquals(
-            setOf("opencomic-ai-descreen-hard-fast-v3-256", "realesr-animevideov3-x2", "realesr-animevideov3-x3", "realesr-animevideov3-x4", "4x-lsdir-compact-c3"),
-            slow
+    fun keepItSimpleHidesModelsOfSixteenSecondsAPageOrMore() {
+        for (m in ModelCatalog.all) assertEquals(m.id, m.pageMs >= 16_000, m.slow)
+        // The catalog's times from 10 s (each model's catalog row): hidden at the old 10 s, all offered at 16 s.
+        val recorded = mapOf(
+            "opencomic-ai-descreen-hard-fast-v3-256" to 15_400L, "realesr-animevideov3-x2" to 10_800L, "realesr-animevideov3-x3" to 11_100L,
+            "realesr-animevideov3-x4" to 14_000L, "4x-lsdir-compact-c3" to 14_000L
         )
-        for (m in ModelCatalog.all) assertEquals(m.id, m.pageMs >= 10_000, m.slow)
+        assertEquals(recorded, ModelCatalog.all.filter { it.pageMs >= 10_000 }.associate { it.id to it.pageMs })
+        assertEquals(emptyList<String>(), recorded.filterValues { it >= ModelCatalog.SIMPLE_HIDES_PAGE_MS }.keys.toList())
+        assertTrue(ModelCatalog.all.none { it.slow })
         assertEquals(11L, ModelCatalog.byId("realesr-animevideov3-x2")!!.pageSeconds)
         assertEquals(15L, ModelCatalog.byId("opencomic-ai-descreen-hard-fast-v3-256")!!.pageSeconds)
         assertEquals(14L, ModelCatalog.byId("4x-lsdir-compact-c3")!!.pageSeconds)
@@ -278,17 +281,16 @@ class ModelCatalogTest {
     }
 
     @Test
-    fun keepItSimpleOffersTheSlowModelsOnlyWhenChosen() {
-        val all = ModelCatalog.forStep(AiStep.UPSCALE)
-        assertEquals(all, ModelCatalog.offered(AiStep.UPSCALE, keepSimple = false, current = null))
-        val simple = ModelCatalog.offered(AiStep.UPSCALE, keepSimple = true, current = ModelCatalog.DEFAULT_UPSCALE)
-        assertEquals(all.filter { !it.slow }, simple)
-        assertTrue(simple.size in 1 until all.size)
-        val chosen = ModelCatalog.offered(AiStep.UPSCALE, keepSimple = true, current = "realesr-animevideov3-x3")
-        assertEquals(all.filter { !it.slow || it.id == "realesr-animevideov3-x3" }, chosen)
-        // Both descreens stay in the catalog; the slow v3 waits for advanced settings.
-        assertEquals(listOf("opencomic-ai-descreen-hard-compact-v2"), ModelCatalog.offered(AiStep.DESCREEN, true, null).map { it.id })
-        assertEquals(2, ModelCatalog.offered(AiStep.DESCREEN, false, null).size)
+    fun keepItSimpleOffersEveryCatalogModel() {
+        for (step in AiStep.entries) {
+            val all = ModelCatalog.forStep(step)
+            assertEquals(all, ModelCatalog.offered(step, keepSimple = false, current = null))
+            assertEquals(all, ModelCatalog.offered(step, keepSimple = true, current = ModelCatalog.defaultFor(step)))
+        }
+        // Both descreens are offered without advanced settings, v3 too.
+        val descreens = listOf("opencomic-ai-descreen-hard-compact-v2", "opencomic-ai-descreen-hard-fast-v3-256")
+        assertEquals(descreens, ModelCatalog.offered(AiStep.DESCREEN, true, null).map { it.id })
+        assertEquals(descreens, ModelCatalog.offered(AiStep.DESCREEN, false, null).map { it.id })
     }
 
     @Test

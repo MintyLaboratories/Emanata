@@ -85,21 +85,22 @@ class ModelPickerTest {
         assertEquals(
             listOf(
                 "None", "Anime4K Upscale 2×", "Anime4K Upscale + Denoise 2×", "Anime4K C (balanced) 2×", "Anime4K A (sharp) 2×", "Anime4K B (clean) 2×",
-                "CuNNy 2×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×"
+                "CuNNy 2×", "ArtCNN 2×", "waifu2x denoise 2×", "waifu2x 2× (default)", "OpenComic 2×", "OpenComic 3×", "OpenComic 4×",
+                "Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×"
             ),
             upscale
         )
         assertTrue(upscale.none { it.contains(" AI ") || it.contains("AI Upscale") || it.contains("Fast v2") || it.contains("UpConv7") })
-        val all = rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name)
-        assertTrue(all.containsAll(listOf("Real-ESRGAN 2×", "Real-ESRGAN 3×", "Real-ESRGAN 4×", "LSDIR 4×")))
-        // Slow ones last.
-        assertEquals("LSDIR 4×", all.last())
+        // Keep it simple hides no catalog model; the slowest last.
+        assertEquals(upscale, rows(picker(AiStep.UPSCALE, keepSimple = false)).map(::name))
         // JPEG cleanups fastest first, then Anime4K's restores, though faster.
         assertEquals(
             listOf("None", "Emanata Quick", "Emanata Quick Manga", "Emanata Quick Smooth", "OpenComic Balanced", "waifu2x art", "OpenComic", "Anime4K Restore", "Anime4K Restore Soft"),
             rows(picker(AiStep.ARTIFACTS)).map(::name)
         )
-        assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = false)).map(::name))
+        for (simple in listOf(true, false)) {
+            assertEquals(listOf("None", "Emanata Quick Descreen", "OpenComic v2", "OpenComic v3"), rows(picker(AiStep.DESCREEN, keepSimple = simple)).map(::name))
+        }
         // Every catalog model has a short name of its own, unique in its step.
         for (step in AiStep.entries) {
             val single = ModelCatalog.forStep(step).filter { it.level == null }

@@ -1,6 +1,7 @@
 package minty.emanata.net
 
 import okhttp3.Dns
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -356,11 +357,16 @@ class SiteIconsTest {
         assertFalse(SiteIcons.mayGo("https://192.0.2.9/".toHttpUrl(), "https://192.0.2.9/".toHttpUrl(), "https://box.lan/i.png".toHttpUrl()))
     }
 
+    /** The addresses [toLoopback]'s sockets were asked to connect to. */
+    private val connected = java.util.concurrent.CopyOnWriteArrayList<InetAddress>()
+
     /** Sockets that reach this machine whatever address they are given: an address that skips the name lookup still reaches the test servers. */
     private val toLoopback = object : SocketFactory() {
         override fun createSocket(): Socket = object : Socket() {
-            override fun connect(endpoint: SocketAddress, timeout: Int) =
-                super.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), (endpoint as InetSocketAddress).port), timeout)
+            override fun connect(endpoint: SocketAddress, timeout: Int) {
+                connected += (endpoint as InetSocketAddress).address
+                super.connect(InetSocketAddress(InetAddress.getLoopbackAddress(), endpoint.port), timeout)
+            }
         }
 
         override fun createSocket(host: String, port: Int): Socket = throw UnsupportedOperationException()
@@ -390,11 +396,12 @@ class SiteIconsTest {
 
     @Test
     fun aPublicSitesRequestThatConnectsIntoTheUsersNetworkIsNotSent() {
-        // 0.0.0.0 reaches this machine on some systems and is never looked up: only the address connected tells.
-        SiteIcons.ownAddress = ownAddress
+        // An address is never looked up: only the address connected tells. This one stands in for the user's network.
+        val inside = "203.0.113.7"
+        SiteIcons.ownAddress = { it.hostAddress == inside || ownAddress(it) }
         SiteIcons.client = { anyAddressClient().build() }
-        moved["/favicon.ico"] = "https://0.0.0.0:${server.port}/z.ico"
-        pages["/"] = "<link rel=icon href=https://0.0.0.0:${server.port}/z.png><link rel=icon href=/own.png>".toByteArray()
+        moved["/favicon.ico"] = "https://$inside:${server.port}/z.ico"
+        pages["/"] = "<link rel=icon href=https://$inside:${server.port}/z.png><link rel=icon href=/own.png>".toByteArray()
         pages["/z.ico"] = image("zero")
         pages["/z.png"] = image("zero")
         pages["/own.png"] = image("own")
@@ -405,6 +412,32 @@ class SiteIconsTest {
         asked.clear()
         assertArrayEquals(image("zero"), SiteIcons.fetch(dir, "https://nas.lan:${server.port}", ddg = false, decodes))
         assertEquals(listOf("/favicon.ico", "/z.ico"), asked)
+    }
+
+    @Test
+    fun addressesNoSiteServesAreRefusedBeforeAnyConnection() {
+        SiteIcons.ownAddress = ownAddress
+        SiteIcons.client = { anyAddressClient().build() }
+        val refused = listOf("0.0.0.0", "[::]", "224.0.0.1", "[ff02::1]", "[fec0::1]")
+        moved["/favicon.ico"] = "https://0.0.0.0:${server.port}/z.ico"
+        pages["/"] = (refused.joinToString("") { "<link rel=icon href=https://$it:${server.port}/z.png>" } + "<link rel=icon href=/own.png>").toByteArray()
+        pages["/z.ico"] = image("zero")
+        pages["/z.png"] = image("zero")
+        pages["/own.png"] = image("own")
+        assertArrayEquals(image("own"), SiteIcons.fetch(dir, "https://203.0.113.5:${server.port}", ddg = false, decodes))
+        assertEquals(listOf("/favicon.ico", "/", "/own.png"), asked)
+        assertEquals(listOf("203.0.113.5"), connected.map { it.hostAddress }.distinct())
+        val public = "https://x.example/".toHttpUrl()
+        val own = "https://nas.lan/".toHttpUrl()
+        fun goes(origin: HttpUrl, host: String) = SiteIcons.mayGo(origin, origin, "https://$host/i.png".toHttpUrl())
+        // Unspecified and multicast from any site; the rest of the user's network from a public one.
+        for (host in listOf("0.0.0.0", "[::]", "224.0.0.1", "239.255.255.250", "[ff02::1]", "[::ffff:0.0.0.0]")) {
+            assertFalse(host, goes(public, host))
+            assertFalse(host, goes(own, host))
+        }
+        for (host in listOf("[fec0::1]", "[::ffff:127.0.0.1]", "[::ffff:169.254.1.2]", "127.1", "2130706433", "010.0.0.1")) assertFalse(host, goes(public, host))
+        assertTrue(goes(own, "[fec0::1]"))
+        for (host in listOf("192.0.2.9", "[2001:db8::1]", "cdn.example")) assertTrue(host, goes(public, host))
     }
 
     @Test

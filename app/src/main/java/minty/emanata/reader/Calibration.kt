@@ -725,8 +725,8 @@ object Calibration {
      * while they run), so the cores rest as for pages decoded at reading pace. Back to back, a
      * run's own load lowers the large cores' clock caps within a fraction of a second at
      * thermal status 0 (a power limit), which skews setups unevenly, most of all the sample
-     * after a long one. On a tablet with 4 large and 4 little cores (Snapdragon 8 Gen 1 class,
-     * Android 16; 3 runs each), against a fixed 300 ms: with no rest, resampling on the large
+     * after a long one. On the reference tablet (4 large and 4 little cores;
+     * 3 runs each), against a fixed 300 ms: with no rest, resampling on the large
      * cores went from 0.95-1.05x to 1.14x the time of 8 threads on any core, close to
      * [TOLERANCE], and JPEG XL there took 1.14x as long; a fixed 100 ms kept that ratio while
      * the JPEG XL page was 2000x3000 but not at 4000x6000 (1.15x, up to 1.22x); resting until

@@ -152,6 +152,42 @@ class FileActionsEmbedTest {
         assertNull(repackedInfo(a))
     }
 
+    /** A CBZ of three pages whose ComicInfo.xml carries another tool's page types. */
+    private fun tagged(name: String, seed: Int): File = File(tmp.root, name).apply {
+        val info = """<?xml version="1.0" encoding="utf-8"?>
+<ComicInfo>
+  <Pages>
+    <Page Image="0" Type="FrontCover" Key="01.jpg" />
+    <Page Image="1" Type="Story  Preview" Key="02.jpg" Bookmark="Ch" />
+    <Page Image="2" Key="03.jpg" />
+  </Pages>
+</ComicInfo>
+""".toByteArray()
+        val pages = Array(3) { entry("0${it + 1}.jpg", ByteArray(500) { b -> (b + seed * 7 + it).toByte() }) }
+        writeBytes(Fixtures.zipBytes(*pages, entry("ComicInfo.xml", info)))
+    }
+
+    @Test
+    fun aThumbnailLeavesOtherToolsPageTypesAsTheyWereAndGoesOnlyInEmanatasElement() {
+        val types = listOf("FrontCover", "Story  Preview", null)
+        val plain = tagged("A.cbz", 5)
+        val embedded = tagged("B.cbz", 6)
+        for (book in listOf(plain, embedded)) library.setCoverPage(ref(book), 2)
+        actions.rebuild(listOf(plain.absolutePath), FileJobs.Rebuild.REPACK)
+        latest().confirm()
+        settle()
+        val kept = repackedInfo(plain)!!
+        assertEquals(types, kept.pages.map { it.attribute("Type") })
+        assertNull(kept.emanata)
+        prefs.embedMetadata = true
+        actions.rebuild(listOf(embedded.absolutePath), FileJobs.Rebuild.REPACK)
+        latest().confirm()
+        settle()
+        val written = repackedInfo(embedded)!!
+        assertEquals(types, written.pages.map { it.attribute("Type") })
+        assertEquals("03.jpg", written.emanata!!.cover)
+    }
+
     @Test
     fun unreviewedTheUsersChoicesGoInAndWhatWasDetectedUnvetted() {
         val a = book("A.cbz", 3)
@@ -167,7 +203,7 @@ class FileActionsEmbedTest {
         assertEquals(ComicInfo.Manga.YES_RTL, chosen.manga)
         assertEquals(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK, vetted = true), chosen.emanata!!.direction)
         assertEquals("02.jpg", chosen.emanata!!.cover)
-        assertEquals(listOf(null, "FrontCover", null), chosen.pages.map { it.type })
+        assertEquals(listOf<String?>(null, null, null), chosen.pages.map { it.type })
         assertTrue(chosen.emanata!!.pages != null)
         val found = repackedInfo(b)!!
         // Detected only: in Emanata's data, unvetted, and not in the standard field.

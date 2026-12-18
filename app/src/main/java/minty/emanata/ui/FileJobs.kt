@@ -509,7 +509,8 @@ internal class FileJobs(
                         meter = meter,
                         embed = embed?.let { e ->
                             embedding(book) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
-                        }
+                        },
+                        carry = stamp()
                     )
                     val open = {
                         (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw IOException("Not an archive: ${book.name}"))
@@ -643,7 +644,8 @@ internal class FileJobs(
                         meter = meter,
                         embed = embed?.let { e ->
                             embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
-                        }
+                        },
+                        carry = stamp()
                     )
                     val began = System.nanoTime()
                     val result = compactor.run(request, { FolderReader(files, dir) }, progress) as? Compactor.Result.Rebuilt
@@ -757,10 +759,12 @@ internal class FileJobs(
      * page names, and the seam verdicts stored for [book] ([knownSeams]).
      */
     private fun embedding(book: File?, metadata: (List<String>) -> BookMetadata) =
-        Compactor.Embedding(
-            "Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString(),
-            seams = { names -> book?.let { knownSeams(it, names) }.orEmpty() }, metadata = metadata
-        )
+        stamp().let { s ->
+            Compactor.Embedding(s.tool, s.written, seams = { names -> book?.let { knownSeams(it, names) }.orEmpty() }, metadata = metadata)
+        }
+
+    /** This app and version, and today: who writes an Emanata element now. */
+    private fun stamp() = Compactor.Stamp("Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString())
 
     /**
      * The seam verdicts stored for [book] whose pages are [names] (book order, none hidden),

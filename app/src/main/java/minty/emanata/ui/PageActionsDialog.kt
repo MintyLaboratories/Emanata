@@ -12,7 +12,7 @@ object PageActionsDialog {
     /** The row's name in the setting. */
     fun labelOf(action: PageAction): Int = when (action) {
         PageAction.HIDE -> R.string.menu_hide_page
-        PageAction.SET_COVER -> R.string.page_set_cover
+        PageAction.SET_THUMBNAIL -> R.string.page_set_thumbnail
         PageAction.PAGE_INFO -> R.string.page_info
         PageAction.SPREAD -> R.string.page_spread_setting
     }
@@ -20,7 +20,7 @@ object PageActionsDialog {
     /** The row's icon in the page menu; Show alone has one of its own. */
     fun iconOf(action: PageAction): Int = when (action) {
         PageAction.HIDE -> R.drawable.ic_visibility_off
-        PageAction.SET_COVER -> R.drawable.ic_image
+        PageAction.SET_THUMBNAIL -> R.drawable.ic_image
         PageAction.PAGE_INFO -> R.drawable.ic_info
         PageAction.SPREAD -> R.drawable.ic_auto_stories
     }

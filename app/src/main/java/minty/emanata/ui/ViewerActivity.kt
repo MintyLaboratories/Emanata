@@ -5150,7 +5150,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         for (action in prefs.pageActions.visible) {
             val (icon, label) = when (action) {
                 PageAction.HIDE, PageAction.PAGE_INFO -> PageActionsDialog.iconOf(action) to PageActionsDialog.labelOf(action)
-                PageAction.SET_COVER -> PageActionsDialog.iconOf(action) to if (given == bookPage) R.string.page_reset_cover else R.string.page_set_cover
+                PageAction.SET_THUMBNAIL -> PageActionsDialog.iconOf(action) to if (given == bookPage) R.string.page_reset_thumbnail else R.string.page_set_thumbnail
                 PageAction.SPREAD -> {
                     if (!spreadChoosable()) continue
                     val alone = layout.shownAlone(page, src.pageCount)
@@ -5171,7 +5171,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 dialog.dismiss()
                 when (action) {
                     PageAction.HIDE -> hidePage(page)
-                    PageAction.SET_COVER -> setCover(page)
+                    PageAction.SET_THUMBNAIL -> setThumbnail(page)
                     PageAction.PAGE_INFO -> showPageInfo(page)
                     PageAction.SPREAD -> toggleSpread(page)
                 }
@@ -5185,17 +5185,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .showKeepingFullscreen()
     }
 
-    /** Makes [page] the open book's cover in the library, or gives it back its first page when [page] is already its cover. */
-    private fun setCover(page: Int) {
+    /** Makes [page] the open book's thumbnail in the library, or gives it back its first page when [page] is already its thumbnail. Never writes to the book. */
+    private fun setThumbnail(page: Int) {
         val src = source ?: return
         val ref = keptBook() ?: return
         val bookPage = HiddenPages.bookIndex(src, page)
         if (library.coverPage(ref.id) == bookPage) {
             library.setCoverPage(ref, null)
-            toast(R.string.page_cover_reset)
+            toast(R.string.page_thumbnail_reset)
         } else {
             library.setCoverPage(ref, bookPage)
-            toast(R.string.page_cover_set)
+            toast(R.string.page_thumbnail_set)
         }
     }
 

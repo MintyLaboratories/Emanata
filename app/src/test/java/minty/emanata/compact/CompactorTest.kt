@@ -380,7 +380,8 @@ class CompactorTest {
         assertEquals(mapOf("1.jxl" to 200L, "c.jpg" to 2000L, "d.jpg" to 2000L, "e.jpg" to 2000L), data.sizes)
         assertEquals("2026-12-01", data.written)
         assertEquals(ArchiveReader.open(out.file, "UTF-8")!!.use { PagesHash.of(it.entries, Xxh3Port) }, data.pages)
-        assertEquals("FrontCover", info.pages.first().type)
+        // The thumbnail travels in Emanata's element only.
+        assertEquals(listOf<String?>(null, null, null, null), info.pages.map { it.type })
     }
 
     @Test

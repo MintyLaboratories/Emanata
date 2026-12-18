@@ -87,7 +87,7 @@ Values found in the background:
 - Marking touches no file. Progress, bookmarks, read marks, favorites and all else kept for the book stay.
 - Dropped is kept by Book ID, so it follows a book moved, renamed or copied, on the device and on shares, and is in backups.
 - Dropped books stay listed in Browse, Favorites, History and Bookmarks: the cover tinted dark red at about half brightness, and "Dropped" among the details (Comfortable and Dense). Screen readers say "Dropped" in every detail mode.
-- **Undrop** (⋮, for dropped books; the reader's ⋮ for the open book) takes the mark away and leaves everything as it was before the Drop.
+- **Undrop** (⋮, for dropped books; the reader's ⋮ for the open book, not for a copy another app handed over) takes the mark away and leaves everything as it was before the Drop.
 
 ## View options
 
@@ -154,7 +154,7 @@ Dense examples:
 
 ### How covers are made
 
-- A cover comes from the book's first page not hidden ("Hide this page").
+- A cover comes from the book's first page not hidden ("Hide this page"), or from the page chosen with "Set as thumbnail".
 - Covers are made at the exact size of their cell (Lanczos3-scaled, drawn 1:1) and cached losslessly.
 - Covers already made show at once, ahead of those being made.
 - Switching tab or folder drops covers still loading, so the view shown goes first.

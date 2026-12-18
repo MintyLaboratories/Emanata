@@ -467,7 +467,7 @@ In the reader, the first GPU setup that passes its checks is then timed against 
   - While the size's pages explore again, the second trial waits, the GPU running.
 - Kept: with the tile choices (`no_backup/tile-choices`, key `GPU|precision|engine v$EngineTiming.VERSION|v$TileTuning.VERSION|$Build.FINGERPRINT|$model`; `EngineTiming.VERSION` 2 since the 1.7x bar, so earlier choices are made afresh). Later opens go straight to the engine kept: while the CPU is on trial or kept, the GPU is not opened or checked.
 - Where its pages keep the CPU, the GPU's tile choice for the model is forgotten (its ceiling kept), so a later GPU run explores its sizes afresh. Where they give the model back, the GPU's choice is as it was. CPU tiles never take the GPU's choice: they are the largest up to 192 px in the CPU's 256 MB.
-- A timing that fails other than by a cancel keeps the GPU and nothing else: the next open times again.
+- A timing that fails other than by a cancel or an interrupt keeps the GPU, untimed: later opens go straight to it, as for a GPU timed faster. An error that is not an exception (other than running out of memory) closes the GPU and passes on.
 - Untiled models are not timed: their GPU pages run whole.
 - A GPU now failing fp16 runs fp32, a different setup: it is timed afresh.
 

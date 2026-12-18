@@ -466,8 +466,14 @@ object ModelCatalog {
     /** The longest [CatalogModel.pageMs] the catalog takes, and the budget of a whole chain ([AiChain.slow]). */
     const val MAX_PAGE_MS = PageLimits.DEFAULT_TIMEOUT_MS * 2 / 3
 
-    /** The [CatalogModel.pageMs] from which a model is slow ([AiModel.slow]): offered only with advanced settings shown. */
+    /** The page time from which a model is marked slow ("Slow (~N s per page)") and gets the fewest speed stars. */
     const val SLOW_PAGE_MS = 10_000L
+
+    /**
+     * The [CatalogModel.pageMs] from which Keep it simple hides a model ([AiModel.slow]): offered only with
+     * advanced settings shown. Just above Descreen Hard Fast v3's 15.4 s, so every catalog model is offered.
+     */
+    const val SIMPLE_HIDES_PAGE_MS = 16_000L
 
     /** The model Upscale runs until another is chosen: the fastest that works well. */
     const val DEFAULT_UPSCALE = "waifu2x-upconv7-2x"

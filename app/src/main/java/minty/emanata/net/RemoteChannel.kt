@@ -155,7 +155,7 @@ class RemoteChannel(
     /** Kept runs, least recently used first; under [keptLock]. */
     private val runs = ArrayList<Run>()
 
-    /** Held while [runs] changes or is copied from apart from the channel's lock ([keptFrom]); never during a fetch. */
+    /** Held while [runs] and its byte count change, or while they are read apart from the channel's lock ([keptFrom], [unkept]); never during a fetch. */
     private val keptLock = Any()
     private var cachedBytes = 0L
 
@@ -670,7 +670,7 @@ class RemoteChannel(
         /** Runs just before a channel's run ahead takes its array ([fetchAhead]); replaced in tests. */
         internal var beforeAheadArray: () -> Unit = {}
 
-        /** Runs on a run ahead's thread once its bytes are handed to its taker, before its task ends ([Ahead.take]); replaced in tests. */
+        /** Runs on a run ahead's thread once its fill's result is set, its bytes for [Ahead.take] or its failure, before its task ends; not for a canceled fill. Replaced in tests. */
         internal var afterFillSet: () -> Unit = {}
 
         /** True while battery saver holds back read-ahead (the Battery settings): no run is fetched ahead. */

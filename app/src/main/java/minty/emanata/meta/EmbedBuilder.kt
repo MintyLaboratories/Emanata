@@ -8,8 +8,8 @@ import minty.emanata.reader.ArchiveEntry
 object EmbedBuilder {
     /**
      * What a new file whose pages are [pages] (in book order) embeds of [metadata], which names
-     * pages by their entry names in the source book: the `Manga` rule and the chosen cover for
-     * the standard fields, and the Emanata element naming pages by their new entry names, bound
+     * pages by their entry names in the source book: the `Manga` rule for the standard fields,
+     * and the Emanata element (the chosen thumbnail among it) naming pages by their new entry names, bound
      * to the pages hash of [entries] (every file of the new archive, with size and CRC-32).
      * Choices on pages the new file lacks drop; a pair needs a page after its first. Of [seams]
      * (source names), only those between two pages written as they were ([OutputPage.same])
@@ -45,6 +45,6 @@ object EmbedBuilder {
             pages = PagesHash.of(entries, hash), tool = tool, written = written,
             direction = metadata.direction, cover = cover, alone = alone, pairs = pairs, seams = keptSeams, sizes = sizes
         )
-        return ComicInfoSplice.Embed(metadata.copy(cover = metadata.cover?.takeIf { cover != null }), emanata)
+        return ComicInfoSplice.Embed(metadata, emanata)
     }
 }

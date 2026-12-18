@@ -438,6 +438,12 @@ Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 
 Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, AI picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
 
+Unchecked, an Emanata element the book already holds still follows its pages, as Embed metadata writes it:
+- Only what still holds for the book goes over (see [Emanata's element](#emanatas-element)), each page by its new name, bound to the new pages hash.
+- Choices on pages left out drop; seam checks stay only between pages copied as they were.
+- `Manga`, page types and the rest of the ComicInfo.xml stay as they were. A book without the element gets none.
+- An element that would come out the same but for its `tool` and `written` is kept byte for byte.
+
 What goes in, unreviewed:
 - The direction you set for the book, else for its folder (with Per-folder layout on): confirmed.
 - Else the direction detection found when the book was last opened: in Emanata's element only, marked unconfirmed.

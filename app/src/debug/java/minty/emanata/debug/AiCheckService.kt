@@ -77,7 +77,7 @@ import kotlin.math.max
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.AiCheckService
  *  --es model <path to .param, its .bin beside it> [--es do check|time|limits|sustain|explore|all] [--es engines gpu,cpu[,litert]]
  *  [--es tiles 128,192,256,384, or auto for the size it chose] [--es size 1000x1500] [--es small 300x420] [--ei reps 3] [--ei cooldown 10] [--ef cool <headroom>] [--ez fp16 true]
- *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--ez keep false] [--ez pick false] [--es tflite <.tflite of the same model>]
+ *  [--ei threads 4] [--ei seconds 300] [--ei rounds 1] [--ei idle 5] [--ez tune false] [--ez keep false] [--ez pick false] [--ei trialgap <s>] [--es tflite <.tflite of the same model>]
  *  [--ei settle 500] [--ei window 150] [--ei windowruns 3] [--ei windows 6] [--ei most 40]`
  *
  * `engines` may also name `litert`: the same model through LiteRT on the GPU ([LiteRt]), from
@@ -106,7 +106,9 @@ import kotlin.math.max
  *   defaults: the reader's). With `keep`, the store is not cleared: an open takes what earlier
  *   runs kept, an exploration under way included. With `pick` (and `tune`), the GPU setup that
  *   passes is timed against the CPU and the faster runs, as the reader opens a model
- *   ([EngineTiming]; `engine`: what is kept, the time it took included).
+ *   ([EngineTiming]; `engine`: what is kept, the time it took included, `heldAt` when a first
+ *   CPU trial held); `trialgap` sets the least time between the CPU's two trials in s (default
+ *   [EngineTiming.TRIAL_GAP_MS]), so a check can reach the second trial.
  * - check: tiled output at each size, the chosen one included, against one tile covering the
  *   whole of a `small` page on the CPU in fp32 (seams, plus fp16 rounding on the GPU), and the
  *   GPU's against the CPU's.
@@ -236,6 +238,7 @@ class AiCheckService : Service() {
         val tune = intent?.getBooleanExtra("tune", false) ?: false
         val keep = intent?.getBooleanExtra("keep", false) ?: false
         val pick = intent?.getBooleanExtra("pick", false) ?: false
+        val trialGapMs = intent?.getIntExtra("trialgap", -1)?.takeIf { it >= 0 }?.let { it * 1000L } ?: EngineTiming.TRIAL_GAP_MS
         val pacing = TileTiming.Pacing().let { d ->
             TileTiming.Pacing(
                 intent?.getIntExtra("settle", d.settleMs.toInt())?.toLong() ?: d.settleMs, intent?.getIntExtra("windowruns", d.windowRuns) ?: d.windowRuns,
@@ -320,7 +323,7 @@ class AiCheckService : Service() {
                     val litert = engine == LITERT
                     val gpu = litert || engine == "gpu"
                     val t0 = SystemClock.elapsedRealtime()
-                    val tuning = if (tune && gpu && !litert) tuningFor(param, pacing, keep, pick) else null
+                    val tuning = if (tune && gpu && !litert) tuningFor(param, pacing, keep, pick, trialGapMs) else null
                     liteRun = litert
                     val session = if (litert) openLiteRt(files, threads, fp16) else Sessions.open(LibNcnn, files, threads, gpu = gpu, fp16 = fp16, tuning = tuning)
                     val openMs = SystemClock.elapsedRealtime() - t0
@@ -361,11 +364,12 @@ class AiCheckService : Service() {
 
     /**
      * Tile tuning for the model of [param] as the reader tunes a catalog model's, from a store
-     * cleared first unless [keep], so it times afresh; each size timed as [pacing] says.
+     * cleared first unless [keep], so it times afresh; each size timed as [pacing] says; with
+     * [pick], the GPU timed against the CPU, the CPU's two trials at least [trialGapMs] apart.
      */
-    private fun tuningFor(param: File, pacing: TileTiming.Pacing, keep: Boolean, pick: Boolean): TileTuning {
+    private fun tuningFor(param: File, pacing: TileTiming.Pacing, keep: Boolean, pick: Boolean, trialGapMs: Long): TileTuning {
         val dir = File(out.parentFile, "tile-choices").apply { if (!keep) deleteRecursively() }
-        return TileTuning(TileSizing.CANDIDATES, TileChoices(dir), TileTuning.keyOf(param.name), pacing, if (pick) EngineTiming() else null)
+        return TileTuning(TileSizing.CANDIDATES, TileChoices(dir), TileTuning.keyOf(param.name), pacing, if (pick) EngineTiming(trialGapMs = trialGapMs) else null)
     }
 
     /** The engine [tuning] keeps for the model against the GPU in fp16 and fp32 ([EngineChoice]), as kept. */
@@ -376,7 +380,7 @@ class AiCheckService : Service() {
                 put(
                     precision, JSONObject().put("engine", c.engine.name.lowercase()).put("gpuSize", c.gpu.size).put("gpuPageMs", c.gpu.pageMs).put("gpuCpuMs", c.gpu.cpuMs)
                         .put("cpuSize", c.cpu?.size ?: JSONObject.NULL).put("cpuPageMs", c.cpu?.pageMs ?: JSONObject.NULL).put("cpuCpuMs", c.cpu?.cpuMs ?: JSONObject.NULL)
-                        .put("cut", c.cut).put("tookMs", c.tookMs).put("onTrial", c.onTrial).put("pagesUs", JSONArray(c.pages))
+                        .put("cut", c.cut).put("tookMs", c.tookMs).put("onTrial", c.onTrial).put("pagesUs", JSONArray(c.pages)).put("heldAt", c.heldAt)
                 )
             }
         }

@@ -233,9 +233,10 @@ object TileSizing {
  *   broken arithmetic): the next smaller size, then fp32.
  * A model no GPU setup passes runs on the CPU. With [TileTuning.engines], the first GPU setup that
  * passes is then timed against the CPU (the GPU by its pages where they chose its tile size),
- * and a CPU faster by [EngineTiming.FASTER] ([EngineTiming.pick]) runs the model's next pages
- * on trial, whose time decides ([EngineTiming.tried]); the outcome is kept per GPU, precision
- * and [TileTuning.key], so later opens go straight to the engine chosen. Opening runs alone,
+ * and a CPU [EngineTiming.CPU_FASTER] times as fast ([EngineTiming.pick]) runs the model's next
+ * pages on trial, whose time decides ([EngineTiming.tried]); a CPU is kept once two such trials
+ * at least an hour apart held, the GPU running between them; the outcome is kept per GPU,
+ * precision and [TileTuning.key], so later opens go straight to the engine chosen. Opening runs alone,
  * as a page does ([TileEngine]).
  *
  * Memory: the model's weights and its tiles' working memory stay within the memory it is
@@ -292,8 +293,9 @@ internal object Sessions {
      * A model that fails its checks in fp16 at every size is opened in fp32 from then on
      * ([TileTuning.fp16Fails]). With its [TileTuning.engines], the GPU setup that passed is timed
      * against the CPU once under a key ([choose]: at the first open, or for sizes pages explore,
-     * the first open after the size they chose has its pace); where the CPU won, later opens
-     * skip the GPU, its pages on trial first ([trialHearer]). A failed timing (other than a
+     * the first open after the size they chose has its pace), and again for the CPU's second
+     * trial once due ([EngineTiming.secondTrialDue]); where the CPU won, later opens skip the
+     * GPU, its pages on trial first ([trialHearer]). A failed timing (other than a
      * cancel) keeps the GPU and nothing else. CPU tiles are sized as without [tuning] (at most
      * [maxTile], in the CPU's memory), never by the GPU's tile choice.
      *
@@ -385,7 +387,10 @@ internal object Sessions {
                         if (engines == null || size == null) return Opening(s, null)
                         val precision = if (s.fp16) "fp16" else "fp32"
                         val choice = try {
-                            engines.engine(info.name, precision) ?: choose(engines, s, cpu, geometry, size, info, precision, name, engines.candidates.any { it > maxTile }, clock, canceled, hold)
+                            val kept = engines.engine(info.name, precision)
+                            val timing = engines.engines!!
+                            if (kept != null && !EngineTiming.secondTrialDue(kept, timing.wallClock(), timing.trialGapMs)) kept
+                            else choose(engines, s, cpu, geometry, size, info, precision, name, engines.candidates.any { it > maxTile }, clock, canceled, hold, kept)
                         } catch (e: CancellationException) {
                             s.close()
                             throw e
@@ -430,17 +435,24 @@ internal object Sessions {
      * ([EngineTiming.time]) for its CPU time, then the CPU, cut off once it falls behind. A CPU
      * the timing picks is on trial ([EngineChoice.onTrial]): its pages decide ([trialHearer]).
      * Null when nothing was kept: pages still explore, or the GPU's timing failed.
+     *
+     * With [held] (a first trial that held, [EngineChoice.heldAt], now due its second): the
+     * GPU's figure is its timing now, in the size pages chose, not its pages' figure, which
+     * came from the moment the first trial was judged against; once more, a CPU the timing
+     * picks goes on trial, the first trial's time kept, and one it does not pick leaves the
+     * GPU for good. While pages explore again, [held] is kept as it is.
      */
     private fun choose(
         timing: TileTuning, session: Session, cpu: TileModel, geometry: Geometry, cpuSize: Int, info: GpuInfo, precision: String, name: String,
-        explores: Boolean, clock: () -> Long, canceled: () -> Boolean, hold: () -> Boolean
+        explores: Boolean, clock: () -> Long, canceled: () -> Boolean, hold: () -> Boolean, held: EngineChoice? = null
     ): EngineChoice? {
         val engines = timing.engines ?: return null
         val tiles = timing.choices.get(timing.slotKey(info.name, precision))
         val chosen = tiles.size.takeIf { it > 0 && it in session.sizes }
         val paced = chosen?.takeIf { (tiles.pages[it]?.size ?: 0) >= tiles.needs(it) + TileTiming.BASE_PAGES }
-        val paged = paced?.let { TileTiming.pageMsOf(tiles, it, session.geometryFor(it)) }
-        if (explores && paged == null && (tiles.exploring || tiles.size > 0)) {
+        val paged = paced?.takeIf { held == null }?.let { TileTiming.pageMsOf(tiles, it, session.geometryFor(it)) }
+        if (held != null && explores && chosen == null && (tiles.exploring || tiles.size > 0)) return held
+        if (held == null && explores && paged == null && (tiles.exploring || tiles.size > 0)) {
             Log.i(TAG, "$name: $precision on the GPU; timed against the CPU once pages chose its tile size and its pace")
             return null
         }
@@ -455,10 +467,10 @@ internal object Sessions {
         val gpuPage = if (paged != null) timed.copy(pageMs = paged) else timed
         val c = engines.time(cpu, cpuSize, geometry, clock, canceled, hold, against = gpuPage)
         val engine = if (c.cut) Engine.GPU else EngineTiming.pick(gpuPage, c.page)
-        val choice = EngineChoice(engine, gpuPage, c.page, c.cut, clock() - t0)
+        val choice = EngineChoice(engine, gpuPage, c.page, c.cut, clock() - t0, heldAt = if (engine == Engine.CPU) held?.heldAt ?: 0 else 0)
         Log.i(
             TAG, "$name: $precision GPU (${if (paged != null) "its pages; timed ${timed.pageMs} ms" else "timed"} in ${gpu.tookMs} ms, ${gpu.ran} tiles) " +
-                "against the CPU (${c.tookMs} ms, ${c.ran} tiles): $choice"
+                "against the CPU (${c.tookMs} ms, ${c.ran} tiles)${if (held != null) " for its second trial" else ""}: $choice"
         )
         timing.engineChosen(info.name, precision, choice)
         return choice
@@ -468,8 +480,9 @@ internal object Sessions {
      * What a CPU session of model [name] on trial against GPU [gpu] in [precision]
      * ([EngineChoice.onTrial]) does with each page's run, its tiles of [size] taking [tiles] a
      * [TileTiming.PAGE]: a page that ran all its tiles, past the session's first (the clock
-     * ramps), counts ([EngineTiming.tried]); once the trial's pages are in, the CPU is kept or
-     * the GPU runs from the next open. Where the CPU is kept, the GPU's tile choice is forgotten
+     * ramps), counts ([EngineTiming.tried]); once the trial's pages are in, the CPU is kept (a
+     * second trial that held) or the GPU runs from the next open (a first that held, until the
+     * second is due, or one that failed). Where the CPU is kept, the GPU's tile choice is forgotten
      * but its ceiling ([TileChoice.ceiling]): should the GPU run the model again under this key,
      * its sizes are explored afresh. [TileTiming.STOPPED_PAGES] pages in a row that ran out of
      * time ([Fallback.TIMEOUT]) end the trial for the GPU ([EngineTiming.stalled]).
@@ -481,7 +494,12 @@ internal object Sessions {
             var was: EngineChoice? = null
             val now = timing.engineUpdate(gpu, precision) { c -> c?.also { was = it }?.let(change) } ?: return
             if (was?.onTrial != true || now.onTrial) return
-            Log.i(TAG, "$name: the CPU's pages on trial against the GPU in $precision: $now")
+            val outcome = when {
+                now.engine == Engine.CPU -> "the CPU kept"
+                now.heldAt > 0 -> "held once: the GPU until a second trial"
+                else -> "the GPU kept"
+            }
+            Log.i(TAG, "$name: the CPU's pages on trial against the GPU in $precision, $outcome: $now")
             if (now.engine == Engine.CPU) timing.choices.update(timing.slotKey(gpu, precision)) { TileChoice(ceiling = it.ceiling) }
         }
         return hear@{ stats ->
@@ -496,7 +514,7 @@ internal object Sessions {
                 warm = true
                 return@hear
             }
-            decided { EngineTiming.tried(it, page.wallUs, tiles) }
+            decided { EngineTiming.tried(it, page.wallUs, tiles, timing.engines?.wallClock?.invoke() ?: System.currentTimeMillis()) }
         }
     }
 

@@ -27,6 +27,7 @@ class EngineChoiceTest {
 
     private val now = longArrayOf(0)
     private val used = longArrayOf(0)
+    private val wall = longArrayOf(1_000_000)
     private var cpuReads = 0
 
     /** [inner], each run moving the wall clock by [wall] ms and the CPU clock by [cpu] ms, by the run's index. */
@@ -41,7 +42,7 @@ class EngineChoiceTest {
         }
     }
 
-    private fun engines(settleMs: Long = 0) = EngineTiming(cpuClock = { cpuReads++; used[0] }, settleMs = settleMs)
+    private fun engines(settleMs: Long = 0) = EngineTiming(cpuClock = { cpuReads++; used[0] }, settleMs = settleMs, wallClock = { wall[0] })
 
     private val g = Geometry(2, 0, 5)
     private val tiles192 = TileTiming.tilesFor(TileTiming.PAGE, 192, g)
@@ -51,67 +52,120 @@ class EngineChoiceTest {
     // ------------------------------------------------------------------ the rule
 
     @Test
-    fun theCpuMustBeFasterByAFifthToBeChosen() {
-        val gpu = page(1200, 100)
-        assertEquals("CPU 999 ms: 1,199 x 1.2 < 1,200", Engine.CPU, EngineTiming.pick(gpu, page(999, 4000)))
-        assertEquals("CPU 1,000 ms: 1,200, not faster by a fifth: a tie, the GPU using less CPU", Engine.GPU, EngineTiming.pick(gpu, page(1000, 4000)))
-        assertEquals(Engine.GPU, EngineTiming.pick(gpu, page(1100, 4000)))
-        assertEquals("the GPU faster by a fifth", Engine.GPU, EngineTiming.pick(gpu, page(1500, 50)))
+    fun theCpuMustBe1Point7TimesAsFastToBeChosen() {
+        val gpu = page(1700, 100)
+        assertEquals("CPU 1,000 ms: 1,700 = 1,000 x 1.7", Engine.CPU, EngineTiming.pick(gpu, page(1000, 4000)))
+        assertEquals("CPU 1,001 ms: not 1.7x as fast", Engine.GPU, EngineTiming.pick(gpu, page(1001, 4000)))
+        assertEquals(Engine.GPU, EngineTiming.pick(gpu, page(1400, 4000)))
+        assertEquals("the GPU faster", Engine.GPU, EngineTiming.pick(gpu, page(2000, 50)))
         assertEquals("no CPU tile", Engine.GPU, EngineTiming.pick(gpu, null))
     }
 
     @Test
-    fun aTieGoesToTheEngineUsingLessCpuTime() {
+    fun withinTheBarTheGpuRunsWhateverTheCpuTimes() {
         val gpu = page(1000, 300)
-        assertEquals(Engine.CPU, EngineTiming.pick(gpu, page(900, 299)))
-        assertEquals("equal CPU time: the GPU", Engine.GPU, EngineTiming.pick(gpu, page(900, 300)))
-        assertEquals("the CPU slower within a fifth", Engine.CPU, EngineTiming.pick(gpu, page(1200, 100)))
-        assertEquals("past a fifth slower, CPU time does not count", Engine.GPU, EngineTiming.pick(gpu, page(1201, 100)))
+        assertEquals("1.6x as fast, a tenth of the GPU's CPU time", Engine.GPU, EngineTiming.pick(gpu, page(625, 30)))
+        assertEquals(Engine.GPU, EngineTiming.pick(gpu, page(900, 299)))
+        assertEquals(Engine.GPU, EngineTiming.pick(gpu, page(1200, 100)))
+    }
+
+    /**
+     * The reference tablet's figures (batch 26 AICPU), ms a page: the GPU's figure against the
+     * CPU's timing (s1, s2 on the earlier rule; s4, and s5 for the compact model) and, for the
+     * one CPU pick, its trial pages. At 1.2x the light upscaler went to the CPU on its pages
+     * (712 against 438: 1.63x), and the compact model at s1/s2 on its timing (1.49-1.51x).
+     */
+    @Test
+    fun theRecordedModelsStayOnTheGpu() {
+        val timed = mapOf(
+            "faster s1" to (763L to 648L), "faster s2" to (746L to 702L), "faster s4" to (712L to 513L),
+            "compact s1" to (14_120L to 9_504L), "compact s2" to (14_237L to 9_450L), "compact s5" to (10_137L to 9_072L),
+            "8x32 s1" to (2_527L to 3_132L), "8x32 s2" to (2_198L to 2_052L), "8x32 s4" to (2_011L to 2_268L),
+            "c4f32 s1" to (1_615L to 1_674L), "c4f32 s2" to (1_581L to 1_620L), "c4f32 s4" to (1_649L to 1_458L)
+        )
+        for ((run, t) in timed) {
+            assertEquals("$run: no trial", Engine.GPU, EngineTiming.pick(page(t.first), page(t.second)))
+        }
+        // Had its trial run: its pages at 6.0 and 10.2 ms a tile, 438 ms a page.
+        val tiles = 54
+        val onTrial = EngineChoice(Engine.CPU, page(712, 289), page(513, 792), false, 1427)
+        val one = EngineTiming.tried(onTrial, 6_000, tiles, wall[0])
+        val done = EngineTiming.tried(one, 10_240, tiles, wall[0])
+        assertEquals(438L, done.cpu!!.pageMs)
+        assertEquals(Engine.GPU, done.engine)
+        assertEquals(0L, done.heldAt)
+        assertEquals("at the old 1.2x it held", true, 712 > 438 * 1.2)
     }
 
     @Test
-    fun aCpuOnTrialIsDecidedByItsPages() {
-        val gpu = page(1200, 100)
-        // Its timing: 900 ms, faster by a fifth: on trial.
+    fun aCpuOnTrialMustHoldTwiceAtLeastTheGapApart() {
+        val gpu = page(1800, 100)
+        // Its timing: 900 ms, twice as fast: on trial.
         val timed = EngineChoice(Engine.CPU, gpu, page(900, 4000), false, 1500)
         assertTrue(timed.onTrial)
         val tiles = 50
-        val one = EngineTiming.tried(timed, 18_000, tiles)
+        val one = EngineTiming.tried(timed, 18_000, tiles, wall[0])
         assertTrue("one page of ${EngineTiming.TRIAL_PAGES}", one.onTrial)
         assertEquals(listOf(18_000L), one.pages)
-        // Pages at 18 and 20 ms a tile: 950 ms a page, still faster by a fifth.
-        val kept = EngineTiming.tried(one, 20_000, tiles)
+        // Pages at 18 and 20 ms a tile: 950 ms a page, still 1.89x as fast: held once, the GPU until the second trial.
+        val held = EngineTiming.tried(one, 20_000, tiles, wall[0])
+        assertEquals(Engine.GPU, held.engine)
+        assertEquals(wall[0], held.heldAt)
+        assertEquals(PageTime(192, 950, 4000), held.cpu)
+        assertFalse(held.onTrial)
+        val gap = EngineTiming.TRIAL_GAP_MS
+        assertFalse(EngineTiming.secondTrialDue(held, wall[0] + gap - 1))
+        assertTrue(EngineTiming.secondTrialDue(held, wall[0] + gap))
+        assertTrue("a clock set back", EngineTiming.secondTrialDue(held, wall[0] - 1))
+        assertEquals("an hour", 3_600_000L, gap)
+        // The second: on trial with the first's time; its pages hold again: the CPU kept.
+        val second = EngineChoice(Engine.CPU, gpu, page(900, 4000), false, 1500, heldAt = held.heldAt)
+        assertTrue(second.onTrial)
+        val kept = EngineTiming.tried(EngineTiming.tried(second, 18_000, tiles, wall[0] + gap), 20_000, tiles, wall[0] + gap)
         assertEquals(Engine.CPU, kept.engine)
         assertFalse(kept.onTrial)
-        assertEquals(PageTime(192, 950, 4000), kept.cpu)
-        // Pages at 20 and 22 ms: 1,050 ms, within a fifth; a tie the GPU wins on CPU time.
-        val lost = EngineTiming.tried(EngineTiming.tried(timed, 20_000, tiles), 22_000, tiles)
-        assertEquals(Engine.GPU, lost.engine)
-        assertEquals(1050L, lost.cpu!!.pageMs)
-        assertEquals("decided: later pages change nothing", lost, EngineTiming.tried(lost, 1_000, tiles))
-        assertEquals(kept, EngineTiming.tried(kept, 90_000, tiles))
+        assertEquals(held.heldAt, kept.heldAt)
+        assertFalse(EngineTiming.secondTrialDue(kept, wall[0] + 10 * gap))
+        // Pages at 20 and 22 ms: 1,050 ms, 1.71x: held; at 21 and 23, 1,100 ms, 1.64x: the GPU for good, first or second.
+        assertEquals(wall[0], EngineTiming.tried(EngineTiming.tried(timed, 20_000, tiles, wall[0]), 22_000, tiles, wall[0]).heldAt)
+        for (trial in listOf(timed, second)) {
+            val lost = EngineTiming.tried(EngineTiming.tried(trial, 21_000, tiles, wall[0] + gap), 23_000, tiles, wall[0] + gap)
+            assertEquals(Engine.GPU, lost.engine)
+            assertEquals(0L, lost.heldAt)
+            assertEquals(1100L, lost.cpu!!.pageMs)
+            assertFalse(EngineTiming.secondTrialDue(lost, wall[0] + 10 * gap))
+            assertEquals("decided: later pages change nothing", lost, EngineTiming.tried(lost, 1_000, tiles, wall[0]))
+        }
+        assertEquals(kept, EngineTiming.tried(kept, 90_000, tiles, wall[0]))
         val gpuPick = EngineChoice(Engine.GPU, gpu, page(1500, 4000), true, 900)
-        assertEquals(gpuPick, EngineTiming.tried(gpuPick, 1_000, tiles))
+        assertEquals(gpuPick, EngineTiming.tried(gpuPick, 1_000, tiles, wall[0]))
+        assertFalse(EngineTiming.secondTrialDue(gpuPick, wall[0] + 10 * gap))
         assertEquals("pages that keep running out of time: the GPU", Engine.GPU, EngineTiming.stalled(one).engine)
+        assertEquals("for good, on a second trial too", 0L, EngineTiming.stalled(second).heldAt)
         assertEquals(kept, EngineTiming.stalled(kept))
     }
 
     @Test
     fun aChoiceIsKeptAsOneLineAndReadBack() {
         val c = EngineChoice(Engine.CPU, PageTime(384, 1900, 40), PageTime(192, 1400, 5600), cut = false, tookMs = 2100)
-        assertEquals("cpu 384 1900 40 192 1400 5600 0 2100 -", c.text())
+        assertEquals("cpu 384 1900 40 192 1400 5600 0 2100 - 0", c.text())
         assertEquals(c, EngineChoice.parse(c.text()))
-        val tried = c.copy(pages = listOf(26_000, 27_500))
-        assertEquals("cpu 384 1900 40 192 1400 5600 0 2100 26000,27500", tried.text())
-        assertEquals(tried, EngineChoice.parse(tried.text()))
+        val held = c.copy(engine = Engine.GPU, pages = listOf(26_000, 27_500), heldAt = 1_797_541_479_830)
+        assertEquals("gpu 384 1900 40 192 1400 5600 0 2100 26000,27500 1797541479830", held.text())
+        assertEquals(held, EngineChoice.parse(held.text()))
+        val kept = held.copy(engine = Engine.CPU)
+        assertEquals(kept, EngineChoice.parse(kept.text()))
         val cut = EngineChoice(Engine.GPU, PageTime(192, 900, 30), PageTime(192, 2000, 8000), cut = true, tookMs = 1200)
         assertEquals(cut, EngineChoice.parse(cut.text()))
         val noCpu = EngineChoice(Engine.GPU, PageTime(192, 900, 30), null, cut = false, tookMs = 800)
         assertEquals(noCpu, EngineChoice.parse(noCpu.text()))
         for (
             bad in listOf(
-                null, "", "gpu 192 900", "gpu 192 900 30 0 -1 -1 0 800", "npu 192 900 30 0 -1 -1 0 800 -", "gpu 0 900 30 0 -1 -1 0 800 -",
-                "gpu 192 900 30 0 -1 -1 2 800 -", "gpu 192 x 30 0 -1 -1 0 800 -", "cpu 192 900 30 192 500 900 0 800 1,x", "cpu 192 900 30 192 500 900 0 800 -5"
+                null, "", "gpu 192 900", "gpu 192 900 30 0 -1 -1 0 800 -", "npu 192 900 30 0 -1 -1 0 800 - 0", "gpu 0 900 30 0 -1 -1 0 800 - 0",
+                "gpu 192 900 30 0 -1 -1 2 800 - 0", "gpu 192 x 30 0 -1 -1 0 800 - 0", "cpu 192 900 30 192 500 900 0 800 1,x 0", "cpu 192 900 30 192 500 900 0 800 -5 0",
+                "gpu 192 900 30 0 -1 -1 0 800 - -1", "gpu 192 900 30 0 -1 -1 0 800 - x",
+                // A CPU kept that held no trial.
+                "cpu 192 900 30 192 500 900 0 800 100,200 0"
             )
         ) {
             assertNull(bad, EngineChoice.parse(bad))
@@ -130,7 +184,7 @@ class EngineChoiceTest {
         assertNull("another GPU", tuning.engine("GPU B", "fp32"))
         assertNull("another OS build", TileTuning(emptyList(), choices, TileTuning.keyOf("model-a", "build-2")).engine("GPU A", "fp32"))
         assertNull("other model files", TileTuning(emptyList(), choices, TileTuning.keyOf("model-b", "build-1")).engine("GPU A", "fp32"))
-        assertEquals("GPU A|fp32|engine|v${TileTuning.VERSION}|build-1|model-a", EngineTiming.key("GPU A", "fp32", key))
+        assertEquals("GPU A|fp32|engine v${EngineTiming.VERSION}|v${TileTuning.VERSION}|build-1|model-a", EngineTiming.key("GPU A", "fp32", key))
         assertEquals("not a tile choice", TileChoice(), choices.get("GPU A|fp32|$key"))
     }
 
@@ -165,14 +219,14 @@ class EngineChoiceTest {
 
     @Test
     fun oneSlowTimedTileAmongFastOnesDoesNotCutTheCpu() {
-        // The GPU uses little CPU time: the CPU must be faster by a fifth, under 25 ms a tile.
+        // The CPU must be 1.7x as fast, under 17.6 ms a tile.
         val gpu = page(30L * tiles192, 1L * tiles192)
-        // A 60 ms tile (another thread ran) first among 5 ms ones: 23 ms a tile over three.
-        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 1) 60 else 5 }, { 20 })
+        // A 40 ms tile (another thread ran) first among 2 ms ones: 14.7 ms a tile over three.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 1) 40 else 2 }, { 20 })
         val r = engines().time(m, 192, g, { now[0] }, { false }, against = gpu)
         assertFalse(r.cut)
-        // Timed on until 300 ms: the 60 ms tile and 48 of 5 ms.
-        assertEquals(1 + 49, r.ran)
+        // Timed on past the third tile, the 40 ms one among them.
+        assertTrue(r.ran > 1 + EngineTiming.TIMED_TILES)
         assertEquals(Engine.CPU, EngineTiming.pick(gpu, r.page))
     }
 
@@ -188,15 +242,16 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aCpuWhoseFirstTileAloneTakesLongerThanTheGpuPageIsCutOffAtOnce() {
+    fun aCpuWhoseFirstTileAloneTakesPastTheGpuPageOverTheBarIsCutOffAtOnce() {
         val gpu = page(1000, 100)
-        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 0) 1300 else 5 }, { 4000 })
+        // 600 ms: past 1,000 / 1.7.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 0) 600 else 5 }, { 4000 })
         val r = engines().time(m, 192, g, { now[0] }, { false }, against = gpu)
         assertTrue(r.cut)
         assertEquals(1, r.ran)
-        assertEquals(PageTime(192, 1300, 4000), r.page)
+        assertEquals(PageTime(192, 600, 4000), r.page)
         // A first tile within it runs on.
-        val fast = Timed(FakeModel(onGpu = false), { i -> if (i == 0) 1100 else 5 }, { 20 })
+        val fast = Timed(FakeModel(onGpu = false), { i -> if (i == 0) 580 else 5 }, { 20 })
         val on = engines().time(fast, 192, g, { now[0] }, { false }, against = gpu)
         assertFalse(on.cut)
         assertEquals(PageTime(192, 5L * tiles192, 20L * tiles192), on.page)
@@ -205,27 +260,27 @@ class EngineChoiceTest {
     @Test
     fun aCpuSlowWhileSettlingIsJudgedOnlyOnceTimed() {
         val gpu = page(30L * tiles192, 10L * tiles192)
-        // 60 ms tiles while the clock ramps (200 ms), then 20 ms: it wins.
-        val m = Timed(FakeModel(onGpu = false), { i -> if (i < 4) 60 else 20 }, { 80 })
+        // 60 ms tiles while the clock ramps (200 ms), then 15 ms: it wins.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i < 4) 60 else 15 }, { 80 })
         val r = engines(settleMs = 200).time(m, 192, g, { now[0] }, { false }, against = gpu)
         assertFalse(r.cut)
-        assertEquals(PageTime(192, 20L * tiles192, 80L * tiles192), r.page)
-        // Slow once settled too: cut off once its timed tiles are in.
-        val slow = Timed(FakeModel(onGpu = false), { 40 }, { 160 })
+        assertEquals(PageTime(192, 15L * tiles192, 80L * tiles192), r.page)
+        // Slow once settled too (20 ms: 1.5x as fast): cut off once its timed tiles are in.
+        val slow = Timed(FakeModel(onGpu = false), { i -> if (i < 4) 60 else 20 }, { 160 })
         val cut = engines(settleMs = 200).time(slow, 192, g, { now[0] }, { false }, against = gpu)
         assertTrue(cut.cut)
-        assertEquals("the first, 4 settling, 3 timed", 8, cut.ran)
+        assertEquals("the first, 3 settling, 3 timed", 7, cut.ran)
     }
 
     @Test
     fun aHoldWhileSettlingStartsSettlingAgainOnceTheReaderLetsGo() {
         val gpu = page(30L * tiles192, 10L * tiles192)
         var holding = false
-        // Settled at 20 ms tiles, then the reader holds for 300 ms during run 2; after it the clock has dropped: 3 tiles of 60 ms, then 20 again.
-        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 2) 300L.also { holding = true } else if (i in 3..5) 60L else 20L }, { 80 })
+        // Settled at 15 ms tiles, then the reader holds for 300 ms during run 2; after it the clock has dropped: 3 tiles of 60 ms, then 15 again.
+        val m = Timed(FakeModel(onGpu = false), { i -> if (i == 2) 300L.also { holding = true } else if (i in 3..5) 60L else 15L }, { 80 })
         val r = engines(settleMs = 200).time(m, 192, g, { now[0] }, { false }, hold = { holding.also { holding = false } }, against = gpu)
         assertFalse("the cold tiles settle again rather than judge it", r.cut)
-        assertEquals(PageTime(192, 20L * tiles192, 80L * tiles192), r.page)
+        assertEquals(PageTime(192, 15L * tiles192, 80L * tiles192), r.page)
     }
 
     @Test
@@ -255,13 +310,14 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aCpuWinningOnCpuTimeInATieIsNotCutOff() {
-        // Within a fifth on wall time, less CPU time than the GPU.
+    fun aCpuWithinTheBarIsCutOffWhateverItsCpuTime() {
+        // 1.5x as fast, less CPU time than the GPU.
         val gpu = page(30L * tiles192, 50L * tiles192)
-        val m = Timed(FakeModel(onGpu = false), { 33 }, { 40 })
+        val m = Timed(FakeModel(onGpu = false), { 20 }, { 40 })
         val r = engines().time(m, 192, g, { now[0] }, { false }, against = gpu)
-        assertFalse(r.cut)
-        assertEquals(Engine.CPU, EngineTiming.pick(gpu, r.page))
+        assertTrue(r.cut)
+        assertEquals(1 + EngineTiming.TIMED_TILES, r.ran)
+        assertEquals(Engine.GPU, EngineTiming.pick(gpu, r.page))
     }
 
     @Test
@@ -317,7 +373,7 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aCpuFasterByAFifthRunsOnTrialAndLaterOpensSkipTheGpu() {
+    fun aCpuTwiceAsFastRunsOnTrialAndLaterOpensSkipTheGpu() {
         val dir = tmp.newFolder()
         val first = runtime(gpuMs = 100, cpuMs = 50)
         val s = open(first, tuning(dir))
@@ -348,16 +404,16 @@ class EngineChoiceTest {
         val dir = tmp.newFolder()
         val s = open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir))
         val tiles = TileTiming.tilesFor(TileTiming.PAGE, s.size, s.geometry)
-        // The first page warms up; two at 50 and 70 ms a tile follow: 60 ms against the GPU's 100, faster by a fifth.
+        // The first page warms up; two at 50 and 60 ms a tile follow: 55 ms against the GPU's 100, 1.8x as fast: held once.
         s.heard(pageOn(s, 500))
         assertEquals(emptyList<Long>(), tuning(dir).engine("Test GPU", "fp16")!!.pages)
         s.heard(pageOn(s, 50))
         assertTrue(tuning(dir).engine("Test GPU", "fp16")!!.onTrial)
-        s.heard(pageOn(s, 70))
-        val kept = tuning(dir).engine("Test GPU", "fp16")!!
-        assertEquals(Engine.CPU, kept.engine)
-        assertFalse(kept.onTrial)
-        assertEquals(60L * tiles, kept.cpu!!.pageMs)
+        s.heard(pageOn(s, 60))
+        val held = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU, held.engine)
+        assertEquals(wall[0], held.heldAt)
+        assertEquals(55L * tiles, held.cpu!!.pageMs)
         // Pages in another size, or that ran out of time, do not count.
         val other = tmp.newFolder()
         val s2 = open(runtime(gpuMs = 100, cpuMs = 50), tuning(other))
@@ -403,13 +459,84 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aTieKeepsTheGpuUsingLessCpuTime() {
+    fun aCpuWithinTheBarKeepsTheGpuWithNoTrial() {
         val dir = tmp.newFolder()
         assertTrue(open(runtime(gpuMs = 100, cpuMs = 90), tuning(dir)).model.onGpu)
         assertEquals(Engine.GPU, tuning(dir).engine("Test GPU", "fp16")!!.engine)
-        // A GPU whose driver takes more CPU time than the CPU's threads would: the CPU.
+        // A GPU whose driver takes more CPU time than the CPU's threads would: the GPU too.
+        assertTrue(open(runtime(gpuMs = 100, cpuMs = 90, gpuCpu = 400, cpuCpu = 300), tuning(tmp.newFolder())).model.onGpu)
+        // 1.6x as fast: the GPU, its session kept, no CPU pages on trial.
+        val near = tmp.newFolder()
+        val runtime = runtime(gpuMs = 100, cpuMs = 62)
+        val s = open(runtime, tuning(near))
+        assertTrue(s.model.onGpu)
+        assertFalse((runtime.opened[1] as Timed).inner.closed)
+        val c = tuning(near).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU, c.engine)
+        assertTrue("cut off once behind the bar", c.cut)
+        assertEquals(0L, c.heldAt)
+    }
+
+    @Test
+    fun aCpuHeldOnceRunsTheGpuUntilItsSecondTrialAnHourLater() {
+        val dir = tmp.newFolder()
+        val first = open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir))
+        assertFalse(first.model.onGpu)
+        repeat(3) { first.heard(pageOn(first, 50)) }
+        val held = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU to wall[0], held.engine to held.heldAt)
+        // Within the hour: the GPU, untimed.
+        for (later in listOf(0L, EngineTiming.TRIAL_GAP_MS - 1)) {
+            cpuReads = 0
+            wall[0] = held.heldAt + later
+            val runtime = runtime(gpuMs = 100, cpuMs = 50)
+            assertTrue(open(runtime, tuning(dir)).model.onGpu)
+            assertEquals(0, cpuReads)
+            assertEquals(held, tuning(dir).engine("Test GPU", "fp16"))
+        }
+        // An hour on: timed again, the CPU on its second trial, the first's time kept.
+        wall[0] = held.heldAt + EngineTiming.TRIAL_GAP_MS
+        cpuReads = 0
+        val second = open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir))
+        assertTrue(cpuReads > 0)
+        assertFalse(second.model.onGpu)
+        val onTrial = tuning(dir).engine("Test GPU", "fp16")!!
+        assertTrue(onTrial.onTrial)
+        assertEquals(held.heldAt, onTrial.heldAt)
+        repeat(3) { second.heard(pageOn(second, 50)) }
+        val kept = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.CPU, kept.engine)
+        assertFalse(kept.onTrial)
+        // Kept: later opens skip the GPU, untimed.
+        cpuReads = 0
+        val again = runtime(gpuMs = 100, cpuMs = 50)
+        assertFalse(open(again, tuning(dir)).model.onGpu)
+        assertEquals(listOf(false), again.asked)
+        assertEquals(0, cpuReads)
+    }
+
+    @Test
+    fun aSecondTrialTheCpuLosesKeepsTheGpuForGood() {
+        val dir = tmp.newFolder()
+        val first = open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir))
+        repeat(3) { first.heard(pageOn(first, 50)) }
+        wall[0] += EngineTiming.TRIAL_GAP_MS
+        // The GPU at 60 now: the CPU's timing not 1.7x as fast.
+        assertTrue(open(runtime(gpuMs = 60, cpuMs = 50), tuning(dir)).model.onGpu)
+        val c = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU to 0L, c.engine to c.heldAt)
+        wall[0] += 10 * EngineTiming.TRIAL_GAP_MS
+        cpuReads = 0
+        assertTrue(open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir)).model.onGpu)
+        assertEquals(0, cpuReads)
+        // Its timing holds but its pages do not: the GPU for good too.
         val other = tmp.newFolder()
-        assertFalse(open(runtime(gpuMs = 100, cpuMs = 90, gpuCpu = 400, cpuCpu = 300), tuning(other)).model.onGpu)
+        val a = open(runtime(gpuMs = 100, cpuMs = 50), tuning(other))
+        repeat(3) { a.heard(pageOn(a, 50)) }
+        wall[0] += EngineTiming.TRIAL_GAP_MS
+        val b = open(runtime(gpuMs = 100, cpuMs = 50), tuning(other))
+        repeat(3) { b.heard(pageOn(b, 90)) }
+        assertEquals(Engine.GPU to 0L, tuning(other).engine("Test GPU", "fp16")!!.let { it.engine to it.heldAt })
     }
 
     @Test
@@ -474,7 +601,7 @@ class EngineChoiceTest {
         // The GPU chose 384 px at earlier opens, and 512 px once failed to run.
         val gpuChoice = TileChoice(size = 384, ceiling = 511, timings = 1, order = listOf(192, 256, 384), pages = mapOf(384 to List(6) { PagePace(90, 90_000) }))
         TileChoices(dir).put(slot, gpuChoice)
-        val runtime = runtime(gpuMs = 400, cpuMs = 20)
+        val runtime = runtime(gpuMs = 400, cpuMs = 5)
         val s = open(runtime, tuning(dir, candidates = candidates))
         assertFalse(s.model.onGpu)
         assertEquals("the CPU's own size", TileSizing.DEFAULT_MAX, s.size)
@@ -483,7 +610,13 @@ class EngineChoiceTest {
         assertEquals("timed in the GPU's choice", 384, c.gpu.size)
         assertEquals(192, c.cpu!!.size)
         assertEquals("kept while the CPU is on trial", gpuChoice, TileChoices(dir).get(slot))
-        repeat(3) { s.heard(pageOn(s, 20)) }
+        repeat(3) { s.heard(pageOn(s, 5)) }
+        assertEquals("held once: the GPU", Engine.GPU, tuning(dir).engine("Test GPU", "fp16")!!.engine)
+        assertEquals("kept while the GPU runs until the second trial", gpuChoice, TileChoices(dir).get(slot))
+        wall[0] += EngineTiming.TRIAL_GAP_MS
+        val second = open(runtime(gpuMs = 400, cpuMs = 5), tuning(dir, candidates = candidates))
+        assertFalse(second.model.onGpu)
+        repeat(3) { second.heard(pageOn(second, 5)) }
         assertEquals(Engine.CPU, tuning(dir).engine("Test GPU", "fp16")!!.engine)
         assertEquals("forgotten but the ceiling once its pages kept the CPU", TileChoice(ceiling = 511), TileChoices(dir).get(slot))
     }
@@ -494,7 +627,8 @@ class EngineChoiceTest {
         val slot = "Test GPU|fp16|model-a"
         val gpuChoice = TileChoice(size = 384, ceiling = 511, timings = 1, order = listOf(192, 256, 384), pages = mapOf(384 to List(6) { PagePace(90, 90_000) }))
         TileChoices(dir).put(slot, gpuChoice)
-        val s = open(runtime(gpuMs = 400, cpuMs = 20), tuning(dir, candidates = TileSizing.CANDIDATES))
+        val s = open(runtime(gpuMs = 400, cpuMs = 5), tuning(dir, candidates = TileSizing.CANDIDATES))
+        assertFalse("on trial", s.model.onGpu)
         repeat(3) { s.heard(pageOn(s, 2000)) }
         assertEquals(Engine.GPU, tuning(dir).engine("Test GPU", "fp16")!!.engine)
         assertEquals(gpuChoice, TileChoices(dir).get(slot))
@@ -530,6 +664,34 @@ class EngineChoiceTest {
             assertTrue(open(runtime(gpuMs = 400, cpuMs = 20), tuning(waiting, candidates = TileSizing.CANDIDATES)).model.onGpu)
             assertEquals("${pages[384]?.size} pages", 0, cpuReads)
         }
+    }
+
+    @Test
+    fun aSecondTrialTimesTheGpuAgainRatherThanTakeItsPagesFromBefore() {
+        val dir = tmp.newFolder()
+        val slot = "Test GPU|fp16|model-a"
+        // Pages chose 384 px while the GPU ran slow (300 ms a tile): the CPU's first trial holds against them.
+        TileChoices(dir).put(slot, TileChoice(size = 384, timings = 1, order = listOf(192, 384), pages = mapOf(384 to List(6) { PagePace(300, 300_000) })))
+        val first = open(runtime(gpuMs = 20, cpuMs = 20), tuning(dir, candidates = TileSizing.CANDIDATES))
+        assertFalse(first.model.onGpu)
+        repeat(3) { first.heard(pageOn(first, 20)) }
+        val held = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(384, held.gpu.size)
+        assertTrue(held.heldAt > 0)
+        // An hour on the GPU runs its tiles at 20 ms: timed now, it wins; its pages from before do not decide.
+        wall[0] += EngineTiming.TRIAL_GAP_MS
+        assertTrue(open(runtime(gpuMs = 20, cpuMs = 20), tuning(dir, candidates = TileSizing.CANDIDATES)).model.onGpu)
+        val c = tuning(dir).engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU to 0L, c.engine to c.heldAt)
+        assertTrue("${c.gpu.pageMs} against ${held.gpu.pageMs}", c.gpu.pageMs < held.gpu.pageMs)
+        // While pages explore its sizes again, the second trial waits, the GPU running.
+        val exploring = tmp.newFolder()
+        TileChoices(exploring).put(slot, TileChoice(timings = 2, order = listOf(192, 384)))
+        tuning(exploring).engineChosen("Test GPU", "fp16", held)
+        cpuReads = 0
+        assertTrue(open(runtime(gpuMs = 20, cpuMs = 20), tuning(exploring, candidates = TileSizing.CANDIDATES)).model.onGpu)
+        assertEquals(0, cpuReads)
+        assertEquals(held, tuning(exploring).engine("Test GPU", "fp16"))
     }
 
     // ------------------------------------------------------------------ the GPU's size

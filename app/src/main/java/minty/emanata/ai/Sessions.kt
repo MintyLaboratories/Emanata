@@ -389,12 +389,20 @@ internal object Sessions {
                         } catch (e: CancellationException) {
                             s.close()
                             throw e
+                        } catch (e: InterruptedException) {
+                            // The interrupt stays set for the caller; nothing kept, as for a cancel.
+                            Thread.currentThread().interrupt()
+                            Log.w(TAG, "$name: interrupted while timing the GPU against the CPU; on the GPU")
+                            null
                         } catch (e: Exception) {
                             Log.w(TAG, "$name: timing the GPU against the CPU failed (${e.message}); on the GPU", e)
                             null
                         } catch (e: OutOfMemoryError) {
                             Log.w(TAG, "$name: timing the GPU against the CPU ran out of memory; on the GPU")
                             null
+                        } catch (e: Throwable) {
+                            s.close()
+                            throw e
                         }
                         if (choice?.engine != Engine.CPU) return Opening(s, null)
                         s.close()

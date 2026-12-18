@@ -403,6 +403,31 @@ class EngineChoiceTest {
     }
 
     @Test
+    fun anErrorWhileTimingClosesTheGpuAndPassesOn() {
+        val dir = tmp.newFolder()
+        val runtime = runtime(gpuMs = 100, cpuMs = 50)
+        val failing = TileTuning(emptyList(), TileChoices(dir), "model-a", engines = EngineTiming(cpuClock = { throw LinkageError("no clock") }))
+        assertThrows(LinkageError::class.java) { open(runtime, failing) }
+        assertTrue("the GPU closed", (runtime.opened[1] as Timed).inner.closed)
+        assertTrue("the CPU closed", (runtime.opened[0] as Timed).inner.closed)
+        assertNull(failing.engine("Test GPU", "fp16"))
+    }
+
+    @Test
+    fun anInterruptWhileTimingKeepsTheGpuAndTheInterrupt() {
+        val dir = tmp.newFolder()
+        val runtime = runtime(gpuMs = 100, cpuMs = 50)
+        val failing = TileTuning(emptyList(), TileChoices(dir), "model-a", engines = EngineTiming(cpuClock = { throw InterruptedException() }))
+        try {
+            assertTrue(open(runtime, failing).model.onGpu)
+            assertTrue("the interrupt kept", Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+        assertNull(failing.engine("Test GPU", "fp16"))
+    }
+
+    @Test
     fun aTieKeepsTheGpuUsingLessCpuTime() {
         val dir = tmp.newFolder()
         assertTrue(open(runtime(gpuMs = 100, cpuMs = 90), tuning(dir)).model.onGpu)

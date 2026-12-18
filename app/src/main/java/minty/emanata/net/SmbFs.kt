@@ -46,16 +46,15 @@ import com.hierynomus.smbj.share.File as SmbFile
  * and encryption are used as the server requires; NTLM signs in, without a user
  * name anonymously, else as a guest, else anonymously over SMB 2 ([open]). One
  * connection per share, its own even beside another share on the same host, made on
- * first use and made again silently when it
- * drops. Kept signed in while unused, echoed every [KEEPALIVE_MS], so coming back to
- * the share within [IDLE_MS] signs in no more; closed after [IDLE_MS] without use
- * while no file is open, or [OPEN_IDLE_MS] while one is (it opens again when next
- * read), so nothing goes over the network for long unless the share is browsed or
- * read. A sign-in or share the
- * host turned down is not tried again until [retry]; a host that could not be
- * reached, not for [Remotes.QUIET_MS]; so callers waiting to connect meanwhile fail
- * at once. Long reads keep several requests in flight ([Pipelined]), over a second
- * connection too while they go on ([Lane]).
+ * first use and made again silently when it drops. Kept signed in while unused, echoed
+ * every [KEEPALIVE_MS], so coming back to the share within [IDLE_MS] signs in no more;
+ * closed after [IDLE_MS] without use while no file is open, or [OPEN_IDLE_MS] while one
+ * is (it opens again when next read), so nothing goes over the network for long unless
+ * the share is browsed or read. A sign-in, guest or share the host turned down is not
+ * tried again until [retry]; a host that could not be reached, not for
+ * [Remotes.QUIET_MS]; so callers waiting to connect meanwhile fail at once. Long reads
+ * keep several requests in flight ([Pipelined]), over a second connection too while
+ * they go on ([Lane]).
  */
 class SmbFs(private val share: Share) : RemoteFs {
     private val where = share.path as? SharePath ?: throw IllegalArgumentException("Not an SMB share: $share")

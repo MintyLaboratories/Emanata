@@ -432,8 +432,7 @@ Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer
 
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
-- `Type="FrontCover"` on a cover you chose.
-- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen cover, your spread choices and the seam checks already made between pages copied as they were, each page by its new name, bound to a hash of the pages. Other readers ignore it.
+- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices and the seam checks already made between pages copied as they were, each page by its new name, bound to a hash of the pages. Other readers ignore it.
 - The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
 
 Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, AI picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
@@ -445,7 +444,7 @@ What goes in, unreviewed:
 
 **Review…** opens the Embed dialog on top, a book at a time:
 - The reading direction, pre-filled with the best value and saying where it comes from; **Don't embed a direction** leaves it out.
-- The cover you chose and your spread choices, each with a switch.
+- The thumbnail you chose and your spread choices, each with a switch.
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
 - **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).
 - **Cancel** keeps the books confirmed before it.

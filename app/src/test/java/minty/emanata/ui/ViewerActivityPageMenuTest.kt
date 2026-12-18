@@ -111,18 +111,18 @@ class ViewerActivityPageMenuTest {
         assertEquals(context.getString(R.string.page_actions_title, 3), menu.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
         assertEquals(listOf("Share", "Save", "Crop", "Bookmark"), menu.topLabels())
         // One page a screen merges spreads in two files: a page alone may pair with the next.
-        assertEquals(listOf("Hide this page", "Set as cover", "Page info", "Pair with next"), menu.rowLabels())
+        assertEquals(listOf("Hide this page", "Set as thumbnail", "Page info", "Pair with next"), menu.rowLabels())
         menu.dismiss()
         Prefs(context).pageActions = PageActions.DEFAULT.with(PageAction.HIDE, false).moved(2, 0)
-        assertEquals(listOf("Page info", "Set as cover", "Pair with next"), viewer.menu(2).rowLabels())
+        assertEquals(listOf("Page info", "Set as thumbnail", "Pair with next"), viewer.menu(2).rowLabels())
         // Shown one by one, pages pair with none.
         Prefs(context).spreads = SpreadDisplay.SPLIT
         val split = launch(book)
-        assertEquals(listOf("Page info", "Set as cover"), split.menu(2).rowLabels())
+        assertEquals(listOf("Page info", "Set as thumbnail"), split.menu(2).rowLabels())
     }
 
     @Test
-    fun bookmarkAndCoverApplyToThePagePressed() {
+    fun bookmarkAndThumbnailApplyToThePagePressed() {
         val book = book()
         val id = bookId(book)
         val viewer = launch(book)
@@ -135,24 +135,54 @@ class ViewerActivityPageMenuTest {
         idle()
         assertTrue(library.bookmarksFor(id).isEmpty())
 
-        viewer.menu(4).row(PageAction.SET_COVER).performClick()
+        viewer.menu(4).row(PageAction.SET_THUMBNAIL).performClick()
         idle()
-        assertEquals(context.getString(R.string.page_cover_set), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.page_thumbnail_set), ShadowToast.getTextOfLatestToast())
         assertEquals(4, library.coverPage(id))
         val again = viewer.menu(4)
-        assertTrue(again.rowLabels().contains(context.getString(R.string.page_reset_cover)))
-        again.row(PageAction.SET_COVER).performClick()
+        assertTrue(again.rowLabels().contains(context.getString(R.string.page_reset_thumbnail)))
+        again.row(PageAction.SET_THUMBNAIL).performClick()
         idle()
         assertNull(library.coverPage(id))
     }
 
     @Test
-    fun aCoverIsKeptByBookPageWhilePagesAreHidden() {
+    fun choosingAThumbnailChangesNoByteOfTheBook() {
+        val portrait = TestImages.png(26, 40)
+        val info = """<?xml version="1.0" encoding="utf-8"?>
+<ComicInfo>
+  <Pages>
+    <Page Image="0" Type="FrontCover" Key="Page 01.png" />
+    <Page Image="1" Type="Story" Key="Page 02.png" />
+  </Pages>
+</ComicInfo>
+""".toByteArray()
+        val shelf = tmp.newFolder("tagged")
+        val book = Fixtures.zip(
+            File(shelf, "Book 02.cbz"),
+            *((1..4).map { Fixtures.entry("Page %02d.png".format(it), portrait) } + Fixtures.entry("ComicInfo.xml", info)).toTypedArray()
+        )
+        val bytes = book.readBytes()
+        book.setLastModified(1_600_000_000_000)
+        val viewer = launch(book)
+        viewer.menu(2).row(PageAction.SET_THUMBNAIL).performClick()
+        idle()
+        assertEquals(2, library.coverPage(bookId(book)))
+        viewer.menu(2).row(PageAction.SET_THUMBNAIL).performClick()
+        idle()
+        assertNull(library.coverPage(bookId(book)))
+        assertTrue(bytes.contentEquals(book.readBytes()))
+        assertEquals(1_600_000_000_000, book.lastModified())
+        assertEquals(listOf("Book 02.cbz"), shelf.list()!!.toList())
+    }
+
+    @Test
+    fun aThumbnailIsKeptByBookPageWhilePagesAreHidden() {
         val book = book()
         library.setHiddenPages(ref(book), setOf(0, 1), 8)
         val viewer = launch(book)
         // Shown page 1 is the book's fourth.
-        viewer.menu(1).row(PageAction.SET_COVER).performClick()
+        viewer.menu(1).row(PageAction.SET_THUMBNAIL).performClick()
         idle()
         assertEquals(3, library.coverPage(bookId(book)))
     }
@@ -211,7 +241,7 @@ class ViewerActivityPageMenuTest {
         assertEquals("Page info", viewer.menu(7).rowLabels().last())
         // Page 4 shares a screen with page 5.
         val menu = viewer.menu(3)
-        assertEquals(listOf("Hide this page", "Set as cover", "Page info", "Show alone"), menu.rowLabels())
+        assertEquals(listOf("Hide this page", "Set as thumbnail", "Page info", "Show alone"), menu.rowLabels())
         menu.row(PageAction.SPREAD).performClick()
         viewer.settle()
         assertEquals(SpreadOverrides(alone = setOf(3)), library.spreadOverrides(id))

@@ -4,8 +4,8 @@ package minty.emanata.data
 enum class PageAction(val key: String) {
     HIDE("hide"),
 
-    /** The page becomes the book's cover in the library ([Library.coverPage]). */
-    SET_COVER("set_cover"),
+    /** The page becomes the book's thumbnail in the library ([Library.coverPage]); the file is not changed. */
+    SET_THUMBNAIL("set_thumbnail"),
     PAGE_INFO("page_info"),
 
     /** "Show alone" for a page sharing a screen, "Pair with next" for one alone ([SpreadOverrides]). */

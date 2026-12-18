@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** The Embed dialog's answers make confirmed, vetted values. */
 class EmbedAnswersTest {
-    private val best = BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED), cover = "3.jpg", alone = setOf("1.jpg"), pairedWithNext = setOf("4.jpg"))
+    private val best = BookMetadata(Direction(ReadingDirection.RTL, From.DETECTED), cover = "3.jpg", alone = setOf("1.jpg"), pairedWithNext = setOf("4.jpg"), firstAlone = false)
 
     @Test
     fun aDirectionLeftAsOfferedIsVettedWhereItCameFrom() {

@@ -23,6 +23,8 @@ data class EmbeddedSeed(
     /** The direction, kept whatever the pages: it is the book's, not a page's. */
     val direction: BookMetadata.Direction? = null,
     val cover: Int? = null,
+    /** The book's own "First page alone", kept only while the pages are those it was set for ([bound]). */
+    val firstAlone: Boolean? = null,
     val alone: Set<Int> = emptySet(),
     /** Pages paired with the page after them. */
     val paired: Set<Int> = emptySet(),
@@ -36,7 +38,8 @@ data class EmbeddedSeed(
      * [store]'s sizes and seams not known yet (a store of the whole book, no page hidden):
      * - a vetted direction becomes the book's own (beating its folder's, F970), kept as
      *   [Library.embeddedDirection] so Book info can say where it came from;
-     * - the cover, unless one was chosen; the spread choices, unless the book has some.
+     * - the cover, unless one was chosen; the spread choices, unless the book has some; its own
+     *   "First page alone", unless it has one.
      * Unvetted directions are not stored: detection reads them from the file. Then marks the book
      * seeded ([Library.embedSeeded]), so a choice cleared later is not filled again.
      */
@@ -46,6 +49,7 @@ data class EmbeddedSeed(
         val seeded = dir != null && library.bookLayout(id) == null
         if (seeded) library.setBookLayout(book, FolderLayout.Direction(dir!!.key))
         if (cover != null && cover in 1 until pageCount && library.coverPage(id) == null) library.setCoverPage(book, cover)
+        if (firstAlone != null && library.firstPageAlone(id) == null) library.setFirstPageAlone(book, firstAlone)
         if (library.spreadOverrides(id).isEmpty) choices(pageCount).takeUnless { it.isEmpty }?.let { library.setSpreadOverrides(book, it) }
         if (store != null) fill(store)
         library.setEmbedSeeded(book, if (seeded) dir else null)
@@ -124,6 +128,7 @@ data class EmbeddedSeed(
                 bound = bound,
                 direction = data.direction,
                 cover = page(data.cover),
+                firstAlone = data.firstAlone.takeIf { bound },
                 alone = data.alone.mapNotNullTo(HashSet()) { page(it) },
                 paired = data.pairs.mapNotNullTo(HashSet()) { (a, b) -> pair(a, b) },
                 seams = seams,

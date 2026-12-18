@@ -26,6 +26,7 @@ import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.TwoPage
 import minty.emanata.data.WidePages
+import minty.emanata.meta.EmbedChoices
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import org.junit.Assert.assertEquals
@@ -249,8 +250,9 @@ class ViewerActivitySpreadsTest {
         assertFalse(switch.isChecked)
         val library = Library(context)
         assertEquals(false, library.firstPageAlone(bookId(book)))
-        // Kept as the book's own value, not as a choice on its pages.
+        // Kept as the book's own value, not as a choice on its pages; embedded with its spread choices.
         assertEquals(SpreadOverrides(), library.spreadOverrides(bookId(book)))
+        assertEquals(false, EmbedChoices.of(library, bookId(book), null, pages(8).map { "$it.png" }).firstAlone)
         sheet.tap(R.id.sheet_first_alone)
         assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
         // Changed once, it stays the book's own even when it matches the setting, which stays as it was.

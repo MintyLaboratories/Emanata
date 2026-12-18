@@ -43,7 +43,7 @@ object EmbedBuilder {
         val sizes = pages.associate { it.key to it.size }
         val emanata = EmanataData(
             pages = PagesHash.of(entries, hash), tool = tool, written = written,
-            direction = metadata.direction, cover = cover, alone = alone, pairs = pairs, seams = keptSeams, sizes = sizes
+            direction = metadata.direction, cover = cover, firstAlone = metadata.firstAlone, alone = alone, pairs = pairs, seams = keptSeams, sizes = sizes
         )
         return ComicInfoSplice.Embed(metadata.copy(cover = metadata.cover?.takeIf { cover != null }), emanata)
     }

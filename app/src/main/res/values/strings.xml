@@ -720,6 +720,8 @@
     <string name="embed_cover_source">Chosen for this book</string>
     <string name="embed_spreads">Spread choices: %1$s</string>
     <string name="embed_spreads_source">Set for this book</string>
+    <string name="embed_spreads_first_alone">first page alone</string>
+    <string name="embed_spreads_first_paired">first page paired</string>
     <plurals name="embed_spreads_alone">
         <item quantity="one">%1$d page shown alone</item>
         <item quantity="other">%1$d pages shown alone</item>

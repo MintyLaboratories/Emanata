@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
 import minty.emanata.data.BookRef
 import minty.emanata.data.FolderLayout
@@ -16,6 +17,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.SpreadOverrides
+import minty.emanata.data.TwoPage
 import minty.emanata.meta.BookMetadata.Direction
 import minty.emanata.meta.BookMetadata.From
 import minty.emanata.meta.EmanataData
@@ -141,6 +143,17 @@ class ViewerActivityEmbeddedTest {
         val viewer = open(book)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
         assertEquals("Right-to-left (from ComicInfo)", viewer.dirHint())
+    }
+
+    @Test
+    fun anEmbeddedFirstPageAloneIsTheBooksOwnFromTheFirstOpen() {
+        prefs.twoPage = TwoPage.ON
+        val book = book("Series A 001.cbz", data(null).copy(firstAlone = false))
+        val viewer = open(book)
+        assertEquals(false, library.firstPageAlone(bookId(book)))
+        assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
+        // The setting does not undo it.
+        assertTrue(prefs.coverAlone)
     }
 
     @Test

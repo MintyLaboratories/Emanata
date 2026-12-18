@@ -39,7 +39,8 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
             out.add(
                 Share(
                     id, o.optString("name"), path, o.optString("user"), password.orEmpty(),
-                    passwordLost = lost, thumbnails = o.optBoolean(KEY_THUMBNAILS, true), speed = ShareSpeed.of(o.optString(KEY_SPEED, null))
+                    passwordLost = lost, thumbnails = o.optBoolean(KEY_THUMBNAILS, true), speed = ShareSpeed.of(o.optString(KEY_SPEED, null)),
+                    writeBack = o.optBoolean(KEY_WRITE_BACK, false)
                 )
             )
         }
@@ -82,6 +83,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                     .apply { if (s.passwordLost) put(KEY_LOST, true) }
                     .apply { if (!s.thumbnails) put(KEY_THUMBNAILS, false) }
                     .apply { if (s.speed != ShareSpeed.AUTO) put(KEY_SPEED, s.speed.key) }
+                    .apply { if (s.writeBack) put(KEY_WRITE_BACK, true) }
             )
         }
         sp.edit().putString(KEY_LIST, arr.toString()).commit()
@@ -100,6 +102,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         private const val KEY_LOST = "lost"
         private const val KEY_THUMBNAILS = "thumbnails"
         private const val KEY_SPEED = "speed"
+        private const val KEY_WRITE_BACK = "writeBack"
 
         /** How a share is reached: [KIND_WEBDAV], [KIND_DOCUMENTS], or absent for SMB. */
         private const val KEY_KIND = "kind"

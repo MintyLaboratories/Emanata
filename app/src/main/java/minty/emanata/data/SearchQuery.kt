@@ -6,7 +6,8 @@ import minty.emanata.util.Formats
 /** What a book or a folder is searched for by, on a search site or in the library. */
 object SearchQuery {
     private val YEAR = Regex("\\((?:19|20)\\d\\d\\)")
-    private val BRACKETED = Regex("\\[[^\\]]*]|\\{[^}]*}")
+    // Closing brackets and braces escaped: Android's ICU regex refuses a bare `}`.
+    private val BRACKETED = Regex("\\[[^\\]]*\\]|\\{[^}]*\\}")
     private val PARENTHESIZED = Regex("\\([^)]*\\)")
     private val SPACES = Regex("\\s+")
     private const val EDGES = " -–—_,;:"

@@ -220,18 +220,26 @@ class SmbSignInTest {
     @Test
     fun eachFailedWayIsSortedByWhatItSaysOfTheHost() {
         fun api(status: NtStatus) = SMBApiException(status.value, SMB2MessageCommandCode.SMB2_SESSION_SETUP, null)
-        assertEquals(Refusal.REFUSED, SmbFs.refusalOf(api(NtStatus.STATUS_LOGON_FAILURE)))
-        assertEquals(Refusal.REFUSED, SmbFs.refusalOf(api(NtStatus.STATUS_ACCESS_DENIED)))
-        assertEquals(Refusal.NO_SHARE, SmbFs.refusalOf(api(NtStatus.STATUS_BAD_NETWORK_NAME)))
-        assertEquals(Refusal.OTHER, SmbFs.refusalOf(api(NtStatus.STATUS_INSUFF_SERVER_RESOURCES)))
-        assertEquals(Refusal.NO_SHARE, SmbFs.refusalOf(RemoteException(RemoteException.Reason.NO_SHARE)))
-        // Sessions SMBJ cannot use: unflagged anonymous SMB 3, a guest where the host requires signing.
-        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException()))
-        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(SMB2GuestSigningRequiredException()))
-        // The link failing ends signing in.
-        assertNull(SmbFs.refusalOf(com.hierynomus.smbj.common.SMBRuntimeException(TransportException("reset"))))
-        assertNull(SmbFs.refusalOf(com.hierynomus.smbj.common.SMBRuntimeException(TimeoutException())))
-        assertNull(SmbFs.refusalOf(IOException("closed")))
+        for (anonymous in listOf(false, true)) {
+            fun refusal(e: Exception) = SmbFs.refusalOf(e, anonymous)
+            assertEquals(Refusal.REFUSED, refusal(api(NtStatus.STATUS_LOGON_FAILURE)))
+            assertEquals(Refusal.REFUSED, refusal(api(NtStatus.STATUS_ACCESS_DENIED)))
+            assertEquals(Refusal.NO_SHARE, refusal(api(NtStatus.STATUS_BAD_NETWORK_NAME)))
+            assertEquals(Refusal.OTHER, refusal(api(NtStatus.STATUS_INSUFF_SERVER_RESOURCES)))
+            assertEquals(Refusal.NO_SHARE, refusal(RemoteException(RemoteException.Reason.NO_SHARE)))
+            // A guest where the host requires signing is a session SMBJ cannot use.
+            assertEquals(Refusal.UNUSABLE, refusal(SMB2GuestSigningRequiredException()))
+            // Any other fault of the client is no refusal.
+            assertEquals(Refusal.OTHER, refusal(IllegalStateException("host nas.example")))
+            assertEquals(Refusal.OTHER, refusal(java.security.GeneralSecurityException()))
+            // The link failing ends signing in.
+            assertNull(refusal(com.hierynomus.smbj.common.SMBRuntimeException(TransportException("reset"))))
+            assertNull(refusal(com.hierynomus.smbj.common.SMBRuntimeException(TimeoutException())))
+            assertNull(refusal(IOException("closed")))
+        }
+        // An unflagged anonymous SMB 3 session SMBJ cannot derive keys for; with a user, the same fault is no refusal.
+        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException(), anonymous = true))
+        assertEquals(Refusal.OTHER, SmbFs.refusalOf(NullPointerException(), anonymous = false))
         assertEquals("STATUS_LOGON_FAILURE", SmbFs.causeName(api(NtStatus.STATUS_LOGON_FAILURE)))
         assertEquals("NullPointerException", SmbFs.causeName(NullPointerException("host nas.example")))
     }

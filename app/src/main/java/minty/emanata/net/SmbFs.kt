@@ -23,6 +23,7 @@ import com.hierynomus.smbj.auth.AuthenticationContext
 import com.hierynomus.smbj.auth.NtlmAuthenticator
 import com.hierynomus.smbj.connection.Connection
 import com.hierynomus.smbj.connection.SequenceWindow
+import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
 import com.hierynomus.smbj.session.Session
 import com.hierynomus.smbj.share.DiskShare
 import android.util.Log
@@ -500,7 +501,7 @@ class SmbFs(private val share: Share) : RemoteFs {
                 return s to d
             } catch (e: Exception) {
                 runCatching { s?.close() }
-                failures += (refusalOf(e) ?: throw e) to e
+                failures += (refusalOf(e, auth.isAnonymous) ?: throw e) to e
             }
         }
         val dialect = runCatching { c.negotiatedProtocol.dialect }.getOrNull()
@@ -1030,16 +1031,23 @@ class SmbFs(private val share: Share) : RemoteFs {
                 listOf(AuthenticationContext(share.account, share.password.toCharArray(), share.domain))
             }
 
-        /** How [e] failed one way of signing in; null when the link failed, which no other way gets past. */
-        internal fun refusalOf(e: Exception): Refusal? = when {
+        /**
+         * How [e] failed one way of signing in, [anonymous] or not; null when the link failed,
+         * which no other way gets past. Unusable are only a guest session where the host
+         * requires signing and, [anonymous], SMBJ failing to derive SMB 3 keys it has no
+         * session key for ([NullPointerException]); any other fault is [Refusal.OTHER].
+         */
+        internal fun refusalOf(e: Exception, anonymous: Boolean): Refusal? = when {
             e is SMBApiException -> when (e.status) {
                 NtStatus.STATUS_BAD_NETWORK_NAME -> Refusal.NO_SHARE
                 in DENIED_STATUSES -> Refusal.REFUSED
                 else -> Refusal.OTHER
             }
             e is RemoteException && e.reason == RemoteException.Reason.NO_SHARE -> Refusal.NO_SHARE
+            e is SMB2GuestSigningRequiredException -> Refusal.UNUSABLE
+            anonymous && e is NullPointerException -> Refusal.UNUSABLE
             linkFailed(e) -> null
-            else -> Refusal.UNUSABLE
+            else -> Refusal.OTHER
         }
 
         /** True when [e] comes of the link: a transport failure, a timeout, or a thread interrupted while waiting. */

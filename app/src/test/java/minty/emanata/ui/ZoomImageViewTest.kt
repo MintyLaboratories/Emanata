@@ -886,6 +886,52 @@ class ZoomImageViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aFailedSharpenedCopyHoldsForItsPageOnly() {
+        ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
+        try {
+            val v = view(300, 400, 300, 360, ZoomImageView.FitMode.SCREEN)
+            v.zoomScaling = Scaling(sharpen = 60)
+            val page = (v.drawable as BitmapDrawable).bitmap
+            BitmapUtils.sharpenAtDraw(page, 60)
+            var fails = true
+            val asked = ArrayList<Bitmap>()
+            v.sharpCopier = { p, _ -> asked += p; if (fails) null else Bitmap.createBitmap(p.width, p.height, Bitmap.Config.ARGB_8888) }
+            v.copyRunner = { it.run() }
+            fun zoomAndLand() {
+                v.zoomTo(2f, 150f, 200f)
+                draw(v)
+                shadowOf(Looper.getMainLooper()).idle()
+                draw(v)
+            }
+            zoomAndLand()
+            assertEquals(listOf(page), asked)
+            assertNull(v.enlargesFrom)
+            assertTrue(v.shadedSharp)
+            // The same page is not asked again.
+            fails = false
+            v.fit()
+            draw(v)
+            zoomAndLand()
+            assertEquals(listOf(page), asked)
+            assertNull(v.enlargesFrom)
+            // The next page gets its copy.
+            v.fit()
+            val next = Bitmap.createBitmap(300, 360, Bitmap.Config.ARGB_8888)
+            BitmapUtils.sharpenAtDraw(next, 60)
+            v.setImageBitmap(next)
+            shadowOf(Looper.getMainLooper()).idle()
+            draw(v)
+            zoomAndLand()
+            assertEquals(listOf(page, next), asked)
+            assertNotNull(v.enlargesFrom)
+            assertFalse(v.shadedSharp)
+        } finally {
+            ZoomImageView.shaderDialect = { it }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aSharpeningShaderThatCannotRunEndsKeepingSharpenedPages() {
         ZoomImageView.shaderDialect = { src -> if (src.contains("rcas(")) "not agsl" else PageShaderTest.HOST_DIALECT(src) }
         NativeResampler.forgetDrawSharpening()

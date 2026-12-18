@@ -132,7 +132,7 @@ object TileSizing {
     val SIZES = intArrayOf(512, 384, 256, 192, 128, 96, 64)
 
     /**
-     * The cap by default: on the reference tablet's GPU (Adreno 730), a 2x compact model ran a
+     * The cap by default: on the reference tablet's GPU, a 2x compact model ran a
      * 1000 x 1500 page fastest in 192-pixel tiles (5.4 s in fp16; 128: 11.8 s, 256: 5.8 s, 384: 6.0 s),
      * with the least GPU memory of the fast sizes and 77 ms between chances to stop. Models
      * with candidates past it ([TileTuning]) may take larger tiles on the GPU.
@@ -389,12 +389,22 @@ internal object Sessions {
                         } catch (e: CancellationException) {
                             s.close()
                             throw e
+                        } catch (e: InterruptedException) {
+                            // The interrupt stays set for the caller; nothing kept, as for a cancel.
+                            Thread.currentThread().interrupt()
+                            Log.w(TAG, "$name: interrupted while timing the GPU against the CPU; on the GPU")
+                            null
                         } catch (e: Exception) {
-                            Log.w(TAG, "$name: timing the GPU against the CPU failed (${e.message}); on the GPU", e)
+                            Log.w(TAG, "$name: timing the GPU against the CPU failed (${e.message}); on the GPU, kept", e)
+                            engines.engineChosen(info.name, precision, EngineChoice.untimed(s.size, 0))
                             null
                         } catch (e: OutOfMemoryError) {
-                            Log.w(TAG, "$name: timing the GPU against the CPU ran out of memory; on the GPU")
+                            Log.w(TAG, "$name: timing the GPU against the CPU ran out of memory; on the GPU, kept")
+                            engines.engineChosen(info.name, precision, EngineChoice.untimed(s.size, 0))
                             null
+                        } catch (e: Throwable) {
+                            s.close()
+                            throw e
                         }
                         if (choice?.engine != Engine.CPU) return Opening(s, null)
                         s.close()
@@ -429,7 +439,7 @@ internal object Sessions {
      * of [gpuSizeToTime]. Either way the GPU is timed by [timing]'s [TileTuning.engines]
      * ([EngineTiming.time]) for its CPU time, then the CPU, cut off once it falls behind. A CPU
      * the timing picks is on trial ([EngineChoice.onTrial]): its pages decide ([trialHearer]).
-     * Null when nothing was kept: pages still explore, or the GPU's timing failed.
+     * A GPU whose timing fails is kept untimed ([EngineChoice.untimed]). Null when nothing was kept: pages still explore.
      */
     private fun choose(
         timing: TileTuning, session: Session, cpu: TileModel, geometry: Geometry, cpuSize: Int, info: GpuInfo, precision: String, name: String,
@@ -449,8 +459,8 @@ internal object Sessions {
         val gpu = engines.time(session.model, gpuSize, session.geometryFor(gpuSize), clock, canceled, hold)
         val timed = gpu.page
         if (timed == null) {
-            Log.w(TAG, "$name: $precision, $gpuSize px tiles failed while timed against the CPU; on the GPU")
-            return null
+            Log.w(TAG, "$name: $precision, $gpuSize px tiles failed while timed against the CPU; on the GPU, kept")
+            return EngineChoice.untimed(gpuSize, gpu.tookMs).also { timing.engineChosen(info.name, precision, it) }
         }
         val gpuPage = if (paged != null) timed.copy(pageMs = paged) else timed
         val c = engines.time(cpu, cpuSize, geometry, clock, canceled, hold, against = gpuPage)

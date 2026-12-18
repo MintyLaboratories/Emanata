@@ -185,8 +185,8 @@ class UserModelsTest {
 
     @Test
     fun anImportedModelsSlownessIsItsTimeHere() {
-        assertFalse(UserModel("u", "n", AiStep.UPSCALE, 2, 9_499, 1, 1, "", "").slow)
-        assertTrue(UserModel("u", "n", AiStep.UPSCALE, 2, ModelCatalog.SLOW_PAGE_MS, 1, 1, "", "").slow)
+        assertFalse(UserModel("u", "n", AiStep.UPSCALE, 2, ModelCatalog.SIMPLE_HIDES_PAGE_MS - 1, 1, 1, "", "").slow)
+        assertTrue(UserModel("u", "n", AiStep.UPSCALE, 2, ModelCatalog.SIMPLE_HIDES_PAGE_MS, 1, 1, "", "").slow)
         assertEquals(10L, UserModel("u", "n", AiStep.UPSCALE, 2, 9_500, 1, 1, "", "").pageSeconds)
     }
 }

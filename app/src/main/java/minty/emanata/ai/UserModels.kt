@@ -28,8 +28,8 @@ sealed interface AiModel {
     /** What identifies its files' content, part of the key of every page it made ([AiChain.signature]). */
     val fingerprint: String
 
-    /** True when a page takes it [ModelCatalog.SLOW_PAGE_MS] or longer. */
-    val slow: Boolean get() = pageMs >= ModelCatalog.SLOW_PAGE_MS
+    /** True when a page takes it [ModelCatalog.SIMPLE_HIDES_PAGE_MS] or longer: Keep it simple hides it. */
+    val slow: Boolean get() = pageMs >= ModelCatalog.SIMPLE_HIDES_PAGE_MS
 
     /** [pageMs] in whole seconds. */
     val pageSeconds: Long get() = (pageMs + 500) / 1000

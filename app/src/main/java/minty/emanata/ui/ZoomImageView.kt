@@ -830,6 +830,7 @@ class ZoomImageView @JvmOverloads constructor(
     }
 
     override fun setImageDrawable(drawable: Drawable?) {
+        copyFailedFor = null
         if (keepGeometry) {
             super.setImageDrawable(drawable)
             return
@@ -956,8 +957,8 @@ class ZoomImageView @JvmOverloads constructor(
     /** Counts copies started: one landing after it was let go of, or after a later one started, is dropped. */
     private var copyRun = 0
 
-    /** True once [sharpCopier] failed: enlargements of such a page then sharpen every frame. */
-    private var copyFailed = false
+    /** The page [sharpCopier] failed for: its enlargements sharpen every frame. Let go of as a page is set. */
+    private var copyFailedFor: Bitmap? = null
 
     /** True while [dropCopy] waits to run. */
     private var copyDropDue = false
@@ -980,7 +981,7 @@ class ZoomImageView @JvmOverloads constructor(
      */
     private fun enlarged(page: Bitmap): Bitmap? {
         val strength = BitmapUtils.sharpenedAtDraw(page)
-        if (strength == 0 || !sharpensPage || sharpFailed || copyFailed) return page
+        if (strength == 0 || !sharpensPage || sharpFailed || copyFailedFor === page) return page
         if (copyDropDue) {
             settler.removeCallbacks(dropCopy)
             copyDropDue = false
@@ -998,19 +999,19 @@ class ZoomImageView @JvmOverloads constructor(
         copyRunner(
             Runnable {
                 val copy = runCatching { make(page, strength) }.onFailure { Log.w(TAG, "Sharpened copy of the page failed", it) }.getOrNull()
-                settler.post { sharpCopyLanded(run, copy) }
+                settler.post { sharpCopyLanded(run, page, copy) }
             }
         )
     }
 
-    private fun sharpCopyLanded(run: Int, copy: Bitmap?) {
+    private fun sharpCopyLanded(run: Int, page: Bitmap, copy: Bitmap?) {
         if (run != copyRun) {
             copy?.recycle()
             return
         }
         if (copy == null) {
             Log.w(TAG, "No sharpened copy of the page: enlargements sharpen every frame")
-            copyFailed = true
+            copyFailedFor = page
             sharpCopyOf = null
         } else {
             BitmapUtils.sharpenedCopy(copy)

@@ -6,7 +6,7 @@ import java.io.File
 
 /**
  * What a thread runs on at one moment, for benchmarks: its cpuset and allowed CPUs, the GPU's
- * clock and busy figure (Adreno's kgsl), and each CPU cluster's clock, all read from procfs and
+ * clock and busy figure (kgsl), and each CPU cluster's clock, all read from procfs and
  * sysfs under [root] ("/" on a device). A field the system does not show or refuses is null.
  */
 internal object DeviceClocks {

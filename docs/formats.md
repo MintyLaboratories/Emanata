@@ -138,7 +138,7 @@ Against the CPU path, on synthetic pages (JVM, the host's Skia running the shade
 
 ### Cost
 
-Sharpening a synthetic page on a Snapdragon 8 Gen 1 (bench build, thermal status 0, medians of 15, strength 50 and 100 alike), on the workers pages use there (8 unpinned, as calibration chose them) and on one core:
+Sharpening a synthetic page on the reference tablet (bench build, thermal status 0, medians of 15, strength 50 and 100 alike), on the workers pages use there (8 unpinned, as calibration chose them) and on one core:
 
 | Page | Workers pages use | One core |
 |---|---|---|

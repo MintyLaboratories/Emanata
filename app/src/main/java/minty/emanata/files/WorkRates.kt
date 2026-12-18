@@ -262,7 +262,7 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
         private fun outputKey(op: String) = "out/$op"
         private const val BACK_KEY = "away"
 
-        /** Calibration's 4000x6000 JPEG decode, and the CPU time of its 4000x6000 JPEG XL decode, on the reference device (Snapdragon 8 Gen 1 class, Android 16). */
+        /** Calibration's 4000x6000 JPEG decode, and the CPU time of its 4000x6000 JPEG XL decode, on the reference tablet. */
         const val REF_JPEG_MS = 93.0
         const val REF_JXL_CPU_MS = 790.0
         private const val MIN_SPEED = 0.25

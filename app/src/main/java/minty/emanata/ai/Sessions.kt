@@ -132,7 +132,7 @@ object TileSizing {
     val SIZES = intArrayOf(512, 384, 256, 192, 128, 96, 64)
 
     /**
-     * The cap by default: on the reference tablet's GPU (Adreno 730), a 2x compact model ran a
+     * The cap by default: on the reference tablet's GPU, a 2x compact model ran a
      * 1000 x 1500 page fastest in 192-pixel tiles (5.4 s in fp16; 128: 11.8 s, 256: 5.8 s, 384: 6.0 s),
      * with the least GPU memory of the fast sizes and 77 ms between chances to stop. Models
      * with candidates past it ([TileTuning]) may take larger tiles on the GPU.

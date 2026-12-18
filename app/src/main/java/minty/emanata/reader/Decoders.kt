@@ -969,7 +969,7 @@ object Decoders {
      * How a JPEG XL decode capped at [MEASURE_CAP_PIXELS] or less shrinks: point-sampled
      * natively ([openJxlRegions]), never holding the whole image, when true; else by
      * jxl-coder's filtered sampled decode, as where libjxl is missing. On by default: about
-     * five times faster on a Snapdragon 8 Gen 1 (API 36) for synthetic 4000 x 6000 pages,
+     * five times faster on the reference tablet for synthetic 4000 x 6000 pages,
      * with the same books found alike.
      */
     @Volatile

@@ -462,6 +462,18 @@ class CalibrationTest {
             power.setIsPowerSaveMode(true)
             Calibrator.load()
             assertEquals(PixelEngine.GPU, NativeResampler.engine)
+            // A run's picks adopted while saver is on: its saver picks.
+            NativeResampler.engine = PixelEngine.NATIVE
+            Calibrator.adopt(t)
+            assertEquals(Triple(PixelEngine.GPU, false, saver.screen), Triple(NativeResampler.engine, NativeResampler.gpuPinned, NativeResampler.screen))
+            // Under a hold, whose setups are its own, saver ending waits for the last hold to end.
+            Calibrator.hold {
+                NativeResampler.engine = PixelEngine.KOTLIN
+                Calibrator.hold { setSaver(false) }
+                assertEquals("held", PixelEngine.KOTLIN, NativeResampler.engine)
+                NativeResampler.engine = PixelEngine.GPU
+            }
+            assertEquals(Triple(PixelEngine.NATIVE, true, t.screen), Triple(NativeResampler.engine, NativeResampler.gpuPinned, NativeResampler.screen))
         } finally {
             Calibrator.reset()
             java.io.File(app.noBackupFilesDir, "calibration.json").delete()

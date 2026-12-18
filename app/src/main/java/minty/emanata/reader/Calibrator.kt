@@ -186,6 +186,7 @@ object Calibrator : CalibrationControl {
         pageFingerprint = null
         skippedFor = null
         saverApplied = null
+        applyHeld = false
         resumed.set(0)
         reading.set(0)
     }
@@ -228,17 +229,40 @@ object Calibrator : CalibrationControl {
     /** Whether battery saver's picks were applied last ([applyTuning]); null before any. */
     private var saverApplied: Boolean? = null
 
+    /** True when [applyTuning] waited for a [hold] to end. */
+    private var applyHeld = false
+
     /**
      * Applies [tuning] as battery saver asks now ([Tuning.active]): its [Tuning.saver] picks
-     * while saver is on. Logs the profile when it changes.
+     * while saver is on. Logs the profile when it changes. While a [hold] runs, whose setups are
+     * its own, waits for the last to end ([released]).
      */
     @Synchronized
     private fun applyTuning() {
         val t = tuning ?: return
+        if (holds.get() > 0) {
+            applyHeld = true
+            return
+        }
+        applyHeld = false
         val saving = Thrift.saving(app)
         t.active(saving).apply()
         if (saving != saverApplied) Log.i(TAG, "Profile: " + (if (saving) "saver" else "normal") + if (t.saver == null) " (same picks)" else "")
         saverApplied = saving
+    }
+
+    /** The last [hold] ended: applies what [applyTuning] waited with. */
+    @PublishedApi
+    @Synchronized
+    internal fun released() {
+        if (applyHeld) applyTuning()
+    }
+
+    /** Puts [chosen], a run's picks, in effect as battery saver asks now ([applyTuning]). */
+    @VisibleForTesting
+    internal fun adopt(chosen: Tuning) {
+        tuning = chosen
+        applyTuning()
     }
 
     /** True when this system build and calibration version have no calibration yet, or only one made under battery saver; false until what is kept is read. */
@@ -322,13 +346,16 @@ object Calibrator : CalibrationControl {
         }
     }
 
-    /** Runs [block] with calibration held off, as benchmarks and checks that set their own setups do. */
+    /**
+     * Runs [block] with calibration held off, as benchmarks and checks that set their own setups
+     * do; a battery saver change meanwhile applies once the last hold ends ([applyTuning]).
+     */
     inline fun <T> hold(block: () -> T): T {
         holds.incrementAndGet()
         try {
             return block()
         } finally {
-            holds.decrementAndGet()
+            if (holds.decrementAndGet() == 0) released()
         }
     }
 
@@ -455,8 +482,7 @@ object Calibrator : CalibrationControl {
             val tookMs = SystemClock.elapsedRealtime() - t0
             if (timings.none { it.candidate.kind == Candidate.Kind.PIXELS }) return "no resampling setup ran"
             val chosen = Calibration.tuning(timings, before)
-            tuning = chosen
-            applyTuning()
+            adopt(chosen)
             Log.i(
                 TAG, "Pages shown: " + PageClass.entries.joinToString { "${it.key} ${chosen.screen[it] ?: chosen.engine.key}" } +
                     (chosen.saver?.let { v -> "; under battery saver: software ${v.software}, " + PageClass.entries.joinToString { "${it.key} ${v.screen[it] ?: v.software}" } } ?: "")

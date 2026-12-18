@@ -22,7 +22,7 @@ class CalibrationTest {
         const val PINNED_V7 = "53411940"
         const val PINNED_V8 = "c5cbe46a"
         const val PINNED_V9 = "5f289e04"
-        const val PINNED_V10 = "7aeded5e"
+        const val PINNED_V10 = "76ed4938"
     }
 
     private val tablet = CpuCores(intArrayOf(261, 261, 261, 261, 805, 805, 805, 1024))
@@ -115,9 +115,16 @@ class CalibrationTest {
         // Slower, but the CPU not 1.7x as fast (57 < 34 x 1.7 = 57.8): the GPU; past it, the CPU.
         assertEquals(PixelEngine.GPU, Calibration.tuning(listOf(Timing(pixels(4, true), 34.0, 101.0), Timing(gpu, 57.0, 20.0)), before).engine)
         assertEquals(PixelEngine.NATIVE, Calibration.tuning(listOf(Timing(pixels(4, true), 34.0, 101.0), Timing(gpu, 58.5, 20.0)), before).engine)
-        // Against the fastest CPU setup, not the one picked: 8 threads at 30 beat the GPU's 52 by 1.73x though 4 big (34) are picked.
+        // Against the CPU setup picked, the one the GPU falls back to: 8 threads at 30 are 1.73x the GPU's 52, but 4 big (34) are picked, 1.53x: the GPU.
         val fastest = Calibration.tuning(listOf(Timing(pixels(4, true), 34.0, 101.0), Timing(pixels(8, false), 30.0, 180.0), Timing(gpu, 52.0, 20.0)), before)
-        assertEquals(PixelEngine.NATIVE to 4, fastest.engine to fastest.pixelThreads)
+        assertEquals(PixelEngine.GPU to 4, fastest.engine to fastest.pixelThreads)
+        // The pick past 1.7x (34 x 1.7 = 57.8): the CPU.
+        val picked = Calibration.tuning(listOf(Timing(pixels(4, true), 34.0, 101.0), Timing(pixels(8, false), 30.0, 180.0), Timing(gpu, 58.0, 20.0)), before)
+        assertEquals(PixelEngine.NATIVE to 4, picked.engine to picked.pixelThreads)
+        // At the bar exactly (10 x 1.7 = 17): the GPU; the CPU only when more than 1.7x as fast.
+        assertEquals(PixelEngine.GPU, Calibration.tuning(listOf(Timing(pixels(4, true), 10.0, 30.0), Timing(gpu, 17.0, 5.0)), before).engine)
+        assertFalse(Calibration.cpuWins(Timing(gpu, 17.0, 5.0), Timing(pixels(4, true), 10.0, 30.0)))
+        assertTrue(Calibration.cpuWins(Timing(gpu, 17.01, 5.0), Timing(pixels(4, true), 10.0, 30.0)))
         val other = Calibration.tuning(listOf(Timing(pixels(4, true), 34.0, 101.0), Timing(gpu, 25.0, 20.0)), before)
         assertEquals(PixelEngine.GPU, other.engine)
         // The GPU's caller is placed as it was timed; the CPU workers it falls back to keep the CPU's own pick.
@@ -148,7 +155,7 @@ class CalibrationTest {
         // JPEG XL untimed: kept as before.
         assertEquals(before.jxlThreads, other.jxlThreads)
         assertEquals(before.jxlPinned, other.jxlPinned)
-        assertFalse("no CPU timed: nothing beats the GPU", Calibration.cpuWins(Timing(gpu, 90.0, 20.0), emptyList()))
+        assertFalse("no CPU timed: nothing beats the GPU", Calibration.cpuWins(Timing(gpu, 90.0, 20.0), null))
     }
 
     @Test
@@ -212,9 +219,12 @@ class CalibrationTest {
         val slow = Calibration.tuning(listOf(big, any, Timing(keptSharp, 95.0, 8.0)) + sharpens, before)
         assertEquals(nativePlain, slow.screen[PageClass.SHARPENED])
         assertEquals(keptBig, Calibration.tuning(listOf(big, any, Timing(keptSharp, 90.0, 8.0)) + sharpens, before).screen[PageClass.SHARPENED])
-        // A CPU setup whose sharpening is untimed: software.
-        val untimed = Calibration.tuning(listOf(big, any, Timing(keptSharp, 20.0, 8.0), sharpens[0]), before)
+        // The CPU's pick (4 big) whose sharpening is untimed: software.
+        val untimed = Calibration.tuning(listOf(big, any, Timing(keptSharp, 20.0, 8.0), sharpens[1]), before)
         assertEquals(nativePlain, untimed.screen[PageClass.SHARPENED])
+        // Against the CPU's pick with its sharpening, not the fastest so charged: kept and drawn at 90 take 1.96x 8 threads with their 5 ms sharpening (46), but 1.67x 4 big with theirs (54): kept.
+        val quick = listOf(sharpens[0], Timing(sharpen(8, false), 5.0, 90.0))
+        assertEquals(keptBig, Calibration.tuning(listOf(big, any, Timing(keptSharp, 90.0, 8.0)) + quick, before).screen[PageClass.SHARPENED])
         // The kept resample timed without its draw does not count for sharpened pages.
         val plainOnly = Calibration.tuning(listOf(big, any, Timing(gpu.copy(kept = true), 20.0, 8.0)) + sharpens, before)
         assertEquals(mapOf(PageClass.PLAIN to keptBig, PageClass.SHARPENED to nativePlain), plainOnly.screen)
@@ -260,6 +270,10 @@ class CalibrationTest {
         // Within the band, whatever the CPU times: kept.
         val near = Calibration.tuning(listOf(cpu, Timing(gpu, 16.0, 6.0), Timing(keep, 19.0, 16.0)), before)
         assertEquals(keptBig, near.screen[PageClass.PLAIN])
+        // At the band exactly (15 x 1.2 = 18): kept; the copy only when more than 20 % faster.
+        assertEquals(keptBig, Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0), Timing(keep, 18.0, 6.0)), before).screen[PageClass.PLAIN])
+        assertTrue(Calibration.keptHolds(Timing(keep, 18.0, 6.0), Timing(gpu, 15.0, 16.0)))
+        assertFalse(Calibration.keptHolds(Timing(keep, 18.01, 6.0), Timing(gpu, 15.0, 16.0)))
         // Faster by the band but within the spread: kept.
         val noisy = Calibration.tuning(listOf(cpu, Timing(gpu, 15.0, 16.0, wallSpreadMs = 5.0), Timing(keep, 19.0, 6.0)), before)
         assertEquals(keptBig, noisy.screen[PageClass.PLAIN])
@@ -359,15 +373,17 @@ class CalibrationTest {
             assertEquals(run, ScreenPick(PixelEngine.GPU, t.gpuPinned), t.screen[PageClass.SHARPENED])
             assertNull("$run: battery saver picks the same", t.saver)
         }
-        // The copy took 1.17-1.37x the fastest CPU setup: a bar among those flips the pick, 1.7 clears them by a fifth or more.
+        // The copy took 1.17-1.37x the CPU's pick, its fastest setup in each: a bar among those flips the pick, 1.7 clears them by a fifth or more.
         val ratios = recorded.mapValues { (_, t) ->
             val copy = Calibration.pick(t.filter { it.candidate.gpu && !it.candidate.kept })!!
-            copy.wallMs / t.filter { !it.candidate.gpu }.minOf { it.wallMs }
+            val cpuPick = Calibration.pick(t.filter { !it.candidate.gpu })!!
+            assertEquals(t.filter { !it.candidate.gpu }.minBy { it.wallMs }, cpuPick)
+            copy.wallMs / cpuPick.wallMs
         }
         assertTrue("$ratios", ratios.values.all { it in 1.16..1.38 })
         assertTrue(Calibration.CPU_FASTER / ratios.values.max() > 1.2)
         fun cpuAt(bar: Double) = recorded.values.map { t ->
-            Calibration.cpuWins(Calibration.pick(t.filter { it.candidate.gpu && !it.candidate.kept })!!, t.filter { !it.candidate.gpu }, bar)
+            Calibration.cpuWins(Calibration.pick(t.filter { it.candidate.gpu && !it.candidate.kept })!!, Calibration.pick(t.filter { !it.candidate.gpu }), bar)
         }.toSet()
         assertEquals("a bar of 1.2 flips the copy between the two version 9 calibrations", setOf(true, false), cpuAt(1.2))
         // The old rule (the GPU 20 % faster than the CPU) kept plain pages on the CPU in one version 9 calibration and kept them in the other.

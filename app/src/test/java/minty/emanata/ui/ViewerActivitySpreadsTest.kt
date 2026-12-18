@@ -261,6 +261,15 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun theSwitchOffPairsAnUnnumberedFirstPage() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = launch(book(listOf("Tale - cover") + (1..7).map { "Tale - p%02d".format(it) }))
+        assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
+        assertEquals("[1 2][3 4][5 6][7 8]", viewer.screens())
+    }
+
+    @Test
     fun aBookStartsAtTheSettingAndKeepsItsOwnValueOnceChanged() {
         prefs.twoPage = TwoPage.ON
         prefs.coverAlone = false
@@ -286,10 +295,15 @@ class ViewerActivitySpreadsTest {
         assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
         ReaderSheet(viewer).tap(R.id.sheet_first_alone)
         assertEquals(5, viewer.items())
+        // A book with its own value is not laid out again: its adapter stays.
+        val adapter = viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter
         prefs.coverAlone = true
+        idle()
+        assertTrue(adapter === viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter)
         prefs.coverAlone = false
         idle()
         assertEquals(5, viewer.items())
+        assertTrue(adapter === viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter)
     }
 
     @Test

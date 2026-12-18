@@ -408,6 +408,33 @@ class SpreadsTest {
     }
 
     @Test
+    fun anUnnumberedFirstPagePairsWithFirstPageAloneOff() {
+        val paths = book(listOf("Tale - cover.jpg"), run("Tale - p", 1..7, pad = 2))
+        assertEquals(Kind.FRONT_MATTER, page(paths, "Tale - cover").kind)
+        assertEquals("[cover][p01|p02][p03|p04][p05|p06][p07]", screens(paths, "Tale - "))
+        assertEquals("[cover|p01][p02|p03][p04|p05][p06|p07]", screens(paths, "Tale - ", options = Spreads.Options(coverAlone = false)))
+    }
+
+    @Test
+    fun aFirstPageInAnotherFolderPairsWithFirstPageAloneOff() {
+        val paths = listOf("cover.jpg") + run("pages/Tale - p", 1..5, pad = 2)
+        assertEquals("[cover][p01|p02][p03|p04][p05]", screens(paths, "Tale - "))
+        assertEquals("[cover|p01][p02|p03][p04|p05]", screens(paths, "Tale - ", options = Spreads.Options(coverAlone = false)))
+        // Before unnumbered pages, the first page joins their run by position.
+        val plain = listOf("cover.jpg", "pages/alpha.jpg", "pages/bravo.jpg", "pages/charlie.jpg")
+        assertEquals("[cover|alpha][bravo|charlie]", screens(plain, "", options = Spreads.Options(coverAlone = false)))
+    }
+
+    @Test
+    fun aSpreadVoteSetsTheFirstRunsPairsWhateverTheFirstPage() {
+        // The spread 04-05 votes even left pages, page 02 included: with the first page alone,
+        // page 01 shows alone too; with it off, the first page pairs.
+        val paths = book(run("page", 0..3, pad = 2), listOf("page04-05.jpg"), run("page", 6..7, pad = 2))
+        assertEquals("[00][01][02|03][04-05][06|07]", screens(paths, "page"))
+        assertEquals("[00|01][02|03][04-05][06|07]", screens(paths, "page", options = Spreads.Options(coverAlone = false)))
+    }
+
+    @Test
     fun unnumberedPagesPairByPosition() {
         val paths = listOf("alpha.jpg", "bravo.jpg", "charlie.jpg", "delta.jpg", "echo.jpg")
         assertEquals("[alpha][bravo|charlie][delta|echo]", screens(paths, ""))

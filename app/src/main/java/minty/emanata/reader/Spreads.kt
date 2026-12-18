@@ -395,7 +395,7 @@ object Spreads {
      * order, covering every page once, in order.
      */
     fun pair(analysis: Analysis, options: Options = Options()): List<IntArray> {
-        val pages = analysis.pages
+        val pages = firstJoined(analysis.pages, options)
         val forced = forcedPairs(pages.size, options)
         val out = ArrayList<IntArray>(pages.size)
         var at = 0
@@ -450,17 +450,33 @@ object Spreads {
     }
 
     /**
-     * Pages that may share a screen: story pages, covers too without [Options.coverAlone]; never
-     * wide ones, nor [Options.alone], nor those of a pair the reader chose ([forced]).
+     * [pages], the first one moved into the second's run without [Options.coverAlone]: in its
+     * group and folder, numbered just before it (unnumbered before unnumbered pages), so it
+     * pairs as a page 000 would. Unchanged when it already belongs to that run.
+     */
+    private fun firstJoined(pages: List<Page>, options: Options): List<Page> {
+        if (options.coverAlone || pages.size < 2) return pages
+        val first = pages[0]
+        val next = pages[1]
+        if (first.group == next.group && first.dir == next.dir && (first.number >= 0 || next.number < 0)) return pages
+        val number = if (next.number >= 1) next.number - 1 else -1
+        val joined = first.copy(family = next.family, group = next.group, number = number, last = number, dir = next.dir)
+        return listOf(joined) + pages.subList(1, pages.size)
+    }
+
+    /**
+     * Pages that may share a screen: story pages, covers too without [Options.coverAlone], and
+     * then the first page whatever its kind; never wide ones, nor [Options.alone], nor those of
+     * a pair the reader chose ([forced]).
      */
     private fun pairable(pages: List<Page>, options: Options, forced: Set<Int>) = BooleanArray(pages.size) { i ->
         val k = pages[i].kind
         when {
             i in forced || i - 1 in forced -> false
-            i == 0 && options.coverAlone -> false
             i in options.alone -> false
             // A wide page is alone whatever its kind, a wraparound cover too.
             pages[i].aspect > 1.0 -> false
+            i == 0 -> !options.coverAlone
             k == Kind.STORY -> true
             !options.coverAlone && (k == Kind.FRONT_COVER || k == Kind.VARIANT_COVER) -> true
             else -> false

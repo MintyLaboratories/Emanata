@@ -110,8 +110,8 @@ object Spreads {
     }
 
     /**
-     * Pairing choices: the [coverAlone] option and
-     * the [seams] found so far, by page: the seam between that page and the next in
+     * Pairing choices: [coverAlone], the first page shown alone ("First page alone", the book's
+     * own or the setting), and the [seams] found so far, by page: the seam between that page and the next in
      * reading order, null where not checked. [visited]
      * holds the pages the reader has had on screen: a lone seam match settles a run only
      * within [NEAR] pages of one of them. Pages in [alone] (tall ones, and those the reader
@@ -436,16 +436,6 @@ object Spreads {
         }
         fill(pages.size)
         return out
-    }
-
-    /**
-     * The pages of the book's first run that [pair] pairs: the first run of two or more pages
-     * that may share a screen, in order. Null in a landscape book, or without such a run.
-     */
-    fun firstRun(analysis: Analysis, options: Options = Options()): List<Int>? {
-        if (analysis.landscape) return null
-        val pages = analysis.pages
-        return segments(pages, pairable(pages, options, forcedPairs(pages.size, options))).firstOrNull { it.pages.size >= 2 }?.pages
     }
 
     /**

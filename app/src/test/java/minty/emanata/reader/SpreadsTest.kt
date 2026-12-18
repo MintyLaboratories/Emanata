@@ -408,18 +408,6 @@ class SpreadsTest {
     }
 
     @Test
-    fun theFirstRunIsTheFirstTwoOrMorePagesThatMayShareAScreen() {
-        val paths = book(run("page", 1..7, pad = 2))
-        assertEquals((1..6).toList(), Spreads.firstRun(Spreads.classify(paths)))
-        assertEquals((0..6).toList(), Spreads.firstRun(Spreads.classify(paths), Spreads.Options(coverAlone = false)))
-        assertEquals((2..6).toList(), Spreads.firstRun(Spreads.classify(paths), Spreads.Options(alone = setOf(1))))
-        // A page alone between the cover and a wide page is no run.
-        assertEquals((3..6).toList(), Spreads.firstRun(Spreads.classify(paths, sizes(paths, setOf("page03")))))
-        assertEquals(null, Spreads.firstRun(Spreads.classify(paths, paths.map { wide })))
-        assertEquals(null, Spreads.firstRun(Spreads.classify(paths.take(2))))
-    }
-
-    @Test
     fun unnumberedPagesPairByPosition() {
         val paths = listOf("alpha.jpg", "bravo.jpg", "charlie.jpg", "delta.jpg", "echo.jpg")
         assertEquals("[alpha][bravo|charlie][delta|echo]", screens(paths, ""))
@@ -595,6 +583,27 @@ class SpreadsTest {
         // A second match settles it wherever the reader is.
         val two = Spreads.Options(seams = seams(paths.size, mapOf(20 to match, 24 to weakMatch)))
         assertTrue(screens(paths, "page", options = two).startsWith(shifted))
+    }
+
+    @Test
+    fun withTheFirstPageNotAloneSeamsStillPairTheStoryPages() {
+        val paths = book(run("page", 1..9, pad = 2))
+        val off = Spreads.Options(coverAlone = false)
+        assertEquals("[01|02][03|04][05|06][07|08][09]", screens(paths, "page", options = off))
+        // 02 runs on into 03 and 04 into 05: page 01 shows alone so they share screens.
+        val joined = off.copy(seams = seams(paths.size, mapOf(1 to match, 3 to match)))
+        assertEquals("[01][02|03][04|05][06|07][08|09]", screens(paths, "page", options = joined))
+    }
+
+    @Test
+    fun withTheFirstPageNotAloneSpreadVotesStillPairTheStoryPages() {
+        // The spread votes odd left pages: the cover 000 stays alone though it may pair.
+        val off = Spreads.Options(coverAlone = false)
+        assertTrue(screens(harbor, "Pale Harbor 018-", options = off).startsWith("[000][001|002][003|004]"))
+        // Without the spread, the first page pairs.
+        val plain = book(run("Pale Harbor 018-", 0..8))
+        assertEquals("[000|001][002|003][004|005][006|007][008]", screens(plain, "Pale Harbor 018-", options = off))
+        assertEquals("[000][001|002][003|004][005|006][007|008]", screens(plain, "Pale Harbor 018-"))
     }
 
     @Test

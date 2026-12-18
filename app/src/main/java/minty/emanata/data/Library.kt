@@ -228,19 +228,20 @@ class Library(context: Context) {
     }
 
     // ---------------- spread pairing ----------------
-    /**
-     * True when [id]'s Shift is kept as its own value, as backups and libraries of older versions
-     * hold it; the reader turns it into a spread choice ([SpreadShift]) when the book opens.
-     */
-    fun isShifted(id: BookId): Boolean = id in readIds(KEY_SHIFTED)
+    /** Whether book [id] shows its first page alone in two-page reading, as set for it; null when it follows "First page alone" ([Prefs.coverAlone]). */
+    fun firstPageAlone(id: BookId): Boolean? = readObject(KEY_FIRST_ALONE).let { if (it.has(id.hex)) it.optBoolean(id.hex) else null }
 
-    /** Keeps [book]'s Shift as its own value ([isShifted]), or drops it. */
-    fun setShifted(book: BookRef, shifted: Boolean) {
+    /** Keeps [alone] as [book]'s own "First page alone" ([firstPageAlone]); null drops it, so the book follows the setting. */
+    fun setFirstPageAlone(book: BookRef, alone: Boolean?) {
         synchronized(LOCK) {
-            val set = readIds(KEY_SHIFTED)
-            val changed = if (shifted) set.add(book.id) else set.remove(book.id)
-            if (changed) writeIds(KEY_SHIFTED, set)
-            if (shifted) keep(book)
+            val all = readObject(KEY_FIRST_ALONE)
+            if (alone == null) {
+                if (all.remove(book.id.hex) == null) return@synchronized
+            } else {
+                all.put(book.id.hex, alone)
+                keep(book)
+            }
+            sp.edit().putString(KEY_FIRST_ALONE, all.toString()).apply()
         }
     }
 
@@ -963,9 +964,10 @@ class Library(context: Context) {
         val history = readArray(KEY_HISTORY).ids()
         val marks = readArray(KEY_BOOKMARKS).ids()
         val hidden = hiddenCounts()
-        val settings = readIds(KEY_SHIFTED) + readIds(KEY_IGNORE_SEAMS) + readIds(KEY_NO_REPACK) +
+        val settings = readIds(KEY_IGNORE_SEAMS) + readIds(KEY_NO_REPACK) +
             readObject(KEY_ADJUST).ids() + readObject(KEY_CHARSETS).ids() + readObject(KEY_TALL).ids() + readObject(KEY_BOOK_LAYOUTS).ids() +
-            readObject(KEY_AI).ids() + readObject(KEY_AI_KINDS).ids() + readObject(KEY_COVERS).ids() + readObject(KEY_SPREAD_PAGES).ids()
+            readObject(KEY_AI).ids() + readObject(KEY_AI_KINDS).ids() + readObject(KEY_COVERS).ids() + readObject(KEY_SPREAD_PAGES).ids() +
+            readObject(KEY_FIRST_ALONE).ids()
         val dropped = droppedSet()
         val all = favorites + read + history + marks + hidden.keys + settings + dropped
         return all.associateWith { id ->
@@ -1261,7 +1263,7 @@ class Library(context: Context) {
         for (i in 0 until arr.length()) {
             when (key) {
                 KEY_FAVORITES -> arr.optString(i, "").takeIf { bookToken(it) != null || isFolderPath(it) }?.let { out.put(it) }
-                KEY_READ, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK -> BookId.parse(arr.optString(i, ""))?.let { out.put(it.hex) }
+                KEY_READ, KEY_IGNORE_SEAMS, KEY_NO_REPACK -> BookId.parse(arr.optString(i, ""))?.let { out.put(it.hex) }
                 else -> arr.optJSONObject(i)?.takeIf { BookId.parse(it.optString("id")) != null }?.let { out.put(it) }
             }
         }
@@ -1373,9 +1375,6 @@ class Library(context: Context) {
         private const val KEY_ADJUST = "adjust"
         private const val KEY_HIDDEN = "hidden_pages"
 
-        /** Books whose Shift is kept as its own value ([isShifted]). */
-        private const val KEY_SHIFTED = "shifted_seams"
-
         /** Books whose seams are ignored ([ignoresSeams]); stored under its first name. */
         private const val KEY_IGNORE_SEAMS = "no_merge"
 
@@ -1398,6 +1397,9 @@ class Library(context: Context) {
 
         /** Books' own spread choices ([spreadOverrides]). */
         private const val KEY_SPREAD_PAGES = "spread_pages"
+
+        /** Books' own "First page alone" ([firstPageAlone]). */
+        private const val KEY_FIRST_ALONE = "first_alone"
 
         /** Books whose embedded data was read in ([embedSeeded]), each with the direction it gave the book ([DIR]). */
         private const val KEY_EMBEDDED = "embedded"
@@ -1435,26 +1437,26 @@ class Library(context: Context) {
 
         const val MAX_HISTORY = 200
         private const val MAX_DAYS = 3650
-        private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
+        private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(
             KEY_SERIES, KEY_STATS, KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_BOOK_LAYOUTS, KEY_AI,
-            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED, KEY_DROPPED, KEY_DROP_FOLDERS
+            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_FIRST_ALONE, KEY_EMBEDDED, KEY_DROPPED, KEY_DROP_FOLDERS
         )
 
         /** Documents kept by folder path, re-pointed when the app moves a folder. */
         private val FOLDER_KEYS = listOf(KEY_SERIES, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_AI_KIND_FOLDERS, KEY_DROP_FOLDERS)
 
         /** Lists of book IDs. */
-        private val ID_LIST_KEYS = listOf(KEY_READ, KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
+        private val ID_LIST_KEYS = listOf(KEY_READ, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
 
         /** Documents kept by book ID. */
-        private val BOOK_OBJECT_KEYS = setOf(KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_EMBEDDED, KEY_DROPPED)
+        private val BOOK_OBJECT_KEYS = setOf(KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_FIRST_ALONE, KEY_EMBEDDED, KEY_DROPPED)
 
         /** What [kept] reads: every document holding data kept by book, by ID in hex. */
         private val DATA_KEYS = listOf(
             KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_HIDDEN,
-            KEY_SHIFTED, KEY_IGNORE_SEAMS, KEY_NO_REPACK, KEY_ADJUST, KEY_CHARSETS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES,
-            KEY_DROPPED
+            KEY_IGNORE_SEAMS, KEY_NO_REPACK, KEY_ADJUST, KEY_CHARSETS, KEY_TALL, KEY_BOOK_LAYOUTS, KEY_AI, KEY_AI_KINDS, KEY_COVERS, KEY_SPREAD_PAGES,
+            KEY_FIRST_ALONE, KEY_DROPPED
         )
 
         private val LOCK = Any()

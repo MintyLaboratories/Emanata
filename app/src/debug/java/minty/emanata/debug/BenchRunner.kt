@@ -52,6 +52,12 @@ import kotlin.coroutines.resume
 internal class BenchRunner(private val app: Application) {
     private val probe = BenchProbe()
     private val frames = FrameStats()
+
+    /** Frames drawn while [zoomPan] runs ([BenchPlan.ZOOM]). */
+    private val zoomFrames = FrameStats()
+
+    @Volatile
+    private var zooming = false
     private val tracker = Tracker()
     private val metricsThread = HandlerThread("bench-frames").apply { start() }
     private val metricsHandler = Handler(metricsThread.looper)
@@ -65,6 +71,7 @@ internal class BenchRunner(private val app: Application) {
         val drawStart = vsync + m.getMetric(FrameMetrics.UNKNOWN_DELAY_DURATION) + m.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) +
             m.getMetric(FrameMetrics.ANIMATION_DURATION) + m.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
         frames.add(total, deadline, drawStart, vsync + total, first = m.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L)
+        if (zooming) zoomFrames.add(total, deadline, drawStart, vsync + total)
     }
 
     /** Runs [plan] from [host], the activity it was started in; one result per session. */
@@ -177,6 +184,7 @@ internal class BenchRunner(private val app: Application) {
         val openDecodes = probe.decodes
 
         frames.reset()
+        zoomFrames.reset()
         val turns = JSONArray()
         val visible = ArrayList<Long>()
         val sharp = ArrayList<Long>()
@@ -189,6 +197,7 @@ internal class BenchRunner(private val app: Application) {
         var tapX = if (plan.back) 1f - TAP_X else TAP_X
         for (i in 1..plan.turns) {
             delay(plan.pace)
+            if (plan.input == BenchPlan.ZOOM) zoomPan(viewer)
             val turn = turn(viewer, plan, tapX, plan.tapMs) ?: break
             turns.put(turn)
             if (turn.getBoolean("back") != plan.back) {
@@ -234,6 +243,7 @@ internal class BenchRunner(private val app: Application) {
             .put("turnsReady", cached).put("turnCount", turns.length()).put("turnUnsharpFrames", unsharpFrames)
             .put("turnCpuMs", turnEnd.cpuMs - turnStart.cpuMs).put("turnWallMs", Stats.ms(turnsWall))
             .put("turnFrames", turnFrames)
+            .apply { if (plan.input == BenchPlan.ZOOM) put("zoomFrames", zoomFrames.toJson()) }
             .put("before", before.toJson()).put("afterOpen", afterOpen.toJson()).put("afterTurns", turnEnd.toJson())
             .put("after", after.toJson())
             .put("turns", turns)
@@ -341,12 +351,37 @@ internal class BenchRunner(private val app: Application) {
         return at
     }
 
-    /** A slow drag up most of [activity]'s window, held still before lifting so it does not fling; the time it lifts. */
-    private suspend fun drag(activity: Activity): Long {
+    /**
+     * Zooms in by a double tap at the middle of [activity]'s window, pans the zoomed page with
+     * [ZOOM_PANS] slow drags down and up, and zooms out by another double tap: the frames drawn
+     * meanwhile go to [zoomFrames].
+     */
+    private suspend fun zoomPan(activity: Activity) {
+        zooming = true
+        try {
+            doubleTap(activity)
+            delay(ZOOM_WAIT_MS)
+            repeat(ZOOM_PANS) { i -> if (i % 2 == 0) drag(activity, ZOOM_PAN_FROM, ZOOM_PAN_TO) else drag(activity, ZOOM_PAN_TO, ZOOM_PAN_FROM) }
+            delay(ZOOM_WAIT_MS)
+            doubleTap(activity)
+            delay(ZOOM_WAIT_MS)
+        } finally {
+            zooming = false
+        }
+    }
+
+    private suspend fun doubleTap(activity: Activity) {
+        tap(activity, 0.5f, 0.5f, DOUBLE_TAP_HOLD_MS)
+        delay(DOUBLE_TAP_GAP_MS)
+        tap(activity, 0.5f, 0.5f, DOUBLE_TAP_HOLD_MS)
+    }
+
+    /** A slow drag from [fromY] to [toY] (fractions of [activity]'s window height), held still before lifting so it does not fling; the time it lifts. */
+    private suspend fun drag(activity: Activity, fromY: Float = DRAG_FROM, toY: Float = DRAG_TO): Long {
         val root = activity.window.decorView
         val x = root.width * 0.5f
-        val from = root.height * DRAG_FROM
-        val to = root.height * DRAG_TO
+        val from = root.height * fromY
+        val to = root.height * toY
         val down = SystemClock.uptimeMillis()
         touch(activity, down, down, MotionEvent.ACTION_DOWN, x, from)
         for (step in 1..DRAG_STEPS) {
@@ -584,6 +619,14 @@ internal class BenchRunner(private val app: Application) {
         private const val DRAG_STEPS = 20
         private const val DRAG_STEP_MS = 12L
         private const val DRAG_HOLD_MS = 120L
+
+        /** [BenchPlan.ZOOM]: pans between these heights, how many, the wait after each zoom, and the double tap's taps. */
+        private const val ZOOM_PAN_FROM = 0.7f
+        private const val ZOOM_PAN_TO = 0.3f
+        private const val ZOOM_PANS = 4
+        private const val ZOOM_WAIT_MS = 400L
+        private const val DOUBLE_TAP_HOLD_MS = 40L
+        private const val DOUBLE_TAP_GAP_MS = 80L
 
         /** Where the settings a run changes are kept until it puts them back ([KeptPrefs]). */
         fun keptPrefs(app: Application): File = File(app.filesDir, "bench/kept-prefs.json")

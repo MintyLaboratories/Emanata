@@ -155,6 +155,85 @@ class CalibrationTest {
         assertEquals(listOf("pixels/gpukeep/any"), Calibration.candidates(allBig, 8, gpu = true, jxl = false, gpuKeep = true).filter { it.kept }.map { it.key })
     }
 
+    private fun sharpen(n: Int, pinned: Boolean) = Candidate(Candidate.Kind.SHARPEN, n, pinned)
+    private val keptSharp = gpu.copy(kept = true, sharpened = true)
+
+    @Test
+    fun keptSharpenedPagesAreLeftOutOfTheMethodWhileTurnedOff() {
+        if (Calibration.KEEPS_SHARPENED) return
+        assertFalse(Calibration.method().contains("gpukeep-sharpen"))
+        assertFalse(Calibration.method().contains("sharpen/"))
+    }
+
+    @Test
+    fun keptPagesDrawnSharpenedAndCpuSharpeningAreTimedOnlyWhereViewsSharpenAsTheyDraw() {
+        val c = Calibration.candidates(tablet, 8, gpu = true, jxl = false, gpuKeep = true, drawSharpen = true)
+        assertEquals(
+            listOf(
+                "pixels/1/big", "pixels/2/big", "pixels/4/big", "pixels/8/any", "pixels/gpu/any", "pixels/gpu/big", "pixels/gpukeep/any",
+                "pixels/gpukeep/big", "pixels/gpukeep-sharpen/any", "pixels/gpukeep-sharpen/big",
+                "sharpen/1/big", "sharpen/2/big", "sharpen/4/big", "sharpen/8/any"
+            ),
+            c.map { it.key }
+        )
+        // Not where the GPU cannot keep its output, nor where views do not sharpen as they draw.
+        for (keep in listOf(false, true)) for (draw in listOf(false, true)) {
+            if (keep && draw) continue
+            val none = Calibration.candidates(tablet, 8, gpu = true, jxl = false, gpuKeep = keep, drawSharpen = draw)
+            assertTrue(none.none { it.sharpened || it.kind == Candidate.Kind.SHARPEN })
+        }
+        assertTrue(Calibration.candidates(tablet, 8, gpu = false, jxl = false, gpuKeep = true, drawSharpen = true).none { it.sharpened || it.kind == Candidate.Kind.SHARPEN })
+    }
+
+    @Test
+    fun sharpenedPagesStayOnTheGpuWhenTheKeptResampleAndItsDrawBeatTheCpuResamplingAndSharpening() {
+        val before = Tuning.defaults(tablet, 8)
+        val big = Timing(pixels(4, true), 36.0, 120.0)
+        val any = Timing(pixels(8, false), 41.0, 160.0)
+        val sharpens = listOf(Timing(sharpen(4, true), 18.0, 60.0), Timing(sharpen(8, false), 15.0, 90.0))
+        val copied = Timing(gpu, 46.0, 25.0)
+        val kept = Timing(gpu.copy(kept = true), 30.0, 8.0)
+        // The tablet's version 9 timings, sharpening added: kept 30 plus a 2 ms draw against 54 on the CPU.
+        val t = Calibration.tuning(listOf(big, any, copied, kept, Timing(keptSharp, 32.0, 8.0)) + sharpens, before)
+        assertEquals(PixelEngine.NATIVE to 4, t.engine to t.pixelThreads)
+        assertEquals(mapOf(PageClass.PLAIN to nativePlain, PageClass.SHARPENED to keptBig), t.screen)
+        // Placed as its timing that pick prefers.
+        val loose = Calibration.tuning(listOf(big, any, copied, Timing(keptSharp, 32.0, 8.0), Timing(keptSharp.copy(pinned = false), 32.5, 8.0, weightedMs = 4.0)) + sharpens, before)
+        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true), loose.screen[PageClass.SHARPENED])
+        // Against the CPU's resample alone it would not win (32 x 1.2 > 36): the sharpening counts.
+        assertFalse(Calibration.gpuWins(Timing(keptSharp, 32.0, 8.0), listOf(big, any)))
+        // Not by the tolerance against every CPU setup with its own sharpening: software.
+        val close = Calibration.tuning(listOf(big, any, Timing(keptSharp, 46.0, 8.0)) + sharpens, before)
+        assertEquals(nativePlain, close.screen[PageClass.SHARPENED])
+        // A CPU setup whose sharpening is untimed: software.
+        val untimed = Calibration.tuning(listOf(big, any, Timing(keptSharp, 20.0, 8.0), sharpens[0]), before)
+        assertEquals(nativePlain, untimed.screen[PageClass.SHARPENED])
+        // The kept resample timed without its draw does not count for sharpened pages.
+        val plainOnly = Calibration.tuning(listOf(big, any, Timing(gpu.copy(kept = true), 20.0, 8.0)) + sharpens, before)
+        assertEquals(mapOf(PageClass.PLAIN to keptBig, PageClass.SHARPENED to nativePlain), plainOnly.screen)
+        // Nor the draw for plain pages.
+        val sharpOnly = Calibration.tuning(listOf(big, any, Timing(keptSharp, 20.0, 8.0)) + sharpens, before)
+        assertEquals(mapOf(PageClass.PLAIN to nativePlain, PageClass.SHARPENED to keptBig), sharpOnly.screen)
+    }
+
+    @Test
+    fun againstTheCopyThatWonSharpenedPagesPayTheCpuWorkersSharpening() {
+        val before = Tuning.defaults(tablet, 8)
+        val cpu = Timing(pixels(8, false), 40.0, 160.0)
+        val sharpens = listOf(Timing(sharpen(8, false), 15.0, 90.0))
+        // The copy wins software bitmaps (20 against 40); its sharpened pages also pay 15 on the CPU workers.
+        val copied = Timing(gpu, 20.0, 16.0)
+        val t = Calibration.tuning(listOf(cpu, copied, Timing(keptSharp, 24.0, 8.0)) + sharpens, before)
+        assertEquals(PixelEngine.GPU, t.engine)
+        assertEquals(keptBig, t.screen[PageClass.SHARPENED])
+        // Kept and drawn slower than the copy and its sharpening by over the tolerance: the copy.
+        val slow = Calibration.tuning(listOf(cpu, copied, Timing(keptSharp, 44.0, 8.0)) + sharpens, before)
+        assertEquals(gpuPlain, slow.screen[PageClass.SHARPENED])
+        // Within it, the least weighed CPU time: kept.
+        val near = Calibration.tuning(listOf(cpu, copied, Timing(keptSharp, 38.0, 8.0)) + sharpens, before)
+        assertEquals(keptBig, near.screen[PageClass.SHARPENED])
+    }
+
     private val gpuPlain = ScreenPick(PixelEngine.GPU, gpuPinned = true)
     private val nativePlain = ScreenPick(PixelEngine.NATIVE, gpuPinned = true)
     private val keptBig = ScreenPick(PixelEngine.GPU, gpuPinned = true, kept = true)
@@ -240,6 +319,9 @@ class CalibrationTest {
         assertFalse(Calibration.freezes(pixels(8, false), shownFrozen = false))
         assertFalse(Calibration.freezes(jxl(4, true), shownFrozen = true))
         assertFalse(Calibration.freezes(Candidate(Candidate.Kind.JPEG, 1, pinned = true), shownFrozen = true))
+        // Kept and drawn sharpened: no copy; sharpening on the CPU is timed apart, the copy with the resample.
+        assertFalse(Calibration.freezes(keptSharp, shownFrozen = true))
+        assertFalse(Calibration.freezes(sharpen(4, true), shownFrozen = true))
         assertTrue(BitmapUtils.freezesShown(33))
         assertFalse(BitmapUtils.freezesShown(32))
     }
@@ -429,7 +511,9 @@ class CalibrationTest {
     @Test
     fun theMethodIsPinnedToItsVersion() {
         // Never edit a pinned hash: a change to the method bumps Calibration.VERSION and pins its hash beside the others.
-        val pinned = mapOf(3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8, 9 to PINNED_V9)
+        val pinned = mapOf(
+            3 to PINNED_V3, 4 to PINNED_V4, 5 to PINNED_V5, 6 to PINNED_V6, 7 to PINNED_V7, 8 to PINNED_V8, 9 to PINNED_V9
+        )
         val hash = "%08x".format(Calibrator.method().hashCode())
         assertEquals("The calibration method changed: bump Calibration.VERSION and pin $hash for it", pinned[Calibration.VERSION], hash)
         assertEquals(pinned.size, pinned.values.toSet().size)

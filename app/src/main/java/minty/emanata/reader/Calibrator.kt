@@ -18,12 +18,15 @@ import android.os.Process
 import android.os.SystemClock
 import android.util.Log
 import android.view.Display
+import androidx.annotation.RequiresApi
 import com.awxkee.jxlcoder.JxlChannelsConfiguration
 import com.awxkee.jxlcoder.JxlCoder
 import com.awxkee.jxlcoder.JxlCompressionOption
 import com.awxkee.jxlcoder.JxlDecodingSpeed
 import com.awxkee.jxlcoder.JxlEffort
 import minty.emanata.compact.LibJxl
+import minty.emanata.ui.OffscreenDraw
+import minty.emanata.ui.PageShader
 import minty.emanata.util.Traces
 import org.json.JSONArray
 import org.json.JSONObject
@@ -387,9 +390,10 @@ object Calibrator : CalibrationControl {
             if (!ready) return probe.why ?: "stopped"
             val cores = CpuCores.device
             // Platform JPEG is timed only where there are large cores to pin it to.
+            val gpuKeep = NativeResampler.keepUsable()
             val candidates = Calibration.candidates(
                 cores, Runtime.getRuntime().availableProcessors(), gpu = true, jxl = probe.hasJxl, jpeg = cores.big != 0L && probe.hasJpeg,
-                gpuKeep = NativeResampler.keepUsable()
+                gpuKeep = gpuKeep, drawSharpen = gpuKeep && Calibration.KEEPS_SHARPENED && probe.drawsSharpened()
             )
             val before = tuning ?: Tuning.defaults(CpuCores.device, Runtime.getRuntime().availableProcessors())
             val run = CalibrationRun(
@@ -495,7 +499,9 @@ object Calibrator : CalibrationControl {
      * decode timings use. Encoded pages are kept in the cache for [pageFingerprint] (this
      * install and system build, whose drawing and encoders make them). A resample into a
      * software bitmap is timed with the immutable copy the reader makes of each page it shows,
-     * where it makes one ([Calibration.freezes]); output kept on the GPU makes none.
+     * where it makes one ([Calibration.freezes]); output kept on the GPU makes none, and is drawn
+     * once through the views' 1:1 sharpening shader, off screen, for sharpened pages
+     * ([Candidate.sharpened], [SharpDraw]). Sharpening on the CPU sharpens the target in place.
      */
     private class DeviceProbe(
         private val context: Context,
@@ -688,6 +694,28 @@ object Calibrator : CalibrationControl {
         /** Whether the reader shows software pages through an immutable copy here ([BitmapUtils.freezesShown]). */
         private val freezesShown = BitmapUtils.freezesShown()
 
+        /** What kept pages are drawn sharpened through ([drawsSharpened]); null until made, or where it cannot be. */
+        private var sharpDraw: AutoCloseable? = null
+
+        /**
+         * True when a kept page can be drawn here as the views draw a sharpened one: where they
+         * sharpen kept pages ([NativeResampler.sharpensAtDraw]) and the shader builds and draws
+         * off screen at the target's size. Made once, after [awaitPages], before timing.
+         */
+        fun drawsSharpened(): Boolean {
+            if (!NativeResampler.sharpensAtDraw || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+            val out = dst ?: return false
+            sharpDraw = runCatching { SharpDraw(out.width, out.height) }
+                .onFailure { Log.w(TAG, "Sharpening as kept pages are drawn cannot be timed", it) }.getOrNull()
+            return sharpDraw != null
+        }
+
+        /** [kept] drawn once at 1:1 through the sharpening shader ([sharpDraw]), waited for; false when it could not be. */
+        private fun drawnSharpened(kept: Bitmap): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+            return (sharpDraw as? SharpDraw)?.draw(kept) == true
+        }
+
         /** An immutable copy of [out] made as the reader makes one of each software page it shows, then dropped; false when it fails. */
         private fun frozen(out: Bitmap): Boolean {
             val copy = out.copy(out.config ?: Bitmap.Config.ARGB_8888, false) ?: return false
@@ -715,12 +743,17 @@ object Calibrator : CalibrationControl {
             val t0 = System.nanoTime()
             val ok = when (candidate.kind) {
                 Candidate.Kind.PIXELS -> if (candidate.kept) {
-                    // As a page shown gets it: a hardware bitmap made, then let go of.
+                    // As a page shown gets it: a hardware bitmap made (and drawn sharpened), then let go of.
                     val out = dst ?: return null
-                    NativeResampler.resampleKept(
+                    val kept = NativeResampler.resampleKept(
                         src ?: return null, Resampler.Window.of(PAGE_W, PAGE_H), out.width, out.height, false, Scaling.DEFAULT,
                         urgent = { true }, pin = candidate.pinned
-                    )?.recycle() != null
+                    )
+                    try {
+                        kept != null && (!candidate.sharpened || drawnSharpened(kept))
+                    } finally {
+                        kept?.recycle()
+                    }
                 } else {
                     val out = dst ?: return null
                     NativeResampler.resample(
@@ -739,6 +772,13 @@ object Calibrator : CalibrationControl {
                 Candidate.Kind.JPEG -> {
                     val bytes = jpeg ?: return null
                     PlatformPages.placed(candidate.pinned) { runCatching { decodeJpeg(bytes) }.getOrDefault(false) }
+                }
+                Candidate.Kind.SHARPEN -> {
+                    // As the reader sharpens a software page: in place, on the workers it resampled on.
+                    val out = dst ?: return null
+                    NativeResampler.sharpen(
+                        out, Rcas.amount(100), engine = PixelEngine.NATIVE, urgent = { true }, workers = candidate.threads, pin = candidate.pinned
+                    )
                 }
             }
             val wall = (System.nanoTime() - t0) / 1e6
@@ -891,6 +931,8 @@ object Calibrator : CalibrationControl {
          */
         fun release() {
             released = true
+            sharpDraw?.close()
+            sharpDraw = null
             val t = preparing
             t?.join(RELEASE_WAIT_MS)
             if (LibPixels.loaded) LibPixels.ledger(false)
@@ -937,4 +979,23 @@ object Calibrator : CalibrationControl {
     /** How often a launch starts a run sent to the background again ([resumeInBackground]). */
     private const val BACKGROUND_TRIES = 3
     private const val IDLE_WINDOW_MS = 300L
+
+    /**
+     * Draws a kept page once at 1:1 through the views' sharpening shader ([PageShader.Kernel.NEAREST]
+     * with sharpening, at full strength), off screen into a [width] x [height] buffer, and waits
+     * for the GPU: what showing a sharpened page kept on the GPU adds to its resample.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private class SharpDraw(width: Int, height: Int) : AutoCloseable {
+        private val shader = PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true)
+        private val offscreen = OffscreenDraw(width, height)
+
+        fun draw(page: Bitmap): Boolean = try {
+            offscreen.draw { it.drawRect(0f, 0f, page.width.toFloat(), page.height.toFloat(), shader.paint(page, null, 255, amount = Rcas.amount(100))) }
+        } finally {
+            shader.clear()
+        }
+
+        override fun close() = offscreen.close()
+    }
 }

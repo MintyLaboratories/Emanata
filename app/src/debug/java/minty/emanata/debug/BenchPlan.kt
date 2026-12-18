@@ -30,6 +30,8 @@ internal data class BenchPlan(
     /**
      * How pages are turned: [TAP] (the tap zones), [KEY] (a volume key, no gesture wait) or [DRAG]
      * (slow drags of most of a screen); [CONTINUOUS], which has no tap zones, takes [DRAG] for [TAP].
+     * [ZOOM] taps too, after zooming in by a double tap at the middle, panning and zooming out
+     * again before each turn (paged only; [CONTINUOUS] takes [DRAG]).
      */
     val input: String = TAP,
     /** The page a book opens at. */
@@ -70,7 +72,7 @@ internal data class BenchPlan(
     /** Whether its workers are pinned to large or little cores ([NativeResampler.pinned]); null keeps it. */
     val pinned: Boolean? = null,
     /**
-     * Whether plain pages shown keep the GPU's output on the GPU ([NativeResampler.keeps]), with
+     * Whether pages shown keep the GPU's output on the GPU ([NativeResampler.keeps]), with
      * [engine] the GPU; null keeps it. With [engine] or this given, every page class shown goes
      * as [engine] ([screen]).
      */
@@ -130,10 +132,14 @@ internal data class BenchPlan(
         const val TAP = "tap"
         const val KEY = "key"
         const val DRAG = "drag"
+        const val ZOOM = "zoom"
 
-        /** Pages shown of every class resampled with [engine], its caller [gpuPinned]; plain ones kept on the GPU when [keep] and [engine] is the GPU. */
+        /**
+         * Pages shown of every class resampled with [engine], its caller [gpuPinned]; kept on the GPU when [keep] and
+         * [engine] is the GPU (sharpened ones where views sharpen as they draw, [NativeResampler.keeps]).
+         */
         fun screen(engine: PixelEngine, gpuPinned: Boolean, keep: Boolean): Map<PageClass, ScreenPick> = PageClass.entries.associateWith {
-            ScreenPick(engine, gpuPinned, kept = keep && it == PageClass.PLAIN && engine == PixelEngine.GPU)
+            ScreenPick(engine, gpuPinned, kept = keep && engine == PixelEngine.GPU)
         }
 
         /** Orientations by name: `portrait`, `landscape`, or `any` (as the device is held). */
@@ -164,8 +170,8 @@ internal data class BenchPlan(
             val layout = intent.getStringExtra("layout") ?: PAGED
             if (layout !in setOf(PAGED, TWO, CONTINUOUS)) return null
             val asked = intent.getStringExtra("input") ?: TAP
-            if (asked !in setOf(TAP, KEY, DRAG)) return null
-            val input = if (asked == TAP && layout == CONTINUOUS) DRAG else asked
+            if (asked !in setOf(TAP, KEY, DRAG, ZOOM)) return null
+            val input = if ((asked == TAP || asked == ZOOM) && layout == CONTINUOUS) DRAG else asked
             val orientation = ORIENTATIONS[intent.getStringExtra("orientation") ?: "portrait"] ?: return null
             val fresh = intent.getBooleanExtra("fresh", false)
             val engine = intent.getStringExtra("engine")?.let { PixelEngine.of(it) ?: return null }

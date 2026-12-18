@@ -18,13 +18,18 @@ import androidx.annotation.RequiresApi
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import minty.emanata.R
+import minty.emanata.reader.BitmapUtils
+import minty.emanata.reader.Calibration
 import minty.emanata.reader.Calibrator
 import minty.emanata.reader.LibPixels
 import minty.emanata.reader.NativeResampler
 import minty.emanata.reader.PixelEngine
 import minty.emanata.reader.Rcas
+import minty.emanata.reader.Resampler
 import minty.emanata.reader.ScaleFilter
+import minty.emanata.reader.Scaling
 import minty.emanata.reader.SyntheticPage
+import minty.emanata.ui.OffscreenDraw
 import minty.emanata.ui.PageShader
 import org.json.JSONObject
 import java.io.File
@@ -39,7 +44,7 @@ import kotlin.random.Random
  * against its Kotlin model ([Rcas]) and times it on synthetic pages. Only the shell may start it:
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.SharpenCheckService
- *  [--es do check|shader|time|all] [--ei reps 10] [--ei strength 50]`
+ *  [--es do check|shader|time|draw|all] [--ei reps 10] [--ei strength 50]`
  *
  * - check: noise images (translucent pixels and flat rows among them) of many shapes, at
  *   strengths 0, 35 and 100 %, without and with strips past their edges, on 1 and 4 workers:
@@ -48,6 +53,14 @@ import kotlin.random.Random
  * - shader (API 33+): the GPU zoom shader ([PageShader]) built with sharpening for every filter,
  *   with and without anti-ringing and the color stage; a build the platform's compiler refuses
  *   is reported with its error.
+ * - draw (API 33+): a page as calibration's (2000 x 3000 synthetic, shrunk to fit the screen held
+ *   upright), resampled on the CPU and, where the GPU keeps its output, kept on the GPU, each drawn
+ *   at 1:1 through the views' sharpening shader off screen ([OffscreenDraw]) at full strength and
+ *   read back: the largest channel difference from native sharpening of the same pixels, pixels
+ *   off, mean difference. Then `reps` interleaved off-screen draws of the kept page (else the CPU's)
+ *   at the screen's size, median ms until the GPU finished: 1:1 plain and sharpened, enlarged 2.5x
+ *   through the zoom shader (Lanczos3) plain and sharpened, and a software page's first draw (a
+ *   new immutable copy each time, uploaded as it is drawn).
  * - time: a 2160 x 3840 page (4K, upright) and a 1848 x 2960 one (the reference tablet's
  *   screen), each sharpened `reps` times after 2 warm-up rounds on the workers pages use
  *   (one per large core, pinned) and on one: median wall and process CPU ms per page, the
@@ -72,6 +85,7 @@ class SharpenCheckService : Service() {
                     log(JSONObject().put("loaded", LibPixels.loaded).put("threads", NativeResampler.threads).put("conditions", conditions()))
                     if (what == "check" || what == "all") check()
                     if ((what == "shader" || what == "all") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) shaders()
+                    if ((what == "draw" || what == "all") && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) draws(reps)
                     if (what == "time" || what == "all") time(reps, strength)
                 } catch (t: Throwable) {
                     log(JSONObject().put("failed", "${t.javaClass.simpleName}: ${t.message}"))
@@ -179,6 +193,117 @@ class SharpenCheckService : Service() {
             val error = runCatching { PageShader(PageShader.Kernel.FILTERED, colored, filter, antiRing, sharpen = true) }.exceptionOrNull()
             log(JSONObject().put("shader", filter.key).put("antiRing", antiRing).put("colored", colored).put("built", error == null).put("error", error?.message))
         }
+        for (colored in listOf(false, true)) {
+            val error = runCatching { PageShader(PageShader.Kernel.NEAREST, colored, sharpen = true) }.exceptionOrNull()
+            log(JSONObject().put("shader", "1:1").put("colored", colored).put("built", error == null).put("error", error?.message))
+        }
+    }
+
+    // ------------------------------------------------------------------ draw
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun draws(reps: Int) {
+        val (sw, sh) = Calibrator.screenSize(this)
+        val (w, h) = Calibration.target(sw, sh, 2000, 3000)
+        val src = SyntheticPage.draw(2000, 3000)
+        val window = Resampler.Window.of(2000, 3000)
+        val soft = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        NativeResampler.resample(src, soft, window, false, Scaling.DEFAULT, engine = PixelEngine.NATIVE, urgent = { true })
+        val kept = if (NativeResampler.keepUsable()) NativeResampler.resampleKept(src, window, w, h, false, Scaling.DEFAULT, urgent = { true }) else null
+        src.recycle()
+        val point = PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true)
+        val amount = Rcas.amount(100)
+        OffscreenDraw(w, h).use { offscreen ->
+            for ((name, page) in listOf("cpu" to soft, "kept" to kept)) {
+                if (page == null) {
+                    log(JSONObject().put("draw", name).put("kept", false))
+                    continue
+                }
+                val pixels = if (BitmapUtils.isHardware(page)) BitmapUtils.readBack(page) else page
+                val reference = pixels.copy(Bitmap.Config.ARGB_8888, true)
+                if (pixels !== page) pixels.recycle()
+                val native = NativeResampler.sharpen(reference, amount, engine = PixelEngine.NATIVE, urgent = { true })
+                val drawn = offscreen.drawn { it.drawRect(0f, 0f, w.toFloat(), h.toFloat(), point.paint(page, null, 255, amount = amount)) }
+                point.clear()
+                if (drawn == null) {
+                    log(JSONObject().put("draw", name).put("drawn", false))
+                } else {
+                    val got = held(drawn)
+                    val want = held(reference)
+                    var worst = 0
+                    var off = 0L
+                    var sum = 0L
+                    for (k in got.indices) {
+                        val d = channelDiff(got[k], want[k])
+                        if (d > 0) off++
+                        if (d > worst) worst = d
+                        for (s in 0..16 step 8) sum += kotlin.math.abs(((got[k] shr s) and 0xFF) - ((want[k] shr s) and 0xFF))
+                    }
+                    log(
+                        JSONObject().put("draw", name).put("size", "${w}x$h").put("hardware", BitmapUtils.isHardware(page)).put("native", native)
+                            .put("maxDiff", worst).put("pixelsOff", off).put("meanDiff", sum.toDouble() / (got.size * 3L)).put("ok", native && worst <= 1)
+                    )
+                    drawn.recycle()
+                }
+                reference.recycle()
+            }
+            drawTimes(offscreen, kept ?: soft.copy(Bitmap.Config.ARGB_8888, false), soft, reps)
+        }
+        kept?.recycle()
+        soft.recycle()
+    }
+
+    /**
+     * [page] drawn off screen at [offscreen]'s size, `reps` times each way, interleaved after 2 warm-up
+     * rounds: median, least and most ms until the GPU finished. [soft], a software page, is copied anew
+     * for each of its first draws.
+     */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun drawTimes(offscreen: OffscreenDraw, page: Bitmap, soft: Bitmap, reps: Int) {
+        val w = offscreen.width.toFloat()
+        val h = offscreen.height.toFloat()
+        val point = PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true)
+        val zoom = PageShader(PageShader.Kernel.FILTERED, colored = false, ScaleFilter.LANCZOS3)
+        val zoomSharp = PageShader(PageShader.Kernel.FILTERED, colored = false, ScaleFilter.LANCZOS3, sharpen = true)
+        val amount = Rcas.amount(100)
+        val scale = 2.5f
+        val plain = android.graphics.Paint()
+        fun zoomed(shader: PageShader): (android.graphics.Canvas) -> Unit = { c ->
+            c.translate(-w * (scale - 1) / 2, -h * (scale - 1) / 2)
+            c.scale(scale, scale)
+            c.drawRect(0f, 0f, page.width.toFloat(), page.height.toFloat(), shader.paint(page, null, 255, amount = amount, stepX = 1 / scale, stepY = 1 / scale))
+        }
+        val ways = linkedMapOf<String, () -> Boolean>(
+            "1:1 plain" to { offscreen.draw { it.drawBitmap(page, 0f, 0f, plain) } },
+            "1:1 sharpened" to { offscreen.draw { it.drawRect(0f, 0f, w, h, point.paint(page, null, 255, amount = amount)) } },
+            "2.5x lanczos3" to { offscreen.draw(zoomed(zoom)) },
+            "2.5x lanczos3 sharpened" to { offscreen.draw(zoomed(zoomSharp)) },
+            "software first draw" to {
+                val fresh = soft.copy(Bitmap.Config.ARGB_8888, false)
+                try {
+                    offscreen.draw { it.drawBitmap(fresh, 0f, 0f, plain) }
+                } finally {
+                    fresh.recycle()
+                }
+            }
+        )
+        val times = ways.keys.associateWith { ArrayList<Double>() }
+        val before = thermal()
+        var failed = 0
+        repeat(reps + 2) { rep ->
+            for ((name, way) in ways) {
+                val t0 = SystemClock.elapsedRealtimeNanos()
+                if (!way()) failed++
+                val ms = (SystemClock.elapsedRealtimeNanos() - t0) / 1e6
+                if (rep >= 2) times.getValue(name) += ms
+            }
+        }
+        listOf(point, zoom, zoomSharp).forEach { it.clear() }
+        log(
+            JSONObject().put("drawTimes", "${offscreen.width}x${offscreen.height}").put("hardware", BitmapUtils.isHardware(page)).put("reps", reps)
+                .put("failed", failed).put("ms", JSONObject().apply { times.forEach { (k, v) -> put(k, summary(v)) } })
+                .put("thermalBefore", before).put("thermalAfter", thermal()).put("conditions", conditions())
+        )
     }
 
     // ------------------------------------------------------------------ time

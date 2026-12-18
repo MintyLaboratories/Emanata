@@ -81,8 +81,9 @@ data class Tuning(
 
 /**
  * The kinds of page shown that calibration picks an engine for apart: shown as resampled
- * ([PLAIN]), or sharpened after scaling ([SHARPENED], [Scaling.sharpen] above 0), which today
- * reads the resampled pixels on the CPU.
+ * ([PLAIN]), or sharpened after scaling ([SHARPENED], [Scaling.sharpen] above 0): on the CPU
+ * after a software resample or, kept on the GPU, by the view as it draws the page
+ * ([NativeResampler.sharpensAtDraw]).
  */
 enum class PageClass(val key: String) {
     PLAIN("plain"),
@@ -119,14 +120,19 @@ data class ScreenPick(val engine: PixelEngine, val gpuPinned: Boolean, val kept:
 /**
  * A setup calibration times: resampling ([PIXELS]) or JPEG XL decoding ([JXL]) on [threads]
  * workers, or the GPU with its calling thread, its output copied back or, [kept], left on the
- * GPU; or a platform JPEG decode ([JPEG]), its thread pinned or not.
+ * GPU, and with [sharpened] then drawn once at 1:1 through the sharpening shader, as a
+ * sharpened page kept on the GPU is shown; sharpening a resampled page on the CPU ([SHARPEN])
+ * on [threads] workers; or a platform JPEG decode ([JPEG]), its thread pinned or not.
  */
-data class Candidate(val kind: Kind, val threads: Int, val pinned: Boolean, val gpu: Boolean = false, val kept: Boolean = false) {
-    enum class Kind(val key: String) { PIXELS("pixels"), JXL("jxl"), JPEG("jpeg") }
+data class Candidate(
+    val kind: Kind, val threads: Int, val pinned: Boolean, val gpu: Boolean = false, val kept: Boolean = false, val sharpened: Boolean = false
+) {
+    enum class Kind(val key: String) { PIXELS("pixels"), JXL("jxl"), JPEG("jpeg"), SHARPEN("sharpen") }
 
     val key: String get() {
         val on = if (pinned) "big" else "any"
         return when {
+            gpu && kept && sharpened -> "${kind.key}/gpukeep-sharpen/$on"
             gpu && kept -> "${kind.key}/gpukeep/$on"
             gpu -> "${kind.key}/gpu/$on"
             kind == Kind.JPEG -> "${kind.key}/$on"
@@ -178,6 +184,15 @@ object Calibration {
      */
     const val VERSION = 9
 
+    /**
+     * Whether calibration times sharpened pages kept on the GPU and sharpened as they are drawn
+     * ([Candidate.sharpened], [Candidate.Kind.SHARPEN]) and may pick them for sharpened pages
+     * shown ([sharpenedPick]). Off: such pages cost more per frame than the one draw timed
+     * (docs/formats.md), so sharpened pages take the software pick. Turning it on changes the
+     * method ([VERSION]).
+     */
+    const val KEEPS_SHARPENED = false
+
     /** Rounds a run times every setup in ([CalibrationRun]). */
     const val ROUNDS = 5
 
@@ -197,16 +212,23 @@ object Calibration {
             CpuCores(intArrayOf(765, 765, 765, 765, 765, 765, 1024, 1024)),
             CpuCores(IntArray(0))
         )
-        val setups = chips.joinToString(";") { c -> candidates(c, 8, gpu = true, jxl = true, jpeg = true, gpuKeep = true).joinToString(",") { it.key } }
-        return listOf(
-            setups, TOLERANCE, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
-            OTHERS_SHARE, OTHERS_FLOOR_MS, HOUSEKEEPING.sorted(), REST_SHARE, REST_MIN_MS, REST_MAX_MS, LIGHT, HOT, BATTERY_LIGHT_C, BATTERY_HOT_C,
-            SPREAD_MADS, ROUNDS, RETRIES, NativeResampler.GPU_REVISION, PageClass.entries.map { it.key }, FREEZE
+        val setups = chips.joinToString(";") { c ->
+            candidates(c, 8, gpu = true, jxl = true, jpeg = true, gpuKeep = true, drawSharpen = KEEPS_SHARPENED).joinToString(",") { it.key }
+        }
+        return (
+            listOf(
+                setups, TOLERANCE, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
+                OTHERS_SHARE, OTHERS_FLOOR_MS, HOUSEKEEPING.sorted(), REST_SHARE, REST_MIN_MS, REST_MAX_MS, LIGHT, HOT, BATTERY_LIGHT_C, BATTERY_HOT_C,
+                SPREAD_MADS, ROUNDS, RETRIES, NativeResampler.GPU_REVISION, PageClass.entries.map { it.key }, FREEZE
+            ) + listOfNotNull(SHARPENED_COST.takeIf { KEEPS_SHARPENED })
         ).joinToString("|")
     }
 
     /** What [freezes] adds to a timing, for [method]. */
     private const val FREEZE = "software pixels + immutable copy where shown frozen"
+
+    /** What a sharpened page shown costs each way ([sharpenedPick]), for [method]. */
+    private const val SHARPENED_COST = "sharpened: software pixels + cpu sharpen on its workers; kept + one sharpened 1:1 draw"
 
     /**
      * True when a run of [candidate] also pays the immutable copy the reader makes of each
@@ -268,9 +290,14 @@ object Calibration {
      * left to the system. The GPU's calling thread is timed left to the system and, where there are large cores, pinned there as one worker. With [jpeg], a platform JPEG decode of a 4K-class page pinned to the large cores and
      * one left to the system, where there are large cores to pin to. With [gpuKeep] (where
      * the GPU can keep its output, [NativeResampler.keepUsable]), the GPU keeping its output
-     * is timed too, placed alike, for plain pages shown ([tuning]).
+     * is timed too, placed alike, for plain pages shown ([tuning]); with [drawSharpen] as well
+     * (where views sharpen kept pages as they draw them, [NativeResampler.sharpensAtDraw]), for
+     * sharpened pages shown, the GPU keeping its output and drawing it once sharpened, placed
+     * alike, and sharpening on the CPU on each worker count resampling is timed on ([sharpenedPick]).
      */
-    fun candidates(cores: CpuCores, processors: Int, gpu: Boolean, jxl: Boolean, jpeg: Boolean = false, gpuKeep: Boolean = false): List<Candidate> {
+    fun candidates(
+        cores: CpuCores, processors: Int, gpu: Boolean, jxl: Boolean, jpeg: Boolean = false, gpuKeep: Boolean = false, drawSharpen: Boolean = false
+    ): List<Candidate> {
         val all = processors.coerceAtLeast(1)
         val big = NativeResampler.defaultThreads(cores, all)
         fun of(kind: Candidate.Kind, counts: List<Int>) = counts.filter { it in 1..all }.distinct().sorted()
@@ -279,6 +306,10 @@ object Calibration {
         val placed = listOf(false, true).filter { !it || cores.big != 0L }
         if (gpu) out += placed.map { Candidate(Candidate.Kind.PIXELS, 1, pinned = it, gpu = true) }
         if (gpu && gpuKeep) out += placed.map { Candidate(Candidate.Kind.PIXELS, 1, pinned = it, gpu = true, kept = true) }
+        if (gpu && gpuKeep && drawSharpen) {
+            out += placed.map { Candidate(Candidate.Kind.PIXELS, 1, pinned = it, gpu = true, kept = true, sharpened = true) }
+            out += of(Candidate.Kind.SHARPEN, listOf(1, 2, big, all))
+        }
         if (jxl) out += of(Candidate.Kind.JXL, listOf(2, big, all))
         if (jpeg && cores.big != 0L) out += listOf(Candidate(Candidate.Kind.JPEG, 1, pinned = true), Candidate(Candidate.Kind.JPEG, 1, pinned = false))
         return out
@@ -345,28 +376,30 @@ object Calibration {
      * workers' setup even when the GPU wins, since the GPU falls back to it, and the GPU's
      * caller placed as its fastest, least costly timing was. [Tuning.engine], for software
      * bitmaps, is the GPU copying its output back against the CPU. Each [PageClass] shown gets
-     * its own pick ([Tuning.screen]): sharpened pages, whose sharpening reads the pixels on the
-     * CPU, take [Tuning.engine]; plain pages also weigh the GPU keeping its output
+     * its own pick ([Tuning.screen]): plain pages also weigh the GPU keeping its output
      * ([Candidate.kept]) against the CPU by the same [gpuWins], and where both GPU setups win,
-     * the one [pick] prefers. Kinds [timings] leave untimed keep [before]'s setup; the timed
-     * ones ignore it.
+     * the one [pick] prefers; sharpened pages likewise, each way with its sharpening's cost
+     * ([sharpenedPick]). Kinds [timings] leave untimed keep [before]'s setup; the timed ones
+     * ignore it.
      */
     fun tuning(timings: List<Timing>, before: Tuning): Tuning {
         var t = before
         val pixels = timings.filter { it.candidate.kind == Candidate.Kind.PIXELS }
         val cpu = pixels.filter { !it.candidate.gpu }
-        pick(cpu)?.candidate?.let { c ->
+        val cpuPick = pick(cpu)
+        cpuPick?.candidate?.let { c ->
             t = t.copy(engine = PixelEngine.NATIVE, pixelThreads = c.threads, pixelPinned = c.pinned)
         }
         val copied = pick(pixels.filter { it.candidate.gpu && !it.candidate.kept })?.takeIf { gpuWins(it, cpu) }
         if (copied != null) t = t.copy(engine = PixelEngine.GPU, gpuPinned = copied.candidate.pinned)
         if (pixels.isNotEmpty()) {
             val software = ScreenPick(t.engine, t.gpuPinned)
-            val kept = pick(pixels.filter { it.candidate.gpu && it.candidate.kept })?.takeIf { gpuWins(it, cpu) }
+            val kept = pick(pixels.filter { it.candidate.gpu && it.candidate.kept && !it.candidate.sharpened })?.takeIf { gpuWins(it, cpu) }
             val plain = if (kept != null && (copied == null || pick(listOf(copied, kept)) === kept)) {
                 ScreenPick(PixelEngine.GPU, kept.candidate.pinned, kept = true)
             } else software
-            t = t.copy(screen = mapOf(PageClass.PLAIN to plain, PageClass.SHARPENED to software))
+            val sharpened = sharpenedPick(timings, cpu, copied, cpuPick?.candidate) ?: software
+            t = t.copy(screen = mapOf(PageClass.PLAIN to plain, PageClass.SHARPENED to sharpened))
         }
         val jxl = timings.filter { it.candidate.kind == Candidate.Kind.JXL }
         pick(jxl)?.candidate?.let { c ->
@@ -374,6 +407,35 @@ object Calibration {
         }
         return t.copy(jpegPinned = jpegPinned(timings, before.jpegPinned))
     }
+
+    /**
+     * The pick for sharpened pages shown when the GPU keeping its output and the view
+     * sharpening it as it draws it wins ([Candidate.sharpened]: the kept resample and one
+     * sharpened draw at 1:1); null leaves them to the software pick. Software pages pay the
+     * CPU's sharpening on top of their resample, as the reader sharpens them: each CPU setup
+     * on its own workers ([Candidate.Kind.SHARPEN] at the same count and placement), the GPU
+     * copying back ([copied], when it won) on the workers of [cpuPick]. The kept setup must
+     * beat every CPU setup so charged by [gpuWins] and, against [copied], be the one [pick]
+     * prefers of the two. Null too when the kept setup or any of that sharpening is untimed.
+     */
+    internal fun sharpenedPick(timings: List<Timing>, cpu: List<Timing>, copied: Timing?, cpuPick: Candidate?): ScreenPick? {
+        val kept = pick(timings.filter { it.candidate.kind == Candidate.Kind.PIXELS && it.candidate.sharpened }) ?: return null
+        val sharpens = timings.filter { it.candidate.kind == Candidate.Kind.SHARPEN }
+        fun sharpen(c: Candidate) = sharpens.firstOrNull { it.candidate.threads == c.threads && it.candidate.pinned == c.pinned }
+        val cpuSharp = cpu.map { t -> t + (sharpen(t.candidate) ?: return null) }
+        if (cpuSharp.isEmpty() || !gpuWins(kept, cpuSharp)) return null
+        if (copied != null) {
+            val copiedSharp = copied + (sharpen(cpuPick ?: return null) ?: return null)
+            if (pick(listOf(copiedSharp, kept)) !== kept) return null
+        }
+        return ScreenPick(PixelEngine.GPU, kept.candidate.pinned, kept = true)
+    }
+
+    /** [this] and [other] run one after the other: times and spreads added, [this]'s candidate. */
+    private operator fun Timing.plus(other: Timing): Timing = Timing(
+        candidate, wallMs + other.wallMs, cpuMs + other.cpuMs, wallSpreadMs + other.wallSpreadMs, cpuSpreadMs + other.cpuSpreadMs,
+        weightedMs + other.weightedMs, weightedSpreadMs + other.weightedSpreadMs
+    )
 
     /**
      * The size a [width] x [height] page is shrunk to on a [screenW] x [screenH] screen held

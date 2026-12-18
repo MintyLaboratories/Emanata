@@ -373,8 +373,37 @@ object NativeResampler {
     @Volatile
     var screen: Map<PageClass, ScreenPick> = emptyMap()
 
-    /** The pick for pages shown of [pageClass] when it keeps the GPU's output on the GPU ([resampleKept]); else null. */
-    fun keeps(pageClass: PageClass): ScreenPick? = screen[pageClass]?.takeIf { it.kept }
+    /**
+     * The pick for pages shown of [pageClass] when it keeps the GPU's output on the GPU
+     * ([resampleKept]); else null. Sharpened pages stay on the GPU only where the views sharpen
+     * them as they draw them ([sharpensAtDraw]).
+     */
+    fun keeps(pageClass: PageClass): ScreenPick? =
+        screen[pageClass]?.takeIf { it.kept && (pageClass != PageClass.SHARPENED || sharpensAtDraw) }
+
+    /**
+     * True where pages kept on the GPU unsharpened can be sharpened as they are drawn: Android
+     * 13 and later (runtime shaders), until a view found its sharpening shader failing
+     * ([drawSharpeningFailed]).
+     */
+    val sharpensAtDraw: Boolean
+        get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !drawSharpeningOff
+
+    @Volatile
+    private var drawSharpeningOff = false
+
+    /** A view could not sharpen pages as it draws them: sharpened pages shown resample into software bitmaps from now on, sharpened on the CPU. */
+    fun drawSharpeningFailed() {
+        if (drawSharpeningOff) return
+        drawSharpeningOff = true
+        Log.w(TAG, "Sharpening as pages are drawn failed: sharpened pages go the usual way")
+    }
+
+    /** Forgets [drawSharpeningFailed]; for tests. */
+    @VisibleForTesting
+    internal fun forgetDrawSharpening() {
+        drawSharpeningOff = false
+    }
 
     /** How pages shown of each class were last resampled, as logged ([shown]). */
     private val shownHow = ConcurrentHashMap<PageClass, String>()

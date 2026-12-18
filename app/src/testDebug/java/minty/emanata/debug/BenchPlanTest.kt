@@ -71,6 +71,13 @@ class BenchPlanTest {
     }
 
     @Test
+    fun zoomingInputIsPagedOnly() {
+        assertEquals(BenchPlan.ZOOM, BenchPlan.of(read().putExtra("input", "zoom"))!!.input)
+        assertEquals(BenchPlan.DRAG, BenchPlan.of(read().putExtra("input", "zoom").putExtra("layout", "continuous"))!!.input)
+        assertNull(BenchPlan.of(read().putExtra("input", "pinch")))
+    }
+
+    @Test
     fun unknownValuesRefuseThePlan() {
         assertNull(BenchPlan.of(read().putExtra("platformcores", "little")))
         assertNull(BenchPlan.of(read().putExtra("seams", "maybe")))
@@ -80,10 +87,9 @@ class BenchPlanTest {
     }
 
     @Test
-    fun anEngineGivenSetsEveryPageClassAndKeepsPlainPagesOnlyOnTheGpu() {
+    fun anEngineGivenSetsEveryPageClassAndKeepsPagesOnlyOnTheGpu() {
         val gpu = BenchPlan.screen(PixelEngine.GPU, gpuPinned = false, keep = true)
-        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true), gpu[PageClass.PLAIN])
-        assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = false), gpu[PageClass.SHARPENED])
+        assertEquals(PageClass.entries.associateWith { ScreenPick(PixelEngine.GPU, gpuPinned = false, kept = true) }, gpu)
         val native = BenchPlan.screen(PixelEngine.NATIVE, gpuPinned = true, keep = true)
         assertEquals(PageClass.entries.associateWith { ScreenPick(PixelEngine.NATIVE, gpuPinned = true) }, native)
         assertEquals(ScreenPick(PixelEngine.GPU, gpuPinned = true), BenchPlan.screen(PixelEngine.GPU, gpuPinned = true, keep = false)[PageClass.PLAIN])

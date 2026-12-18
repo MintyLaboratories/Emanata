@@ -87,7 +87,7 @@ Three engines do the scaling:
 
 | Engine | Code | When it runs |
 |---|---|---|
-| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, and where calibration finds it more than 1.7x as fast as the GPU |
+| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, where calibration finds it more than 1.7x as fast as the GPU, and where the GPU path is unavailable or fails |
 | Kotlin | `Resampler` | Where the native code cannot load |
 | GPU | `src/main/cpp/resample_gpu.c` | Once calibrated, unless the CPU is more than 1.7x as fast |
 

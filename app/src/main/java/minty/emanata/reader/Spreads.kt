@@ -15,7 +15,8 @@ import java.util.Locale
  * number right after its page number, one higher (`-023-024`, `p190-p191`, `22+23`),
  * where neither number is a page of its own.
  *
- * Shown alone: the first page (an option), cover blocks and variant covers, inserted
+ * Shown alone: the first page (an option; off, the second page may pair with it whatever
+ * its kind), cover blocks and variant covers, inserted
  * pages (`156b`), wide pages, filename spreads, scanner tags at the end and pages
  * outside any family. Pairing restarts after each of them. Within a run of story
  * pages, the left pages' parity comes from the seams between them when they tell
@@ -452,34 +453,53 @@ object Spreads {
     /**
      * [pages], the first one moved into the second's run without [Options.coverAlone]: in its
      * group and folder, numbered just before it (unnumbered before unnumbered pages), so it
-     * pairs as a page 000 would. Unchanged when it already belongs to that run.
+     * pairs as a page 000 would. When the second is numbered 0, its group's numbers move up by
+     * two first, which keeps every parity. Unchanged when the first already sits just before it.
      */
     private fun firstJoined(pages: List<Page>, options: Options): List<Page> {
         if (options.coverAlone || pages.size < 2) return pages
         val first = pages[0]
         val next = pages[1]
-        if (first.group == next.group && first.dir == next.dir && (first.number >= 0 || next.number < 0)) return pages
-        val number = if (next.number >= 1) next.number - 1 else -1
-        val joined = first.copy(family = next.family, group = next.group, number = number, last = number, dir = next.dir)
-        return listOf(joined) + pages.subList(1, pages.size)
+        val sameRun = first.group == next.group && first.dir == next.dir
+        if (next.number < 0) {
+            if (sameRun) return pages
+            return listOf(first.copy(family = next.family, group = next.group, number = -1, last = -1, dir = next.dir)) + pages.subList(1, pages.size)
+        }
+        if (sameRun && first.number >= 0 && first.number == next.number - 1) return pages
+        val shift = if (next.number < 1) 2L else 0L
+        val number = next.number + shift - 1
+        return pages.mapIndexed { i, p ->
+            when {
+                i == 0 -> first.copy(family = next.family, group = next.group, number = number, last = number, dir = next.dir)
+                shift != 0L && p.group == next.group && p.number >= 0 -> p.copy(number = p.number + shift, last = p.last + shift)
+                else -> p
+            }
+        }
     }
 
+    /** Kinds that never pair as the first page's partner. */
+    private val NO_PARTNER = setOf(Kind.SPREAD, Kind.HALF_SPREAD, Kind.SPREAD_WIDE, Kind.WIDE, Kind.TALL)
+
     /**
-     * Pages that may share a screen: story pages, covers too without [Options.coverAlone], and
-     * then the first page whatever its kind; never wide ones, nor [Options.alone], nor those of
-     * a pair the reader chose ([forced]).
+     * Pages that may share a screen: story pages; without [Options.coverAlone], the first page
+     * whatever its kind and the second whatever its kind but a spread, wide or tall one, when
+     * the first may pair; never wide ones, nor [Options.alone], nor those of a pair the reader
+     * chose ([forced]).
      */
-    private fun pairable(pages: List<Page>, options: Options, forced: Set<Int>) = BooleanArray(pages.size) { i ->
-        val k = pages[i].kind
-        when {
-            i in forced || i - 1 in forced -> false
-            i in options.alone -> false
-            // A wide page is alone whatever its kind, a wraparound cover too.
-            pages[i].aspect > 1.0 -> false
-            i == 0 -> !options.coverAlone
-            k == Kind.STORY -> true
-            !options.coverAlone && (k == Kind.FRONT_COVER || k == Kind.VARIANT_COVER) -> true
-            else -> false
+    private fun pairable(pages: List<Page>, options: Options, forced: Set<Int>): BooleanArray {
+        val partner = !options.coverAlone && 0 !in forced && 0 !in options.alone && pages.firstOrNull()?.let { it.aspect <= 1.0 } == true
+        return BooleanArray(pages.size) { i ->
+            val k = pages[i].kind
+            when {
+                i in forced || i - 1 in forced -> false
+                i in options.alone -> false
+                // A wide page is alone whatever its kind, a wraparound cover too.
+                pages[i].aspect > 1.0 -> false
+                i == 0 -> !options.coverAlone
+                k == Kind.STORY -> true
+                i == 1 -> partner && k !in NO_PARTNER
+                else -> false
+            }
         }
     }
 

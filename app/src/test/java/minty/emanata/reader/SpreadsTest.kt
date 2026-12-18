@@ -435,6 +435,44 @@ class SpreadsTest {
     }
 
     @Test
+    fun aFirstPageNotNumberedJustBeforeTheSecondPairsWithFirstPageAloneOff() {
+        val off = Spreads.Options(coverAlone = false)
+        // A variant cover of the same number.
+        val variant = book(listOf("Tale 000.jpg", "Tale 000b.jpg"), run("Tale ", 1..7))
+        assertEquals(Kind.VARIANT_COVER, page(variant, "Tale 000b").kind)
+        assertEquals("[000][000b][001|002][003|004][005|006][007]", screens(variant, "Tale "))
+        assertEquals("[000|000b][001|002][003|004][005|006][007]", screens(variant, "Tale ", options = off))
+        // The same number twice.
+        val twice = book(listOf("Tale 001.jpg", "Tale 001 cover.jpg"), run("Tale ", 2..7))
+        assertEquals("[001][001 cover][002|003][004|005][006|007]", screens(twice, "Tale "))
+        assertEquals("[001|001 cover][002|003][004|005][006|007]", screens(twice, "Tale ", options = off))
+        // A gap in the numbers.
+        val gap = book(listOf("Tale 000.jpg"), run("Tale ", 2..9))
+        assertEquals("[000][002|003][004|005][006|007][008|009]", screens(gap, "Tale "))
+        assertEquals("[000|002][003|004][005|006][007|008][009]", screens(gap, "Tale ", options = off))
+    }
+
+    @Test
+    fun spreadVotesStillCountWhenTheSecondPageIsNumberedZero() {
+        // The spread 006-007 votes even left pages: 000 starts a pair, so the first page shows alone.
+        val paths = listOf("cover.jpg") + book(run("Tale - ", 0..5), listOf("Tale - 006-007.jpg"), run("Tale - ", 8..11))
+        assertEquals(
+            "[cover][000|001][002|003][004|005][006-007][008|009][010|011]",
+            screens(paths, "Tale - ", options = Spreads.Options(coverAlone = false))
+        )
+    }
+
+    @Test
+    fun firstPageAloneOffPairsOnlyTheFirstCover() {
+        val paths = book(
+            listOf("Omnibus - c001 (v01) - p000 [Cover]$omnibusTail.jpg"), chapter("c001", "p", 1..6),
+            listOf("Omnibus - c002 (v01) - p000 [Cover]$omnibusTail.jpg"), chapter("c002", "p", 1..6)
+        )
+        val off = screens(paths, "Omnibus - ", options = Spreads.Options(coverAlone = false)).replace(omnibusTail, "").replace(" (v01) - ", " ")
+        assertEquals("[c001 p000 [Cover]|c001 p001][c001 p002|c001 p003][c001 p004|c001 p005][c001 p006][c002 p000 [Cover]][c002 p001|c002 p002][c002 p003|c002 p004][c002 p005|c002 p006]", off)
+    }
+
+    @Test
     fun unnumberedPagesPairByPosition() {
         val paths = listOf("alpha.jpg", "bravo.jpg", "charlie.jpg", "delta.jpg", "echo.jpg")
         assertEquals("[alpha][bravo|charlie][delta|echo]", screens(paths, ""))

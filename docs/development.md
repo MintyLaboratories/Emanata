@@ -191,7 +191,7 @@ See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 - `--es sources 1000x1500,2000x3000` picks the pages timed; each result also gives `allocMs` (making the output bitmap) and `freezeMs` (the immutable copy the reader makes of a mutable page before showing it).
 - Setup `gpukeep` is the GPU keeping its output on the GPU: the shader stores into an `AHardwareBuffer` wrapped as a hardware bitmap, so nothing is copied back.
   - Offered where the driver can bind such a buffer as a shader image (`GL_EXT_EGL_image_storage`, Android 10+) and, once per process, kept output of three small cases equals the copied output byte for byte; outputs past the driver's largest texture side go the usual way.
-  - Calibration keeps plain pages shown on `gpukeep` unless the CPU is 1.7x as fast or the copied GPU 20% faster, and, with `Calibration.KEEPS_SHARPENED` (off for now), `gpukeep-sharpen` (kept, then drawn once sharpened) for sharpened pages on Android 13 and later; software bitmaps take the copied GPU or the CPU. Only pages decoded for the screen get it; sharpened ones are sharpened as they are drawn.
+  - Calibration keeps plain pages shown on `gpukeep` unless the CPU is more than 1.7x as fast or the copied GPU 20% faster, and, with `Calibration.KEEPS_SHARPENED` (off for now), `gpukeep-sharpen` (kept, then drawn once sharpened) for sharpened pages on Android 13 and later; software bitmaps take the copied GPU or the CPU. Only pages decoded for the screen get it; sharpened ones are sharpened as they are drawn.
   - A failed bind turns it off for the process; other failures fall back for that page, and three in a row turn it off.
   - `--es do kept` reports whether it is offered and how long that first ask took (`usable`, `usableMs`), checks its pixels against the copied output, what `BitmapUtils.resample`, `crop` and `Previews.make` make of a kept page (`readBack`), and its graphics memory over 100 pages.
 
@@ -212,7 +212,7 @@ Calibration on that tablet still picks the CPU path, 4 threads pinned to the lar
 - those 4 threads 28.8 to 29.3 ms (96 to 99 ms of CPU),
 - 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of CPU).
 
-The GPU ties the chosen setup within the runs' spread. That calibration let the GPU win only when 20% faster than the fastest CPU setup; calibration now keeps the GPU unless the CPU is 1.7x as fast ([formats.md](formats.md#how-the-winner-is-picked)): on battery the CPU used 2.2-2.8x the GPU's energy per page.
+The GPU ties the chosen setup within the runs' spread. That calibration let the GPU win only when 20% faster than the fastest CPU setup; calibration now keeps the GPU unless the CPU is more than 1.7x as fast ([formats.md](formats.md#how-the-winner-is-picked)): on battery the CPU used 2.2-2.8x the GPU's energy per page.
 
 - Behind the calibration screen, its page moving or still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations) than in those three, started from the debug calibration activity; resizing on the CPU and JPEG took the same, JPEG XL 2 to 3% longer.
 - The cause (the page, the screen's other UI or composition) is not known.

@@ -87,9 +87,9 @@ Three engines do the scaling:
 
 | Engine | Code | When it runs |
 |---|---|---|
-| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, and where calibration finds it 1.7x as fast as the GPU |
+| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, and where calibration finds it more than 1.7x as fast as the GPU |
 | Kotlin | `Resampler` | Where the native code cannot load |
-| GPU | `src/main/cpp/resample_gpu.c` | Once calibrated, unless the CPU is 1.7x as fast |
+| GPU | `src/main/cpp/resample_gpu.c` | Once calibrated, unless the CPU is more than 1.7x as fast |
 
 - The native code uses NEON on arm64 and reads and writes the bitmaps' own pixels. It runs on one thread per large core, pinned to those cores. `CpuCores` finds the large cores from the cores' capacities at runtime.
 - `Resampler` also models the native code for JVM tests.
@@ -252,7 +252,7 @@ CPU times leave out the UI threads.
 - Native bands and JPEG XL threads charge their own CPU time to the core they run on at each band or group (`core_ledger.c`).
 - A ms on a core counts the square of its `cpu_capacity`/1024, as on chips with large and little cores raw CPU time overstates what the little ones cost.
 - Squared capacity matches a battery measurement on a 2 large + 6 little chip, where 8 JPEG XL threads used 19% less energy than the 2 large cores for 2.1x the CPU time. Capacity alone would have picked the large cores.
-- The GPU wins unless the fastest CPU setup is 1.7x as fast and beyond both spreads (`Calibration.CPU_FASTER`). Among the GPU's own setups (its calling thread pinned or not), the rule above picks.
+- The GPU wins unless the fastest CPU setup is more than 1.7x as fast and beyond both spreads (`Calibration.CPU_FASTER`). Among the GPU's own setups (its calling thread pinned or not), the rule above picks.
 - Why a fixed bar: energy is not measured on each device, and the GPU uses far less of it. On the reference tablet on battery, the CPU used 2.2-2.8x the energy per page of the GPU copying its output back, and the GPU keeping its output 8-28% less than the copy.
 - Why 1.7x: calibration favors the CPU against the reader. On the reference tablet it timed the copy at 1.17-1.37x the fastest CPU setup (five calibrations), while in the reader the copy's pages took 118-120 ms against the CPU's 141-144 (the reader's CPU resample takes 64 ms, calibration's 36-40). A bar within 1.17-1.37 flips the pick from one calibration to the next; 1.2 did. AI models on the CPU must clear the same bar ([ai-engine.md](ai-engine.md#gpu-or-cpu)).
 - Each class of page shown gets its own pick (`Tuning.screen`):

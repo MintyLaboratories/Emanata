@@ -427,7 +427,9 @@ class SmbFs(private val share: Share) : RemoteFs {
             } catch (e: Throwable) {
                 // A missing platform class (SMBJ code Android lacks) reads as a failure, not a crash.
                 if (e !is Exception) Log.w(TAG, "Connecting failed", e)
-                throw remember(translate(e as? Exception ?: IOException(e)).toRemote())
+                val error = remember(translate(e as? Exception ?: IOException(e)).toRemote())
+                runCatching { Log.i(TAG, "Connecting failed: ${failureLine(error)}") }
+                throw error
             }
         }
     }
@@ -1046,7 +1048,6 @@ class SmbFs(private val share: Share) : RemoteFs {
             generateSequence(e) { it.cause.takeIf { c -> c !== it } }.take(8)
                 .any { it is IOException || it is TimeoutException || it is InterruptedException }
 
-
         /**
          * What signing in does once every way failed with [refusals]: a missing share is said
          * first; with a user [named], a refusal is a refused sign-in; without one, a guest
@@ -1069,8 +1070,15 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
 
         /** What failed, for logs: a status or a class name, never a message, as those name the host. */
-        internal fun causeName(e: Exception): String =
+        internal fun causeName(e: Throwable): String =
             (e as? SMBApiException)?.status?.name ?: e.javaClass.simpleName
+
+        /** A failure to connect, for logs: its reason, then [causeName] of each cause in turn, outermost first. */
+        internal fun failureLine(e: Throwable): String {
+            val chain = generateSequence(e) { it.cause.takeIf { c -> c !== it } }.take(8).joinToString(" < ") { causeName(it) }
+            val reason = (e as? RemoteException)?.reason?.name ?: "FAILED"
+            return "$reason: $chain"
+        }
 
         /**
          * Makes a change with [block] on what [connect] gives. When the connection drops on

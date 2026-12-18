@@ -32,6 +32,7 @@ import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
@@ -189,6 +190,7 @@ internal class FileActions(
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val skip = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)
         val embed = EmbedRow(activity, view, prefs, sources, paths, folders = false)
+        val writeBack = WriteBackRow(view, paths, ShareStore(activity))
         // Books are listed for it only while the dialog shows, or once confirmed.
         val asked = AtomicBoolean(true)
         val forecast = jobs.forecast(paths, how) { asked.get() }
@@ -211,6 +213,7 @@ internal class FileActions(
                 }
             ) { _, _ ->
                 prefs.compactInPlace = inPlace.isChecked
+                writeBack.confirm()
                 onConfirmed()
                 val skipHidden = how == FileJobs.Rebuild.COMPACT && skip.isChecked
                 startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embed.confirmed())

@@ -628,6 +628,39 @@ class EngineChoiceTest {
     }
 
     @Test
+    fun aSecondTrialWhoseTimingFailsKeepsTheGpuUntimedForGood() {
+        for (throws in listOf(true, false)) {
+            val dir = tmp.newFolder()
+            val first = open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir))
+            repeat(3) { first.heard(pageOn(first, 50)) }
+            assertTrue(tuning(dir).engine("Test GPU", "fp16")!!.heldAt > 0)
+            wall[0] += EngineTiming.TRIAL_GAP_MS
+            // The second trial's timing: its clock throws, or the GPU's tiles fail once timed.
+            var timing = false
+            val engines = EngineTiming(cpuClock = { if (throws) throw IllegalStateException("no clock"); timing = true; cpuReads++; used[0] }, settleMs = 0, wallClock = { wall[0] })
+            val runtime = FakeRuntime(make = { onGpu, _ ->
+                if (!onGpu) Timed(FakeModel(onGpu = false), { 50 }, { 200 })
+                else {
+                    val inner = Timed(FakeModel(), { 100 }, { 1 })
+                    object : TileModel by inner {
+                        override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? =
+                            if (timing) null else inner.run(src, input, dst, crop, dx, dy)
+                    }
+                }
+            })
+            assertTrue(open(runtime, TileTuning(emptyList(), TileChoices(dir), "model-a", engines = engines)).model.onGpu)
+            val kept = tuning(dir).engine("Test GPU", "fp16")!!
+            assertTrue("throws=$throws", kept.failed)
+            assertEquals(Engine.GPU to 0L, kept.engine to kept.heldAt)
+            // Hours on, a CPU that would win is not timed again.
+            wall[0] += 10 * EngineTiming.TRIAL_GAP_MS
+            cpuReads = 0
+            assertTrue(open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir)).model.onGpu)
+            assertEquals(0, cpuReads)
+        }
+    }
+
+    @Test
     fun aKeptGpuChoiceOpensWithoutTiming() {
         val dir = tmp.newFolder()
         open(runtime(gpuMs = 20, cpuMs = 100), tuning(dir))

@@ -716,6 +716,7 @@ internal class FileActions(
         error is RemoteException -> activity.getString(
             when (error.reason) {
                 RemoteException.Reason.DENIED -> R.string.file_denied
+                RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
                 RemoteException.Reason.MISSING -> R.string.file_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
                 else -> R.string.share_unreachable

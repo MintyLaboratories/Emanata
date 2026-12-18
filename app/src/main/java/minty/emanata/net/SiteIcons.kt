@@ -226,12 +226,45 @@ object SiteIcons {
     /**
      * True when [origin]'s fetch may go from [from] to [to] (an icon link or a redirect): never from
      * https to http, to plain http outside the user's network ([ownNetwork]), to an `.onion` host,
-     * nor from a public site (not [ownNetwork]) to a host [ownNetwork] names. Where a public name
-     * or address really leads is checked when connecting ([PublicOnly], [PublicRoute]).
+     * to an IP address [refusedAddress] refuses, nor from a public site (not [ownNetwork]) to a host
+     * [ownNetwork] names. Where a public name really leads is checked when connecting ([PublicOnly],
+     * [PublicRoute]).
      */
-    internal fun mayGo(origin: HttpUrl, from: HttpUrl, to: HttpUrl): Boolean =
-        !(from.isHttps && !to.isHttps) && (to.isHttps || ownNetwork(to.host)) && !isOnion(to.host) &&
-            (ownNetwork(origin.host) || !ownNetwork(to.host))
+    internal fun mayGo(origin: HttpUrl, from: HttpUrl, to: HttpUrl): Boolean {
+        val public = !ownNetwork(origin.host)
+        return !(from.isHttps && !to.isHttps) && (to.isHttps || ownNetwork(to.host)) && !isOnion(to.host) &&
+            !(public && ownNetwork(to.host)) && !refusedAddress(to.host, public)
+    }
+
+    /**
+     * True for an IP address [host] no fetch goes to: the unspecified address (0.0.0.0, ::) and
+     * multicast, which no site serves, and, from a [public] site, any address in the user's own
+     * network ([isOwnAddress]), IPv6 site-local fec0::/10 included. The connection skips the name
+     * lookup for a host of digits and dots or one with a colon, as OkHttp does, so [PublicOnly]
+     * never sees it: it is refused here, before any connection. A host of digits and dots other
+     * than four decimal numbers up to 255 is refused too. Nothing is looked up.
+     */
+    internal fun refusedAddress(host: String, public: Boolean): Boolean {
+        val h = bare(host)
+        val address = when {
+            ':' in h -> runCatching { InetAddress.getByName("[$h]") }.getOrNull() ?: return true
+            h.isNotEmpty() && h.all { it in '0'..'9' || it == '.' } -> dotted(h) ?: return true
+            else -> return false
+        }
+        return address.isAnyLocalAddress || address.isMulticastAddress || (public && isOwnAddress(address))
+    }
+
+    /** [h] as an IPv4 address when it is four decimal numbers up to 255, none with a leading zero; else null. */
+    private fun dotted(h: String): InetAddress? {
+        val parts = h.split('.')
+        if (parts.size != 4) return null
+        val bytes = ByteArray(4)
+        for ((i, p) in parts.withIndex()) {
+            if (p.length !in 1..3 || (p.length > 1 && p[0] == '0')) return null
+            bytes[i] = (p.toIntOrNull()?.takeIf { it <= 255 } ?: return null).toByte()
+        }
+        return InetAddress.getByAddress(bytes)
+    }
 
     /** True for an address in the user's own network: loopback, private, link-local, carrier-grade NAT, unique local. */
     private fun isOwnAddress(address: InetAddress): Boolean {

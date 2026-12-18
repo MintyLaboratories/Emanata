@@ -129,6 +129,22 @@ class SmbSignInTest {
     }
 
     @Test(timeout = Waits.LIVENESS_MS)
+    fun aBlankUserReachesAShareRequiringSigningAnonymouslyOverSmb2() {
+        // "server signing = mandatory": Samba takes anonymous sessions unsigned but leaves them unflagged; SMBJ refuses guests.
+        for ((guest, guestEvent) in listOf(refused to "session Guest -> refused", asGuest to "session Guest -> flags 1")) {
+            FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = samba(unflagged, guest), securityMode = 3).use { server ->
+                val fs = SmbFs(share(server.port))
+                assertNull(fs.stat("probe"))
+                assertEquals(
+                    listOf("session anonymous -> flags 0", guestEvent, "session anonymous -> flags 0", "tree books as anonymous -> connected", "create"),
+                    steps(server)
+                )
+                fs.close()
+            }
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
     fun aHostThatLetsNoGuestInSaysSoUntilRetried() {
         FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = samba(refused, refused)).use { server ->
             val fs = SmbFs(share(server.port))

@@ -18,14 +18,16 @@ import kotlin.concurrent.thread
  * its [dialects] the client offers, runs NTLM session setup (a challenge, then the
  * client's answer, taken by user name: "" anonymous, "Guest", or a user) as [sessions]
  * says, connects [share] for the users [trees] lets in, and answers every file open
- * "not found". Nothing is signed or checked: it tells how a client gets through sign-in,
- * not whether its keys are right. [events] lists what happened, in order.
+ * "not found". It negotiates with [securityMode] (1 signing enabled, 3 required), yet
+ * nothing is signed or checked: it tells how a client gets through sign-in, not whether
+ * its keys are right. [events] lists what happened, in order.
  */
 internal class FakeSmbServer(
     private val dialects: List<Int>,
     private val share: String = "books",
     private val sessions: (String) -> Answer,
-    private val trees: (String) -> Boolean = { true }
+    private val trees: (String) -> Boolean = { true },
+    private val securityMode: Int = 1
 ) : AutoCloseable {
 
     /** How a session setup ends: [status] (0 success, [DROP] to close the connection), with [flags] (1 guest, 2 anonymous) on success. */
@@ -107,7 +109,7 @@ internal class FakeSmbServer(
         dialect ?: return error(STATUS_NOT_SUPPORTED, NEGOTIATE, messageId, 0)
         val smb311 = dialect == 0x0311
         return packet(0, NEGOTIATE, messageId, 0) {
-            putShort(65).putShort(1).putShort(dialect).putShort(if (smb311) 1 else 0)
+            putShort(65).putShort(securityMode).putShort(dialect).putShort(if (smb311) 1 else 0)
             put(ByteArray(16) { 7 }) // ServerGuid
             putInt(0) // Capabilities
             putInt(1 shl 20).putInt(1 shl 20).putInt(1 shl 20)

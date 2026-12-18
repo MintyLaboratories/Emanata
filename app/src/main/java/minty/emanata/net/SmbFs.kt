@@ -488,7 +488,9 @@ class SmbFs(private val share: Share) : RemoteFs {
      * A session on [c] and the share in it, trying each of [ways] while the host turns them
      * down or grants a session SMBJ cannot use; a failure of the link ends it at once. All
      * failing, it fails with what the host refused ([afterRefusals]), logged without the
-     * host's name or the user's.
+     * host's name or the user's. An anonymous session left without a signing key is used
+     * unsigned, as SMBJ uses one the host flags anonymous: hosts that leave it unflagged
+     * (Samba) take it unsigned even where they require signing of users.
      */
     private fun signIn(c: Connection, ways: List<AuthenticationContext>): Pair<Session, DiskShare> {
         val failures = ArrayList<Pair<Refusal, Exception>>()
@@ -496,6 +498,8 @@ class SmbFs(private val share: Share) : RemoteFs {
             var s: Session? = null
             try {
                 s = c.authenticate(auth)
+                val context = s.sessionContext
+                if (auth.isAnonymous && context.isSigningRequired && context.signingKey == null) context.isSigningRequired = false
                 val d = s.connectShare(where.share) as? DiskShare ?: throw RemoteException(RemoteException.Reason.NO_SHARE)
                 Timing.mark("smb signed in: ${wayName(auth)} over ${runCatching { c.negotiatedProtocol.dialect }.getOrNull()}")
                 return s to d

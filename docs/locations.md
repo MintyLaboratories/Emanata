@@ -75,7 +75,7 @@ A refused sign-in is never retried unasked.
 | Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server requires | HTTPS needs a certificate Android trusts, so self-signed ones fail |
 | Icon in the sheet | A server | A cloud |
 
-SMB with a blank user tries, in order: anonymous, then the user "Guest", then anonymous over SMB 2. The last covers Samba servers that refuse "Guest" (`map to guest = Never`, Samba's default) over SMB 3: Samba does not mark anonymous SMB 3 sessions as anonymous, and the SMB library cannot use them unmarked. Once that works, the share's later connections go straight to SMB 2.
+SMB with a blank user tries, in order: anonymous, then the user "Guest", then anonymous over SMB 2. The last covers Samba servers that refuse "Guest" (`map to guest = Never`, Samba's default) over SMB 3: Samba does not mark anonymous SMB 3 sessions as anonymous, and the SMB library cannot use them unmarked. It also covers servers that require signing (`server signing = mandatory`): an anonymous session has no key to sign with, so it is used unsigned, as Samba allows; the library refuses a guest session there. Once that works, the share's later connections go straight to SMB 2, until a refusal sends them back to SMB 3.
 
 WebDAV notes:
 

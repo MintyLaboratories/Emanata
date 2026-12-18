@@ -25,9 +25,9 @@ class EmbedCarryTest {
     private val sourceNames = source.map { it.path }
 
     /** The element as written for [source]: cover p3, p1 alone, p4 paired with p5, seams after p1 and p4. */
-    private fun element(entries: List<ArchiveEntry> = source, direction: BookMetadata.Direction? = rtl) = EmanataData(
+    private fun element(entries: List<ArchiveEntry> = source, direction: BookMetadata.Direction? = rtl, firstAlone: Boolean? = null) = EmanataData(
         pages = PagesHash.of(entries, Xxh3Port), tool = "Emanata 0.9", written = "2026-01-02", direction = direction,
-        cover = "p3.jpg", alone = setOf("p1.jpg"), pairs = listOf("p4.jpg" to "p5.jpg"),
+        cover = "p3.jpg", firstAlone = firstAlone, alone = setOf("p1.jpg"), pairs = listOf("p4.jpg" to "p5.jpg"),
         seams = listOf(EmanataData.Seam("p1.jpg", "p2.jpg", match, none), EmanataData.Seam("p4.jpg", "p5.jpg", none, match)),
         sizes = source.associate { it.path to it.size }
     )
@@ -131,5 +131,26 @@ class EmbedCarryTest {
         assertEquals(1, Regex("<em:Emanata ").findAll(spliced).count())
         assertTrue("<Manga" !in spliced)
         assertEquals("FrontCover", read.pages.first().attribute("Type"))
+    }
+
+    @Test
+    fun theBooksOwnFirstPageAloneStaysWhileItsFirstPageDoes() {
+        val pages = out()
+        val data = carry(info(element(firstAlone = false)), pages)!!.emanata!!
+        assertEquals(false, data.firstAlone)
+        assertTrue("first=\"paired\"" in data.xml())
+        val written = ComicInfo.parse("<ComicInfo>${data.xml()}</ComicInfo>")
+        assertEquals(false, EmbeddedSeed.of(written, pages.map { it.key }, entriesOf(pages), Xxh3Port)!!.firstAlone)
+    }
+
+    @Test
+    fun theBooksOwnFirstPageAloneDropsWithItsFirstPage() {
+        assertNull(carry(info(element(firstAlone = true)), out(left = setOf("p1.jpg")))!!.emanata!!.firstAlone)
+    }
+
+    @Test
+    fun theBooksOwnFirstPageAloneDropsWhenThePagesHashNoLongerMatches() {
+        val changed = source.map { if (it.path == "p3.jpg") ArchiveEntry(it.path, it.size + 7, it.index, 1) else it }
+        assertNull(carry(info(element(firstAlone = false)), out(), sourceEntries = changed)!!.emanata!!.firstAlone)
     }
 }

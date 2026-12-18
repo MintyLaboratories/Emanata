@@ -439,7 +439,7 @@ Never embedded: bookmarks, history and read state, favorites, hidden pages, colo
 
 Unchecked, an Emanata element the book already holds still follows its pages, as Embed metadata writes it:
 - Only what still holds for the book goes over (see [Emanata's element](#emanatas-element)), each page by its new name, bound to the new pages hash.
-- Choices on pages left out drop; seam checks stay only between pages copied as they were.
+- Choices on pages left out drop; seam checks stay only between pages copied as they were. **First page alone (this book)** stays while the first page is kept.
 - `Manga`, page types and the rest of the ComicInfo.xml stay as they were. A book without the element gets none.
 - An element that would come out the same but for its `tool` and `written` is kept byte for byte.
 

@@ -97,6 +97,15 @@ class EngineChoiceTest {
     }
 
     @Test
+    fun anUntimedGpuIsKeptAsOneLineAndReadBack() {
+        val c = EngineChoice.untimed(256, 40)
+        assertTrue(c.failed)
+        assertEquals(c, EngineChoice.parse(c.text()))
+        assertFalse(EngineChoice(Engine.GPU, page(100), page(200), false, 40).failed)
+        assertFalse(EngineChoice(Engine.GPU, page(100), null, false, 40).failed)
+    }
+
+    @Test
     fun aChoiceIsKeptAsOneLineAndReadBack() {
         val c = EngineChoice(Engine.CPU, PageTime(384, 1900, 40), PageTime(192, 1400, 5600), cut = false, tookMs = 2100)
         assertEquals("cpu 384 1900 40 192 1400 5600 0 2100 -", c.text())
@@ -392,14 +401,45 @@ class EngineChoiceTest {
     }
 
     @Test
-    fun aTimingThatFailsKeepsTheGpuAndNothingElse() {
+    fun aTimingThatThrowsKeepsTheGpuUntimedAndLaterOpensSkipIt() {
         val dir = tmp.newFolder()
         val runtime = runtime(gpuMs = 100, cpuMs = 50)
         val failing = TileTuning(emptyList(), TileChoices(dir), "model-a", engines = EngineTiming(cpuClock = { throw IllegalStateException("no clock") }))
         val s = open(runtime, failing)
         assertTrue(s.model.onGpu)
         assertFalse((runtime.opened[1] as Timed).inner.closed)
-        assertNull(failing.engine("Test GPU", "fp16"))
+        val kept = failing.engine("Test GPU", "fp16")!!
+        assertEquals(Engine.GPU, kept.engine)
+        assertTrue(kept.failed)
+        assertEquals(s.size, kept.gpu.size)
+        // The next open, whose CPU would win, goes straight to the GPU.
+        cpuReads = 0
+        assertTrue(open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir)).model.onGpu)
+        assertEquals(0, cpuReads)
+    }
+
+    @Test
+    fun aGpuWhoseTilesFailWhileTimedIsKeptUntimed() {
+        val dir = tmp.newFolder()
+        var timing = false
+        val engines = EngineTiming(cpuClock = { timing = true; cpuReads++; used[0] }, settleMs = 0)
+        val runtime = FakeRuntime(make = { onGpu, _ ->
+            if (!onGpu) Timed(FakeModel(onGpu = false), { 50 }, { 200 })
+            else {
+                val inner = Timed(FakeModel(), { 100 }, { 1 })
+                object : TileModel by inner {
+                    override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? =
+                        if (timing) null else inner.run(src, input, dst, crop, dx, dy)
+                }
+            }
+        })
+        assertTrue(open(runtime, TileTuning(emptyList(), TileChoices(dir), "model-a", engines = engines)).model.onGpu)
+        val kept = tuning(dir).engine("Test GPU", "fp16")!!
+        assertTrue(kept.failed)
+        assertEquals("GPU: its timing against the CPU failed (${kept.gpu.size} px, in ${kept.tookMs} ms)", kept.toString())
+        cpuReads = 0
+        assertTrue(open(runtime(gpuMs = 100, cpuMs = 50), tuning(dir)).model.onGpu)
+        assertEquals(0, cpuReads)
     }
 
     @Test

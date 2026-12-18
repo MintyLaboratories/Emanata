@@ -28,18 +28,24 @@ internal data class EngineChoice(
     /** True while the CPU runs on trial: picked by its timing, its pages not yet in. */
     val onTrial: Boolean get() = engine == Engine.CPU && pages.size < EngineTiming.TRIAL_PAGES
 
+    /** True for the GPU kept with no page time, its timing against the CPU having failed ([untimed]). */
+    val failed: Boolean get() = engine == Engine.GPU && gpu.pageMs == 0L && cpu == null && !cut
+
     /** As [TileChoices.putText] keeps it: one line. */
     fun text(): String = String.format(
         Locale.ROOT, "%s %d %d %d %d %d %d %d %d %s", engine.name.lowercase(Locale.ROOT), gpu.size, gpu.pageMs, gpu.cpuMs,
         cpu?.size ?: 0, cpu?.pageMs ?: -1, cpu?.cpuMs ?: -1, if (cut) 1 else 0, tookMs, pages.joinToString(",").ifEmpty { "-" }
     )
 
-    override fun toString(): String =
+    override fun toString(): String = if (failed) "GPU: its timing against the CPU failed (${gpu.size} px, in $tookMs ms)" else
         "${engine.name}${if (onTrial) " on trial" else ""}: GPU ${gpu.pageMs} ms a page (${gpu.size} px, CPU time ${gpu.cpuMs} ms), " +
             (cpu?.let { "CPU ${if (cut) "past " else ""}${it.pageMs} ms (${it.size} px, CPU time ${it.cpuMs} ms)" } ?: "CPU no tile") +
             ", timed in $tookMs ms" + if (pages.isEmpty()) "" else ", ${pages.size} CPU pages at ${pages.joinToString("/")} µs a tile"
 
     companion object {
+        /** The GPU in [size] px tiles kept after its timing against the CPU failed in [tookMs]: later opens skip the timing. */
+        fun untimed(size: Int, tookMs: Long) = EngineChoice(Engine.GPU, PageTime(size, 0, 0), null, false, tookMs)
+
         /** [text] read back; null for anything else. */
         fun parse(text: String?): EngineChoice? = runCatching {
             val p = text!!.trim().split(' ')

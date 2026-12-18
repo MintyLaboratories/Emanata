@@ -1,0 +1,266 @@
+package minty.emanata.net
+
+import com.hierynomus.mserref.NtStatus
+import com.hierynomus.mssmb2.SMB2MessageCommandCode
+import com.hierynomus.mssmb2.SMBApiException
+import com.hierynomus.protocol.transport.TransportException
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.session.SMB2GuestSigningRequiredException
+import minty.emanata.R
+import minty.emanata.net.FakeSmbServer.Answer
+import minty.emanata.net.FakeSmbServer.Companion.FLAG_ANONYMOUS
+import minty.emanata.net.FakeSmbServer.Companion.FLAG_GUEST
+import minty.emanata.net.FakeSmbServer.Companion.SMB_2_0_2
+import minty.emanata.net.FakeSmbServer.Companion.SMB_2_1
+import minty.emanata.net.FakeSmbServer.Companion.SMB_3_0_2
+import minty.emanata.net.FakeSmbServer.Companion.SMB_3_1_1
+import minty.emanata.net.FakeSmbServer.Companion.STATUS_ACCESS_DENIED
+import minty.emanata.net.FakeSmbServer.Companion.STATUS_LOGON_FAILURE
+import minty.emanata.net.SmbFs.Refusal
+import minty.emanata.net.SmbFs.Then
+import minty.emanata.testing.Waits
+import minty.emanata.ui.LocationSheet
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.IOException
+import java.util.concurrent.TimeoutException
+
+/**
+ * Signing in to SMB shares against [FakeSmbServer] on the loopback, answering as Samba 4.23
+ * does (smb2_sesssetup.c): an anonymous session carries no session flag (SMB 3 clients are
+ * told neither "anonymous" nor "guest"); a user mapped to the guest account ("map to guest
+ * = Bad User") carries the guest flag. Windows flags anonymous sessions.
+ */
+class SmbSignInTest {
+
+    private fun share(port: Int, user: String = "", password: String = "") =
+        Share("s1", "Share A", SharePath("127.0.0.1", port, "books", ""), user, password)
+
+    /** Answers as Samba does: anonymous as [anonymous], the user "Guest" as [guest], any other user refused. */
+    private fun samba(anonymous: Answer, guest: Answer): (String) -> Answer = { user ->
+        when (user) {
+            "" -> anonymous
+            "Guest" -> guest
+            else -> Answer(STATUS_LOGON_FAILURE)
+        }
+    }
+
+    private val unflagged = Answer()
+    private val asGuest = Answer(flags = FLAG_GUEST)
+    private val refused = Answer(STATUS_LOGON_FAILURE)
+
+    /** What [server] heard after negotiating. */
+    private fun steps(server: FakeSmbServer) = server.events.filterNot { it.startsWith("negotiate") }
+
+    private fun negotiations(server: FakeSmbServer) = server.events.filter { it.startsWith("negotiate") }
+
+    private fun failure(block: () -> Unit): RemoteException = assertThrows(RemoteException::class.java) { block() }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun smbjCannotUseAnAnonymousSmb3SessionLeftUnflagged() {
+        fun anonymously(dialects: List<Int>, answer: Answer): Throwable? = FakeSmbServer(dialects, sessions = { answer }).use { server ->
+            val client = SMBClient(SmbFs.config(Remotes.DEFAULT_ANSWER_MS))
+            try {
+                val c = client.connect("127.0.0.1", server.port)
+                try {
+                    runCatching { c.authenticate(AuthenticationContext.anonymous()).connectShare("books") }.exceptionOrNull()
+                } finally {
+                    c.close(true)
+                }
+            } finally {
+                client.close()
+            }
+        }
+        // SMBJ derives SMB 3 keys from the session key, which an anonymous sign-in has none of.
+        assertTrue(anonymously(listOf(SMB_3_1_1), unflagged) is NullPointerException)
+        assertTrue(anonymously(listOf(SMB_3_0_2), unflagged) is NullPointerException)
+        // Over SMB 2 no keys are derived; flagged anonymous, SMBJ derives none either.
+        assertNull(anonymously(listOf(SMB_2_1), unflagged))
+        assertNull(anonymously(listOf(SMB_3_1_1), Answer(flags = FLAG_ANONYMOUS)))
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aBlankUserReachesASambaGuestShareOverSmb3AsAGuest() {
+        for (dialect in listOf(SMB_3_1_1, SMB_3_0_2)) {
+            FakeSmbServer(listOf(dialect), sessions = samba(unflagged, asGuest)).use { server ->
+                val fs = SmbFs(share(server.port))
+                assertNull(fs.stat("probe"))
+                assertEquals(
+                    listOf("session anonymous -> flags 0", "session Guest -> flags 1", "tree books as Guest -> connected", "create"),
+                    steps(server)
+                )
+                assertEquals(1, server.connections.get())
+                fs.close()
+            }
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aBlankUserReachesAGuestOkShareAnonymouslyOverSmb2WhenGuestsAreRefused() {
+        // Samba's default "map to guest = Never": the user "Guest" is refused, anonymous users reach guest-ok shares.
+        FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1, SMB_2_0_2), sessions = samba(unflagged, refused)).use { server ->
+            val fs = SmbFs(share(server.port))
+            try {
+                assertNull(fs.stat("probe"))
+                assertEquals(
+                    listOf(
+                        "session anonymous -> flags 0", "session Guest -> refused",
+                        "session anonymous -> flags 0", "tree books as anonymous -> connected", "create"
+                    ),
+                    steps(server)
+                )
+                assertEquals(listOf("0202,0210 -> 0210"), negotiations(server).drop(1).map { it.substringAfter("negotiate ") })
+                // A new connection goes straight to SMB 2.
+                Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS + 1
+                assertNull(fs.stat("probe"))
+                assertEquals(3, server.connections.get())
+                assertEquals("0202,0210 -> 0210", negotiations(server).last().substringAfter("negotiate "))
+                assertEquals(listOf("session anonymous -> flags 0", "tree books as anonymous -> connected", "create"), steps(server).takeLast(3))
+            } finally {
+                Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS
+                fs.close()
+            }
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aHostThatLetsNoGuestInSaysSoUntilRetried() {
+        FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = samba(refused, refused)).use { server ->
+            val fs = SmbFs(share(server.port))
+            val e = failure { fs.stat("probe") }
+            assertEquals(RemoteException.Reason.NO_GUEST, e.reason)
+            assertTrue(e.lasting)
+            assertFalse(e.message!!, "127.0.0.1" in e.message!!)
+            // Refused anonymous sign-in is not tried over SMB 2.
+            assertEquals(1, server.connections.get())
+            assertEquals(RemoteException.Reason.NO_GUEST, failure { fs.stat("probe") }.reason)
+            assertEquals(1, server.connections.get())
+            fs.retry()
+            failure { fs.stat("probe") }
+            assertEquals(2, server.connections.get())
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aShareGuestsCannotOpenSaysSo() {
+        // A guest session, but the share is not guest-ok: tried anonymously over SMB 2 too, then refused.
+        FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = samba(unflagged, asGuest), trees = { false }).use { server ->
+            val fs = SmbFs(share(server.port))
+            assertEquals(RemoteException.Reason.NO_GUEST, failure { fs.stat("probe") }.reason)
+            assertEquals(2, server.connections.get())
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun anSmb3OnlyHostRefusingGuestsSaysSo() {
+        FakeSmbServer(listOf(SMB_3_1_1), sessions = samba(unflagged, refused)).use { server ->
+            val fs = SmbFs(share(server.port))
+            assertEquals(RemoteException.Reason.NO_GUEST, failure { fs.stat("probe") }.reason)
+            assertEquals("0202,0210 -> none", negotiations(server).last().substringAfter("negotiate "))
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aMissingShareIsSaidFirst() {
+        FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), share = "comics", sessions = samba(unflagged, asGuest)).use { server ->
+            val fs = SmbFs(share(server.port))
+            assertEquals(RemoteException.Reason.NO_SHARE, failure { fs.stat("probe") }.reason)
+            assertEquals(1, server.connections.get())
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aFlaggedAnonymousSessionIsUsedAsItIs() {
+        FakeSmbServer(listOf(SMB_3_1_1), sessions = samba(Answer(flags = FLAG_ANONYMOUS), asGuest)).use { server ->
+            val fs = SmbFs(share(server.port))
+            assertNull(fs.stat("probe"))
+            assertEquals(listOf("session anonymous -> flags 2", "tree books as anonymous -> connected", "create"), steps(server))
+            fs.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aUserSignsInOverSmb3OrIsTurnedDownWithoutNamingThemOrTheHost() {
+        val users = { user: String -> if (user == "reader7") Answer() else Answer(STATUS_LOGON_FAILURE) }
+        FakeSmbServer(listOf(SMB_3_1_1), sessions = users).use { server ->
+            val fs = SmbFs(share(server.port, user = "reader7", password = "secret"))
+            assertNull(fs.stat("probe"))
+            assertEquals(listOf("session reader7 -> flags 0", "tree books as reader7 -> connected", "create"), steps(server))
+            fs.close()
+            val wrong = SmbFs(share(server.port, user = "reader8", password = "secret"))
+            val e = failure { wrong.stat("probe") }
+            assertEquals(RemoteException.Reason.DENIED, e.reason)
+            assertTrue(e.lasting)
+            for (secret in listOf("reader8", "127.0.0.1")) assertFalse(e.message!!, secret in e.message!!)
+            wrong.close()
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aLinkDroppedWhileSigningInIsNotReachableNotRefused() {
+        FakeSmbServer(listOf(SMB_3_1_1), sessions = { Answer(FakeSmbServer.DROP) }).use { server ->
+            val fs = SmbFs(share(server.port))
+            val e = failure { fs.stat("probe") }
+            assertEquals(RemoteException.Reason.UNREACHABLE, e.reason)
+            assertFalse(e.lasting)
+            assertEquals(1, server.connections.get())
+            fs.close()
+        }
+    }
+
+    @Test
+    fun eachFailedWayIsSortedByWhatItSaysOfTheHost() {
+        fun api(status: NtStatus) = SMBApiException(status.value, SMB2MessageCommandCode.SMB2_SESSION_SETUP, null)
+        assertEquals(Refusal.REFUSED, SmbFs.refusalOf(api(NtStatus.STATUS_LOGON_FAILURE)))
+        assertEquals(Refusal.REFUSED, SmbFs.refusalOf(api(NtStatus.STATUS_ACCESS_DENIED)))
+        assertEquals(Refusal.NO_SHARE, SmbFs.refusalOf(api(NtStatus.STATUS_BAD_NETWORK_NAME)))
+        assertEquals(Refusal.OTHER, SmbFs.refusalOf(api(NtStatus.STATUS_INSUFF_SERVER_RESOURCES)))
+        assertEquals(Refusal.NO_SHARE, SmbFs.refusalOf(RemoteException(RemoteException.Reason.NO_SHARE)))
+        // Sessions SMBJ cannot use: unflagged anonymous SMB 3, a guest where the host requires signing.
+        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException()))
+        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(SMB2GuestSigningRequiredException()))
+        // The link failing ends signing in.
+        assertNull(SmbFs.refusalOf(com.hierynomus.smbj.common.SMBRuntimeException(TransportException("reset"))))
+        assertNull(SmbFs.refusalOf(com.hierynomus.smbj.common.SMBRuntimeException(TimeoutException())))
+        assertNull(SmbFs.refusalOf(IOException("closed")))
+        assertEquals("STATUS_LOGON_FAILURE", SmbFs.causeName(api(NtStatus.STATUS_LOGON_FAILURE)))
+        assertEquals("NullPointerException", SmbFs.causeName(NullPointerException("host nas.example")))
+    }
+
+    @Test
+    fun whatSigningInDoesOnceEveryWayFailed() {
+        val (refused, unusable, missing, other) = listOf(Refusal.REFUSED, Refusal.UNUSABLE, Refusal.NO_SHARE, Refusal.OTHER)
+        // Without a user: anonymous first, then guest.
+        assertEquals(Then.ANONYMOUS_OVER_SMB2, SmbFs.afterRefusals(named = false, smb3 = true, listOf(unusable, refused)))
+        assertEquals(Then.ANONYMOUS_OVER_SMB2, SmbFs.afterRefusals(named = false, smb3 = true, listOf(unusable, unusable)))
+        assertEquals(Then.ANONYMOUS_OVER_SMB2, SmbFs.afterRefusals(named = false, smb3 = true, listOf(unusable, other)))
+        assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = false, listOf(unusable, refused)))
+        assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, refused)))
+        assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, unusable)))
+        assertEquals(Then.NO_SHARE, SmbFs.afterRefusals(named = false, smb3 = true, listOf(unusable, missing)))
+        assertEquals(Then.LAST_FAILURE, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, other)))
+        // SMB 2's one anonymous way.
+        assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = false, listOf(refused)))
+        // With a user.
+        assertEquals(Then.DENIED, SmbFs.afterRefusals(named = true, smb3 = true, listOf(refused)))
+        assertEquals(Then.DENIED, SmbFs.afterRefusals(named = true, smb3 = true, listOf(unusable)))
+        assertEquals(Then.NO_SHARE, SmbFs.afterRefusals(named = true, smb3 = true, listOf(missing)))
+        assertEquals(Then.LAST_FAILURE, SmbFs.afterRefusals(named = true, smb3 = true, listOf(other)))
+    }
+
+    @Test
+    fun aRefusedGuestIsSaidAsSuch() {
+        val e = RemoteException(RemoteException.Reason.NO_GUEST)
+        assertEquals(R.string.share_no_guest, LocationSheet.failureText(e))
+        assertEquals(R.string.share_no_guest_named, LocationSheet.failureTextNamed(e))
+    }
+}

@@ -288,9 +288,10 @@ class SmbSignInTest {
     fun aFailureToConnectIsLoggedByReasonAndCausesWithoutTheHost() {
         val link = com.hierynomus.smbj.common.SMBRuntimeException(TransportException(java.net.ConnectException("refused: nas.example:445")))
         val line = SmbFs.failureLine(RemoteException(RemoteException.Reason.UNREACHABLE, link.message, link))
-        assertEquals("UNREACHABLE: RemoteException < SMBRuntimeException < TransportException < ConnectException", line)
+        assertEquals("UNREACHABLE: SMBRuntimeException < TransportException < ConnectException", line)
         val api = SMBApiException(NtStatus.STATUS_INSUFF_SERVER_RESOURCES.value, SMB2MessageCommandCode.SMB2_SESSION_SETUP, null)
         assertEquals("FAILED: IOException < STATUS_INSUFF_SERVER_RESOURCES", SmbFs.failureLine(IOException("for nas.example", api)))
+        assertEquals("NO_GUEST", SmbFs.failureLine(RemoteException(RemoteException.Reason.NO_GUEST, "Sign-in failed over SMB_3_1_1")))
     }
 
     @Test

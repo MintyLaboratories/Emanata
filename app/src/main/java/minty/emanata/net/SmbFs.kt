@@ -1087,11 +1087,15 @@ class SmbFs(private val share: Share) : RemoteFs {
         internal fun causeName(e: Throwable): String =
             (e as? SMBApiException)?.status?.name ?: e.javaClass.simpleName
 
-        /** A failure to connect, for logs: its reason, then [causeName] of each cause in turn, outermost first. */
+        /**
+         * A failure to connect, for logs: its reason, then [causeName] of each cause in turn,
+         * outermost first; a [RemoteException] stands for itself by its reason alone.
+         */
         internal fun failureLine(e: Throwable): String {
-            val chain = generateSequence(e) { it.cause.takeIf { c -> c !== it } }.take(8).joinToString(" < ") { causeName(it) }
+            val first = if (e is RemoteException) e.cause else e
+            val chain = generateSequence(first) { it.cause.takeIf { c -> c !== it } }.take(8).joinToString(" < ") { causeName(it) }
             val reason = (e as? RemoteException)?.reason?.name ?: "FAILED"
-            return "$reason: $chain"
+            return if (chain.isEmpty()) reason else "$reason: $chain"
         }
 
         /**

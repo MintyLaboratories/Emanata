@@ -145,6 +145,30 @@ class SmbSignInTest {
     }
 
     @Test(timeout = Waits.LIVENESS_MS)
+    fun aLinkFailingOverSmb2KeepsLaterConnectionsOnSmb2() {
+        val drop = java.util.concurrent.atomic.AtomicBoolean()
+        val sessions = { user: String -> if (user == "" && drop.getAndSet(false)) Answer(FakeSmbServer.DROP) else samba(unflagged, refused)(user) }
+        FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = sessions).use { server ->
+            val fs = SmbFs(share(server.port))
+            try {
+                assertNull(fs.stat("probe"))
+                assertEquals(2, server.connections.get())
+                drop.set(true)
+                Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS + 1
+                assertEquals(RemoteException.Reason.UNREACHABLE, failure { fs.stat("probe") }.reason)
+                assertEquals(3, server.connections.get())
+                fs.retry()
+                assertNull(fs.stat("probe"))
+                assertEquals(4, server.connections.get())
+                assertEquals("0202,0210 -> 0210", negotiations(server).last().substringAfter("negotiate "))
+            } finally {
+                Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS
+                fs.close()
+            }
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
     fun aHostThatLetsNoGuestInSaysSoUntilRetried() {
         FakeSmbServer(listOf(SMB_3_1_1, SMB_2_1), sessions = samba(refused, refused)).use { server ->
             val fs = SmbFs(share(server.port))

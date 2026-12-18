@@ -438,9 +438,11 @@ class SmbFs(private val share: Share) : RemoteFs {
      * A new connection to the share, signed in ([signIn]), with its own client: SMBJ's
      * shares one connection per host among its callers, and after one closes it may hand
      * out a connection that never answers again. Without a user name, when the host speaks
-     * SMB 3, takes no guest, and grants an anonymous session SMBJ cannot use (Samba leaves
-     * such sessions unflagged, so SMBJ derives SMB 3 keys from a session key there is
-     * none of), the share is reached anonymously over SMB 2, which needs no keys.
+     * SMB 3, takes no guest (or, requiring signing, one SMBJ refuses to use unsigned), and
+     * grants an anonymous session SMBJ cannot use (Samba leaves such sessions unflagged, so
+     * SMBJ derives SMB 3 keys from a session key there is none of), the share is reached
+     * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
+     * next connection back to SMB 3.
      */
     private fun open(wait: Long, span: String): Parts {
         if (!overSmb2) {
@@ -452,8 +454,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
         try {
             return attempt(wait, span, smb2 = true).also { overSmb2 = true }
-        } catch (e: Exception) {
-            overSmb2 = false
+        } catch (e: RemoteException) {
+            // Only a refusal says SMB 2 is the wrong way in; a failed link says nothing of it.
+            if (e.reason in REFUSED_REASONS) overSmb2 = false
             throw e
         }
     }

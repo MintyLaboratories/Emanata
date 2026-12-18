@@ -8,7 +8,8 @@ package minty.emanata.net
  * [passwordLost] says the stored password can no longer be opened (the keystore was
  * reset, or the share came from another device): it is never signed in with until
  * entered again. Without [thumbnails], covers of its books are not made (for slow drives).
- * [speed] says whether it counts as slow ([ShareSpeeds]).
+ * [speed] says whether it counts as slow ([ShareSpeeds]). [writeBack] is Convert's
+ * "Write back to share" as last confirmed for its books ([WriteBack]); off for a new share.
  */
 data class Share(
     val id: String,
@@ -18,7 +19,8 @@ data class Share(
     val password: String,
     val passwordLost: Boolean = false,
     val thumbnails: Boolean = true,
-    val speed: ShareSpeed = ShareSpeed.AUTO
+    val speed: ShareSpeed = ShareSpeed.AUTO,
+    val writeBack: Boolean = false
 ) {
     val kind: ShareKind get() = when (path) {
         is DavUrl -> ShareKind.WEBDAV

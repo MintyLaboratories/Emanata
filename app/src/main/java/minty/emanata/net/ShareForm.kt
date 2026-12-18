@@ -52,7 +52,7 @@ object ShareForm {
         }
         val secret = if (keep) previous!!.password else password
         val lost = keep && previous!!.passwordLost
-        return Result.Ok(Share(previous?.id ?: ShareStore.newId(), label, parsed, user.trim(), secret, passwordLost = lost, thumbnails = thumbnails, speed = speed))
+        return Result.Ok(Share(previous?.id ?: ShareStore.newId(), label, parsed, user.trim(), secret, passwordLost = lost, thumbnails = thumbnails, speed = speed, writeBack = previous?.writeBack == true))
     }
 
     /** What a password is sent to: the protocol, host and port. */

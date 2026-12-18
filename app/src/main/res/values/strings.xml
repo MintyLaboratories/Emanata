@@ -706,6 +706,9 @@
     <string name="compact_in_place_hint">Replaces each book once its new file is written and checked; .cbr, .cb7 and .cbt books become .cbz. Off, the new file goes beside it.</string>
     <string name="compact_skip_hidden">Skip hidden pages</string>
     <string name="compact_skip_hidden_hint">Skipped pages are gone from the new file; this part can\'t be reversed.</string>
+    <string name="write_back_to_share">Write back to share</string>
+    <string name="write_back_why_app_folder">Folders from other apps are read-only here</string>
+    <string name="write_back_why_password">Enter the share\'s password again first</string>
     <string name="embed_metadata">Embed metadata</string>
     <string name="embed_review">Review…</string>
     <string name="embed_metadata_hint">Writes the reading direction, thumbnail and spread choices into each new file\'s ComicInfo.xml. A detected direction you don\'t review is marked unconfirmed.</string>

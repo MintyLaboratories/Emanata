@@ -6,7 +6,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.data.PageAction.HIDE
 import minty.emanata.data.PageAction.PAGE_INFO
-import minty.emanata.data.PageAction.SET_COVER
+import minty.emanata.data.PageAction.SET_THUMBNAIL
 import minty.emanata.data.PageAction.SPREAD
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,17 +21,17 @@ class PageActionsTest {
 
     @Test
     fun defaultOffersEveryRowInTheAgreedOrder() {
-        assertEquals(listOf(HIDE, SET_COVER, PAGE_INFO, SPREAD), PageActions.DEFAULT.visible)
+        assertEquals(listOf(HIDE, SET_THUMBNAIL, PAGE_INFO, SPREAD), PageActions.DEFAULT.visible)
         assertEquals(PageActions.DEFAULT, PageActions.decode(null))
         assertEquals(PageActions.DEFAULT, PageActions.decode(" "))
     }
 
     @Test
     fun encodingRoundTripsOrderAndHiddenRows() {
-        val actions = PageActions.DEFAULT.with(SET_COVER, false).moved(3, 0)
+        val actions = PageActions.DEFAULT.with(SET_THUMBNAIL, false).moved(3, 0)
         assertEquals(listOf(SPREAD, HIDE, PAGE_INFO), actions.visible)
-        assertFalse(SET_COVER in actions.visible)
-        assertEquals("spread,hide,-set_cover,page_info", actions.encode())
+        assertFalse(SET_THUMBNAIL in actions.visible)
+        assertEquals("spread,hide,-set_thumbnail,page_info", actions.encode())
         assertEquals(actions, PageActions.decode(actions.encode()))
         assertEquals(actions, actions.moved(0, 9))
     }
@@ -39,8 +39,8 @@ class PageActionsTest {
     @Test
     fun decodingDropsUnknownAndRepeatedNamesAndAddsMissingOnesLastShown() {
         val actions = PageActions.decode("page_info,bogus,-page_info,-hide")
-        assertEquals(listOf(PAGE_INFO, HIDE, SET_COVER, SPREAD), actions.order)
-        assertEquals(listOf(PAGE_INFO, SET_COVER, SPREAD), actions.visible)
+        assertEquals(listOf(PAGE_INFO, HIDE, SET_THUMBNAIL, SPREAD), actions.order)
+        assertEquals(listOf(PAGE_INFO, SET_THUMBNAIL, SPREAD), actions.visible)
     }
 
     @Test
@@ -49,6 +49,6 @@ class PageActionsTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         assertEquals(PageActions.DEFAULT, Prefs(context).pageActions)
         Prefs(context).pageActions = PageActions.DEFAULT.with(HIDE, false)
-        assertEquals(listOf(SET_COVER, PAGE_INFO, SPREAD), Prefs(context).pageActions.visible)
+        assertEquals(listOf(SET_THUMBNAIL, PAGE_INFO, SPREAD), Prefs(context).pageActions.visible)
     }
 }

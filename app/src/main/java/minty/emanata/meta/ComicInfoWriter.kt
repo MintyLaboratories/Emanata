@@ -25,9 +25,6 @@ object ComicInfoWriter {
     /** A `<Page>`'s schema attributes, in schema order. */
     private val PAGE_ATTRIBUTES = listOf("Image", "Type", "DoublePage", "ImageSize", "Key", "Bookmark", "ImageWidth", "ImageHeight")
 
-    private const val FRONT_COVER = "FrontCover"
-    private const val STORY = "Story"
-
     private val RANKS = ORDER.withIndex().associate { (i, name) -> name.lowercase() to i }
     private val PAGES_RANK = rank("Pages")
 
@@ -79,11 +76,9 @@ object ComicInfoWriter {
      *   `ImageHeight` are this book's (unknown ones are carried only for a page kept as it was).
      * - `DoublePage="true"` marks a wide page; a page known not to be wide has none; an unknown
      *   one keeps the source's.
-     * - `Type`: with a [cover] chosen (a source entry name), that page is `FrontCover` and no
-     *   other is; otherwise the source's types stay.
-     * - `Bookmark` and any other attribute are carried as they were.
+     * - `Type`, `Bookmark` and any other attribute are carried as they were.
      */
-    fun pages(pages: List<OutputPage>, source: List<ComicInfo.Page> = emptyList(), cover: String? = null): List<ComicInfo.Page> {
+    fun pages(pages: List<OutputPage>, source: List<ComicInfo.Page> = emptyList()): List<ComicInfo.Page> {
         val byKey = HashMap<String, ComicInfo.Page>()
         val byImage = HashMap<Int, ComicInfo.Page>()
         for (p in source) {
@@ -94,13 +89,7 @@ object ComicInfoWriter {
             val old = p.source?.let { byKey[it] ?: byKey[it.substringAfterLast('/')] } ?: byImage[p.sourceIndex]?.takeIf { p.sourceIndex >= 0 }
             val attributes = ArrayList<Pair<String, String>>()
             attributes += "Image" to i.toString()
-            val carried = old?.type?.split(' ', '\t', '\r', '\n')?.filter { it.isNotEmpty() }.orEmpty()
-            val types = when {
-                cover == null -> carried
-                (p.source ?: p.key) == cover -> listOf(FRONT_COVER) + carried.filterNot { it.equals(FRONT_COVER, true) || it.equals(STORY, true) }
-                else -> carried.filterNot { it.equals(FRONT_COVER, true) }
-            }
-            if (types.isNotEmpty()) attributes += "Type" to types.joinToString(" ")
+            old?.attribute("Type")?.let { attributes += "Type" to it }
             when (p.wide) {
                 true -> "true"
                 false -> null
@@ -129,7 +118,7 @@ object ComicInfoWriter {
         val manga = manga(ComicInfo.Manga.UNKNOWN, metadata.direction)
         val all = fields.filter { (name, _) -> OWNED.none { it.equals(name, true) } } +
             listOfNotNull("PageCount" to pages.size.toString(), manga.takeIf { it != ComicInfo.Manga.UNKNOWN }?.let { "Manga" to it.xml })
-        return document(all, pages(pages, cover = metadata.cover)).toByteArray(Charsets.UTF_8)
+        return document(all, pages(pages)).toByteArray(Charsets.UTF_8)
     }
 
     /**

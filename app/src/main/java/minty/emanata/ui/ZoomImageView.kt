@@ -35,7 +35,6 @@ import minty.emanata.reader.Region
 import minty.emanata.reader.ScaleFilter
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.Target
-import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -942,8 +941,11 @@ class ZoomImageView @JvmOverloads constructor(
      */
     internal var sharpCopier: (Bitmap, Int) -> Bitmap? = ::sharpenedOnGpu
 
-    /** Runs [sharpCopier] off the main thread; tests put in their own. */
-    internal var copyRunner: (Runnable) -> Unit = { copies.execute(it) }
+    /**
+     * Runs [sharpCopier]: at once, on the main thread, as a zoom starts ([prepareSharpCopy]),
+     * before the zoom's frames; the copy lands with the next message. Tests put in their own.
+     */
+    internal var copyRunner: (Runnable) -> Unit = { it.run() }
 
     /** [sharpCopier]'s copy of [sharpCopyOf], the page enlargements draw from; null while none has landed. */
     private var sharpCopy: Bitmap? = null
@@ -1045,7 +1047,7 @@ class ZoomImageView @JvmOverloads constructor(
         sharpCopy = null
     }
 
-    /** [page] drawn once at 1:1 through the sharpening shader at [strength], off screen on the GPU, into a new hardware bitmap; on [copies]' thread. */
+    /** [page] drawn once at 1:1 through the sharpening shader at [strength], off screen on the GPU, into a new hardware bitmap. */
     private fun sharpenedOnGpu(page: Bitmap, strength: Int): Bitmap? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
         val shader = copyShader ?: PageShader(PageShader.Kernel.NEAREST, colored = false, sharpen = true, dialect = shaderDialect).also { copyShader = it }
@@ -1688,10 +1690,7 @@ class ZoomImageView @JvmOverloads constructor(
         /** Rewrites the views' AGSL; tests swap in their host's dialect. */
         internal var shaderDialect: (String) -> String = { it }
 
-        /** The one thread sharpened copies of kept pages are made on ([sharpCopier]). */
-        private val copies by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "sharp-copy").apply { isDaemon = true } } }
-
-        /** The sharpening shader copies are drawn through: made once, used on [copies]' thread only. */
+        /** The sharpening shader copies of kept pages are drawn through ([sharpCopier]): made once, used on the main thread. */
         private var copyShader: PageShader? = null
 
         private const val SHADER_SLOTS = 6

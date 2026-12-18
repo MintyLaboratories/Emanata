@@ -833,7 +833,7 @@ class ZoomImageViewTest {
             draw(v)
             assertTrue(v.shadedPointSharp)
             assertTrue(jobs.isEmpty())
-            // Enlarged: the copy is made off the draw; until it lands the page enlarges plainly.
+            // Enlarged: the copy is started; until it lands the page enlarges plainly.
             v.zoomTo(2f, 150f, 200f)
             draw(v)
             assertEquals(1, jobs.size)

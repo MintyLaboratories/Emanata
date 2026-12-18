@@ -495,6 +495,7 @@ class SmbFs(private val share: Share) : RemoteFs {
             try {
                 s = c.authenticate(auth)
                 val d = s.connectShare(where.share) as? DiskShare ?: throw RemoteException(RemoteException.Reason.NO_SHARE)
+                Timing.mark("smb signed in: ${wayName(auth)} over ${runCatching { c.negotiatedProtocol.dialect }.getOrNull()}")
                 return s to d
             } catch (e: Exception) {
                 runCatching { s?.close() }

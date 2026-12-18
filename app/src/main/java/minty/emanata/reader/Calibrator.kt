@@ -2,6 +2,7 @@ package minty.emanata.reader
 
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -19,12 +20,14 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import androidx.annotation.RequiresApi
+import androidx.core.content.ContextCompat
 import com.awxkee.jxlcoder.JxlChannelsConfiguration
 import com.awxkee.jxlcoder.JxlCoder
 import com.awxkee.jxlcoder.JxlCompressionOption
 import com.awxkee.jxlcoder.JxlDecodingSpeed
 import com.awxkee.jxlcoder.JxlEffort
 import minty.emanata.compact.LibJxl
+import minty.emanata.data.Thrift
 import minty.emanata.ui.OffscreenDraw
 import minty.emanata.ui.PageShader
 import minty.emanata.util.Traces
@@ -58,7 +61,7 @@ import kotlin.concurrent.thread
  * calibration ends, the [Tuning.defaults] apply; after a system update the previous winners
  * apply until new ones are established. A run sent to the background ([background]) starts
  * again when the app is back after the reader or another app stopped it. Benchmarks and
- * checks [hold] it off.
+ * checks [hold] it off. While battery saver is on, the winners' [Tuning.saver] picks apply.
  */
 object Calibrator : CalibrationControl {
     private const val TAG = "Calibration"
@@ -158,9 +161,13 @@ object Calibrator : CalibrationControl {
 
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
-    /** Tracks which of [app]'s screens are in front; [load] then reads what is kept. */
+    /** Tracks which of [app]'s screens are in front, and battery saver ([applyTuning]); [load] then reads what is kept. */
     fun start(app: Application) {
         this.app = app
+        // A protected broadcast: only the system sends it.
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = applyTuning()
+        }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) {
                 resumed.incrementAndGet()
@@ -188,13 +195,29 @@ object Calibrator : CalibrationControl {
      */
     fun load() {
         kept = runCatching { JSONObject(file(app).readText()) }.getOrNull()
-        tuning = (Tuning.of(kept?.optJSONObject("tuning")) ?: Tuning.defaults(CpuCores.device, Runtime.getRuntime().availableProcessors()))
-            .also { it.apply() }
+        tuning = Tuning.of(kept?.optJSONObject("tuning")) ?: Tuning.defaults(CpuCores.device, Runtime.getRuntime().availableProcessors())
+        applyTuning()
         skippedFor = runCatching { skipFile(app).readText().trim() }.getOrNull()
         pageFingerprint = Calibration.pageFingerprint(appVersion(app), Build.FINGERPRINT)
         fingerprint = Calibration.fingerprint(Calibration.VERSION, Build.FINGERPRINT)
         loaded = true
         changed()
+    }
+
+    /** Whether battery saver's picks were applied last ([applyTuning]); null before any. */
+    private var saverApplied: Boolean? = null
+
+    /**
+     * Applies [tuning] as battery saver asks now ([Tuning.active]): its [Tuning.saver] picks
+     * while saver is on. Logs the profile when it changes.
+     */
+    @Synchronized
+    private fun applyTuning() {
+        val t = tuning ?: return
+        val saving = Thrift.saving(app)
+        t.active(saving).apply()
+        if (saving != saverApplied) Log.i(TAG, "Profile: " + (if (saving) "saver" else "normal") + if (t.saver == null) " (same picks)" else "")
+        saverApplied = saving
     }
 
     /** True when this system build and calibration version have no calibration yet, or only one made under battery saver; false until what is kept is read. */
@@ -411,9 +434,12 @@ object Calibrator : CalibrationControl {
             val tookMs = SystemClock.elapsedRealtime() - t0
             if (timings.none { it.candidate.kind == Candidate.Kind.PIXELS }) return "no resampling setup ran"
             val chosen = Calibration.tuning(timings, before)
-            chosen.apply()
             tuning = chosen
-            Log.i(TAG, "Pages shown: " + PageClass.entries.joinToString { "${it.key} ${chosen.screen[it] ?: chosen.engine.key}" })
+            applyTuning()
+            Log.i(
+                TAG, "Pages shown: " + PageClass.entries.joinToString { "${it.key} ${chosen.screen[it] ?: chosen.engine.key}" } +
+                    (chosen.saver?.let { v -> "; under battery saver: software ${v.software}, " + PageClass.entries.joinToString { "${it.key} ${v.screen[it] ?: v.software}" } } ?: "")
+            )
             val record = JSONObject().put("fingerprint", f).put("at", System.currentTimeMillis())
                 .put("tookMs", tookMs).put("totalMs", SystemClock.elapsedRealtime() - started).put("settleMs", settleMs).put("prepMs", probe.prepMs)
                 .put("tuning", chosen.toJson())

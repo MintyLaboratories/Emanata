@@ -17,6 +17,7 @@ import kotlin.math.abs
  * their own setup, which the GPU falls back to. [engine] and [gpuPinned] resample every
  * software bitmap; pages shown go as [screen] picks for their [PageClass] (a class it leaves
  * out goes as [engine]), their output possibly kept on the GPU ([NativeResampler.resampleKept]).
+ * [saver], when set, replaces those picks while battery saver is on ([active]).
  */
 data class Tuning(
     val engine: PixelEngine,
@@ -26,8 +27,13 @@ data class Tuning(
     val jxlPinned: Boolean,
     val jpegPinned: Boolean = true,
     val gpuPinned: Boolean = true,
-    val screen: Map<PageClass, ScreenPick> = emptyMap()
+    val screen: Map<PageClass, ScreenPick> = emptyMap(),
+    val saver: SaverPicks? = null
 ) {
+    /** The tuning to apply with battery saver [saving]: [saver]'s picks while it is on and they are set, else this. */
+    fun active(saving: Boolean): Tuning =
+        if (saving && saver != null) copy(engine = saver.software.engine, gpuPinned = saver.software.gpuPinned, screen = saver.screen) else this
+
     /** Makes this the tuning pages are decoded and resampled with from now on. */
     fun apply() {
         NativeResampler.engine = engine
@@ -44,7 +50,7 @@ data class Tuning(
 
     fun toJson(): JSONObject = JSONObject().put("engine", engine.key).put("pixelThreads", pixelThreads).put("pixelPinned", pixelPinned)
         .put("jxlThreads", jxlThreads).put("jxlPinned", jxlPinned).put("jpegPinned", jpegPinned).put("gpuPinned", gpuPinned)
-        .put("screen", JSONObject().apply { screen.forEach { (c, p) -> put(c.key, p.toJson()) } })
+        .put("screen", screenJson(screen)).apply { saver?.let { put("saver", it.toJson()) } }
 
     companion object {
         /**
@@ -66,16 +72,35 @@ data class Tuning(
                     PixelEngine.of(j.getString("engine")) ?: return null,
                     j.getInt("pixelThreads").coerceIn(1, MAX_THREADS), j.getBoolean("pixelPinned"),
                     j.getInt("jxlThreads").coerceIn(1, MAX_THREADS), j.getBoolean("jxlPinned"),
-                    j.optBoolean("jpegPinned", true), j.getBoolean("gpuPinned"), screenOf(j.optJSONObject("screen"))
+                    j.optBoolean("jpegPinned", true), j.getBoolean("gpuPinned"), screenOf(j.optJSONObject("screen")),
+                    SaverPicks.of(j.optJSONObject("saver"))
                 )
             }.getOrNull()
         }
 
-        /** The picks [json] holds by [PageClass.key]; classes it does not hold, or holds unreadable, left out. */
-        private fun screenOf(json: JSONObject?): Map<PageClass, ScreenPick> =
-            PageClass.entries.mapNotNull { c -> ScreenPick.of(json?.optJSONObject(c.key))?.let { c to it } }.toMap()
-
         private const val MAX_THREADS = 16
+    }
+}
+
+/** The picks [json] holds by [PageClass.key]; classes it does not hold, or holds unreadable, left out. */
+private fun screenOf(json: JSONObject?): Map<PageClass, ScreenPick> =
+    PageClass.entries.mapNotNull { c -> ScreenPick.of(json?.optJSONObject(c.key))?.let { c to it } }.toMap()
+
+private fun screenJson(screen: Map<PageClass, ScreenPick>): JSONObject = JSONObject().apply { screen.forEach { (c, p) -> put(c.key, p.toJson()) } }
+
+/**
+ * The picks battery saver changes ([Tuning.saver], [Calibration.SAVER_CPU_FASTER]): the engine of
+ * software bitmaps and its GPU caller's placement ([software], never kept), and each class of
+ * page shown's ([screen]).
+ */
+data class SaverPicks(val software: ScreenPick, val screen: Map<PageClass, ScreenPick>) {
+    fun toJson(): JSONObject = JSONObject().put("software", software.toJson()).put("screen", screenJson(screen))
+
+    companion object {
+        /** The picks [json] holds; null when it holds none. */
+        fun of(json: JSONObject?): SaverPicks? = json?.let { j ->
+            ScreenPick.of(j.optJSONObject("software"))?.let { SaverPicks(it.copy(kept = false), screenOf(j.optJSONObject("screen"))) }
+        }
     }
 }
 
@@ -177,12 +202,36 @@ object Calibration {
     const val TOLERANCE = 0.20
 
     /**
+     * How many times faster than a GPU setup the fastest CPU setup must be to take its pages
+     * ([cpuWins]); short of it, the GPU resamples them. The GPU uses far less energy per page,
+     * which calibration does not measure: on the reference tablet on battery, the CPU 2.2-2.8x
+     * the GPU copying its output back, and the GPU keeping its output 8-28 % less than the copy.
+     * Calibration also favors the CPU against the reader: there it timed the copy at 1.17-1.37x
+     * the fastest CPU setup (5 calibrations: 2 at version 9, 3 on battery), while the reader's
+     * pages took 118-120 ms on the copy against 141-144 on the CPU (sharpening 0; 136-139
+     * against 155-158 at 100), its CPU resample 64 ms against calibration's 36-40. A bar within
+     * 1.17-1.37 flips the pick between calibrations (1.2 did); 1.7 clears the highest by a
+     * quarter, and is the bar AI models' CPU must clear too.
+     */
+    const val CPU_FASTER = 1.7
+
+    /** [CPU_FASTER] while battery saver is on ([Tuning.saver]): saver's wall time allowance of 2x the fastest. */
+    const val SAVER_CPU_FASTER = 2.0
+
+    /**
+     * The share by which the GPU copying its output back must beat it keeping its output, and
+     * the spreads, to take plain pages from it ([keptHolds]): kept output costs no copy back and
+     * no freeze copy, and less energy (the reference tablet: 8-28 % less per page on battery).
+     */
+    const val KEPT_BAND = 0.20
+
+    /**
      * Bumped whenever the setups timed or the method change: every device then calibrates
      * again ([fingerprint]). A test pins a hash of what the method is made of ([method],
      * [Calibrator.method]) to each version, the GPU path's revision
      * ([NativeResampler.GPU_REVISION]) included.
      */
-    const val VERSION = 9
+    const val VERSION = 10
 
     /**
      * Whether calibration times sharpened pages kept on the GPU and sharpened as they are drawn
@@ -217,12 +266,15 @@ object Calibration {
         }
         return (
             listOf(
-                setups, TOLERANCE, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
+                setups, TOLERANCE, GPU_RULE, CPU_FASTER, SAVER_CPU_FASTER, KEPT_BAND, JPEG_MARGIN, JPEG_THREADED, coreWeight(435, 1024),
                 OTHERS_SHARE, OTHERS_FLOOR_MS, HOUSEKEEPING.sorted(), REST_SHARE, REST_MIN_MS, REST_MAX_MS, LIGHT, HOT, BATTERY_LIGHT_C, BATTERY_HOT_C,
                 SPREAD_MADS, ROUNDS, RETRIES, NativeResampler.GPU_REVISION, PageClass.entries.map { it.key }, FREEZE
             ) + listOfNotNull(SHARPENED_COST.takeIf { KEEPS_SHARPENED })
         ).joinToString("|")
     }
+
+    /** How the GPU is weighed against the CPU ([cpuWins], [keptHolds]), for [method]. */
+    private const val GPU_RULE = "gpu unless cpu faster by the bar and spreads; kept unless copy faster by the band and spreads; saver picks apart"
 
     /** What [freezes] adds to a timing, for [method]. */
     private const val FREEZE = "software pixels + immutable copy where shown frozen"
@@ -251,7 +303,7 @@ object Calibration {
      * system moves them; the rest of [cpuMs] (the runtime, glue code, the GPU driver's
      * threads) is taken to run where they did. [cpuMs] as is where capacities are unknown or
      * the ledger counted nothing (platform decodes). The GPU's only picks where its caller
-     * runs, never the GPU over the CPU ([gpuWins]).
+     * runs, never the GPU against the CPU ([cpuWins]).
      */
     fun weighted(cpuMs: Double, coreNs: LongArray, capacities: IntArray): Double {
         val top = capacities.maxOrNull()?.takeIf { it > 0 } ?: return cpuMs
@@ -363,24 +415,34 @@ object Calibration {
     }
 
     /**
-     * True when [gpu] beats every CPU setup in [cpu] by more than [TOLERANCE] and the
-     * spread: its CPU time says nothing of its own power, so it must visibly win on time.
+     * True when the fastest CPU setup of [cpu] is more than [faster] times as fast as [gpu] and
+     * beyond both spreads: only then does the CPU take the GPU's pages. The GPU's CPU time says
+     * nothing of its own power, which is far less per page than the CPU's ([CPU_FASTER]).
      */
-    fun gpuWins(gpu: Timing, cpu: List<Timing>): Boolean {
-        val fastest = cpu.minByOrNull { it.wallMs } ?: return true
-        return gpu.wallMs * (1 + TOLERANCE) < fastest.wallMs && fastest.wallMs - gpu.wallMs > maxOf(gpu.wallSpreadMs, fastest.wallSpreadMs)
+    fun cpuWins(gpu: Timing, cpu: List<Timing>, faster: Double = CPU_FASTER): Boolean {
+        val fastest = cpu.minByOrNull { it.wallMs } ?: return false
+        return fastest.wallMs * faster < gpu.wallMs && gpu.wallMs - fastest.wallMs > maxOf(gpu.wallSpreadMs, fastest.wallSpreadMs)
     }
 
     /**
-     * [before] with each kind [timings] cover set to its winner ([pick], [gpuWins]): the CPU
-     * workers' setup even when the GPU wins, since the GPU falls back to it, and the GPU's
-     * caller placed as its fastest, least costly timing was. [Tuning.engine], for software
-     * bitmaps, is the GPU copying its output back against the CPU. Each [PageClass] shown gets
-     * its own pick ([Tuning.screen]): plain pages also weigh the GPU keeping its output
-     * ([Candidate.kept]) against the CPU by the same [gpuWins], and where both GPU setups win,
-     * the one [pick] prefers; sharpened pages likewise, each way with its sharpening's cost
-     * ([sharpenedPick]). Kinds [timings] leave untimed keep [before]'s setup; the timed ones
-     * ignore it.
+     * True when the GPU keeping its output ([kept]) keeps plain pages against it copying its
+     * output back ([copied]): unless the copy is faster by more than [KEPT_BAND] and beyond
+     * both spreads.
+     */
+    fun keptHolds(kept: Timing, copied: Timing): Boolean =
+        !(copied.wallMs * (1 + KEPT_BAND) < kept.wallMs && kept.wallMs - copied.wallMs > maxOf(kept.wallSpreadMs, copied.wallSpreadMs))
+
+    /**
+     * [before] with each kind [timings] cover set to its winner ([pick]; the GPU against the
+     * CPU by [cpuWins]): the CPU workers' setup even when the GPU wins, since the GPU falls back
+     * to it, and the GPU's caller placed as its fastest, least costly timing was. [Tuning.engine],
+     * for software bitmaps, is the GPU copying its output back unless the CPU beats it by
+     * [CPU_FASTER]. Each [PageClass] shown gets its own pick ([Tuning.screen]): plain pages
+     * stay on the GPU keeping its output ([Candidate.kept]) unless the software pick beats it
+     * (the CPU by [cpuWins], the copy by [keptHolds]); sharpened pages likewise, each way with
+     * its sharpening's cost ([sharpenedPick]). [Tuning.saver] holds the same picks with the
+     * CPU held to [SAVER_CPU_FASTER], where they differ. Kinds [timings] leave untimed keep
+     * [before]'s setup; the timed ones ignore it.
      */
     fun tuning(timings: List<Timing>, before: Tuning): Tuning {
         var t = before
@@ -390,22 +452,28 @@ object Calibration {
         cpuPick?.candidate?.let { c ->
             t = t.copy(engine = PixelEngine.NATIVE, pixelThreads = c.threads, pixelPinned = c.pinned)
         }
-        val copied = pick(pixels.filter { it.candidate.gpu && !it.candidate.kept })?.takeIf { gpuWins(it, cpu) }
-        if (copied != null) t = t.copy(engine = PixelEngine.GPU, gpuPinned = copied.candidate.pinned)
-        if (pixels.isNotEmpty()) {
-            val software = ScreenPick(t.engine, t.gpuPinned)
-            val kept = pick(pixels.filter { it.candidate.gpu && it.candidate.kept && !it.candidate.sharpened })?.takeIf { gpuWins(it, cpu) }
-            val plain = if (kept != null && (copied == null || pick(listOf(copied, kept)) === kept)) {
-                ScreenPick(PixelEngine.GPU, kept.candidate.pinned, kept = true)
-            } else software
-            val sharpened = sharpenedPick(timings, cpu, copied, cpuPick?.candidate) ?: software
-            t = t.copy(screen = mapOf(PageClass.PLAIN to plain, PageClass.SHARPENED to sharpened))
-        }
         val jxl = timings.filter { it.candidate.kind == Candidate.Kind.JXL }
         pick(jxl)?.candidate?.let { c ->
             t = t.copy(jxlThreads = c.threads, jxlPinned = c.pinned)
         }
-        return t.copy(jpegPinned = jpegPinned(timings, before.jpegPinned))
+        t = t.copy(jpegPinned = jpegPinned(timings, before.jpegPinned))
+        if (pixels.isEmpty()) return t
+        val normal = gpuPicks(timings, t, cpu, cpuPick?.candidate, CPU_FASTER)
+        val saver = gpuPicks(timings, t, cpu, cpuPick?.candidate, SAVER_CPU_FASTER)
+        return normal.copy(saver = SaverPicks(ScreenPick(saver.engine, saver.gpuPinned), saver.screen).takeIf { saver != normal })
+    }
+
+    /** [t] with the GPU weighed against [cpu] (timed among [timings]; [cpuPick] the CPU's pick) by [faster] ([tuning]): software bitmaps' engine and each class's pick. */
+    private fun gpuPicks(timings: List<Timing>, t: Tuning, cpu: List<Timing>, cpuPick: Candidate?, faster: Double): Tuning {
+        val pixels = timings.filter { it.candidate.kind == Candidate.Kind.PIXELS }
+        val copied = pick(pixels.filter { it.candidate.gpu && !it.candidate.kept })?.takeUnless { cpuWins(it, cpu, faster) }
+        val soft = if (copied != null) t.copy(engine = PixelEngine.GPU, gpuPinned = copied.candidate.pinned) else t
+        val software = ScreenPick(soft.engine, soft.gpuPinned)
+        val kept = pick(pixels.filter { it.candidate.gpu && it.candidate.kept && !it.candidate.sharpened })
+            ?.takeIf { !cpuWins(it, cpu, faster) && (copied == null || keptHolds(it, copied)) }
+        val plain = kept?.let { ScreenPick(PixelEngine.GPU, it.candidate.pinned, kept = true) } ?: software
+        val sharpened = sharpenedPick(timings, cpu, copied, cpuPick, faster) ?: software
+        return soft.copy(screen = mapOf(PageClass.PLAIN to plain, PageClass.SHARPENED to sharpened), saver = null)
     }
 
     /**
@@ -414,19 +482,20 @@ object Calibration {
      * sharpened draw at 1:1); null leaves them to the software pick. Software pages pay the
      * CPU's sharpening on top of their resample, as the reader sharpens them: each CPU setup
      * on its own workers ([Candidate.Kind.SHARPEN] at the same count and placement), the GPU
-     * copying back ([copied], when it won) on the workers of [cpuPick]. The kept setup must
-     * beat every CPU setup so charged by [gpuWins] and, against [copied], be the one [pick]
-     * prefers of the two. Null too when the kept setup or any of that sharpening is untimed.
+     * copying back ([copied], when it won) on the workers of [cpuPick]. The kept setup wins
+     * unless a CPU setup so charged beats it by [faster] ([cpuWins]) or [copied] so charged
+     * beats it by [KEPT_BAND] ([keptHolds]). Null too when the kept setup or any of that
+     * sharpening is untimed.
      */
-    internal fun sharpenedPick(timings: List<Timing>, cpu: List<Timing>, copied: Timing?, cpuPick: Candidate?): ScreenPick? {
+    internal fun sharpenedPick(timings: List<Timing>, cpu: List<Timing>, copied: Timing?, cpuPick: Candidate?, faster: Double = CPU_FASTER): ScreenPick? {
         val kept = pick(timings.filter { it.candidate.kind == Candidate.Kind.PIXELS && it.candidate.sharpened }) ?: return null
         val sharpens = timings.filter { it.candidate.kind == Candidate.Kind.SHARPEN }
         fun sharpen(c: Candidate) = sharpens.firstOrNull { it.candidate.threads == c.threads && it.candidate.pinned == c.pinned }
         val cpuSharp = cpu.map { t -> t + (sharpen(t.candidate) ?: return null) }
-        if (cpuSharp.isEmpty() || !gpuWins(kept, cpuSharp)) return null
+        if (cpuSharp.isEmpty() || cpuWins(kept, cpuSharp, faster)) return null
         if (copied != null) {
             val copiedSharp = copied + (sharpen(cpuPick ?: return null) ?: return null)
-            if (pick(listOf(copiedSharp, kept)) !== kept) return null
+            if (!keptHolds(kept, copiedSharp)) return null
         }
         return ScreenPick(PixelEngine.GPU, kept.candidate.pinned, kept = true)
     }

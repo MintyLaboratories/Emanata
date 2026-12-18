@@ -87,13 +87,13 @@ Three engines do the scaling:
 
 | Engine | Code | When it runs |
 |---|---|---|
-| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | By default |
+| Native CPU | `NativeResampler`, `src/main/cpp/resample*.c` | Before the first calibration, and where calibration finds it 1.7x as fast as the GPU |
 | Kotlin | `Resampler` | Where the native code cannot load |
-| GPU | `src/main/cpp/resample_gpu.c` | Where calibration finds it clearly faster |
+| GPU | `src/main/cpp/resample_gpu.c` | Once calibrated, unless the CPU is 1.7x as fast |
 
 - The native code uses NEON on arm64 and reads and writes the bitmaps' own pixels. It runs on one thread per large core, pinned to those cores. `CpuCores` finds the large cores from the cores' capacities at runtime.
 - `Resampler` also models the native code for JVM tests.
-- The GPU engine uses OpenGL ES 3.1 compute shaders. It does not take over on the reference tablet, where it ties the chosen CPU setup; see [Benchmarks](development.md#benchmarks).
+- The GPU engine uses OpenGL ES 3.1 compute shaders. On the reference tablet calibration picks it; see [How the winner is picked](#how-the-winner-is-picked) and [Benchmarks](development.md#benchmarks).
 - All three filter in fp32 and agree within one code.
 
 The [GPU path](#gpu-path) and [per-device calibration](#per-device-calibration) are described below.
@@ -252,11 +252,14 @@ CPU times leave out the UI threads.
 - Native bands and JPEG XL threads charge their own CPU time to the core they run on at each band or group (`core_ledger.c`).
 - A ms on a core counts the square of its `cpu_capacity`/1024, as on chips with large and little cores raw CPU time overstates what the little ones cost.
 - Squared capacity matches a battery measurement on a 2 large + 6 little chip, where 8 JPEG XL threads used 19% less energy than the 2 large cores for 2.1x the CPU time. Capacity alone would have picked the large cores.
-- The GPU wins only when more than 20% faster than every CPU setup, since its own power is not measured.
+- The GPU wins unless the fastest CPU setup is 1.7x as fast and beyond both spreads (`Calibration.CPU_FASTER`). Among the GPU's own setups (its calling thread pinned or not), the rule above picks.
+- Why a fixed bar: energy is not measured on each device, and the GPU uses far less of it. On the reference tablet on battery, the CPU used 2.2-2.8x the energy per page of the GPU copying its output back, and the GPU keeping its output 8-28% less than the copy.
+- Why 1.7x: calibration favors the CPU against the reader. On the reference tablet it timed the copy at 1.17-1.37x the fastest CPU setup (five calibrations), while in the reader the copy's pages took 118-120 ms against the CPU's 141-144 (the reader's CPU resample takes 64 ms, calibration's 36-40). A bar within 1.17-1.37 flips the pick from one calibration to the next; 1.2 did. AI models on the CPU must clear the same bar ([ai-engine.md](ai-engine.md#gpu-or-cpu)).
 - Each class of page shown gets its own pick (`Tuning.screen`):
-  - Every software bitmap: the CPU or the GPU copying its output back.
-  - Plain pages: the same, or the GPU keeping its output, when that wins against every CPU setup by the same rule. Where both GPU setups win, the one picked as above among the two.
-  - Sharpened pages: the same as software bitmaps. With `KEEPS_SHARPENED` (off for now), also the GPU keeping its output, each way with what its sharpening costs: a CPU setup pays its own resample and its workers' sharpening; the GPU copying back pays the sharpening of the CPU setup picked; the GPU keeping its output pays one sharpened draw of the page. Frames drawn after the first (page turns, panning) are not counted, though they cost more for kept pages (see Sharpening as the page is drawn).
+  - Every software bitmap: the GPU copying its output back, or the CPU by the rule above.
+  - Plain pages: the GPU keeping its output, unless the software pick beats it: the CPU by the rule above, or the copy by over 20% and both spreads (`Calibration.KEPT_BAND`). Kept output makes no copy back and no freeze copy.
+  - Sharpened pages: the same as software bitmaps. With `KEEPS_SHARPENED` (off for now), also the GPU keeping its output, by the same rules, each way with what its sharpening costs: a CPU setup pays its own resample and its workers' sharpening; the GPU copying back pays the sharpening of the CPU setup picked; the GPU keeping its output pays one sharpened draw of the page. Frames drawn after the first (page turns, panning) are not counted, though they cost more for kept pages (see Sharpening as the page is drawn).
+- Battery saver: the same picks with the CPU held to 2x (`SAVER_CPU_FASTER`), kept as `Tuning.saver` where they differ from the picks above. They apply while battery saver is on (`Calibrator` follows `ACTION_POWER_SAVE_MODE_CHANGED`), which it logs: `Calibration: Profile: saver`, `Profile: normal` (with "(same picks)" when there are none apart).
 - The reader logs how each class is resampled, once per change: `NativeResampler: Pages shown plain: gpu kept big`.
 - Platform JPEG decodes stay pinned unless, left to the system, they run on several threads and over 5% faster.
 - Each calibration picks on its own timings, with no regard to the setup in effect, so a setup near the edge may change from one calibration to the next.

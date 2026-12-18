@@ -22,8 +22,8 @@ internal data class PageTime(val size: Int, val pageMs: Long, val cpuMs: Long)
  * the CPU's trial [pages] in the reader ([PagePace.wallUs] each): a CPU picked by its timing
  * runs on trial ([onTrial]) until [EngineTiming.TRIAL_PAGES] of them decide ([EngineTiming.tried]).
  * [heldAt]: when a first trial held for the CPU (wall clock ms; 0: none held): the GPU runs
- * until a second trial, due [EngineTiming.TRIAL_GAP_MS] later ([EngineTiming.secondTrialDue]),
- * holds too and keeps the CPU.
+ * the model from its next open until a second trial, due [EngineTiming.TRIAL_GAP_MS] later
+ * ([EngineTiming.secondTrialDue]), holds too and keeps the CPU.
  */
 internal data class EngineChoice(
     val engine: Engine, val gpu: PageTime, val cpu: PageTime?, val cut: Boolean, val tookMs: Long, val pages: List<Long> = emptyList(),
@@ -70,7 +70,7 @@ internal data class EngineChoice(
  * the tile size's choice does, a timing that screens and pages that decide: a CPU its timing
  * picks runs the reader's next pages on trial, and those pages' time is what [pick] judges
  * ([tried]). The CPU must be [CPU_FASTER] times as fast to be chosen, in its timing (no trial
- * otherwise) and in two trials at least [trialGapMs] apart, the GPU running between them; its
+ * otherwise) and in two trials at least [trialGapMs] apart, the GPU running the opens between them; its
  * timing stops once it falls behind ([time]). [cpuClock]: the process's CPU time in ms;
  * [settleMs]: how long tiles run untimed first; [wallClock]: the time of day in ms, which a
  * trial that holds is kept at ([EngineChoice.heldAt]).
@@ -220,7 +220,8 @@ internal class EngineTiming(
          * hour. A GPU's clock for a model can stay low for a while: on the reference tablet
          * two sessions 30 minutes apart both ran one model's GPU pages at 285-350 MHz (13.0-13.8
          * s a page, the CPU's 11.0-11.6 s), and one 88 minutes later at 421 MHz (8.1-10.3 s).
-         * The GPU runs meanwhile, so a longer gap costs nothing but a later CPU pick.
+         * The GPU runs the model's opens meanwhile, so a longer gap costs nothing but a later
+         * CPU pick. A test replays those sessions' times.
          */
         const val TRIAL_GAP_MS = 60 * 60 * 1000L
 

@@ -235,7 +235,7 @@ object TileSizing {
  * passes is then timed against the CPU (the GPU by its pages where they chose its tile size),
  * and a CPU [EngineTiming.CPU_FASTER] times as fast ([EngineTiming.pick]) runs the model's next
  * pages on trial, whose time decides ([EngineTiming.tried]); a CPU is kept once two such trials
- * at least an hour apart held, the GPU running between them; the outcome is kept per GPU,
+ * at least an hour apart held, the GPU running the opens between them; the outcome is kept per GPU,
  * precision and [TileTuning.key], so later opens go straight to the engine chosen. Opening runs alone,
  * as a page does ([TileEngine]).
  *

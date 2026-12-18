@@ -145,6 +145,29 @@ class EngineChoiceTest {
         assertEquals(kept, EngineTiming.stalled(kept))
     }
 
+    /**
+     * The sessions [EngineTiming.TRIAL_GAP_MS] rests on: OpenComic AI Upscale 2x compact on the
+     * reference tablet (batch 26 AICPU), its explore opens at 21:23:15 and 21:53:22 with GPU
+     * pages at 285-350 MHz (13.0-13.8 s a page, the CPU's 11.0-11.6 s), and at 23:21:06 at
+     * 421 MHz (8.1-10.3 s), copied in as times of day.
+     */
+    @Test
+    fun theTrialGapReplaysTheRecordedSessions() {
+        fun at(h: Int, m: Int, s: Int) = ((h * 60L + m) * 60 + s) * 1000
+        val s1 = at(21, 23, 15)
+        val s2 = at(21, 53, 22)
+        val s5 = at(23, 21, 6)
+        val gpu = page(13_400, 2_000)
+        fun heldAt(t: Long) = EngineChoice(Engine.GPU, gpu, page(11_300, 30_000), false, 2_100, heldAt = t)
+        // A first trial held in s1, the GPU still slow: s2 is too soon for the second.
+        assertFalse(EngineTiming.secondTrialDue(heldAt(s1), s2))
+        // s5, the clock changed: due, from s1 and from s2 alike.
+        assertTrue(EngineTiming.secondTrialDue(heldAt(s1), s5))
+        assertTrue(EngineTiming.secondTrialDue(heldAt(s2), s5))
+        // The gap lies between the recorded ones: over 30 minutes, under 88.
+        assertTrue(EngineTiming.TRIAL_GAP_MS in (s2 - s1 + 1)..(s5 - s2))
+    }
+
     @Test
     fun aChoiceIsKeptAsOneLineAndReadBack() {
         val c = EngineChoice(Engine.CPU, PageTime(384, 1900, 40), PageTime(192, 1400, 5600), cut = false, tookMs = 2100)

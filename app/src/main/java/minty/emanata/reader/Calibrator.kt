@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Display
 import androidx.annotation.RequiresApi
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
 import com.awxkee.jxlcoder.JxlChannelsConfiguration
 import com.awxkee.jxlcoder.JxlCoder
@@ -161,31 +162,51 @@ object Calibrator : CalibrationControl {
 
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
 
+    private val saverReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = applyTuning()
+    }
+
     /** Tracks which of [app]'s screens are in front, and battery saver ([applyTuning]); [load] then reads what is kept. */
     fun start(app: Application) {
         this.app = app
         // A protected broadcast: only the system sends it.
-        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) = applyTuning()
-        }, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
-        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-            override fun onActivityResumed(activity: Activity) {
-                resumed.incrementAndGet()
-                if (activity is Reading) reading.incrementAndGet() else resumeInBackground()
-            }
+        ContextCompat.registerReceiver(app, saverReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        app.registerActivityLifecycleCallbacks(screens)
+    }
 
-            override fun onActivityPaused(activity: Activity) {
-                pausedAt = SystemClock.elapsedRealtime()
-                resumed.decrementAndGet()
-                if (activity is Reading) reading.decrementAndGet()
-            }
+    /** Undoes [start] and [load] for tests: the receiver and callbacks unregistered, nothing loaded or in effect. */
+    @VisibleForTesting
+    internal fun reset() {
+        runCatching { app.unregisterReceiver(saverReceiver) }
+        runCatching { app.unregisterActivityLifecycleCallbacks(screens) }
+        tuning = null
+        kept = null
+        loaded = false
+        fingerprint = null
+        pageFingerprint = null
+        skippedFor = null
+        saverApplied = null
+        resumed.set(0)
+        reading.set(0)
+    }
 
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
-            override fun onActivityStarted(activity: Activity) {}
-            override fun onActivityStopped(activity: Activity) {}
-            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-            override fun onActivityDestroyed(activity: Activity) {}
-        })
+    private val screens = object : Application.ActivityLifecycleCallbacks {
+        override fun onActivityResumed(activity: Activity) {
+            resumed.incrementAndGet()
+            if (activity is Reading) reading.incrementAndGet() else resumeInBackground()
+        }
+
+        override fun onActivityPaused(activity: Activity) {
+            pausedAt = SystemClock.elapsedRealtime()
+            resumed.decrementAndGet()
+            if (activity is Reading) reading.decrementAndGet()
+        }
+
+        override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+        override fun onActivityStarted(activity: Activity) {}
+        override fun onActivityStopped(activity: Activity) {}
+        override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+        override fun onActivityDestroyed(activity: Activity) {}
     }
 
     /**

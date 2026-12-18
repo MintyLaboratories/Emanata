@@ -447,10 +447,17 @@ class CalibrationTest {
             Calibrator.load()
             assertEquals(PixelEngine.GPU, NativeResampler.engine)
         } finally {
+            Calibrator.reset()
+            java.io.File(app.noBackupFilesDir, "calibration.json").delete()
             NativeResampler.engine = was.first
             NativeResampler.gpuPinned = was.second
             NativeResampler.screen = was.third
         }
+        // Nothing left loaded or in effect for later tests, nor heard.
+        assertNull(Calibrator.tuning)
+        assertNull(Calibrator.kept)
+        assertFalse(Calibrator.loaded)
+        assertTrue(org.robolectric.Shadows.shadowOf(app).registeredReceivers.none { it.broadcastReceiver.javaClass.name.startsWith(Calibrator::class.java.name) })
     }
 
     @Test

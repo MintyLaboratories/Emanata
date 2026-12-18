@@ -1509,7 +1509,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="spreads_merge">Merge</string>
     <string name="pref_spreads">Spreads</string>
     <string name="pref_cover_alone">First page alone</string>
-    <string name="pref_cover_alone_desc">Two-page reading shows the first page or cover on its own, unless set for the book in the Reader settings sheet</string>
+    <string name="pref_cover_alone_desc">Two-page reading shows the first page on its own, unless set for the book in the Reader settings sheet</string>
     <string name="pref_hide_scanner_tags">Hide scanner tag pages</string>
     <string name="pref_hide_scanner_tags_desc">Leaves out credit pages a scanner adds at the end of a book (zzzz, zWater)</string>
     <string name="pref_scale_pages">Scaling: pages at rest</string>

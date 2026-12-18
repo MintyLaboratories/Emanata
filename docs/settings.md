@@ -202,7 +202,7 @@ Every other place names models by these short names too: Settings' summaries, th
 
 Models that take 10 s or more for a 1000×1500 page on this device are marked slow with that time, e.g. "Slow (~25 s per page)".
 
-Models that take 10 s or more on the reference tablet are offered only with Keep it simple off (or once chosen), in Settings, the reader's sheet and Models alike. This list does not change with this device's times.
+Models that take 16 s or more on the reference tablet are offered only with Keep it simple off (or once chosen), in Settings, the reader's sheet and Models alike. No catalog model takes that long, so all are offered. This list does not change with this device's times.
 
 ### Downloads and the Models list
 

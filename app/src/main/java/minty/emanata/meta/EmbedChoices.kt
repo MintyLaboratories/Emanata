@@ -12,8 +12,9 @@ object EmbedChoices {
      * Book [id]'s embedded choices: the direction the reader applies by the user's choice (the
      * book's own layout when it has one, else that of [folder], the folder whose layout the
      * reader applies; none when [folder] is null, as the reader then uses neither), its cover
-     * and its spread choices (its own "First page alone" too), each page named by [pageNames] (the book's page entry names in
-     * book order, hidden pages included). Choices on pages [pageNames] lacks drop.
+     * and its spread choices (its own "First page alone" too), each page named by [pageNames]
+     * (the book's page entry names in book order, hidden pages included). Choices on pages
+     * [pageNames] lacks drop.
      */
     fun of(library: Library, id: BookId, folder: String?, pageNames: List<String>): BookMetadata {
         fun name(page: Int) = pageNames.getOrNull(page)

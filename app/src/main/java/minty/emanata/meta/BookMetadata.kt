@@ -4,7 +4,8 @@ import minty.emanata.data.ReadingDirection
 
 /**
  * What Emanata embeds about a book: its reading [direction], the page chosen as its [cover]
- * and its spread choices ([firstAlone] too), every page named by its entry name in the book it describes.
+ * and its spread choices ([firstAlone] too), every page named by its entry name in the book
+ * it describes.
  * Bookmarks, history, color adjustments, AI picks, personal tags and hidden pages are
  * personal or page-list choices and are never embedded, so there is no place for them here.
  */

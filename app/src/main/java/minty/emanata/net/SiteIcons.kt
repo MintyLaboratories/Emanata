@@ -308,7 +308,8 @@ object SiteIcons {
 
     /**
      * Fails each request of a public site's fetch, redirects included, whose connection reached an
-     * address in the user's own network ([ownAddress]), before anything is sent: the address
+     * address in the user's own network ([ownAddress]), before the request is sent (the connection,
+     * and for https its handshake, already made): the address
      * actually connected, as OWASP's SSRF guidance asks. The site's own name [own] is exempt. A
      * route through a proxy is not checked: its address is the proxy's.
      */

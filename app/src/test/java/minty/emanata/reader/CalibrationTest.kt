@@ -373,7 +373,7 @@ class CalibrationTest {
             assertEquals(run, ScreenPick(PixelEngine.GPU, t.gpuPinned), t.screen[PageClass.SHARPENED])
             assertNull("$run: battery saver picks the same", t.saver)
         }
-        // The copy took 1.17-1.37x the CPU's pick, its fastest setup in each: a bar among those flips the pick, 1.7 clears them by a fifth or more.
+        // The copy took 1.17-1.37x the CPU's pick, its fastest setup in each: a bar among those flips the pick, 1.7 clears them by about 24 % or more.
         val ratios = recorded.mapValues { (_, t) ->
             val copy = Calibration.pick(t.filter { it.candidate.gpu && !it.candidate.kept })!!
             val cpuPick = Calibration.pick(t.filter { !it.candidate.gpu })!!

@@ -205,13 +205,13 @@ object Calibration {
      * How many times faster than a GPU setup the CPU's pick (the setup the GPU falls back to)
      * must be to take its pages ([cpuWins]); short of it, the GPU resamples them. The GPU uses far less energy per page,
      * which calibration does not measure: on the reference tablet on battery, the CPU 2.2-2.8x
-     * the GPU copying its output back, and the GPU keeping its output 8-28 % less than the copy.
+     * the GPU copying its output back, and the GPU keeping its output 8-22 % less than the copy.
      * Calibration also favors the CPU against the reader: there it timed the copy at 1.17-1.37x
      * the CPU's pick, its fastest setup too (5 calibrations: 2 at version 9, 3 on battery), while the reader's
      * pages took 118-120 ms on the copy against 141-144 on the CPU (sharpening 0; 136-139
      * against 155-158 at 100), its CPU resample 64 ms against calibration's 36-40. A bar within
-     * 1.17-1.37 flips the pick between calibrations (1.2 did); 1.7 clears the highest by a
-     * quarter, and is the bar AI models' CPU must clear too.
+     * 1.17-1.37 flips the pick between calibrations (1.2 did); 1.7 clears the highest by
+     * about 24 %, and is the bar AI models' CPU must clear too.
      */
     const val CPU_FASTER = 1.7
 
@@ -221,7 +221,7 @@ object Calibration {
     /**
      * The share by which the GPU copying its output back must beat it keeping its output, and
      * the spreads, to take plain pages from it ([keptHolds]): kept output costs no copy back and
-     * no freeze copy, and less energy (the reference tablet: 8-28 % less per page on battery).
+     * no freeze copy, and less energy (the reference tablet: 8-22 % less per page on battery).
      */
     const val KEPT_BAND = 0.20
 

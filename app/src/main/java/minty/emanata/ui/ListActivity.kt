@@ -1018,7 +1018,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun shareAnswered(dir: RemoteFile, answer: Result<List<RemoteFile>>) {
         val name = locationName(dir.absolutePath)
         val refused = when (reasonOf(answer)) {
-            RemoteException.Reason.DENIED, RemoteException.Reason.NO_SHARE, RemoteException.Reason.METERED ->
+            RemoteException.Reason.DENIED, RemoteException.Reason.NO_GUEST, RemoteException.Reason.NO_SHARE, RemoteException.Reason.METERED ->
                 LocationSheet.failureTextNamed(answer.exceptionOrNull()!!, LocationSheet.kindAt(dir.absolutePath))
             RemoteException.Reason.UNKNOWN_SHARE -> return
             else -> null

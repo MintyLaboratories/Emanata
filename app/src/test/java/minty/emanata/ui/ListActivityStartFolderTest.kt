@@ -501,6 +501,20 @@ class ListActivityStartFolderTest {
     }
 
     @Test
+    fun aStartupShareLettingNoGuestInLateSaysSo() {
+        prefs.lastPath = "/net/s1/Series"
+        fake.slow = CountDownLatch(1)
+        fake.refuse = RemoteException.Reason.NO_GUEST
+        val activity = startWaiting().get()
+        val attempt = activity.attempt()
+        idleFor(Remotes.answerMs + 100)
+        fake.slow!!.countDown()
+        assertEquals(activity.getString(R.string.share_no_guest_named, "Share A"), activity.noteOn(attempt))
+        assertNull(startup(activity).behind)
+        assertEquals("signed in once", 1, fake.attempts)
+    }
+
+    @Test
     fun anUnreachableStartupShareIsAskedWhileShownUntilItAnswers() {
         prefs.lastPath = "/net/s1/Series"
         fake.offline = true

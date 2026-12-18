@@ -9,6 +9,7 @@ import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmanataData
 import minty.emanata.meta.EmbedBuilder
+import minty.emanata.meta.EmbedCarry
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveJunk
@@ -102,8 +103,13 @@ class Compactor(
         /** Hears how long each part of the work took. */
         val meter: Meter = Meter.NONE,
         /** What "Embed metadata" puts in the ComicInfo.xml, made when there is none; null to only bring one in line with the pages. */
-        val embed: Embedding? = null
+        val embed: Embedding? = null,
+        /** Who rewrites the Emanata element the book holds for the new pages when [embed] is null ([EmbedCarry]); null keeps the element as it is. */
+        val carry: Stamp? = null
     )
+
+    /** The app and version that writes an Emanata element, and the date (`yyyy-MM-dd`). */
+    class Stamp(val tool: String?, val written: String?)
 
     /**
      * "Embed metadata" for one book: [metadata] gives what is embedded for the book's pages
@@ -259,7 +265,7 @@ class Compactor(
             val newPages = newOrder.map { names[it] }
             val moves = PageMoves.of(oldKeys.mapIndexed { i, n -> n ?: "\u0000$i" }, newPages)
             val pieces = converted.toMutableList()
-            val info = withComicInfo(request, names, pieces, files, newOrder, pages, sourceComment(book), work)
+            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work)
             val written = info.order.map { names[it] }
             val writtenPieces = info.order.map { pieces[it] }
             val out = File(dir, ".${book.name}.${System.nanoTime()}.part")
@@ -430,9 +436,10 @@ class Compactor(
     /**
      * Brings the new archive's ComicInfo.xml, the root one of [names] (the nearest, as
      * [FlatNames] keeps it), in line with its pages: book page `k` is file [newOrder]`[k]`,
-     * made from source page [sourcePages] holding the same file of [files]. Its `PageCount`
-     * and `<Pages>` are made right ([ComicInfoSplice]), ComicBookInfo in [comment] goes into
-     * it, and [Request.embed] what it embeds; it becomes `ComicInfo.xml`, written last. When
+     * made from source page [sourcePages] holding the same file of [files]; the source archive
+     * holds [sourceEntries]. Its `PageCount` and `<Pages>` are made right ([ComicInfoSplice]),
+     * ComicBookInfo in [comment] goes into it, and [Request.embed] what it embeds, else its
+     * Emanata element is carried to the new pages ([Request.carry]); it becomes `ComicInfo.xml`, written last. When
      * there is none, one is made only for ComicBookInfo or [Request.embed]. One that cannot be
      * read, or is longer than the reader reads ([ComicInfo.MAX_BYTES]), is kept as it is and
      * so is the comment. Changes [names] and [pieces]; throws when that file changed since it was read.
@@ -444,6 +451,7 @@ class Compactor(
         files: List<ArchiveEntry>,
         newOrder: List<Int>,
         sourcePages: List<ArchiveEntry>,
+        sourceEntries: List<ArchiveEntry>,
         comment: ByteArray,
         work: File
     ): Info {
@@ -459,9 +467,9 @@ class Compactor(
         val found = ComicBookInfo.find(comment)
         val fields = found?.fields.orEmpty()
         val at = names.indices.firstOrNull { '/' !in names[it] && '\\' !in names[it] && ComicInfo.isComicInfo(names[it]) }
+        val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
+        val sourceNames = sourcePages.map { it.path }
         val embed = request.embed?.let { e ->
-            val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
-            val sourceNames = sourcePages.map { it.path }
             EmbedBuilder.of(e.metadata(sourceNames), outPages, entries, hash(), e.tool, e.written, e.seams(sourceNames))
         }
         val xml = if (at != null) {
@@ -469,7 +477,10 @@ class Compactor(
             if (piece.size > ComicInfo.MAX_BYTES) return Info(names.indices.toList(), comment, kept = true)
             val bytes = piece.file.readBytes()
             if (bytes.size.toLong() != piece.size || crcOf(bytes) != piece.crc) throw IOException("${names[at]} changed")
-            ComicInfoSplice.splice(bytes, outPages, fields, embed) ?: return Info(names.indices.toList(), comment, kept = true)
+            val carried = if (embed != null) null else request.carry?.let { c ->
+                EmbedCarry.of(ComicInfo.parse(bytes), sourceNames, sourceEntries, outPages, entries, hash(), c.tool, c.written)
+            }
+            ComicInfoSplice.splice(bytes, outPages, fields, embed ?: carried) ?: return Info(names.indices.toList(), comment, kept = true)
         } else if (found != null || embed != null) {
             ComicInfoSplice.splice(ComicInfoSplice.EMPTY, outPages, fields, embed)!!
         } else {

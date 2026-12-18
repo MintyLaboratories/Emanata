@@ -166,17 +166,18 @@ class ComicInfoWriterTest {
     }
 
     @Test
-    fun aChosenCoverIsTheOnlyFrontCover() {
+    fun pageTypesAreCarriedExactly() {
         val pages = (0..3).map { i -> OutputPage("p$i.jxl", 1, sourceIndex = i, source = tagged.pages[i].key ?: "p$i.jpg") }
-        val chosen = ComicInfoWriter.pages(pages, tagged.pages, cover = "Book/b.jpg")
-        assertEquals(listOf(null, "FrontCover", null, "Advertisement Other"), chosen.map { it.type })
-        // None chosen: the source's types stay.
         assertEquals(listOf("FrontCover", "Story", null, "Advertisement Other"), ComicInfoWriter.pages(pages, tagged.pages).map { it.type })
-        // A cover chosen on a page the source says nothing of; named by its entry when it has no source.
-        val fresh = ComicInfoWriter.pages(listOf(OutputPage("1.png", 1), OutputPage("2.png", 1)), cover = "2.png")
-        assertEquals(listOf(null, "FrontCover"), fresh.map { it.type })
+        // Spacing and case as the other tool wrote them.
+        val odd = listOf(ComicInfo.Page.of(listOf("Image" to "0", "type" to " story  FrontCover "))!!)
+        assertEquals(" story  FrontCover ", ComicInfoWriter.pages(listOf(OutputPage("a.jpg", 1, sourceIndex = 0)), odd).single().attribute("Type"))
+    }
+
+    @Test
+    fun aChosenThumbnailWritesNoPageType() {
         val written = parse(ComicInfoWriter.create(BookMetadata(cover = "2.png"), listOf(OutputPage("1.png", 1), OutputPage("2.png", 1))))
-        assertEquals(listOf(null, "FrontCover"), written.pages.map { it.type })
+        assertEquals(listOf(null, null), written.pages.map { it.type })
     }
 
     @Test

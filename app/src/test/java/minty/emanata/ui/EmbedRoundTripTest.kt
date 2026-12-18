@@ -95,7 +95,7 @@ class EmbedRoundTripTest {
             append("  <$name>").append(ComicInfoWriter.escape(value, attribute = false)).append("</$name>\n")
             if (name == "Web") append("  <PageCount>99</PageCount>\n")
         }
-        append("  <Pages>\n    <Page Image=\"1\" Key=\"02.png\" Bookmark=\"Chapter\" PagePosition=\"Near\" />\n  </Pages>\n")
+        append("  <Pages>\n    <Page Image=\"0\" Type=\"FrontCover\" Key=\"01.png\" />\n    <Page Image=\"1\" Type=\"Story\" Key=\"02.png\" Bookmark=\"Chapter\" PagePosition=\"Near\" />\n  </Pages>\n")
         for ((name, value) in extras) append("  <$name>$value</$name>\n")
         append("</ComicInfo>\n")
     }.toByteArray()
@@ -143,7 +143,8 @@ class EmbedRoundTripTest {
         val second = after.pages[1]
         assertEquals("Chapter", second.attribute("Bookmark"))
         assertEquals("Near", second.attribute("PagePosition"))
-        assertEquals(listOf(null, "FrontCover", null, null), after.pages.map { it.type })
+        // The thumbnail (02.png) travels in Emanata's element only; the other tool's types stay.
+        assertEquals(listOf("FrontCover", "Story", null, null), after.pages.map { it.type })
         assertEquals(names, after.pages.map { it.key })
         assertEquals(names.indices.map { page(it).size.toLong() }, after.pages.map { it.size })
         // Emanata's data as written, bound to these pages.

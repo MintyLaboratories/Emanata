@@ -516,7 +516,7 @@ class Library(context: Context) {
     }
 
     // ---------------- covers ----------------
-    /** The page book [id] was given as its cover ("Set as cover"), by book index; null for its first page shown. */
+    /** The page book [id] was given as its library thumbnail ("Set as thumbnail"), by book index; null for its first page shown. */
     fun coverPage(id: BookId?): Int? = id?.let { hiddenAll().covers[it] }
 
     /** Makes book page [page] [book]'s cover; null or 0 gives it back its first page shown. */

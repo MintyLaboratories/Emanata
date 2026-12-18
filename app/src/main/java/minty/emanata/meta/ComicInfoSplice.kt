@@ -23,8 +23,8 @@ object ComicInfoSplice {
     val EMPTY: ByteArray get() = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo>\n</ComicInfo>\n".toByteArray(Charsets.UTF_8)
 
     /**
-     * What "Embed metadata" adds: the `Manga` rule and chosen cover of [metadata], and the
-     * Emanata element of [emanata], indented as the file is; null keeps any Emanata element as it is.
+     * What "Embed metadata" adds: the `Manga` rule of [metadata], and the Emanata element of
+     * [emanata], indented as the file is; null keeps any Emanata element as it is.
      */
     class Embed(val metadata: BookMetadata, val emanata: EmanataData? = null)
 
@@ -50,7 +50,7 @@ object ComicInfoSplice {
         val info = ComicInfo.parse(text)
         val edited = Splicer(text, root, info).apply {
             set("PageCount", pages.size.toString())
-            setPages(ComicInfoWriter.pages(pages, info.pages, embed?.metadata?.cover))
+            setPages(ComicInfoWriter.pages(pages, info.pages))
             if (embed != null) {
                 val manga = ComicInfoWriter.manga(info.manga, embed.metadata.direction)
                 if (manga != info.manga) set("Manga", manga.xml)

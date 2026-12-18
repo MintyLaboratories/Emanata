@@ -706,9 +706,12 @@
     <string name="compact_in_place_hint">Replaces each book once its new file is written and checked; .cbr, .cb7 and .cbt books become .cbz. Off, the new file goes beside it.</string>
     <string name="compact_skip_hidden">Skip hidden pages</string>
     <string name="compact_skip_hidden_hint">Skipped pages are gone from the new file; this part can\'t be reversed.</string>
+    <string name="write_back_to_share">Write back to share</string>
+    <string name="write_back_why_app_folder">Folders from other apps are read-only here</string>
+    <string name="write_back_why_password">Enter the share\'s password again first</string>
     <string name="embed_metadata">Embed metadata</string>
     <string name="embed_review">Review…</string>
-    <string name="embed_metadata_hint">Writes the reading direction, cover and spread choices into each new file\'s ComicInfo.xml. A detected direction you don\'t review is marked unconfirmed.</string>
+    <string name="embed_metadata_hint">Writes the reading direction, thumbnail and spread choices into each new file\'s ComicInfo.xml. A detected direction you don\'t review is marked unconfirmed.</string>
     <string name="embed_title">Embed metadata</string>
     <string name="embed_title_of">Embed metadata (%1$d of %2$d)</string>
     <string name="embed_direction">Reading direction</string>
@@ -716,7 +719,7 @@
     <string name="embed_source_detected">detected from %1$s</string>
     <string name="embed_source_parent">set for the folder it is in</string>
     <string name="embed_source_none">No direction set or detected</string>
-    <string name="embed_cover">Cover: page %1$d</string>
+    <string name="embed_cover">Thumbnail: page %1$d</string>
     <string name="embed_cover_source">Chosen for this book</string>
     <string name="embed_spreads">Spread choices: %1$s</string>
     <string name="embed_spreads_source">Set for this book</string>
@@ -1007,10 +1010,10 @@
     <string name="page_crop">Crop</string>
     <string name="page_bookmark">Bookmark</string>
     <string name="page_unbookmark">Remove bookmark</string>
-    <string name="page_set_cover">Set as cover</string>
-    <string name="page_reset_cover">Use the first page as cover</string>
-    <string name="page_cover_set">Cover set</string>
-    <string name="page_cover_reset">Cover reset</string>
+    <string name="page_set_thumbnail">Set as thumbnail</string>
+    <string name="page_reset_thumbnail">Use the first page as thumbnail</string>
+    <string name="page_thumbnail_set">Thumbnail set</string>
+    <string name="page_thumbnail_reset">Thumbnail reset</string>
     <string name="page_info">Page info</string>
     <string name="page_show_alone">Show alone</string>
     <string name="page_pair_next">Pair with next</string>

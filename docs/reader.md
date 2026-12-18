@@ -321,14 +321,15 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 Long-press a page to open the **Page menu**. With two pages on screen, it is for the one pressed.
 
 - The first row holds **Share**, **Save**, **Crop** and **Bookmark** (**Remove bookmark** on a bookmarked page).
-- The rows below are shown, hidden and ordered in Settings → **Page menu (long-press)**: **Hide this page**, **Set as cover**, **Page info** and **Show alone / Pair with next**.
+- The rows below are shown, hidden and ordered in Settings → **Page menu (long-press)**: **Hide this page**, **Set as thumbnail**, **Page info** and **Show alone / Pair with next**.
 
-#### Set as cover
+#### Set as thumbnail
 
-- The page becomes the book's cover in the library, and its folder's, where it is one.
-- On that page, **Use the first page as cover** undoes it.
-- A hidden cover page gives way to the first page shown.
+- The page becomes the book's thumbnail in the library, and its folder's, where it is one.
+- On that page, **Use the first page as thumbnail** undoes it.
+- A hidden thumbnail page gives way to the first page shown.
 - Kept per book, backed up, cleared by Clear library data.
+- The book's file is never changed. **Embed metadata** writes the choice into Emanata's own element only.
 
 #### Page info
 

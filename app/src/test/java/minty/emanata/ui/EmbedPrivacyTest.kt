@@ -153,14 +153,14 @@ class EmbedPrivacyTest {
         for (absent in listOf(secret, secretModel, "4711", "Bookmark", "Deleted", "Hidden", "hidden", "Adjust", "brightness", "History", "Favorite", "Read")) {
             assertFalse(absent, text.contains(absent))
         }
-        // What is embedded is there: the direction, the cover, the spread choices.
+        // What is embedded is there: the direction, the thumbnail, the spread choices.
         val read = ComicInfo.parse(b)
         assertEquals(ComicInfo.Manga.YES_RTL, read.manga)
         val data = read.emanata!!
         assertEquals("02.png", data.cover)
         assertEquals(setOf("01.png"), data.alone)
         assertEquals(listOf("03.png" to "04.png"), data.pairs)
-        assertEquals(listOf("FrontCover"), read.pages.mapNotNull { it.type })
+        assertEquals(emptyList<String>(), read.pages.mapNotNull { it.type })
         // Hidden pages are pages like any other: not marked, not left out.
         assertEquals(names, read.pages.map { it.key })
     }

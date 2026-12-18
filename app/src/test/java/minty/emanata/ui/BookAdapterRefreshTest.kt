@@ -130,7 +130,7 @@ class BookAdapterRefreshTest {
         adapter.submit(listOf(book("a.cbz"), b))
         layout()
         events.clear()
-        // Set as cover in the reader: the entry is the same, the library's covers are not.
+        // Set as thumbnail in the reader: the entry is the same, the library's covers are not.
         adapter.hiddenPages = { Library.Hidden(emptyMap(), emptyMap(), emptyMap(), mapOf(id to 2)) }
         adapter.submit(listOf(book("a.cbz"), b))
         assertEquals(listOf("changed 1 cover"), events)

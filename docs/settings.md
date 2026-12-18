@@ -80,6 +80,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 ## Reader
 
 - Resume where I left off: ask, yes or no.
+- **First page alone** (on by default): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
 - Open the next chapter automatically when a chapter ends.
 - How many backs on a first page open the previous chapter.
 - Hide scanner tag pages at a book's end (off by default; see the reader guide).

@@ -89,7 +89,7 @@ This switch sits at the top of the reader settings.
 
 These show alone, and pairing starts over after each:
 
-- the first page (a setting)
+- the first page, with **First page alone** on (see below)
 - covers and variant covers
 - inserted pages (`156b`)
 - wide pages
@@ -99,7 +99,7 @@ Details:
 
 - Issue-page names (`Title 001-002`) are not spreads.
 - A spread's numbers tell which pages face each other.
-- **Shift pairs by one page** fixes a book whose pairs start one page off. It shifts the book's first run of pairs (up to the next wide page, page shown alone or folder), and is kept for that book as a *Show alone* or *Pair with next* choice at the run's start (a *Pair with next* also shows its two pages as one in one-page *Merge*). Runs after a break pair on their own; fix those with *Show alone* / *Pair with next*.
+- **First page alone (this book)** (reader sheet, two-page reading) fixes a book whose pairs start one page off. On: `[1] [2 3] [4 5] …`; off: `[1 2] [3 4] …`. It starts at **First page alone** in Settings (on by default) and is kept for the book once changed, backed up and embedded with its spread choices. Seams and spreads still pair the pages after the first: a page may show alone so a spread's two pages share a screen. Fix single pages with *Show alone* / *Pair with next*.
 - Page sizes come from image headers, read once per book in the background.
 
 ### Merge or Split
@@ -111,7 +111,7 @@ Details:
 
 A spread stored as two files is told by its seam, the facing edges of the two pages.
 
-- In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **Shift pairs by one page**, kept as one of them).
+- In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **First page alone (this book)** for the first page).
 - Its gutter is never cropped.
 - **Join spreads by their edges** (on by default, also in the reader sheet) turns this off.
 - **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no seam checks, pairing or joining.
@@ -351,7 +351,7 @@ For a book AI processes, it also shows what AI last did with the page:
 Available with two pages a screen, or spreads merged. It is for when page numbers or seams pair pages wrongly.
 
 - A page shown alone breaks its run.
-- **Shift pairs by one page** is a shortcut for one of these choices at the start of the book's first run; the switch shows on whenever that run starts one page off.
+- To move every pair by one page, use **First page alone (this book)** instead.
 - A page paired with the next shares its screen whatever it is, and the pages after it pair on from there.
 - Undoing a choice comes first when that is enough.
 - Kept per book, backed up, cleared by Clear library data.
@@ -383,7 +383,7 @@ The **reader settings** sheet holds every reading option in three groups:
 
 | Group | Options |
 | --- | --- |
-| Layout | paged or continuous, direction, fit, two-page, shift pairs, spreads, auto-crop, page gap |
+| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, auto-crop, page gap |
 | Color | filter, brightness, contrast, saturation, night filter |
 | Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
 

@@ -103,6 +103,7 @@ internal class BenchRunner(private val app: Application) {
         plan.pinned?.let { NativeResampler.pinned = it }
         if (plan.engine != null || plan.gpuKeep != null) {
             NativeResampler.screen = BenchPlan.screen(NativeResampler.engine, NativeResampler.gpuPinned, plan.gpuKeep ?: (NativeResampler.keeps(PageClass.PLAIN) != null))
+            NativeResampler.trimUnlessGpu()
         }
         plan.jxlNative?.let { JxlPages.enabled = it }
         plan.jxlLaterThreads?.let { JxlPages.laterThreads = it }

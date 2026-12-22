@@ -191,7 +191,7 @@ See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 - `--es sources 1000x1500,2000x3000` picks the pages timed; each result also gives `allocMs` (making the output bitmap) and `freezeMs` (the immutable copy the reader makes of a mutable page before showing it).
 - Setup `gpukeep` is the GPU keeping its output on the GPU: the shader stores into an `AHardwareBuffer` wrapped as a hardware bitmap, so nothing is copied back.
   - Offered where the driver can bind such a buffer as a shader image (`GL_EXT_EGL_image_storage`, Android 10+) and, once per process, kept output of three small cases equals the copied output byte for byte; outputs past the driver's largest texture side go the usual way.
-  - Calibration ranks `gpukeep` against the CPU setups for plain pages shown, by the same rule as the copied GPU, and, with `Calibration.KEEPS_SHARPENED` (off for now), `gpukeep-sharpen` (kept, then drawn once sharpened) for sharpened pages on Android 13 and later; software bitmaps take the copied GPU or the CPU. Only pages decoded for the screen get it; sharpened ones are sharpened as they are drawn.
+  - Calibration keeps plain pages shown on `gpukeep` unless the CPU is more than 1.7x as fast or the copied GPU 20% faster, and, with `Calibration.KEEPS_SHARPENED` (off for now), `gpukeep-sharpen` (kept, then drawn once sharpened) for sharpened pages on Android 13 and later; software bitmaps take the copied GPU or the CPU. Only pages decoded for the screen get it; sharpened ones are sharpened as they are drawn.
   - A failed bind turns it off for the process; other failures fall back for that page, and three in a row turn it off.
   - `--es do kept` reports whether it is offered and how long that first ask took (`usable`, `usableMs`), checks its pixels against the copied output, what `BitmapUtils.resample`, `crop` and `Previews.make` make of a kept page (`readBack`), and its graphics memory over 100 pages.
 
@@ -206,18 +206,18 @@ On the reference tablet (bench build in the foreground, plugged in, thermal stat
 
 That GPU path is about 3x faster than its previous design.
 
-Calibration on that tablet still picks the CPU path, 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
+Calibration on that tablet, before the GPU could keep its output, picked the CPU path for every page: 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
 
 - the GPU 27.8 to 28.3 ms (15 to 16 ms of CPU),
 - those 4 threads 28.8 to 29.3 ms (96 to 99 ms of CPU),
 - 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of CPU).
 
-The GPU ties the chosen setup within the runs' spread and is not 20% faster than the fastest one. Whether its lower CPU time saves energy is not measured yet.
+The GPU tied the chosen setup within the runs' spread and was not over 20% faster than the fastest CPU setup, which it then had to be for any page. That rule now holds for software bitmaps and sharpened pages only ([formats.md](formats.md#how-the-winner-is-picked)).
 
 - Behind the calibration screen, its page moving or still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations) than in those three, started from the debug calibration activity; resizing on the CPU and JPEG took the same, JPEG XL 2 to 3% longer.
 - The cause (the page, the screen's other UI or composition) is not known.
 - As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open.
-- That tablet's verdict holds behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) is slower than 8 unpinned threads (24.5 to 26.6 ms).
+- Under that rule the verdict was the same behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) was slower than 8 unpinned threads (24.5 to 26.6 ms).
 
 ### Sharpening check
 
@@ -261,6 +261,7 @@ See its KDoc for the extras. Each line it writes carries the cpuset of the threa
 
 - `--es do a3` times one model or shader chain closely (memory sampled through every page, the median of several cancels).
 - `--es do a3psnr` compares a shader chain with its ncnn twin.
+- `--ez tune true --ez pick true` times the GPU against the CPU as the reader does; `--ei trialgap <s>` shortens the hour between the CPU's two trials, so a check can reach the second (`engine` in its output gives `heldAt` once a first trial held).
 - `--es engines gpu,litert --es tflite <file>` runs the same model through LiteRT on the GPU as well, in the same session: check (against ncnn's CPU output, with PSNR), time, limits and sustain (energy). LiteRT is in debug and bench builds only.
 
 `tools/litert/convert.py` makes that `.tflite` from an OpenComic AI compact v2 model's ncnn files, for one tile size (384 px by default), and checks it against the ncnn graph. Push the file to the device; it is not hosted. Its tests run with `py -m unittest discover tools/litert` (NumPy only).

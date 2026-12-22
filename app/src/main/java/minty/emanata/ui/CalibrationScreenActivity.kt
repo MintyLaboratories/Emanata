@@ -301,8 +301,8 @@ class CalibrationScreenActivity : ThemedActivity() {
          * alike (0.98-0.99x). Resizing on the CPU and JPEG took the same; JPEG XL about 1.02-1.03x.
          * The cause is unknown: the page, the screen's other UI or composition; a still page
          * draws no frames of its own. So holding the page does not remove that bias, and
-         * [skewed] leaves the GPU setups out. It counts against the GPU on top of
-         * [Calibration.gpuWins]' margin. Open: whether calibration should match the reader,
+         * [skewed] leaves the GPU setups out. It counts for the CPU within the bar it must
+         * clear ([Calibration.cpuWins]). Open: whether calibration should match the reader,
          * which also draws while it resamples (as now), or time the GPU setups without this
          * screen's page (hidden), pending a comparison of the page shown against hidden.
          */

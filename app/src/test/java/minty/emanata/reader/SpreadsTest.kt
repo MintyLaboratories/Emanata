@@ -7,6 +7,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.random.Random
 
 /** The test vectors of the spread spec, on invented names. */
 class SpreadsTest {
@@ -454,10 +455,10 @@ class SpreadsTest {
 
     @Test
     fun spreadVotesStillCountWhenTheSecondPageIsNumberedZero() {
-        // The spread 006-007 votes even left pages: 000 starts a pair, so the first page shows alone.
+        // The spread 006-007 votes even left pages: after the first two pages, 001 shows alone.
         val paths = listOf("cover.jpg") + book(run("Tale - ", 0..5), listOf("Tale - 006-007.jpg"), run("Tale - ", 8..11))
         assertEquals(
-            "[cover][000|001][002|003][004|005][006-007][008|009][010|011]",
+            "[cover|000][001][002|003][004|005][006-007][008|009][010|011]",
             screens(paths, "Tale - ", options = Spreads.Options(coverAlone = false))
         )
     }
@@ -651,24 +652,271 @@ class SpreadsTest {
     }
 
     @Test
-    fun withTheFirstPageNotAloneSeamsStillPairTheStoryPages() {
+    fun withTheFirstPageNotAloneSeamsPairThePagesAfterTheFirstTwo() {
         val paths = book(run("page", 1..9, pad = 2))
         val off = Spreads.Options(coverAlone = false)
         assertEquals("[01|02][03|04][05|06][07|08][09]", screens(paths, "page", options = off))
-        // 02 runs on into 03 and 04 into 05: page 01 shows alone so they share screens.
-        val joined = off.copy(seams = seams(paths.size, mapOf(1 to match, 3 to match)))
-        assertEquals("[01][02|03][04|05][06|07][08|09]", screens(paths, "page", options = joined))
+        // 04 runs on into 05 and 06 into 07: page 03 shows alone so they share screens.
+        val joined = off.copy(seams = seams(paths.size, mapOf(3 to match, 5 to match)))
+        assertEquals("[01|02][03][04|05][06|07][08|09]", screens(paths, "page", options = joined))
+        // 02 runs on into 03: the first two pages stay together, and it does not count for the pages after.
+        val across = off.copy(seams = seams(paths.size, mapOf(1 to match, 3 to weakMatch)), visited = setOf(0))
+        assertEquals("[01|02][03|04][05|06][07|08][09]", screens(paths, "page", options = across))
     }
 
     @Test
-    fun withTheFirstPageNotAloneSpreadVotesStillPairTheStoryPages() {
-        // The spread votes odd left pages: the cover 000 stays alone though it may pair.
+    fun withTheFirstPageNotAloneSpreadVotesPairThePagesAfterTheFirstTwo() {
+        // The spread votes odd left pages: 002 shows alone, the first two pages share a screen.
         val off = Spreads.Options(coverAlone = false)
-        assertTrue(screens(harbor, "Pale Harbor 018-", options = off).startsWith("[000][001|002][003|004]"))
+        val expected = "[000|001][002]" + (3..21 step 2).joinToString("") { "[%03d|%03d]".format(it, it + 1) } + "[023-024][025|026][027|028][029|030][zWave]"
+        assertEquals(expected, screens(harbor, "Pale Harbor 018-", options = off))
         // Without the spread, the first page pairs.
         val plain = book(run("Pale Harbor 018-", 0..8))
         assertEquals("[000|001][002|003][004|005][006|007][008]", screens(plain, "Pale Harbor 018-", options = off))
         assertEquals("[000][001|002][003|004][005|006][007|008]", screens(plain, "Pale Harbor 018-"))
+    }
+
+    // -------------------------------------------------------------- first screen
+
+    /** What the first or second page of a book is, for the first-screen rule. */
+    private enum class Opening { ORDINARY, COVER, EXTRA, WIDE, SPREAD }
+
+    /**
+     * A book opening on [first] and [second], then [tail] story pages; with [votes], four times
+     * a wide filename spread and two story pages after them. A spread right before another is
+     * told by its shape only, so that one is wide.
+     */
+    private fun opening(first: Opening, second: Opening, tail: Int, votes: Boolean): Spreads.Analysis {
+        val names = ArrayList<String>()
+        val sizes = ArrayList<IntArray?>()
+        var number = 1
+        fun add(page: Opening, wideFile: Boolean = page == Opening.WIDE) {
+            val n = "%02d".format(number)
+            names += when (page) {
+                Opening.ORDINARY, Opening.WIDE -> "T $n.jpg"
+                Opening.COVER -> "T $n cover.jpg"
+                Opening.EXTRA -> "insert ${'a' + names.size}.jpg"
+                Opening.SPREAD -> "T $n-%02d.jpg".format(number + 1)
+            }
+            sizes += if (wideFile) wide else portrait
+            number += when (page) {
+                Opening.EXTRA -> 0
+                Opening.SPREAD -> 2
+                else -> 1
+            }
+        }
+        if (first == Opening.SPREAD && second == Opening.SPREAD) add(first, wideFile = true) else add(first)
+        add(second)
+        repeat(tail) { add(Opening.ORDINARY) }
+        if (votes) {
+            repeat(4) {
+                add(Opening.SPREAD, wideFile = true)
+                repeat(2) { add(Opening.ORDINARY) }
+            }
+        }
+        val a = Spreads.classify(names, sizes)
+        fun check(i: Int, page: Opening) {
+            val p = a.pages[i]
+            val right = when (page) {
+                Opening.ORDINARY -> p.kind == Kind.STORY
+                Opening.COVER -> p.cover
+                Opening.EXTRA -> p.kind == Kind.FRONT_MATTER || p.kind == Kind.EXTRA
+                Opening.WIDE -> p.kind == Kind.WIDE || p.kind == Kind.SPREAD_WIDE
+                Opening.SPREAD -> p.kind in spreadKinds
+            }
+            assertTrue("$names: page $i is ${p.kind}, not $page", right)
+        }
+        check(0, first)
+        check(1, second)
+        return a
+    }
+
+    /** Screens by page position, from 1: `[1][2 3]`. */
+    private fun positions(views: List<IntArray>) = views.joinToString("") { v -> v.joinToString(" ", "[", "]") { "${it + 1}" } }
+
+    /** One cell of the first-screen rule: the screens before the run, and the page the run starts at. */
+    private fun opens(first: Opening, second: Opening, coverAlone: Boolean, screens: String, run: Int) {
+        val options = Spreads.Options(coverAlone = coverAlone)
+        fun check(expected: String, a: Spreads.Analysis, o: Spreads.Options = options) {
+            val got = positions(Spreads.pair(a, o))
+            assertTrue("$first, $second, alone $coverAlone: $got, not $expected", got.startsWith(expected))
+        }
+        // No spread after the first two pages, then the run's own seams. In three books the first
+        // page is a spread 01-02 whose own vote, odd left pages, leaves page 04 alone.
+        val plain = opening(first, second, 6, votes = false)
+        val against = first == Opening.SPREAD && second in listOf(Opening.COVER, Opening.WIDE) || first == Opening.WIDE && second == Opening.SPREAD
+        check(screens + if (run == 2) "[2 3][4 5][6 7][8]" else if (against) "[3][4 5][6 7][8]" else "[3 4][5 6][7 8]", plain)
+        val shifted = options.copy(seams = List(8) { if (it == run || it == run + 2) match else noMatch })
+        check(screens + if (run == 2) "[2][3 4][5 6][7 8]" else "[3][4 5][6 7][8]", plain, shifted)
+        // Spreads from page 8, then from page 9.
+        check(screens + if (run == 2) "[2 3][4 5][6 7][8]" else "[3][4 5][6 7][8]", opening(first, second, 5, votes = true))
+        check(screens + if (run == 2) "[2][3 4][5 6][7 8][9]" else "[3 4][5 6][7 8][9]", opening(first, second, 6, votes = true))
+    }
+
+    /** The rule with the first page alone: the same whatever the first page is. */
+    private fun opensAlone(first: Opening) {
+        opens(first, Opening.ORDINARY, true, "[1]", run = 2)
+        for (second in Opening.entries - Opening.ORDINARY) opens(first, second, true, "[1][2]", run = 3)
+    }
+
+    /** The rule with "First page alone" off, for a [first] page that may pair. */
+    private fun opensPaired(first: Opening) {
+        for (second in listOf(Opening.ORDINARY, Opening.COVER, Opening.EXTRA)) opens(first, second, false, "[1 2]", run = 3)
+        for (second in listOf(Opening.WIDE, Opening.SPREAD)) opens(first, second, false, "[1][2]", run = 3)
+    }
+
+    /** The rule with "First page alone" off, for a [first] page that never pairs. */
+    private fun opensAloneThoughOff(first: Opening) {
+        opens(first, Opening.ORDINARY, false, "[1]", run = 2)
+        for (second in Opening.entries - Opening.ORDINARY) opens(first, second, false, "[1][2]", run = 3)
+    }
+
+    @Test
+    fun onAnOrdinaryFirstPageShowsAlone() = opensAlone(Opening.ORDINARY)
+
+    @Test
+    fun onACoverFirstPageShowsAlone() = opensAlone(Opening.COVER)
+
+    @Test
+    fun onAnExtraFirstPageShowsAlone() = opensAlone(Opening.EXTRA)
+
+    @Test
+    fun onAWideFirstPageShowsAlone() = opensAlone(Opening.WIDE)
+
+    @Test
+    fun onAFilenameSpreadFirstPageShowsAlone() = opensAlone(Opening.SPREAD)
+
+    @Test
+    fun offAnOrdinaryFirstPagePairsWithTheSecond() = opensPaired(Opening.ORDINARY)
+
+    @Test
+    fun offACoverFirstPagePairsWithTheSecond() = opensPaired(Opening.COVER)
+
+    @Test
+    fun offAnExtraFirstPagePairsWithTheSecond() = opensPaired(Opening.EXTRA)
+
+    @Test
+    fun offAWideFirstPageShowsAlone() = opensAloneThoughOff(Opening.WIDE)
+
+    @Test
+    fun offAFilenameSpreadFirstPageShowsAlone() = opensAloneThoughOff(Opening.SPREAD)
+
+    @Test
+    fun aFilenameSpreadFirstPageKeepsTheChapterPairsOnAndOff() {
+        val paths = listOf("T 01-02.jpg") + run("T ", 3..10, pad = 2) + "T 11-12.jpg" + run("T ", 13..20, pad = 2)
+        val expected = "[01-02][03|04][05|06][07|08][09|10][11-12][13|14][15|16][17|18][19|20]"
+        for (coverAlone in listOf(true, false)) for (sizes in listOf(emptyList(), paths.map { portrait })) {
+            assertEquals(expected, screens(paths, "T ", sizes, Spreads.Options(coverAlone = coverAlone)))
+        }
+    }
+
+    @Test
+    fun aFilenameSpreadSecondPageNeverJoinsTheFirst() {
+        val paths = listOf("cover.jpg", "T 01-02.jpg") + run("T ", 3..8, pad = 2)
+        for (sizes in listOf(emptyList(), paths.map { portrait })) {
+            assertEquals("[cover][T 01-02][T 03|T 04][T 05|T 06][T 07|T 08]", screens(paths, "", sizes, Spreads.Options(coverAlone = false)))
+        }
+    }
+
+    @Test
+    fun theReadersChoicesOnTheFirstTwoPagesComeBeforeTheSwitch() {
+        val paths = book(run("page", 1..6, pad = 2))
+        val off = Spreads.Options(coverAlone = false)
+        assertEquals("[01][02|03][04|05][06]", screens(paths, "page", options = off.copy(alone = setOf(0))))
+        assertEquals("[01][02][03|04][05|06]", screens(paths, "page", options = off.copy(alone = setOf(1))))
+        assertEquals("[01][02|03][04|05][06]", screens(paths, "page", options = off.copy(paired = setOf(1))))
+    }
+
+    @Test
+    fun mergingLeavesASecondCoverApartFromTheThirdPage() {
+        val paths = book(listOf("Tale 000.jpg", "Tale 000b.jpg"), run("Tale ", 1..5))
+        val a = Spreads.classify(paths)
+        val options = Spreads.Options(coverAlone = false, seams = seams(paths.size, mapOf(1 to match)))
+        assertEquals(paths.indices.map { listOf(it) }, Spreads.merge(a, options).map { it.toList() })
+        assertEquals(listOf(0, 1), Spreads.merge(a, options.copy(seams = seams(paths.size, mapOf(0 to match)))).first().toList())
+    }
+
+    /** A made-up book: names of every kind in one or two chapters, some sizes known, seams, pages shown alone. */
+    private class Made(val analysis: Spreads.Analysis, val options: Spreads.Options, val text: String)
+
+    private fun made(random: Random): Made {
+        val names = ArrayList<String>()
+        val sizes = ArrayList<IntArray?>()
+        val known = random.nextInt(4) > 0
+        for (chapter in 1..random.nextInt(1, 3)) {
+            var number = random.nextInt(0, 4)
+            repeat(random.nextInt(1, 16)) {
+                val stem = "$chapter/T %02d".format(number)
+                val roll = random.nextInt(100)
+                names += when {
+                    roll < 12 -> "$stem-%02d.jpg".format(++number)
+                    roll < 18 -> "$stem cover.jpg"
+                    roll < 24 -> "$chapter/insert ${names.size}.jpg"
+                    roll < 28 -> "${stem}b.jpg"
+                    else -> "$stem.jpg"
+                }
+                // Now and then a number missing or used twice.
+                number += if (random.nextInt(12) == 0) random.nextInt(0, 3) else 1
+                sizes += if (!known) null else if (random.nextInt(10) == 0) wide else portrait
+            }
+        }
+        val seams = List(names.size) { if (random.nextInt(5) == 0) match else if (random.nextBoolean()) noMatch else null }
+        val alone = names.indices.filterTo(HashSet()) { random.nextInt(15) == 0 }
+        val options = Spreads.Options(
+            seams = if (random.nextBoolean()) seams else emptyList(),
+            visited = setOf(random.nextInt(names.size)),
+            alone = if (random.nextInt(3) == 0) alone else emptySet()
+        )
+        return Made(Spreads.classify(names, sizes), options, "$names wide ${sizes.indices.filter { sizes[it] === wide }} $options")
+    }
+
+    /**
+     * The screens of the pages of [a] from [from] on as a run that starts there gives them: after
+     * a wide page in place of the pages before, which keeps the votes those cast.
+     */
+    private fun startingAt(a: Spreads.Analysis, from: Int, options: Spreads.Options): List<List<Int>> {
+        val before = a.pages.take(from).map { p ->
+            if (p.kind in spreadKinds) p.copy(dir = "before") else Spreads.Page(Kind.WIDE, aspect = 1.3, dir = "before")
+        }
+        val rest = Spreads.Analysis(before + a.pages.drop(from), landscape = false)
+        val seams = options.seams.mapIndexed { i, s -> s.takeIf { i >= from } }
+        return Spreads.pair(rest, options.copy(coverAlone = true, seams = seams)).drop(from).map { it.toList() }
+    }
+
+    private val spreadKinds = setOf(Kind.SPREAD, Kind.HALF_SPREAD, Kind.SPREAD_WIDE)
+
+    @Test
+    fun anyBookOpensByTheSwitchAndPairsOnFromThere() {
+        val random = Random(272)
+        var paired = 0
+        var keptApart = 0
+        var landscape = 0
+        repeat(5000) {
+            val book = made(random)
+            val a = book.analysis
+            val single = { i: Int -> a.wide(i) || a.pages[i].kind in spreadKinds || a.pages[i].kind == Kind.WIDE }
+            val mayPair = !a.landscape && a.size >= 2 && (0..1).none { single(it) || it in book.options.alone }
+            for (coverAlone in listOf(true, false)) {
+                val options = book.options.copy(coverAlone = coverAlone)
+                val views = Spreads.pair(a, options).map { it.toList() }
+                val text = "alone $coverAlone: $views of ${book.text}"
+                assertEquals(text, a.pages.indices.toList(), views.flatten())
+                for (v in views) {
+                    assertTrue(text, v.sumOf { p -> if (single(p)) 2L else 1L } <= 2)
+                    assertTrue(text, v.size == 1 || v.none { it in options.alone })
+                }
+                val opening = if (!coverAlone && mayPair) listOf(0, 1) else listOf(0)
+                assertEquals(text, opening, views.first())
+                if (a.landscape) {
+                    assertEquals(text, a.size, views.size)
+                } else {
+                    assertEquals(text, startingAt(a, opening.size, options), views.drop(1))
+                }
+            }
+            if (a.landscape) landscape++ else if (mayPair) paired++ else keptApart++
+        }
+        // Every case came up often.
+        assertTrue("$paired paired, $keptApart kept apart, $landscape landscape", paired > 500 && keptApart > 500 && landscape > 10)
     }
 
     @Test

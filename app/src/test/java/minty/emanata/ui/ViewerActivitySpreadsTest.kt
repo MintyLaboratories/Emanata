@@ -270,6 +270,18 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun theSwitchOffPairsTheFirstPageWhateverASpreadSays() {
+        prefs.twoPage = TwoPage.ON
+        // The spread 005-006 votes odd left pages: 001 pairs with 002.
+        val viewer = launch(book(numbered(0, 4) + "Tale 001-005-006" + numbered(7, 10)))
+        assertEquals("[1][2 3][4 5][6][7 8][9 10]", viewer.screens())
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
+        assertEquals("[1 2][3][4 5][6][7 8][9 10]", viewer.screens())
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
+        assertEquals("[1][2 3][4 5][6][7 8][9 10]", viewer.screens())
+    }
+
+    @Test
     fun aBookStartsAtTheSettingAndKeepsItsOwnValueOnceChanged() {
         prefs.twoPage = TwoPage.ON
         prefs.coverAlone = false

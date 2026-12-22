@@ -340,14 +340,14 @@ object NativeResampler {
     /**
      * The engine bitmaps are resampled with; [PixelEngine.GPU] falls back to the native CPU
      * code and that, where it cannot load, to [Resampler]. Moving off the GPU frees the
-     * buffers its path keeps.
+     * buffers and compiled shaders its path keeps, unless [screen] picks the GPU ([trimUnlessGpu]).
      */
     @Volatile
     var engine: PixelEngine = PixelEngine.NATIVE
         set(value) {
             val was = field
             field = value
-            if (was == PixelEngine.GPU && value != PixelEngine.GPU) trim()
+            if (was == PixelEngine.GPU) trimUnlessGpu()
         }
 
     /** CPU workers for work someone waits on: one per large core. */

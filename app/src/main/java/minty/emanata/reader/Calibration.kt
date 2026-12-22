@@ -34,14 +34,14 @@ data class Tuning(
     fun active(saving: Boolean): Tuning =
         if (saving && saver != null) copy(engine = saver.software.engine, gpuPinned = saver.software.gpuPinned, screen = saver.screen) else this
 
-    /** Makes this the tuning pages are decoded and resampled with from now on. */
+    /** Makes this the tuning pages are decoded and resampled with from now on: [screen] first, as leaving the GPU as [engine] trims its path only where no class of [screen] uses it. */
     fun apply() {
+        NativeResampler.screen = screen
         NativeResampler.engine = engine
         NativeResampler.threads = pixelThreads
         NativeResampler.laterThreads = pixelThreads
         NativeResampler.pinned = pixelPinned
         NativeResampler.gpuPinned = gpuPinned
-        NativeResampler.screen = screen
         JxlPages.threads = jxlThreads
         JxlPages.laterThreads = jxlThreads
         JxlPages.pinned = jxlPinned

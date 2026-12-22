@@ -154,6 +154,34 @@ class ResampleTrimTest {
     }
 
     @Test
+    fun aTuningKeepingPlainPagesOnTheGpuTrimsNothingAsSoftwareBitmapsLeaveIt() {
+        val k = Trims().also { NativeResampler.kernels = it }
+        val was = Tuning(
+            NativeResampler.engine, NativeResampler.threads, NativeResampler.pinned, JxlPages.threads, JxlPages.pinned,
+            PlatformPages.jpegPinned, NativeResampler.gpuPinned, NativeResampler.screen
+        )
+        val later = NativeResampler.laterThreads to JxlPages.laterThreads
+        val copy = ScreenPick(PixelEngine.GPU, gpuPinned = true)
+        val native = ScreenPick(PixelEngine.NATIVE, gpuPinned = true)
+        val onGpu = Tuning(PixelEngine.GPU, 4, true, 4, true, screen = mapOf(PageClass.PLAIN to copy, PageClass.SHARPENED to copy))
+        try {
+            onGpu.apply()
+            Tuning(PixelEngine.NATIVE, 4, true, 4, true, screen = mapOf(PageClass.PLAIN to copy.copy(kept = true), PageClass.SHARPENED to native)).apply()
+            NativeResampler.awaitTrims()
+            assertEquals("plain pages still on the GPU", 0, k.threads.size)
+            // No class left on the GPU: trimmed, though the tuning before had one there.
+            onGpu.apply()
+            Tuning(PixelEngine.NATIVE, 4, true, 4, true, screen = mapOf(PageClass.PLAIN to native, PageClass.SHARPENED to native)).apply()
+            NativeResampler.awaitTrims()
+            assertEquals(listOf(true), k.programs)
+        } finally {
+            was.apply()
+            NativeResampler.laterThreads = later.first
+            JxlPages.laterThreads = later.second
+        }
+    }
+
+    @Test
     fun trimsOnceGpuJobsPause() {
         val k = Trims().also { NativeResampler.kernels = it }
         // A pause longer than the test: a trim queued now has not run once the timer ran what was due.

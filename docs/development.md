@@ -206,18 +206,18 @@ On the reference tablet (bench build in the foreground, plugged in, thermal stat
 
 That GPU path is about 3x faster than its previous design.
 
-Calibration on that tablet still picks the CPU path, 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
+Calibration on that tablet, before the GPU could keep its output, picked the CPU path for every page: 4 threads pinned to the large cores. Its 2000x3000 page took (three calibrations):
 
 - the GPU 27.8 to 28.3 ms (15 to 16 ms of CPU),
 - those 4 threads 28.8 to 29.3 ms (96 to 99 ms of CPU),
 - 8 unpinned threads 24.5 to 26.6 ms (151 to 160 ms of CPU).
 
-The GPU ties the chosen setup within the runs' spread. That calibration let the GPU win only when 20% faster than the fastest CPU setup; calibration now keeps the GPU unless the CPU is more than 1.7x as fast ([formats.md](formats.md#how-the-winner-is-picked)): on battery the CPU used 2.2-2.8x the GPU's energy per page.
+The GPU tied the chosen setup within the runs' spread and was not over 20% faster than the fastest CPU setup, which it then had to be for any page. That rule now holds for software bitmaps and sharpened pages only ([formats.md](formats.md#how-the-winner-is-picked)).
 
 - Behind the calibration screen, its page moving or still, the GPU setups took about 27% longer (33.9 to 36.9 ms, six calibrations) than in those three, started from the debug calibration activity; resizing on the CPU and JPEG took the same, JPEG XL 2 to 3% longer.
 - The cause (the page, the screen's other UI or composition) is not known.
 - As the reader also draws while it resamples, whether calibration should time the GPU setups with the screen's page hidden is open.
-- That tablet's verdict holds behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) is slower than 8 unpinned threads (24.5 to 26.6 ms).
+- Under that rule the verdict was the same behind either screen: even from the debug activity the GPU (27.8 to 28.3 ms) was slower than 8 unpinned threads (24.5 to 26.6 ms).
 
 ### Sharpening check
 

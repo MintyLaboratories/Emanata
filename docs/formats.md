@@ -236,8 +236,8 @@ On Android 13 and later, each resample into a software bitmap (CPU, or GPU copyi
 Heat:
 
 - The check uses the thermal status, or the battery temperature where there is no thermal HAL: 40 °C counts as light, 42 °C as moderate throttling.
-- By thermal status, a run that heats up is ended.
-- Battery temperature comes from the last battery broadcast, which can be minutes or hours old, so it is a check at the start only.
+- A run that reaches moderate throttling while timing is ended.
+- Battery temperature comes from the last battery broadcast, which can be minutes or hours old, so it may end a run late or not at all.
 
 Timings made again:
 

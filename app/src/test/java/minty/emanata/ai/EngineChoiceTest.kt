@@ -62,6 +62,11 @@ class EngineChoiceTest {
     }
 
     @Test
+    fun theCpuClearsTheSameBarForModelsAsForPlainPages() {
+        assertEquals(minty.emanata.reader.Calibration.CPU_FASTER, EngineTiming.CPU_FASTER, 0.0)
+    }
+
+    @Test
     fun withinTheBarTheGpuRunsWhateverTheCpuTimes() {
         val gpu = page(1000, 300)
         assertEquals("1.6x as fast, a tenth of the GPU's CPU time", Engine.GPU, EngineTiming.pick(gpu, page(625, 30)))

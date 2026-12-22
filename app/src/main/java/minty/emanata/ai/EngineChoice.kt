@@ -211,12 +211,16 @@ internal class EngineTiming(
 
     companion object {
         /**
-         * How many times faster than the GPU's the CPU's page must be for the model to run on
-         * the CPU ([pick]); short of it, the GPU runs it. The GPU uses far less energy and CPU
+         * How many times as fast as the GPU's the CPU's page must be for the model to run on
+         * the CPU ([pick]); short of it, the GPU runs it. A user decision, not fitted to
+         * measurements. The same bar as calibration's for plain pages
+         * ([minty.emanata.reader.Calibration.CPU_FASTER]; a test holds them equal), but for its
+         * edge: here a CPU exactly at the bar wins, there it must be past it and both spreads.
+         * The GPU uses far less energy and CPU
          * time per page, and leaves the large cores to the reader's decodes: resampling on the
          * reference tablet on battery used 2.2-2.8x the energy per page on the CPU, and the
          * GPU took 3-23x less CPU time per AI page there. Energy is not measured per device,
-         * so this fixed bar stands for it (#397: 1.7x, was 1.2x). It keeps on the GPU the light
+         * so this fixed bar stands for it. It keeps on the GPU the light
          * upscaler whose CPU pages ran 1.63x as fast as the GPU's (438 against 712 ms).
          */
         const val CPU_FASTER = 1.7

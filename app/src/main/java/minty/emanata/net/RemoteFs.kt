@@ -157,6 +157,9 @@ class RemoteException(
         /** The host turned the user name or password down, or denied access. */
         DENIED,
 
+        /** The host answered, but lets no guest or anonymous user in: signing in needs a user name. */
+        NO_GUEST,
+
         /** The share named is not on the host. */
         NO_SHARE,
 

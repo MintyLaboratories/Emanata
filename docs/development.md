@@ -195,7 +195,7 @@ See its `--help`; its tests run with `py -m unittest discover tools/bench`.
   - A failed bind turns it off for the process; other failures fall back for that page, and three in a row turn it off.
   - `--es do kept` reports whether it is offered and how long that first ask took (`usable`, `usableMs`), checks its pixels against the copied output, what `BitmapUtils.resample`, `crop` and `Previews.make` make of a kept page (`readBack`), and its graphics memory over 100 pages.
 
-On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, bench build in the foreground, plugged in, thermal status 0), shrinking synthetic pages to the service's default output size with Lanczos3 took (wall / process CPU ms, medians of 7 runs of 15 pages, each run alternating the two setups):
+On the reference tablet (bench build in the foreground, plugged in, thermal status 0), shrinking synthetic pages to the service's default output size with Lanczos3 took (wall / process CPU ms, medians of 7 runs of 15 pages, each run alternating the two setups):
 
 | Page, anti-ringing | GPU | Native CPU, 4 threads on the large cores |
 |---|---|---|
@@ -265,7 +265,7 @@ See its KDoc for the extras. Each line it writes carries the cpuset of the threa
 
 `tools/litert/convert.py` makes that `.tflite` from an OpenComic AI compact v2 model's ncnn files, for one tile size (384 px by default), and checks it against the ncnn graph. Push the file to the device; it is not hosted. Its tests run with `py -m unittest discover tools/litert` (NumPy only).
 
-On a Snapdragon 8 Gen 1 (Adreno 730, Android 16, debug build in the foreground, plugged in but not charging), a 2x compact upscaler (OpenComic AI upscale 2x compact v2) took a synthetic 1000x1500 page to 2000x3000 (medians of 5 pages):
+On the reference tablet (debug build in the foreground, plugged in but not charging), a 2x compact upscaler (OpenComic AI upscale 2x compact v2) took a synthetic 1000x1500 page to 2000x3000 (medians of 5 pages):
 
 | Setup | Margin | Tiles | Per tile | Per page | Memory during the page |
 |---|---|---|---|---|---|

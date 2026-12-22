@@ -71,9 +71,11 @@ A refused sign-in is never retried unasked.
 | | SMB | WebDAV |
 |---|---|---|
 | Path | `host/share/folder`; `\\host\share` and `smb://` work too | `https://host/folder`; `davs://` or a bare `host/folder` work too |
-| Sign-in | User `DOMAIN\user`, or blank for a guest | Basic over HTTPS |
+| Sign-in | User `DOMAIN\user`, or blank for a guest (see below) | Basic over HTTPS |
 | Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server requires | HTTPS needs a certificate Android trusts, so self-signed ones fail |
 | Icon in the sheet | A server | A cloud |
+
+SMB with a blank user tries, in order: anonymous, then the user "Guest", then anonymous over SMB 2. The last covers Samba servers that refuse "Guest" (`map to guest = Never`, Samba's default) over SMB 3: Samba does not mark anonymous SMB 3 sessions as anonymous, and the SMB library cannot use them unmarked. It also covers servers that require signing (`server signing = mandatory`): an anonymous session has no key to sign with, so it is used unsigned, as Samba allows; the library refuses a guest session there. Once that works, the share's later connections go straight to SMB 2, until a refusal sends them back to SMB 3.
 
 WebDAV notes:
 
@@ -135,6 +137,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 ### Unreachable shares and refused sign-ins
 
 - A share that cannot be reached says so ("Not reachable") with a Retry. This also shows over a folder shown as last listed.
+- A server that answers but refuses the sign-in says "Sign-in failed" ("… turned the user name or password down"). With a blank user it says "Guests not allowed" ("… lets no guests in: add a user name").
 - A refused sign-in is not tried again until you retry or edit the share, so a wrong password cannot lock the account.
 
 ### SMB connections

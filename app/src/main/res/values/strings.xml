@@ -123,8 +123,10 @@
     <string name="share_unreachable">Not reachable</string>
     <string name="share_denied">Sign-in failed</string>
     <string name="share_missing">Share not found</string>
+    <string name="share_no_guest">Guests not allowed</string>
     <string name="share_unreachable_named">%1$s is not reachable</string>
     <string name="share_denied_named">%1$s turned the user name or password down</string>
+    <string name="share_no_guest_named">%1$s lets no guests in: add a user name</string>
     <string name="share_missing_named">%1$s is not on its host</string>
     <string name="share_metered">Blocked on a metered connection</string>
     <string name="share_metered_named">%1$s: blocked on a metered connection</string>

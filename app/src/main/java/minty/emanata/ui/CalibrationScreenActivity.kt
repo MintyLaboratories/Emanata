@@ -285,8 +285,8 @@ class CalibrationScreenActivity : ThemedActivity() {
         const val EXTRA_STILL = "still"
 
         /**
-         * Whether the page holds still while setups it skews ([skewed]) are timed: no. On a
-         * tablet with 4 large and 4 little cores (Snapdragon 8 Gen 1 class, Android 16), 7
+         * Whether the page holds still while setups it skews ([skewed]) are timed: no. On the
+         * reference tablet (4 large and 4 little cores), 7
          * calibrations with the page moving against 7 with it still (alternating, thermal
          * status 0) timed JPEG XL decodes at 1.02-1.05x, slower in 6-7 of the 7 moving runs than
          * the median still one, and resizing on all cores at 0.92x, faster in all 7; the other

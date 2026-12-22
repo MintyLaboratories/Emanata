@@ -219,13 +219,13 @@ class ModelsActivityTest {
     }
 
     @Test
-    fun keepingItSimpleHidesSlowModelsNotDownloaded() {
+    fun keepingItSimpleShowsEveryCatalogModel() {
         assertTrue(Prefs(context).keepSimple)
         val kept = ModelCatalog.byId("realesr-animevideov3-x2")!!
         install(kept)
         val activity = open()
         for (m in ModelCatalog.all) {
-            assertEquals(m.id, !m.slow || m == kept, row(activity, m.id).visibility == View.VISIBLE)
+            assertEquals(m.id, View.VISIBLE, row(activity, m.id).visibility)
         }
         assertTrue(row(activity, kept.id).findViewById<TextView>(R.id.blurb).text.endsWith("Slow (~11 s per page)"))
     }

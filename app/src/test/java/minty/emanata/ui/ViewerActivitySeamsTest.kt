@@ -274,6 +274,8 @@ class ViewerActivitySeamsTest {
         repeat(9) { viewer.next() }
         assertEquals("18 / 31", viewer.indicator())
         await("the sizes learned so far laid out") { viewer.openSettled() }
+        // Sides come from the reader's decodes alone, one screen ahead: 021 is not decoded, its seam unchecked.
+        assertEquals(16, viewer.items())
         // Pages loaded from here teach their sizes; [017|018] and those before it still stay.
         viewer.next()
         assertEquals("20 / 31", viewer.indicator())
@@ -282,6 +284,8 @@ class ViewerActivitySeamsTest {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
             await("the sizes learned so far laid out") { viewer.openSettled() }
         }
+        // The seam after 020 matches now; [019|020] on screen stays, so 021 shows alone: [021] [022|023] … [030].
+        assertEquals(17, viewer.items())
         viewer.previous()
         assertEquals("18 / 31", viewer.indicator())
         viewer.previous()

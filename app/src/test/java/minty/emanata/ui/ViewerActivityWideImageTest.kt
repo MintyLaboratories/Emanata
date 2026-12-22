@@ -471,7 +471,7 @@ class ViewerActivityWideImageTest {
             val viewer = launch()
             repeat(2) { viewer.next() }
             assertEquals(if (left) -1 else 1, viewer.turnOf())
-            // The device's right third turns on, its left third back, whichever way the picture lies.
+            // The device's right edge turns on, its left edge back, whichever way the picture lies.
             viewer.tap(0.9f, 0.2f)
             assertEquals("left-handed $left", "4 / 6", viewer.indicator())
             viewer.tap(0.1f, 0.2f)

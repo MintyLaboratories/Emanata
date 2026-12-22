@@ -13,6 +13,7 @@ import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.files.FileWorkService
 import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.testing.idleUntil
 import org.junit.After
@@ -354,6 +355,20 @@ class FileActionsManyTest {
             context.getString(R.string.file_failed_part, context.resources.getQuantityString(R.plurals.copied_part, 3, 2, 3), context.getString(R.string.share_unreachable)),
             ShadowToast.getTextOfLatestToast()
         )
+    }
+
+    @Test
+    fun aShareLettingNoGuestInSaysSo() {
+        val (fake, dir) = share()
+        File(dir, "s.cbz").writeBytes(ByteArray(20))
+        val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
+        val dest = tmp.newFolder("Dest")
+        fake.refuse = RemoteException.Reason.NO_GUEST
+        actions.pickUp(listOf(item(a), FileClipboard.Item("/net/s1/s.cbz", false)), move = false)
+        actions.paste(dest)
+        val said = context.getString(R.string.file_failed, context.getString(R.string.share_no_guest))
+        idleUntil("the paste refused") { ShadowToast.getTextOfLatestToast() == said }
+        assertTrue(dest.list()!!.isEmpty())
     }
 
     @Test

@@ -99,7 +99,12 @@ Details:
 
 - Issue-page names (`Title 001-002`) are not spreads.
 - A spread's numbers tell which pages face each other.
-- **First page alone (this book)** (reader sheet, two-page reading) fixes a book whose pairs start one page off. Where no spread or seam says otherwise, on gives `[1] [2 3] [4 5] …` and off gives `[1 2] [3 4] …`; off pairs the first two pages whatever their names, numbers or folders (not a spread, wide or tall page); other covers still show alone. It starts at **First page alone** in Settings (on by default) and is kept for the book once changed, backed up and embedded with its spread choices. A spread's numbers and seams still decide which pages face each other, page 2 included: page 2 may then show alone too (`[1] [2] [3 4]`), or, with the switch off, the first page. Fix single pages with *Show alone* / *Pair with next*.
+- **First page alone (this book)** (reader sheet, two-page reading) fixes a book whose pairs start one page off. On gives `[1] [2 3] [4 5] …`, off gives `[1 2] [3 4] …`.
+  - It alone decides the first screen. Off pairs the first two pages whatever their names, numbers or folders, unless one is a spread, wide or tall page, or shown alone by your choice.
+  - A spread's numbers and seams decide the pages after the first screen, so one page there may show alone: `[1] [2] [3 4] …` or `[1 2] [3] [4 5] …`.
+  - Later covers show alone, on or off.
+  - It starts at **First page alone** in Settings (on by default) and is kept for the book once changed, backed up and embedded with its spread choices.
+  - Fix single pages with *Show alone* / *Pair with next*.
 - Page sizes come from image headers, read once per book in the background.
 
 ### Merge or Split

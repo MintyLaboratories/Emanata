@@ -825,6 +825,9 @@ class SpreadsTest {
         assertEquals("[01][02|03][04|05][06]", screens(paths, "page", options = off.copy(alone = setOf(0))))
         assertEquals("[01][02][03|04][05|06]", screens(paths, "page", options = off.copy(alone = setOf(1))))
         assertEquals("[01][02|03][04|05][06]", screens(paths, "page", options = off.copy(paired = setOf(1))))
+        // The pages after start over: the first page, alone, hands no left page on over an interior cover.
+        val gap = listOf("page01.jpg", "page02 cover.jpg") + run("page", 4..7, pad = 2)
+        assertEquals("[01][02 cover][04|05][06|07]", screens(gap, "page", options = off.copy(alone = setOf(1))))
     }
 
     @Test

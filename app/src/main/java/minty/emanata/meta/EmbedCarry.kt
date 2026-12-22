@@ -9,7 +9,8 @@ import minty.emanata.reader.ComicInfo
  * The Emanata element a book already holds, carried into a new file of its pages when
  * "Embed metadata" is off: what still holds of it for the book as it is ([EmbeddedSeed.of]),
  * named by the new file's page names and bound to its pages hash, as [EmbedBuilder] writes it.
- * Choices on pages left out drop; seam verdicts stay only between pages written as they were.
+ * Choices on pages left out drop; seam verdicts stay only between pages written as they were;
+ * the book's own "First page alone" stays while the new file starts with the same first page.
  * Only the element changes: `Manga` and page types stay as they are. A book without the
  * element gets none.
  */
@@ -37,6 +38,7 @@ object EmbedCarry {
         val metadata = BookMetadata(
             direction = seed.direction,
             cover = name(seed.cover),
+            firstAlone = seed.firstAlone.takeIf { pages.firstOrNull()?.sourceIndex == 0 },
             alone = seed.alone.sorted().mapNotNullTo(LinkedHashSet()) { name(it) },
             pairedWithNext = seed.paired.sorted().mapNotNullTo(LinkedHashSet()) { name(it) }
         )

@@ -5,7 +5,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * A book's own spread choices, by book index, for when seams or Shift pair its pages wrongly:
+ * A book's own spread choices, by book index, for when seams or page numbers pair its pages wrongly:
  * pages shown [alone], and pages [paired] with the next page shown. A page is in one of them
  * at most, and no two pairs overlap.
  */

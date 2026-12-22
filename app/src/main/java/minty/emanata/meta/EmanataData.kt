@@ -20,6 +20,8 @@ data class EmanataData(
     val direction: BookMetadata.Direction? = null,
     /** The page the user made the cover. */
     val cover: String? = null,
+    /** The book's own "First page alone": true alone, false paired; null when it follows the reader's setting. */
+    val firstAlone: Boolean? = null,
     /** Pages the user shows alone. */
     val alone: Set<String> = emptySet(),
     /** Pages the user pairs with the next page, each with that next page. */
@@ -49,10 +51,10 @@ data class EmanataData(
         }
         open(ELEMENT, "xmlns:$PREFIX" to NAMESPACE, "v" to version.toString(), "pages" to pages?.let(PagesHash::hex), "tool" to tool, "written" to written)
         out.append('>')
-        if (direction != null || cover != null) {
+        if (direction != null || cover != null || firstAlone != null) {
             record(
                 BOOK, "dir" to direction?.dir?.key, "from" to direction?.from?.name?.lowercase(Locale.ROOT),
-                "vetted" to direction?.vetted?.toString(), "cover" to cover
+                "vetted" to direction?.vetted?.toString(), "cover" to cover, "first" to firstAlone?.let { if (it) FIRST_ALONE else FIRST_PAIRED }
             )
         }
         val named = (listOfNotNull(cover) + alone.sorted() + pairs.flatMap { listOf(it.first, it.second) } + seams.flatMap { listOf(it.a, it.b) })
@@ -72,6 +74,7 @@ data class EmanataData(
         private val written = attributes["written"]
         private var direction: BookMetadata.Direction? = null
         private var cover: String? = null
+        private var firstAlone: Boolean? = null
         private val alone = LinkedHashSet<String>()
         private val pairs = ArrayList<Pair<String, String>>()
         private val seams = ArrayList<Seam>()
@@ -89,6 +92,13 @@ data class EmanataData(
                         direction = BookMetadata.Direction(dir, f, attributes["vetted"]?.trim().equals("true", ignoreCase = true))
                     }
                     if (cover == null) cover = page("cover")
+                    if (firstAlone == null) {
+                        firstAlone = when (attributes["first"]?.trim()?.lowercase(Locale.ROOT)) {
+                            FIRST_ALONE -> true
+                            FIRST_PAIRED -> false
+                            else -> null
+                        }
+                    }
                 }
                 IMAGE -> {
                     val k = page("k") ?: return
@@ -111,7 +121,7 @@ data class EmanataData(
             }
         }
 
-        fun result() = EmanataData(version, pages, tool, written, direction, cover, alone, pairs, seams, sizes)
+        fun result() = EmanataData(version, pages, tool, written, direction, cover, firstAlone, alone, pairs, seams, sizes)
     }
 
     companion object {
@@ -124,6 +134,10 @@ data class EmanataData(
         private const val ALONE = "Alone"
         private const val PAIR = "Pair"
         private const val SEAM = "Seam"
+
+        /** `em:Book`'s `first`: the first page alone, or paired with the next. */
+        private const val FIRST_ALONE = "alone"
+        private const val FIRST_PAIRED = "paired"
 
         private val SEAMS = mapOf(SpreadSeams.Seam.MATCH to "match", SpreadSeams.Seam.NO_MATCH to "none", SpreadSeams.Seam.UNKNOWN to "unknown")
 

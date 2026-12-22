@@ -25,6 +25,7 @@ class EmanataDataTest {
         written = "2026-11-27",
         direction = Direction(ReadingDirection.RTL, From.BOOK),
         cover = "003.jpg",
+        firstAlone = false,
         alone = setOf("010.jpg"),
         pairs = listOf("004.jpg" to "005.jpg"),
         seams = listOf(EmanataData.Seam("006.jpg", "007.jpg", Verdict(Seam.MATCH, 0.93), Verdict(Seam.NO_MATCH, 0.4))),
@@ -154,6 +155,22 @@ class EmanataDataTest {
         assertNull(dirOf("<em:Book dir=\"up\" vetted=\"true\" />"))
         val written = EmanataData(direction = Direction(ReadingDirection.TTB, From.DETECTED, vetted = false)).xml()
         assertFalse(ComicInfo.parse(inComicInfo(written)).emanata!!.direction!!.vetted)
+    }
+
+    @Test
+    fun theBooksOwnFirstPageAloneReadsBack() {
+        fun firstOf(book: String) = ComicInfo.parse("<ComicInfo><em:Emanata xmlns:em=\"urn:emanata:meta\" v=\"2\">$book</em:Emanata></ComicInfo>").emanata?.firstAlone
+        assertEquals(true, firstOf("<em:Book first=\"alone\" />"))
+        assertEquals(false, firstOf("<em:Book first=\" Paired \" />"))
+        assertNull(firstOf("<em:Book dir=\"rtl\" />"))
+        assertNull(firstOf("<em:Book first=\"yes\" />"))
+        // Alone, it still gets a Book record of its own.
+        for (first in listOf(true, false)) {
+            val written = EmanataData(firstAlone = first).xml()
+            assertTrue(written, written.contains("<em:Book first=\"${if (first) "alone" else "paired"}\" />"))
+            assertEquals(first, ComicInfo.parse(inComicInfo(written)).emanata!!.firstAlone)
+        }
+        assertFalse(EmanataData().xml().contains("em:Book"))
     }
 
     @Test

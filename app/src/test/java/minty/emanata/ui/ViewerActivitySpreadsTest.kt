@@ -211,74 +211,153 @@ class ViewerActivitySpreadsTest {
         assertEquals(10, viewer.items())
     }
 
-    @Test
-    fun shiftingMovesThePairsOfThisBookOnly() {
-        prefs.twoPage = TwoPage.ON
-        val book = book((1..7).map { "Tale %02d".format(it) })
-        val viewer = launch(book)
-        // [01] [02|03] [04|05] [06|07], then shifted [01] [02] [03|04] [05|06] [07].
-        assertEquals(4, viewer.items())
-        val sheet = ReaderSheet(viewer)
-        assertTrue(sheet.view<MaterialSwitch>(R.id.sheet_shift).isEnabled)
-        sheet.tap(R.id.sheet_shift)
-        assertEquals(5, viewer.items())
-        // Kept as the book's choice to show page 02 alone, embedded like any other.
-        assertEquals(SpreadOverrides(alone = setOf(1)), Library(context).spreadOverrides(bookId(book)))
-        val names = (1..7).map { "Tale %02d.png".format(it) }
-        assertEquals(setOf("Tale 02.png"), EmbedChoices.of(Library(context), bookId(book), null, names).alone)
-        assertTrue(sheet.view<MaterialSwitch>(R.id.sheet_shift).isChecked)
-        sheet.tap(R.id.sheet_shift)
-        assertEquals(4, viewer.items())
-        assertEquals(SpreadOverrides(), Library(context).spreadOverrides(bookId(book)))
-        assertFalse(sheet.view<MaterialSwitch>(R.id.sheet_shift).isChecked)
-        assertFalse(Library(context).isShifted(bookId(book)))
+    private fun pages(count: Int) = (1..count).map { "Tale %02d".format(it) }
+
+    /** The open book's screens, as the page numbers each shows: `[1][2 3][4 5]`. Leaves the reader on its first screen. */
+    private fun ViewerActivity.screens(): String {
+        fun first() = indicator().substringBefore(" / ").trim().toInt()
+        repeat(items()) {
+            if (first() > 1) {
+                findViewById<View>(R.id.btn_prev_page).performClick()
+                idle()
+            }
+        }
+        val starts = ArrayList<Int>()
+        repeat(items()) {
+            if (it > 0) next()
+            starts += first()
+        }
+        val count = indicator().substringAfter(" / ").trim().toInt()
+        repeat(items()) {
+            findViewById<View>(R.id.btn_prev_page).performClick()
+            idle()
+        }
+        return starts.indices.joinToString("") { i -> (starts[i] until (starts.getOrNull(i + 1) ?: (count + 1))).joinToString(" ", "[", "]") }
     }
 
     @Test
-    fun aShiftKeptAsItsOwnValueBecomesTheBooksSpreadChoiceWhenItOpens() {
+    fun firstPageAloneForThisBookPairsTheFirstPageOrNot() {
         prefs.twoPage = TwoPage.ON
-        val book = book((1..7).map { "Tale %02d".format(it) })
-        Library(context).setShifted(ref(book), true)
+        val book = book(pages(8))
         val viewer = launch(book)
-        assertEquals(5, viewer.items())
+        assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
+        val sheet = ReaderSheet(viewer)
+        val switch = sheet.view<MaterialSwitch>(R.id.sheet_first_alone)
+        assertTrue(switch.isEnabled)
+        assertTrue(switch.isChecked)
+        sheet.tap(R.id.sheet_first_alone)
+        assertEquals("[1 2][3 4][5 6][7 8]", viewer.screens())
+        assertFalse(switch.isChecked)
         val library = Library(context)
-        assertEquals(SpreadOverrides(alone = setOf(1)), library.spreadOverrides(bookId(book)))
-        assertFalse(library.isShifted(bookId(book)))
-        assertTrue(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_shift).isChecked)
+        assertEquals(false, library.firstPageAlone(bookId(book)))
+        // Kept as the book's own value, not as a choice on its pages; embedded with its spread choices.
+        assertEquals(SpreadOverrides(), library.spreadOverrides(bookId(book)))
+        assertEquals(false, EmbedChoices.of(library, bookId(book), null, pages(8).map { "$it.png" }).firstAlone)
+        sheet.tap(R.id.sheet_first_alone)
+        assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
+        // Changed once, it stays the book's own even when it matches the setting, which stays as it was.
+        assertEquals(true, Library(context).firstPageAlone(bookId(book)))
+        assertTrue(prefs.coverAlone)
     }
 
     @Test
-    fun theFirstPageOfTheRunShownAloneShowsAsShifted() {
+    fun theSwitchOffPairsAnUnnumberedFirstPage() {
         prefs.twoPage = TwoPage.ON
-        val book = book((1..7).map { "Tale %02d".format(it) })
-        Library(context).setSpreadOverrides(ref(book), SpreadOverrides(alone = setOf(1)))
-        val viewer = launch(book)
-        val sheet = ReaderSheet(viewer)
-        assertTrue(sheet.view<MaterialSwitch>(R.id.sheet_shift).isChecked)
-        sheet.tap(R.id.sheet_shift)
-        assertEquals(4, viewer.items())
-        assertEquals(SpreadOverrides(), Library(context).spreadOverrides(bookId(book)))
+        val viewer = launch(book(listOf("Tale - cover") + (1..7).map { "Tale - p%02d".format(it) }))
+        assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
+        assertEquals("[1 2][3 4][5 6][7 8]", viewer.screens())
     }
 
     @Test
-    fun shiftingABookWithAHiddenPageKeepsTheChoiceByBookPage() {
+    fun theSwitchOffPairsTheFirstPageWhateverASpreadSays() {
         prefs.twoPage = TwoPage.ON
-        val book = book((1..8).map { "Tale %02d".format(it) })
-        Library(context).setHiddenPages(ref(book), setOf(1), 8)
-        val viewer = launch(book)
-        // [01] [03|04] [05|06] [07|08], then shifted [01] [03] [04|05] [06|07] [08].
-        assertEquals(4, viewer.items())
-        ReaderSheet(viewer).tap(R.id.sheet_shift)
+        // The spread 005-006 votes odd left pages: 001 pairs with 002.
+        val viewer = launch(book(numbered(0, 4) + "Tale 001-005-006" + numbered(7, 10)))
+        assertEquals("[1][2 3][4 5][6][7 8][9 10]", viewer.screens())
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
+        assertEquals("[1 2][3][4 5][6][7 8][9 10]", viewer.screens())
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
+        assertEquals("[1][2 3][4 5][6][7 8][9 10]", viewer.screens())
+    }
+
+    @Test
+    fun aBookStartsAtTheSettingAndKeepsItsOwnValueOnceChanged() {
+        prefs.twoPage = TwoPage.ON
+        prefs.coverAlone = false
+        val own = book(pages(8))
+        Library(context).setFirstPageAlone(ref(own), true)
+        val viewer = launch(own)
+        assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
+        assertTrue(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
+        // Other pages: another book ID.
+        val other = Fixtures.zip(File(dir, "Tale 002.cbz"), *(1..8).map { Fixtures.entry("Tale 2-%02d.png".format(it), portrait) }.toTypedArray())
+        val following = launch(other)
+        assertEquals("[1 2][3 4][5 6][7 8]", following.screens())
+        assertFalse(ReaderSheet(following).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
+        assertEquals(null, Library(context).firstPageAlone(bookId(other)))
+    }
+
+    @Test
+    fun theSettingChangedWhileReadingMovesOnlyBooksFollowingIt() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = launch(book(pages(8)))
+        prefs.coverAlone = false
+        idleUntil("the pairs redone") { viewer.items() == 4 }
+        assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
+        ReaderSheet(viewer).tap(R.id.sheet_first_alone)
         assertEquals(5, viewer.items())
-        assertEquals(SpreadOverrides(alone = setOf(2)), Library(context).spreadOverrides(bookId(book)))
+        // A book with its own value is not laid out again: its adapter stays.
+        val adapter = viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter
+        prefs.coverAlone = true
+        idle()
+        assertTrue(adapter === viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter)
+        prefs.coverAlone = false
+        idle()
+        assertEquals(5, viewer.items())
+        assertTrue(adapter === viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter)
     }
 
     @Test
-    fun shiftIsOffWhereNoPagesPair() {
+    fun showAloneAndPairWithNextStillWorkAfterTheFirstPage() {
         prefs.twoPage = TwoPage.ON
-        val viewer = launch(book((1..6).map { "Tale %02d".format(it) }, (1..6).map { "Tale %02d".format(it) }.toSet()))
-        viewer.sizesRead()
-        assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_shift).isEnabled)
+        val book = book(pages(8))
+        Library(context).setFirstPageAlone(ref(book), false)
+        Library(context).setSpreadOverrides(ref(book), SpreadOverrides(alone = setOf(2)))
+        assertEquals("[1 2][3][4 5][6 7][8]", launch(book).screens())
+        Library(context).setSpreadOverrides(ref(book), SpreadOverrides(paired = setOf(1)))
+        Library(context).setFirstPageAlone(ref(book), true)
+        assertEquals("[1][2 3][4 5][6 7][8]", launch(book).screens())
+        Library(context).setSpreadOverrides(ref(book), SpreadOverrides(paired = setOf(2)))
+        assertEquals("[1][2][3 4][5 6][7 8]", launch(book).screens())
+    }
+
+    @Test
+    fun theBooksOwnValueOutlivesARotation() {
+        prefs.twoPage = TwoPage.ON
+        val book = book(pages(8))
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        idleUntil("the book open") { controller.get().findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        ReaderSheet(controller.get()).tap(R.id.sheet_first_alone).dialog.dismiss()
+        RuntimeEnvironment.setQualifiers("land")
+        controller.recreate()
+        val viewer = controller.get()
+        idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        assertEquals("[1 2][3 4][5 6][7 8]", viewer.screens())
+        assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
+        RuntimeEnvironment.setQualifiers("port")
+    }
+
+    @Test
+    fun firstPageAloneIsOffWhereNoPagesPair() {
+        prefs.twoPage = TwoPage.ON
+        val landscape = launch(book(pages(6), pages(6).toSet()))
+        landscape.sizesRead()
+        assertFalse(ReaderSheet(landscape).view<MaterialSwitch>(R.id.sheet_first_alone).isEnabled)
+        prefs.twoPage = TwoPage.OFF
+        val onePage = launch(Fixtures.zip(File(dir, "Tale 002.cbz"), *pages(6).map { Fixtures.entry("$it.png", portrait) }.toTypedArray()))
+        assertFalse(ReaderSheet(onePage).view<MaterialSwitch>(R.id.sheet_first_alone).isEnabled)
     }
 
     @Test

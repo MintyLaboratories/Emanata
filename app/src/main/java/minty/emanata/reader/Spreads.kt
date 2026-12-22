@@ -15,7 +15,11 @@ import java.util.Locale
  * number right after its page number, one higher (`-023-024`, `p190-p191`, `22+23`),
  * where neither number is a page of its own.
  *
- * Shown alone: the first page (an option), cover blocks and variant covers, inserted
+ * The first screen is the first page alone, or with [Options.coverAlone] off the first two
+ * pages, whatever their names, numbers or folders, unless one is a spread, wide or tall.
+ * Seams and spreads have no say on it, only on the pages after it.
+ *
+ * Shown alone after that: cover blocks and variant covers, inserted
  * pages (`156b`), wide pages, filename spreads, scanner tags at the end and pages
  * outside any family. Pairing restarts after each of them. Within a run of story
  * pages, the left pages' parity comes from the seams between them when they tell
@@ -110,9 +114,9 @@ object Spreads {
     }
 
     /**
-     * Pairing choices: the [coverAlone] option and
-     * the [seams] found so far, by page: the seam between that page and the next in
-     * reading order, null where not checked. [visited]
+     * Pairing choices: [coverAlone], the first page shown alone ("First page alone", the book's
+     * own or the setting), else with the second; the [seams] found so far, by page: the seam
+     * between that page and the next in reading order, null where not checked. [visited]
      * holds the pages the reader has had on screen: a lone seam match settles a run only
      * within [NEAR] pages of one of them. Pages in [alone] (tall ones, and those the reader
      * chose to show alone) never share a screen. Each page in [paired] shares one with the
@@ -397,20 +401,20 @@ object Spreads {
     fun pair(analysis: Analysis, options: Options = Options()): List<IntArray> {
         val pages = analysis.pages
         val forced = forcedPairs(pages.size, options)
+        val fixed = if (opensPaired(analysis, options, forced)) forced + 0 else forced
         val out = ArrayList<IntArray>(pages.size)
         var at = 0
-        // The pages before [until]: each alone but for the pairs the reader chose.
+        // The pages before [until]: each alone but for the first screen's pair and those the reader chose.
         fun fill(until: Int) {
             while (at < until) {
-                out += if (at in forced) intArrayOf(at, at + 1).also { at += 2 } else intArrayOf(at++)
+                out += if (at in fixed) intArrayOf(at, at + 1).also { at += 2 } else intArrayOf(at++)
             }
         }
         if (analysis.landscape) {
             fill(pages.size)
             return out
         }
-        val pairable = pairable(pages, options, forced)
-        val segments = segments(pages, pairable)
+        val segments = segments(pages, pairable(pages, options, fixed))
         val votes = votes(pages)
         var previousParity = -1
         var previousGroup = -2
@@ -439,16 +443,6 @@ object Spreads {
     }
 
     /**
-     * The pages of the book's first run that [pair] pairs: the first run of two or more pages
-     * that may share a screen, in order. Null in a landscape book, or without such a run.
-     */
-    fun firstRun(analysis: Analysis, options: Options = Options()): List<Int>? {
-        if (analysis.landscape) return null
-        val pages = analysis.pages
-        return segments(pages, pairable(pages, options, forcedPairs(pages.size, options))).firstOrNull { it.pages.size >= 2 }?.pages
-    }
-
-    /**
      * The first pages of the pairs the reader chose ([Options.paired]) among [count] pages: each
      * with a next page, none overlapping the one before.
      */
@@ -459,22 +453,24 @@ object Spreads {
         return out
     }
 
+    /** Kinds that never share the first screen. */
+    private val NEVER_FIRST_PAIR = setOf(Kind.SPREAD, Kind.HALF_SPREAD, Kind.SPREAD_WIDE, Kind.WIDE, Kind.TALL)
+
     /**
-     * Pages that may share a screen: story pages, covers too without [Options.coverAlone]; never
-     * wide ones, nor [Options.alone], nor those of a pair the reader chose ([forced]).
+     * True when the first two pages share the first screen without [Options.coverAlone]: neither
+     * a spread, wide or tall, in [Options.alone] or in a pair the reader chose ([forced]). Never
+     * in a landscape book.
      */
-    private fun pairable(pages: List<Page>, options: Options, forced: Set<Int>) = BooleanArray(pages.size) { i ->
-        val k = pages[i].kind
-        when {
-            i in forced || i - 1 in forced -> false
-            i == 0 && options.coverAlone -> false
-            i in options.alone -> false
-            // A wide page is alone whatever its kind, a wraparound cover too.
-            pages[i].aspect > 1.0 -> false
-            k == Kind.STORY -> true
-            !options.coverAlone && (k == Kind.FRONT_COVER || k == Kind.VARIANT_COVER) -> true
-            else -> false
-        }
+    private fun opensPaired(analysis: Analysis, options: Options, forced: Set<Int>): Boolean =
+        !options.coverAlone && !analysis.landscape && analysis.size >= 2 && 0 !in forced && 1 !in forced &&
+            (0..1).all { it !in options.alone && !analysis.wide(it) && analysis.pages[it].kind !in NEVER_FIRST_PAIR }
+
+    /**
+     * Pages that pair within their run: story pages after the first page; never wide ones, nor
+     * [Options.alone], nor those of a pair already made ([fixed], by first page).
+     */
+    private fun pairable(pages: List<Page>, options: Options, fixed: Set<Int>) = BooleanArray(pages.size) { i ->
+        i > 0 && i !in fixed && i - 1 !in fixed && i !in options.alone && pages[i].aspect <= 1.0 && pages[i].kind == Kind.STORY
     }
 
     /**
@@ -488,10 +484,12 @@ object Spreads {
         val bySeams = !analysis.landscape && options.seams.any { it?.match == true }
         if (!bySeams && forced.isEmpty()) return pages.indices.map { intArrayOf(it) }
         val pairable = pairable(pages, options, forced)
+        val opens = opensPaired(analysis, options, forced)
         val out = ArrayList<IntArray>(pages.size)
         var i = 0
         while (i < pages.size) {
-            val seam = bySeams && i + 1 < pages.size && pairable[i] && pairable[i + 1] && pages[i].dir == pages[i + 1].dir && options.joins(i)
+            val maySeam = i + 1 < pages.size && (if (i == 0) opens else pairable[i] && pairable[i + 1])
+            val seam = bySeams && maySeam && pages[i].dir == pages[i + 1].dir && options.joins(i)
             if (i in forced || seam) {
                 out += intArrayOf(i, i + 1)
                 i += 2

@@ -51,13 +51,23 @@ class EmbedChoicesTest {
         library.setBookLayout(book, FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_RTL)))
         library.setCoverPage(book, 2)
         library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(0), paired = setOf(3)))
+        library.setFirstPageAlone(book, false)
         assertEquals(
-            BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("001.jpg"), pairedWithNext = setOf("004.jpg")),
+            BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("001.jpg"), pairedWithNext = setOf("004.jpg"), firstAlone = false),
             choices()
         )
         assertEquals(true, choices().direction?.vetted)
         // Pages the list lacks drop.
-        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), alone = setOf("001.jpg")), choices(pageNames = names.take(2)))
+        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), alone = setOf("001.jpg"), firstAlone = false), choices(pageNames = names.take(2)))
+    }
+
+    @Test
+    fun aBookFollowingFirstPageAloneEmbedsNoValueForIt() {
+        assertNull(choices().firstAlone)
+        library.setFirstPageAlone(book, true)
+        assertEquals(true, choices().firstAlone)
+        library.setFirstPageAlone(book, null)
+        assertNull(choices().firstAlone)
     }
 
     @Test

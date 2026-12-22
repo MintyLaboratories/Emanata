@@ -26,7 +26,8 @@ object EmbedAnswers {
             direction,
             cover = best.cover.takeIf { answer.cover },
             alone = if (answer.spreads) best.alone else emptySet(),
-            pairedWithNext = if (answer.spreads) best.pairedWithNext else emptySet()
+            pairedWithNext = if (answer.spreads) best.pairedWithNext else emptySet(),
+            firstAlone = best.firstAlone.takeIf { answer.spreads }
         )
     }
 }

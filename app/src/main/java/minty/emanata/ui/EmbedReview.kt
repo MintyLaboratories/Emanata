@@ -135,6 +135,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
         val spreads = view.findViewById<MaterialSwitch>(R.id.embed_spreads)
         val res = activity.resources
         val parts = listOfNotNull(
+            best.firstAlone?.let { activity.getString(if (it) R.string.embed_spreads_first_alone else R.string.embed_spreads_first_paired) },
             best.alone.size.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.embed_spreads_alone, it, it) },
             best.pairedWithNext.size.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.embed_spreads_paired, it, it) }
         )

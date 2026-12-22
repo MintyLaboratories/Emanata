@@ -725,6 +725,8 @@
     <string name="embed_cover_source">Chosen for this book</string>
     <string name="embed_spreads">Spread choices: %1$s</string>
     <string name="embed_spreads_source">Set for this book</string>
+    <string name="embed_spreads_first_alone">first page alone</string>
+    <string name="embed_spreads_first_paired">first page paired</string>
     <plurals name="embed_spreads_alone">
         <item quantity="one">%1$d page shown alone</item>
         <item quantity="other">%1$d pages shown alone</item>
@@ -1502,14 +1504,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="two_page_off">Off</string>
     <string name="two_page_on">On</string>
     <string name="two_page_landscape">Landscape only</string>
-    <string name="menu_shift_pairs">Shift pairs by one page (this book)</string>
+    <string name="menu_first_alone">First page alone (this book)</string>
     <string name="menu_ignore_seams">Ignore seams in this book</string>
     <string name="menu_spreads">Spreads</string>
     <string name="spreads_split">Split</string>
     <string name="spreads_merge">Merge</string>
     <string name="pref_spreads">Spreads</string>
     <string name="pref_cover_alone">First page alone</string>
-    <string name="pref_cover_alone_desc">Two-page reading shows the first page or cover on its own</string>
+    <string name="pref_cover_alone_desc">Two-page reading shows the first page on its own, unless set for the book in the Reader settings sheet</string>
     <string name="pref_hide_scanner_tags">Hide scanner tag pages</string>
     <string name="pref_hide_scanner_tags_desc">Leaves out credit pages a scanner adds at the end of a book (zzzz, zWater)</string>
     <string name="pref_scale_pages">Scaling: pages at rest</string>

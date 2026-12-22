@@ -8,7 +8,7 @@ import minty.emanata.testing.Xxh3Port
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** What a new file embeds of the seam verdicts known for its source's pages. */
+/** What a new file embeds of the seam verdicts known for its source's pages, and of its book-wide choices. */
 class EmbedBuilderTest {
 
     private val match = Verdict(Seam.MATCH, 0.9)
@@ -45,6 +45,13 @@ class EmbedBuilderTest {
     fun pagesNoLongerNextToEachOtherLoseTheirSeam() {
         // c left out: b and d now meet, but no verdict is known between them.
         assertEquals(listOf("1.jpg" to "2.jpg", "3.jpg" to "4.jpg"), seamsOf(pages(left = setOf("c"))))
+    }
+
+    @Test
+    fun theBooksOwnFirstPageAloneGoesIn() {
+        for (first in listOf(true, false, null)) {
+            assertEquals(first, EmbedBuilder.of(BookMetadata(firstAlone = first), pages(), emptyList(), Xxh3Port, null, null).emanata!!.firstAlone)
+        }
     }
 
     @Test

@@ -61,6 +61,7 @@ class EmbeddedSeedTest {
         pages = hash,
         direction = rtl,
         cover = "003.jpg",
+        firstAlone = false,
         alone = setOf("006.jpg"),
         pairs = listOf("001.jpg" to "002.jpg"),
         seams = listOf(EmanataData.Seam("004.jpg", "005.jpg", match, none)),
@@ -92,6 +93,7 @@ class EmbeddedSeedTest {
         assertTrue(s.bound)
         assertEquals(rtl, s.direction)
         assertEquals(2, s.cover)
+        assertEquals(false, s.firstAlone)
         assertEquals(setOf(5), s.alone)
         assertEquals(setOf(0), s.paired)
         assertEquals(mapOf(3 to (match to none)), s.seams)
@@ -105,6 +107,8 @@ class EmbeddedSeedTest {
         assertFalse(s.bound)
         assertEquals(rtl, s.direction)
         assertEquals(2, s.cover)
+        // "First page alone" was set for the pages as they were: it goes.
+        assertNull(s.firstAlone)
         assertEquals(setOf(5), s.alone)
         assertTrue(s.paired.isEmpty())
         assertEquals(mapOf(3 to (match to none)), s.seams)
@@ -184,6 +188,7 @@ class EmbeddedSeedTest {
         assertEquals(ReadingDirection.RTL, library.embeddedDirection(book.id))
         assertEquals(2, library.coverPage(book.id))
         assertEquals(SpreadOverrides(alone = setOf(5), paired = setOf(0)), library.spreadOverrides(book.id))
+        assertEquals(false, library.firstPageAlone(book.id))
         assertTrue(library.embedSeeded(book.id))
     }
 
@@ -193,11 +198,13 @@ class EmbeddedSeedTest {
         library.setBookLayout(book, own)
         library.setCoverPage(book, 4)
         library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(1)))
+        library.setFirstPageAlone(book, true)
         seed(data)!!.apply(library, book, names.size, null)
         assertEquals(own, library.bookLayout(book.id))
         assertNull(library.embeddedDirection(book.id))
         assertEquals(4, library.coverPage(book.id))
         assertEquals(SpreadOverrides(alone = setOf(1)), library.spreadOverrides(book.id))
+        assertEquals(true, library.firstPageAlone(book.id))
         assertTrue(library.embedSeeded(book.id))
     }
 

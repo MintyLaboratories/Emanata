@@ -177,11 +177,11 @@
         </com.google.android.material.button.MaterialButtonToggleGroup>
 
         <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/sheet_shift"
+            android:id="@+id/sheet_first_alone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:minHeight="48dp"
-            android:text="@string/menu_shift_pairs" />
+            android:text="@string/menu_first_alone" />
 
         <TextView
             style="@style/Widget.Emanata.SheetLabel"

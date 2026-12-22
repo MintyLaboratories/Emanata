@@ -114,7 +114,6 @@ import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
 import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
-import minty.emanata.data.SpreadShift
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.meta.ComicBookInfo
@@ -382,6 +381,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** True when the open book's seams are never checked, nor pair, merge or join its pages. */
     private var ignoreSeams = false
+
+    /** The open book's own "First page alone" ([Library.firstPageAlone]); null when it follows the setting. */
+    private var ownFirstAlone: Boolean? = null
 
     /** The open book's own spread choices ("Show alone", "Pair with next"), counted in pages shown. */
     private var spreadChoices = SpreadOverrides()
@@ -1207,7 +1209,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             invalidateOptionsMenu()
             return
         }
-        if (s.coverAlone != old.coverAlone && spread) rebuild = true
+        if (s.coverAlone != old.coverAlone && ownFirstAlone == null && spread) rebuild = true
         // Built into the seek strip's previews.
         if (s.thumbScaling != old.thumbScaling || s.linearLight != old.linearLight) dropSeekPreviews()
         if (rebuild) attach()
@@ -2141,6 +2143,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pageSizes = known.sizes
         val id = favoriteFile()?.let { bookId }
         ignoreSeams = id != null && library.ignoresSeams(id)
+        ownFirstAlone = id?.let(library::firstPageAlone)
         spreadChoices = shownChoices(library.spreadOverrides(id))
         analysis = known.analysis
         pageSeams = known.seams
@@ -2153,18 +2156,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         keepVisits = !known.seen.isEmpty || known.seams.anyChecked
         shownVisits = 0
         tallPages = findTallPages()
-        if (id != null && library.isShifted(id)) shiftAsChoice()
         syncAiSizes()
-    }
-
-    /** Turns the open book's Shift kept as its own value into its spread choice ([SpreadShift]), once the book has a run to shift. */
-    private fun shiftAsChoice() {
-        val ref = book() ?: return
-        val shift = spreadShift()?.takeIf { it.available } ?: return
-        val chosen = shift.shifting(library.spreadOverrides(ref.id), true)
-        library.setSpreadOverrides(ref, chosen)
-        library.setShifted(ref, false)
-        spreadChoices = shownChoices(chosen)
     }
 
     /**
@@ -2406,15 +2398,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun spreadOptions(choices: SpreadOverrides): Spreads.Options {
         val visited = visitedPages.stream().boxed().collect(Collectors.toSet())
         val seams = if (seamsRead()) shownSeams.of(readingDir == "rtl") else emptyList()
-        return Spreads.Options(prefs.coverAlone, seams, visited, tallPages + choices.alone, choices.paired)
+        return Spreads.Options(firstAlone(), seams, visited, tallPages + choices.alone, choices.paired)
     }
 
-    /** Shift as a spread choice of the open book; null before its pages are known. */
-    private fun spreadShift(): SpreadShift? {
-        val src = source ?: return null
-        val a = analysis ?: return null
-        return SpreadShift(a, ::spreadOptions, ::shownChoices) { HiddenPages.bookIndex(src, it) }
-    }
+    /** True when the open book shows its first page alone: its own choice, else "First page alone" ([Prefs.coverAlone]). */
+    private fun firstAlone(): Boolean = ownFirstAlone ?: prefs.coverAlone
 
     /** True when pages may pair or join by their seams ([Prefs.joinSpreads]) read left or right, in a book not ignoring them. */
     private fun seamsRead() = prefs.joinSpreads && !topToBottom() && !ignoreSeams
@@ -2534,24 +2522,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         attach(fresh = false, laid = if (kept.sameItems(next, count)) next else kept)
     }
 
-    /** Shifts the pairing of the open book's first run by one page, or back, kept as its spread choice ([SpreadShift]). */
-    private fun setShifted(value: Boolean) {
+    /** Shows the open book's first page alone, or pairs it, kept as the book's own choice ([Library.setFirstPageAlone]). */
+    private fun setFirstAlone(value: Boolean) {
         val ref = favoriteFile()?.let { book() }
-        val shift = spreadShift()
-        if (ref != null && shift != null) {
-            val stored = library.spreadOverrides(ref.id)
-            val chosen = shift.shifting(stored, value)
-            if (chosen != stored) {
-                library.setSpreadOverrides(ref, chosen)
-                spreadChoices = shownChoices(chosen)
-                attach()
-            }
+        if (ref != null && value != firstAlone()) {
+            ownFirstAlone = value
+            library.setFirstPageAlone(ref, value)
+            attach()
         }
         syncSheet()
     }
-
-    /** True when the open book's spread choices shift its first run by one page. */
-    private fun shifted(): Boolean = favoriteFile() != null && spreadShift()?.isShifted(library.spreadOverrides(bookId)) == true
 
     /**
      * Adds [page] to [visitedPages]; true when it is new there. New pages are stored
@@ -4218,7 +4198,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         fun switch(id: Int, set: (Boolean) -> Unit) =
             view.findViewById<MaterialSwitch>(id).setOnCheckedChangeListener { _, checked -> if (!syncingSheet) set(checked) }
         switch(R.id.sheet_auto_crop) { setAutoCrop(it) }
-        switch(R.id.sheet_shift) { setShifted(it) }
+        switch(R.id.sheet_first_alone) { setFirstAlone(it) }
         switch(R.id.sheet_ignore_seams) { setIgnoreSeams(it) }
         switch(R.id.sheet_join_spreads) {
             prefs.joinSpreads = it
@@ -4276,9 +4256,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val sideways = mode == MODE_PAGED && !topToBottom()
             setGroupEnabled(view.findViewById(R.id.sheet_two_page), sideways)
             setGroupEnabled(view.findViewById(R.id.sheet_spreads), sideways && !spread)
-            view.findViewById<MaterialSwitch>(R.id.sheet_shift).apply {
-                isChecked = shifted()
-                isEnabled = spread && favoriteFile() != null && spreadShift()?.available == true
+            view.findViewById<MaterialSwitch>(R.id.sheet_first_alone).apply {
+                isChecked = firstAlone()
+                isEnabled = spread && favoriteFile() != null && analysis?.landscape != true
             }
             view.findViewById<MaterialSwitch>(R.id.sheet_join_spreads).apply {
                 isChecked = prefs.joinSpreads

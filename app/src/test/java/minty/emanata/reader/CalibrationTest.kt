@@ -489,6 +489,24 @@ class CalibrationTest {
     }
 
     @Test
+    fun aHoldWaitsForPicksBeingApplied() {
+        val ran = java.util.concurrent.atomic.AtomicBoolean()
+        val holder = Thread { Calibrator.hold { ran.set(true) } }
+        // Picks are applied under Calibrator's lock, held here.
+        synchronized(Calibrator) {
+            holder.start()
+            val until = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(minty.emanata.testing.Waits.LIVENESS_MS)
+            while (holder.state != Thread.State.BLOCKED && holder.state != Thread.State.TERMINATED && System.nanoTime() < until) Thread.sleep(1)
+            assertEquals(Thread.State.BLOCKED, holder.state)
+            assertEquals("not held yet", 0, Calibrator.holds.get())
+            assertFalse(ran.get())
+        }
+        holder.join(minty.emanata.testing.Waits.LIVENESS_MS)
+        assertTrue(ran.get())
+        assertEquals(0, Calibrator.holds.get())
+    }
+
+    @Test
     fun softwareResamplesPayTheFreezeCopyWhereTheReaderMakesOne() {
         assertTrue(Calibration.freezes(pixels(8, false), shownFrozen = true))
         assertTrue(Calibration.freezes(gpu, shownFrozen = true))

@@ -251,6 +251,13 @@ object Calibrator : CalibrationControl {
         saverApplied = saving
     }
 
+    /** A [hold] begins: never in the middle of [applyTuning], which would then set its setups over the hold's. */
+    @PublishedApi
+    @Synchronized
+    internal fun acquire() {
+        holds.incrementAndGet()
+    }
+
     /** The last [hold] ended: applies what [applyTuning] waited with. */
     @PublishedApi
     @Synchronized
@@ -351,7 +358,7 @@ object Calibrator : CalibrationControl {
      * do; a battery saver change meanwhile applies once the last hold ends ([applyTuning]).
      */
     inline fun <T> hold(block: () -> T): T {
-        holds.incrementAndGet()
+        acquire()
         try {
             return block()
         } finally {

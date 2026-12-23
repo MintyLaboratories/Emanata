@@ -337,9 +337,8 @@ class ThemeActivityTest {
         val copy = store.saveAs(store.find(ThemePresets.PUMPKIN)!!, "Mine")
         val activity = open().get()
         val picker = openPicker(activity, ThemeKey.TERTIARY, dark = true)
-        val offered = picker.findViewById<HexSwatchView>(R.id.color_picker_offered)!!.layout.cells.map { it.color }
         val keys = copy.palette(true)
-        assertEquals(ThemeKey.entries.map { keys[it] }.distinct(), offered)
+        assertEquals(ThemeKey.entries.map { keys[it] }.distinct(), offered(picker))
         val background = ThemeDerivation.derive(copy).dark.getValue(ThemeRole.BACKGROUND)
         val ratio = PickerColors.contrast(keys[ThemeKey.TERTIARY], background)
         val badge = picker.findViewById<TextView>(R.id.color_picker_contrast)!!
@@ -350,6 +349,32 @@ class ThemeActivityTest {
         // The background itself has nothing to be measured against.
         val neutral = openPicker(activity, ThemeKey.NEUTRAL, dark = true)
         assertFalse(neutral.findViewById<TextView>(R.id.color_picker_contrast)!!.isShown)
+    }
+
+    private fun offered(picker: AlertDialog) = picker.findViewById<HexSwatchView>(R.id.color_picker_offered)!!.layout.cells.map { it.color }
+
+    @Test
+    fun theColorsPickedLastAreOfferedFirst() {
+        val store = ThemeStore(context)
+        store.saveAs(store.find(ThemePresets.PUMPKIN)!!, "Mine")
+        val controller = open()
+        val picks = (1..Prefs.RECENT_COLORS + 1).map { PickerColors.pack(it, 0x20, 0x30) }
+        for (pick in picks) {
+            val picker = openPicker(controller.get(), ThemeKey.ERROR, dark = false)
+            pickerHex(picker).text = PickerColors.hex(pick)
+            picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle()
+        }
+        // In either mode, each once, before the mode's own; the oldest dropped.
+        val keys = store.current().palette(true).let { palette -> ThemeKey.entries.map { palette[it] }.distinct() }
+        assertEquals(picks.reversed().take(Prefs.RECENT_COLORS) + keys, offered(openPicker(controller.get(), ThemeKey.FOLDER, dark = true)))
+        val light = openPicker(controller.get(), ThemeKey.FOLDER, dark = false)
+        assertEquals(1, offered(light).count { it == picks.last() })
+        // Canceled, a color is not one picked.
+        pickerHex(light).text = "#010203"
+        light.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertFalse(PickerColors.pack(1, 2, 3) in Prefs(context).recentColors)
     }
 
     @Test

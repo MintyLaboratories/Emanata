@@ -600,6 +600,33 @@ class CompactorTest {
     }
 
     @Test
+    fun progressCountsFilesByWhatTheyAreSaidToWeigh() {
+        val source = zip("Weigh.cbz", (1..4).map { "$it.png" to page(PNG) })
+        fun told(weigh: ((minty.emanata.reader.ArchiveEntry) -> Double)?, share: Int = Compactor.CONVERT_SHARE): List<Long> {
+            val told = ArrayList<Long>()
+            val hears = object : Compactor.Progress {
+                override val alive = true
+
+                override fun report(done: Long, total: Long) {
+                    assertEquals(8_000L, total)
+                    told += done
+                }
+            }
+            Compactor(scratch, 1).run(
+                Compactor.Request(source, halve, inPlace = false, suffix = "upscaled", weigh = weigh, convertShare = share), { ArchiveReader.open(source, "UTF-8")!! }, hears
+            )
+            return told
+        }
+        assertEquals("by bytes, 85 % of it converting and 10 % packing", listOf(1700L, 3400L, 5100L, 6800L), told(null).take(4))
+        assertEquals(7600L, told(null).last())
+        // The first two made before, the last as long as the third.
+        val weighed = told({ if (it.path in setOf("1.png", "2.png")) 0.0 else 7.5 }, share = 98)
+        assertEquals(listOf(0L, 0L, 3920L, 7840L), weighed.take(4))
+        assertTrue(weighed.last() in 7841L..8000L)
+        assertEquals("nothing weighs: by bytes", 1700L, told({ 0.0 }).first())
+    }
+
+    @Test
     fun theBooksRoomIsClaimedOnceBeforeAnyWork() {
         val source = zip("Claim.cbz", (1..4).map { "$it.png" to page(PNG) })
         val before = source.readBytes()

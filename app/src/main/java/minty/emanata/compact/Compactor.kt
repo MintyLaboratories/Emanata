@@ -113,7 +113,11 @@ class Compactor(
         /** How many times larger than the book's files the pages made anew may come out together, for the room asked for. */
         val growth: Int = GROWTH,
         /** Bytes of pages made anew that are on the device already ([PageWork.Made.file]): no more room is asked for them. */
-        val ready: Long = 0
+        val ready: Long = 0,
+        /** How much of the converting a file is beside the others, for the progress told; null: its bytes. */
+        val weigh: ((ArchiveEntry) -> Double)? = null,
+        /** How much of the whole work converting is, in percent. */
+        val convertShare: Int = CONVERT_SHARE
     )
 
     /** Thrown by [Request.convert] to end the book's work for [why], which would keep every page from being made anew; the book stays as it is. */
@@ -283,7 +287,7 @@ class Compactor(
             val out = File(dir, ".${book.name}.${System.nanoTime()}.part")
             part = out
             val writing = System.nanoTime()
-            pack(out, written, writtenPieces, time, progress, total)
+            pack(out, written, writtenPieces, time, progress, total, request.convertShare)
             if (request.marks.isNotEmpty()) {
                 val partial = dropped.isNotEmpty()
                 val ops = request.marks.map { if (partial && it == OutputMarks.Operation.COMPACT) OutputMarks.Operation.COMPACT_PARTIAL else it }
@@ -330,11 +334,17 @@ class Compactor(
         val futures = ArrayList<Future<*>>()
         // Why no other page need be tried ([Stop]).
         val stop = AtomicReference<Stop>()
-        var done = 0L
+        var done = 0.0
         val lock = Any()
-        fun advance(bytes: Long) = synchronized(lock) {
-            done += bytes
-            progress.report(done * CONVERT_SHARE / 100, total)
+        // What each file adds to the progress, [total] together.
+        val parts = request.weigh?.let { weigh ->
+            val weights = files.map { weigh(it).coerceAtLeast(0.0) }
+            val all = weights.sum()
+            if (all > 0) weights.map { it / all * total } else null
+        } ?: files.map { it.size.coerceAtLeast(0).toDouble() }
+        fun advance(i: Int) = synchronized(lock) {
+            done += parts[i]
+            progress.report((done * request.convertShare / 100).toLong(), total)
         }
         try {
             for (i in files.indices.sortedBy { files[it].index }) {
@@ -349,7 +359,7 @@ class Compactor(
                     // A page too large to convert that had to be: listed as failed.
                     val unconverted = request.convert != null && isImage(entry) && request.mustConvert(head(piece.file))
                     pieces[i] = if (unconverted) Piece(piece.file, piece.size, piece.crc, null, failed = true) else piece
-                    advance(entry.size.coerceAtLeast(0))
+                    advance(i)
                     continue
                 }
                 while (!room.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)) check(progress)
@@ -370,7 +380,7 @@ class Compactor(
                     room.release()
                     // Too large to hold now: copied as it is.
                     pieces[i] = asIs(reader, entry, file).let { Piece(it.file, it.size, it.crc, null, failed = true) }
-                    advance(entry.size.coerceAtLeast(0))
+                    advance(i)
                     continue
                 }
                 try {
@@ -411,7 +421,7 @@ class Compactor(
                         }
                         val size = runCatching { PageProbe.sizeOf(keep) }.getOrNull()
                         pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1)
-                        advance(entry.size.coerceAtLeast(0))
+                        advance(i)
                     } finally {
                         budget.give(taken)
                         room.release()
@@ -521,8 +531,9 @@ class Compactor(
     }
 
     /** Writes [pieces] as [names] into [out], a stored ZIP, in order, each dated [time]. */
-    private fun pack(out: File, names: List<String>, pieces: List<Piece>, time: Long, progress: Progress, total: Long) {
+    private fun pack(out: File, names: List<String>, pieces: List<Piece>, time: Long, progress: Progress, total: Long, converted: Int) {
         val buffer = ByteArray(COPY_BYTES)
+        val share = (100 - converted) * 2 / 3
         var done = 0L
         val packed = pieces.sumOf { it.size }.coerceAtLeast(1)
         FileOutputStream(out).use { fos ->
@@ -547,7 +558,7 @@ class Compactor(
                 }
                 zip.closeEntry()
                 done += piece.size
-                progress.report(total * CONVERT_SHARE / 100 + (total * PACK_SHARE / 100) * done / packed, total)
+                progress.report(total * converted / 100 + (total * share / 100) * done / packed, total)
             }
             zip.finish()
             zip.flush()
@@ -725,9 +736,8 @@ class Compactor(
             a.totalSpace == b.totalSpace || runCatching { Files.getFileStore(a.toPath()) == Files.getFileStore(b.toPath()) }.getOrDefault(false)
         private const val WAIT_MS = 200L
 
-        /** Shares of the progress: converting, then packing, then the check. */
-        private const val CONVERT_SHARE = 85
-        private const val PACK_SHARE = 10
+        /** Converting's share of the progress, in percent; of the rest packing takes two thirds, the check the last. */
+        const val CONVERT_SHARE = 85
 
         private fun crcOf(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
 

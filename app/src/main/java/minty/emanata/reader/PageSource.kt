@@ -90,13 +90,14 @@ interface PageSource : Closeable {
     fun pageName(index: Int): String? = null
 
     /**
-     * The book's ComicInfo.xml; null when it has none. Blocking. With [cheapOnly], also
-     * null when reading it would first unpack pages the first one does not need.
+     * The book's ComicInfo.xml, its missing fields from a ComicBook.xml ([ComicInfo.read]); null
+     * when it has neither. Blocking. With [cheapOnly], without a file whose reading would
+     * first unpack pages the first one does not need.
      */
     fun comicInfo(cheapOnly: Boolean = false): ComicInfo? = null
 
-    /** True when the book has a ComicInfo.xml that [comicInfo] with `cheapOnly` skips. */
-    fun comicInfoCostly(): Boolean = false
+    /** True when [comicInfo] with `cheapOnly` skips a file it would read; with [ownOnly] only the ComicInfo.xml counts, which alone holds Emanata data. */
+    fun comicInfoCostly(ownOnly: Boolean = false): Boolean = false
 
     /** Every file of the book's own archive (inner archives not opened); null for a book that is no archive. */
     fun archiveEntries(): List<ArchiveEntry>? = null

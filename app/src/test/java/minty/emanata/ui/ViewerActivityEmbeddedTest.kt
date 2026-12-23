@@ -157,6 +157,16 @@ class ViewerActivityEmbeddedTest {
     }
 
     @Test
+    fun emanataDataStoredBeforeTheFirstPageIsReadInDespiteALateComicBook() {
+        val info = Fixtures.entry("ComicInfo.xml", "<ComicInfo>${data(vettedRtl).xml()}</ComicInfo>".toByteArray())
+        val series = Fixtures.entry("ComicBook.xml", "<ComicBook><Series>Sample</Series></ComicBook>".toByteArray())
+        val book = File(dir, "Series A 001.cbr").apply { writeBytes(Fixtures.rar5Bytes(info, *pages().toTypedArray(), series, solid = true)) }
+        open(book)
+        assertTrue(library.embedSeeded(bookId(book)))
+        assertEquals(FolderLayout.Direction("rtl"), library.bookLayout(bookId(book)))
+    }
+
+    @Test
     fun choicesAndSeamsAreReadInOnceAndNeverRefilled() {
         val book = book("Series A 001.cbz", data(null))
         open(book)

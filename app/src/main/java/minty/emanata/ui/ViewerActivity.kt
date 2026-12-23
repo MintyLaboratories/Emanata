@@ -2109,7 +2109,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun seedEmbedded(book: File, id: BookId, raw: PageSource) {
         if (library.embedSeeded(id)) return
         val entries = runCatching { raw.archiveEntries() }.getOrNull() ?: return
-        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly()) return
+        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly(ownOnly = true)) return
         val info = runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull() ?: return
         val names = List(raw.pageCount) { runCatching { raw.pageName(it) }.getOrNull() }
         val seed = EmbeddedSeed.of(info, names, entries, BookIds.xxh3) ?: EmbeddedSeed()

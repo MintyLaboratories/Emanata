@@ -81,6 +81,21 @@ class ArchiveSourceTest {
             assertEquals(2004, it.comicInfo(cheapOnly = true)?.year)
             assertFalse(it.comicInfoCostly())
         }
+        // The ComicBook.xml, read for the fields the ComicInfo.xml lacks, counts too.
+        val series = entry("ComicBook.xml", "<ComicBook><Series>Sample</Series></ComicBook>".toByteArray())
+        val split = File(tmp.root, "split.cbr").apply { writeBytes(Fixtures.rar5Bytes(info, entry("01.jpg"), entry("02.jpg"), series, solid = true)) }
+        open(split).use {
+            assertEquals(2004, it.comicInfo(cheapOnly = true)?.year)
+            assertNull(it.comicInfo(cheapOnly = true)?.series)
+            assertTrue(it.comicInfoCostly())
+            assertFalse(it.comicInfoCostly(ownOnly = true))
+            assertEquals("Sample", it.comicInfo()?.series)
+        }
+        val both = File(tmp.root, "both.cbr").apply { writeBytes(Fixtures.rar5Bytes(info, series, entry("01.jpg"), entry("02.jpg"), solid = true)) }
+        open(both).use {
+            assertEquals("Sample", it.comicInfo(cheapOnly = true)?.series)
+            assertFalse(it.comicInfoCostly())
+        }
         // Zip, and 7z made of a block per entry, read any entry directly.
         val separate = Fixtures.sevenZip(File(tmp.root, "after.cb7"), entry("01.jpg"), entry("02.jpg"), info)
         open(separate).use {

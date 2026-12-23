@@ -155,7 +155,7 @@ Several items share at once: their titles one per line, their covers and the boo
 ### How files are served
 
 - A share's book is never downloaded or copied first. The app picked reads it on demand through a proxy file descriptor, any size.
-- While it may still read, a Sharing… notification (with Stop) keeps the app running. It goes once no shared file was read for 2 minutes.
+- While it may still read, a Sharing… notification (with Stop) keeps the app running; tapping it opens the library. It goes once no shared file was read for 2 minutes.
 - Links stay valid for the books of the 20 latest shares (all books of one share together), and while a file is open.
 - The first Share or file operation asks once to show notifications.
 
@@ -251,7 +251,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 - Cancel shows while canceling can stop the step under way. It does not show during a rename or a WebDAV COPY, which the server makes in one request.
 - Several items also stop between two.
-- Operations go on when the device turns, and in the background. A notification shows the one under way and how many wait.
+- Operations go on when the device turns, and in the background. A notification shows the one under way and how many wait. Tapping it opens the library, closing the book or screen over it.
 - The queue ends with the app. Only [Upscale](#stopping-and-going-on) goes on when it opens again.
 - Android 13+ asks once to allow notifications, as the first operation starts.
 

@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -4098,6 +4099,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** The path of the file to show in the folder handed in, on a screen already there. */
         const val EXTRA_HIGHLIGHT = "highlight"
+
+        /** Opens the library from outside its task: the one already there, closing the screens over it, else as the launcher does. */
+        fun returning(context: Context): Intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClass(context, ListActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         /** The token of a book the reader dropped, to delete once confirmed ([handOffDropDelete], [handleDropDelete]). */
         const val EXTRA_DROP_DELETE = "drop_delete"

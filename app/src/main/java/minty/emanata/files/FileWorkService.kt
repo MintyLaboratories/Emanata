@@ -142,7 +142,7 @@ class FileWorkService : Service() {
         getSystemService(NotificationManager::class.java)
             ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, ListActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            this, 0, ListActivity.returning(this),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val builder = NotificationCompat.Builder(this, CHANNEL)

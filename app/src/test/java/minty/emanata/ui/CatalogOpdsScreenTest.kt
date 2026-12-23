@@ -248,6 +248,35 @@ class CatalogOpdsScreenTest {
     }
 
     @Test
+    fun bothVersionsShowTheSameLibraryAndItsGroupsOpen() {
+        val json = { path: String, body: String -> web.text("books.example", path, body, "application/opds+json") }
+        val books = listOf("One", "Two")
+        server.feed("", "Books", server.place("All", "/all"))
+        server.feed("/all", "All", *books.map { server.book("urn:$it", it, server.stream("/p/$it/{pageNumber}", 9)) }.toTypedArray())
+        val listed = books.joinToString(",") { "{\"metadata\":{\"title\":\"$it\",\"identifier\":\"urn:$it\",\"numberOfPages\":9},\"links\":[{\"href\":\"/m/$it\",\"type\":\"application/divina+json\"}]}" }
+        json("/v2", "{\"metadata\":{\"title\":\"Books\"},\"navigation\":[{\"title\":\"All\",\"href\":\"/v2/all\"}]}")
+        json("/v2/all", "{\"metadata\":{\"title\":\"All\"},\"publications\":[$listed]}")
+        val shown = listOf("/opds", "/v2").map { root ->
+            add(address = (OpdsAddress.parse(web.https("books.example", root).toString()) as OpdsAddress.Parsed.Valid).address)
+            launch()
+            tap("All")
+            val cells = titles() to (0..1).map { grid.findViewHolderForAdapterPosition(it)!!.itemView.findViewById<TextView>(R.id.catalog_detail).text.toString() }
+            tap("Two")
+            val opened = shadowOf(screen).nextStartedActivity.getStringExtra(ViewerActivity.EXTRA_PATH)!!.substringAfterLast('/')
+            controller!!.pause().stop().destroy()
+            cells to opened
+        }
+        assertEquals((books to listOf("9 pages", "9 pages")) to "Two.cbz", shown[0])
+        assertEquals(shown[0], shown[1])
+        // A group's heading leads to the whole of it.
+        json("/v2", "{\"metadata\":{\"title\":\"Books\"},\"groups\":[{\"metadata\":{\"title\":\"Latest\"},\"links\":[{\"rel\":\"self\",\"href\":\"/v2/all\"}],\"publications\":[$listed]}]}")
+        launch()
+        assertEquals(listOf("Latest", "One", "Two"), titles())
+        tap("Latest")
+        assertEquals("Latest" to books, screen.supportActionBar!!.title to titles())
+    }
+
+    @Test
     fun aHeadingTakesARow() {
         val adapter = CatalogAdapter(MainScope(), CatalogThumbs(tmp.root, "s1"), {}, {}, {})
         adapter.show(listOf(CatalogEntry.Heading("New"), CatalogEntry.Place("x", "X")), CatalogAdapter.Foot.CUT)

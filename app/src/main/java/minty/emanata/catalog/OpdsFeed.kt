@@ -25,7 +25,10 @@ data class OpdsLink(
     fun isRel(rel: String): Boolean = rels.any { it.equals(rel, ignoreCase = true) }
 
     /** True when it leads to a feed or an entry, as its type says. */
-    val isCatalog: Boolean get() = type.startsWith("application/atom+xml") || type.startsWith("application/opds+json") || type.startsWith("application/opds-publication+json")
+    val isCatalog: Boolean get() = type.startsWith("application/atom+xml") || type.startsWith("application/opds+json") || isPublication
+
+    /** True when it leads to one entry of OPDS 2.0 on its own. */
+    val isPublication: Boolean get() = type.startsWith("application/opds-publication+json")
 }
 
 /**
@@ -76,6 +79,9 @@ object Opds {
     const val IMAGE = "http://opds-spec.org/image"
     const val THUMBNAIL = "http://opds-spec.org/image/thumbnail"
     const val STREAM = "http://vaemendis.net/opds-pse/stream"
+
+    /** The media type of a manifest listing a comic's pages. */
+    const val DIVINA = "application/divina+json"
 
     /** [text], a time as either version writes it, in milliseconds since the epoch; 0 when it is none. */
     fun timeOf(text: String?): Long {

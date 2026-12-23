@@ -230,7 +230,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 
 ### OPDS catalogs
 
-OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Version 1.2 of the format is read.
+OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
 - An address with a personal key in it (Kavita's) is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. An edit names only the server; a blank address keeps the saved one.
 - HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
@@ -246,9 +246,10 @@ Browsing goes by the catalog's own lists.
 | Book | How it is read |
 |---|---|
 | CBZ from a server with HTTP Range | In place, page by page |
-| Any other the server sends page by page (OPDS-PSE) | One page at a time; pages read are kept in the **Network cache** |
+| Any other the server sends page by page (OPDS-PSE in version 1.2, a Readium manifest of images in 2.0) | One page at a time; pages read are kept in the **Network cache** |
 | Any other | As from a WebDAV share |
 
+- Tested with Komga, in both versions. Komga sends files only whole, so its CBZ books are read page by page too. Other servers are untested.
 - Pages are asked for at full size. A Kavita server is told not to take pages read ahead as read.
 - Your place, bookmarks and the rest are kept by the app: nothing is sent to the server, and a place kept there is not taken over.
 - The next chapter is the next book as listed, in a list that is a series or a folder. In the catalog's first lists (the latest, those being read), its groups and search results, nothing follows a book.

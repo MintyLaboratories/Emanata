@@ -95,6 +95,8 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
         .putOpt("pages", when (val p = b.pages) {
             is BookPages.Zip -> JSONObject().put("zip", veiled(p.url)).put("size", p.size).put("count", p.count)
             is BookPages.Each -> JSONObject().put("each", veiled(p.template)).put("ext", p.ext).put("count", p.count)
+            is BookPages.Listed -> JSONObject().put("listed", JSONArray(p.addresses.map(::veiled))).put("ext", p.ext)
+            is BookPages.Manifest -> JSONObject().put("manifest", veiled(p.url)).put("count", p.count)
             null -> null
         })
 
@@ -109,11 +111,17 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
     private fun book(o: JSONObject) = CatalogBook(
         o.getString("name"), unveiled(o.getString("title")), unveiled(o.getString("id")), o.text("original"),
         o.getLong("size"), o.getLong("about"), o.getLong("modified"),
-        o.optJSONObject("pages")?.let { p ->
-            p.text("zip")?.let { BookPages.Zip(it, p.getLong("size"), p.getInt("count")) } ?: BookPages.Each(p.text("each")!!, p.getString("ext"), p.getInt("count"))
-        },
+        o.optJSONObject("pages")?.let(::pages),
         o.text("cover"), o.text("closed")?.let { Closed.valueOf(it) }, o.text("fileId")
     )
+
+    private fun pages(p: JSONObject): BookPages {
+        p.text("zip")?.let { return BookPages.Zip(it, p.getLong("size"), p.getInt("count")) }
+        p.text("each")?.let { return BookPages.Each(it, p.getString("ext"), p.getInt("count")) }
+        p.text("manifest")?.let { return BookPages.Manifest(it, p.getInt("count")) }
+        val listed = p.getJSONArray("listed")
+        return BookPages.Listed(List(listed.length()) { unveiled(listed.getString(it)) }, p.getString("ext"))
+    }
 
     private fun JSONObject.text(key: String): String? = if (has(key)) unveiled(getString(key)) else null
 

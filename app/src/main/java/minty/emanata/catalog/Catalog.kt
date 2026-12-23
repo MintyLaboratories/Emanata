@@ -29,6 +29,14 @@ sealed interface BookPages {
         fun address(index: Int): String = template.replace("{pageNumber}", index.toString()).replace("{maxWidth}", FULL_WIDTH.toString())
     }
 
+    /** One by one, as images named [ext] at [addresses], in order. */
+    data class Listed(val addresses: List<String>, val ext: String) : BookPages {
+        override val count: Int get() = addresses.size
+    }
+
+    /** One by one, as the Readium manifest at [url] lists them, read as the book opens. */
+    data class Manifest(val url: String, override val count: Int) : BookPages
+
     companion object {
         /** The width asked for where a server scales pages: wider than any page. */
         const val FULL_WIDTH = 8192
@@ -175,6 +183,9 @@ interface Catalog : Closeable {
 
     /** The bytes of the cover at [address]; null where the catalog has none. Blocks on the network. */
     fun cover(address: String): ByteArray? = web.bytes(address.toHttpUrlOrNull() ?: throw IOException("Not a web address"), CatalogThumbs.MAX_BYTES)
+
+    /** The pages the manifest at [address] lists; null when they are none the app reads. Blocks on the network. */
+    fun pagesAt(address: String): BookPages.Listed? = null
 
     /** A public address of [entry] to share or open in a browser; null when it has none. */
     fun linkOf(entry: CatalogEntry): String? = null

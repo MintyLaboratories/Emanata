@@ -137,10 +137,14 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         val book = readable(path)
         return when (val p = book.pages) {
             is BookPages.Zip -> RemotePages.Zip(file(p.url, path, p.size))
-            is BookPages.Each -> RemotePages.Each(p.count, p.ext) { i -> catalog.web.bytes(addressOf(p.address(i)), BitmapUtils.MAX_ENTRY_BYTES) }
+            is BookPages.Each -> each(p.count, p.ext, p::address)
+            is BookPages.Listed -> each(p.count, p.ext, p.addresses::get)
+            is BookPages.Manifest -> catalog.pagesAt(p.url)?.let { each(it.count, it.ext, it.addresses::get) }
             null -> null
         }
     }
+
+    private fun each(count: Int, ext: String, address: (Int) -> String) = RemotePages.Each(count, ext) { i -> catalog.web.bytes(addressOf(address(i)), BitmapUtils.MAX_ENTRY_BYTES) }
 
     override fun hasPages(path: String): Boolean = keptBook(path)?.pages != null
 

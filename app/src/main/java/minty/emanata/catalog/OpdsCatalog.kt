@@ -18,7 +18,9 @@ import java.io.InputStream
  * feed is a list of places and books; its books are a folder, whose key is made from the feed's
  * address. [secrets] are what of the address may be a key: refs and keys hold none ([Veil]).
  *
- * A book is an entry with a file the app opens, or with its pages one by one (OPDS-PSE). One
+ * A feed is of version 1.2 (Atom) or 2.0 (JSON), told by its content; places may lead from one to
+ * the other. A book is an entry with a file the app opens, or with its pages one by one (OPDS-PSE,
+ * or a Readium manifest of images). One
  * only sold or lent, or with neither, is left out. What follows a book is the next one listed,
  * but only in a feed reached from a list below the first one, as a series is: the first feed's
  * own lists (the latest, those being read), a feed's groups and searches mix unrelated books.
@@ -89,6 +91,11 @@ class OpdsCatalog(
         buffered.reset()
         return when (String(head, 0, n, Charsets.UTF_8).trimStart { it.isWhitespace() || it == '\uFEFF' }.firstOrNull()) {
             '<' -> OpdsAtom.read(buffered)
+            '{' -> {
+                // The JSON reader takes no mark before the text.
+                if (head[0] == 0xEF.toByte()) buffered.skip(BOM_BYTES)
+                OpdsJson.read(buffered)
+            }
             else -> throw NotOpds()
         }
     }
@@ -100,7 +107,7 @@ class OpdsCatalog(
         val entries = ArrayList<CatalogEntry>()
         val books = LinkedHashMap<String, CatalogBook>()
         for (section in feed.sections) {
-            val found = section.entries.mapNotNull { entry -> bookOf(entry, base)?.let { CatalogEntry.Book(key, it) } ?: placeOf(entry, base, mixing) }
+            val found = section.entries.mapNotNull { entry -> bookOf(entry, base)?.let { CatalogEntry.Book(key, it) } ?: if (feed.single) null else placeOf(entry, base, mixing) }
             if (found.isEmpty()) continue
             section.title?.let { title ->
                 val all = section.links.firstOrNull { it.isRel("self") }?.let { base.resolve(it.href) }
@@ -140,10 +147,10 @@ class OpdsCatalog(
     private fun placeOf(entry: OpdsEntry, base: HttpUrl, mixed: Boolean): CatalogEntry.Place? {
         // Its book is of no use here (sold, lent, or of another kind).
         if (entry.links.any { l -> l.rels.any { it.startsWith(Opds.ACQUISITION) } }) return null
-        val links = entry.links.filter { l -> l.isCatalog && !l.templated && l.rels.none { it.lowercase() in ASIDE } }
+        val links = entry.links.filter { l -> l.isCatalog && !l.templated && (l.isPublication || l.rels.none { it.lowercase() in ASIDE }) }
         val link = links.firstOrNull { !it.isRel("alternate") } ?: links.firstOrNull() ?: return null
         val address = base.resolve(link.href) ?: return null
-        val item = "type=entry" in link.type || link.type.startsWith("application/opds-publication+json")
+        val item = "type=entry" in link.type || link.isPublication
         val title = clean(entry.title).ifEmpty { return null }
         return CatalogEntry.Place(refTo(mixed || link.rels.any(::isMix), address), title, coverOf(entry, base), items = link.count.toLong(), item = item)
     }
@@ -161,9 +168,15 @@ class OpdsCatalog(
         return CatalogBook(
             // Pages without a file the app opens are still opened as an archive of them.
             name = ArchiveItem.nameOf(title) + "." + (file?.third ?: "cbz"), title = title,
-            identity = clean(entry.id ?: (title + "\n" + veil.over((file?.second ?: base).encodedPath)), Opds.MAX_TEXT),
+            identity = clean(entry.id?.let { ownPath(it, base) } ?: (title + "\n" + (file?.second ?: base).encodedPath), Opds.MAX_TEXT),
             original = file?.second?.toString(), about = file?.first?.length ?: -1, modified = entry.updated, pages = pages, cover = coverOf(entry, base)
         )
+    }
+
+    /** [id], an address on the catalog's own server without the server: that may be reached by another name one day. */
+    private fun ownPath(id: String, base: HttpUrl): String {
+        val address = (if (id.startsWith("/")) base.resolve(id) else id.toHttpUrlOrNull()) ?: return id
+        return if (address.host == first.host || address.host == base.host) address.encodedPath + address.encodedQuery?.let { "?$it" }.orEmpty() else id
     }
 
     /** Where the file of [link] is and what it is, by its type, else by the name in its address; null when the app opens no such file. */
@@ -174,10 +187,29 @@ class OpdsCatalog(
         return ext?.let { address to it }
     }
 
+    /** The pages of [entry] apart from its file: streamed, as a manifest lists them, or as the feed itself does. */
     private fun pagesOf(entry: OpdsEntry, base: HttpUrl): BookPages? {
+        streamOf(entry, base)?.let { return it }
+        entry.links.firstOrNull { it.type.startsWith(Opds.DIVINA) && !it.templated }?.let { base.resolve(it.href) }?.let { return BookPages.Manifest(it.toString(), entry.pageCount.coerceAtMost(PagesReader.MAX_PAGES)) }
+        return listed(entry.pages, base)
+    }
+
+    private fun listed(pages: List<OpdsLink>, base: HttpUrl): BookPages.Listed? {
+        val addresses = OpdsJson.bitmaps(pages).map { base.resolve(it.href)?.toString() ?: return null }
+        return if (addresses.isEmpty()) null else BookPages.Listed(addresses, extOf(pages[0]))
+    }
+
+    override fun pagesAt(address: String): BookPages.Listed? {
+        val url = address.toHttpUrlOrNull() ?: throw IOException("Not a web address")
+        return web.read(url, Opds.MAX_FEED_BYTES, "${Opds.DIVINA}, application/webpub+json;q=0.9, */*;q=0.1") { body -> listed(OpdsJson.pages(body.input), body.url) }
+    }
+
+    private fun extOf(link: OpdsLink) = IMAGES[link.type.substringBefore(';')] ?: "jpg"
+
+    private fun streamOf(entry: OpdsEntry, base: HttpUrl): BookPages.Each? {
         val link = entry.links.firstOrNull { it.isRel(Opds.STREAM) && it.count > 0 } ?: return null
         val template = UriTemplate.resolve(base, link.href)?.let { UriTemplate.only(it, setOf("pageNumber", "maxWidth")) }?.takeIf { "{pageNumber}" in it } ?: return null
-        return BookPages.Each(quiet(template), IMAGES[link.type.substringBefore(';')] ?: "jpg", link.count.coerceAtMost(PagesReader.MAX_PAGES))
+        return BookPages.Each(quiet(template), extOf(link), link.count.coerceAtMost(PagesReader.MAX_PAGES))
     }
 
     /** [template] asking a Kavita server not to take each page asked for, ahead or not, as read. */
@@ -205,6 +237,7 @@ class OpdsCatalog(
         private const val FIND = "find:"
         private const val KEY_CHARS = 24
         private const val SNIFFED = 256
+        private const val BOM_BYTES = 3L
         private const val MAX_SEARCH = 200
         private const val MAX_DESCRIPTION_BYTES = 256L shl 10
         private const val ACCEPT = "application/atom+xml;profile=opds-catalog, application/opds+json, application/atom+xml, application/xml;q=0.8, */*;q=0.1"

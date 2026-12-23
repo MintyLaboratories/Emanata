@@ -69,6 +69,36 @@ class SaxModesTest(private val mode: SaxMode) {
         assertEquals(listOf(listOf("Image" to "0", "x:Mine" to "1")), info.pages.map { it.attributes })
     }
 
+    private val prefixed = "<c:ComicInfo xmlns:c=\"urn:c\">\n  <c:Series>S</c:Series>\n  <c:Number></c:Number>\n  <c:PageCount>1</c:PageCount>\n" +
+        "  <c:Manga>YesAndRightToLeft</c:Manga>\n  <c:Pages>\n    <c:Page Image=\"0\" Type=\"FrontCover\" />\n  </c:Pages>\n</c:ComicInfo>\n"
+
+    @Test
+    fun aDocumentWhollyUnderAPrefixReads() {
+        val info = parse(prefixed)
+        assertEquals(listOf("Series" to "S", "PageCount" to "1", "Manga" to "YesAndRightToLeft"), info.fields)
+        assertEquals("S", info.series)
+        assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
+        assertEquals(1, info.pageCount)
+        assertEquals(listOf("FrontCover"), info.pages.map { it.type })
+    }
+
+    @Test
+    fun splicingADocumentUnderAPrefixReplacesUnderIt() {
+        val pages = listOf(OutputPage("1.jpg", 10, source = "1.jpg", sourceIndex = 0), OutputPage("2.jpg", 20))
+        val fields = listOf("Number" to "4", "Year" to "2001", "Series" to "other")
+        val embed = ComicInfoSplice.Embed(BookMetadata(Direction(ReadingDirection.LTR, From.BOOK)), data)
+        val out = String(mode.use { ComicInfoSplice.splice(prefixed.toByteArray(), pages, fields, embed) }!!)
+        val info = parse(out)
+        assertEquals(listOf("S", "4", 2001, 2), listOf(info.series, info.number, info.year, info.pageCount))
+        assertEquals(listOf(0 to "FrontCover", 1 to null), info.pages.map { it.image to it.type })
+        assertEquals(data, info.emanata)
+        // Each element once, under the document's prefix, the new one at its place.
+        val names = Regex("<([\\w:]+)").findAll(out).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("c:ComicInfo", "c:Series", "c:Number", "c:Year", "c:PageCount", "c:Manga", "c:Pages", "c:Page", "c:Page"), names.takeWhile { !it.startsWith("em:") })
+        // A second time changes nothing.
+        assertEquals(out, String(mode.use { ComicInfoSplice.splice(out.toByteArray(), pages, fields, embed) }!!))
+    }
+
     @Test
     fun splicingReplacesTheElementAndKeepsPageDeclarations() {
         val source = "<ComicInfo>\n  <Pages>\n    <Page Image=\"0\" xmlns:y=\"urn:y\" y:Two=\"3\" />\n  </Pages>\n  ${data.xml()}\n</ComicInfo>\n"

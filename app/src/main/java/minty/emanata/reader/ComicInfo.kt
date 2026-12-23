@@ -27,7 +27,7 @@ data class ComicInfo(
     /** Pages as ComicInfo counts them; 0 when absent. */
     val pageCount: Int = 0,
     val pages: List<Page> = emptyList(),
-    /** Every field of the root with a value, named as in the file, in file order. */
+    /** Every field of the root with a value, named as in the file but for the root's own prefix, in file order. */
     val fields: List<Pair<String, String>> = emptyList(),
     /** Emanata's own data ([EmanataData]): the first such element read to its end, found by its namespace; null without one. */
     val emanata: EmanataData? = null
@@ -173,6 +173,9 @@ data class ComicInfo(
             )
         }
 
+        /** The prefix of element name [qualified] with its colon; "" without one. */
+        internal fun prefixOf(qualified: String): String = qualified.substring(0, qualified.indexOf(':') + 1)
+
         /** At most [max] bytes of [input]. */
         private fun readUpTo(input: InputStream, max: Int): ByteArray {
             val out = ByteArrayOutputStream()
@@ -194,9 +197,10 @@ data class ComicInfo(
     }
 
     /**
-     * Collects fields and pages, named as in the file. The parse is not namespace-aware, so a
-     * document whose prefixes are not declared still reads; namespaces are resolved here, only to
-     * find Emanata's element by its URI ([EmanataData.NAMESPACE]) whatever its prefix or place.
+     * Collects fields and pages, named as in the file less the root's own prefix. The parse is not
+     * namespace-aware, so a document whose prefixes are not declared still reads; namespaces are
+     * resolved here, only to find Emanata's element by its URI ([EmanataData.NAMESPACE]) whatever
+     * its prefix or place.
      * Declarations are taken as attributes or from [startPrefixMapping], so a namespace-aware
      * parser gives the same.
      */
@@ -206,6 +210,9 @@ data class ComicInfo(
         private val fields = ArrayList<Pair<String, String>>()
         private val pages = ArrayList<Page>()
         private var depth = 0
+
+        /** The root's prefix with its colon; "" without one. */
+        private var rootPrefix = ""
 
         /** The namespaces each open element declares (prefix, "" for the default, to URI); null where it declares none. */
         private val scopes = ArrayList<Map<String, String>?>()
@@ -226,6 +233,7 @@ data class ComicInfo(
             depth++
             text.setLength(0)
             val qualified = qName?.takeIf { it.isNotEmpty() } ?: localName.orEmpty()
+            if (depth == 1) rootPrefix = prefixOf(qualified)
             val named = (0 until attributes.length).map { i ->
                 (attributes.getQName(i)?.takeIf { it.isNotEmpty() } ?: attributes.getLocalName(i).orEmpty()) to attributes.getValue(i)
             }
@@ -247,7 +255,7 @@ data class ComicInfo(
                 }
                 return
             }
-            if (qualified.equals("Page", ignoreCase = true)) Page.of(all)?.let { pages += it }
+            if (qualified.removePrefix(rootPrefix).equals("Page", ignoreCase = true)) Page.of(all)?.let { pages += it }
         }
 
         /** The URI prefix of [qualified] stands for, by the declarations in scope; null when none declares it. */
@@ -265,7 +273,7 @@ data class ComicInfo(
             }
             // Only the root's own children are fields.
             if (depth == 2) {
-                val named = qName?.takeIf { it.isNotEmpty() } ?: localName.orEmpty()
+                val named = (qName?.takeIf { it.isNotEmpty() } ?: localName.orEmpty()).removePrefix(rootPrefix)
                 val value = text.toString().trim()
                 if (value.isNotEmpty() && values.putIfAbsent(named.lowercase(Locale.ROOT), value) == null) fields += named to value
             }

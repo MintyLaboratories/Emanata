@@ -15,6 +15,7 @@ import java.nio.charset.CodingErrorAction
  * replaced (`PageCount`, `<Pages>`, and with [Embed] `Manga` and the `em:Emanata` element);
  * every other byte (other tools' elements, comments, white space, declarations) is copied.
  * A missing standard element goes in at its schema-order place, the Emanata element last.
+ * Standard elements are found and written under the root's own prefix, if it has one.
  * The output is UTF-8: a UTF-8 source keeps its bytes, any other is transcoded whole and
  * its declaration says `utf-8`.
  */
@@ -75,6 +76,9 @@ object ComicInfoSplice {
     } catch (e: Exception) {
         false
     }
+
+    /** Where an element's name starts, in XML whose values are escaped. */
+    private val TAG = Regex("</?")
 
     private val ENCODING = Regex("""(\sencoding\s*=\s*)(["'])([^"']*)\2""")
 
@@ -208,6 +212,9 @@ object ComicInfoSplice {
         /** Elements to add, by schema rank ([ComicInfoWriter.ORDER.size] and over: after the schema's, ours last). */
         private val added = ArrayList<Pair<Int, String>>()
 
+        /** The root's prefix with its colon; "" without one. */
+        private val prefix = ComicInfo.prefixOf(root.qName)
+
         private val newline: String
         private val indent: String
         private val step: String
@@ -248,19 +255,25 @@ object ComicInfoSplice {
             return if (j == 0 || s[j - 1] == '\n' || s[j - 1] == '\r') s.substring(j, at) else null
         }
 
-        /** The root's children named [name] without a prefix, in any case. */
-        private fun named(name: String) = root.children.filter { it.qName.equals(name, ignoreCase = true) }
+        /** [e]'s name, less the root's own prefix. */
+        private fun own(e: Element) = e.qName.removePrefix(prefix)
+
+        /** The root's children named [name] under its own prefix or none, in any case. */
+        private fun named(name: String) = root.children.filter { own(it).equals(name, ignoreCase = true) }
+
+        /** [xml], its element names under the root's prefix. */
+        private fun prefixed(xml: String) = if (prefix.isEmpty()) xml else TAG.replace(xml) { it.value + prefix }
 
         /** Element [name] holding [value]: the first of that name replaced unless it says so already, the others removed; else added. */
         fun set(name: String, value: String) {
-            val xml = "<$name>${ComicInfoWriter.escape(value, attribute = false)}</$name>"
-            replaceOrAdd(name, xml) { it.qName == name && s.substring(it.tagEnd, it.closeStart).trim() == value }
+            val xml = prefixed("<$name>${ComicInfoWriter.escape(value, attribute = false)}</$name>")
+            replaceOrAdd(name, xml) { it.qName == prefix + name && s.substring(it.tagEnd, it.closeStart).trim() == value }
         }
 
         /** Element [name] holding [value] where the file has none with a value: an empty one of that name filled, else added. */
         fun fill(name: String, value: String) {
             val schema = ComicInfoWriter.ORDER.getOrNull(ComicInfoWriter.rank(name)) ?: name
-            val xml = "<$schema>${ComicInfoWriter.escape(value, attribute = false)}</$schema>"
+            val xml = prefixed("<$schema>${ComicInfoWriter.escape(value, attribute = false)}</$schema>")
             val empty = named(name).firstOrNull()
             if (empty != null) edits += Edit(empty.start, empty.end, xml) else added += ComicInfoWriter.rank(name) to xml
         }
@@ -282,9 +295,11 @@ object ComicInfoSplice {
                 }
             }
             var xml = ComicInfoWriter.pagesXml(pages, if (pageBreak.isEmpty()) "" else own, pageStep, pageBreak)
-            if (old != null && old.attributes.isNotEmpty()) {
+            if (old == null || old.attributes.isEmpty()) {
+                xml = prefixed(xml)
+            } else {
                 val tag = s.substring(old.start, old.tagEnd).removeSuffix(">").removeSuffix("/").trimEnd()
-                xml = if (xml == "<Pages />") "$tag />" else tag + ">" + xml.removePrefix("<Pages>").removeSuffix("</Pages>") + "</${old.qName}>"
+                xml = if (xml == "<Pages />") "$tag />" else tag + ">" + prefixed(xml.removePrefix("<Pages>").removeSuffix("</Pages>")) + "</${old.qName}>"
             }
             val current = old?.let { s.substring(it.start, it.end) }
             replaceOrAdd("Pages", xml) { it === old && current == xml }
@@ -369,7 +384,7 @@ object ComicInfoSplice {
             val byAnchor = LinkedHashMap<Element?, MutableList<Pair<Int, String>>>()
             for (a in added.sortedBy { it.first }) {
                 val anchor = if (a.first == Int.MAX_VALUE) kept.last()
-                else kept.lastOrNull { ComicInfoWriter.rank(it.qName).let { r -> r < ComicInfoWriter.ORDER.size && r < a.first } }
+                else kept.lastOrNull { ComicInfoWriter.rank(own(it)).let { r -> r < ComicInfoWriter.ORDER.size && r < a.first } }
                 byAnchor.getOrPut(anchor) { ArrayList() } += a
             }
             for ((anchor, items) in byAnchor) {

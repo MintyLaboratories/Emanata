@@ -198,6 +198,14 @@ class ZoomImageView @JvmOverloads constructor(
             invalidate()
         }
 
+    /** The color laid under a page with see-through parts, over whatever is behind the view; 0 for none. */
+    var backing: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     /** The filter, enlarging anti-ringing and sharpening ([Scaling.sharpen]) the GPU zooms with. */
     var zoomScaling: Scaling = Scaling.DEFAULT
         set(value) {
@@ -779,6 +787,7 @@ class ZoomImageView @JvmOverloads constructor(
     /** Runs [settle] whether or not the view is attached yet. */
     private val settler = Handler(Looper.getMainLooper())
     private val plainPaint = Paint()
+    private val backingPaint = Paint()
     private val filteredPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val tileRect = RectF()
     private val shownRect = RectF()
@@ -1190,10 +1199,23 @@ class ZoomImageView @JvmOverloads constructor(
                 hole = tileRect
             }
         }
+        if (d != null) drawBacking(canvas, d)
         if ((hole == null || !covers(hole)) && !bandsCover(canvas)) drawPage(canvas, hole)
         if (d != null) drawBands(canvas, d)
         if (tile != null && d != null && hole != null) drawDetail(canvas, tile, d, tileAtOneToOne)
         freeRetired()
+    }
+
+    /** The [backing] where [d]'s page shows, when it can be seen through. */
+    private fun drawBacking(canvas: Canvas, d: BitmapDrawable) {
+        val bitmap = d.bitmap
+        if (backing == 0 || bitmap == null || !bitmap.hasAlpha()) return
+        backingPaint.color = backing
+        val saved = canvas.save()
+        canvas.translate(paddingLeft.toFloat(), paddingTop.toFloat())
+        canvas.concat(drawMatrix)
+        canvas.drawRect(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat(), backingPaint)
+        canvas.restoreToCount(saved)
     }
 
     /**

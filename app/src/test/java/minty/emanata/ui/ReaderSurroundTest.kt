@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.ProgressBar
 import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
@@ -92,6 +93,16 @@ class ReaderSurroundTest {
         idle()
     }
 
+    /** What lies under see-through parts of the pages laid out. */
+    private fun ViewerActivity.backings(): Set<Int> {
+        fun pages(v: View): List<ZoomImageView> = when (v) {
+            is ZoomImageView -> listOf(v)
+            is ViewGroup -> (0 until v.childCount).flatMap { pages(v.getChildAt(it)) }
+            else -> emptyList()
+        }
+        return pages(root).mapTo(HashSet()) { it.backing }
+    }
+
     private val ViewerActivity.root: View get() = findViewById(R.id.viewer_root)
     private val ViewerActivity.spinner: ProgressBar get() = findViewById(R.id.viewer_progress)
 
@@ -125,6 +136,7 @@ class ReaderSurroundTest {
         assertEquals(ThemePresets.background(ThemePresets.INK), image.background)
         assertEquals(surface, image.base)
         assertNull("nothing hides it", viewer.root.background)
+        assertEquals("but a page is never seen through to it", setOf(surface), viewer.backings())
         assertEquals(viewer.window.decorView.width to viewer.window.decorView.height, image.bounds.width() to image.bounds.height())
         assertTrue(image.drawn().size > 10)
         // What shows over it keeps its contrast.
@@ -146,8 +158,10 @@ class ReaderSurroundTest {
         idle()
         val image = viewer.image!!
         assertTrue(image.drawn().size > 10)
+        assertEquals(setOf(image.base), viewer.backings())
         prefs.surround = Surround.WHITE
         idle()
+        assertEquals(setOf(0), viewer.backings())
         viewer.assertPlain(Color.WHITE, bar)
         assertEquals(contrast, viewer.window.isNavigationBarContrastEnforced)
         assertEquals("its bitmap is gone", setOf(image.base), image.drawn())

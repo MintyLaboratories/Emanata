@@ -33,6 +33,9 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
     /** The opacity of the image shown, in percent; 0 for none. */
     val opacity: Int get() = image?.background?.opacity ?: 0
 
+    /** The color to lay under pages with see-through parts, so the image shows only around them; 0 without one. */
+    val backing: Int get() = image?.base ?: 0
+
     /** Fills with [surround], the theme's image as stored now; returns the color, the one under an image. */
     fun show(surround: Surround): Int {
         val color = MaterialColors.getColor(

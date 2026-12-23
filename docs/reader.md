@@ -201,7 +201,7 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 - A change shows at once.
 - The night filter dims it with the page. The page filter and the color adjustments change Page colors only.
 - Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
-- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. The status bar keeps the plain background color. An image changed in Settings shows on return; another theme's when the book is opened again.
+- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. See-through parts of a page show the plain background color. The status bar keeps the plain background color. An image changed in Settings shows on return; another theme's when the book is opened again.
 - The crop screen stays black.
 
 ## Color

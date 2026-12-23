@@ -2849,6 +2849,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         a.filter = filter
         a.adjustments = adjustments
         a.pageColors = applied.surround == Surround.PAGE
+        a.backing = surround.backing
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
         a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
@@ -3794,6 +3795,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun applySurround() {
         val color = surround.show(applied.surround)
         adapter?.pageColors = applied.surround == Surround.PAGE
+        adapter?.backing = surround.backing
         val tint = if (MaterialColors.isColorLight(color)) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
         progress.indeterminateTintList = tint
         progress.background = VeilColors(progress).veil(this, surround.opacity, listOfNotNull(tint?.defaultColor))

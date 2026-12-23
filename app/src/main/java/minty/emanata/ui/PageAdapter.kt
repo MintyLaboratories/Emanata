@@ -401,6 +401,13 @@ class PageAdapter(
         turnable.forEach(::fillAround)
     }
 
+    /** The color laid under pages with see-through parts, 0 for none; set on every image at once ([ZoomImageView.backing]). */
+    var backing: Int = 0
+        set(value) {
+            field = value
+            images.forEach { it.backing = value }
+        }
+
     /** In paged reading, fills the room around the pages with their own edges' colors ([PageSurround]). */
     var pageColors = false
         set(value) {
@@ -796,6 +803,7 @@ class PageAdapter(
         if (this@PageAdapter.onLongPress != null) onLongPress = { pressed(this) }
         verticalDrag = this@PageAdapter.verticalDrag
         look = this@PageAdapter.look
+        backing = this@PageAdapter.backing
         if (mode == Mode.CONTINUOUS) viewport = { out -> listArea(this, out) }
         images += this
     }

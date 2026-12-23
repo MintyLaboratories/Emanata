@@ -110,6 +110,9 @@ sealed interface RemotePages {
 
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
+/** A server's answer that it failed, telling nothing more; the share itself stays reachable. */
+class ServerFailure(message: String?, cause: Throwable? = null) : IOException(message, cause)
+
 /** A change the share turned down, by [why], for the item [name] where that matters; the share itself stays reachable. */
 class ChangeRefused(val why: Why, message: String? = null, val name: String? = null) : IOException(message ?: why.name) {
     enum class Why {

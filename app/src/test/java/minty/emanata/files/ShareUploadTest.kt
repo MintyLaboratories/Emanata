@@ -27,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CancellationException
 import java.util.zip.CRC32
@@ -270,6 +271,38 @@ class ShareUploadTest {
         assertTrue(journal.entries().isEmpty())
     }
 
+    /** Some servers say nothing is there, then store what they got of an upload whose connection dropped: canceled, or lost. */
+    @Test
+    fun anUploadStoredOnlyAfterItsConnectionDroppedGoesOnceTheFolderIsListedAgain() {
+        for (canceled in listOf(true, false)) FakeDavServer(share).use { server ->
+            server.drop = { if (it.method == "PUT") FakeDavServer.Drop.BEFORE else FakeDavServer.Drop.NONE }
+            Remotes.serve(listOf(server.share("s1"))) { DavFs(it) }
+            Remotes.clock = { clock }
+            var alive = true
+            val e = runCatching { upload(alive = { alive }, progress = { d, _ -> if (canceled && d > 0) alive = false }).stage(local, SHELF, "New.cbz") }.exceptionOrNull()
+            assertTrue("$e", if (canceled) e is CancellationException else e is RemoteException)
+            assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
+            clock += Remotes.QUIET_MS
+            assertFalse(recover())
+            File(share, "Shelf/~New.cbz").writeBytes(new.copyOf(3_000))
+            assertTrue("canceled $canceled", recover())
+            assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
+            assertArrayEquals(own, bytes("~Own.cbz"))
+            assertTrue(journal.entries().isEmpty())
+        }
+    }
+
+    /** The server answered: nothing of the upload comes later. */
+    @Test
+    fun anUploadTheServerTurnedDownIsForgotten() {
+        for (code in listOf(403, 404, 500, 507)) FakeDavServer(share).use { server ->
+            server.changeAnswer = code
+            Remotes.serve(listOf(server.share("s1"))) { DavFs(it) }
+            assertThrows(IOException::class.java) { upload().stage(local, SHELF, "New.cbz") }
+            assertTrue("$code", journal.entries().isEmpty())
+        }
+    }
+
     @Test
     fun anUploadUnderWayIsNotPutRight() {
         val staged = upload().stage(local, SHELF, "New.cbz")
@@ -402,7 +435,7 @@ class ShareUploadTest {
         assertTrue(upload.check(SHELF, "あ".repeat(76) + ".cbz", 7_000, replaces = true))
         assertTrue(upload.check(SHELF, "Book.cbz", 7_000, replaces = true))
         assertEquals("a shorter name is not tried", 1, made.size)
-        assertThrows(java.io.IOException::class.java) { upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000, replaces = true) }
+        assertThrows(IOException::class.java) { upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000, replaces = true) }
         assertEquals(2, made.size)
         // Beside the book it fits.
         assertTrue(upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000))

@@ -75,7 +75,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     }
 
     private fun checkLength(path: String) {
-        if (path.substringAfterLast('/').toByteArray().size > nameBytes) throw java.io.IOException("Name too long: $path")
+        if (path.substringAfterLast('/').toByteArray().size > nameBytes) throw ChangeRefused(ChangeRefused.Why.BAD_NAME, "Name too long: $path")
     }
 
     /** Fails each write after this many bytes as a dropped network would, going [offline]; never when negative. */

@@ -96,6 +96,12 @@ object FileWork {
         /** What is no longer where it was: deleted, or moved away. */
         abstract val gone: List<String>
 
+        /** True when a move copied an item but could not delete all of its original. */
+        abstract val sourceLeft: Boolean
+
+        /** The names of files that changed at their source once a move copied them: their new versions were left there. */
+        abstract val changed: List<String>
+
         /** What the books rebuilt came to, if any were. */
         val rebuilt: Summary?
             get() = when (this) {
@@ -105,15 +111,15 @@ object FileWork {
             }
 
         /**
-         * Finished with [count] items: [path] is the item to show, if any; [sourceLeft] when a
-         * move could not delete a source; [summary] for books rebuilt.
+         * Finished with [count] items: [path] is the item to show, if any; [summary] for books rebuilt.
          */
         data class Done(
             val path: String?,
-            val sourceLeft: Boolean = false,
+            override val sourceLeft: Boolean = false,
             override val gone: List<String> = emptyList(),
             val count: Int = 1,
-            val summary: Summary? = null
+            val summary: Summary? = null,
+            override val changed: List<String> = emptyList()
         ) : Outcome()
 
         /**
@@ -125,7 +131,9 @@ object FileWork {
             val count: Int = 1,
             override val gone: List<String> = emptyList(),
             val summary: Summary? = null,
-            val givenBack: Int = 0
+            val givenBack: Int = 0,
+            override val sourceLeft: Boolean = false,
+            override val changed: List<String> = emptyList()
         ) : Outcome()
 
         /**
@@ -137,7 +145,9 @@ object FileWork {
             val done: Int = 0,
             val count: Int = 1,
             override val gone: List<String> = emptyList(),
-            val summary: Summary? = null
+            val summary: Summary? = null,
+            override val sourceLeft: Boolean = false,
+            override val changed: List<String> = emptyList()
         ) : Outcome()
 
         companion object {

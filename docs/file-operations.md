@@ -203,6 +203,7 @@ Names already in the target folder are asked about once for all: **Replace / Kee
 - Two items of one name keep both.
 - A folder is replaced whole, never merged, and the dialog says so.
 - An item that is what it would replace, or is inside it, reached through another location (a share, and a share of one of its folders), is left alone, and the message says so.
+- A folder can't be pasted into itself. Through another location that shows only once the copy reaches the folder pasted into; what was copied by then is deleted.
 
 Names are checked again as each item's turn comes. A name taken since, or a Replace that would now replace another item than the one chosen, keeps both.
 
@@ -213,6 +214,8 @@ A paste to or from a share on a metered connection follows **Actions I start on 
 - **Block**, or **None** in **Background network use on metered connections**: nothing is pasted, a message says why, and the pick stays.
 - **Ask**: when what crosses the connection weighs more than **Large book size**, it asks first (**Paste anyway** / Cancel; Cancel keeps the pick). A move or copy within one share counts nothing.
 - **Allow**: it pastes.
+
+The same is asked of the connection again at each item's turn, for downloads and Convert too. Where it turned metered since the tap, items to or from a share stop: under Block, or under Ask when what is left weighs more than **Large book size** and you were not asked before. The message says so; what a move did not reach comes back as a Paste.
 
 Folders from other apps are left to their app.
 
@@ -236,8 +239,8 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - A move within one place is a rename.
 - A move between places (device and share, two shares, internal storage and SD card) runs in steps:
   1. It copies.
-  2. It checks each file's size and reads it back to compare its CRC-32.
-  3. It deletes what it copied from the source.
+  2. It checks each file's size and reads it back to compare its CRC-32. A file that changed at its source while it was read fails the move; the original stays.
+  3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
@@ -258,7 +261,8 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 ### What follows an item
 
 - Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
-- A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed.
+- Favorites, history and bookmarks follow a moved book to its copy, also when a new version of it was left at its source. Where a move could not delete some originals, those of the books it did delete follow.
+- A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed, but none on a share removed from the app.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.
 - A replaced item's go the same way, but books that are in the new one too keep theirs.
 
@@ -625,7 +629,8 @@ How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so readers that read front to back find one ComicInfo.xml.
 - Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
-- The book keeps its date. Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
+- The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
+- Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
 - Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
 
 A book on a share is written the same way, in a copy:

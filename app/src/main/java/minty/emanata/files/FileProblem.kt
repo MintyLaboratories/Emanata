@@ -8,6 +8,9 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         /** What it would replace is the item itself, or holds it. */
         HOLDS_SOURCE,
 
+        /** A folder its copy would go into, reached another way. */
+        INTO_ITSELF,
+
         /** A link: links are not copied. */
         LINK,
 
@@ -34,6 +37,9 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
 
         /** The folder it is in, or was to go to, takes no changes. */
         READ_ONLY,
+
+        /** The connection turned metered before its turn, and its operation moves more than may go unasked. */
+        LARGE,
 
         /** A file of an archive is not what the archive says it holds. */
         BROKEN,

@@ -231,11 +231,14 @@ object BookIds {
     }
 
     /**
-     * Remembers the file at [path], of [size] bytes modified at [modified], just copied from [source],
-     * by [source]'s ID: the one known, else read now where [source] is on the device. False when
-     * neither tells. Blocking.
+     * Remembers the file at [path], of [size] bytes modified at [modified], just copied from [source]
+     * as that was then ([sourceSize], [sourceModified]), by [source]'s ID: the one known, else read
+     * now where [source] is on the device. Where [source] changed since, the copy itself is read.
+     * False when none tells. Blocking.
      */
-    fun copied(source: File, path: String, size: Long, modified: Long): Boolean {
+    fun copied(source: File, sourceSize: Long, sourceModified: Long, path: String, size: Long, modified: Long): Boolean {
+        val (sizeNow, modifiedNow) = statOf(source) ?: return false
+        if (modifiedNow != sourceModified || sourceSize >= 0 && sizeNow >= 0 && sizeNow != sourceSize) return find(Remotes.file(path)) != null
         val id = known(source) ?: (if (source is RemoteFile) null else find(source)) ?: return false
         kept(path, size, modified, id)
         return true
@@ -303,10 +306,10 @@ object BookIds {
 
     /**
      * For each of [ids], the path of a copy outside [root] the index knows of: a file on a
-     * share, or one on the device still there. IDs without one are left out. Blocking.
+     * share the app still has, or one on the device still there. IDs without one are left out. Blocking.
      */
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
-        index()?.elsewhere(ids, root) { Remotes.isRemote(it) || File(it).isFile }.orEmpty()
+        index()?.elsewhere(ids, root) { if (Remotes.isRemote(it)) !Remotes.isOrphan(it) else File(it).isFile }.orEmpty()
 
     /** For each of [ids], a path it was last found at that is [root], a file or folder, or below it. IDs without one are left out. Blocking. */
     fun within(ids: Set<BookId>, root: String): Map<BookId, String> = index()?.within(ids, root).orEmpty()

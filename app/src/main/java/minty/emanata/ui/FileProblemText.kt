@@ -36,6 +36,7 @@ object FileProblemText {
         is FileProblem -> context.getString(
             when (error.kind) {
                 FileProblem.Kind.HOLDS_SOURCE -> R.string.file_holds_source
+                FileProblem.Kind.INTO_ITSELF -> R.string.paste_into_itself
                 FileProblem.Kind.LINK -> R.string.file_link
                 FileProblem.Kind.CHANGED -> R.string.file_changed
                 FileProblem.Kind.DIFFERS -> R.string.file_differs
@@ -45,6 +46,7 @@ object FileProblemText {
                 FileProblem.Kind.UNRESTORED -> R.string.file_unrestored
                 FileProblem.Kind.DAMAGED -> R.string.file_damaged
                 FileProblem.Kind.READ_ONLY -> R.string.file_in_read_only
+                FileProblem.Kind.LARGE -> R.string.file_large
                 FileProblem.Kind.BROKEN -> R.string.file_broken
                 FileProblem.Kind.NOT_READ -> R.string.file_not_read
                 FileProblem.Kind.NOT_MADE -> R.string.file_not_made

@@ -770,6 +770,13 @@
     <string name="file_copied">Copied</string>
     <string name="file_moved">Moved</string>
     <string name="file_source_left">Copied, but the original couldn\'t be deleted</string>
+    <!-- %1$s: what was done, as "Moved 3 of 5 items"; %2$d: files that changed at their source after a move copied them; %3$s: their names. -->
+    <plurals name="file_sources_changed">
+        <item quantity="one">%1$s; %3$s changed after it was copied, so its new version was left where it was</item>
+        <item quantity="other">%1$s; %2$d files changed after they were copied, so their new versions were left where they were: %3$s</item>
+    </plurals>
+    <!-- %1$s: what was done, as "Moved 3 of 5 items". -->
+    <string name="file_originals_left">%1$s; couldn\'t delete every original</string>
     <string name="file_canceled">Canceled; nothing was left half-written</string>
     <!-- %1$s: why, as "Not enough space there". -->
     <string name="file_failed">Couldn\'t finish: %1$s</string>
@@ -802,6 +809,8 @@
     <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <!-- %1$s: the file or folder that could not be changed or made. -->
     <string name="file_in_read_only">%1$s is in a read-only location</string>
+    <!-- After "Could not finish: ". %1$s: the file or folder an operation of many megabytes stopped before. -->
+    <string name="file_large">Large transfer on a metered connection, stopped at %1$s; start it again to confirm</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>

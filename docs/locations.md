@@ -139,6 +139,8 @@ Books are read in place, with only the parts needed traveling.
 | Solid CBR or CB7 | Streamed once, front to back, its pages kept as they are unpacked, so even a book of several GB opens without being downloaded whole |
 | PDFs and loose images | Fetched to the **Network cache** before the reader opens them; a PDF gets its cover once read |
 
+A book's size and time are asked of its share as it opens, so one replaced there since its folder was listed opens as the new book, not from an old copy or with the old book's marks.
+
 The **Network cache** (Settings, 2 GB by default) also holds the kept pages. The least recently read goes out first.
 
 On WebDAV, books are read with HTTP Range requests. A server without them sends whole files, so its books are always fetched to the cache first, and get their covers once fetched.
@@ -318,6 +320,8 @@ What opening a book on a share, a paste to or from a share, downloading a book o
 - **Block**: they don't run, and say so.
 - **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste, a book's download or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
+
+An operation that waited its turn in the queue is judged again as it comes, and before each of its items ([Move and Copy](file-operations.md#metered-connections)).
 
 Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.
 

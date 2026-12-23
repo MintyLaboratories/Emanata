@@ -267,22 +267,29 @@ internal class FileJobs(
 
     /**
      * Pastes [plans] of [clip] into [targetDir] one at a time, going on past one that fails;
-     * what a move failed at or never reached is picked up again ([giveBack]).
+     * what a move failed at or never reached is picked up again ([giveBack]). An item that may
+     * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]).
      */
-    fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress): FileWork.Outcome {
+    fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
         val taken = lazy { FileSpaces.of(targetDir).list(targetDir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) } }
         var first: String? = null
         var sourceLeft = false
+        val changed = ArrayList<String>()
         val gone = ArrayList<String>()
         // Sources not pasted (yet).
         val unsettled = plans.map { it.item.path }.toHashSet()
+        val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.pasting(plans.drop(first).map { it.item.path }, targetDir) }
         val down = Down()
         var done = 0
         var failure: Exception? = null
         fun ended(outcome: FileWork.Outcome): FileWork.Outcome {
             val back = giveBack(clip, plans.map { it.item }.filter { it.path in unsettled })
-            return if (outcome is FileWork.Outcome.Canceled) outcome.copy(givenBack = back) else outcome
+            return when (outcome) {
+                is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
+                is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
+                is FileWork.Outcome.Failed -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
+            }
         }
         for ((i, planned) in plans.withIndex()) {
             if (down.blocks(planned.item.path, targetDir)) continue
@@ -291,6 +298,7 @@ internal class FileJobs(
                 p.item(planned.item.name, i, plans.size)
             }
             val plan = try {
+                turn.check(i, planned.item.name, planned.item.path, targetDir)
                 settle(planned, targetDir, taken)
             } catch (e: Exception) {
                 if (failure == null) failure = e
@@ -313,39 +321,38 @@ internal class FileJobs(
             }
             done++
             unsettled -= source
-            val left = source.takeIf { !move || result.sourceLeft }
+            // What is kept is for the files as they were copied: it goes along unless some of those are still at the source.
+            val follows = move && !result.undeleted
+            val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
-            attempt { if (plan.replace) replaced(target, left) else if (left != null) index(target, left) }
-            if (move) {
-                if (result.sourceLeft) {
-                    sourceLeft = true
-                } else {
-                    followMove(source, target)
-                    gone += source
-                }
-            }
+            attempt { if (plan.replace) replaced(target, left, result.copied) else if (left != null) index(target, left, result.copied) }
+            if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
+            if (move && !result.sourceLeft) gone += source
+            changed += result.changed
+            if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
         }
-        return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, sourceLeft, gone, done))
+        return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
     }
 
     /**
      * Forgets what was kept for the item that was at [target], where another is now, copied from
-     * [source] or moved there (null); books that are there again keep theirs.
+     * [source] ([copied], as [index] takes it) or moved there (null); books that are there again keep theirs.
      */
-    private fun replaced(target: String, source: String?) {
+    private fun replaced(target: String, source: String?, copied: Map<String, Node>) {
         val noted = library.sizes()
         val sizes = library.seenUnder(target).map { noted[it] }
         BookIds.removed(target)
-        index(target, source) { size -> sizes.any { it == null || size < 0 || it == size } }
+        index(target, source, copied) { size -> sizes.any { it == null || size < 0 || it == size } }
         library.replacedUnder(target)
     }
 
     /**
      * Has the Book ID index know the books at [target], just put there, so that what is kept for a
      * book stays when another copy of it goes: by their [source], the item they are copies of,
-     * else read; on a share only those of a size that [mayMatter]. Blocking.
+     * each file there as [copied] ([Transfer.Result.copied]), else read; on a share only those
+     * changed since at their source, or of a size that [mayMatter]. Blocking.
      */
-    private fun index(target: String, source: String?, mayMatter: (Long) -> Boolean = { false }) {
+    private fun index(target: String, source: String?, copied: Map<String, Node>, mayMatter: (Long) -> Boolean = { false }) {
         val space = FileSpaces.of(target)
         fun visit(path: String, node: Node) {
             if (space.isLink(path, node)) return
@@ -357,7 +364,8 @@ internal class FileJobs(
                 return
             }
             val from = source?.let { it + path.removePrefix(target).replace('/', if (Remotes.isRemote(it)) '/' else File.separatorChar) }
-            val known = from != null && BookIds.copied(Remotes.file(from), path, node.size, node.modified)
+            val was = from?.let { copied[it] }
+            val known = was != null && BookIds.copied(Remotes.file(from), was.size, was.modified, path, node.size, node.modified)
             if (!known && mayMatter(node.size)) BookIds.of(file)
         }
         space.stat(target)?.let { visit(target, it) }
@@ -366,16 +374,16 @@ internal class FileJobs(
     /**
      * Downloads the catalog book [plan] names into folder [targetDir] of the device, made when it
      * is not there, as [transfer] copies a book. The copy and the book read online are one book
-     * from then on ([sameBook]).
+     * from then on ([sameBook]). [largeOk] as in [transfer].
      */
-    fun download(plan: Plan, targetDir: String, p: FileWork.Progress): FileWork.Outcome {
+    fun download(plan: Plan, targetDir: String, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val book = Remotes.file(plan.item.path) as RemoteFile
         val dir = File(targetDir)
         val missing = generateSequence(dir) { it.parentFile }.takeWhile { !it.exists() }.toList()
         val near = missing.lastOrNull()?.parentFile ?: dir
         if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.FULL)
         if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw FileProblem(FileProblem.Kind.NOT_MADE, dir.name)
-        val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p)
+        val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p, largeOk)
         val copy = (outcome as? FileWork.Outcome.Done)?.path
         if (copy == null) {
             // Only the folders made for it, and only while nothing else is in them.
@@ -627,7 +635,8 @@ internal class FileJobs(
      * is expected to take as [forecast] says (worked out now without one), and learns this
      * device's speeds from each book it works through ([ConvertRates]). A share that stops
      * answering ends its books' turn. A new file that cannot be written back is kept in the
-     * Output location, the book's data staying with the book.
+     * Output location, the book's data staying with the book. A book on a share that may not go over
+     * the connection as it is by its turn fails ([MeteredTurn], told [largeOk]).
      */
     fun rebuild(
         paths: List<String>,
@@ -638,8 +647,9 @@ internal class FileJobs(
         p: FileWork.Progress,
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
-        writeBack: Set<String> = emptySet()
-    ): FileWork.Outcome = rebuildAll(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, null)
+        writeBack: Set<String> = emptySet(),
+        largeOk: Boolean = false
+    ): FileWork.Outcome = rebuildAll(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, null, largeOk)
 
     /** [rebuild]; Upscale runs with [upscaling], which told its plan. */
     private fun rebuildAll(
@@ -652,7 +662,8 @@ internal class FileJobs(
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
-        upscaling: Upscaling? = null
+        upscaling: Upscaling? = null,
+        largeOk: Boolean = false
     ): FileWork.Outcome {
         require((how == Rebuild.UPSCALE) == (upscaling != null)) { "Upscale runs with its models" }
         // Repacking copies every file as it is: no page is made anew.
@@ -665,6 +676,7 @@ internal class FileJobs(
         // One operation at a time: whatever is there was left by one that ended early.
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
         val rebuilder = Rebuilder(how, inPlace, skipHidden, embed, writeBack, p, pages, rates, scratch, upscaling)
+        val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.converting(paths.drop(first), writeBack) }
         val down = Down()
         var done = 0
         var unchanged = 0
@@ -708,6 +720,7 @@ internal class FileJobs(
                     continue
                 }
                 try {
+                    turn.check(i, name, path)
                     val made = if (Remotes.isRemote(path)) rebuilder.onShare(path, planned?.getOrNull(i)) else rebuilder.onDevice(path)
                     when (val result = made?.result) {
                         null -> {
@@ -1197,11 +1210,12 @@ internal class FileJobs(
      * folder goes. Goes on past one that fails; one no longer what was [chosen] ([look]), or
      * holding more than images now, is left alone. One on a share is fetched first; where
      * its share's id is not in [writeBack], its file goes to the device's Output location and
-     * the folder stays ([SharePacker]).
+     * the folder stays ([SharePacker]). [largeOk] as in [rebuild].
      */
     fun pack(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null, writeBack: Set<String> = emptySet()
-    ): FileWork.Outcome = packAll(plans, compacted, chosen, p, embed, writeBack, null)
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null, writeBack: Set<String> = emptySet(),
+        largeOk: Boolean = false
+    ): FileWork.Outcome = packAll(plans, compacted, chosen, p, embed, writeBack, null, largeOk)
 
     /**
      * [pack]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
@@ -1209,7 +1223,8 @@ internal class FileJobs(
      * is, and one open in the reader is waited for.
      */
     private fun packAll(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?,
+        largeOk: Boolean = false
     ): FileWork.Outcome {
         val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(NoJpegXl(), 0, plans.size) else null
         val rates = ConvertRates.get(app)
@@ -1248,6 +1263,7 @@ internal class FileJobs(
             )
             compactor.run(request, { files }, told) as? Compactor.Result.Rebuilt ?: throw IOException("Not packed: ${File(plan.folder).name}")
         }
+        val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.converting(plans.drop(first).map { it.folder }, writeBack) }
         val down = Down()
         val onDevice = ArrayList<String>()
         var instead = 0
@@ -1277,6 +1293,7 @@ internal class FileJobs(
                     continue
                 }
                 try {
+                    turn.check(i, dir.name, plan.folder)
                     if (Remotes.isRemote(plan.folder)) {
                         val packed = shares.pack(plan, planned?.getOrNull(i))
                         val name = File(packed.path).name
@@ -1563,13 +1580,15 @@ internal class FileJobs(
      * reader, or among those [fixed], which cannot be replaced where they are, is left alone. Everything kept for each book
      * follows its new Book ID, its own charset and the caches of every page too. A book whose
      * ComicInfo.xml cannot be read is left as it is and named ([FileWork.Summary.infoKept]).
+     * [largeOk] as in [rebuild].
      */
     fun embedInPlace(
         paths: List<String>,
         reviewed: Map<String, BookMetadata>,
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
-        fixed: Set<String> = emptySet()
+        fixed: Set<String> = emptySet(),
+        largeOk: Boolean = false
     ): FileWork.Outcome {
         recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
         val seen = settled(chosen)
@@ -1577,6 +1596,7 @@ internal class FileJobs(
         val scratch = File(app.cacheDir, SCRATCH)
         val shares = if (paths.any(Remotes::isRemote)) ShareEmbedder(reviewed, p, scratch.apply { deleteRecursively(); mkdirs() }) else null
         shares?.plan(paths)
+        val turn = MeteredTurn(prefs, largeOk) { first -> (paths.drop(first) - fixed).let { left -> MeteredTurn.converting(left, left.mapNotNullTo(HashSet()) { Remotes.idOf(it) }) } }
         val down = Down()
         var done = 0
         var unchanged = 0
@@ -1603,6 +1623,7 @@ internal class FileJobs(
                     continue
                 }
                 try {
+                    turn.check(i, book.name, path)
                     if (Remotes.isRemote(path)) shares!!.embed(path) else embedHere(embedder, book, reviewed)
                     done++
                     last = path

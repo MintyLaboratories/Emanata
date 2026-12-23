@@ -163,7 +163,8 @@ class InPlaceEmbed(
      * Writes [plan] into its book, unless the book changed since: what it overwrites kept
      * first, then the renames, the tail, the length, a sync and a check read back; any
      * failure puts the book back as it was before it is thrown (else [recover] does, at the
-     * next start). Keeps the book's time. Blocking.
+     * next start). Moves the book's time on by [TIME_STEP_MS]: written again, a book may come out
+     * at a size it had before, and size and time are what tells it changed. Blocking.
      */
     fun write(plan: Plan) {
         val book = plan.book
@@ -207,7 +208,7 @@ class InPlaceEmbed(
                 }
                 check(plan)
                 step(Step.CHECKED)
-                if (plan.modified > 0) book.setLastModified(plan.modified)
+                if (plan.modified > 0) book.setLastModified(plan.modified + TIME_STEP_MS)
             } catch (e: Exception) {
                 if (touched) {
                     try {
@@ -495,6 +496,9 @@ class InPlaceEmbed(
         private val ACTIVE: MutableSet<String> = Collections.synchronizedSet(HashSet())
 
         private const val SUFFIX = ".embed"
+
+        /** How far a write moves a book's time on: what FAT storage tells apart. */
+        private const val TIME_STEP_MS = 2_000L
 
         /**
          * Undoes the writes the app stopped midway, kept in [journals]: each book put back as it

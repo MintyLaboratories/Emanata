@@ -46,6 +46,15 @@ class RemoteFile(
     }
 
     /**
+     * Asks for its stat now ([fresh]), so that a file replaced since it was listed is not taken for
+     * the one before; what is known stays when its share does not answer. Nothing is asked of a
+     * catalog, whose own record of its books tells. Blocking.
+     */
+    fun refresh() {
+        if (!Remotes.isCatalog(where)) runCatching { fresh() }
+    }
+
+    /**
      * The bytes the file takes to fetch: as sure, else as only listed, else as its server tells on
      * opening it; 0 when nothing does. Blocking; throws when its stat cannot be had.
      */

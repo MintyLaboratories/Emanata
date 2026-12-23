@@ -4,10 +4,16 @@ import android.app.Application
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Transfer
+import minty.emanata.net.ChangeRefused
+import minty.emanata.net.Metered
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -102,6 +108,165 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertKeptFor(id, Transfer.child(Transfer.child(Transfer.child(card, "Series"), "Extras"), "01.cbz"))
         // The last copy gone, its lists go.
         delete(Transfer.child(card, "Series"))
+        assertForgotten(id)
+    }
+
+    private fun metered(on: Boolean) {
+        Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on) }
+        Metered.forget()
+    }
+
+    /** Moves the books [names] of the share's folder Far to the device as one queued operation. */
+    private fun moveHere(names: List<String>, largeOk: Boolean = false): FileWork.Outcome {
+        val items = names.map { FileClipboard.Item("/net/s1/Far/$it", false) }
+        return jobs.transfer(FileClipboard.Clip(items, move = true), folder("Near", false), items.map { FileJobs.Plan(it, it.name) }, Heard(), largeOk)
+    }
+
+    /** The connection turned metered while they waited, or between two. */
+    @Test
+    fun aQueuedMoveFollowsTheMeteredChoiceAtEachItem() {
+        val names = listOf("1.cbz", "2.cbz", "3.cbz")
+        val far = folder("Far", true)
+        prefs.meteredWarnMb = 1
+        try {
+            for (n in names) File(at(far), n).writeBytes(ByteArray(450_000) { n[0].code.toByte() })
+            metered(true)
+            prefs.meteredStart = MeteredStart.BLOCK
+            val blocked = moveHere(names) as FileWork.Outcome.Failed
+            assertEquals(RemoteException.Reason.METERED, (blocked.error as RemoteException).reason)
+            prefs.meteredStart = MeteredStart.ASK
+            // All three weigh more than may go unasked, though none does alone.
+            val held = moveHere(names) as FileWork.Outcome.Failed
+            assertEquals(FileProblem.Kind.LARGE to "1.cbz", (held.error as FileProblem).let { it.kind to it.name })
+            assertEquals(0, held.done)
+            assertEquals(names, at(far).list()!!.sorted())
+            assertEquals("back as a Paste", names.map { "$far/$it" }, FileClipboard.clips.value.last().items.map { it.path })
+            // What is left by then may.
+            metered(false)
+            fake.step = { what, done -> if (done && what == "remove Far/1.cbz") metered(true) }
+            assertEquals(3, (moveHere(names) as FileWork.Outcome.Done).count)
+            for (n in names) File(at(far), n).writeBytes(ByteArray(900_000))
+            File(tmp.root, "device/Near").deleteRecursively()
+            metered(false)
+            val part = moveHere(names) as FileWork.Outcome.Failed
+            assertEquals(1, part.done)
+            assertEquals(listOf("2.cbz", "3.cbz"), at(far).list()!!.sorted())
+            // Asked at the tap, and agreed to.
+            assertEquals(2, (moveHere(names.drop(1), largeOk = true) as FileWork.Outcome.Done).count)
+        } finally {
+            metered(false)
+            FileClipboard.clear()
+        }
+    }
+
+    @Test
+    fun aBookReplacedOnTheDeviceDuringItsMoveIsNotTakenForItsCopy() {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val first = write(series, "01.cbz", 1)
+        val ids = listOf(first, write(series, "02.cbz", 2)).map(::keep)
+        val shelf = folder("Other", true)
+        fake.step = { what, done -> if (done && what.startsWith("create") && what.endsWith("02.cbz")) at(first).writeBytes(bytes(900)) }
+        val moved = paste(series, shelf, move = true)
+        assertEquals(listOf("01.cbz"), moved.changed)
+        assertFalse("nothing else is left", moved.sourceLeft)
+        assertEquals(emptyList<String>(), moved.gone)
+        fake.step = { _, _ -> }
+        assertArrayEquals(bytes(900), at(first).readBytes())
+        val copy = "$shelf/Series/01.cbz"
+        assertArrayEquals(bytes(1), at(copy).readBytes())
+        fun assertAllFollowed() = ids.forEachIndexed { i, id -> assertFollowed(id, "$shelf/Series/0${i + 1}.cbz") }
+        assertAllFollowed()
+        // What is left goes before the copies were ever listed.
+        delete(series)
+        assertAllFollowed()
+        assertEquals(BookIds.peek(at(copy)), idOf(copy))
+        assertEquals(ids[0], idOf(copy))
+    }
+
+    /** As [assertKeptFor], whichever separator the device this runs on has. */
+    private fun assertFollowed(id: BookId, path: String) {
+        assertTrue(path, library.isFavorite(id))
+        assertEquals(path, library.historyFor(id)?.path?.replace(File.separatorChar, '/'))
+        assertEquals(path, listOf(1), library.bookmarksFor(id).map { it.page })
+    }
+
+    /** At its size, so only its time tells. */
+    @Test
+    fun aBookReplacedByOneOfItsSizeDuringItsCopyIsNotTakenForItsCopy() {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val first = write(series, "01.cbz", 1)
+        assertTrue(at(first).setLastModified(1_600_000_000_000L))
+        write(series, "02.cbz", 2)
+        val id = keep(first)
+        val shelf = folder("Other", true)
+        val new = ByteArray(bytes(1).size) { 3 }
+        fake.step = { what, done -> if (done && what.startsWith("create") && what.endsWith("02.cbz")) at(first).writeBytes(new) }
+        paste(series, shelf, move = false)
+        fake.step = { _, _ -> }
+        assertArrayEquals(new, at(first).readBytes())
+        val copy = "$shelf/Series/01.cbz"
+        assertEquals(id, idOf(copy))
+        // The new one goes; the copy still keeps the old one's.
+        delete(series)
+        assertFollowed(id, copy)
+    }
+
+    @Test
+    fun booksWhoseOriginalsWentFollowThoughOthersCouldNotBeDeleted() {
+        val series = Transfer.child(folder("Library", true), "Series")
+        val ids = (1..2).map { keep(write(series, "0$it.cbz", it)) }
+        val near = folder("Near", false)
+        fake.step = { what, done -> if (what == "remove Library/Series/01.cbz" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) }
+        val moved = paste(series, near, move = true)
+        fake.step = { _, _ -> }
+        assertTrue(moved.sourceLeft)
+        assertEquals(emptyList<String>(), moved.changed)
+        val copies = Transfer.child(near, "Series").replace(File.separatorChar, '/')
+        assertFollowed(ids[0], "$series/01.cbz")
+        assertFollowed(ids[1], "$copies/02.cbz")
+        delete(series)
+        for ((i, id) in ids.withIndex()) assertFollowed(id, "$copies/0${i + 1}.cbz")
+    }
+
+    /** Told whatever else the operation came to. */
+    @Test
+    fun aChangedOriginalIsToldThoughAnotherItemFailsOrTheMoveIsCanceled() {
+        val here = folder("Here", false)
+        val shelf = folder("Other", true)
+        for (cancel in listOf(false, true)) {
+            val book = write(here, "$cancel 1.cbz", 1)
+            val other = write(here, "$cancel 2.cbz", 2)
+            val heard = Heard()
+            // Once the copy is in place, only its original is left to go.
+            fake.step = { what, done ->
+                if (done && what.startsWith("rename") && what.endsWith("$cancel 1.cbz")) {
+                    at(book).writeBytes(bytes(900))
+                    if (cancel) heard.on = false else at(other).delete()
+                }
+            }
+            val items = listOf(book, other).map { FileClipboard.Item(it, false) }
+            val outcome = jobs.transfer(FileClipboard.Clip(items, move = true), shelf, items.map { FileJobs.Plan(it, it.name) }, heard)
+            fake.step = { _, _ -> }
+            assertEquals(1, if (cancel) (outcome as FileWork.Outcome.Canceled).done else (outcome as FileWork.Outcome.Failed).done)
+            assertEquals(listOf("$cancel 1.cbz"), outcome.changed)
+            assertFalse(outcome.sourceLeft)
+            assertArrayEquals(bytes(900), at(book).readBytes())
+        }
+        FileClipboard.clear()
+    }
+
+    @Test
+    fun aCopyOnAShareRemovedFromTheAppKeepsNothing() {
+        val far = write(folder("Far", true), "Book.cbz", 1)
+        // Listed, so known.
+        idOf(far)
+        val near = folder("Near", false)
+        paste(far, near, move = false)
+        val copy = Transfer.child(near, "Book.cbz")
+        val id = keep(copy)
+        assertEquals(mapOf(id to far), BookIds.elsewhere(setOf(id), copy))
+        Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        delete(copy)
         assertForgotten(id)
     }
 

@@ -22,6 +22,7 @@ import java.io.FileNotFoundException
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 
@@ -401,6 +402,24 @@ class TransferTest {
     }
 
     @Test
+    fun neverCopiesAFolderIntoItselfReachedThroughAnotherShare() {
+        Remotes.serve(listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2"))) { share -> if (share.id == "s1") fake else FakeRemoteFs(File(shareDir, "Shelf/Series")) }
+        val book = write(File(shareDir, "Shelf/001.cbz"), 40)
+        val inner = write(File(shareDir, "Shelf/Series/002.cbz"), 50)
+        for (move in listOf(true, false)) {
+            var opened = 0
+            // Else it would never end.
+            fake.step = { what, done -> if (what.startsWith("open") && !done) check(++opened < 10) { "Copied again and again" } }
+            val e = assertThrows("$move", FileProblem::class.java) { Transfer(pause = {}).run("/net/s1/Shelf", "/net/s2", "Shelf", move, replace = false) }
+            assertEquals(FileProblem.Kind.INTO_ITSELF, e.kind)
+            assertEquals(listOf("001.cbz", "Series"), names(File(shareDir, "Shelf")))
+            assertEquals(listOf("002.cbz"), names(File(shareDir, "Shelf/Series")))
+            assertArrayEquals(book, File(shareDir, "Shelf/001.cbz").readBytes())
+            assertArrayEquals(inner, File(shareDir, "Shelf/Series/002.cbz").readBytes())
+        }
+    }
+
+    @Test
     fun aCopyFromAShareToTheDeviceIsNotUndoneByAShareGoneSince() {
         val bytes = write(File(shareDir, "a.cbz"), 40)
         write(File(device, "a.cbz"), 20)
@@ -500,6 +519,55 @@ class TransferTest {
         assertTrue(result.sourceLeft)
         assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
         assertEquals(listOf("002.cbz"), names(File(device, "Series")))
+    }
+
+    /** Another device puts a new version of a book in place once this one copied it. */
+    @Test
+    fun aMoveKeepsABookReplacedAtItsSourceOnceCopied() {
+        write(File(shareDir, "Series/001.cbz"), 50_000)
+        write(File(shareDir, "Series/002.cbz"), 60_000)
+        var new = ByteArray(0)
+        fake.step = { what, done -> if (what == "open Series/002.cbz" && !done && new.isEmpty()) new = write(File(shareDir, "Series/001.cbz"), 70_000) }
+        val result = Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false)
+        assertTrue(result.sourceLeft)
+        assertEquals(listOf("001.cbz"), result.changed)
+        assertFalse(result.undeleted)
+        assertEquals(listOf("/net/s1/Series/002.cbz"), result.gone)
+        assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
+        assertArrayEquals(new, File(shareDir, "Series/001.cbz").readBytes())
+        assertEquals(listOf("001.cbz", "002.cbz"), names(File(device, "Series")))
+    }
+
+    @Test
+    fun aMoveTellsWhatItCouldNotDeleteFromWhatWent() {
+        for (n in listOf("Series/001.cbz", "Series/002.cbz", "Series/Extras/003.cbz")) write(File(shareDir, n), 5_000)
+        fake.step = { what, done -> if (what == "remove Series/001.cbz" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) }
+        val result = Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false)
+        assertTrue(result.sourceLeft && result.undeleted)
+        assertEquals(emptyList<String>(), result.changed)
+        assertEquals("a folder's alone for all in it", setOf("/net/s1/Series/002.cbz", "/net/s1/Series/Extras"), result.gone.toSet())
+        assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
+    }
+
+    /** Written over in place, by one of the same size too: what was read is part old, part new. */
+    @Test
+    fun aBookWrittenOverWhileAMoveReadsItFailsTheMove() {
+        for (size in listOf(3_000_000, 3_500_000)) {
+            val book = File(shareDir, "big.cbz")
+            write(book, 3_000_000)
+            book.setLastModified(1_600_000_000_000L)
+            val new = Random(9).nextBytes(size)
+            var written = false
+            // Never shorter meanwhile.
+            fun writeOver() = RandomAccessFile(book, "rw").use { it.write(new) }.also { written = true }
+            val e = assertThrows("$size", FileProblem::class.java) {
+                Transfer(progress = { done, _ -> if (done > 0 && !written) writeOver() })
+                    .run("/net/s1/big.cbz", device.path, "big.cbz", move = true, replace = false)
+            }
+            assertEquals(FileProblem.Kind.CHANGED to "big.cbz", e.kind to e.name)
+            assertArrayEquals(new, book.readBytes())
+            assertEquals(emptyList<String>(), names(device))
+        }
     }
 
     @Test

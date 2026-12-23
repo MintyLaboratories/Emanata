@@ -25,6 +25,7 @@ import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.ConvertRates
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.DocTree
@@ -33,6 +34,7 @@ import minty.emanata.net.FakeWeb
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.RemoteCache
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
@@ -252,6 +254,36 @@ class FileActionsShareConvertTest {
         sheet("/net/s1/Book.cbr").go()
         settle()
         assertTrue(File(shared, "Book.cbz").isFile)
+    }
+
+    private object Going : FileWork.Progress {
+        override val alive get() = true
+        override fun report(done: Long, total: Long) = Unit
+        override fun stoppable(can: Boolean) = Unit
+        override fun item(name: String, index: Int, count: Int) = Unit
+    }
+
+    /** Started off one, and metered by its turn: every kind of Convert stops before a book there. */
+    @Test
+    fun aQueuedConvertFollowsTheMeteredChoiceAtItsTurn() {
+        val library = Library(context)
+        val jobs = FileJobs(context, library, prefs)
+        val book = cbz()
+        folder("Loose")
+        val before = names()
+        metered(true)
+        prefs.meteredWarnMb = 1
+        fun run(largeOk: Boolean) = listOf<(FileWork.Progress) -> FileWork.Outcome>(
+            { p -> jobs.rebuild(listOf(book), FileJobs.Rebuild.REPACK, false, false, jobs.look(listOf(book)), p, writeBack = setOf("s1"), largeOk = largeOk) },
+            { p -> jobs.pack(listOf(FileJobs.PackPlan("/net/s1/Loose", "Loose.cbz")), false, jobs.look(listOf("/net/s1/Loose")), p, writeBack = setOf("s1"), largeOk = largeOk) },
+            { p -> jobs.embedInPlace(listOf(book), emptyMap(), jobs.look(listOf(book)), p, largeOk = largeOk) }
+        ).map { work -> work(Going) }
+        for (outcome in run(largeOk = false)) assertEquals(FileProblem.Kind.LARGE, ((outcome as FileWork.Outcome.Failed).error as FileProblem).kind)
+        prefs.meteredStart = MeteredStart.BLOCK
+        for (outcome in run(largeOk = true)) assertEquals(RemoteException.Reason.METERED, ((outcome as FileWork.Outcome.Failed).error as RemoteException).reason)
+        assertEquals(before, names())
+        prefs.meteredStart = MeteredStart.ASK
+        for (outcome in run(largeOk = true)) assertTrue("$outcome", outcome is FileWork.Outcome.Done)
     }
 
     @Test

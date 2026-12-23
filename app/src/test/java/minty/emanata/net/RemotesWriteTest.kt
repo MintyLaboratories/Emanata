@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.data.BookIdBytes
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -47,6 +48,24 @@ class RemotesWriteTest {
         assertNull(Remotes.cachedList("/net/s1/Series"))
         assertNull(Remotes.cachedList("/net/s1"))
         assertEquals(listOf("001.cbz"), Remotes.list("/net/s1/Other").map { it.name })
+    }
+
+    /** A new file may have the size and time of the one before: read anew. */
+    @Test
+    fun theEndsReadOfAFileAreForgottenAsItChanges() {
+        val path = "/net/s1/Series/001.cbz"
+        val changes = listOf<() -> Unit>(
+            { Remotes.rename(path, "/net/s1/a.cbz") }, { Remotes.create(path, ByteArrayInputStream(ByteArray(10)), 10) },
+            { Remotes.remove(path) }, { Remotes.delete("/net/s1/Series") }
+        )
+        for (change in changes) {
+            FileEnds.put(path, 10, 5, ByteArray(BookIdBytes.length(10)))
+            FileEnds.put("/net/s1/Series 2/001.cbz", 10, 5, ByteArray(BookIdBytes.length(10)))
+            assertNotNull(FileEnds.head(path, 10, 5, 4))
+            change()
+            assertNull(FileEnds.head(path, 10, 5, 4))
+        }
+        assertNotNull(FileEnds.head("/net/s1/Series 2/001.cbz", 10, 5, 4))
     }
 
     @Test

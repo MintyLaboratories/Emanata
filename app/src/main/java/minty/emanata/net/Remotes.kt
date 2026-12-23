@@ -581,9 +581,11 @@ object Remotes {
         }
     }
 
-    /** Forgets what was found at and below [path], and the kept listings of its folder and of itself. */
+    /** Forgets what was found and read at and below [path], and the kept listings of its folder and of itself. */
     private fun changedAt(path: String) {
         val base = path.trimEnd('/')
+        // A file put there may have the size and time of the one before.
+        FileEnds.forget(base)
         synchronized(this) {
             changes++
             stats.keys.removeAll { it == base || it.startsWith("$base/") }

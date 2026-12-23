@@ -42,6 +42,9 @@ object FileEnds {
         return ends.layout.copyOfRange(BookIdBytes.SIZE_BYTES, BookIdBytes.SIZE_BYTES + n)
     }
 
+    /** Forgets the ends of what is at [path] and below it, changed there. */
+    fun forget(path: String) = synchronized(kept) { kept.keys.removeAll { it == path || it.startsWith("$path/") } }
+
     /** Forgets everything kept. */
     fun clear() = synchronized(kept) { kept.clear() }
 }

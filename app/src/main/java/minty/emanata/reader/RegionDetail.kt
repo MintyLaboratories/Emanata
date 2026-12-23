@@ -30,13 +30,7 @@ class OrientedRegions(private val raw: RegionReader, private val orientation: In
 
     override fun read(left: Int, top: Int, right: Int, bottom: Int, sample: Int): Bitmap {
         val r = stored(orientation, raw.width, raw.height, left, top, right, bottom)
-        val pixels = raw.read(r[0], r[1], r[2], r[3], sample)
-        if (orientation == 1) return pixels
-        val m = Matrix()
-        m.setValues(floatArrayOf(TURNS[orientation][0], TURNS[orientation][1], 0f, TURNS[orientation][2], TURNS[orientation][3], 0f, 0f, 0f, 1f))
-        val shown = Bitmap.createBitmap(pixels, 0, 0, pixels.width, pixels.height, m, false)
-        if (shown !== pixels) pixels.recycle()
-        return shown
+        return turned(raw.read(r[0], r[1], r[2], r[3], sample), orientation)
     }
 
     override fun close() = raw.close()
@@ -54,6 +48,16 @@ class OrientedRegions(private val raw: RegionReader, private val orientation: In
             floatArrayOf(0f, -1f, -1f, 0f),
             floatArrayOf(0f, 1f, -1f, 0f)
         )
+
+        /** [pixels] as stored, turned and mirrored as [orientation] shows them; recycled unless they are the result. */
+        fun turned(pixels: Bitmap, orientation: Int): Bitmap {
+            if (orientation !in 2..8) return pixels
+            val turn = TURNS[orientation]
+            val m = Matrix().apply { setValues(floatArrayOf(turn[0], turn[1], 0f, turn[2], turn[3], 0f, 0f, 0f, 1f)) }
+            val shown = Bitmap.createBitmap(pixels, 0, 0, pixels.width, pixels.height, m, false)
+            if (shown !== pixels) pixels.recycle()
+            return shown
+        }
 
         /**
          * `[left, top, right, bottom]` of a [w] x [h] stored image under the rectangle

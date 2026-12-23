@@ -26,20 +26,29 @@ object TestImages {
         return out.toByteArray()
     }
 
+    /** The APP1 segment of a JPEG holding its EXIF [orientation]. */
+    private fun exif(orientation: Int, little: Boolean = true): ByteArray {
+        fun u16(v: Int) = if (little) bytes(v, v shr 8) else bytes(v shr 8, v)
+        fun u32(v: Int) = if (little) bytes(v, v shr 8, v shr 16, v shr 24) else bytes(v shr 24, v shr 16, v shr 8, v)
+        val tiff = (if (little) "II".toByteArray() + u16(42) else "MM".toByteArray() + u16(42)) + u32(8) +
+            u16(2) + u16(0x010F) + u16(2) + u32(4) + u32(0) + u16(0x0112) + u16(3) + u32(1) + u16(orientation) + u16(0) + u32(0)
+        val body = "Exif".toByteArray() + bytes(0, 0) + tiff
+        return bytes(0xFF, 0xE1, (body.size + 2) shr 8, body.size + 2) + body
+    }
+
+    /** [jpeg] with an EXIF [orientation], then [padding] segments of 40,000 bytes before the rest. */
+    fun oriented(jpeg: ByteArray, orientation: Int, padding: Int = 0): ByteArray {
+        val pad = bytes(0xFF, 0xE2, 40_000 shr 8, 40_000) + ByteArray(40_000 - 2)
+        return (0 until padding).fold(jpeg.copyOf(2) + exif(orientation)) { out, _ -> out + pad } + jpeg.copyOfRange(2, jpeg.size)
+    }
+
     /** A JPEG's markers up to its frame header: [w] x [h], an EXIF [orientation] when given. */
     fun jpegHead(w: Int, h: Int, orientation: Int? = null, little: Boolean = true, sof: Int = 0xC0): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(bytes(0xFF, 0xD8))
         // JFIF, then a quantization table: segments the parser steps over.
         out.write(bytes(0xFF, 0xE0, 0x00, 0x10) + "JFIF".toByteArray() + ByteArray(10))
-        if (orientation != null) {
-            fun u16(v: Int) = if (little) bytes(v, v shr 8) else bytes(v shr 8, v)
-            fun u32(v: Int) = if (little) bytes(v, v shr 8, v shr 16, v shr 24) else bytes(v shr 24, v shr 16, v shr 8, v)
-            val tiff = (if (little) "II".toByteArray() + u16(42) else "MM".toByteArray() + u16(42)) + u32(8) +
-                u16(2) + u16(0x010F) + u16(2) + u32(4) + u32(0) + u16(0x0112) + u16(3) + u32(1) + u16(orientation) + u16(0) + u32(0)
-            val body = "Exif".toByteArray() + bytes(0, 0) + tiff
-            out.write(bytes(0xFF, 0xE1, (body.size + 2) shr 8, body.size + 2) + body)
-        }
+        if (orientation != null) out.write(exif(orientation, little))
         out.write(bytes(0xFF, 0xDB, 0x00, 0x43) + ByteArray(0x41))
         out.write(bytes(0xFF, 0xFF, 0xFF, sof, 0x00, 0x11, 0x08, h shr 8, h, w shr 8, w, 0x03) + ByteArray(9))
         out.write(bytes(0xFF, 0xDA, 0x00, 0x0C) + ByteArray(10))

@@ -5,7 +5,7 @@ package minty.emanata.ai
  * its pages alone. Only the built-in quick cleanups are suggested: they need no download.
  */
 object AiSuggestion {
-    /** JPEG pages below this quality ([JpegQuality]) are worth cleaning up: the user's choice, not measured. */
+    /** JPEG pages below this quality ([JpegQuality]) are worth cleaning up; a chosen limit. */
     const val QUALITY = 90
 
     /** How many pages are judged. */

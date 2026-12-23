@@ -9,9 +9,12 @@ import java.text.Normalizer
  * - the last components compare stem first, then extension (`X-156.jpg` before
  *   `X-156-157.jpg`);
  * - ASCII digit runs compare numerically, ignoring leading zeros;
- * - other text compares case-insensitively by code point after NFC, and a name
+ * - other text compares case-insensitively by UTF-16 code unit after NFC, and a name
  *   that ends first sorts first (`156` < `156b` < `157`, `000_` < `000a`);
  * - ties fall back to the raw strings, so the order is total and deterministic.
+ *
+ * The hash that binds embedded data to a book's pages takes them in this order
+ * ([minty.emanata.meta.PagesHash]): changing it needs a new version of that hash.
  *
  * Built from a lambda (rather than an `object : Comparator`) because [Comparator] is
  * a functional interface.

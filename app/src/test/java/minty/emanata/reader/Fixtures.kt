@@ -152,7 +152,8 @@ object Fixtures {
      * [redirect] stores entry i without data, as a redirection of that type (1-3 links, 4 a hard
      * link, 5 a copy) to the name given; its contents tell only the size and CRC noted.
      * [volume] marks the archive one volume of a set; [restOf] makes entry i the rest of a file
-     * of that many bytes begun in the volume before.
+     * of that many bytes begun in the volume before; [declared] is the unpacked size entry i's
+     * header gives, its contents' when null.
      */
     fun rar5Bytes(
         vararg entries: Pair<String, ByteArray>,
@@ -162,7 +163,8 @@ object Fixtures {
         dictBits: (Int) -> Int = { 0 },
         redirect: (Int) -> Pair<Int, String>? = { null },
         volume: Boolean = false,
-        restOf: (Int) -> Int? = { null }
+        restOf: (Int) -> Int? = { null },
+        declared: (Int) -> Int? = restOf
     ): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(bytes(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00))
@@ -186,7 +188,7 @@ object Fixtures {
             val split = if (restOf(i) != null) 0x0008 else 0
             val lead = if (record.isNotEmpty()) VarBytes().v(2).v(0x0003 or split).v(record.size.toLong()) else VarBytes().v(2).v(0x0002 or split)
             val head = lead.v(data.size.toLong()) // type, extra and data areas, data size
-                .v(0x0004).v((restOf(i) ?: content.size).toLong()).v(0x20) // CRC present, unpacked size, attributes
+                .v(0x0004).v((declared(i) ?: content.size).toLong()).v(0x20) // CRC present, unpacked size, attributes
                 .u32(crc(content))
                 .v(dictBits(i).toLong() shl 10 or linked).v(0) // stored with that dictionary, Windows
                 .v(name.size.toLong()).raw(name).raw(record).bytes()

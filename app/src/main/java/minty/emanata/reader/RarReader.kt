@@ -38,6 +38,7 @@ internal class RefusedRar(message: String) : IOException(message)
  *   An archive without any, or with an encrypted entry, does not open (IOException).
  * - One volume of a set is [incomplete] too: the others hold the rest of the pages, one of them
  *   possibly split between two volumes. libarchive passes over the end of one begun in the volume before.
+ * - An entry that ends before its size fails: libarchive ends a RAR 5 one cut short without an error.
  * - Reads are serialized, first come, first served: a libarchive handle is used by one thread
  *   at a time. Closing never waits: it closes the channel, so a read under way fails, and that
  *   read frees its handle when it ends.
@@ -198,7 +199,7 @@ class RarReader private constructor(
             moveTo(ordinal, stored[entry.index])
             source?.chunk = chunk
             try {
-                block(EntryStream(handle, generation))
+                block(EntryStream(handle, generation, entry.size))
             } finally {
                 // Not solid: the next read opens a handle of its own; this one's memory goes now.
                 // Closed meanwhile: close() did not wait for this read, so its handle goes here.
@@ -287,8 +288,10 @@ class RarReader private constructor(
         source = null
     }
 
-    /** The current entry's data on handle [h], while it is the one opened [opened]th. */
-    private inner class EntryStream(private val h: Long, private val opened: Int) : InputStream() {
+    /** The current entry's data, [size] bytes (-1 unknown), on handle [h], while it is the one opened [opened]th. */
+    private inner class EntryStream(private val h: Long, private val opened: Int, private val size: Long) : InputStream() {
+        private var given = 0L
+
         override fun read(): Int {
             val one = ByteArray(1)
             return if (read(one, 0, 1) <= 0) -1 else one[0].toInt() and 0xFF
@@ -298,7 +301,11 @@ class RarReader private constructor(
             Objects.checkFromIndexSize(off, len, b.size)
             if (len == 0) return 0
             if (handle == 0L || generation != opened) throw IOException("Entry no longer open")
-            return native { engine.read(h, b, off, len) }
+            return native {
+                val n = engine.read(h, b, off, len)
+                if (n < 0 && given < size) throw IOException("Entry ends at $given of $size bytes")
+                n.also { if (it > 0) given += it }
+            }
         }
     }
 

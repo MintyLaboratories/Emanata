@@ -394,6 +394,20 @@ class RarReaderTest {
     }
 
     @Test
+    fun anEntryThatEndsBeforeItsSizeFailsWhenRead() {
+        // libarchive ends a compressed RAR 5 entry cut short without an error, as the engine here ends this one.
+        for (solid in listOf(false, true)) {
+            RarReader(file(Fixtures.rar5Bytes(*big, solid = solid, declared = { if (it == 1) big[1].second.size + 1 else null }))).use { r ->
+                assertThrows("solid $solid", IOException::class.java) { r.bytes(1) }
+                assertArrayEquals(big[0].second, r.bytes(0))
+                assertArrayEquals(big[2].second, r.bytes(2))
+                // Its first bytes alone read.
+                assertArrayEquals(big[1].second.copyOf(100), r.readHead(r.entries[1], 100))
+            }
+        }
+    }
+
+    @Test
     fun aVolumeOfASetIsIncomplete() {
         // Whole pages only, then the rest of a page begun in the volume before, which is not listed.
         val whole = listOf(

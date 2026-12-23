@@ -244,4 +244,18 @@ class PageWorkTiffTest {
         assertThrows(PageWork.Unconverted::class.java) { work.compatible(fixture("jpeg-rgb.tif")) }
         assertThrows(PageWork.Unconverted::class.java) { work.compatible("II".toByteArray() + byteArrayOf(42, 0, 99, 0, 0, 0)) }
     }
+    @Test
+    fun aTiffWithAStripThatEndsEarlyStays() {
+        // Strips of 5 rows; the second says it holds 10 bytes.
+        val page = fixture("rgb-none-strips.tif")
+        val b = ByteBuffer.wrap(page)
+        val ifd = b.getInt(4)
+        val counts = (0 until b.getShort(ifd)).map { ifd + 2 + 12 * it }.single { b.getShort(it).toInt() == 279 }
+        b.putShort(b.getInt(counts + 8) + 2, 10)
+        assertEquals("what the reader shows", 23, shown(page).height)
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(page) }
+        val jxl = FakeJxl()
+        assertNull(PageWork(jxl, images).compact(page))
+        assertEquals(0, jxl.encodes)
+    }
 }

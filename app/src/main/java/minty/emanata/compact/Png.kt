@@ -3,6 +3,7 @@ package minty.emanata.compact
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.util.zip.CRC32
+import java.util.zip.DataFormatException
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.Inflater
@@ -113,6 +114,53 @@ object Png {
             prev = line
         }
         return Pixels(width, height, channels, bits, out)
+    }
+
+    /** True when the image data of [png], of any layout, is undamaged and holds every row. */
+    fun whole(png: ByteArray): Boolean {
+        if (png.size < 33) return false
+        val width = be32(png, 16)
+        val height = be32(png, 20)
+        val samples = when (png[25].toInt()) {
+            2 -> 3
+            4 -> 2
+            6 -> 4
+            else -> 1
+        }
+        val bits = samples * (png[24].toInt() and 0xFF)
+        if (width <= 0 || height <= 0 || bits <= 0) return false
+        // Each pass's row bytes and rows: one pass, or Adam7's seven.
+        val passes = (if (png[28].toInt() == 0) listOf(intArrayOf(0, 0, 1, 1)) else ADAM7).map { (x, y, dx, dy) ->
+            val columns = (width - x + dx - 1) / dx
+            val rows = (height - y + dy - 1) / dy
+            if (columns <= 0) 0L to 0 else (columns.toLong() * bits + 7) / 8 to rows
+        }
+        var left = passes.sumOf { (row, rows) -> (row + 1) * (if (row == 0L) 0 else rows) }
+        val inflater = Inflater()
+        val out = ByteArray(64 * 1024)
+        try {
+            var at = 8
+            while (left > 0 && at + 12 <= png.size) {
+                val length = be32(png, at)
+                if (length < 0 || length > png.size - at - 12) return false
+                if (String(png, at + 4, 4, Charsets.ISO_8859_1) == "IDAT") {
+                    val crc = CRC32().apply { update(png, at + 4, length + 4) }
+                    if (crc.value.toInt() != be32(png, at + 8 + length)) return false
+                    inflater.setInput(png, at + 8, length)
+                    while (left > 0) {
+                        val got = inflater.inflate(out)
+                        if (got == 0) break
+                        left -= got
+                    }
+                }
+                at += 12 + length
+            }
+        } catch (e: DataFormatException) {
+            return false
+        } finally {
+            inflater.end()
+        }
+        return left <= 0
     }
 
     /** Each row with the filter that leaves the smallest sum of absolute values, PNG's usual guess at what deflates best. */
@@ -231,6 +279,12 @@ object Png {
 
     /** PNG color types for 1 to 4 channels: gray, gray and alpha, RGB, RGBA. */
     private val COLOR_TYPES = intArrayOf(0, 4, 2, 6)
+
+    /** An interlaced PNG's passes: first column and row, and the steps between them. */
+    private val ADAM7 = listOf(
+        intArrayOf(0, 0, 8, 8), intArrayOf(4, 0, 8, 8), intArrayOf(0, 4, 4, 8), intArrayOf(2, 0, 4, 4),
+        intArrayOf(0, 2, 2, 4), intArrayOf(1, 0, 2, 2), intArrayOf(0, 1, 1, 2)
+    )
 
     private const val ICC_NAME = "ICC profile"
 }

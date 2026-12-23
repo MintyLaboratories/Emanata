@@ -11,10 +11,15 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Random
 import java.util.zip.CRC32
+import javax.imageio.IIOImage
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 
 /** Pages are told apart by their bytes: what may be stored anew losslessly, and what is left alone. */
 class PageProbeTest {
@@ -134,5 +139,42 @@ class PageProbeTest {
         assertFalse(PageProbe.jxlHoldsJpeg(jxl.encode(ByteArray(6), 2, 1, 3, 8, null, 7)))
         assertEquals(PageForm.JPEG, PageProbe.formOf(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0)))
         assertEquals(PageForm.OTHER, PageProbe.formOf("GIF89a....".toByteArray()))
+    }
+
+    private fun written(kind: String, type: Int, interlaced: Boolean = false): ByteArray {
+        val image = BufferedImage(61, 47, type)
+        val random = Random(3)
+        for (y in 0 until 47) for (x in 0 until 61) image.setRGB(x, y, random.nextInt())
+        val writer = ImageIO.getImageWritersByFormatName(kind).next()
+        val out = ByteArrayOutputStream()
+        ImageIO.createImageOutputStream(out).use { stream ->
+            writer.output = stream
+            val param = writer.defaultWriteParam
+            if (interlaced) param.progressiveMode = ImageWriteParam.MODE_DEFAULT
+            writer.write(null, IIOImage(image, null, null), param)
+        }
+        writer.dispose()
+        return out.toByteArray()
+    }
+
+    @Test
+    fun aPageCutShortOrDamagedIsNotWhole() {
+        val png = "png"
+        val pages = listOf(
+            written(png, BufferedImage.TYPE_INT_RGB), written(png, BufferedImage.TYPE_INT_ARGB), written(png, BufferedImage.TYPE_BYTE_GRAY),
+            written(png, BufferedImage.TYPE_BYTE_BINARY), written(png, BufferedImage.TYPE_BYTE_INDEXED),
+            written(png, BufferedImage.TYPE_INT_RGB, interlaced = true), written(png, BufferedImage.TYPE_BYTE_BINARY, interlaced = true),
+            written("bmp", BufferedImage.TYPE_INT_RGB), written("bmp", BufferedImage.TYPE_BYTE_BINARY),
+            written("jpg", BufferedImage.TYPE_INT_RGB), tiff("rgb-none-strips.tif"),
+            FakeImages().webp(Pixels(9, 9, 4, 8, ByteArray(9 * 9 * 4) { it.toByte() }), lossless = true, quality = 100)!!
+        )
+        for ((i, page) in pages.withIndex()) {
+            assertTrue("page $i", PageProbe.whole(page))
+            assertFalse("page $i cut", PageProbe.whole(page.copyOf(page.size * 6 / 10)))
+        }
+        // One byte of the image data changed.
+        val damaged = pages[0].copyOf().also { it[it.size / 2] = (it[it.size / 2] + 1).toByte() }
+        assertFalse(PageProbe.whole(damaged))
+        assertTrue("not told here", PageProbe.whole("GIF89a....".toByteArray()))
     }
 }

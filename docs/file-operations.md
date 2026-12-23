@@ -281,6 +281,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 - Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile is left alone.
 - A page is replaced only when smaller.
+- A page cut short or damaged stays, so it can still be told and replaced.
 - Lossy pages (lossy WebP, AVIF, HEIF, lossy JPEG XL), GIF, PNG of 16 bits and animations are never touched.
 - So a book may mix formats, always pixel-perfect and never larger.
 

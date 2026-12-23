@@ -328,17 +328,17 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         null
     }
 
-    /** A lossless page's pixels as stored; null unless decoded exactly. */
+    /** A lossless page's pixels as stored; null unless decoded exactly and whole. */
     private fun exactPixels(page: ByteArray): Pixels? =
-        if (ImageKind.sniff(page) != ImageKind.TIFF) images.decode(page)?.seenIn(page)
+        if (ImageKind.sniff(page) != ImageKind.TIFF) page.takeIf(PageProbe::whole)?.let(images::decode)?.seenIn(page)
         else tiff(page)?.also { if (Tiff.icc(Tiff.ByteInput(page)) == null) it.seenIn(page) }
 
-    /** A TIFF that decodes exactly ([Tiff.exact]) as RGBA. */
+    /** A TIFF as the reader shows it, as RGBA; null unless it decodes whole. */
     private fun tiff(page: ByteArray): Pixels? = try {
         val input = Tiff.ByteInput(page)
         val p = Tiff.page(input)
         val out = ByteArray(p.width * p.height * 4)
-        Tiff.decode(input, p, 1, { _, _ -> throw IllegalStateException("JPEG in TIFF") }) { x, y, pixels, count ->
+        Tiff.decode(input, p, 1, { _, _ -> throw IllegalStateException("JPEG in TIFF") }, whole = true) { x, y, pixels, count ->
             var o = (y * p.width + x) * 4
             for (i in 0 until count) {
                 val c = pixels[i]

@@ -109,6 +109,58 @@ object PageProbe {
     }
 
     /**
+     * True when page [bytes] hold their whole image, as far as that is told here: decoders give
+     * what there is of a file cut short or damaged as if it were all. A PNG's data inflates to
+     * every row, a BMP, WebP or JPEG does not end early, and a TIFF's strips and tiles all decode
+     * ([Tiff.whole]); any other format is taken as whole.
+     */
+    fun whole(bytes: ByteArray): Boolean = when (ImageKind.sniff(bytes)) {
+        ImageKind.PNG -> Png.whole(bytes)
+        ImageKind.BMP -> bmpWhole(bytes)
+        ImageKind.WEBP -> bytes.size >= 12 && (le32(bytes, 4).toLong() and 0xFFFFFFFFL) + 8 <= bytes.size
+        ImageKind.JPEG -> jpegWhole(bytes)
+        ImageKind.TIFF -> Tiff.whole(Tiff.ByteInput(bytes))
+        else -> true
+    }
+
+    /** True when BMP [b] reaches the end of its pixels: its rows', or of compressed ones the length its header gives. */
+    private fun bmpWhole(b: ByteArray): Boolean {
+        if (b.size < 26) return false
+        val start = le32(b, 10).toLong() and 0xFFFFFFFFL
+        // OS/2's header: sizes of 16 bits, never compressed.
+        val old = le32(b, 14) == 12
+        if (!old && b.size < 38) return false
+        fun le16(at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
+        val width = (if (old) le16(18) else le32(b, 18)).toLong()
+        val height = Math.abs((if (old) le16(20) else le32(b, 22)).toLong())
+        val bits = le16(if (old) 24 else 28)
+        val packed = !old && le32(b, 30) !in BMP_PLAIN
+        val data = if (packed) le32(b, 34).toLong() and 0xFFFFFFFFL else (width * bits + 31) / 32 * 4 * height
+        return start + data <= b.size
+    }
+
+    /** True when JPEG [b] has an end marker after its first scan starts; also when its segments are not as a JPEG's. */
+    private fun jpegWhole(b: ByteArray): Boolean {
+        var at = 2
+        while (at + 4 <= b.size) {
+            if (b[at] != 0xFF.toByte()) return true
+            val marker = b[at + 1].toInt() and 0xFF
+            if (marker == 0xFF) {
+                at++
+                continue
+            }
+            if (marker == 0xDA) {
+                for (i in at + 2 until b.size - 1) if (b[i] == 0xFF.toByte() && b[i + 1] == 0xD9.toByte()) return true
+                return false
+            }
+            val length = be16(b, at + 2)
+            if (length < 2) return true
+            at += 2 + length
+        }
+        return false
+    }
+
+    /**
      * Width and height of a page as it is shown, by its header: [sizeOf], an AVIF or HEIF turned
      * as it says; null where its metadata may turn or crop it otherwise.
      */
@@ -278,6 +330,9 @@ object PageProbe {
 
     private fun le32(b: ByteArray, at: Int): Int =
         (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8) or ((b[at + 2].toInt() and 0xFF) shl 16) or ((b[at + 3].toInt() and 0xFF) shl 24)
+
+    /** BMP compressions of rows stored at full length: none, and with bit masks. */
+    private val BMP_PLAIN = setOf(0, 3, 6)
 
     /** Bytes of an AVIF or HEIF searched for its size: its `meta` box comes first. */
     private const val ISO_SCAN = 64 * 1024

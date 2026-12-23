@@ -3545,7 +3545,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menuButtons = buttons
         // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
         searchInMenu = ToolbarButton.SEARCH !in buttons
-        val merged = ToolbarRoom.sharesSortAndFilter(buttons, resources.configuration.screenWidthDp, Compact.textScale(resources))
+        val merged = ToolbarRoom.sharesSortAndFilter(buttons, resources.configuration.screenWidthDp, Compact.textScale(resources) * uiFont.width)
         if (merged) {
             menu.add(Menu.NONE, R.id.menu_bar_sort_filter, buttons.indexOfFirst { it in ToolbarRoom.SORT_FILTER }, R.string.menu_sort_filter)
                 .setIcon(R.drawable.ic_sort_filter).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)

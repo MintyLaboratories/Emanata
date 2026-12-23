@@ -13,6 +13,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.PageFormat
 import minty.emanata.reader.SpreadSeams
+import minty.emanata.reader.Tiff
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CancellationException
 
@@ -39,7 +40,7 @@ class UpscaleStopped(val why: Why, val book: String = "", cause: Throwable? = nu
 /**
  * One book's pages through [chain] on [ai], each then lossy JPEG XL ([LossyJxl] at [quality]
  * and [effort]), for [Compactor.Request.convert]. A page finished before ([pages]) is not made
- * again. Animated pages, those with transparency, those that do not decode and those the
+ * again. Animated pages, those with transparency, those that do not decode whole and those the
  * output cap's rules leave out ([UpscaleChain.enlarges]) throw [PageWork.Unconverted]: they stay
  * as they are, byte for byte. While heat, battery saver, a reader or a model's download holds
  * it back, it waits, telling [paused] why; a page stopped so is made from its start later.
@@ -86,6 +87,8 @@ class UpscaleWork(
     /** [page], an image file's bytes, upscaled. */
     fun make(page: ByteArray): PageWork.Made {
         if (animated(page, jxl)) throw PageWork.Unconverted("Animated")
+        // What is missing would be missing from the new page too, unseen.
+        if (!PageProbe.whole(page) || (ImageKind.sniff(page) == ImageKind.TIFF && !Tiff.alone(Tiff.ByteInput(page)))) throw PageWork.Unconverted("Not whole")
         try {
             val key = keyOf(page)
             val done = pages.get(key) ?: pages.put(key, encoded(page, key))

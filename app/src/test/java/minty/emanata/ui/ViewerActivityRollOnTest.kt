@@ -23,6 +23,7 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
+import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
@@ -42,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
@@ -139,6 +141,21 @@ class ViewerActivityRollOnTest {
     fun theToolbarNamesTheBookScrolledInto() {
         val viewer = rollOn()
         assertEquals("b", viewer.findViewById<Toolbar>(R.id.viewer_toolbar).title.toString())
+    }
+
+    @Test
+    fun aDamagedNextChapterSaysPagesMayBeMissingOnceReached() {
+        val pages = Array(4) { Fixtures.entry("p%02d.png".format(it), TestImages.png(12, 80)) }
+        // The last page's header, after the RAR's signature, main header and the pages before it.
+        val header = 7 + 13 + pages.take(3).sumOf { (name, bytes) -> 32 + name.length + bytes.size }
+        val damaged = Fixtures.rar4Bytes(*pages).also { it[header] = (it[header] + 1).toByte() }
+        assertTrue(second.delete())
+        second = File(second.parentFile, "b.cbr").apply { writeBytes(damaged) }
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+        assertNull("not before it is reached", ShadowToast.getTextOfLatestToast())
+        viewer.scrollUntil("the second book open") { viewer.openPath() == second.absolutePath }
+        assertEquals(context.getString(R.string.book_incomplete), ShadowToast.getTextOfLatestToast())
     }
 
     @Test

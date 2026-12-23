@@ -911,4 +911,14 @@ class ThumbsTest {
         assertEquals(200, large.width)
         assertTrue(File(context.cacheDir, "covers").listFiles()!!.size == 2)
     }
+
+    @Test
+    fun aFolderOfImagesShowsItsFirstInNaturalOrder() {
+        val dir = File(context.cacheDir, "Chapter").apply { mkdirs() }
+        // Listed by name, 10 comes before 2.
+        File(dir, "10.png").writeBytes(png(Color.BLUE))
+        File(dir, "2.png").writeBytes(png(Color.RED))
+        val folder = BookEntry(dir, dir.name, true, EntryType.OTHER, 0, dir.lastModified())
+        assertEquals(Color.RED, Thumbs.load(context, folder, "UTF-8", 100, 150)!!.getPixel(50, 75))
+    }
 }

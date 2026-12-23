@@ -285,6 +285,8 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 - Of the lossless pages, only those in sRGB are converted, and PNGs with a color profile: these are read as stored and the profile kept as it is. A lossless WebP with a color profile is left alone.
 - A page is replaced only when smaller.
+- A page over 40 megapixels stays: the reader refuses JPEG XL that large, but shows the JPEG or PNG.
+- A page cut short or damaged stays, so it can still be told and replaced.
 - Lossy pages (lossy WebP, AVIF, HEIF, lossy JPEG XL), GIF, PNG of 16 bits and animations are never touched.
 - So a book may mix formats, always pixel-perfect and never larger.
 
@@ -341,6 +343,7 @@ A TIFF page becomes lossless WebP, checked pixel for pixel, keeping a gray or RG
 - It becomes a 16-bit PNG for samples finer than 8 bits hold: 16-bit, gray of 9-15 bits (noted in `sBIT`), palette colors not of 8 bits.
 - One whose colors the reader converts (CMYK, premultiplied alpha) is stored as the reader shows it and counted as re-encoded.
 - A JPEG-compressed TIFF stays.
+- One of several pages, one with an Orientation tag that turns it, and one that does not decode whole stay, and are counted and listed.
 
 ### JPEG 2000 pages
 
@@ -499,7 +502,7 @@ The new pages show the same pictures as the old ones, only larger, so what the r
 These stay byte for byte, and are counted and listed at the end:
 
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
-- animated pages, pages with transparency, and pages that don't decode;
+- animated pages, pages with transparency, pages that don't decode or are cut short, and TIFFs of several pages or turned by their Orientation tag;
 - pages the models or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
 
 After such a failure a small plain page goes through the same models and encoder. Made, the page alone is at fault and the book goes on. Not made, nothing else would be either: the book gets no new file, so none comes out half enlarged.

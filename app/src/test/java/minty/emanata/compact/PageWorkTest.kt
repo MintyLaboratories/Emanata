@@ -464,4 +464,15 @@ class PageWorkTest {
         work.compact(jpeg)
         assertNull(work.sides(page))
     }
+
+    @Test
+    fun aPageTheReaderWouldRefuseAsJpegXlIsKept() {
+        /** A JPEG whose frame header says [width] x 5000. */
+        fun jpeg(width: Int) = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xC0.toByte(), 0, 17, 8, (5000 shr 8).toByte(), 5000.toByte(), (width shr 8).toByte(), width.toByte(), 3) +
+            ByteArray(4000)
+        assertArrayEquals(intArrayOf(8000, 5000), PageProbe.sizeOf(jpeg(8000)))
+        assertNotNull(work.compact(jpeg(8000)))
+        assertNull(work.compact(jpeg(8001)))
+        assertEquals("not even tried", 1, jxl.transcodes)
+    }
 }

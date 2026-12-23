@@ -7,6 +7,7 @@ import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.charset.Charset
 
 /**
@@ -64,11 +65,26 @@ interface ArchiveReader : Closeable {
             kind: ArchiveKind? = ArchiveKind.detect(file),
             sampled: Boolean = false
         ): ArchiveReader? = if (file is RemoteFile) inPlace(file, charsetName, kind, sampled) else when (kind) {
-            ArchiveKind.ZIP -> ZipReader(file, charsetName)
+            ArchiveKind.ZIP -> zip(file, charsetName)
             ArchiveKind.RAR -> RarReader(file)
             ArchiveKind.SEVEN_ZIP -> SevenZipReader(file)
             ArchiveKind.TAR -> TarReader(file, charsetName)
             ArchiveKind.PDF, null -> null
+        }
+
+        /**
+         * The platform's [java.util.zip.ZipFile] refuses a whole zip for one entry: a name with
+         * ".." or a leading "/" (Android 14 and later), one stored twice, a compression method
+         * other than deflate. [ChannelZipReader] reads those.
+         */
+        private fun zip(file: File, charsetName: String): ArchiveReader = try {
+            ZipReader(file, charsetName)
+        } catch (e: Exception) {
+            try {
+                ChannelZipReader(RandomAccessFile(file, "r").channel, charsetName)
+            } catch (other: Exception) {
+                throw e
+            }
         }
 
         private fun inPlace(file: RemoteFile, charsetName: String, kind: ArchiveKind?, sampled: Boolean): ArchiveReader? {

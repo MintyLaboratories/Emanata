@@ -205,9 +205,9 @@ object Tiff {
      * Decodes [page] of [input], keeping every [sample]th pixel of every [sample]th row,
      * into [sink]: `ceil(width / sample)` x `ceil(height / sample)` pixels. A file that
      * ends early keeps the rows decoded before; one with none throws, as does any other
-     * failure.
+     * failure, and with [whole] an early end too.
      */
-    fun decode(input: Input, page: Page, sample: Int, jpeg: JpegDecoder, sink: Sink) {
+    fun decode(input: Input, page: Page, sample: Int, jpeg: JpegDecoder, whole: Boolean = false, sink: Sink) {
         require(sample >= 1)
         val across = (page.width + page.chunkWidth - 1) / page.chunkWidth
         val down = (page.height + page.chunkHeight - 1) / page.chunkHeight
@@ -229,7 +229,7 @@ object Tiff {
                     }
                     decoded = true
                 } catch (e: EOFException) {
-                    if (!decoded) throw e
+                    if (whole || !decoded) throw e
                     return
                 }
             }
@@ -586,6 +586,45 @@ object Tiff {
         false
     }
 
+    /**
+     * True when the page a decode shows is all [input] has to show: no other page (smaller
+     * versions and masks aside), and no Orientation tag that turns it, which a decode ignores.
+     */
+    fun alone(input: Input): Boolean = try {
+        var (ifd, next) = firstIfd(input)
+        val (_, big, bigEndian) = header(input)
+        val seen = HashSet<Long>()
+        var pages = 0
+        while (true) {
+            if (ifd.long(NEW_SUBFILE_TYPE, 0) and SUBFILE_ASIDE == 0L) pages++
+            if (next <= 0 || !seen.add(next)) break
+            val following = readIfd(input, next, big, bigEndian)
+            ifd = following.first
+            next = following.second
+        }
+        pages <= 1 && pageIfd(input).int(ORIENTATION, 1) <= 1
+    } catch (e: IOException) {
+        false
+    } catch (e: RuntimeException) {
+        false
+    }
+
+    /** True when every strip or tile of [input]'s page is there and decodes; of a JPEG-compressed one, only that it is there. */
+    fun whole(input: Input): Boolean = try {
+        val page = page(input)
+        if (page.jpegCompressed) {
+            val counts = page.counts
+            counts != null && counts.indices.all { it >= page.offsets.size || page.offsets[it] + counts[it] <= input.length }
+        } else {
+            decode(input, page, 1, { _, _ -> throw IllegalStateException("JPEG in TIFF") }, whole = true) { _, _, _, _ -> }
+            true
+        }
+    } catch (e: IOException) {
+        false
+    } catch (e: RuntimeException) {
+        false
+    }
+
     /** The ICC color profile stored with [input]'s page; null when none or unreadable. */
     fun icc(input: Input): ByteArray? = try {
         pageIfd(input).bytes(ICC_PROFILE)?.takeIf { it.size >= ICC_HEADER }
@@ -877,6 +916,9 @@ object Tiff {
     // ------------------------------------------------------------------ constants
 
     private const val NEW_SUBFILE_TYPE = 254
+
+    /** [NEW_SUBFILE_TYPE]'s bits of a reduced-resolution version and of a transparency mask. */
+    private const val SUBFILE_ASIDE = 0x1L or 0x4L
     private const val WIDTH = 256
     private const val HEIGHT = 257
     private const val BITS_PER_SAMPLE = 258

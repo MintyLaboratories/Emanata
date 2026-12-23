@@ -327,4 +327,52 @@ class NameCharsetTest {
             assertEquals(Charset.forName("windows-1251"), it.nameCharset)
         }
     }
+
+    @Test
+    fun guessReadsAccentsAmongPlainLettersAsLatin() {
+        val names = listOf(
+            "Mystère", "Dégel", "Mühle", "Größe", "Español", "Página", "Épée", "École", "Élévation", "Château", "Noël", "Père", "Forêt", "Créée",
+            "Mädchen", "Schöne Bücher", "Mañana", "Año", "Corazón", "Hélène", "L'épée", "Benoît"
+        )
+        for ((stored, read) in listOf("windows-1252" to "windows-1252", "IBM437" to "IBM437", "IBM850" to "IBM437")) for (n in names) {
+            assertEquals("$n in $stored", read, NameCharset.guess(names("$n 01.jpg", charset = stored), "en"))
+            assertEquals("$n in $stored", read, NameCharset.guess(names("$n/001.jpg", "$n/002.jpg", charset = stored), "en"))
+        }
+    }
+
+    @Test
+    fun guessReadsShortNamesOfOtherScripts() {
+        fun check(want: String, charset: String, language: String, vararg names: String) {
+            for (n in names) assertEquals(n, want, NameCharset.guess(names("$n.jpg", charset = charset), language))
+        }
+        check("Shift_JIS", "windows-31j", "ja", "第1話", "カタカナ 第01巻", "BOOK巻01", "BOOK ONE第1巻", "遠足の友人", "東京地図 1", "表1", "薔薇", "カラー")
+        check("GBK", "GBK", "zh", "第1话", "海贼船 01", "ABC第1话", "页1", "漫画a")
+        check("CP949", "x-windows-949", "ko", "제1화", "1권", "바다배 01", "ABC제1화", "만화a")
+        check("Big5", "Big5", "zh", "第01卷", "海賊船 01", "進步的友人 1", "漫畫a")
+        check("windows-1251", "windows-1251", "ru", "Том 1", "Человек-лодка", "стр1")
+    }
+
+    @Test
+    fun guessReadsOneCommonKanjiInEveryLanguage() {
+        // 腕 is the last of the common ones; one after a letter also reads as an apostrophe and an accent.
+        for (language in listOf("en", "fr", "ja")) for (n in listOf("話", "1話", "01話", "和 1", "六", "腕", "b通")) {
+            assertEquals("$n in $language", "Shift_JIS", NameCharset.guess(names("$n/001.jpg", "$n/002.jpg", charset = "windows-31j"), language))
+        }
+    }
+
+    @Test
+    fun guessReadsApostrophesAndDashesInPlaceAsLatin() {
+        fun check(want: String, vararg names: String) {
+            for (language in listOf("en", "fr", "ja", "zh")) for (n in names) {
+                assertEquals("$n in $language", want, NameCharset.guess(names("$n 01.jpg", charset = want), language))
+                assertEquals("$n in $language", want, NameCharset.guess(names("$n/001.jpg", "$n/002.jpg", charset = want), language))
+            }
+        }
+        check(
+            "windows-1252", "L\u2019école", "L\u2019Avenir", "L\u2019Été", "Aujourd\u2019hui", "Don\u2019t", "Sailors\u2019 Rest",
+            "Red \u2013 Blue", "Part 1\u20133", "Red \u2014 Blue", "Ça", "Ça va"
+        )
+        // The same bytes are letters here.
+        check("IBM437", "HÆVN", "KÆR", "Æble", "Août", "Où")
+    }
 }

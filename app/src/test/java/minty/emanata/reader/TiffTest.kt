@@ -2,11 +2,13 @@ package minty.emanata.reader
 
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
+import java.io.EOFException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -335,5 +337,19 @@ class TiffTest {
         assertNull(Tiff.icc(input("rgb-none-strips.tif")))
         assertTrue(Tiff.page(input("gray16-lzw-msb.tif")).sixteenBit)
         assertTrue(!Tiff.page(input("rgb-none-strips.tif")).sixteenBit)
+    }
+
+    @Test
+    fun wholeAndAloneTellWhatADecodeWouldLeaveOut() {
+        for (name in listOf("rgb-none-strips.tif", "rgb-deflate-tiles.tif", "rgb-lzw-planar.tif", "gray16-lzw-msb.tif", "jpeg-rgb.tif", "rgb-lzw-bigtiff.tif", "two-pages.tif")) {
+            val bytes = fixture(name)
+            assertTrue(name, Tiff.whole(Tiff.ByteInput(bytes)))
+            assertEquals(name, name != "two-pages.tif", Tiff.alone(Tiff.ByteInput(bytes)))
+        }
+        val bytes = fixture("rgb-none-strips.tif")
+        val page = Tiff.page(Tiff.ByteInput(bytes))
+        val cut = Tiff.ByteInput(bytes.copyOf(8 + 37 * 3 * 7))
+        assertThrows(EOFException::class.java) { Tiff.decode(cut, page, 1, { _, _ -> error("no JPEG") }, whole = true) { _, _, _, _ -> } }
+        assertFalse(Tiff.whole(Tiff.ByteInput(ByteArray(40))))
     }
 }

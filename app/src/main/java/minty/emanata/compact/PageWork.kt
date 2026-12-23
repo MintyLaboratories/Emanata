@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.reader.Decoders
 import minty.emanata.reader.IccProfile
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
@@ -114,9 +115,14 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         return this
     }
 
-    /** [page] made smaller without changing a pixel; null to keep it. */
+    /**
+     * [page] made smaller without changing a pixel; null to keep it, as one over the most
+     * pixels the reader shows of a JPEG XL ([Decoders.MAX_JXL_PIXELS]), which it shows as it is.
+     */
     fun compact(page: ByteArray): Made? {
         seen.remove()
+        val size = PageProbe.sizeOf(page)
+        if (size != null && size[0].toLong() * size[1] > Decoders.MAX_JXL_PIXELS) return null
         val made = when (PageProbe.formOf(page)) {
             PageForm.JPEG -> transcode(page, EFFORT_TRANSCODE)
             PageForm.LOSSLESS -> losslessIn(page)
@@ -292,7 +298,8 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * 16-bit PNG, the bits stored noted; samples that decode as stored ([Tiff.samplesExact])
      * as they are; any other (CMYK, premultiplied alpha) as the reader shows them,
      * [Made.reencoded]. Its profile is kept when it suits the samples (gray or RGB). Throws
-     * [Unconverted] for a JPEG-compressed one and one that does not decode.
+     * [Unconverted] for a JPEG-compressed one, one that does not decode whole, and one of
+     * several pages or turned by its Orientation tag ([Tiff.alone]), which would lose them.
      */
     private fun tiffOut(page: ByteArray): Made {
         val input = Tiff.ByteInput(page)
@@ -302,6 +309,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
             throw Unconverted("TIFF not decoded")
         }
         if (p.jpegCompressed) throw Unconverted("JPEG-compressed TIFF")
+        if (!Tiff.alone(input)) throw Unconverted("TIFF of several pages, or turned")
         val icc = Tiff.icc(input)?.takeIf { iccSpace(it) == if (p.isGray) ICC_GRAY else ICC_RGB }
         if (p.sixteenBit) return tiff16(input, p)?.let { png(it, icc, p.significantBits) } ?: throw Unconverted("TIFF not converted")
         val rgba = tiff(page) ?: throw Unconverted("TIFF not decoded")
@@ -328,17 +336,17 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         null
     }
 
-    /** A lossless page's pixels as stored; null unless decoded exactly. */
+    /** A lossless page's pixels as stored; null unless decoded exactly and whole. */
     private fun exactPixels(page: ByteArray): Pixels? =
-        if (ImageKind.sniff(page) != ImageKind.TIFF) images.decode(page)?.seenIn(page)
+        if (ImageKind.sniff(page) != ImageKind.TIFF) page.takeIf(PageProbe::whole)?.let(images::decode)?.seenIn(page)
         else tiff(page)?.also { if (Tiff.icc(Tiff.ByteInput(page)) == null) it.seenIn(page) }
 
-    /** A TIFF that decodes exactly ([Tiff.exact]) as RGBA. */
+    /** A TIFF as the reader shows it, as RGBA; null unless it decodes whole. */
     private fun tiff(page: ByteArray): Pixels? = try {
         val input = Tiff.ByteInput(page)
         val p = Tiff.page(input)
         val out = ByteArray(p.width * p.height * 4)
-        Tiff.decode(input, p, 1, { _, _ -> throw IllegalStateException("JPEG in TIFF") }) { x, y, pixels, count ->
+        Tiff.decode(input, p, 1, { _, _ -> throw IllegalStateException("JPEG in TIFF") }, whole = true) { x, y, pixels, count ->
             var o = (y * p.width + x) * 4
             for (i in 0 until count) {
                 val c = pixels[i]

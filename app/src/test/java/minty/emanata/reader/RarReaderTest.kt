@@ -321,6 +321,7 @@ class RarReaderTest {
                 assertEquals(big.take(3).map { it.first }, r.entries.map { it.path })
                 assertArrayEquals(big[2].second, r.bytes(2))
                 assertTrue(r.incomplete)
+                assertTrue(ArchiveSource(r).incomplete)
             }
         }
         for (bytes in listOf(Fixtures.rar4Bytes(*big), Fixtures.rar5Bytes(*big), Fixtures.rar5Bytes(*big, solid = true))) {

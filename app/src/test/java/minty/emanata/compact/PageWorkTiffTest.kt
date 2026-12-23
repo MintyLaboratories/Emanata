@@ -47,7 +47,7 @@ class PageWorkTiffTest {
      */
     private fun tiff(
         width: Int, height: Int, photometric: Int, samples: Int, bits: Int, data: ByteArray, extra: Int? = null, icc: ByteArray? = null,
-        palette: LongArray? = null
+        palette: LongArray? = null, orientation: Int? = null
     ): ByteArray {
         val tags = sortedMapOf<Int, Any>(
             256 to longArrayOf(width.toLong()), 257 to longArrayOf(height.toLong()),
@@ -58,6 +58,7 @@ class PageWorkTiffTest {
         if (extra != null) tags[338] = longArrayOf(extra.toLong())
         if (icc != null) tags[34675] = icc
         if (palette != null) tags[320] = palette
+        if (orientation != null) tags[274] = longArrayOf(orientation.toLong())
         val ifdAt = 8 + data.size
         var extraAt = ifdAt + 2 + tags.size * 12 + 4
         val out = ByteBuffer.allocate(extraAt + tags.values.sumOf { if (it is ByteArray) it.size else 4 * (it as LongArray).size }).order(ByteOrder.LITTLE_ENDIAN)
@@ -87,7 +88,7 @@ class PageWorkTiffTest {
 
     @Test
     fun aTiffBecomesLosslessWebpCheckedPixelForPixel() {
-        for (name in listOf("rgb-none-strips.tif", "rgb-lzw-predictor-msb.tif", "rgba-deflate.tif", "palette-lzw.tif", "two-pages.tif")) {
+        for (name in listOf("rgb-none-strips.tif", "rgb-lzw-predictor-msb.tif", "rgba-deflate.tif", "palette-lzw.tif")) {
             val page = fixture(name)
             val made = work.compatible(page)!!
             assertEquals(name, "webp", made.ext)
@@ -243,5 +244,30 @@ class PageWorkTiffTest {
     fun aJpegCompressedOrUnreadableTiffStaysAndSaysSo() {
         assertThrows(PageWork.Unconverted::class.java) { work.compatible(fixture("jpeg-rgb.tif")) }
         assertThrows(PageWork.Unconverted::class.java) { work.compatible("II".toByteArray() + byteArrayOf(42, 0, 99, 0, 0, 0)) }
+    }
+
+    @Test
+    fun aTiffOfSeveralPagesOrTurnedStays() {
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(fixture("two-pages.tif")) }
+        fun page(orientation: Int, bits: Int) = tiff(2, 1, 1, 1, bits, ByteArray(2 * bits / 8) { (it * 40).toByte() }, orientation = orientation)
+        for (bits in listOf(8, 16)) {
+            assertThrows(PageWork.Unconverted::class.java) { work.compatible(page(6, bits)) }
+            assertEquals(if (bits == 8) "webp" else "png", work.compatible(page(1, bits))!!.ext)
+        }
+    }
+
+    @Test
+    fun aTiffWithAStripThatEndsEarlyStays() {
+        // Strips of 5 rows; the second says it holds 10 bytes.
+        val page = fixture("rgb-none-strips.tif")
+        val b = ByteBuffer.wrap(page)
+        val ifd = b.getInt(4)
+        val counts = (0 until b.getShort(ifd)).map { ifd + 2 + 12 * it }.single { b.getShort(it).toInt() == 279 }
+        b.putShort(b.getInt(counts + 8) + 2, 10)
+        assertEquals("what the reader shows", 23, shown(page).height)
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(page) }
+        val jxl = FakeJxl()
+        assertNull(PageWork(jxl, images).compact(page))
+        assertEquals(0, jxl.encodes)
     }
 }

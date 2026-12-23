@@ -22,6 +22,7 @@ import minty.emanata.data.TwoPage
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -35,6 +36,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.time.Duration
 
@@ -283,4 +285,16 @@ class ViewerActivityMenuTest {
 
     private fun descendants(v: View): List<View> =
         listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else emptyList()
+
+    @Test
+    fun aBookWithAnUnreadableIssueSaysPagesMayBeMissing() {
+        val said = context.getString(R.string.book_incomplete)
+        assertFalse(launch(book()).bookInfo().contains(said))
+        val short = Fixtures.zip(
+            File(dir, "Set.cbz"), Fixtures.entry("1.png", byteArrayOf(0)), Fixtures.entry("2.cbz", "not an archive".toByteArray())
+        )
+        val viewer = launch(short)
+        assertEquals(said, ShadowToast.getTextOfLatestToast())
+        assertTrue(viewer.bookInfo().contains("1\n$said"))
+    }
 }

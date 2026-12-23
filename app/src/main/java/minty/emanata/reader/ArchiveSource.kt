@@ -50,6 +50,10 @@ class ArchiveSource(
     private var clock = 0L
     private var closed = false
 
+    /** Set while the pages are collected, which stops at [pageLimit]. */
+    override var incomplete: Boolean = false
+        private set
+
     private val pages: List<Page> = try {
         ArrayList<Page>().also { collect(slots[0], rootKey, "", "", 0, it) }
     } catch (t: Throwable) {
@@ -61,11 +65,12 @@ class ArchiveSource(
     private fun collect(slot: Slot, key: String, prefix: String, places: String, depth: Int, out: MutableList<Page>): Boolean {
         val reader = acquire(slot)
         try {
+            if (reader.incomplete) incomplete = true
             val canNest = nested != null && depth < NestedArchives.MAX_DEPTH
             // An inner archive sorts by its file name, like the books of a folder.
             val items = reader.entries
                 .filter { !ArchiveJunk.isJunk(it.path, it.size) }
-                .filter { Formats.isImageName(it.path) || (canNest && Formats.isArchiveName(it.path)) }
+                .filter { Formats.isImageName(it.path) || (nested != null && Formats.isArchiveName(it.path)) }
                 .sortedWith(compareBy(NaturalOrder) { it.path })
             for (entry in items) {
                 if (Formats.isImageName(entry.path)) {
@@ -73,7 +78,11 @@ class ArchiveSource(
                     if (out.size >= pageLimit) return true
                     continue
                 }
-                val inner = nested?.open(reader, key, entry) ?: continue
+                val inner = if (canNest) nested.open(reader, key, entry) else null
+                if (inner == null) {
+                    incomplete = true
+                    continue
+                }
                 val child = Slot(inner.file, inner.reader)
                 synchronized(lock) { slots += child }
                 if (collect(child, inner.key, prefix + entry.path + "/", places + entry.index + "/", depth + 1, out)) return true

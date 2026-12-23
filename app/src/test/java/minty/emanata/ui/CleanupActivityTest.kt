@@ -7,6 +7,7 @@ import android.content.Intent
 import android.os.Environment
 import android.os.Looper
 import android.os.SystemClock
+import android.text.format.Formatter
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
@@ -23,6 +24,7 @@ import minty.emanata.files.DeviceSpace
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -212,6 +214,29 @@ class CleanupActivityTest {
         assertSame(activity, controller.get())
         val delete = controller.get().findViewById<MaterialButton>(R.id.cleanup_delete)
         assertEquals(true to said, delete.isEnabled to delete.text.toString())
+    }
+
+    /** As a change of dark mode, font size or language does. */
+    @Test
+    fun theScreenMadeAgainTicksWhatWasTickedOnceFound() {
+        val intent = Intent(context, CleanupActivity::class.java)
+            .putExtra(CleanupActivity.EXTRA_MODE, CleanupActivity.MODE_DUPES)
+            .putExtra(CleanupActivity.EXTRA_ROOT, root.absolutePath)
+        val controller = Robolectric.buildActivity(CleanupActivity::class.java, intent).setup()
+        val before = controller.get()
+        settle(before)
+        before.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        // One of the two ticked goes meanwhile: it is not found again, so not ticked.
+        assertTrue(copies[2].delete())
+        controller.recreate()
+        val activity = controller.get()
+        assertNotSame(before, activity)
+        settle(activity)
+        val delete = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
+        assertEquals(context.getString(R.string.delete_selected_n, 1, Formatter.formatShortFileSize(context, 4096)), delete.text.toString())
+        delete.performClick()
+        confirmDelete(activity)
+        assertEquals(listOf(true, false), copies.take(2).map { it.exists() })
     }
 
     @Test

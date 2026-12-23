@@ -74,6 +74,14 @@ A book's ComicInfo.xml may hold Emanata's own data (an `em:Emanata` element). It
 
 Manga-style page names (`c001 (v01) - p000`) do not decide on their own, as western scans use them too.
 
+### Tall pages
+
+A page is tall when it is at least 1.2 times as tall for its width as the upright screen ([Tall page threshold](settings.md#tall-page-threshold)).
+
+- Page by page, a tall page shows alone, at fit width, from its top.
+- A book at least half tall asks once: "Tall pages: read as a continuous strip?" The answer is kept for the book, or for the folder of a loose image.
+- It is not asked where the folder keeps a layout or direction.
+
 ### Apply to: This folder / All books
 
 This switch sits at the top of the reader settings.
@@ -195,7 +203,7 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 |---|---|
 | **Black** (default) | Black |
 | **White** | White |
-| **Theme** | The theme's [background image](settings.md#theme-language-and-file-list), or its background color without one |
+| **Theme** | The theme's [background image](settings.md#general), or its background color without one |
 | **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
 
 - A change shows at once.

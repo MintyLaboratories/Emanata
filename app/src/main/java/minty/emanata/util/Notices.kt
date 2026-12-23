@@ -210,7 +210,7 @@ object Notices {
         ),
         Notice(
             "OkHttp and Okio", APACHE_2, "https://square.github.io/okhttp/", APACHE,
-            listOf("com.squareup.okhttp3:*", "com.squareup.okio:*"), note = "Used for WebDAV shares."
+            listOf("com.squareup.okhttp3:*", "com.squareup.okio:*"), note = "Used for WebDAV shares, online catalogs, AI model downloads and search sites' icons."
         ),
         Notice("MBassador", MIT, "https://github.com/bennidi/mbassador", listOf("mbassador.txt"), listOf("net.engio:mbassador")),
         Notice(

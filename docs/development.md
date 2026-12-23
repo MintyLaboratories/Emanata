@@ -19,12 +19,12 @@ Notes on the code, the project layout, how to build and test the app, and its be
 ```
 app/src/main/java/minty/emanata/
   App.kt                     application; applies theme + locale
-  theme/                     theme presets (F1022-F1027): Oklab, ThemeDerivation
+  theme/                     theme presets: Oklab, ThemeDerivation
                              (key colors to every role), ThemePresets, ThemeStore,
                              ThemeJson; LiveTheme lays a preset over the color
                              resources (ColorTable: a resources.arsc for a
                              ResourcesLoader) in each ThemedActivity.
-                             Background images (F1030): ThemeBackground,
+                             Background images: ThemeBackground,
                              BackgroundArt (the app's drawings, drawn by code),
                              BackgroundImages (private copies of pictures),
                              BackgroundPlacement, BackgroundRenderer,
@@ -37,6 +37,14 @@ app/src/main/java/minty/emanata/
                              LibJxl (JNI)
   data/                      Prefs, Library (history/bookmarks/favorites),
                              Thumbs, models
+  meta/                      ComicInfo.xml writing, Emanata's own data in books
+                             (EmanataData), PagesHash
+  net/                       network shares (SmbFs, DavFs) and other apps' folders
+                             (DocFs) behind RemoteFs; Remotes, ShareStore, WebClient,
+                             WebGuard, NetPolicy (metered and slow connections),
+                             SiteIcons
+  catalog/                   online catalogs: ArchiveOrg, OpdsCatalog, CatalogFs,
+                             CatalogDownloads
   files/                     FileSpace (device and shares), Transfer (copy/move
                              with checks), ShareUpload (books written to shares),
                              UpscaleJournal (Upscale runs to go on with),
@@ -68,7 +76,7 @@ Requirements:
 The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
 - libarchive comes from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4, at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests below build the same commit.
-- ncnn adds 9.3 MB to the APK for arm64-v8a and 7.9 MB for x86_64 (native libraries are stored uncompressed).
+- ncnn adds 9.2 MB to the APK for arm64-v8a and 7.8 MB for x86_64 (native libraries are stored uncompressed).
 
 ```bash
 ./gradlew assembleDebug

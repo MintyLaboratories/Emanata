@@ -63,6 +63,17 @@ class ListActivityStartupTest {
     fun awaitLeftovers() = awaitLeftoverWork()
 
     @Test
+    fun android10AsksToChangeFilesToo() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        val both = listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        assertEquals(both, shadowOf(activity).lastRequestedPermission.requestedPermissions.toList())
+        // One the manifest leaves out for this version is refused unasked.
+        assertTrue(File("src/main/AndroidManifest.xml").readText().contains(Regex("""WRITE_EXTERNAL_STORAGE"\s+android:maxSdkVersion="29"""")))
+    }
+
+    @Test
     fun opensOnBrowseByDefault() {
         val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
         activity.settle()

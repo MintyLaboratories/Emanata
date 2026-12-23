@@ -17,6 +17,8 @@ Which files open, how pages decode and how they are scaled.
 | tar / cbt | `ArchiveSource` + `TarReader` | Apache Commons Compress |
 | pdf | `PdfSource` | platform `PdfRenderer` |
 
+Books that need a password do not open, whatever their format.
+
 ### Format detection
 
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.

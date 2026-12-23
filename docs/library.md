@@ -4,7 +4,7 @@ The file browser: tabs, views, covers, sorting, filtering, favorites and the lib
 
 ## Browsing
 
-Browse local storage by folder, in list and grid layouts. The theme's [background image](settings.md#theme-language-and-file-list) shows behind the list.
+Browse local storage by folder, in list and grid layouts. The theme's [background image](settings.md#general) shows behind the list.
 
 ### Tabs
 
@@ -300,4 +300,10 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 
 ### Backup and restore
 
-**Backup / restore** of your library, settings and network shares (Settings → Your data) to a JSON file you choose.
+**Export backup** and **Restore backup** (Settings → Your data) use a JSON file you choose.
+
+- It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs and background pictures.
+- Folders from other apps, downloaded AI models and imported ones are left out.
+- Passwords: [Passwords and backups](locations.md#passwords-and-backups).
+- A restore replaces your library data and settings. Its shares and catalogs are added to yours.
+- Backups made by ComicReader restore too.

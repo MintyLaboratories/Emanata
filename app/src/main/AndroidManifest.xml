@@ -7,11 +7,11 @@
         android:maxSdkVersion="29" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="28" />
+        android:maxSdkVersion="29" />
     <uses-permission
         android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
-    <!-- Network shares the user adds, and only those; nothing is sent on the app's own. -->
+    <!-- Network shares and online catalogs the user adds, AI model downloads and search sites' icons (PRIVACY.md). -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Copies and moves go on with the app in the background or the screen off. -->

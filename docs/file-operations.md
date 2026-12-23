@@ -60,7 +60,7 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 - For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
 - A share's marks are read for at most 2 seconds, and only where hashing on shares is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
-- These three run whether or not the device is charging.
+- None of them waits for a charger.
 
 ### Floating button
 
@@ -173,7 +173,7 @@ The stack is one column on the handed side (Settings › Appearance › Handedne
 
 ### One queue
 
-All file operations (copy, move, delete, rename, compact, make compatible, pack, repack, upscale) go through one queue, one at a time, never in parallel. Several items are one operation, done one item at a time.
+All file operations (copy, move, delete, rename, compact, make compatible, pack, repack, embed metadata, upscale), downloads of online catalogs' books included, go through one queue, one at a time, never in parallel. Several items are one operation, done one item at a time.
 
 ### Bubbles
 

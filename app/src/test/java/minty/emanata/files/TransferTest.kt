@@ -789,12 +789,38 @@ class TransferTest {
     }
 
     @Test
-    fun aCopyOfSmallFilesFromAShareAsksForNoneOfThemAgain() {
+    fun aBookWrittenOverWhileItsServerCopiesItFailsTheCopy() {
+        fake.copies = true
+        val book = File(shareDir, "big.cbz")
+        write(book, 9_000_000)
+        book.setLastModified(1_600_000_000_000L)
+        File(shareDir, "To").mkdirs()
+        val new = Random(9).nextBytes(9_000_000)
+        var written = false
+        fun writeOver() = RandomAccessFile(book, "rw").use { it.write(new) }.also { written = true }
+        fun copy() = Transfer(progress = { done, _ -> if (done > 0 && !written) writeOver() })
+            .run("/net/s1/big.cbz", "/net/s1/To", "big.cbz", move = false, replace = false)
+        val e = assertThrows(FileProblem::class.java) { copy() }
+        assertEquals(FileProblem.Kind.CHANGED to "big.cbz", e.kind to e.name)
+        assertEquals(emptyList<String>(), names(File(shareDir, "To")))
+        // Left alone, it is copied, never passing through the device.
+        copy()
+        assertArrayEquals(new, File(shareDir, "To/big.cbz").readBytes())
+        assertEquals(0L, fake.bytesRead)
+    }
+
+    @Test
+    fun aCopyOfSmallFilesOfAShareAsksForNoneOfThemAgain() {
+        fake.copies = true
         for (n in 1..3) write(File(shareDir, "Series/00$n.png"), 5_000)
+        File(shareDir, "To").mkdirs()
         val asked = ArrayList<String>()
         fake.step = { what, done -> if (!done) asked += what }
-        Transfer().run("/net/s1/Series", device.path, "Series", move = false, replace = false)
-        assertEquals(3, names(File(device, "Series")).size)
-        assertEquals(asked.toString(), emptyList<String>(), asked.filter { it.startsWith("stat") && it.endsWith(".png") })
+        for ((to, dir) in listOf(device.path to device, "/net/s1/To" to File(shareDir, "To"))) {
+            asked.clear()
+            Transfer().run("/net/s1/Series", to, "Series", move = false, replace = false)
+            assertEquals(3, names(File(dir, "Series")).size)
+            assertEquals(asked.toString(), emptyList<String>(), asked.filter { it.startsWith("stat Series/") })
+        }
     }
 }

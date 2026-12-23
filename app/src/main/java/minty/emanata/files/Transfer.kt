@@ -12,7 +12,7 @@ import java.util.concurrent.CancellationException
  * Copies and moves files and folders, within a [FileSpace] or between two. Nothing
  * half-written is ever left under the final name: a copy is written under a hidden
  * side name in the target folder ([sideName]) and renamed into place once complete,
- * and a failed or canceled one is deleted. Every file copied is checked for its size, and fails when it changed while it was read ([asksAgain]);
+ * and a failed or canceled one is deleted. Every file copied is checked for its size, and fails when it changed while it was copied ([asksAgain]);
  * a move that copies (between spaces, or between the device's drives) also reads each
  * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied and is still as it was, so
  * whatever came into a folder or changed meanwhile stays, and the folder with it; a file that changed while it was read fails the
@@ -291,6 +291,7 @@ class Transfer(
             if (copied) {
                 done = base + node.size.coerceAtLeast(0)
                 checkSize(to, target, node.size, source)
+                checkUnchanged(from, source, node, must = false)
                 return node
             }
         }
@@ -300,16 +301,7 @@ class Transfer(
         if (node.size >= 0 && read.count != node.size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
         val was = node.copy(size = read.count)
-        // Written over while it was read, the copy may be part old, part new.
-        if (verify || asksAgain(source, was.size)) {
-            val now = try {
-                from.stat(source)
-            } catch (e: IOException) {
-                if (verify) throw e else was
-            }
-            val altered = if (now == null) verify else differs(now, was)
-            if (altered) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
-        }
+        checkUnchanged(from, source, was, must = verify)
         if (verify) {
             val back = checked(to.open(target))
             back.use { it.drain() }
@@ -319,7 +311,23 @@ class Transfer(
     }
 
     /**
-     * Whether a plain copy of [source], of [size] bytes, looks at it once more after reading: on a
+     * Fails when file [source] is no longer as it [was]: written over while it was copied, by the
+     * device or by its server, the copy may be part old, part new. Unless it [must] be known, only
+     * looked at where [asksAgain], and one gone or not reached passes.
+     */
+    private fun checkUnchanged(space: FileSpace, source: String, was: Node, must: Boolean) {
+        if (!must && !asksAgain(source, was.size)) return
+        val now = try {
+            space.stat(source)
+        } catch (e: IOException) {
+            if (must) throw e else return
+        }
+        val altered = if (now == null) must else differs(now, was)
+        if (altered) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
+    }
+
+    /**
+     * Whether a plain copy of [source], of [size] bytes, looks at it once more when done: on a
      * share only at a large file, as a folder of small ones would cost a request each; never at an
      * online catalog's book.
      */

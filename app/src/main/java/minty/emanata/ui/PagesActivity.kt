@@ -31,9 +31,14 @@ class PagesActivity : ThemedActivity() {
     private var adapter: ThumbAdapter? = null
     private var source: PageSource? = null
 
+    /** True once this screen, or the one it was made anew from, showed the pages: the grid then keeps its own place. */
+    private var shown = false
+    private lateinit var recycler: RecyclerView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_pages)
+        shown = savedInstanceState?.getBoolean(KEY_SHOWN) == true
 
         val toolbar = findViewById<MaterialToolbar>(R.id.pages_toolbar)
         setSupportActionBar(toolbar)
@@ -47,7 +52,7 @@ class PagesActivity : ThemedActivity() {
         }
 
         val progress = findViewById<ProgressBar>(R.id.pages_progress)
-        val recycler = findViewById<RecyclerView>(R.id.pages_recycler)
+        recycler = findViewById(R.id.pages_recycler)
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
         recycler.layoutManager = GridLayoutManager(this, (widthDp / 110f).toInt().coerceIn(3, 6))
         progress.visibility = View.VISIBLE
@@ -80,13 +85,18 @@ class PagesActivity : ThemedActivity() {
                 }
                 adapter = a
                 recycler.adapter = a
-                // Made anew, the grid goes back to where it was scrolled by itself.
-                if (savedInstanceState == null && current > 0) recycler.scrollToPosition(current)
+                // Made anew once shown, the grid goes back to where it was scrolled by itself.
+                if (!shown && current > 0) recycler.scrollToPosition(current)
             }.onFailure {
                 Toast.makeText(this@PagesActivity, R.string.error_open, Toast.LENGTH_SHORT).show()
                 finish()
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_SHOWN, shown || ::recycler.isInitialized && recycler.childCount > 0)
     }
 
     override fun onDestroy() {
@@ -100,5 +110,6 @@ class PagesActivity : ThemedActivity() {
         const val EXTRA_PATH = "extra_path"
         const val EXTRA_PAGE = "extra_page"
         const val EXTRA_RESULT_PAGE = "result_page"
+        private const val KEY_SHOWN = "shown"
     }
 }

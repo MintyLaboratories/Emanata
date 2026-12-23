@@ -2,11 +2,13 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Intent
+import android.os.Bundle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -14,6 +16,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.zip.ZipEntry
@@ -33,8 +36,7 @@ class PagesActivityTest {
 
     private fun PagesActivity.awaitPages() = idleUntil("the pages laid out") { grid().adapter != null && first() >= 0 }
 
-    @Test
-    fun turningTheDeviceKeepsTheGridWhereItWasScrolled() {
+    private fun build(): ActivityController<PagesActivity> {
         val book = File(tmp.root, "long.cbz")
         ZipOutputStream(book.outputStream()).use { zip ->
             repeat(200) {
@@ -46,7 +48,24 @@ class PagesActivityTest {
         val intent = Intent(ApplicationProvider.getApplicationContext<Application>(), PagesActivity::class.java)
             .putExtra(PagesActivity.EXTRA_PATH, book.absolutePath)
             .putExtra(PagesActivity.EXTRA_PAGE, 60)
-        val controller = Robolectric.buildActivity(PagesActivity::class.java, intent).setup()
+        return Robolectric.buildActivity(PagesActivity::class.java, intent)
+    }
+
+    @Test
+    fun turningTheDeviceWhileThePagesLoadStillOpensAtThePageRead() {
+        val state = Bundle()
+        val loading = build().create().start().resume()
+        assertNull(loading.get().grid().adapter)
+        loading.pause().saveInstanceState(state).stop().destroy()
+        val controller = build().setup(state)
+        controller.get().awaitPages()
+        assertTrue("${controller.get().first()}, $state", controller.get().first() in 30..60)
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun turningTheDeviceKeepsTheGridWhereItWasScrolled() {
+        val controller = build().setup()
         controller.get().awaitPages()
         assertTrue("${controller.get().first()}", controller.get().first() in 30..60)
         controller.get().grid().scrollToPosition(140)

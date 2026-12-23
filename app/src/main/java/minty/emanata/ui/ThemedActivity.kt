@@ -1,8 +1,10 @@
 package minty.emanata.ui
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import minty.emanata.theme.LiveTheme
 import java.util.Collections
 import java.util.WeakHashMap
@@ -16,6 +18,16 @@ abstract class ThemedActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         live += this
+    }
+
+    /** Android 8.0 has dark navigation icons, but no theme attribute for them: they follow the status bar's. */
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.O) return
+        val attrs = obtainStyledAttributes(intArrayOf(android.R.attr.windowLightStatusBar))
+        val dark = attrs.getBoolean(0, false)
+        attrs.recycle()
+        if (dark) WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
     }
 
     override fun onDestroy() {

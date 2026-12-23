@@ -18,6 +18,7 @@ import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.files.ConvertRates
+import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.ShareSpace
@@ -799,6 +800,7 @@ class FileJobsShareTest {
     @Test
     fun theAppStoppingAtAnyStepLosesNeitherBookNorData() {
         var stops = 0
+        var recoveries = 0
         for ((name, inPlace) in listOf("Book.cb7" to false, "Book.cbz" to true, "Book.cb7" to true)) for (done in listOf(false, true)) {
             var at = 0
             while (true) {
@@ -815,12 +817,70 @@ class FileJobsShareTest {
                 val asked = fake.tries
                 jobs.recover()
                 assertEquals(where, asked, fake.tries)
-                listed()
-                assertWhole(where, name, old, id, inPlace)
+                // Put right with the share lost at each step of that in turn, before the call or once it was made, then once more.
+                val shelf = tmp.newFolder().also { File(share, "Shelf").copyRecursively(it, overwrite = true) }
+                val saved = Saved()
+                for (after in listOf(false, true)) {
+                    var step = 0
+                    while (true) {
+                        File(share, "Shelf").apply { listFiles()!!.forEach { it.delete() } }.also { shelf.copyRecursively(it, overwrite = true) }
+                        for (f in shelf.listFiles()!!) on(f.name).setLastModified(f.lastModified())
+                        saved.restore()
+                        restarted()
+                        val lost = losing(step, after) { listed() }
+                        clock += Remotes.QUIET_MS
+                        listed()
+                        assertWhole("$where, then lost at $step, after $after", name, old, id, inPlace)
+                        assertTrue(jobs.handovers.entries().isEmpty())
+                        recoveries++
+                        if (!lost) break
+                        step++
+                    }
+                }
                 at++
             }
         }
-        assertTrue("$stops stops", stops > 100)
+        assertTrue("$stops stops, $recoveries recoveries", stops > 100 && recoveries > 5 * stops)
+    }
+
+    /** Runs [block] with the share lost at its call [at], before it or once it was made ([after]); false when [block] made fewer. */
+    private fun losing(at: Int, after: Boolean, block: () -> Unit): Boolean {
+        var n = 0
+        var lost = false
+        fake.step = { _, done ->
+            if (done == after && n++ == at) {
+                lost = true
+                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+            }
+        }
+        block()
+        fake.step = { _, _ -> }
+        return lost
+    }
+
+    /** Stopped once the CBZ in place of a CB7 has its name, the CB7 not deleted yet: that stays, with what points to it. */
+    @Test
+    fun anOldFileLeftByAStopKeepsThePicksOfIt() {
+        val path = book("Book.cb7")
+        keep(path)
+        var n = 0
+        while (true) {
+            fresh()
+            book("Book.cb7")
+            keep(path)
+            assertTrue(stoppedAt(n++, done = true) { run(path, inPlace = true) })
+            if (on("Book.cbz").isFile) break
+        }
+        FileClipboard.clear()
+        FileClipboard.add(FileClipboard.Clip(listOf(FileClipboard.Item(path, false)), move = true))
+        try {
+            listed()
+            assertEquals(listOf("Book.cb7", "Book.cbz"), names())
+            assertKeptFor(idOf("$SHELF/Book.cbz"), "$SHELF/Book.cbz")
+            assertEquals(listOf(path), FileClipboard.clips.value.single().items.map { it.path })
+        } finally {
+            FileClipboard.clear()
+        }
     }
 
     /** The share is away when the app starts again and at the next Convert: the data waits for it. */

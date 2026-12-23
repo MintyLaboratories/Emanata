@@ -1487,7 +1487,7 @@ class ReaderAiTest {
         val two = ModelCatalog.twoX(four)!!
         assertEquals("opencomic-ai-upscale-2x-compact-v2", two.id)
         own[book] = AiPicks.NONE.with(AiStep.UPSCALE, four.id)
-        install(four)
+        // The 4x model itself is not downloaded, nor waited for.
         val scaled = ScaledRuntime()
         ai.close()
         ai = reader(runtime = scaled, limits = twoXCap)
@@ -1542,7 +1542,7 @@ class ReaderAiTest {
         val detail = made.detail!!
         assertEquals("the fallback's 2x output of the whole page", 60L * 90 * 4, detail.byteCount)
         detail.release()
-        assertEquals(setOf("${two.id}.param", "4xLSDIRCompactC3.param"), scaled.opened.toSet())
+        assertEquals("not the model it replaces", setOf("${two.id}.param"), scaled.opened.toSet())
         val note = ai.note(b, 0)!!
         assertEquals(listOf(ModelNames.short(lsdir)), note.fallback)
         assertEquals(ModelNames.short(two), note.fallbackName)

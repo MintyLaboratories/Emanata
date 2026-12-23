@@ -128,7 +128,11 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         refuse?.let { throw RemoteException(it, lasting = true) }
     }
 
-    private fun statOf(f: File) = RemoteStat(f.name, f.isDirectory, if (f.isDirectory) 0 else f.length(), f.lastModified(), f.lastModified() - 1000)
+    /** False to act as a server that lists files without their sizes. */
+    @Volatile
+    var tellsSizes = true
+
+    private fun statOf(f: File) = RemoteStat(f.name, f.isDirectory, if (f.isDirectory) 0 else if (tellsSizes) f.length() else -1, f.lastModified(), f.lastModified() - 1000)
 
     override fun list(path: String): List<RemoteStat> = stepped("list $path") {
         check()

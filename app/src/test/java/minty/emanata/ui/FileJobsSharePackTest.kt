@@ -114,6 +114,27 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** As some WebDAV servers list files. */
+    @Test
+    fun imagesOfUnknownSizeHandTheirDataOver() {
+        for (back in listOf(true, false)) {
+            fresh()
+            fake.tellsSizes = false
+            val folder = folder()
+            val image = keepFolder(folder)
+            library.setHiddenPages(refOf("$folder/3.jpg"), setOf(0), 1)
+            val outcome = pack(folder, back = back) as FileWork.Outcome.Done
+            val made = if (back) on("Loose.cbz") else File(outcome.path!!)
+            assertEquals(listOf(if (back) "Loose.cbz" else "Loose"), names())
+            assertHolds(made)
+            val book = BookIds.peek(made)
+            assertHasFoldersData(book, outcome.path!!)
+            assertEquals(setOf(2), library.hiddenPages(book))
+            assertEquals(!back, library.hasData(image))
+            assertTidy()
+        }
+    }
+
     @Test
     fun notWrittenBackTheShareIsNotTouchedAndTheFolderKeepsItsData() {
         val folder = folder()

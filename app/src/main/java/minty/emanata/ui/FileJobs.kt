@@ -991,6 +991,8 @@ internal class FileJobs(
             try {
                 val copies = trip.delivery.fetchAll(files, dir)
                 rates.fetched(location, bytes, secondsSince(fetching), folder = true)
+                // Their own: not every share tells sizes.
+                val sizes = copies.map { it.file.length() }
                 folder.checkUnchanged()
                 val images = folder.contents.images.mapTo(HashSet()) { it.path }
                 val ids = files.mapIndexed { i, f -> if (f.path in images) f.stat()?.let { s -> runCatching { BookIds.ofCopy(f, s.size, s.modified, copies[i].file) }.getOrNull() } else null }
@@ -1002,7 +1004,7 @@ internal class FileJobs(
                 meter.book(bytes, secondsSince(packing))
                 made = result.file
                 dir.deleteRecursively()
-                val placer = placer(plan, made, files, ids, result, keep = !back)
+                val placer = placer(plan, made, files, sizes, ids, result, keep = !back)
                 if (!back) return Packed(result, trip.delivery.toDeviceAs(made, plan.name, plan.over.takeIf { plan.replace }, placer).path)
                 val uploading = System.nanoTime()
                 val size = made.length()
@@ -1043,11 +1045,11 @@ internal class FileJobs(
             }
         }
 
-        /** Hands what is kept for the folder [plan] names, and for its images ([ids] of [files]), to [made] as that takes its place: all of it, or with [keep] a copy. */
-        private fun placer(plan: PackPlan, made: File, files: List<RemoteFile>, ids: List<BookId?>, result: Compactor.Result.Rebuilt, keep: Boolean): BookDelivery.Placer {
+        /** Hands what is kept for the folder [plan] names, and for its images ([ids] of [files], of [sizes] bytes), to [made] as that takes its place: all of it, or with [keep] a copy. */
+        private fun placer(plan: PackPlan, made: File, files: List<RemoteFile>, sizes: List<Long>, ids: List<BookId?>, result: Compactor.Result.Rebuilt, keep: Boolean): BookDelivery.Placer {
             val newId = BookIds.peek(made)
             val byPage = arrayOfNulls<BookRef>(result.pageCount)
-            Compactor.pagesOf(files.map { PackFolders.pathIn(File(plan.folder), it) to it.length() }).forEachIndexed { k, at ->
+            Compactor.pagesOf(files.mapIndexed { i, f -> PackFolders.pathIn(File(plan.folder), f) to sizes[i] }).forEachIndexed { k, at ->
                 val ref = ids[at]?.let { BookRef(it, files[at].path) }
                 result.moves.getOrNull(k)?.takeIf { it in byPage.indices }?.let { byPage[it] = ref }
             }

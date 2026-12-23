@@ -304,7 +304,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val context = requireContext()
         lifecycleScope.launch {
             val saved = withContext(AppDispatchers.io) {
-                runCatching { ShareStore(context).all().any { it.password.isNotEmpty() } }.getOrDefault(false)
+                runCatching { ShareStore(context).all().any { it.hasSecret } }.getOrDefault(false)
             }
             if (!saved) {
                 exportPasswords = true

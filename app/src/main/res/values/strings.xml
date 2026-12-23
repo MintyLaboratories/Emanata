@@ -131,6 +131,11 @@
     <string name="share_denied_named">%1$s turned the user name or password down</string>
     <string name="share_no_guest_named">%1$s lets no guests in: add a user name</string>
     <string name="share_missing_named">%1$s is not on its host</string>
+    <string name="catalog_closed">Not free to read here</string>
+    <!-- %1$s: the catalog, as "Internet Archive". -->
+    <string name="catalog_closed_named">%1$s does not let this book be read here: it is lent to members or private</string>
+    <string name="catalog_busy">The server asked for a pause: try again later</string>
+    <string name="catalog_busy_named">%1$s asked for a pause: try again later</string>
     <string name="share_metered">Blocked on a metered connection</string>
     <string name="share_metered_named">%1$s: blocked on a metered connection</string>
     <string name="docs_add">From another app…</string>
@@ -720,6 +725,7 @@
     <string name="compact_skip_hidden_hint">Skipped pages are gone from the new file; this part can\'t be reversed.</string>
     <string name="write_back_to_share">Write back to share</string>
     <string name="write_back_why_app_folder">Folders from other apps are read-only here</string>
+    <string name="write_back_why_catalog">Online catalogs are read-only</string>
     <string name="write_back_why_password">Enter the share\'s password again first</string>
     <!-- %1$s: a folder on the device. -->
     <string name="convert_saved_in">New files of books on shares go to %1$s; the books there stay as they are</string>

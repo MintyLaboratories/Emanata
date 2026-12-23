@@ -3,6 +3,7 @@ package minty.emanata.net
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.catalog.CatalogStore
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -16,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 import javax.crypto.spec.SecretKeySpec
 
 /** Shares and their sealed passwords; the JVM has no Android Keystore, so a fixed AES key stands in for its key. */
@@ -72,6 +74,38 @@ class ShareStoreTest {
         store.put(docs)
         assertEquals(listOf(share("a1", "Share A", "pw-a"), docs), ShareStore(context, box).all())
         assertEquals(ShareKind.DOCUMENTS, store.get("e5")!!.kind)
+    }
+
+    @Test
+    fun catalogsRoundTripTheirAddressSealed() {
+        val store = ShareStore(context, box)
+        val opds = Share("f6", "Books", OpdsAddress(false, "nas.lan", 8080, "/api/opds/personal-key-1?t=1"), "ann", "pw-o", speed = ShareSpeed.FAST)
+        val archive = Share(ArchiveAddress.ID, "Internet Archive", ArchiveAddress, "", "", speed = ShareSpeed.FAST)
+        store.put(opds)
+        store.put(archive)
+        assertEquals(listOf(opds, archive), ShareStore(context, box).all())
+        assertEquals(listOf(ShareKind.OPDS, ShareKind.ARCHIVE), store.all().map { it.kind })
+        assertFalse(context.getSharedPreferences("shares", 0).all.values.joinToString().contains("personal-key"))
+        // Another key opens it no more: the address is to be entered again, the rest stays.
+        val lost = ShareStore(context, AesGcmBox { SecretKeySpec(ByteArray(32) { 7 }, "AES") }).get("f6")!!
+        assertTrue(lost.addressLost)
+        assertEquals("Books" to "nas.lan", lost.name to lost.path.host)
+        assertFalse(store.get(ArchiveAddress.ID)!!.addressLost)
+    }
+
+    @Test
+    fun removingACatalogForgetsItsBooks() {
+        val store = ShareStore(context, box)
+        store.put(Share("f6", "Books", OpdsAddress(true, "b.example", 443, "/"), "", ""))
+        val (kept, other) = listOf("f6", "g7").map { id ->
+            File(CatalogStore.dirIn(context.filesDir, id), "a.json").apply {
+                parentFile!!.mkdirs()
+                writeText("{}")
+            }
+        }
+        store.remove("f6")
+        assertFalse(kept.exists())
+        assertTrue(other.exists())
     }
 
     @Test

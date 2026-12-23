@@ -24,6 +24,25 @@ interface RemoteFs : Closeable {
      */
     fun seekable(path: String): Boolean = true
 
+    /** True when [path] is a book whose pages come apart from its file ([pages]); asks nothing. */
+    fun hasPages(path: String): Boolean = false
+
+    /** The pages of book [path] where the share serves them apart from its file; null where it does not. */
+    fun pages(path: String): RemotePages? = null
+
+    /** How many pages book [path] is listed with; -1 when not told. Asks nothing. */
+    fun pageCount(path: String): Int = -1
+
+    /**
+     * What the share calls the book [path] whatever its address, for one whose pages come apart
+     * from its file: stands for its contents where the file itself cannot be read. Null for any
+     * other. Asks nothing.
+     */
+    fun identity(path: String): String? = null
+
+    /** The books read on from one to the next around book [path], in order; null when they are its folder's by name. Asks nothing. */
+    fun siblings(path: String): List<String>? = null
+
     /** Free and total bytes of the share; null when it does not say. */
     fun space(): Pair<Long, Long>?
 
@@ -63,6 +82,15 @@ interface RemoteFs : Closeable {
     fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = false
 }
 
+/** A book's pages as its share serves them apart from its file ([RemoteFs.pages]). */
+sealed interface RemotePages {
+    /** All in one ZIP, read in place through [input], which the taker closes. */
+    class Zip(val input: RemoteInput) : RemotePages
+
+    /** One by one: [count] images named [ext], each [read] whole by its place. */
+    class Each(val count: Int, val ext: String, val read: (Int) -> ByteArray) : RemotePages
+}
+
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
 /** A change the share turned down, by [why]; the share itself stays reachable. */
@@ -94,7 +122,7 @@ class ChangeRefused(val why: Why, message: String? = null) : IOException(message
 /**
  * A file or folder on a share: sizes in bytes (-1 for a file the server lists without
  * one), times in milliseconds since the epoch (0 = unknown); [isLink] for a junction or
- * symbolic link the server tells of.
+ * symbolic link the server tells of; [about] is a size only listed, not to be relied on.
  */
 data class RemoteStat(
     val name: String,
@@ -102,7 +130,8 @@ data class RemoteStat(
     val size: Long,
     val modified: Long,
     val created: Long,
-    val isLink: Boolean = false
+    val isLink: Boolean = false,
+    val about: Long = -1
 )
 
 /** An open file on a share, read at any position. */

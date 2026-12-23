@@ -32,7 +32,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class WebClient(
     override val name: String,
-    private val site: HttpUrl,
+    val site: HttpUrl,
     user: String = "",
     password: String = "",
     private val userAgent: String? = null,

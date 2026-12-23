@@ -7,6 +7,8 @@ import android.net.Uri
 import android.os.Looper
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.asContextElement
+import minty.emanata.catalog.CatalogFs
+import minty.emanata.catalog.Catalogs
 import minty.emanata.util.Timing
 import java.io.File
 import java.io.InputStream
@@ -60,10 +62,15 @@ object Remotes {
     @Volatile
     var connector: (Share) -> RemoteFs = ::connect
 
+    /** Where the app keeps its files, for what catalogs keep of their books; null in tests that keep none. */
+    @Volatile
+    private var filesDir: File? = null
+
     /** The file system of [share], by how it is reached. */
     fun connect(share: Share): RemoteFs = when (val p = share.path) {
         is DavUrl -> DavFs(share)
         is SharePath -> SmbFs(share)
+        is CatalogAddress -> Catalogs.connect(share, p, filesDir ?: throw RemoteException(RemoteException.Reason.UNREACHABLE, "No files folder"))
         is DocTree -> DocFs(resolver ?: throw RemoteException(RemoteException.Reason.UNREACHABLE, "No resolver"), Uri.parse(p.uri))
     }
 
@@ -144,6 +151,7 @@ object Remotes {
         val store = ShareStore(app)
         val connectivity = app.getSystemService(ConnectivityManager::class.java)
         resolver = app.contentResolver
+        filesDir = app.filesDir
         source = { store.all() }
         online = { connectivity == null || runCatching { connectivity.activeNetwork != null }.getOrDefault(true) }
         onMainThread = { runCatching { Looper.getMainLooper().thread === Thread.currentThread() }.getOrDefault(false) }
@@ -197,6 +205,9 @@ object Remotes {
      * another app serves ([ShareKind.DOCUMENTS]), whose network use is left to that app.
      */
     fun overNetwork(path: String): Boolean = idOf(path)?.let(::overNetworkId) ?: false
+
+    /** True for a path in an online catalog ([ShareKind.isCatalog]): its folders open on their own screen, and hold no files to change. */
+    fun isCatalog(path: String): Boolean = idOf(path)?.let { share(it)?.kind?.isCatalog } == true
 
     private fun overNetworkId(id: String): Boolean = share(id)?.kind != ShareKind.DOCUMENTS
 
@@ -366,9 +377,10 @@ object Remotes {
     fun open(path: String, eager: Boolean = false): RemoteInput = Timing.span("share open") {
         call(path, eager) { fs ->
             val by = asker.get()
-            val id = idOf(path)!!
-            val input = Measured(id, asked(by) { fs.open(relOf(path)) })
-            if (by == null) input else Asked(by, input)
+            val input = asked(by) { fs.open(relOf(path)) }
+            // Opening it tells a size the listing left out.
+            synchronized(this) { stats[path]?.takeIf { !it.isDirectory && it.size < 0 }?.let { stats[path] = it.copy(size = input.length) } }
+            heard(idOf(path)!!, by, input)
         }
     }
 
@@ -462,6 +474,45 @@ object Remotes {
      * share too, never count.
      */
     fun silentFor(by: Asker): Long = by.silentAt(clock())
+
+    /** Runs [block] on catalog share [id], as reading its books is run: not while the network rules, or an earlier failure, forbid it. */
+    fun <T> catalog(id: String, block: (CatalogFs) -> T): T =
+        call(rootOf(id)) { fs -> block(fs as? CatalogFs ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)) }
+
+    /** True when the book at [path] has its pages apart from its file ([pages]). Asks nothing. */
+    fun hasPages(path: String): Boolean = quietly(path) { it.hasPages(relOf(path)) } ?: false
+
+    /** How many pages the book at [path] is listed with; -1 when not told. Asks nothing. */
+    fun pageCount(path: String): Int = quietly(path) { it.pageCount(relOf(path)) } ?: -1
+
+    /** What stands for the contents of the book at [path] where its file cannot be read ([RemoteFs.identity]). Asks nothing. */
+    fun identity(path: String): String? = quietly(path) { it.identity(relOf(path)) }
+
+    /** The books read on from one to the next around the one at [path] ([RemoteFs.siblings]). Asks nothing. */
+    fun siblings(path: String): List<String>? = quietly(path) { fs -> fs.siblings(relOf(path)) }?.map { rootOf(idOf(path)!!) + "/" + it }
+
+    /** What [block] knows of the catalog book at [path] without asking; null off catalogs, or while its catalog cannot be opened. */
+    private fun <T> quietly(path: String, block: (RemoteFs) -> T?): T? {
+        if (!isCatalog(path)) return null
+        return try {
+            block(fsOf(idOf(path)!!))
+        } catch (e: RemoteException) {
+            null
+        }
+    }
+
+    /** The pages of the book at [path] served apart from its file, asked for as reads of a file are ([open]); null where they are not. */
+    fun pages(path: String): RemotePages? = Timing.span("share pages") {
+        val by = asker.get()
+        when (val p = call(path) { fs -> asked(by) { fs.pages(relOf(path)) } }) {
+            is RemotePages.Zip -> RemotePages.Zip(heard(idOf(path)!!, by, p.input))
+            is RemotePages.Each -> RemotePages.Each(p.count, p.ext) { i -> call(path) { asked(by) { p.read(i) } } }
+            null -> null
+        }
+    }
+
+    /** [input] on share [id] measuring its speed, its reads those of [by]. */
+    private fun heard(id: String, by: Asker?, input: RemoteInput): RemoteInput = Measured(id, input).let { if (by == null) it else Asked(by, it) }
 
     /** False when the file at [path] can be read only front to back ([RemoteFs.seekable]). */
     fun seekable(path: String): Boolean = call(path) { it.seekable(relOf(path)) }
@@ -593,6 +644,7 @@ object Remotes {
         synchronized(this) { refused[id] }?.let { throw RemoteException(it.reason, it.message, it, lasting = true) }
         // A password that could not be opened is never tried: signing in with a wrong one could lock the account.
         if (share(id)?.passwordLost == true) throw RemoteException(RemoteException.Reason.DENIED, "Password to enter again", lasting = true)
+        if (share(id)?.addressLost == true) throw RemoteException(RemoteException.Reason.DENIED, "Address to enter again", lasting = true)
         blockIfMetered(id)
         if (!eager && unreachable(id)) throw RemoteException(RemoteException.Reason.UNREACHABLE)
         // Never from the main thread: a caller there gets what is remembered, or a guess.

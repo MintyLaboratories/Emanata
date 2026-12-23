@@ -27,8 +27,9 @@ class RemoteFile(
 
     /** Its stat as known now: found with it, remembered, or asked for off the main thread; null when unknown or gone. */
     fun stat(): RemoteStat? {
-        known?.let { return it }
-        Remotes.cachedStat(where)?.let { return it }
+        // A size its listing left out is told by opening it.
+        known?.takeIf { it.isDirectory || it.size >= 0 }?.let { return it }
+        (Remotes.cachedStat(where) ?: known)?.let { return it }
         if (asked || !mayAsk()) return null
         asked = true
         return runCatching { Remotes.stat(where) }.getOrNull()?.also { known = it }

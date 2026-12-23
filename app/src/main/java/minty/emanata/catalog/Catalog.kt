@@ -1,0 +1,133 @@
+package minty.emanata.catalog
+
+import minty.emanata.net.WebClient
+import java.io.Closeable
+
+/** Why a book is listed but cannot be read here. */
+enum class Closed {
+    /** The library lends it to signed-in members only. */
+    LENDING,
+
+    /** Its files are not public. */
+    PRIVATE
+}
+
+/** How a catalog serves a book's pages apart from its file; addresses are absolute. */
+sealed interface BookPages {
+    /** How many there are; -1 when not told. */
+    val count: Int
+
+    /** All in one ZIP of [size] bytes (-1: not told) at [url]. */
+    data class Zip(val url: String, val size: Long, override val count: Int) : BookPages
+
+    /** One by one, as images named [ext]: [template] with its page number, from 0, and width filled in. */
+    data class Each(val template: String, val ext: String, override val count: Int) : BookPages {
+        /** The address of page [index], at its full size. */
+        fun address(index: Int): String = template.replace("{pageNumber}", index.toString()).replace("{maxWidth}", FULL_WIDTH.toString())
+    }
+
+    companion object {
+        /** The width asked for where a server scales pages: wider than any page. */
+        const val FULL_WIDTH = 8192
+    }
+}
+
+/**
+ * One book as its catalog tells of it: [name], its file name, unique in its folder, whose
+ * ending says what the file is; [identity], what the catalog calls it, whatever its address.
+ * [original] is the file's address; its size is [size] once sure (-1 before), [about] as only
+ * listed. [closed] says why it cannot be read.
+ */
+data class CatalogBook(
+    val name: String,
+    val title: String,
+    val identity: String,
+    val original: String? = null,
+    val size: Long = -1,
+    val about: Long = -1,
+    val modified: Long = 0,
+    val pages: BookPages? = null,
+    val cover: String? = null,
+    val closed: Closed? = null
+)
+
+/** What follows a book when it ends. */
+enum class Follows {
+    /** Nothing: its folder holds unrelated books (search results, new books). */
+    NOTHING,
+
+    /** The next by name. */
+    BY_NAME,
+
+    /** The next as listed. */
+    AS_LISTED
+}
+
+/** Books listed together, shown as folder [key] (a name for paths) of the catalog, called [title]. */
+data class CatalogFolder(val key: String, val title: String, val books: List<CatalogBook>, val follows: Follows)
+
+/** One item of a list. */
+sealed interface CatalogEntry {
+    val title: String
+
+    /** The address of its cover; null without one. */
+    val cover: String?
+
+    /** Somewhere to go on browsing, at [ref]; [detail] tells more of it. */
+    data class Place(val ref: String, override val title: String, override val cover: String? = null, val detail: String? = null) : CatalogEntry
+
+    /** A [book] of folder [folder]. */
+    data class Book(val folder: String, val book: CatalogBook) : CatalogEntry {
+        override val title: String get() = book.title
+        override val cover: String? get() = book.cover
+    }
+}
+
+/**
+ * One page of a list: [next] tells where it goes on, null at its end; [total] how many items
+ * it has in all, -1 when not told. With [cut] there are more than the catalog lists. [folder]
+ * holds its books, when it has any, and with [alone] a single one is the place itself.
+ */
+data class FeedPage(
+    val title: String?,
+    val entries: List<CatalogEntry>,
+    val next: String? = null,
+    val total: Long = -1,
+    val cut: Boolean = false,
+    val folder: CatalogFolder? = null,
+    val alone: Boolean = false
+)
+
+/** A top of a catalog: where browsing and searching start, at [ref]. */
+data class CatalogRoot(val ref: String, val kind: Kind) {
+    enum class Kind { COMICS, ALL_TEXTS, WHOLE }
+}
+
+/**
+ * An online catalog: lists of places and books, asked over [web]. Places are named by refs only
+ * the catalog reads. All calls but [roots], [search], [keyOf] and [refOf] block on the network,
+ * throwing what [WebClient] does, or an IOException for an answer that cannot be read.
+ */
+interface Catalog : Closeable {
+    val web: WebClient
+
+    /** Its tops, the first one shown first. */
+    val roots: List<CatalogRoot>
+
+    /** The list at [ref], from [next] on when given. */
+    fun page(ref: String, next: String? = null): FeedPage
+
+    /** The ref of what [text] finds below [root]; null when it cannot be searched. */
+    fun search(root: CatalogRoot, text: String): String?
+
+    /** The key of the folder the books at [ref] are kept as; null when not known without asking. */
+    fun keyOf(ref: String): String?
+
+    /** The ref listing folder [key]; null when its key does not tell. */
+    fun refOf(key: String): String?
+
+    /** Folder [key], asked for anew; null when nothing is there, or its key does not tell where. */
+    fun folder(key: String): CatalogFolder? = refOf(key)?.let { page(it).folder }
+
+    override fun close() = web.close()
+}

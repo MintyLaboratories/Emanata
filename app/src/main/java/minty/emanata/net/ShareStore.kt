@@ -2,6 +2,7 @@ package minty.emanata.net
 
 import android.content.Context
 import android.util.Base64
+import minty.emanata.catalog.CatalogStore
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -9,13 +10,14 @@ import java.util.UUID
 
 /**
  * The network shares and folders from other apps the user added, in the order added, kept in their own
- * preferences file; passwords are sealed by [box] (the Android Keystore) and never
- * stored in the clear. Each change tells [Remotes], which drops what it held.
+ * preferences file; passwords and OPDS addresses are sealed by [box] (the Android Keystore) and
+ * never stored in the clear. Each change tells [Remotes], which drops what it held.
  */
 class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
+    private val files = context.applicationContext.filesDir
     private val sp = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    /** Every share; a password that cannot be opened any more (keystore reset) reads as empty and lost. */
+    /** Every share; a password or an OPDS address that cannot be opened any more (keystore reset) reads as empty and lost. */
     fun all(): List<Share> {
         val arr = try {
             JSONArray(sp.getString(KEY_LIST, "[]") ?: "[]")
@@ -30,6 +32,11 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                 KIND_WEBDAV -> {
                     val secure = o.optBoolean(KEY_SECURE, true)
                     DavUrl(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), o.optString("dir"))
+                }
+                KIND_ARCHIVE -> ArchiveAddress
+                KIND_OPDS -> {
+                    val secure = o.optBoolean(KEY_SECURE, true)
+                    OpdsAddress(secure, o.optString("host"), o.optInt("port", DavUrl.defaultPort(secure)), unseal(o.optString(KEY_FEED))?.takeIf { it.isNotEmpty() })
                 }
                 KIND_DOCUMENTS -> DocTree(o.optString(KEY_URI).takeIf { it.isNotEmpty() } ?: continue)
                 else -> SharePath(o.optString("host"), o.optInt("port", SharePath.DEFAULT_PORT), o.optString("share"), o.optString("dir"))
@@ -62,6 +69,7 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     fun remove(id: String) {
         synchronized(LOCK) { write(all().filterNot { it.id == id }) }
+        if (id.isNotEmpty() && id.all { it.isLetterOrDigit() }) CatalogStore.dirIn(files, id).deleteRecursively()
         Remotes.changed(id)
     }
 
@@ -77,6 +85,8 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
                             is SharePath -> put("share", p.share)
                             is DavUrl -> put(KEY_KIND, KIND_WEBDAV).put(KEY_SECURE, p.secure)
                             is DocTree -> put(KEY_KIND, KIND_DOCUMENTS).put(KEY_URI, p.uri)
+                            ArchiveAddress -> put(KEY_KIND, KIND_ARCHIVE)
+                            is OpdsAddress -> put(KEY_KIND, KIND_OPDS).put(KEY_SECURE, p.secure).put(KEY_FEED, seal(p.feed.orEmpty()))
                         }
                     }
                     .put("user", s.user).put("secret", seal(s.password))
@@ -104,10 +114,15 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         private const val KEY_SPEED = "speed"
         private const val KEY_WRITE_BACK = "writeBack"
 
-        /** How a share is reached: [KIND_WEBDAV], [KIND_DOCUMENTS], or absent for SMB. */
+        /** How a share is reached: one of the kinds below, or absent for SMB. */
         private const val KEY_KIND = "kind"
         private const val KIND_WEBDAV = "webdav"
         private const val KIND_DOCUMENTS = "documents"
+        private const val KIND_ARCHIVE = "archive"
+        private const val KIND_OPDS = "opds"
+
+        /** An OPDS catalog's path and query, sealed. */
+        private const val KEY_FEED = "feed"
 
         /** The tree a [DocTree] share reads. */
         private const val KEY_URI = "uri"

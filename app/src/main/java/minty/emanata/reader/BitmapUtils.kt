@@ -19,7 +19,7 @@ import kotlin.math.abs
 /** Buffering of encoded entries and bitmap post-processing; decoding itself lives in [Decoders]. */
 object BitmapUtils {
     /** Largest single archive entry that will be buffered in memory (guards against zip bombs). */
-    private const val MAX_ENTRY_BYTES = 96L * 1024 * 1024
+    internal const val MAX_ENTRY_BYTES = 96L * 1024 * 1024
 
     /** The most allocated for a size an archive's header declares before its bytes arrive ([readCapped]). */
     private const val UPFRONT_BYTES = 16 * 1024 * 1024

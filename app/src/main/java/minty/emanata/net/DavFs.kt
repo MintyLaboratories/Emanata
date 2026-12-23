@@ -105,16 +105,13 @@ class DavFs(
 
         override fun failure(response: Response): IOException = this@DavFs.failure(response)
 
-        override fun rangesTold(at: HttpUrl, honored: Boolean) {
-            ranges = honored
-        }
-
         override fun shut(file: HttpFile) {
             synchronized(inputs) { inputs -= file }
         }
     }
 
     override fun open(path: String): RemoteInput = HttpFile(server, urlOf(path, folder = false), path) { listedLength(path) }.also { input ->
+        input.ranged?.let { ranges = it }
         synchronized(inputs) {
             if (closed) {
                 input.close()

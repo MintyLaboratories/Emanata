@@ -24,6 +24,50 @@ class ShareBackupTest {
         assertEquals(listOf(smb, dav, open), ShareBackup.import(json, "device-1"))
     }
 
+    private val opds = Share("ab12cd", "Books", OpdsAddress(true, "books.example", 443, "/api/opds/personal-key-1"), "", "", speed = ShareSpeed.FAST)
+    private val archive = Share(ArchiveAddress.ID, "Internet Archive", ArchiveAddress, "", "", speed = ShareSpeed.FAST)
+
+    @Test
+    fun catalogsComeBackTheirAddressSealedForThisDevice() {
+        val json = ShareBackup.export(listOf(opds, archive), "device-1", withPasswords = true)
+        assertFalse(json.toString().contains("personal-key"))
+        assertEquals(listOf(opds, archive), ShareBackup.import(json, "device-1"))
+        assertEquals(listOf(true, false), ShareBackup.import(json, "device-2").map { it.addressLost })
+        val without = ShareBackup.export(listOf(opds), "device-1", withPasswords = false)
+        assertFalse(without.toString().contains("feed"))
+        val lost = ShareBackup.import(without, "device-1").single()
+        assertTrue(lost.addressLost)
+        assertFalse(lost.passwordLost)
+        // One that works here stays, for the same server alone.
+        assertEquals(opds, ShareBackup.merged(lost, opds))
+        assertTrue(ShareBackup.merged(lost, opds.copy(path = OpdsAddress(true, "other.example", 443, "/x"))).addressLost)
+    }
+
+    @Test
+    fun anAddressOpensOnlyForItsServerAndNeverAsAPassword() {
+        val signed = opds.copy(user = "ann", password = "/pw-o")
+        val edits = listOf<(org.json.JSONObject) -> Unit>({ it.put("host", "other.example") }, { it.put("id", "ab12ce") }, { it.put("feed", it.getString("password")) })
+        for (edit in edits) {
+            val json = ShareBackup.export(listOf(signed), "device-1", withPasswords = true)
+            edit(json.getJSONArray("list").getJSONObject(0))
+            assertTrue(ShareBackup.import(json, "device-1").single().addressLost)
+        }
+    }
+
+    @Test
+    fun catalogsWhereNoneMayBeAreSkipped() {
+        fun one(share: Share, edit: (org.json.JSONObject) -> Unit): List<Share> {
+            val json = ShareBackup.export(listOf(share), "device-1", withPasswords = true)
+            edit(json.getJSONArray("list").getJSONObject(0))
+            return ShareBackup.import(json, "device-1")
+        }
+        assertEquals(emptyList<Share>(), one(opds) { it.put("secure", false) })
+        assertEquals(emptyList<Share>(), one(opds) { it.put("host", "a b/") })
+        assertEquals(emptyList<Share>(), one(archive) { it.put("id", "abcdef") })
+        assertEquals(emptyList<Share>(), one(opds) { it.put("id", ArchiveAddress.ID) })
+        assertEquals("nas.lan", one(opds) { it.put("secure", false).put("host", "nas.lan") }.single().path.host)
+    }
+
     @Test
     fun foldersOfOtherAppsAreLeftOut() {
         val docs = Share("e7e7e7", "Comics", DocTree("content://some.app.documents/tree/top%3AComics"), "", "")

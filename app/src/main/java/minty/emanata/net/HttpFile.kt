@@ -58,9 +58,6 @@ class HttpFile(
         /** What an answer from [at] breaking off with [error] means. */
         fun broken(at: HttpUrl, error: IOException): IOException = RemoteException(RemoteException.Reason.UNREACHABLE, error.message, error)
 
-        /** Hears whether [at] honors Range requests, as a file larger than [HEAD_BYTES] told. */
-        fun rangesTold(at: HttpUrl, honored: Boolean) {}
-
         /** Hears that [file] was closed. */
         fun shut(file: HttpFile) {}
     }
@@ -71,6 +68,10 @@ class HttpFile(
         private set
 
     override val length: Long
+
+    /** Whether the server honored Range on opening; null for a file of at most [HEAD_BYTES], which tells nothing of it. */
+    var ranged: Boolean? = null
+        private set
 
     private val lock = ReentrantLock()
 
@@ -116,7 +117,7 @@ class HttpFile(
                     length = if (range.third >= 0) range.third else listed()
                     head = readBody(response, (range.second + 1).toInt())
                     version = response.header("ETag")?.takeIf { !it.startsWith("W/") } ?: response.header("Last-Modified")
-                    server.rangesTold(response.request.url, true)
+                    ranged = true
                     rangeless = false
                 }
                 200 -> {
@@ -126,7 +127,7 @@ class HttpFile(
                         head = readBody(response, length.toInt())
                         rangeless = false
                     } else {
-                        server.rangesTold(response.request.url, false)
+                        ranged = false
                         rangeless = true
                         stream = answer
                         answer.kept()

@@ -267,6 +267,15 @@ class JobAiTest {
     }
 
     @Test
+    fun aJobsPagesTeachTheReaderNoPageTime() {
+        val times = PageTimes.of(context).apply { clear() }
+        val ai = ReaderAi.forJob(context, { null }) { it.run() }
+        assertTrue(ai.learn(upscale, 1_500_000, RunStats(1, 1, longArrayOf(60_000), 60_000)))
+        assertNull("it may work with the app away, several times slower", times.pageMs(upscale))
+        ai.close()
+    }
+
+    @Test
     fun heatAndBatterySaverAreToldApartAndACancelIsNoPause() {
         stop = Fallback.PAUSED
         assertEquals(FileWork.Pause.HEAT, job.waitsFor())

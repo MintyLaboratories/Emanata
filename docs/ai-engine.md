@@ -243,6 +243,7 @@ Upscaling a book ([Upscale](file-operations.md#upscale)) uses the same models, t
 - Every model of the chain runs on every page, whatever size the page would show at. The last one's output is kept as it comes, never resampled and never put in the processed-page cache.
 - A page whose upscaler is left out for the [output cap](#output-over-32-mp) is not made at all, so none is only cleaned and stored lossily.
 - A page may take an hour. Nobody waits on it.
+- How long its pages take is not kept as the models' page times (`PageTimes`): it works with the app away too, several times slower.
 - A model short of memory is waited for, unless it needs more than the device ever gives one (`ModelMemory.most`).
 - Its models live on a thread of their own (`JobAi`), apart from the readers'.
 

@@ -1319,13 +1319,17 @@ class ReaderAi internal constructor(
             )
         }
 
-        /** The AI models in [context] for a job on a whole book ([upscale]), all on [thread], stopped by [gate]: none held for a reader, none downloaded, its pages kept nowhere. */
+        /**
+         * The AI models in [context] for a job on a whole book ([upscale]), all on [thread],
+         * stopped by [gate]: none held for a reader, none downloaded, its pages kept nowhere. How
+         * long its pages take is not kept as the reader's ([times]): it works with the app away too, slower.
+         */
         internal fun forJob(context: Context, gate: () -> Fallback?, thread: Executor): ReaderAi {
             val app = context.applicationContext
             return ReaderAi(
                 Prefs(app), { null }, ModelStore.of(app), ProcessedStore(ProcessedStore.dirIn(app.cacheDir)), LibNcnn, gate, {},
                 memory = { ModelMemory.of(app) }, programs = programsIn(app), tiles = TileChoices(TileChoices.dirIn(app)), engines = EngineTiming(),
-                times = PageTimes.of(app), thread = thread, mostMemory = { ModelMemory.most(app) }
+                thread = thread, mostMemory = { ModelMemory.most(app) }
             )
         }
     }

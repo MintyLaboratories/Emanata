@@ -339,6 +339,7 @@ A TIFF page becomes lossless WebP, checked pixel for pixel, keeping a gray or RG
 - It becomes a 16-bit PNG for samples finer than 8 bits hold: 16-bit, gray of 9-15 bits (noted in `sBIT`), palette colors not of 8 bits.
 - One whose colors the reader converts (CMYK, premultiplied alpha) is stored as the reader shows it and counted as re-encoded.
 - A JPEG-compressed TIFF stays.
+- One of several pages, one with an Orientation tag that turns it, and one that does not decode whole stay, and are counted and listed.
 
 ### JPEG 2000 pages
 

@@ -298,7 +298,8 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * 16-bit PNG, the bits stored noted; samples that decode as stored ([Tiff.samplesExact])
      * as they are; any other (CMYK, premultiplied alpha) as the reader shows them,
      * [Made.reencoded]. Its profile is kept when it suits the samples (gray or RGB). Throws
-     * [Unconverted] for a JPEG-compressed one and one that does not decode.
+     * [Unconverted] for a JPEG-compressed one, one that does not decode whole, and one of
+     * several pages or turned by its Orientation tag ([Tiff.alone]), which would lose them.
      */
     private fun tiffOut(page: ByteArray): Made {
         val input = Tiff.ByteInput(page)
@@ -308,6 +309,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
             throw Unconverted("TIFF not decoded")
         }
         if (p.jpegCompressed) throw Unconverted("JPEG-compressed TIFF")
+        if (!Tiff.alone(input)) throw Unconverted("TIFF of several pages, or turned")
         val icc = Tiff.icc(input)?.takeIf { iccSpace(it) == if (p.isGray) ICC_GRAY else ICC_RGB }
         if (p.sixteenBit) return tiff16(input, p)?.let { png(it, icc, p.significantBits) } ?: throw Unconverted("TIFF not converted")
         val rgba = tiff(page) ?: throw Unconverted("TIFF not decoded")

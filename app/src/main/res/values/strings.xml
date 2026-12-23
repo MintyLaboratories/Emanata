@@ -200,6 +200,7 @@
     <!-- %1$s: the tool whose mark says so, as "Emanata". -->
     <string name="rebuild_why_compacted">Already compacted by %1$s</string>
     <string name="rebuild_why_compatible">Already made compatible by Emanata</string>
+    <string name="rebuild_why_upscaled">Already upscaled</string>
     <string name="toolbar_button_favorite">Favorite</string>
     <string name="toolbar_button_drag">Drag to reorder</string>
     <string name="pref_search_sites">Search sites</string>
@@ -693,6 +694,31 @@
     </plurals>
     <!-- Books enlarged by AI. -->
     <string name="more_upscale">Upscale</string>
+    <string name="upscale_title_one">Upscale %1$s?</string>
+    <plurals name="upscale_title">
+        <item quantity="one">Upscale %1$d book?</item>
+        <item quantity="other">Upscale %1$d books?</item>
+    </plurals>
+    <string name="upscale_warning">Pages are redrawn by AI and can\'t be turned back.</string>
+    <string name="upscale_checking">Checking page sizes…</string>
+    <!-- Sizes: of the new files, then of the books as they are. -->
+    <string name="upscale_size">New size about %1$s, from %2$s</string>
+    <!-- %1$d: those pages; %2$d: all pages. -->
+    <plurals name="upscale_kept">
+        <item quantity="one">%1$d of %2$d pages won\'t be enlarged and stays as it is: too large, animated or unreadable</item>
+        <item quantity="other">%1$d of %2$d pages won\'t be enlarged and stay as they are: too large, animated or unreadable</item>
+    </plurals>
+    <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Settings › AI processing</string>
+    <!-- On a step's button, when the books selected use different models there. -->
+    <string name="upscale_each_own">Each book\'s own</string>
+    <string name="upscale_models_hint_one">Models picked here count for this run only.</string>
+    <string name="upscale_models_hint_many">Each book keeps its own models. One picked here is used for all of them, for this run only.</string>
+    <string name="upscale_quality">Quality · %1$d</string>
+    <string name="upscale_effort">Effort · %1$d</string>
+    <string name="upscale_advanced_hint">Higher quality makes larger files. Higher effort takes longer for smaller ones.</string>
+    <string name="upscale_in_place_folder_hint">A folder of images becomes a CBZ. In place, the folder is removed; off, it stays.</string>
+    <!-- %1$s: why, as a sentence. -->
+    <string name="upscale_not_started">Not started. %1$s</string>
     <plurals name="upscaled_count">
         <item quantity="one">Upscaled %1$d book</item>
         <item quantity="other">Upscaled %1$d books</item>

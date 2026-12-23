@@ -2628,7 +2628,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 // What each takes, told here: the checks of what is there keep to the main thread.
                 val taken = rebuilds.associateWith { action ->
                     entries.filter {
-                        if (action == MoreAction.EMBED_METADATA) canEmbed(it)
+                        if (action == MoreAction.EMBED_METADATA || action == MoreAction.UPSCALE) canEmbed(it)
                         else canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name))
                     }
                 }
@@ -2646,7 +2646,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Why each rebuild (Compact, Make compatible, Repack as CBZ) cannot run on the items it
+     * Why each rebuild (Compact, Make compatible, Upscale, Repack as CBZ) cannot run on the items it
      * [taken], or null where it can: none of them can be written where it is ("read-only");
      * or, books [alone] selected, each one's mark says it had that done already. Blocking I/O.
      */
@@ -2669,6 +2669,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 items.isNotEmpty() && items.none { writable(it) } -> getString(R.string.rebuild_why_read_only)
                 action == MoreAction.COMPACT -> done(items)?.takeIf { d -> d.all { it.compactedBy != null } }?.let { getString(R.string.rebuild_why_compacted, it.first().compactedBy) }
                 action == MoreAction.MAKE_COMPATIBLE -> done(items)?.takeIf { d -> d.all { it.compatible } }?.let { getString(R.string.rebuild_why_compatible) }
+                action == MoreAction.UPSCALE -> done(items)?.takeIf { d -> d.all { it.upscaled } }?.let { getString(R.string.rebuild_why_upscaled) }
                 else -> null
             }
         }
@@ -2736,7 +2737,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
             MoreAction.MAKE_COMPATIBLE -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPATIBLE)
             MoreAction.REPACK_CBZ -> rebuild(entries.filter { canRebuild(it) && (it.isDir || SelectionActions.repackable(it.name)) }, FileJobs.Rebuild.REPACK)
-            MoreAction.EMBED_METADATA -> books(entries.filter(::canEmbed)) { paths -> fileActions.embed(paths) { endSelection() } }
+            MoreAction.UPSCALE -> books(entries.filter(::canEmbed), loose = true) { paths, folders -> fileActions.upscale(paths, folders) { endSelection() } }
+            MoreAction.EMBED_METADATA -> books(entries.filter(::canEmbed)) { paths, _ -> fileActions.embed(paths) { endSelection() } }
             MoreAction.PACK, MoreAction.PACK_COMPACTED ->
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
@@ -2802,7 +2804,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
 
-    /** True when [entry] is what Embed metadata takes: as [canRebuild], on the device only. */
+    /** True when [entry] is what Embed metadata and Upscale take: as [canRebuild], on the device only. */
     private fun canEmbed(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
 
     /** True when [entry] is a folder Pack may take: on the device and changeable. */
@@ -2813,18 +2815,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * among them (for Repack, those that are not ZIP), once asked.
      */
     private fun rebuild(entries: List<BookEntry>, how: FileJobs.Rebuild) =
-        books(entries, { how != FileJobs.Rebuild.REPACK || SelectionActions.repackable(it) }) { paths -> fileActions.rebuild(paths, how) { endSelection() } }
+        books(entries, { how != FileJobs.Rebuild.REPACK || SelectionActions.repackable(it) }) { paths, _ -> fileActions.rebuild(paths, how) { endSelection() } }
 
     /**
      * Gives [then] the books among [entries] and every book inside the folders among them
-     * that [keep] takes; the spinner shows while folders are searched.
+     * that [keep] takes; with [loose], the folders among them holding images only
+     * ([PackFolders]) as they are; the spinner shows while folders are searched.
      */
-    private fun books(entries: List<BookEntry>, keep: (String) -> Boolean = { true }, then: (List<String>) -> Unit) {
+    private fun books(entries: List<BookEntry>, keep: (String) -> Boolean = { true }, loose: Boolean = false, then: (List<String>, List<File>) -> Unit) {
         if (rebuildWalk?.isActive == true) return
         rebuildWalk = lifecycleScope.launch {
             val books = entries.filter { !it.isDir }.map { it.file }
             val folders = entries.filter { it.isDir }.map { it.file }
             val unread = ArrayList<String>()
+            var images = emptyList<File>()
             val paths = if (folders.isEmpty()) {
                 books.map { it.absolutePath }
             } else {
@@ -2832,15 +2836,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { rebuildTargets(books, folders, { unread += it.name }) { !isActive } }.filter(keep)
+                    if (loose) images = withContext(AppDispatchers.io) { folders.filter { PackFolders.of(it).why == null } }
+                    withContext(AppDispatchers.io) { rebuildTargets(books, folders - images.toSet(), { unread += it.name }) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }
             }
             if (unread.isNotEmpty()) toast(resources.getQuantityString(R.plurals.rebuild_unread, unread.size, unread.size, unread.first()))
-            else if (paths.isEmpty()) toast(R.string.rebuild_no_books)
-            if (paths.isEmpty()) return@launch
-            then(paths)
+            else if (paths.isEmpty() && images.isEmpty()) toast(R.string.rebuild_no_books)
+            if (paths.isEmpty() && images.isEmpty()) return@launch
+            then(paths, images)
         }
     }
 

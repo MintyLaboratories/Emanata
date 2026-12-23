@@ -1656,7 +1656,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         var answered = false
         val view = FileActions.compactOptions(this, prefs, skipHidden = false)
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
-        val embed = EmbedRow(this, view, prefs, EmbedSources(this, library, prefs), listOf(book.path), folders = false)
+        val embed = EmbedRow(this, view, prefs, EmbedSources(this, library, prefs), listOf(book.path))
         val jobs = FileJobs(this, library, prefs)
         val forecast = jobs.forecast(listOf(book.path), FileJobs.Rebuild.REPACK)
         TimeText.show(view.findViewById(R.id.convert_estimate), lifecycleScope, forecast)

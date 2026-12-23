@@ -9,6 +9,7 @@ import minty.emanata.ai.AiStep
 import minty.emanata.ai.AiThresholds
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.compact.LossyJxl
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.MeteredUse
 import minty.emanata.net.NetRules
@@ -513,6 +514,16 @@ class Prefs(context: Context) {
         get() = bool(KEY_EMBED_METADATA, false)
         set(v) = put(KEY_EMBED_METADATA, v)
 
+    /** The JPEG XL quality of upscaled pages, as last confirmed in the Upscale sheet. No setting shows it. */
+    var upscaleQuality: Int
+        get() = integer(KEY_UPSCALE_QUALITY, LossyJxl.QUALITY).coerceIn(LossyJxl.QUALITIES)
+        set(v) = put(KEY_UPSCALE_QUALITY, v)
+
+    /** The encoder's effort for upscaled pages, as last confirmed in the Upscale sheet. No setting shows it. */
+    var upscaleEffort: Int
+        get() = integer(KEY_UPSCALE_EFFORT, LossyJxl.EFFORT).coerceIn(1, 9)
+        set(v) = put(KEY_UPSCALE_EFFORT, v)
+
     /** Offer to repack a solid archive as CBZ when it opens in the reader. */
     var suggestRepack: Boolean
         get() = bool(KEY_SUGGEST_REPACK, true)
@@ -963,6 +974,8 @@ class Prefs(context: Context) {
         private const val KEY_COMPACT_IN_PLACE = "pref_compact_in_place"
         private const val KEY_SUGGEST_REPACK = "pref_suggest_repack"
         private const val KEY_EMBED_METADATA = "pref_embed_metadata"
+        private const val KEY_UPSCALE_QUALITY = "pref_upscale_quality"
+        private const val KEY_UPSCALE_EFFORT = "pref_upscale_effort"
         const val HANDED_LEFT = "left"
         const val HANDED_RIGHT = "right"
         private const val KEY_GROUP_FAVORITES = "pref_group_favorites"
@@ -1037,7 +1050,7 @@ class Prefs(context: Context) {
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_OUTPUT_LOCATION, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
-            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_AI_SUGGEST,
+            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_AI_SUGGEST,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
             KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } + fallbackKey(kind) } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }

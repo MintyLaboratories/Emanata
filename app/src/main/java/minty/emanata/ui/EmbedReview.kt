@@ -99,20 +99,20 @@ internal class EmbedSources(context: Context, private val library: Library, priv
  */
 internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources) {
     /**
-     * Steps through [paths] (folders with [folders]); [done] hears what was confirmed, by path,
+     * Steps through [paths], those among [folders] being folders of loose images; [done] hears what was confirmed, by path,
      * when the last is answered or the dialog is canceled (those confirmed before it kept).
      */
-    fun show(paths: List<String>, folders: Boolean, done: (Map<String, BookMetadata>) -> Unit) {
+    fun show(paths: List<String>, folders: Set<String> = emptySet(), done: (Map<String, BookMetadata>) -> Unit) {
         val confirmed = LinkedHashMap<String, BookMetadata>()
         fun step(i: Int) {
             if (i >= paths.size) return done(confirmed)
             activity.lifecycleScope.launch {
-                val proposal = withContext(AppDispatchers.io) { sources.proposal(paths[i], folders) }
+                val proposal = withContext(AppDispatchers.io) { sources.proposal(paths[i], paths[i] in folders) }
                 ask(proposal, i, paths.size, { done(confirmed) }) { answer, rest ->
                     confirmed[proposal.path] = EmbedAnswers.confirmed(proposal.best, answer)
                     if (!rest || i + 1 >= paths.size) return@ask step(i + 1)
                     activity.lifecycleScope.launch {
-                        val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, folders) } }
+                        val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, it in folders) } }
                         for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
                         done(confirmed)
                     }
@@ -218,7 +218,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
 }
 
 /**
- * The Embed metadata row of a Convert sheet [view] for [paths] (folders with [folders]):
+ * The Embed metadata row of a Convert sheet [view] for [paths], those among [folders] being folders of loose images:
  * checked as last confirmed ([Prefs.embedMetadata]); "Review…" opens the Embed dialog on top
  * and checks the box once anything was confirmed.
  */
@@ -228,7 +228,7 @@ internal class EmbedRow(
     private val prefs: Prefs,
     sources: EmbedSources,
     paths: List<String>,
-    folders: Boolean
+    folders: Set<String> = emptySet()
 ) {
     private val box = view.findViewById<MaterialCheckBox>(R.id.convert_embed).apply { isChecked = prefs.embedMetadata }
     private val reviewed = LinkedHashMap<String, BookMetadata>()

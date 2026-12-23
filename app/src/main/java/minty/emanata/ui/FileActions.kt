@@ -47,7 +47,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The file operations of the library's selection, on the device and on shares: Rename,
  * Delete, and Move or Copy, which pick the items up ([FileClipboard]) for a Paste bubble
  * to put into the folder browsed; for books, Compact, Make compatible and Repack as CBZ
- * ([FileJobs.rebuild]); and for folders of loose images, Pack ([FileJobs.pack]). Each runs as one queued [FileWork], over its items one
+ * ([FileJobs.rebuild]); for folders of loose images, Pack ([FileJobs.pack]); and for both,
+ * Upscale ([FileJobs.upscale]). Each runs as one queued [FileWork], over its items one
  * at a time, going on past one that fails; its progress shows on its bubble, and its
  * outcome as a toast, saying how many were done when not all. Favorites, history,
  * bookmarks and all else kept for an item follow it when it moves or is renamed, and go
@@ -91,9 +92,10 @@ internal class FileActions(
     internal val busy: Boolean get() = planning.any { !it.isCompleted }
 
     /** Runs [block] on the screen's scope, kept in [launched]. */
-    private fun launchPlan(block: suspend CoroutineScope.() -> Unit) {
-        planning += activity.lifecycleScope.launch(block = block)
-    }
+    private fun launchPlan(block: suspend CoroutineScope.() -> Unit): Job = activity.lifecycleScope.launch(block = block).also { planning += it }
+
+    /** Looks books up for the Upscale sheet: another tap waits for it. */
+    private var looking: Job? = null
 
     init {
         activity.lifecycleScope.launch {
@@ -199,7 +201,7 @@ internal class FileActions(
         val view = compactOptions(activity, prefs, skipHidden = how == FileJobs.Rebuild.COMPACT)
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val skip = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)
-        val embed = EmbedRow(activity, view, prefs, sources, paths, folders = false)
+        val embed = EmbedRow(activity, view, prefs, sources, paths)
         // Books are listed for it only while the dialog shows, or once confirmed.
         val asked = AtomicBoolean(true)
         val plans = jobs.plans(paths, how) { asked.get() }
@@ -283,6 +285,33 @@ internal class FileActions(
     /** Hands books' data on its way to new files on share [id] over, now that it answers ([FileJobs.recoverOn]). Blocking. */
     fun recoverOn(id: String) = jobs.recoverOn(id)
 
+    // ------------------------------------------------------------------ upscale
+
+    /**
+     * Upscales the books at [paths] and the folders of loose images [folders], all on the
+     * device, as one queued operation once confirmed in the sheet ([UpscaleSheet]); in place,
+     * asks about the unusual files of folders as Pack does, since they go with the folder.
+     * [onConfirmed] runs as the sheet is confirmed.
+     */
+    fun upscale(paths: List<String>, folders: List<File>, onConfirmed: () -> Unit = {}) {
+        if (paths.isEmpty() && folders.isEmpty() || looking?.isActive == true) return
+        val dirs = folders.map { it.absolutePath }
+        looking = launchPlan {
+            val books = withContext(AppDispatchers.io) { jobs.upscales.look(paths, dirs) }
+            UpscaleSheet(activity, prefs, jobs, sources, books) { choice ->
+                onConfirmed()
+                fun plan(dir: File, unusual: List<File>, too: Boolean) =
+                    FileJobs.PackPlan(dir.absolutePath, packName(dir), unusual = unusual.map { it.name }, unusualToo = too, keepFolder = !choice.inPlace)
+                fun go(plans: List<FileJobs.PackPlan>) {
+                    startUpscale(jobs, paths, choice.with, choice.inPlace, choice.skipHidden, choice.embed, plans)
+                    notificationAsk.once()
+                }
+                if (!choice.inPlace || folders.isEmpty()) go(folders.map { plan(it, emptyList(), false) })
+                else launchPlan { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
+            }.show()
+        }
+    }
+
     // ------------------------------------------------------------------ embed
 
     /**
@@ -303,7 +332,7 @@ internal class FileActions(
                 .show()
         }
         if (zips.isEmpty()) return pointToRepack()
-        EmbedReview(activity, sources).show(zips, folders = false) { confirmed ->
+        EmbedReview(activity, sources).show(zips) { confirmed ->
             if (confirmed.isNotEmpty()) {
                 onConfirmed()
                 val jobs = this.jobs
@@ -332,7 +361,7 @@ internal class FileActions(
         val message = activity.getString(if (folders.size == 1) R.string.pack_message_one else R.string.pack_message) +
             if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
         val view = compactOptions(activity, prefs, skipHidden = false, inPlace = false)
-        val embed = EmbedRow(activity, view, prefs, sources, folders.map { it.absolutePath }, folders = true)
+        val embed = folders.map { it.absolutePath }.let { EmbedRow(activity, view, prefs, sources, it, it.toSet()) }
         // Folders are listed for it only while the dialog shows.
         val asked = AtomicBoolean(true)
         TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(folders.map { it.absolutePath }, compacted) { asked.get() })
@@ -352,9 +381,13 @@ internal class FileActions(
     }
 
     /** Packs [folders], asking first about their unusual files, then about the `.cbz` names taken beside them. */
-    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?) {
+    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?) =
+        askUnusual(folders) { unusual, too -> planPack(folders, compacted, embed, unusual, too) }
+
+    /** Gives [then] the unusual files of [folders], which are to go, and whether they are packed too, asked once for all when there are any. */
+    private suspend fun askUnusual(folders: List<File>, then: suspend (unusual: Map<File, List<File>>, too: Boolean) -> Unit) {
         val unusual = withContext(AppDispatchers.io) { folders.associateWith { PackFolders.of(it).unusual } }
-        if (unusual.values.all { it.isEmpty() }) return planPack(folders, compacted, embed, unusual, false)
+        if (unusual.values.all { it.isEmpty() }) return then(unusual, false)
         val list = withContext(AppDispatchers.io) {
             unusual.filterValues { it.isNotEmpty() }.entries.joinToString("\n") { (dir, files) ->
                 val names = files.joinToString(", ") { unusualLabel(it) }
@@ -364,8 +397,8 @@ internal class FileActions(
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { then(unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { then(unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -882,11 +915,17 @@ internal class FileActions(
             FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack) }
         }
 
-        /** Queues upscaling the books at [paths] through [jobs] as [upscale] says ([FileJobs.upscale]). */
-        fun startUpscale(jobs: FileJobs, paths: List<String>, upscale: FileJobs.Upscale, inPlace: Boolean, skipHidden: Boolean = false, embed: FileJobs.Embed? = null) {
-            val first = paths.firstOrNull() ?: return
+        /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]). */
+        fun startUpscale(
+            jobs: FileJobs, paths: List<String>, upscale: FileJobs.Upscale, inPlace: Boolean, skipHidden: Boolean = false, embed: FileJobs.Embed? = null,
+            folders: List<FileJobs.PackPlan> = emptyList()
+        ) {
+            val first = paths.firstOrNull() ?: folders.firstOrNull()?.folder ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(FileWork.Kind.UPSCALE, File(first).name, paths.size) { p -> jobs.upscale(paths, upscale, inPlace, skipHidden, chosen, p, embed) }
+            val chosenFolders = jobs.look(folders.map { it.folder })
+            FileWork.start(FileWork.Kind.UPSCALE, File(first).name, paths.size + folders.size) { p ->
+                jobs.upscale(paths, upscale, inPlace, skipHidden, chosen, p, embed, folders, chosenFolders)
+            }
         }
     }
 }

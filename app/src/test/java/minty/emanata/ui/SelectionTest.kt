@@ -145,6 +145,10 @@ class SelectionTest {
         val there = SelectionActions.MoreFacts(true, { true }, { true }, { true }, rebuildable = { true }, embeddable = { it.name == "here.cbz" })
         assertFalse(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book("a.cbz")), all, there))
         assertTrue(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book("a.cbz"), book("here.cbz")), all, there))
+        // Upscale the same: on the device alone.
+        assertTrue(MoreAction.UPSCALE in SelectionActions.more(listOf(folder("Sub")), all, any))
+        assertFalse(MoreAction.UPSCALE in SelectionActions.more(listOf(book("a.cbz")), all, there))
+        assertTrue(MoreAction.UPSCALE in SelectionActions.more(listOf(book("a.cbz"), book("here.cbz")), all, there))
     }
 
     @Test

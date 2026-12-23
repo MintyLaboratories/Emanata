@@ -1429,6 +1429,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         timeShareWait(OPENING)
         landedAtEnd = false
         bookChapters = emptyList()
+        updateChapterText()
         repeatedBack.reset()
         hideHintNow()
         backPage = -1
@@ -3207,7 +3208,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = source?.pageCount ?: 0
         pageText.text = if (itemNumbers()) getString(R.string.page_indicator, shownItem() + 1, layout.itemCount(count))
         else getString(R.string.page_indicator, currentIndex + 1, count)
-        chapterText.text = modeLabel()
+        updateChapterText()
         updateChapterButtons()
         updateEndCard()
         if (currentIndex in 0 until count) {
@@ -3239,8 +3240,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         invalidateOptionsMenu()
     }
 
-    private fun modeLabel(): String =
-        getString(if (mode == MODE_CONTINUOUS) R.string.page_mode_continuous else R.string.page_mode_paged)
+    /** Names the chapter on screen beside the slider; a book without chapters shows nothing there. */
+    private fun updateChapterText() {
+        val chapter = bookChapters.getOrNull(Chapters.indexAt(bookChapters, currentIndex))
+        chapterText.visibility = if (chapter == null) View.GONE else View.VISIBLE
+        chapterText.text = chapter?.let { it.name ?: getString(R.string.chapter_loose) }
+    }
 
     private fun updateEndCard() {
         val src = source ?: return

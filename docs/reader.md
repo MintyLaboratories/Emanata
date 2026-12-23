@@ -282,6 +282,8 @@ The **Chapter drawer** opens from its toolbar button, or from Chapters in the me
 
 The current ones are highlighted. Tap one to go there.
 
+In a book with chapters, the bottom bar names the one on screen. The top bar names the book.
+
 ### Next and previous chapter
 
 - **Next / previous chapter** buttons move between chapters.

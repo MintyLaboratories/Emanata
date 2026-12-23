@@ -76,4 +76,6 @@
     <!-- The library search field's button picking where it searches: its touch size and icon. -->
     <dimen name="search_picker_size">48dp</dimen>
     <dimen name="search_picker_icon">24dp</dimen>
+    <!-- The reader's chapter name: one width for every name, so the slider beside it never moves under a drag. -->
+    <dimen name="reader_chapter_width">96dp</dimen>
 </resources>

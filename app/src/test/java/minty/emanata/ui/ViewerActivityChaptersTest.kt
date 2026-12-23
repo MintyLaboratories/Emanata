@@ -127,6 +127,24 @@ class ViewerActivityChaptersTest {
     }
 
     @Test
+    fun theBottomBarNamesTheChapterOnScreen() {
+        val viewer = launch(book("parts.cbz", listOf("00.png") + parts), 0)
+        val text = viewer.findViewById<TextView>(R.id.viewer_chapter_text)
+        assertEquals(View.VISIBLE, text.visibility)
+        assertEquals(context.getString(R.string.chapter_loose), text.text.toString())
+        val (_, list) = viewer.openDrawer()
+        list.row(3).performClick()
+        idle()
+        assertEquals("Part 2", text.text.toString())
+    }
+
+    @Test
+    fun theBottomBarNamesNoChapterInABookWithoutAny() {
+        val viewer = launch(book("flat.cbz", listOf("01.png", "02.png")), 1)
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_chapter_text).visibility)
+    }
+
+    @Test
     fun filesInTheFolderShowAndOpen() {
         val shelf = tmp.newFolder("shelf")
         val first = book("Book 01.cbz", listOf("01.png", "02.png"), shelf)

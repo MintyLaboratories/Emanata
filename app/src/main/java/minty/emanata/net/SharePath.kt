@@ -95,8 +95,7 @@ data class SharePath(override val host: String, override val port: Int, val shar
             return host to port
         }
 
-        /** True when [name] can name a share, file or folder. */
-        /** True when an SMB share can hold an item called [name]. */
+        /** True when [name] can name a share, or a file or folder on one. */
         internal fun validName(name: String): Boolean =
             name != "." && name != ".." && name.none { it in FORBIDDEN || it < ' ' }
     }

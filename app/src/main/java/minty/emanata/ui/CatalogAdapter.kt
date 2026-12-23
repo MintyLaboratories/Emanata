@@ -62,7 +62,7 @@ class CatalogAdapter(
 
     private var asked: List<Row> = emptyList()
 
-    /** True once the rows [show] was given last are in; tests wait for it. */
+    /** True once the rows [show] was given last are in. */
     internal val shown: Boolean get() = currentList == asked
 
     /** Shows [entries], then [foot]. */

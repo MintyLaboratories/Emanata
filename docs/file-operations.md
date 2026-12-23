@@ -471,7 +471,7 @@ These stay byte for byte, and are counted and listed at the end:
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
 - animated pages, pages with transparency, and pages that don't decode.
 
-A book none of whose pages is enlarged gets no new file.
+A book none of whose pages is enlarged gets no new file, also with *Skip hidden pages*.
 
 ### Stopping and going on
 

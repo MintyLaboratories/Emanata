@@ -97,6 +97,8 @@ class Compactor(
         val replace: Boolean = false,
         /** True to write the new file even when no page is made anew (a folder packed). */
         val always: Boolean = false,
+        /** True to leave the book as it is when no page is made anew, even with pages to leave out. */
+        val madeOnly: Boolean = false,
         /** True for a page, by its first bytes ([HEAD_BYTES]), that [convert] must make anew: one too large to read whole is listed as failed. */
         val mustConvert: (ByteArray) -> Boolean = { false },
         /** True to keep what is in dot-folders too, under its own path, never as pages (a folder packed with its unusual files). */
@@ -211,7 +213,7 @@ class Compactor(
     }
 
     enum class Why {
-        /** No page to make anew, and no page left out. */
+        /** No page to make anew, and no page left out (or [Request.madeOnly]). */
         NOTHING,
 
         /** It holds other archives, whose pages it would not reach. */
@@ -275,7 +277,7 @@ class Compactor(
             val converted = convertAll(request, reader, files, work, progress, total)
             closeReader()
             val failedAt = files.indices.filter { converted[it].failed }
-            val pagesChanged = converted.any { it.made != null } || dropped.isNotEmpty()
+            val pagesChanged = converted.any { it.made != null } || dropped.isNotEmpty() && !request.madeOnly
             if (!request.always && !pagesChanged) return Result.Unchanged(Why.NOTHING, failedAt.map { FlatNames.baseName(files[it].path) })
             // What is kept of dot-folders keeps its path: never a page, never flattened.
             val flat = files.indices.filter { !FlatNames.inDotFolder(files[it].path) }

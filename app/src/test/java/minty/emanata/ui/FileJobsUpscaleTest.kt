@@ -237,6 +237,23 @@ class FileJobsUpscaleTest {
     }
 
     @Test
+    fun aBookNoneOfWhosePagesIsEnlargedStaysWithItsHiddenPagesToo() {
+        val book = zip("Large.cbz", 3)
+        val bytes = book.readBytes()
+        library.setHiddenPages(ref(book), setOf(1), 3)
+        ai.answer = { Upscaled.Kept(Fallback.TOO_LARGE) }
+        val none = upscale(book, inPlace = true, skipHidden = true) as FileWork.Outcome.Done
+        assertEquals(0, none.count)
+        assertEquals(1, none.summary!!.unchanged)
+        assertEquals(mapOf("Large.cbz" to listOf("1.png", "3.png")), none.summary.failed)
+        assertArrayEquals(bytes, book.readBytes())
+        // Not taken to be upscaled: it can be once a fallback is set.
+        ai.answer = { null }
+        assertEquals(1, (upscale(book, inPlace = true, skipHidden = true) as FileWork.Outcome.Done).count)
+        assertEquals(listOf("1.jxl", "3.jxl"), names(book))
+    }
+
+    @Test
     fun aModelThatFailsLeavesTheBookAndKeepsThePagesDone() {
         val book = zip("Broken.cbz", 4)
         val bytes = book.readBytes()

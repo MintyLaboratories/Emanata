@@ -1014,7 +1014,7 @@ internal class FileJobs(
                 book, upscaling?.begin(path, book.parentFile ?: throw IOException("No folder")) ?: convert, inPlace && folder == null, how.suffix, hiddenOf(id), smallerOnly = how == Rebuild.COMPACT,
                 cost = pages?.let { it::memoryFor } ?: { it.size.toLong() }, placer = placer, folder = folder,
                 target = if (inPlace) null else upscaling?.beside(book),
-                always = how == Rebuild.REPACK, mustConvert = { upscaling != null || how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
+                always = how == Rebuild.REPACK, madeOnly = upscaling != null, mustConvert = { upscaling != null || how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
                 meter = meter ?: upscaling!!.meter(container),
                 embed = embed?.let { e ->
                     embedding(Remotes.file(path)) { names -> e.reviewed[path] ?: sources.book(path, id, names) }

@@ -623,7 +623,8 @@ Two Upscale choices, never a default: xBRZ 2× and xBRZ 4×. xBRZ ("scale by rul
 Pixel art is often published enlarged, each pixel a square block. xBRZ needs the art's own pixels, so the blocks are undone first (`PixelArt.cells`):
 
 - The block size is the largest k for which every k x k block of the page is one color. It is exact: no tolerance.
-- The blocks start at the page's edges. A page cropped or split through its blocks still fits, once at least 16 changes of color on that side tell the grid. With fewer, a few panel edges could line up by chance.
+- Each side needs at least 16 places where colors change. With fewer, the edges of a title card or of a few panels drawn at round coordinates would pass for huge blocks, and their corners would be rounded off. So art with almost nothing on it is not brought back: it keeps its stairs.
+- The blocks need not start at the page's edges: a page cropped or split through them still fits.
 - A page enlarged unevenly counts by its largest square block. One enlarged by a factor that is not whole, or smoothly, has none.
 - The search stops at the first proof that no k above 1 fits, for most pages within a few rows.
 

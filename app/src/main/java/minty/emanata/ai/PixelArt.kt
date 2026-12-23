@@ -29,8 +29,8 @@ internal object PixelArt {
         fun across(length: Int, cut: Int): Int = (cut + length + size - 1) / size
     }
 
-    /** Changes of color a side needs, each at another place, for blocks that do not start at the page's edge: fewer may line up by chance. */
-    const val OFFSET_CHANGES = 16
+    /** Changes of color each side needs, each at another place, to tell a grid of blocks: fewer line up by chance, or by design, as frames drawn at round coordinates do. */
+    const val GRID_CHANGES = 16
 
     /** Pixels of scaled art held at a time by each thread. */
     private const val STRIP_PIXELS = 1 shl 20
@@ -40,16 +40,15 @@ internal object PixelArt {
 
     /**
      * The largest blocks of one color that [page] is made of whole: every block exact, so one
-     * pixel off (JPEG noise) makes it 1. The blocks start at the page's edges, as in a page
-     * enlarged; else, where [OFFSET_CHANGES] changes of color a side tell the grid, anywhere, as
-     * in a page cropped after. Stops reading once it can only be 1. Throws
-     * [CancellationException] once [canceled].
+     * pixel off (JPEG noise) makes it 1, and so do fewer than [GRID_CHANGES] changes of color on
+     * a side. The blocks may start anywhere, as in a page cropped after it was enlarged. Stops
+     * reading once it can only be 1. Throws [CancellationException] once [canceled].
      */
     fun cells(page: Bitmap, canceled: () -> Boolean = { false }): Cells {
         val w = page.width
         val h = page.height
-        val columns = Side(w)
-        val rows = Side(h)
+        val columns = Side()
+        val rows = Side()
         val seen = BooleanArray(w)
         var above = IntArray(w)
         var row = IntArray(w)
@@ -77,8 +76,8 @@ internal object PixelArt {
         return Cells(size, columns.cut(size), rows.cut(size))
     }
 
-    /** Where colors change along a page side of [length]. */
-    private class Side(private val length: Int) {
+    /** Where colors change along a page side. */
+    private class Side {
         private var first = 0
         private var count = 0
 
@@ -90,8 +89,8 @@ internal object PixelArt {
             if (count++ == 0) first = at else step = gcd(step, abs(at - first))
         }
 
-        /** The largest block this side allows. */
-        fun size(): Int = if (count >= OFFSET_CHANGES) step else gcd(gcd(step, first), length)
+        /** The largest block this side tells of. */
+        fun size(): Int = if (count >= GRID_CHANGES) step else 1
 
         /** What blocks of [size] lack of their first. */
         fun cut(size: Int): Int = (size - first % size) % size

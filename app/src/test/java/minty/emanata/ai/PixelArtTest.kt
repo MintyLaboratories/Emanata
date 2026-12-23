@@ -60,9 +60,37 @@ class PixelArtTest {
         // Two panels, their edges 40 apart but 7 from the page's: blocks of 40 would round them off.
         val page = page(160, 160) { x, y -> if (x in 7 until 47 && y in 7 until 127) Color.BLACK else Color.WHITE }
         assertEquals(PixelArt.Cells(1), PixelArt.cells(page))
-        // One color: any block fits.
-        assertEquals(PixelArt.Cells(30), PixelArt.cells(page(60, 90) { _, _ -> Color.RED }))
-        assertEquals(PixelArt.Cells(1), PixelArt.cells(page(1, 1) { _, _ -> Color.RED }))
+        for ((w, h) in listOf(60 to 90, 1 to 1)) assertEquals(PixelArt.Cells(1), PixelArt.cells(page(w, h) { _, _ -> Color.RED }))
+        // Both sides need the changes: stripes and bands that meet in a cross, one short of a grid on one side.
+        val n = PixelArt.GRID_CHANGES
+        fun crossed(columns: Int, rows: Int) = page((columns + 1) * 6, (rows + 1) * 6) { x, y -> if ((x / 6 + y / 6) % 2 == 0) Color.BLACK else Color.WHITE }
+        assertEquals(PixelArt.Cells(6), PixelArt.cells(crossed(n, n)))
+        assertEquals(PixelArt.Cells(1), PixelArt.cells(crossed(n - 1, 3 * n)))
+        assertEquals(PixelArt.Cells(1), PixelArt.cells(crossed(3 * n, n - 1)))
+    }
+
+    @Test
+    fun framesAtRoundCoordinatesKeepTheirCorners() {
+        // A title card, and a page of six panels in frames 10 thick: every edge on a multiple of 20 or 10 from the page's own.
+        val card = page(500, 760) { x, y -> if (x in 60 until 440 && y in 60 until 700) Color.rgb(200, 200, 200) else Color.rgb(60, 60, 60) }
+        val panels = page(500, 740) { x, y ->
+            val inX = (x - 20) % 240
+            val inY = (y - 20) % 240
+            when {
+                x < 20 || y < 20 || inX >= 220 || inY >= 220 -> Color.WHITE
+                inX in 10 until 210 && inY in 10 until 210 -> Color.rgb(250, 220, 90)
+                else -> Color.BLACK
+            }
+        }
+        for (page in listOf(card, panels)) {
+            assertEquals(PixelArt.Cells(1), PixelArt.cells(page))
+            val out = PixelArt.scale(page, 1000, page.height * 2, gray = false, threads = 2)
+            val px = pixels(page)
+            val made = pixels(out)
+            // Only one pixel at each corner of a frame may be blended.
+            val changed = made.indices.count { made[it] != px[it / 1000 / 2 * 500 + it % 1000 / 2] }
+            assertTrue("$changed pixels", changed <= 6 * 8)
+        }
     }
 
     @Test

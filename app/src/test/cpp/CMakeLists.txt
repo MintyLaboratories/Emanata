@@ -1,7 +1,7 @@
 # Host unit tests of native logic that needs no Android: the JPEG XL parallel runner
 # (jxl_runner.c), the GPU resampler's chunk order (resample_chunks.c), RCAS's plain C
 # path (rcas.c) and libarchive's RAR readers, as the app builds them, on the CC0 RAR test files
-# (rar4_solid_test.c).
+# (rar4_solid_test.c); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
 # Linux (or WSL) with a C compiler and zlib:
 #
 #     cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
@@ -32,6 +32,22 @@ target_include_directories(jxl_runner_test PRIVATE "${MAIN}" "${MAIN}/jxl_header
 target_compile_options(jxl_runner_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(jxl_runner_test PRIVATE Threads::Threads)
 add_test(NAME jxl_runner COMMAND jxl_runner_test)
+
+# Against the host's libjxl, of the release the app ships.
+find_package(PkgConfig)
+if(PKG_CONFIG_FOUND)
+    pkg_check_modules(HOST_JXL IMPORTED_TARGET "libjxl>=0.12" "libjxl<0.13")
+endif()
+if(HOST_JXL_FOUND)
+    add_executable(jxl_lossy_test jxl_lossy_test.c "${MAIN}/jxl_lossy.c")
+    target_include_directories(jxl_lossy_test PRIVATE "${MAIN}" "${MAIN}/jxl_headers" "${libjxl_SOURCE_DIR}/lib/include")
+    target_compile_definitions(jxl_lossy_test PRIVATE _GNU_SOURCE)
+    target_compile_options(jxl_lossy_test PRIVATE -Wall -Wextra -Werror)
+    target_link_libraries(jxl_lossy_test PRIVATE PkgConfig::HOST_JXL Threads::Threads ${CMAKE_DL_LIBS})
+    add_test(NAME jxl_lossy COMMAND jxl_lossy_test)
+else()
+    message(STATUS "libjxl 0.12 not found: jxl_lossy_test left out")
+endif()
 
 add_executable(resample_chunks_test resample_chunks_test.c "${MAIN}/resample_chunks.c")
 target_include_directories(resample_chunks_test PRIVATE "${MAIN}")

@@ -348,7 +348,8 @@ In a book with chapters, the bottom bar names the one on screen. The top bar nam
 
 - Reaching the last page rolls straight into the next chapter, and the end-of-chapter card is skipped entirely.
 - The card still appears when the setting is off, or on the last chapter of a folder.
-- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card.
+- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off.
+- A swipe opens the next chapter only from the end of this one, and not when it panned a zoomed page.
 
 ### Previous chapter on repeated back
 

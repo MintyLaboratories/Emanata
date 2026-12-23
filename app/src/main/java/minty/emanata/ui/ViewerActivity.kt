@@ -5295,15 +5295,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * at the last page, so without this the "auto next chapter" setting would have
      * nothing to act on; swiping there now just rolls into the next chapter. Strips
      * read downward, so their version of the gesture is a flick upward — and it only
-     * has to catch the gap before the next chapter's pages have been laid in.
+     * has to catch the gap before the next chapter's pages have been laid in. Either way a swipe
+     * counts only from where the chapter ended (or started) already, and none that panned the page.
      */
     private val overSwipeListener = object : RecyclerView.OnItemTouchListener {
         private var startX = 0f
         private var startY = 0f
         private var tracking = false
 
-        /** True when the swipe began on the chapter's first page, where swiping back counts. */
+        /** True when the swipe began on the chapter's first page, where swiping back counts, or at its end, where swiping on does. */
         private var fromStart = false
+        private var fromEnd = false
 
         override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
             when (e.actionMasked) {
@@ -5312,6 +5314,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     startY = e.y
                     tracking = true
                     fromStart = atChapterStart()
+                    fromEnd = atChapterEnd()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val dx = e.x - startX
@@ -5322,7 +5325,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     val along = if (upright) -dy else if (readingDir == "rtl") dx else -dx
                     val across = if (upright) abs(dx) else abs(dy)
                     if (tracking && along > across * 2 && along > swipeMinPx() &&
-                        autoAdvance() && atChapterEnd()
+                        autoAdvance() && fromEnd && atChapterEnd() && !pannedAt(rv, startX, startY)
                     ) {
                         openNextChapter()
                     }

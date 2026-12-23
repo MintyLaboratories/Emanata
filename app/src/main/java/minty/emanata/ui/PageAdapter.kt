@@ -1576,7 +1576,8 @@ class PageAdapter(
         val res = image.resources
         val name = failure.name ?: res.getString(R.string.page_number, failure.index + 1)
         image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, failure.reason))
-        image.setFitMode(fitOf(pageOf[image] ?: NO_PAGE))
+        // In a column it shows whole within its page's height: with nothing to pan, swipes stay the list's.
+        image.setFitMode(if (mode == Mode.CONTINUOUS) ZoomImageView.FitMode.SCREEN else fitOf(pageOf[image] ?: NO_PAGE))
         holder.shown[slot] = NO_PAGE
         holder.rough[slot] = false
         fillAround(holder)

@@ -936,8 +936,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 pref.summaryProvider = Preference.SummaryProvider<ListPreference> { text }
             }
         }
-        // A choice shows once stored, after its listener: the refresh waits for the disk first.
-        refreshAi = { lifecycleScope.launch { show(ModelDownloads.state.value) } }
+        // A choice shows once stored, after its listener: the refresh queues behind both.
+        refreshAi = { lifecycleScope.launch(AppDispatchers.mainQueued) { show(ModelDownloads.state.value) } }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { ModelDownloads.state.collect { show(it) } }
         }

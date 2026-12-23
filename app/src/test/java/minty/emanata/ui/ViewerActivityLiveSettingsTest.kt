@@ -6,6 +6,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
@@ -95,11 +96,11 @@ class ViewerActivityLiveSettingsTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** A book of three pages; [real] ones decode (with native graphics), plain ones of [color] when given, others are a byte each. */
-    private fun book(real: Boolean = false, color: Int? = null): File {
+    /** A book of three pages; [real] ones decode (with native graphics), plain ones of [color] when given ([last]'s, the third), others are a byte each. */
+    private fun book(real: Boolean = false, color: Int? = null, last: Int? = color): File {
         val pages = (0 until 3).map { i ->
             val bytes = if (!real) byteArrayOf(0) else {
-                val bitmap = Bitmap.createBitmap(IntArray(300 * 450) { color ?: (0xFF shl 24) or (i * 40 shl 8) or (it % 300) }, 300, 450, Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(IntArray(300 * 450) { (if (i == 2) last else color) ?: (0xFF shl 24) or (i * 40 shl 8) or (it % 300) }, 300, 450, Bitmap.Config.ARGB_8888)
                 ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             }
             Fixtures.entry("p%02d.png".format(i), bytes)
@@ -190,6 +191,40 @@ class ViewerActivityLiveSettingsTest {
         // Back, the colors found again.
         prefs.surround = Surround.PAGE
         idleUntil("dark icons again") { bars.isAppearanceLightStatusBars && bars.isAppearanceLightNavigationBars }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theStripsFollowASwipeAndALayout() {
+        prefs.surround = Surround.PAGE
+        val viewer = launch(book(real = true, color = Color.WHITE, last = Color.BLACK), page = 1).get()
+        val bars = WindowCompat.getInsetsController(viewer.window, viewer.window.decorView)
+        val adapter = viewer.pageAdapter!!
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        fun settle() = idleUntil("the pages and their colors") { idle(); !adapter.decoding && !adapter.findingEdges }
+        settle()
+        // The last page comes in, and both pages' colors are known: from here on only the moves tell the strips.
+        assertTrue(pager.beginFakeDrag())
+        pager.fakeDragBy(-pager.width * 0.1f)
+        settle()
+        assertTrue("white behind most of the bar", bars.isAppearanceLightStatusBars)
+        val strips = viewer.window.decorView.background as PageStrips
+        var redrawn = 0
+        val window = strips.callback
+        strips.callback = object : Drawable.Callback {
+            override fun invalidateDrawable(who: Drawable) { redrawn++ }
+            override fun scheduleDrawable(who: Drawable, what: Runnable, at: Long) = Unit
+            override fun unscheduleDrawable(who: Drawable, what: Runnable) = Unit
+        }
+        pager.fakeDragBy(-pager.width * 0.8f)
+        assertTrue("drawn again as the pages moved", redrawn > 0)
+        assertFalse("black behind most of the bar", bars.isAppearanceLightStatusBars)
+        redrawn = 0
+        val root = viewer.findViewById<View>(R.id.viewer_root)
+        root.layout(root.left, root.top + 8, root.right, root.bottom + 8)
+        assertTrue("drawn again as the bars moved the reader", redrawn > 0)
+        strips.callback = window
+        pager.endFakeDrag()
     }
 
     @Test

@@ -133,6 +133,86 @@
     <string name="share_denied_named">%1$s turned the user name or password down</string>
     <string name="share_no_guest_named">%1$s lets no guests in: add a user name</string>
     <string name="share_missing_named">%1$s is not on its host</string>
+    <!-- The site's own name. -->
+    <string name="catalog_archive" translatable="false">Internet Archive</string>
+    <!-- OPDS is the name of the format such catalogs are served in. -->
+    <string name="opds_add">OPDS catalog…</string>
+    <string name="opds_add_title">Add OPDS catalog</string>
+    <string name="opds_edit_title">Edit OPDS catalog</string>
+    <string name="opds_address_hint">The catalog\'s OPDS address, as its server shows it</string>
+    <!-- %1$s: the server, as "https://books.example:443/…". -->
+    <string name="opds_address_keep">Blank keeps the saved address at %1$s</string>
+    <string name="opds_address_lost">The saved address can no longer be read; enter it again. It was at %1$s</string>
+    <string name="opds_user_hint">Blank when the server asks for none</string>
+    <string name="opds_problem_empty">Enter the catalog\'s address</string>
+    <string name="opds_problem_address">Not a web address. The user and password have fields of their own</string>
+    <string name="opds_problem_insecure">Use https://; plain http:// reaches only your own network</string>
+    <!-- %1$s: the catalog\'s name. -->
+    <string name="catalog_not_opds">%1$s is not an OPDS catalog: check its address</string>
+    <string name="catalog_no_search">%1$s cannot be searched</string>
+    <string name="catalog_link_refused">%1$s leads to an address the app does not follow</string>
+    <string name="catalog_not_allowed">Not allowed for this user</string>
+    <string name="catalog_not_allowed_named">%1$s does not allow this for your user</string>
+    <string name="catalog_address_lost">Address to be entered again</string>
+    <string name="catalog_address_lost_named">The address of %1$s has to be entered again</string>
+    <string name="catalog_facets">Sort and filter…</string>
+    <!-- One way to sort or filter a list. %1$s: what it is of, as "Genre"; %2$s: its name. -->
+    <string name="catalog_facet">%1$s: %2$s</string>
+    <!-- %1$s: the way to sort or filter; %2$s: how many items it leaves. -->
+    <string name="catalog_facet_count">%1$s (%2$s)</string>
+    <string name="catalog_remove_title">Remove online catalog?</string>
+    <!-- What to browse and search of the Internet Archive: its comics collection, or every text. -->
+    <string name="catalog_comics">Comics</string>
+    <string name="catalog_all_texts">All texts</string>
+    <string name="catalog_whole">Catalog</string>
+    <string name="catalog_search_hint">Search the catalog…</string>
+    <string name="catalog_filter_hint">Filter by title…</string>
+    <!-- Heads what a search found. %1$s: the text searched for. -->
+    <string name="catalog_found">“%1$s”</string>
+    <!-- %1$s: the number of items, written out. -->
+    <plurals name="catalog_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="catalog_nothing">Nothing here can be read</string>
+    <string name="catalog_gone">This item is no longer there</string>
+    <string name="catalog_unlisted">Open the catalog\'s list this book was in first</string>
+    <string name="catalog_unlisted_named">To read this book again, first open the list it was in, in %1$s</string>
+    <string name="catalog_unreadable">%1$s gave an answer that cannot be read</string>
+    <!-- %1$s: how many. -->
+    <string name="catalog_cut">Only the first %1$s are listed: narrow the search</string>
+    <string name="catalog_more_failed">The rest could not be listed</string>
+    <string name="catalog_lent">Lent only</string>
+    <string name="catalog_private">Private</string>
+    <string name="catalog_lent_msg">This book is only lent, to signed-in members on the web. It cannot be read here.</string>
+    <string name="catalog_private_msg">The files of this book are not public.</string>
+    <string name="catalog_download">Download</string>
+    <string name="catalog_downloaded">Downloaded</string>
+    <!-- Opens a book from its catalog although a copy of it is on the device. -->
+    <string name="catalog_read_online">Read online</string>
+    <string name="catalog_looking_up">Looking for the book…</string>
+    <string name="catalog_download_which">Several books are here: long-press one to download it</string>
+    <!-- How lists show the folder "!Downloaded", where books of online catalogs go; the folder keeps its name on storage. -->
+    <string name="downloaded_folder">Downloaded</string>
+    <string name="download_blocked">Download blocked on a metered connection. See Settings › Network</string>
+    <string name="download_large_title">Large download on a metered connection</string>
+    <string name="download_large_msg">%1$s is %2$s. Downloading it on this metered connection may use that much data.</string>
+    <string name="download_large_go">Download anyway</string>
+    <string name="download_twice">%1$s is being downloaded already</string>
+    <string name="catalog_share_link">Share link</string>
+    <string name="catalog_open_browser">Open in browser</string>
+    <string name="catalog_closed">Not free to read here</string>
+    <!-- %1$s: the catalog, as "Internet Archive". -->
+    <string name="catalog_closed_named">%1$s does not let this book be read here: it is lent to members or private</string>
+    <string name="catalog_busy">The server asked for a pause: try again later</string>
+    <string name="catalog_busy_named">%1$s asked for a pause: try again later</string>
+    <!-- The app in the list of apps to share text with. -->
+    <string name="archive_link_label">Open Internet Archive link</string>
+    <string name="archive_link_none">Not an Internet Archive link</string>
+    <string name="archive_link_blocked">Link not opened: blocked on a metered connection. See Settings › Network</string>
+    <string name="archive_link_title">Open from the Internet Archive?</string>
+    <string name="archive_link_msg">This adds the Internet Archive to your libraries, then asks archive.org for what the link names.</string>
+    <string name="catalog_following">Opening the link…</string>
     <string name="share_metered">Blocked on a metered connection</string>
     <string name="share_metered_named">%1$s: blocked on a metered connection</string>
     <string name="docs_add">From another app…</string>
@@ -202,6 +282,7 @@
     <!-- %1$s: the tool whose mark says so, as "Emanata". -->
     <string name="rebuild_why_compacted">Already compacted by %1$s</string>
     <string name="rebuild_why_compatible">Already made compatible by Emanata</string>
+    <string name="rebuild_why_upscaled">Already upscaled</string>
     <string name="toolbar_button_favorite">Favorite</string>
     <string name="toolbar_button_drag">Drag to reorder</string>
     <string name="pref_search_sites">Search sites</string>
@@ -574,6 +655,7 @@
     <string name="file_making_compatible">Making compatible</string>
     <string name="file_repacking">Repacking</string>
     <string name="file_embedding">Embedding metadata</string>
+    <string name="file_upscaling">Upscaling</string>
     <string name="file_amount">%1$s of %2$s</string>
     <string name="file_copied">Copied</string>
     <string name="file_moved">Moved</string>
@@ -690,6 +772,66 @@
         <item quantity="one">Embedding metadata in %1$d book</item>
         <item quantity="other">Embedding metadata in %1$d books</item>
     </plurals>
+    <plurals name="op_upscaling">
+        <item quantity="one">Upscaling %1$d book</item>
+        <item quantity="other">Upscaling %1$d books</item>
+    </plurals>
+    <!-- Books enlarged by AI. -->
+    <string name="more_upscale">Upscale</string>
+    <string name="upscale_title_one">Upscale %1$s?</string>
+    <plurals name="upscale_title">
+        <item quantity="one">Upscale %1$d book?</item>
+        <item quantity="other">Upscale %1$d books?</item>
+    </plurals>
+    <string name="upscale_warning">Pages are redrawn by AI and can\'t be turned back.</string>
+    <string name="upscale_checking">Checking page sizes…</string>
+    <!-- Sizes: of the new files, then of the books as they are. -->
+    <string name="upscale_size">New size about %1$s, from %2$s</string>
+    <!-- %1$d: those pages; %2$d: all pages. -->
+    <plurals name="upscale_kept">
+        <item quantity="one">%1$d of %2$d pages won\'t be enlarged and stays as it is: too large, animated or unreadable</item>
+        <item quantity="other">%1$d of %2$d pages won\'t be enlarged and stay as they are: too large, animated or unreadable</item>
+    </plurals>
+    <string name="upscale_kept_fallback">To enlarge large pages, set Fallback upscaler for large pages in Settings › AI processing</string>
+    <!-- On a step's button, when the books selected use different models there. -->
+    <string name="upscale_each_own">Each book\'s own</string>
+    <string name="upscale_models_hint_one">Models picked here count for this run only.</string>
+    <string name="upscale_models_hint_many">Each book keeps its own models. One picked here is used for all of them, for this run only.</string>
+    <string name="upscale_quality">Quality · %1$d</string>
+    <string name="upscale_effort">Effort · %1$d</string>
+    <string name="upscale_advanced_hint">Higher quality makes larger files. Higher effort takes longer for smaller ones.</string>
+    <string name="upscale_in_place_folder_hint">A folder of images becomes a CBZ. In place, the folder is removed; off, it stays.</string>
+    <!-- %1$s: why, as a sentence. -->
+    <string name="upscale_not_started">Not started. %1$s</string>
+    <plurals name="upscaled_count">
+        <item quantity="one">Upscaled %1$d book</item>
+        <item quantity="other">Upscaled %1$d books</item>
+    </plurals>
+    <plurals name="upscaled_part">
+        <item quantity="one">Upscaled %1$d of %2$d book</item>
+        <item quantity="other">Upscaled %1$d of %2$d books</item>
+    </plurals>
+    <plurals name="upscaled_already">
+        <item quantity="one">Already upscaled: %1$d book left as it was</item>
+        <item quantity="other">Already upscaled: %1$d books left as they were</item>
+    </plurals>
+    <string name="upscaled_nothing">No page to upscale</string>
+    <!-- %1$s: "Upscaled 2 books". -->
+    <plurals name="upscaled_kept_pages">
+        <item quantity="one">%1$s; %2$d page not enlarged</item>
+        <item quantity="other">%1$s; %2$d pages not enlarged</item>
+    </plurals>
+    <plurals name="upscaled_kept_only">
+        <item quantity="one">%1$d page can\'t be enlarged; nothing changed</item>
+        <item quantity="other">%1$d pages can\'t be enlarged; nothing changed</item>
+    </plurals>
+    <string name="unenlarged_title">Pages not enlarged</string>
+    <string name="unenlarged_message">These pages were kept as they were: too large, animated, see-through or unreadable:</string>
+    <string name="upscale_model_failed">The AI model failed. Pages already upscaled are kept for the next try</string>
+    <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
+    <string name="upscale_no_model">No AI model that enlarges is chosen</string>
+    <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try</string>
+    <string name="upscale_not_encoded">A page couldn\'t be saved. Pages already upscaled are kept for the next try</string>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
     <string name="rebuild_no_books">No books in the folders selected</string>
@@ -724,6 +866,7 @@
     <string name="compact_skip_hidden_hint">Skipped pages are gone from the new file; this part can\'t be reversed.</string>
     <string name="write_back_to_share">Write back to share</string>
     <string name="write_back_why_app_folder">Folders from other apps are read-only here</string>
+    <string name="write_back_why_catalog">Online catalogs are read-only</string>
     <string name="write_back_why_password">Enter the share\'s password again first</string>
     <!-- %1$s: a folder on the device. -->
     <string name="convert_saved_in">New files of books on shares go to %1$s; the books there stay as they are</string>
@@ -932,6 +1075,13 @@
         <item quantity="other">Packed %1$d of %2$d folders</item>
     </plurals>
     <string name="op_waiting">Waiting for the operations before it</string>
+    <!-- Why the operation under way waits by itself, in place of its time left. -->
+    <string name="op_paused_heat">Paused until the device cools down</string>
+    <string name="op_paused_saver">Paused while battery saver is on</string>
+    <string name="op_paused_reader">Paused while the reader\'s AI works</string>
+    <string name="op_paused_book">Waiting for the book to close</string>
+    <string name="op_paused_model">Waiting for an AI model to download</string>
+    <string name="op_paused_memory">Paused until more memory is free</string>
     <!-- On a bubble: older bubbles folded away. -->
     <plurals name="op_folded">
         <item quantity="one">%1$d more</item>

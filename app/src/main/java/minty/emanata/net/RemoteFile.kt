@@ -27,8 +27,9 @@ class RemoteFile(
 
     /** Its stat as known now: found with it, remembered, or asked for off the main thread; null when unknown or gone. */
     fun stat(): RemoteStat? {
-        known?.let { return it }
-        Remotes.cachedStat(where)?.let { return it }
+        // A size its listing left out may have been told since, by opening it.
+        known?.takeIf { it.isDirectory || it.size >= 0 }?.let { return it }
+        (Remotes.cachedStat(where) ?: known)?.let { return it }
         if (asked || !mayAsk()) return null
         asked = true
         return runCatching { Remotes.stat(where) }.getOrNull()?.also { known = it }
@@ -42,6 +43,15 @@ class RemoteFile(
     fun fresh(): RemoteStat? = Remotes.stat(where).also {
         known = it
         asked = true
+    }
+
+    /**
+     * The bytes the file takes to fetch: as sure, else as only listed, else as its server tells on
+     * opening it; 0 when nothing does. Blocking; throws when its stat cannot be had.
+     */
+    fun bytesToFetch(): Long {
+        val stat = fresh()?.takeIf { !it.isDirectory } ?: return 0
+        return maxOf(stat.size, stat.about).takeIf { it >= 0 } ?: runCatching { Remotes.open(where).use { it.length } }.getOrDefault(0)
     }
 
     /** The folder's entries; throws when the share fails, where [listFiles] gives null. */

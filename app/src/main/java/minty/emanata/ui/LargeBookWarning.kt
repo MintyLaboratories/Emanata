@@ -77,9 +77,8 @@ object LargeBookWarning {
     /** True when [book] is on a share reached over the network ([Remotes.overNetwork]) and the connection is metered. */
     private fun meteredShare(book: RemoteFile): Boolean = Remotes.overNetwork(book.absolutePath) && Metered.now() == Metered.Verdict.METERED
 
-    /** [book]'s size, asked of its share when not known; 0 when that fails. Off the main thread. */
-    private fun sizeOf(book: RemoteFile): Long =
-        book.length().takeIf { it > 0 } ?: runCatching { book.fresh()?.takeIf { !it.isDirectory }?.size ?: 0L }.getOrDefault(0L)
+    /** [book]'s size, asked of its share when not known ([RemoteFile.bytesToFetch]); 0 when that fails. Off the main thread. */
+    private fun sizeOf(book: RemoteFile): Long = book.length().takeIf { it > 0 } ?: runCatching { book.bytesToFetch() }.getOrDefault(0)
 
     /**
      * True when opening [book] now would ask first or be blocked ([check]), so nothing opens it

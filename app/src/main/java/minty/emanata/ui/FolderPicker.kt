@@ -23,7 +23,8 @@ import java.io.File
  * then the storage roots, then "Other folder…" to browse for one in one dialog
  * ([FolderBrowser]) from the phone storage root. Folders are read in [scope] off the
  * main thread. [forLocation] marks picking a library's location ([FolderBrowser]);
- * [title] heads the first list; [deviceOnly] leaves out shares and favorites on them.
+ * [title] heads the first list; [deviceOnly] leaves out shares and favorites on them. Online
+ * catalogs are never offered.
  */
 class FolderPicker(
     private val context: Context,
@@ -34,12 +35,13 @@ class FolderPicker(
     private val deviceOnly: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
-    private val roots = if (deviceOnly) roots.filter { it.kind != StorageRoot.Kind.SHARE } else roots
+    // An online catalog is no place to start in or keep files.
+    private val roots = roots.filter { it.kind != StorageRoot.Kind.CATALOG && !(deviceOnly && it.kind == StorageRoot.Kind.SHARE) }
 
     fun show() {
         scope.launch {
             val favorites = withContext(AppDispatchers.io) {
-                LibraryOrder.favorites(context, Prefs(context), roots).filter { it.isDir && !(deviceOnly && Remotes.isRemote(it.path)) }
+                LibraryOrder.favorites(context, Prefs(context), roots).filter { it.isDir && !(deviceOnly && Remotes.isRemote(it.path)) && !Remotes.isCatalog(it.path) }
             }
             val labels = ArrayList<CharSequence>()
             val actions = ArrayList<() -> Unit>()

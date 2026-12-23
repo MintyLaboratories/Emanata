@@ -58,6 +58,9 @@
         <item name="colorOpEmbed">@color/op_embed</item>
         <item name="colorOnOpEmbed">@color/op_on_embed</item>
         <item name="colorOpEmbedRing">@color/op_embed_ring</item>
+        <item name="colorOpUpscale">@color/op_upscale</item>
+        <item name="colorOnOpUpscale">@color/op_on_upscale</item>
+        <item name="colorOpUpscaleRing">@color/op_upscale_ring</item>
 
         <item name="colorSurfaceInverse">@color/md_inverse_surface</item>
         <item name="colorOnSurfaceInverse">@color/md_inverse_on_surface</item>
@@ -130,6 +133,13 @@
 
     <!-- Pure black in dark mode (Prefs.pureBlack): applied in dark mode only; its roles are in values-night. -->
     <style name="ThemeOverlay.Emanata.PureBlack" parent="" />
+
+    <!-- No window of its own: only a dialog or a toast shows. -->
+    <style name="Theme.Emanata.Clear" parent="Theme.Emanata">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 
     <!-- The reader is always dark-on-black, whatever the app theme. -->
     <style name="Theme.Emanata.Viewer" parent="Theme.Emanata">

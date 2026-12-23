@@ -13,8 +13,8 @@ object EmbedBuilder {
      * new entry names, bound to the pages hash of [entries] (every file of the new archive, with
      * size and CRC-32). Choices on pages the new file lacks drop, "First page alone" when the file
      * starts with another page than it was set for; a pair needs a page after its first. Of [seams]
-     * (source names), only those between two pages written as they were ([OutputPage.same])
-     * and still next to each other go in.
+     * (source names), only those between two pages that show their source page's picture
+     * ([OutputPage.pictured]) and are next to each other go in, the first given after a page.
      */
     fun of(
         metadata: BookMetadata,
@@ -31,10 +31,10 @@ object EmbedBuilder {
             p.source?.let { keyOf.putIfAbsent(it, p.key) }
             at[p.key] = i
         }
-        val unchanged = pages.filter { it.same }.mapTo(HashSet()) { it.key }
+        val pictured = pages.filter { it.pictured }.mapTo(HashSet()) { it.key }
         val keptSeams = seams.mapNotNull { s ->
-            val a = keyOf[s.a]?.takeIf { it in unchanged } ?: return@mapNotNull null
-            val b = keyOf[s.b]?.takeIf { it in unchanged && at.getValue(it) == at.getValue(a) + 1 } ?: return@mapNotNull null
+            val a = keyOf[s.a]?.takeIf { it in pictured } ?: return@mapNotNull null
+            val b = keyOf[s.b]?.takeIf { it in pictured && at.getValue(it) == at.getValue(a) + 1 } ?: return@mapNotNull null
             s.copy(a = a, b = b)
         }.distinctBy { it.a }
         val cover = metadata.cover?.let(keyOf::get)

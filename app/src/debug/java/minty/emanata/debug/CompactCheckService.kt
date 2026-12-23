@@ -16,23 +16,36 @@ import androidx.core.app.ServiceCompat
 import com.awxkee.jxlcoder.JxlCoder
 import com.awxkee.jxlcoder.JxlCompressionOption
 import minty.emanata.R
+import minty.emanata.ai.AiPicks
+import minty.emanata.ai.ModelStore
+import minty.emanata.ai.UpscaleChain
 import minty.emanata.compact.AndroidImages
 import minty.emanata.compact.CompactWorkers
 import minty.emanata.compact.FlatNames
 import minty.emanata.compact.JxlVersion
 import minty.emanata.compact.LibJxl
 import minty.emanata.compact.LossyJxl
+import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PageWork
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.Png
+import minty.emanata.compact.UpscalePage
+import minty.emanata.compact.UpscaledPages
+import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileWork
 import minty.emanata.reader.ArchiveReader
+import minty.emanata.reader.PageSeams
+import minty.emanata.reader.PageSizes
+import minty.emanata.reader.PreviewStore
+import minty.emanata.ui.FileActions
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.TimeText
+import minty.emanata.ui.UpscaleBook
 import minty.emanata.util.Formats
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -55,7 +68,13 @@ import kotlin.random.Random
  * - `compare --es path <cbz> --es out <dir>`: each JPEG page of a book against the file of its name in a folder, byte for byte;
  * - `estimate --es path <book or folder> --es how compact|compatible|repack|pack|pack-compacted [--ez inplace true]`: the
  *   books (or, to pack, the subfolders) estimated as the Convert dialog does, then run as one queued operation, the
- *   time left logged every few seconds and the actual time at the end.
+ *   time left logged every few seconds and the actual time at the end;
+ * - `upscale --es path <book or folder of images> [--es models <id,id>] [--es over none|main|<id>] [--ez inplace true] [--ei stop <n>]`:
+ *   Upscale it as confirmed in the sheet, with its own models unless given, canceled once n pages are
+ *   made; each pause, the most memory held for each page, then whether the new book is as it should be.
+ *   Each page's times and bytes are under "UpscaleWork";
+ * - `upscaled --es path <book> [--es models <id,id>] [--es over ...]`: follows the run going on, as after the app was stopped
+ *   and opened again, then checks its new file beside the book likewise.
  *
  * Results go to the log under "CompactCheck", ending with "done".
  */
@@ -70,6 +89,9 @@ class CompactCheckService : Service() {
         val compatible = intent?.getBooleanExtra("compatible", false) == true
         val inPlace = intent?.getBooleanExtra("inplace", false) == true
         val how = intent?.getStringExtra("how")
+        val models = intent?.getStringExtra("models")?.split(',').orEmpty()
+        val over = intent?.getStringExtra("over") ?: Prefs.AI_NONE
+        val stop = intent?.getIntExtra("stop", 0) ?: 0
         thread(name = "compact-check") {
             try {
                 when (what) {
@@ -78,6 +100,8 @@ class CompactCheckService : Service() {
                     "rebuild" -> rebuild(File(path!!), compatible, inPlace)
                     "compare" -> compare(File(path!!), File(out!!))
                     "estimate" -> estimate(File(path!!), how ?: "compact", inPlace)
+                    "upscale" -> upscale(File(path!!), models, over, inPlace, stop)
+                    "upscaled" -> upscaled(File(path!!), models, over)
                     else -> log("unknown: $what")
                 }
             } catch (t: Throwable) {
@@ -319,6 +343,102 @@ class CompactCheckService : Service() {
         log("rates:\n" + ConvertRates.get(this).encode())
     }
 
+    /** [path] as Upscale takes it, its pages read, and the chain of [models] and [over], its own without any; null, said, when a model is not there. */
+    private fun toUpscale(jobs: FileJobs, path: File, models: List<String>, over: String): Pair<UpscaleBook, UpscaleChain>? {
+        val item = listOf(path.absolutePath)
+        val book = (if (path.isDirectory) jobs.upscales.look(emptyList(), item) else jobs.upscales.look(item, emptyList())).single().let(jobs.upscales::read)
+        val chain = if (models.isEmpty()) book.chain(Prefs(this)) else UpscaleChain.of(models, over)
+        val store = ModelStore.of(this)
+        if (chain != null && chain.models.all(store::installed)) return book to chain
+        log("not known or not downloaded: ${chain?.models?.filterNot(store::installed)?.joinToString { it.id } ?: models}")
+        return null
+    }
+
+    private fun upscale(path: File, models: List<String>, over: String, inPlace: Boolean, stopAfter: Int) {
+        val jobs = FileJobs(this, Library(this), Prefs(this))
+        val (book, chain) = toUpscale(jobs, path, models, over) ?: return
+        val with = FileJobs.Upscale(mapOf(book.path to chain), books = listOf(book))
+        val forecast = jobs.upscales.forecast(listOf(book), listOf(chain), with.quality, with.effort, false)
+        report("plan", "models" to chain.ids.joinToString(","), "pages" to forecast.pages, "kept" to forecast.kept, "seconds" to forecast.seconds.sum(), "bytes" to (forecast.after ?: -1))
+        val folders = if (book.folder) listOf(FileJobs.PackPlan(book.path, path.name + ".cbz", keepFolder = !inPlace)) else emptyList()
+        FileActions.startUpscale(jobs, if (book.folder) emptyList() else listOf(book.path), with, inPlace, folders = folders)
+        val made = follow(stopAfter) ?: File(path.parentFile, FlatNames.stem(path.name) + if (inPlace) ".cbz" else " (upscaled).cbz")
+        if (stopAfter == 0) check(made, book, chain)
+    }
+
+    private fun upscaled(path: File, models: List<String>, over: String) {
+        val (book, chain) = toUpscale(FileJobs(this, Library(this), Prefs(this)), path, models, over) ?: return
+        val made = follow(0) ?: File(path.parentFile, FlatNames.stem(path.name) + " (upscaled).cbz")
+        check(made, book, chain)
+    }
+
+    /**
+     * Reports on the newest Upscale run until it ends: its pauses, and as each page is finished the
+     * most native memory held since the one before; canceled once [stopAfter] pages are made (0:
+     * never). Gives its new file; null when there is none, or a library screen heard its end first.
+     */
+    private fun follow(stopAfter: Int): File? {
+        val finished = UpscaledPages(UpscaledPages.dirIn(cacheDir))
+        val id = FileWork.operations.value.lastOrNull { it.kind == FileWork.Kind.UPSCALE }?.id ?: return null.also { log("no Upscale run") }
+        val started = System.nanoTime()
+        val before = Debug.getNativeHeapAllocatedSize()
+        var pages = finished.keys().size
+        var made = 0
+        var peak = 0L
+        var pause: FileWork.Pause? = null
+        var pausedAt = 0L
+        var pausedMs = 0L
+        while (true) {
+            peak = maxOf(peak, Debug.getNativeHeapAllocatedSize() - before)
+            val status = FileWork.operations.value.firstOrNull { it.id == id }
+            if (status?.paused != pause) {
+                if (pause == null) pausedAt = System.nanoTime() else pausedMs += ms(pausedAt)
+                pause = status?.paused
+                report("pause", "why" to (pause?.name ?: "NONE"), "at" to ms(started) / 1000)
+            }
+            val now = finished.keys().size
+            if (now > pages) {
+                made += now - pages
+                val memory = ProcStats.now(this)
+                report("memory", "page" to made, "nativePeakMb" to peak / 1_000_000, "graphicsMb" to memory.graphicsKb / 1024, "pssMb" to memory.pssKb / 1024, "thermal" to memory.thermal)
+                peak = 0
+                if (stopAfter in 1..made) FileWork.cancel(id)
+            }
+            pages = now
+            val outcome = status?.outcome
+            if (status == null || outcome != null) {
+                FileWork.acknowledge(id)
+                val why = (outcome as? FileWork.Outcome.Failed)?.error?.let { "${it.javaClass.simpleName}: ${it.message}" }
+                report("end", "outcome" to (outcome?.javaClass?.simpleName ?: "told"), "error" to why, "seconds" to ms(started) / 1000, "paused" to pausedMs / 1000)
+                return (outcome as? FileWork.Outcome.Done)?.path?.let(::File)
+            }
+            Thread.sleep(WATCH_MS)
+        }
+    }
+
+    /** Reports whether [made] is what upscaling [book] through [chain] makes: each page's size, its mark, AI off, and what a reader need not scan. */
+    private fun check(made: File, book: UpscaleBook, chain: UpscaleChain) {
+        val pages = ArchiveReader.open(made, "UTF-8")?.use { UpscalePage.readAll(it, LibJxl, whole = false) } ?: return report("check", "file" to false)
+        val wrong = book.pages.orEmpty().filterIndexed { i, from ->
+            val to = pages.getOrNull(i)
+            val run = from.runIn(chain)
+            to == null || if (run == null) to.width != from.width || to.height != from.height else to.width.toLong() * to.height != run.output
+        }
+        val names = pages.map { it.path }
+        val key = PreviewStore.bookId(made)
+        val sizes = PageSizes(PageSizes.dirIn(cacheDir)).read(key, names).orEmpty()
+        val seams = PageSeams(PageSeams.dirIn(cacheDir)).read(key, names)
+        val across = seams?.let { s -> s.of(rightToLeft = false).zip(s.of(rightToLeft = true)) }.orEmpty()
+        report(
+            "check", "file" to true, "bytes" to made.length(), "pages" to pages.size, "expected" to book.pages.orEmpty().size, "wrong" to wrong.joinToString(",") { it.path },
+            "mark" to OutputMarks.verified(made, BookIds.xxh3).upscaled, "aiOff" to (BookIds.find(made)?.let(Library(this)::aiPicks) == AiPicks.NONE),
+            "sizes" to sizes.count { it != null }, "seams" to across.count { it.first != null }, "joined" to across.count { it.first?.match == true || it.second?.match == true }
+        )
+    }
+
+    /** Logs [values] as one line of JSON after [what], for `tools/bench/upscale_check.py`. */
+    private fun report(what: String, vararg values: Pair<String, Any?>) = log("upscale $what " + JSONObject(values.toMap()))
+
     private fun compare(book: File, dir: File) {
         var same = 0
         var differ = 0
@@ -375,6 +495,9 @@ class CompactCheckService : Service() {
 
         /** Timed decodes of each file. */
         private const val DECODES = 5
+
+        /** How often a run is looked at. */
+        private const val WATCH_MS = 20L
 
         /** How often the native heap is read while a page encodes. */
         private const val MEMORY_EVERY_MS = 10L

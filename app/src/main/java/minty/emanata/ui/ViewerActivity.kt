@@ -1660,7 +1660,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         var answered = false
         val view = FileActions.compactOptions(this, prefs, skipHidden = false)
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
-        val embed = EmbedRow(this, view, prefs, EmbedSources(this, library, prefs), listOf(book.path), folders = false)
+        val embed = EmbedRow(this, view, prefs, EmbedSources(this, library, prefs), listOf(book.path))
         val jobs = FileJobs(this, library, prefs)
         val forecast = jobs.forecast(listOf(book.path), FileJobs.Rebuild.REPACK)
         TimeText.show(view.findViewById(R.id.convert_estimate), lifecycleScope, forecast)
@@ -2055,6 +2055,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun siblingChapters(f: File): List<File> {
         val dir = f.parentFile ?: return listOf(f)
+        Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) }.let { if (f.path in listed) it else it + f } }
         val files = dir.listFiles() ?: return listOf(f)
         val openable = files
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }

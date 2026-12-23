@@ -23,6 +23,9 @@ enum class MoreAction(val key: String) {
     COMPACT("compact"),
     MAKE_COMPATIBLE("make_compatible"),
 
+    /** Books on the device, and folders of loose images or holding books, pages enlarged by AI. */
+    UPSCALE("upscale"),
+
     /** Archives that are not ZIP (CBR, CB7, CBT), and folders holding them. */
     REPACK_CBZ("repack_cbz"),
 
@@ -47,10 +50,10 @@ enum class MoreAction(val key: String) {
         val SHOWN_BY_DEFAULT: Set<MoreAction> = entries.toSet() - PEEK
 
         /** The items that write each book selected anew, or its metadata in place. */
-        val REBUILDS: Set<MoreAction> = setOf(COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, EMBED_METADATA)
+        val REBUILDS: Set<MoreAction> = setOf(COMPACT, MAKE_COMPATIBLE, UPSCALE, REPACK_CBZ, EMBED_METADATA)
 
         /** The items that write a new book, which the menu holds together under "Convert ›" when two or more of them apply. */
-        val CONVERT_GROUP: Set<MoreAction> = setOf(PACK, PACK_COMPACTED, COMPACT, MAKE_COMPATIBLE, REPACK_CBZ, EMBED_METADATA)
+        val CONVERT_GROUP: Set<MoreAction> = setOf(PACK, PACK_COMPACTED, COMPACT, MAKE_COMPATIBLE, UPSCALE, REPACK_CBZ, EMBED_METADATA)
     }
 }
 

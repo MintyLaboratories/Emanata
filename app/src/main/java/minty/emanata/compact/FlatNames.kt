@@ -106,9 +106,13 @@ object FlatNames {
      * else `name (suffix).cbz`, `name (suffix 2).cbz`...
      */
     fun output(name: String, suffix: String, taken: (String) -> Boolean): String {
+        val plain = "${stem(name)}.cbz"
+        return if (!taken(plain)) plain else suffixed(name, suffix, taken)
+    }
+
+    /** The name of a new book beside [name] that always says what it is: `name (suffix).cbz` unless [taken], else `name (suffix 2).cbz`... */
+    fun suffixed(name: String, suffix: String, taken: (String) -> Boolean): String {
         val stem = stem(name)
-        val plain = "$stem.cbz"
-        if (!taken(plain)) return plain
         var n = 1
         while (true) {
             val candidate = if (n == 1) "$stem ($suffix).cbz" else "$stem ($suffix $n).cbz"

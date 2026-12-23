@@ -2,7 +2,9 @@ package minty.emanata.reader
 
 import minty.emanata.data.EntryType
 import minty.emanata.net.RemoteCache
+import minty.emanata.net.RemoteChannel
 import minty.emanata.net.RemoteFile
+import minty.emanata.net.RemotePages
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
 import minty.emanata.util.Traces
@@ -24,6 +26,10 @@ import java.io.IOException
  * too except for covers, which a PDF not fetched yet lacks. On a server that sends
  * files only whole ([Remotes.seekable]), no book is read in place: each is fetched,
  * except for a cover, which it then lacks.
+ *
+ * A book of an online catalog ([Remotes.isCatalog]) not cached is read from the first of these
+ * that works: its file in place, when that is a zip; its pages as the catalog serves them apart
+ * from it ([Remotes.pages]), in a zip or one by one; else as any book on a share.
  */
 object PageSources {
     /** Fetching a book from a share before reading it: stops once [canceled] turns true; [progress] hears bytes done of the total. */
@@ -77,10 +83,10 @@ object PageSources {
     /**
      * The [ArchiveSource.pageKeys] of archive [file] with its names read in [charsetName]
      * (page order follows names); null for a book of another kind, or one on a share that
-     * is neither cached nor read in place. Lists entries only. Blocking.
+     * is neither cached nor read in place from its own file. Lists entries only. Blocking.
      */
     fun pageKeys(file: File, charsetName: String, cacheDir: File): List<String>? {
-        val local = if (file is RemoteFile) RemoteCache.cached(file, cacheDir) ?: file.takeIf { Remotes.seekable(it.path) } else file
+        val local = if (file is RemoteFile) RemoteCache.cached(file, cacheDir) ?: file.takeIf { readInPlace(it) } else file
         local ?: return null
         val kind = ArchiveKind.detect(local)
         if (kind == null || kind == ArchiveKind.PDF) return null
@@ -107,6 +113,7 @@ object PageSources {
         val type = Formats.typeOf(file.name)
         if (file is RemoteFile && (type == EntryType.IMAGE || type == EntryType.PDF || type == EntryType.ARCHIVE)) {
             RemoteCache.cached(file, cacheDir)?.let { return local(it, file, charsetName, nested, pageLimit) }
+            if (Remotes.isCatalog(file.path)) catalogBook(file, charsetName, cacheDir, nested, pageLimit, sampled)?.let { return FarSource(it) }
             if (type == EntryType.PDF && !fetchWhole) throw IOException("Not fetched: ${file.name}")
             // From a server sending files only whole, even sniffing a book's first bytes starts a whole download.
             if (type != EntryType.IMAGE && !Remotes.seekable(file.path)) {
@@ -120,9 +127,44 @@ object PageSources {
                 return local(copy, file, charsetName, nested, pageLimit)
             }
             return inPlace(file, charsetName, cacheDir, nested, pageLimit, kind ?: throw IOException("Unsupported archive: ${file.name}"), streamSolid, sampled)
+                .let { if (Remotes.isCatalog(file.path)) FarSource(it) else it }
         }
         return local(file, file, charsetName, nested, pageLimit)
     }
+
+    /** True when share book [file] is read in place from its own file: a catalog book with pages apart from it only when that is a zip. */
+    internal fun readInPlace(file: RemoteFile): Boolean =
+        if (Remotes.hasPages(file.path)) isZipInPlace(file) else Remotes.seekable(file.path)
+
+    /** True when catalog book [file] is a zip that can be read in place; false also when its catalog does not let it be read. */
+    private fun isZipInPlace(file: RemoteFile): Boolean =
+        Formats.typeOf(file.name) == EntryType.ARCHIVE && runCatching { Remotes.seekable(file.path) && ArchiveKind.sniff(file) == ArchiveKind.ZIP }.getOrDefault(false)
+
+    /** Catalog book [file] read from its own zip in place, else from its pages served apart; null when it has none and is no zip. */
+    private fun catalogBook(
+        file: RemoteFile, charsetName: String, cacheDir: File, nested: NestedArchives, pageLimit: Int, sampled: Boolean
+    ): PageSource? {
+        if (isZipInPlace(file)) {
+            try {
+                return inPlace(file, charsetName, cacheDir, nested, pageLimit, ArchiveKind.ZIP, streamSolid = false, sampled)
+            } catch (e: IOException) {
+                if (!Remotes.hasPages(file.path)) throw e
+            }
+        }
+        val reader = when (val pages = Remotes.pages(file.path) ?: return null) {
+            is RemotePages.Zip -> ChannelZipReader(RemoteChannel(pages.input, entriesAhead = !sampled), charsetName)
+            is RemotePages.Each -> RemoteCache.pagesOf(file, cacheDir).let { dir -> PagesReader(pages, dir, versionOf(file)) { RemoteCache.release(dir, cacheDir) } }
+        }
+        return ArchiveSource(reader, NestedArchives.keyOf(file), nested = null, pageLimit = pageLimit)
+    }
+
+    /**
+     * What tells catalog book [file] from what it was before being replaced, where its Book ID does
+     * not, as it did not come from the file ([minty.emanata.data.BookIds.of]): when it was last
+     * changed, as listed. Empty where the ID tells.
+     */
+    private fun versionOf(file: RemoteFile): String =
+        if (runCatching { Remotes.seekable(file.path) }.getOrDefault(false)) "" else file.lastModified().takeIf { it > 0 }?.toString(Character.MAX_RADIX).orEmpty()
 
     /** Archive [file] on a share read in place; a solid one through its kept pages ([ExtractingReader]) when [streamSolid], else not at all. */
     private fun inPlace(

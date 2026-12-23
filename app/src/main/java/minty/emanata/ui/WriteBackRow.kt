@@ -57,6 +57,7 @@ class WriteBackRow(view: View, paths: List<String>, private val shares: ShareSto
 
     private fun textOf(why: WriteBack.Why): Int = when (why) {
         WriteBack.Why.APP_FOLDER -> R.string.write_back_why_app_folder
+        WriteBack.Why.CATALOG -> R.string.write_back_why_catalog
         WriteBack.Why.PASSWORD_LOST -> R.string.write_back_why_password
     }
 }

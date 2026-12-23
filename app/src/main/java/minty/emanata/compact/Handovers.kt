@@ -22,7 +22,8 @@ class Handovers(private val dir: File) {
      * book's file [removed] or not; book page `i` is now page [moves]`[i]` of [pageCount];
      * the pages byte-identical in the new file, whose caches follow them ([same]), none when null;
      * [namesKept] when the new file names its pages as the book did, its own charset kept;
-     * [embedded], what "Embed metadata" put into the new file, null when it was not asked for.
+     * [embedded], what "Embed metadata" put into the new file, null when it was not asked for;
+     * [noAi] when it is to be read without AI, its pages having been through it.
      */
     class Entry(
         val old: BookId,
@@ -35,7 +36,8 @@ class Handovers(private val dir: File) {
         val same: BookCaches.SamePages? = null,
         val namesKept: Boolean = false,
         val embedded: Embedded? = null,
-        internal val file: File? = null
+        internal val file: File? = null,
+        val noAi: Boolean = false
     )
 
     /** What was embedded in a file: the confirmed [direction], null when it holds none. */
@@ -55,6 +57,7 @@ class Handovers(private val dir: File) {
             .put("moves", JSONArray(entry.moves.toList()))
             .put("pageCount", entry.pageCount)
             .put("namesKept", entry.namesKept)
+            .put("noAi", entry.noAi)
         entry.embedded?.let { json.put("embedded", it.direction?.key.orEmpty()) }
         entry.same?.let { same ->
             json.put(
@@ -80,7 +83,7 @@ class Handovers(private val dir: File) {
             synchronized(working) { working -= file.path }
             throw e
         }
-        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, entry.embedded, file)
+        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, entry.embedded, file, entry.noAi)
     }
 
     fun remove(entry: Entry) {
@@ -111,7 +114,7 @@ class Handovers(private val dir: File) {
                     BookId.parse(o.getString("old"))!!, BookId.parse(o.getString("new"))!!, o.getString("book"), o.getString("target"),
                     o.getBoolean("removed"), IntArray(moves.length()) { moves.getInt(it) }, o.getInt("pageCount"),
                     o.optJSONObject("same")?.let(::samePages), o.optBoolean("namesKept"),
-                    if (o.has("embedded")) Embedded(ReadingDirection.of(o.getString("embedded"))) else null, file
+                    if (o.has("embedded")) Embedded(ReadingDirection.of(o.getString("embedded"))) else null, file, o.optBoolean("noAi")
                 )
             }.getOrNull()
             if (entry == null) file.delete()

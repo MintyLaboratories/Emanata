@@ -7,11 +7,14 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatDelegate
 import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.GlesDescreen
+import minty.emanata.ai.JobAi
 import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.UserModels
+import minty.emanata.catalog.CatalogThumbs
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
@@ -39,6 +42,7 @@ import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.PureBlack
+import minty.emanata.ui.UpscaleRuns
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Locales
 import minty.emanata.util.Timing
@@ -74,12 +78,14 @@ class App : Application() {
             // A rebuild the app stopped midway hands its book's data over now.
             runCatching { FileJobs(this, Library(this), prefs).recover() }
         }
+        // A run of hours the app was stopped in goes on.
+        UpscaleRuns.atFirstScreen(this) { background("upscale-resume") { runCatching { UpscaleRuns.resume(this, FileJobs(this, Library(this), prefs)) } } }
         // Off the main thread: making the cover detectors reads settings and storage, once, before list binds ask them.
         background("cover-detector") { runCatching { Thumbs.detector(this).id } }
         cleanCaches()
     }
 
-    /** The threads of the work [onCreate] started in the background. */
+    /** The threads of the work started in the background, by [onCreate] and with the first screen. */
     private val startWork = ArrayList<Thread>()
 
     /** Runs [block] on a daemon thread named [name], as start work, after [startGate]. */
@@ -114,11 +120,12 @@ class App : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) RemoteChannel.trim()
         if (NativeResampler.onTrimMemory(level)) GlesDescreen.release()
         ReaderAi.onTrimMemory(level)
+        JobAi.onTrimMemory(level)
     }
 
     /**
      * Drops temporary files left by earlier runs and models no longer offered, and keeps
-     * the cover, page-preview, page-size, seam, nested-archive and network caches bounded.
+     * the cover, page-preview, page-size, seam, nested-archive, catalog cover and network caches bounded.
      */
     private fun cleanCaches() {
         runCatching { ModelImports.tidyAtStart(ModelStore.of(this)) }.onSuccess { job -> background("model-tidy") { runBlocking { job.join() } } }
@@ -138,8 +145,10 @@ class App : Application() {
                 PageSizes.trim(PageSizes.dirIn(cacheDir))
                 PageSeams.trim(PageSeams.dirIn(cacheDir))
                 NestedArchives.trim(NestedArchives.dirIn(cacheDir))
+                UpscaledPages.trim(UpscaledPages.dirIn(cacheDir))
                 RemoteCache.trim(RemoteCache.dirIn(cacheDir))
                 Listings.trim(Listings.dirIn(cacheDir))
+                CatalogThumbs.trim(cacheDir)
                 BackgroundImages(this).trim(ThemeStore(this).pictures(), cutoff)
             }
         }

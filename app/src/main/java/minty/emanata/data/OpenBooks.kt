@@ -37,6 +37,10 @@ object OpenBooks {
     @Synchronized
     fun isOpen(path: String): Boolean = path in open
 
+    /** True while any book right in the folder at [dir] is open. */
+    @Synchronized
+    fun isOpenIn(dir: String): Boolean = open.keys.any { File(it).parent == dir }
+
     /** Returns once no file is taking the place of the book at [path] ([unlessOpen], [unlessOpenIn]). */
     suspend fun whenPlaced(path: String) {
         claims.first { list -> list.none { it.covers(path) } }

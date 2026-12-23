@@ -171,6 +171,10 @@ class ConvertTimesTest {
         // Halfway through on plan, five minutes later.
         val half = status.copy(done = 50, total = 100)
         assertEquals("Book A.cbz · About 5 min left", FileWorkService.textOf(context, half, 301_000))
+        // While it waits by itself, why, with or without a plan.
+        assertEquals("Book A.cbz · Paused until the device cools down", FileWorkService.textOf(context, status.copy(paused = FileWork.Pause.HEAT), 1_000))
+        val said = FileWork.Pause.entries.map { FileWorkService.textOf(context, status.copy(paused = it, plan = null), 1_000) }
+        assertEquals("each its own", said.size, said.toSet().size)
         // Without a plan, or not yet running, only what it works on.
         assertEquals("Book A.cbz", FileWorkService.textOf(context, status.copy(plan = null), 1_000))
         assertEquals("Book A.cbz", FileWorkService.textOf(context, status.copy(started = null), 1_000))

@@ -15,14 +15,35 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicLong
 
 /**
- * The queue of file operations (copy, move, delete, rename, compact, make compatible, pack, repack): one at a time, never two
+ * The queue of file operations (copy, move, delete, rename, compact, make compatible, pack, repack, upscale): one at a time, never two
  * at once, each in turn as it was started. They run in the app's process rather than in
  * a screen, so turning the device does not stop them, and [onStart] keeps the app running
  * meanwhile ([FileWorkService]). Whichever library screen is there shows their [operations],
  * and [acknowledge]s each outcome once it has shown it.
  */
 object FileWork {
-    enum class Kind { COPY, MOVE, DELETE, RENAME, COMPACT, COMPATIBLE, PACK, REPACK, EMBED }
+    enum class Kind { COPY, MOVE, DELETE, RENAME, COMPACT, COMPATIBLE, PACK, REPACK, EMBED, UPSCALE }
+
+    /** Why the operation under way waits by itself ([Status.paused]); with [awake], the device stays awake for it to go on. */
+    enum class Pause(val awake: Boolean) {
+        /** The device is hot. */
+        HEAT(true),
+
+        /** Battery saver is on. */
+        SAVER(false),
+
+        /** The reader's AI pages go first. It ends by itself soon after the last one. */
+        READER(true),
+
+        /** The book its work is for is open in the reader: done, it takes its place once that closes. */
+        BOOK_OPEN(false),
+
+        /** An AI model is downloading. */
+        MODEL(true),
+
+        /** Too little memory is free. */
+        MEMORY(true)
+    }
 
     /**
      * What rebuilding books did beyond their count: bytes [saved] (less than 0 when they
@@ -48,6 +69,12 @@ object FileWork {
     ) {
         /** How many pages [failed]. */
         val failedPages: Int get() = failed.values.sumOf { it.size }
+
+        /** This and [other], of other books on the device, as one. */
+        operator fun plus(other: Summary) = Summary(
+            saved + other.saved, unchanged + other.unchanged, reencoded + other.reencoded, failed + other.failed, nested + other.nested,
+            keptBoth + other.keptBoth, already + other.already, infoKept + other.infoKept, onDevice ?: other.onDevice, originalsKept + other.originalsKept
+        )
     }
 
     /**
@@ -104,6 +131,26 @@ object FileWork {
             override val gone: List<String> = emptyList(),
             val summary: Summary? = null
         ) : Outcome()
+
+        companion object {
+            /** What an operation on [count] items came to whose work on some was [first], not canceled, and then [then] on the others. */
+            fun both(first: Outcome, then: Outcome, count: Int): Outcome {
+                val gone = first.gone + then.gone
+                val summary = listOfNotNull(first.rebuilt, then.rebuilt).reduceOrNull(Summary::plus)
+                // A failure counts what was left as it was among what was done.
+                fun done(outcome: Outcome) = when (outcome) {
+                    is Done -> outcome.count + (outcome.summary?.unchanged ?: 0)
+                    is Canceled -> outcome.done
+                    is Failed -> outcome.done
+                }
+                val failure = (first as? Failed ?: then as? Failed)?.error
+                return when {
+                    then is Canceled -> Canceled((first as? Done)?.count.let { it ?: done(first) } + then.done, count, gone, summary)
+                    failure != null -> Failed(failure, done(first) + done(then), count, gone, summary)
+                    else -> Done((then as Done).path ?: (first as Done).path, gone = gone, count = (first as Done).count + then.count, summary = summary)
+                }
+            }
+        }
     }
 
     /**
@@ -113,7 +160,8 @@ object FileWork {
      * stop the step under way; finished once [outcome] is set. Its [id] is its place in the
      * queue, and among the operation stack's bubbles ([nextOrder]). A Convert job's [plan] is
      * the seconds each item is expected to take with the app in front ([ConvertEstimate]), and
-     * its own speed is measured [since] the plan was set or the app came or went.
+     * its own speed is measured [since] the plan was set, the app came or went or a pause ended.
+     * While it waits by itself, [paused] says why.
      */
     data class Status(
         val kind: Kind,
@@ -128,7 +176,8 @@ object FileWork {
         val id: Long = 0,
         val into: String? = null,
         val plan: List<Double>? = null,
-        val since: Since? = null
+        val since: Since? = null,
+        val paused: Pause? = null
     ) {
         /** True until its turn comes. */
         val waiting: Boolean get() = started == null && outcome == null
@@ -159,10 +208,10 @@ object FileWork {
         /**
          * Seconds left at [now] (by [clock]) while it runs to a [plan], the app [front] or away
          * (work then takes [slowdown] times as long), refined by how fast it went [since]
-         * ([ConvertEstimate.remaining]); else null.
+         * ([ConvertEstimate.remaining]); else null, and while [paused], when nothing tells how long.
          */
-        fun secondsLeft(now: Long, front: Boolean = FileWork.inFront(), slowdown: Double = FileWork.slowdown()): Double? {
-            val planned = plan?.takeIf { it.isNotEmpty() } ?: return null
+        fun secondsLeft(now: Long, front: Boolean = FileWork.inFront(), slowdown: Double = FileWork.slowdown(kind)): Double? {
+            val planned = plan?.takeIf { it.isNotEmpty() && paused == null } ?: return null
             val start = started?.takeIf { outcome == null } ?: return null
             val from = since ?: Since(start, 0, 0.0, front)
             fun pace(here: Boolean) = if (here) 1.0 else slowdown.coerceAtLeast(1.0)
@@ -189,9 +238,12 @@ object FileWork {
 
         /** Tells the seconds each item is expected to take ([Status.plan]). */
         fun plan(seconds: List<Double>) {}
+
+        /** Tells that the work waits by itself, for [why] ([Status.paused]); null once it goes on. */
+        fun paused(why: Pause?) {}
     }
 
-    private class Op(val id: Long, val count: Int, val unrun: () -> Int, val work: (Progress) -> Outcome) {
+    private class Op(val id: Long, val count: Int, val unrun: () -> Int, val canceled: () -> Unit, val work: (Progress) -> Outcome) {
         var job: Job? = null
     }
 
@@ -209,9 +261,9 @@ object FileWork {
     @Volatile
     var inFront: () -> Boolean = { true }
 
-    /** How many times longer work takes with the app away ([WorkRates.slowdown]). */
+    /** How many times longer work of a kind takes with the app away ([WorkRates.slowdown]). */
     @Volatile
-    var slowdown: () -> Double = { 1.0 }
+    var slowdown: (Kind) -> Double = { 1.0 }
 
     /** Hears each operation start, to keep the app running while it does. */
     @Volatile
@@ -239,7 +291,8 @@ object FileWork {
      * so named if anywhere, as the newest; it starts once those before it have ended. Work
      * that throws ends [Outcome.Canceled] or [Outcome.Failed] with nothing counted; [unrun]
      * runs in its place when it is canceled before it began, telling how many items it gave
-     * back ([Outcome.Canceled.givenBack]). Returns the operation's id.
+     * back ([Outcome.Canceled.givenBack]); [canceled] runs as the work under way is told to stop,
+     * which may take it a while. Returns the operation's id.
      */
     @Synchronized
     fun start(
@@ -248,11 +301,12 @@ object FileWork {
         count: Int = 1,
         into: String? = null,
         unrun: () -> Int = { 0 },
+        canceled: () -> Unit = {},
         work: (Progress) -> Outcome
     ): Long {
         val id = nextOrder()
         state.update { it + Status(kind, name, null, count = count, id = id, into = into) }
-        waiting.addLast(Op(id, count, unrun, work))
+        waiting.addLast(Op(id, count, unrun, canceled, work))
         pump()
         onStart()
         return id
@@ -294,6 +348,17 @@ object FileWork {
                 override fun plan(seconds: List<Double>) {
                     edit(flow, op.id) { it.copy(plan = seconds, since = it.here(clock(), inFront())) }
                 }
+
+                override fun paused(why: Pause?) {
+                    edit(flow, op.id) {
+                        when {
+                            it.paused == why -> it
+                            // The time waited is no part of its speed.
+                            why == null && it.since != null -> it.copy(paused = null, since = it.here(clock(), inFront()))
+                            else -> it.copy(paused = why)
+                        }
+                    }
+                }
             }
             outcome = try {
                 op.work(progress)
@@ -314,7 +379,7 @@ object FileWork {
     @Synchronized
     private fun finish(flow: MutableStateFlow<List<Status>>, op: Op, outcome: Outcome) {
         if (flow !== state || running !== op) return
-        edit(flow, op.id) { it.copy(outcome = outcome) }
+        edit(flow, op.id) { it.copy(outcome = outcome, paused = null) }
         running = null
         pump()
     }
@@ -340,13 +405,18 @@ object FileWork {
             edit(state, id) { it.copy(outcome = Outcome.Canceled(0, queued.count, givenBack = back)) }
             return
         }
-        running?.takeIf { it.id == id }?.job?.cancel()
+        running?.takeIf { it.id == id }?.let(::stop)
+    }
+
+    private fun stop(op: Op) {
+        op.canceled()
+        op.job?.cancel()
     }
 
     /** Cancels the operation under way; those waiting go on after it. */
     @Synchronized
     fun cancel() {
-        running?.job?.cancel()
+        running?.let(::stop)
     }
 
     /** Forgets operation [id] once its outcome was shown; one not finished stays. */

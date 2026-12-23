@@ -5,13 +5,13 @@ import java.io.File
 
 /**
  * A top of browsing that is never climbed above: the device's shared storage, a
- * removable volume (SD card, USB drive) or a network share. [path] is absolute
+ * removable volume (SD card, USB drive), a network share or an online catalog. [path] is absolute
  * without a trailing slash; [name] stands in for it in crumbs and labels. [renamed] are
- * folders below it shown by another name than theirs, by path ([OutputLocation]).
+ * folders below it shown by another name than theirs, by path ([StorageRoots.withOutput]).
  */
 data class StorageRoot(val path: String, val name: String, val kind: Kind, val renamed: Map<String, String> = emptyMap()) {
     /** Where a root lives; [REMOVABLE] is an SD card, or any removable volume not known to be USB. */
-    enum class Kind { DEVICE, REMOVABLE, USB, SHARE }
+    enum class Kind { DEVICE, REMOVABLE, USB, SHARE, CATALOG }
 
     fun contains(p: String): Boolean =
         p == path || (p.length > path.length && p.startsWith(path) && (isSeparator(p[path.length]) || isSeparator(path.last())))

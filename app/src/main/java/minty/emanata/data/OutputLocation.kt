@@ -35,7 +35,8 @@ object OutputLocation {
     /** True when new files can be written into folder [dir]. */
     fun takesFiles(dir: File): Boolean = dir.isDirectory && dir.canWrite()
 
-    private fun start(prefs: Prefs, device: File): File = File(prefs.locationStart(device.path)).takeIf(::takesFiles) ?: device
+    /** Where the device's storage opens, else its top [device]. */
+    internal fun start(prefs: Prefs, device: File): File = File(prefs.locationStart(device.path)).takeIf(::takesFiles) ?: device
 
     private fun made(dir: File): Boolean = dir.isDirectory || dir.mkdir() || dir.isDirectory
 }

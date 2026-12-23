@@ -30,6 +30,7 @@ object MoreActionsDialog {
         MoreAction.NAME_CHARSET -> R.string.menu_name_charset
         MoreAction.COMPACT -> R.string.more_compact_lossless
         MoreAction.MAKE_COMPATIBLE -> R.string.more_make_compatible
+        MoreAction.UPSCALE -> R.string.more_upscale
         MoreAction.REPACK_CBZ -> R.string.more_repack
         MoreAction.PACK -> R.string.more_pack
         MoreAction.PACK_COMPACTED -> R.string.more_pack_compacted
@@ -54,6 +55,7 @@ object MoreActionsDialog {
         MoreAction.NAME_CHARSET -> R.drawable.ic_translate
         MoreAction.COMPACT -> R.drawable.ic_compress
         MoreAction.MAKE_COMPATIBLE -> R.drawable.ic_unfold_more
+        MoreAction.UPSCALE -> R.drawable.ic_zoom_in
         MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.REPACK_CBZ -> R.drawable.ic_archive
         MoreAction.EMBED_METADATA -> R.drawable.ic_edit
         MoreAction.REMOVE_FROM_HISTORY -> R.drawable.ic_playlist_remove

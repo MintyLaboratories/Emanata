@@ -46,6 +46,9 @@ class FreeSpace internal constructor(
         }
     }
 
+    /** The bytes free where [dir] is now, no cached file deleted. */
+    fun free(dir: File): Long = freeNow(dir)
+
     /** The bytes that fit where [dir] is, counting cached files StorageManager would delete. */
     fun bytes(dir: File): Long {
         val free = freeNow(dir)

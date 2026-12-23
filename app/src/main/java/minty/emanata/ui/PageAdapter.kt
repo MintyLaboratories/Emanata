@@ -38,6 +38,7 @@ import minty.emanata.BuildConfig
 import minty.emanata.R
 import minty.emanata.ai.AiOutcome
 import minty.emanata.ai.AiQueue
+import minty.emanata.ai.AiTurns
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.Adjustments
@@ -1820,8 +1821,13 @@ class PageAdapter(
         if (aiPaused) it.pause()
     }
 
-    /** The reader's touches and scrolling, which AI work waits out between tiles. */
+    /** The reader's touches and scrolling, which AI work waits out between tiles, a whole book's too ([AiTurns]). */
     private val motion = ReaderMotion()
+    private val moving: () -> Boolean = motion.let { m -> { m.moving } }
+
+    init {
+        AiTurns.shared.watch(moving)
+    }
 
     /** Follows the reader's touches, so AI work waits while it is touched; call with every touch event its window gets. */
     fun touched(action: Int) = motion.touched(action)
@@ -2285,6 +2291,7 @@ class PageAdapter(
      */
     fun release(closeSources: Boolean = true) {
         released = true
+        AiTurns.shared.unwatch(moving)
         mainHandler.removeCallbacks(rethinkAi)
         ai?.release()
         sample = null

@@ -14,7 +14,8 @@ import java.io.IOException
  * Reads what sorting and filtering need from inside a book: its page count, ComicInfo
  * year, the reading direction its contents tell ([DirectionDetection], without the
  * cover, which would take a decode) and whether its pages' headers tell slices ([Slices]).
- * A solid archive on a share has its ComicInfo read only when stored before its pages.
+ * A solid archive on a share has its ComicInfo read only when stored before its pages. A book
+ * of an online catalog is not opened for its facts: its catalog tells its page count.
  */
 object BookFactsReader {
     /**
@@ -28,7 +29,7 @@ object BookFactsReader {
             // A book on a share is read from its local copy when there is one: on a server
             // sending files only whole, that is the only way, sniffing its kind included.
             val source = if (file is RemoteFile) {
-                RemoteCache.cached(file, cacheDir) ?: file.takeIf { Remotes.seekable(it.path) } ?: throw IOException("Not fetched")
+                RemoteCache.cached(file, cacheDir) ?: if (Remotes.isCatalog(file.path)) return listed(file) else file.takeIf { Remotes.seekable(it.path) } ?: throw IOException("Not fetched")
             } else {
                 file
             }
@@ -54,7 +55,7 @@ object BookFactsReader {
     fun comicInfo(file: File, setting: String, cacheDir: File): ComicInfo? {
         if (Formats.typeOf(file.name) != EntryType.ARCHIVE) return null
         val source = if (file is RemoteFile) {
-            RemoteCache.cached(file, cacheDir) ?: file.takeIf { Remotes.seekable(it.path) } ?: return null
+            RemoteCache.cached(file, cacheDir) ?: file.takeIf { PageSources.readInPlace(it) } ?: return null
         } else {
             file
         }
@@ -64,6 +65,12 @@ object BookFactsReader {
             val reader = ArchiveReader.open(source, NameCharset.forBook(file, setting), kind) ?: return null
             reader.use { if (source is RemoteFile && !it.randomAccess) null else ComicInfo.read(it) }
         }.getOrNull()
+    }
+
+    /** The facts of catalog book [file] as listed; throws when its page count is not. */
+    private fun listed(file: RemoteFile): BookFacts {
+        val pages = Remotes.pageCount(file.path).takeIf { it > 0 } ?: throw IOException("Not fetched")
+        return BookFacts(pages, 0, DirectionDetection.detect(null, file.name, emptyList()))
     }
 
     private fun readArchive(reader: ArchiveReader, file: File, charsetName: String, cacheDir: File): BookFacts {

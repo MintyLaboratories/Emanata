@@ -135,6 +135,9 @@ class FlatNamesTest {
         assertEquals("Book.cbz", FlatNames.output("Book.cbr", "compacted") { false })
         assertEquals("Book (compacted).cbz", FlatNames.output("Book.cbz", "compacted") { it == "Book.cbz" })
         assertEquals("Book (compatible 2).cbz", FlatNames.output("Book.cb7", "compatible") { it == "Book.cbz" || it == "Book (compatible).cbz" })
+        // Always saying what it is, its plain name free or not.
+        assertEquals("Book (upscaled).cbz", FlatNames.suffixed("Book.cbr", "upscaled") { false })
+        assertEquals("Book (upscaled 3).cbz", FlatNames.suffixed("Book.cbz", "upscaled") { it == "Book (upscaled).cbz" || it == "Book (upscaled 2).cbz" })
         assertEquals("page.jxl", FlatNames.withExtension("page.png", "jxl"))
     }
 }

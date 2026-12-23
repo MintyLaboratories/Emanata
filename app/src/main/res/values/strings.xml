@@ -1501,7 +1501,7 @@
     <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
-    <string name="pref_ai_sizes_desc">Skips AI on pages shown too small to gain from it. At a reading size of 100%, a page shows at its own pixel size. Pages are measured as they fit the screen, or at print size if the screen is too small to read them without zooming.</string>
+    <string name="pref_ai_sizes_desc" formatted="false">Skips AI on pages shown too small to gain from it. At a reading size of 100%, a page shows at its own pixel size. Pages are measured as they fit the screen, or at print size if the screen is too small to read them without zooming.</string>
     <string name="pref_ai_dot">AI indicator</string>
     <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while AI works on pages of the open book</string>
     <string name="pref_ai_pace_warn">Warn when AI can\'t keep up</string>

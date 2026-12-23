@@ -570,6 +570,14 @@ class SpreadsTest {
     }
 
     @Test
+    fun aMostlyWideBookOpeningOnTwoPortraitPagesShowsThemAlone() {
+        val paths = book(run("strip", 1..10, pad = 2))
+        val a = Spreads.classify(paths, List(10) { if (it < 2) portrait else wide })
+        assertTrue(a.landscape)
+        assertEquals(paths.indices.map { listOf(it) }, Spreads.pair(a, Spreads.Options(coverAlone = false)).map { it.toList() })
+    }
+
+    @Test
     fun aFewKnownWidePagesAreNoLandscapeBook() {
         val paths = book(run("page", 1..10, pad = 2))
         // Two wide pages and one portrait known at opening: two spreads, not a landscape book.
@@ -839,7 +847,7 @@ class SpreadsTest {
         assertEquals(listOf(0, 1), Spreads.merge(a, options.copy(seams = seams(paths.size, mapOf(0 to match)))).first().toList())
     }
 
-    /** A made-up book: names of every kind in one or two chapters, some sizes known, seams, pages shown alone. */
+    /** A made-up book: names of every kind in one or two chapters, some with tag pages last, some sizes known, seams, pages shown alone or paired with the next. */
     private class Made(val analysis: Spreads.Analysis, val options: Spreads.Options, val text: String)
 
     private fun made(random: Random): Made {
@@ -860,22 +868,43 @@ class SpreadsTest {
                 }
                 // Now and then a number missing or used twice.
                 number += if (random.nextInt(12) == 0) random.nextInt(0, 3) else 1
-                sizes += if (!known) null else if (random.nextInt(10) == 0) wide else portrait
+                sizes += if (!known) null else when (random.nextInt(20)) {
+                    0, 1 -> wide
+                    2 -> strip
+                    else -> portrait
+                }
+            }
+            if (random.nextInt(4) == 0) {
+                names += "$chapter/zzTag.jpg"
+                sizes += if (known) portrait else null
             }
         }
         val seams = List(names.size) { if (random.nextInt(5) == 0) match else if (random.nextBoolean()) noMatch else null }
         val alone = names.indices.filterTo(HashSet()) { random.nextInt(15) == 0 }
+        val paired = names.indices.filterTo(HashSet()) { random.nextInt(10) == 0 }
         val options = Spreads.Options(
             seams = if (random.nextBoolean()) seams else emptyList(),
             visited = setOf(random.nextInt(names.size)),
-            alone = if (random.nextInt(3) == 0) alone else emptySet()
+            alone = if (random.nextInt(3) == 0) alone else emptySet(),
+            paired = if (random.nextInt(3) == 0) paired else emptySet()
         )
-        return Made(Spreads.classify(names, sizes), options, "$names wide ${sizes.indices.filter { sizes[it] === wide }} $options")
+        val shapes = "wide ${sizes.indices.filter { sizes[it] === wide }} tall ${sizes.indices.filter { sizes[it] === strip }}"
+        return Made(Spreads.classify(names, sizes), options, "$names $shapes $options")
+    }
+
+    /** A strip, far taller than the book's pages. */
+    private val strip = intArrayOf(200, 3000)
+
+    /** The first pages of the pairs the reader chose in [options] of a book of [count] pages: the earlier of two that overlap. */
+    private fun chosen(options: Spreads.Options, count: Int): Set<Int> {
+        val out = HashSet<Int>()
+        for (p in 0 until count - 1) if (p in options.paired && p - 1 !in out) out += p
+        return out
     }
 
     /**
      * The screens of the pages of [a] from [from] on as a run that starts there gives them: after
-     * a wide page in place of the pages before, which keeps the votes those cast.
+     * a wide page in place of the pages before, which keeps the votes those cast and the pairs chosen.
      */
     private fun startingAt(a: Spreads.Analysis, from: Int, options: Spreads.Options): List<List<Int>> {
         val before = a.pages.take(from).map { p ->
@@ -883,7 +912,7 @@ class SpreadsTest {
         }
         val rest = Spreads.Analysis(before + a.pages.drop(from), landscape = false)
         val seams = options.seams.mapIndexed { i, s -> s.takeIf { i >= from } }
-        return Spreads.pair(rest, options.copy(coverAlone = true, seams = seams)).drop(from).map { it.toList() }
+        return Spreads.pair(rest, options.copy(coverAlone = true, seams = seams)).map { it.toList() }.filter { it.first() >= from }
     }
 
     private val spreadKinds = setOf(Kind.SPREAD, Kind.HALF_SPREAD, Kind.SPREAD_WIDE)
@@ -894,32 +923,40 @@ class SpreadsTest {
         var paired = 0
         var keptApart = 0
         var landscape = 0
+        var chosenFirst = 0
+        val kinds = HashMap<Kind, Int>()
         repeat(5000) {
             val book = made(random)
             val a = book.analysis
-            val single = { i: Int -> a.wide(i) || a.pages[i].kind in spreadKinds || a.pages[i].kind == Kind.WIDE }
-            val mayPair = !a.landscape && a.size >= 2 && (0..1).none { single(it) || it in book.options.alone }
+            val single = { i: Int -> a.wide(i) || a.pages[i].kind in spreadKinds || a.pages[i].kind == Kind.WIDE || a.pages[i].kind == Kind.TALL }
+            val chosen = chosen(book.options, a.size)
+            val mayPair = !a.landscape && a.size >= 2 && (0..1).none { single(it) || it in book.options.alone || it in chosen }
+            for (p in a.pages) kinds.merge(p.kind, 1, Int::plus)
             for (coverAlone in listOf(true, false)) {
                 val options = book.options.copy(coverAlone = coverAlone)
                 val views = Spreads.pair(a, options).map { it.toList() }
                 val text = "alone $coverAlone: $views of ${book.text}"
                 assertEquals(text, a.pages.indices.toList(), views.flatten())
-                for (v in views) {
+                assertTrue(text, chosen.all { listOf(it, it + 1) in views })
+                for (v in views.filter { it.first() !in chosen }) {
                     assertTrue(text, v.sumOf { p -> if (single(p)) 2L else 1L } <= 2)
                     assertTrue(text, v.size == 1 || v.none { it in options.alone })
                 }
-                val opening = if (!coverAlone && mayPair) listOf(0, 1) else listOf(0)
+                val opening = if (0 in chosen || !coverAlone && mayPair) listOf(0, 1) else listOf(0)
                 assertEquals(text, opening, views.first())
                 if (a.landscape) {
-                    assertEquals(text, a.size, views.size)
+                    assertEquals(text, a.size - chosen.size, views.size)
                 } else {
                     assertEquals(text, startingAt(a, opening.size, options), views.drop(1))
                 }
             }
-            if (a.landscape) landscape++ else if (mayPair) paired++ else keptApart++
+            if (a.landscape) landscape++ else if (0 in chosen) chosenFirst++ else if (mayPair) paired++ else keptApart++
         }
         // Every case came up often.
-        assertTrue("$paired paired, $keptApart kept apart, $landscape landscape", paired > 500 && keptApart > 500 && landscape > 10)
+        assertTrue(
+            "$paired paired, $keptApart kept apart, $landscape landscape, $chosenFirst chosen, $kinds",
+            paired > 500 && keptApart > 500 && landscape > 10 && chosenFirst > 50 && kinds.getValue(Kind.TALL) > 50 && kinds.getValue(Kind.TAG) > 500
+        )
     }
 
     @Test

@@ -17,7 +17,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** Crops an image (or a rendered page) and saves the result with the device's pictures ([PictureSaver]). */
+/**
+ * Crops an image (or a rendered page) and saves the result with the device's pictures ([PictureSaver]).
+ * The crop and rotation go on through a rotated screen and a resized window, which the manifest leaves to this screen.
+ */
 class CropActivity : ThemedActivity() {
 
     private lateinit var cropView: CropView

@@ -16,6 +16,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 
 - The buttons are Sort, Filter, Favorite (☆/★ for the folder browsed) and Search. The others step aside while searching.
 - Settings → **Toolbar buttons** shows, hides and reorders them (checkboxes and drag handles). A hidden one stays in the menu; a hidden Search is the menu's first item and opens the same search field.
+- Where the toolbar would leave a title under about 18 letters, as on a phone held upright, Sort and Filter share one **Sort & Filter** button. It opens both in one popup, a page each.
 
 ### Recent row
 
@@ -57,7 +58,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 - Items without a value sort last.
 - **Folders first** is on by default.
 - Browse and Favorites start by name, History and Bookmarks by last access (adding a bookmark counts).
-- Reading direction sorts top to bottom between left to right and right to left.
+- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on), else the detected one, else the default. The filter reads it the same way.
 
 Values found in the background:
 
@@ -96,6 +97,7 @@ Values found in the background:
 - **Grid dimensions** are columns × rows, each Auto or 1–6.
 - They are picked on a 7 × 7 table: tap a cell, or drag and release.
 - Rows share the height below the Recent row and above the floating button.
+- On a phone, Auto columns get wider with larger text while it is held upright, and Auto rows change height by up to a quarter so that, before you scroll, the floating button covers no name or details.
 
 ### Title display
 
@@ -110,6 +112,7 @@ Values found in the background:
 
 - Only overflowing titles move, at about 30 dp/s, all in sync, paused while scrolling, with soft edges.
 - With system animations removed they hold still, cut in the middle.
+- On a phone, a word too long for its line breaks after `_` or `-`, before a capital or number, or before the extension, else with a hyphen.
 - **Shorten repeated prefixes** (on by default) leaves out the series name all items of a Set share: `Lumen - 001.cbz` shows as `001.cbz`.
 
 ### Detail display
@@ -127,6 +130,8 @@ Dense examples:
 - Folders: `12`, `3/12`.
 - Comics: `192 · 87 MB`, `40/192 · 87 MB`.
 - Bookmarks: their page.
+
+Where the size and the pages do not both fit a phone's grid cell, the pages shorten to `192 p.`, then the size gives way.
 
 ### List density
 

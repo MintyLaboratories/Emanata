@@ -63,6 +63,77 @@ class AiChainRunTest {
     }
 
     @Test
+    fun withoutAPlanTheLastModelsOutputComesOutWholeAndUnresampled() {
+        val src = page(60, 90)
+        val alone = AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 2))), src, null)
+        assertEquals(120, alone.bitmap!!.width)
+        assertEquals(180, alone.bitmap!!.height)
+        assertArrayEquals(FakeModel.reference(src, 2, 2), pixels(alone.bitmap!!))
+        assertFalse(alone.gray)
+        // Every model runs, the 1x ones too, whatever size the page would show at.
+        val both = AiPages.chain(listOf(session(FakeModel(scale = 1, reach = 1)), session(FakeModel(scale = 3, reach = 2))), src, null)
+        val once = bitmapOf(FakeModel.reference(src, 1, 1), 60, 90)
+        assertEquals(2, both.ran)
+        assertEquals(180, both.bitmap!!.width)
+        assertArrayEquals(FakeModel.reference(once, 3, 2), pixels(both.bitmap!!))
+        assertNull(both.detail)
+        assertFalse("the page itself is only read", src.isRecycled)
+    }
+
+    @Test
+    fun aWholeOutputOfAGrayPageIsToldGray() {
+        val gray = bitmapOf(IntArray(60 * 90) { 0xFF000000.toInt() or (it % 251) * 0x010101 }, 60, 90)
+        val run = AiPages.chain(listOf(session(FakeModel(scale = 2, reach = 1, tint = 9))), gray, null)
+        assertTrue(run.gray)
+        assertTrue(pixels(run.bitmap!!).all { (it shr 16 and 0xFF) == (it and 0xFF) })
+    }
+
+    @Test
+    fun aWholeRunCutShortFreesWhatItMade() {
+        val made = ArrayList<Bitmap>()
+        // The first model's output is the second one's input: held here to see it freed.
+        fun second(onRun: () -> Unit) = object : TileModel by FakeModel(scale = 2, reach = 1) {
+            var measuring = true
+            override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
+                if (!measuring) {
+                    made += src
+                    onRun()
+                    return null
+                }
+                return Dims(input.width * 2, input.height * 2)
+            }
+        }
+        for (cancels in listOf(false, true)) {
+            made.clear()
+            val m = second { if (cancels) throw CancellationException("turned") }
+            val s = Session(m, Geometry(2, 0, 1), 48)
+            m.measuring = false
+            val src = page(60, 90)
+            val run = runCatching { AiPages.chain(listOf(session(FakeModel(scale = 1, reach = 1)), s), src, null, consume = true) }
+            if (cancels) assertTrue(run.exceptionOrNull() is CancellationException) else assertEquals(Fallback.FAILED, run.getOrThrow().fallback)
+            assertTrue("freed, cancels $cancels", made.single().isRecycled)
+            assertTrue("consumed", src.isRecycled)
+        }
+    }
+
+    @Test
+    fun everyModelStepsOnAPageKeptWholeUnlessItComesOutNoLarger() {
+        val clean = ChainModel(AiStep.ARTIFACTS, 1)
+        fun up(scale: Int, half: Boolean = false, over: Oversize = Oversize.Skip) = ChainModel(AiStep.UPSCALE, scale, half, over)
+        assertEquals(listOf(0, 1), AiPages.wholeSteps(listOf(clean, up(2)), 2000, 3000)!!.map { it.index })
+        // 10 MP: a 2x passes 32 MP. Nothing in its place: the page stays as it is, not only cleaned.
+        assertNull(AiPages.wholeSteps(listOf(clean, up(2)), 2500, 4000))
+        assertNull(AiPages.wholeSteps(listOf(clean), 2000, 3000))
+        // 4 MP through a 4x: its 2x where it has one.
+        assertNull(AiPages.wholeSteps(listOf(up(4)), 1600, 2500))
+        assertTrue(AiPages.wholeSteps(listOf(up(4, half = true)), 1600, 2500)!!.single().half)
+        // Else as the fallback setting says.
+        assertTrue(AiPages.wholeSteps(listOf(up(2, over = Oversize.Main)), 2500, 4000)!!.single().shrunk)
+        assertNull("past the cap itself", AiPages.wholeSteps(listOf(up(2, over = Oversize.Main)), 6000, 6000))
+        assertNull(AiPages.wholeSteps(listOf(up(2)), 0, 100))
+    }
+
+    @Test
     fun anUpscalerIsSkippedWhereThePageShowsNoLarger() {
         val clean = FakeModel(scale = 1, reach = 1)
         val up = FakeModel(scale = 2, reach = 1)

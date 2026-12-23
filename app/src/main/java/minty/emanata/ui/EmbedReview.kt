@@ -66,9 +66,12 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val bytes: Long = 0
     )
 
-    /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]). */
-    fun book(path: String, id: BookId?, names: List<String>): BookMetadata =
-        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id))
+    /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]); [facts] are read now unless given. */
+    fun book(path: String, id: BookId?, names: List<String>, facts: BookFactsCache = facts()): BookMetadata =
+        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id, facts))
+
+    /** What is known of the books opened or looked at before, as read now. Blocking. */
+    fun facts(): BookFactsCache = BookFactsCache(app).apply { load() }
 
     /** What the folder of loose images at [path] embeds as it is packed ([EmbedChoices.ofFolder]). */
     fun folder(path: String): BookMetadata = EmbedChoices.ofFolder(library, path, layoutFolder(path))
@@ -114,8 +117,8 @@ internal class EmbedSources(context: Context, private val library: Library, priv
     private fun layoutFolder(path: String): String? = if (prefs.perSeries) File(path).parent else null
 
     /** The reading direction found for book [id] when it was last opened or looked at; null when none was. */
-    private fun detected(id: BookId?): DirectionDetection.Detected? {
-        val facts = BookFactsCache(app).apply { load() }.get(id) ?: return null
+    private fun detected(id: BookId?, cache: BookFactsCache = facts()): DirectionDetection.Detected? {
+        val facts = cache.get(id) ?: return null
         return facts.slices?.found ?: facts.detected
     }
 }
@@ -130,10 +133,10 @@ internal class EmbedSources(context: Context, private val library: Library, priv
  */
 internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources, private val rewrites: Boolean = false) {
     /**
-     * Steps through [paths] (folders with [folders]); [done] hears what was confirmed, by path,
+     * Steps through [paths], those among [folders] being folders of loose images; [done] hears what was confirmed, by path,
      * when the last is answered or the dialog is canceled (those confirmed before it kept).
      */
-    fun show(paths: List<String>, folders: Boolean, done: (Map<String, BookMetadata>) -> Unit) {
+    fun show(paths: List<String>, folders: Set<String> = emptySet(), done: (Map<String, BookMetadata>) -> Unit) {
         val confirmed = LinkedHashMap<String, BookMetadata>()
         fun step(i: Int) {
             if (i >= paths.size) return done(confirmed)
@@ -155,7 +158,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
     private class Reading(val index: Int, val done: Long = 0, val total: Long = 0)
 
     /** Reads those of [paths] at [which]; [then] hears what to offer for all of them, unless the user cancels: then [canceled] runs instead. */
-    private fun read(paths: List<String>, which: IntRange, folders: Boolean, canceled: () -> Unit, then: (List<EmbedSources.Proposal>) -> Unit) {
+    private fun read(paths: List<String>, which: IntRange, folders: Set<String>, canceled: () -> Unit, then: (List<EmbedSources.Proposal>) -> Unit) {
         val at = MutableStateFlow(Reading(which.first))
         activity.lifecycleScope.launch {
             val work = coroutineContext.job
@@ -167,7 +170,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
             val found = which.map { i ->
                 at.value = Reading(i)
                 withContext(AppDispatchers.io) {
-                    sources.proposal(paths[i], folders, rewrites, { isActive }) { done, total -> at.value = Reading(i, done, total) }
+                    sources.proposal(paths[i], paths[i] in folders, rewrites, { isActive }) { done, total -> at.value = Reading(i, done, total) }
                 }
             }
             slow.cancel()
@@ -317,7 +320,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
 }
 
 /**
- * The Embed metadata row of a Convert sheet [view] for [paths] (folders with [folders]):
+ * The Embed metadata row of a Convert sheet [view] for [paths], those among [folders] being folders of loose images:
  * checked as last confirmed ([Prefs.embedMetadata]); "Review…" opens the Embed dialog on top
  * and checks the box once anything was confirmed.
  */
@@ -327,7 +330,7 @@ internal class EmbedRow(
     private val prefs: Prefs,
     sources: EmbedSources,
     paths: List<String>,
-    folders: Boolean
+    folders: Set<String> = emptySet()
 ) {
     private val box = view.findViewById<MaterialCheckBox>(R.id.convert_embed).apply { isChecked = prefs.embedMetadata }
     private val reviewed = LinkedHashMap<String, BookMetadata>()

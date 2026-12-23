@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
+    <minty.emanata.ui.FitToolbar
         android:id="@+id/pages_toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"

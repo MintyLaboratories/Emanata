@@ -93,6 +93,41 @@ class FileActionsRebuildTest {
         assertTrue(message(dialog).contains(context.getString(R.string.reencoded_book, "Book A.cbz", "4.jxl")))
     }
 
+    /** What an Upscale run ending with [outcome] says. */
+    private fun upscaled(outcome: FileWork.Outcome): String {
+        FileWork.start(FileWork.Kind.UPSCALE, "Book A.cbz", 2) { outcome }
+        settle()
+        return ShadowToast.getTextOfLatestToast()
+    }
+
+    @Test
+    fun anUpscaleTellsItsBooksAndListsThePagesNotEnlarged() {
+        fun done(count: Int, summary: FileWork.Summary) = FileWork.Outcome.Done(null, count = count, summary = summary)
+        assertEquals("Upscaled 2 books", upscaled(done(2, FileWork.Summary(-5))))
+        assertEquals("Already upscaled: 2 books left as they were", upscaled(done(0, FileWork.Summary(0, unchanged = 2, already = 2))))
+        assertEquals("No page to upscale", upscaled(done(0, FileWork.Summary(0, unchanged = 2, already = 1))))
+        assertNull(ShadowDialog.getLatestDialog())
+        val kept = mapOf("Book A (upscaled).cbz" to listOf("4.png", "9.png"))
+        assertEquals("Upscaled 1 book; 2 pages not enlarged", upscaled(done(1, FileWork.Summary(0, failed = kept))))
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(message(dialog).startsWith(context.getString(R.string.unenlarged_message)))
+        assertTrue(message(dialog).contains("4.png, 9.png"))
+        assertEquals("2 pages can't be enlarged; nothing changed", upscaled(done(0, FileWork.Summary(0, unchanged = 1, failed = kept))))
+    }
+
+    @Test
+    fun anUpscaleThatStopsSaysWhyAndThatItsPagesAreKept() {
+        val said = minty.emanata.compact.UpscaleStopped.Why.entries.map { why ->
+            upscaled(FileWork.Outcome.Failed(minty.emanata.compact.UpscaleStopped(why), 0, 1))
+        }
+        assertEquals(said.size, said.toSet().size)
+        assertEquals(context.getString(R.string.file_failed, context.getString(R.string.upscale_model_failed)), said[0])
+        assertEquals(
+            context.getString(R.string.file_canceled_part, "Upscaled 1 of 3 books"),
+            upscaled(FileWork.Outcome.Canceled(1, 3, summary = FileWork.Summary(0)))
+        )
+    }
+
     @Test
     fun aBookHoldingArchivesIsSaidSo() {
         FileWork.start(FileWork.Kind.COMPACT, "Box.cbz", 1) { FileWork.Outcome.Done(null, count = 0, summary = FileWork.Summary(0, unchanged = 1, nested = 1)) }

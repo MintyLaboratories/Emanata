@@ -406,13 +406,13 @@ class DavFsTest {
 
     @Test
     fun contentRangesParse() {
-        assertEquals(Triple(0L, 99L, 1000L), DavFs.parseContentRange("bytes 0-99/1000"))
-        assertEquals(Triple(5L, 9L, -1L), DavFs.parseContentRange("bytes 5-9/*"))
-        assertEquals(Triple(-1L, -1L, 0L), DavFs.parseContentRange("bytes */0"))
-        assertNull(DavFs.parseContentRange("bytes 9-5/10"))
-        assertNull(DavFs.parseContentRange("bytes 0-10/10"))
-        assertNull(DavFs.parseContentRange("items 0-1/2"))
-        assertNull(DavFs.parseContentRange(null))
+        assertEquals(Triple(0L, 99L, 1000L), HttpFile.parseContentRange("bytes 0-99/1000"))
+        assertEquals(Triple(5L, 9L, -1L), HttpFile.parseContentRange("bytes 5-9/*"))
+        assertEquals(Triple(-1L, -1L, 0L), HttpFile.parseContentRange("bytes */0"))
+        assertNull(HttpFile.parseContentRange("bytes 9-5/10"))
+        assertNull(HttpFile.parseContentRange("bytes 0-10/10"))
+        assertNull(HttpFile.parseContentRange("items 0-1/2"))
+        assertNull(HttpFile.parseContentRange(null))
     }
 
     @Test(timeout = Waits.LIVENESS_MS)

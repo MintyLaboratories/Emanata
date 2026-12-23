@@ -36,8 +36,8 @@ data class EmbeddedSeed(
     /**
      * Fills [library]'s entries for [book] (of [pageCount] pages) that hold nothing yet, and
      * [store]'s sizes and seams not known yet (a store of the whole book, no page hidden):
-     * - a vetted direction becomes the book's own (beating its folder's, F970), kept as
-     *   [Library.embeddedDirection] so Book info can say where it came from;
+     * - a vetted direction becomes the book's own (beating its folder's, F970), unless the book
+     *   has a layout; either way it is kept as [Library.embeddedDirection], what the file says;
      * - the cover, unless one was chosen; the spread choices, unless the book has some; its own
      *   "First page alone", unless it has one.
      * Unvetted directions are not stored: detection reads them from the file. Then marks the book
@@ -46,13 +46,12 @@ data class EmbeddedSeed(
     fun apply(library: Library, book: BookRef, pageCount: Int, store: StoredPages?) {
         val id = book.id
         val dir = direction?.takeIf { it.vetted }?.dir
-        val seeded = dir != null && library.bookLayout(id) == null
-        if (seeded) library.setBookLayout(book, FolderLayout.Direction(dir!!.key))
+        if (dir != null && library.bookLayout(id) == null) library.setBookLayout(book, FolderLayout.Direction(dir.key))
         if (cover != null && cover in 1 until pageCount && library.coverPage(id) == null) library.setCoverPage(book, cover)
         if (firstAlone != null && library.firstPageAlone(id) == null) library.setFirstPageAlone(book, firstAlone)
         if (library.spreadOverrides(id).isEmpty) choices(pageCount).takeUnless { it.isEmpty }?.let { library.setSpreadOverrides(book, it) }
         if (store != null) fill(store)
-        library.setEmbedSeeded(book, if (seeded) dir else null)
+        library.setEmbedSeeded(book, dir)
     }
 
     /** [alone] and [paired] as spread choices: a page alone is in no pair, and no two pairs overlap. */

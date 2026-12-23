@@ -41,6 +41,8 @@
     <dimen name="brightness_pill_gap">24dp</dimen>
     <!-- The cover a book's share sends, as its dialog shows it. -->
     <dimen name="share_cover_height">128dp</dimen>
+    <!-- A button of the selection's floating bar; narrower where all of them would not fit. -->
+    <dimen name="bar_action_width">64dp</dimen>
     <!-- The rounding of the selection's floating bar. -->
     <dimen name="selection_bar_corner">16dp</dimen>
     <!-- The Move/Copy badge on Paste: its size, and its offset from the screen's corner, over the button's top end. -->

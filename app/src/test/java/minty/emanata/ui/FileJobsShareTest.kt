@@ -9,6 +9,7 @@ import minty.emanata.data.BookRef
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
+import minty.emanata.data.ReadingDirection
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
@@ -16,6 +17,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.files.ShareSpace
 import minty.emanata.files.ShareUpload
 import minty.emanata.files.WorkRates
+import minty.emanata.meta.BookMetadata
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.DavFs
 import minty.emanata.net.FakeDavServer
@@ -75,7 +77,8 @@ internal class FileJobsShareTest : ShareJobsCase() {
 
     @Test
     fun writtenBackBesideTheBookTheNewFileTakesItsData() {
-        for (how in FileJobs.Rebuild.entries) {
+        // Upscale works on the device alone.
+        for (how in FileJobs.Rebuild.entries - FileJobs.Rebuild.UPSCALE) {
             fresh()
             val path = book("Book.cb7")
             // Made of JPEG XL, so Make compatible has something to do.
@@ -121,6 +124,20 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertKeptFor(now, path)
         assertFalse(library.hasData(old))
         assertTidy()
+    }
+
+    @Test
+    fun theDirectionEmbeddedIsNotedForTheNewFile() {
+        val path = book("Book.cbz")
+        library.setEmbedSeeded(refOf(path), ReadingDirection.LTR)
+        library.setFavorite(refOf(path), true)
+        val rtl = BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK))
+        val outcome = jobs.rebuild(
+            listOf(path), FileJobs.Rebuild.COMPACT, true, false, jobs.look(listOf(path)), Heard(), embed = FileJobs.Embed(mapOf(path to rtl)), writeBack = setOf(Remotes.idOf(path)!!)
+        )
+        assertTrue(outcome is FileWork.Outcome.Done)
+        assertTrue(library.isFavorite(idOf(path)))
+        assertEquals(ReadingDirection.RTL, library.embeddedDirection(idOf(path)))
     }
 
     @Test

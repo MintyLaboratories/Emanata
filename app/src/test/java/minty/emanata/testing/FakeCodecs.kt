@@ -83,8 +83,8 @@ class FakeJxl : JxlCodec {
     }
 
     override fun info(jxl: ByteArray): JxlInfo? {
-        if (jxl.size < 3 || jxl[0] != 0xFF.toByte() || jxl[1] != 0x0A.toByte()) return null
-        val h = ByteBuffer.wrap(jxl, 3, 11).order(ByteOrder.BIG_ENDIAN)
+        if (jxl.size < HEADER_BYTES || jxl[0] != 0xFF.toByte() || jxl[1] != 0x0A.toByte()) return null
+        val h = ByteBuffer.wrap(jxl, KIND_AT + 1, 11).order(ByteOrder.BIG_ENDIAN)
         val w = h.int
         val ht = h.int
         val channels = h.get().toInt()
@@ -93,7 +93,7 @@ class FakeJxl : JxlCodec {
         val alpha = channels == 2 || channels == 4
         return JxlInfo(
             w, ht, bits, 0, if (channels <= 2) 1 else 3, if (alpha) bits else 0, if (alpha) 1 else 0,
-            originalProfile = jxl[2] == 'L'.code.toByte(), animated = false, srgb = srgb, alphaPremultiplied = false, alphaExponentBits = 0
+            originalProfile = jxl[KIND_AT] == 'L'.code.toByte(), animated = false, srgb = srgb, alphaPremultiplied = false, alphaExponentBits = 0
         )
     }
 
@@ -110,7 +110,7 @@ class FakeJxl : JxlCodec {
         // Only XYB converts, unless told otherwise.
         if (srgb && (!lossy || !convertsLossy)) return null
         if (bits != info.bits) return null
-        val data = inflate(jxl.copyOfRange(14, jxl.size))
+        val data = inflate(jxl.copyOfRange(HEADER_BYTES, jxl.size))
         if (badDecode) data[0] = (data[0] + 1).toByte()
         return convert(data, info.channels, channels, bits)
     }
@@ -166,6 +166,7 @@ class FakeJxl : JxlCodec {
         val out = ByteArrayOutputStream()
         out.write(0xFF)
         out.write(0x0A)
+        out.write(sizeHeader(width, height))
         out.write(kind.code)
         out.write(ByteBuffer.allocate(11).order(ByteOrder.BIG_ENDIAN).putInt(width).putInt(height).put(channels.toByte()).put(bits.toByte())
             .put((if (srgb) 1 else 0).toByte()).array())
@@ -175,6 +176,28 @@ class FakeJxl : JxlCodec {
 
     companion object {
         val CONTAINER = byteArrayOf(0, 0, 0, 0x0C, 'J'.code.toByte(), 'X'.code.toByte(), 'L'.code.toByte(), ' '.code.toByte(), 0x0D, 0x0A, 0x87.toByte(), 0x0A)
+
+        /** Where the kind of a codestream is, after its signature and [sizeHeader], and where its pixels are. */
+        private const val KIND_AT = 11
+        private const val HEADER_BYTES = KIND_AT + 12
+
+        /** A real SizeHeader, which apps read a page's size from: not small, 30 bits each, no fixed ratio, then a default ImageMetadata. */
+        private fun sizeHeader(width: Int, height: Int): ByteArray {
+            val out = ByteArray(9)
+            var at = 0
+            fun put(value: Int, bits: Int) = repeat(bits) { i ->
+                if (value shr i and 1 == 1) out[at / 8] = (out[at / 8].toInt() or (1 shl at % 8)).toByte()
+                at++
+            }
+            put(0, 1)
+            put(3, 2)
+            put(height - 1, 30)
+            put(0, 3)
+            put(3, 2)
+            put(width - 1, 30)
+            put(1, 1)
+            return out
+        }
 
         fun deflate(data: ByteArray): ByteArray {
             val out = ByteArrayOutputStream()

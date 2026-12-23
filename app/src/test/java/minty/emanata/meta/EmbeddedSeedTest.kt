@@ -201,7 +201,7 @@ class EmbeddedSeedTest {
         library.setFirstPageAlone(book, true)
         seed(data)!!.apply(library, book, names.size, null)
         assertEquals(own, library.bookLayout(book.id))
-        assertNull(library.embeddedDirection(book.id))
+        assertEquals("what the file says is known all the same", ReadingDirection.RTL, library.embeddedDirection(book.id))
         assertEquals(4, library.coverPage(book.id))
         assertEquals(SpreadOverrides(alone = setOf(1)), library.spreadOverrides(book.id))
         assertEquals(true, library.firstPageAlone(book.id))

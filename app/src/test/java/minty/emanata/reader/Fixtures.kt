@@ -11,13 +11,16 @@ import java.util.zip.ZipOutputStream
 
 /** Synthetic archives for tests. An entry's content defaults to its own path, so reads can be traced. */
 object Fixtures {
+    /** When every entry was made, so an archive made twice is the same. */
+    private const val ENTRY_TIME = 1_000_000_000_000L
+
     fun entry(path: String, content: ByteArray = path.toByteArray()) = path to content
 
     fun zipBytes(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             for ((path, content) in entries) {
-                zip.putNextEntry(ZipEntry(path))
+                zip.putNextEntry(ZipEntry(path).apply { time = ENTRY_TIME })
                 zip.write(content)
                 zip.closeEntry()
             }

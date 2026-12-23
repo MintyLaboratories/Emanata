@@ -102,6 +102,9 @@ class DavBooksTest {
             val copy = RemoteCache.fetch(remote("a.cbz"), cacheDir)
             assertArrayEquals(File(share, "a.cbz").readBytes(), copy.readBytes())
             assertEquals(copy, RemoteCache.cached(remote("a.cbz"), cacheDir))
+            // Listed again, still without its size, the copy is still the book's.
+            Remotes.list("/net/d1")
+            assertEquals(copy, RemoteCache.cached(remote("a.cbz"), cacheDir))
         }
     }
 

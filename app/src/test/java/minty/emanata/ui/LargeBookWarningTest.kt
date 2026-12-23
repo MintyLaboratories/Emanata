@@ -21,12 +21,14 @@ import minty.emanata.net.MeteredUse
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.testing.idleUntil
 import kotlinx.coroutines.Job
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -243,6 +245,23 @@ class LargeBookWarningTest {
         prefs.meteredStart = MeteredStart.ASK
         metered(false)
         assertFalse(LargeBookWarning.wouldHold(prefs, Remotes.file("/net/s1/Large.cbz")))
+    }
+
+    @Test
+    fun aBookListedWithoutASizeIsAskedForIt() {
+        val fake = FakeRemoteFs(File(tmp.root, "share"))
+        Remotes.serve(listOf(FakeRemoteFs.share())) {
+            object : RemoteFs by fake {
+                override fun stat(path: String) = fake.stat(path)?.copy(size = -1)
+            }
+        }
+        check("/net/s1/Small.cbz")
+        assertEquals(1, opened)
+        check("/net/s1/Large.cbz")
+        assertNotNull(shown())
+        assertEquals(1, opened)
+        assertTrue(LargeBookWarning.wouldHold(Prefs(context), Remotes.file("/net/s1/Large.cbz")))
+        assertFalse(LargeBookWarning.wouldHold(Prefs(context), Remotes.file("/net/s1/Small.cbz")))
     }
 
     @Test

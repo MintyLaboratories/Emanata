@@ -17,16 +17,17 @@ data class ConvertOp(val key: String, val step: Step?) {
         val COMPATIBLE = ConvertOp("compatible", Step.COMPATIBLE)
         val REPACK = ConvertOp("repack", null)
 
-        /** Upscaling with [model]. */
-        fun upscale(model: String) = Step.upscale(model).let { ConvertOp(it.key, it) }
+        /** What each page runs through sets its time ([UpscaleEstimate]). */
+        val UPSCALE = ConvertOp("upscale", Step("upscale"))
     }
 }
 
 /**
  * A page as known before the work: its [format], by its name, its [bytes], and [lossy] for a
- * WebP or JPEG XL its first bytes say is lossy ([ConvertEstimate.lossy]).
+ * WebP or JPEG XL its first bytes say is lossy ([ConvertEstimate.lossy]); [seconds] it takes
+ * where more is known of it than these tell ([UpscaleEstimate]).
  */
-data class PagePlan(val format: ImageKind?, val bytes: Long, val lossy: Boolean = false)
+data class PagePlan(val format: ImageKind?, val bytes: Long, val lossy: Boolean = false, val seconds: Double? = null)
 
 /**
  * A book as known before the work, without decoding anything: its [bytes], where it is
@@ -34,6 +35,7 @@ data class PagePlan(val format: ImageKind?, val bytes: Long, val lossy: Boolean 
  * not: the pages of the books listed stand in), and [done] when its mark says it had this done
  * already (it is skipped); null when its mark was not read (the share of books read done
  * stands in). With [back], the new file of one on a share goes back there, else to the device.
+ * [made]: the bytes of its new file where more is known of it than its action's share.
  */
 data class BookPlan(
     val bytes: Long,
@@ -41,7 +43,8 @@ data class BookPlan(
     val container: Container = Container.ZIP,
     val pages: List<PagePlan>? = null,
     val done: Boolean? = false,
-    val back: Boolean = false
+    val back: Boolean = false,
+    val made: Long? = null
 )
 
 /**
@@ -88,7 +91,7 @@ class ConvertEstimate(private val rates: WorkRates) {
             book.pages != null -> convertSeconds(step, book.pages)
             else -> bytes * pageShare * perByte
         }
-        val write = bytes * rates.outputShare(op.key) / rates.writeRate(WorkRates.DEVICE, op.key)
+        val write = (book.made?.toDouble() ?: (bytes * rates.outputShare(op.key))) / rates.writeRate(WorkRates.DEVICE, op.key)
         return maxOf(read, convert) + write + rates.bookSeconds(op.key) + travel(op, book).let { (fetch, deliver) -> fetch + deliver }
     }
 
@@ -104,7 +107,7 @@ class ConvertEstimate(private val rates: WorkRates) {
     }
 
     private fun convertSeconds(step: Step, pages: List<PagePlan>): Double =
-        pages.sumOf { rates.secondsPerPage(step, it.format, SizeClass.of(it.bytes), it.lossy) }
+        pages.sumOf { it.seconds ?: rates.secondsPerPage(step, it.format, SizeClass.of(it.bytes), it.lossy) }
 
     companion object {
         /** A book whose mark says it had this done: its mark checked, nothing more. */

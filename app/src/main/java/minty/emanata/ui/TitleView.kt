@@ -31,6 +31,7 @@ import kotlin.math.ceil
  * - moving titles scroll in their own area, faded at the cut edges, while the
  *   detail stays put; only titles that overflow move, all off one [clock];
  * - a hidden title leaves the detail alone, right-aligned.
+ * In a [Compact] window a word wider than the line breaks where it reads well ([NameBreaks]).
  * With [reserve] the view is always as tall as the mode's lines, so grid cells match;
  * an empty (not null) [detail] then holds a hidden title's line.
  */
@@ -134,6 +135,9 @@ class TitleView @JvmOverloads constructor(
         }
     }
 
+    /** The width [text] takes as [detail]. */
+    fun measureDetail(text: String): Float = detailPaint.measureText(text)
+
     private val lineHeight: Int get() = titlePaint.getFontMetricsInt(null)
 
     private val lines: Int get() = when (mode) {
@@ -144,6 +148,10 @@ class TitleView @JvmOverloads constructor(
         TitleDisplay.DOUBLE -> 2
         else -> 1
     }
+
+    /** The title's lines as laid out, "…" where cut; for tests. */
+    internal val shownLines: List<String>
+        get() = layout?.let { l -> (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)) } }.orEmpty()
 
     private fun relayout() {
         laidWidth = -1
@@ -199,15 +207,29 @@ class TitleView @JvmOverloads constructor(
     private fun double(width: Int, beside: Float): Layout {
         val shortened = (width - beside).toInt().coerceAtLeast(1)
         if (Layout.getDesiredWidth(text, titlePaint) <= shortened) return line(text, width)
-        val builder = StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, width.coerceAtLeast(1))
-            .setMaxLines(2)
-            .setEllipsize(TextUtils.TruncateAt.END)
-            .setIncludePad(false)
-        if (beside > 0f) builder.setIndents(null, intArrayOf(0, ceil(beside).toInt()))
-        val laid = builder.build()
+        val laid = if (Compact.of(resources)) wrapped(width, shortened, beside) else twoLines(text, width, beside, cut = true)
         // One full line leaves no room beside it: the detail goes below.
         if (laid.lineCount == 1 && beside > 0f) detailOwnLine = true
         return laid
+    }
+
+    /** [text] over two lines (over all it needs without [cut]), the second [beside] shorter; words hyphenated when [hyphens]. */
+    private fun twoLines(text: CharSequence, width: Int, beside: Float, cut: Boolean, hyphens: Boolean = false): StaticLayout {
+        val builder = StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, width.coerceAtLeast(1)).setIncludePad(false)
+        if (cut) builder.setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
+        if (hyphens) builder.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL)
+        if (beside > 0f) builder.setIndents(null, intArrayOf(0, ceil(beside).toInt()))
+        return builder.build()
+    }
+
+    /** The title on two lines, a word wider than a line broken at a good place ([NameBreaks]), else hyphenated. */
+    private fun wrapped(width: Int, shortened: Int, beside: Float): StaticLayout {
+        val marked = NameBreaks.mark(text.toString(), shortened.toFloat(), titlePaint::measureText)
+        val whole = twoLines(marked, width, beside, cut = false, hyphens = true)
+        if (whole.lineCount <= 2) return whole
+        // Cut, the second line would end in both "…" and a hyphen: the first line's break is spelled out instead.
+        val split = NameBreaks.spellOut(marked, whole.getLineEnd(0)) { titlePaint.measureText(it) <= width }
+        return twoLines(split, width, beside, cut = true)
     }
 
     private val moving: Boolean get() = mode.animated && overflow > 0f && clock != null

@@ -5,6 +5,7 @@ package minty.emanata.net
  * over SMB or WebDAV as its [path] says. On SMB, [user] may name a domain
  * (`DOMAIN\user`), and an empty one signs in anonymously or as a guest; on WebDAV, an
  * empty user and password sign in as no one.
+ * An online catalog ([CatalogAddress]) is one too, its books in folders below [root].
  * [passwordLost] says the stored password can no longer be opened (the keystore was
  * reset, or the share came from another device): it is never signed in with until
  * entered again. Without [thumbnails], covers of its books are not made (for slow drives).
@@ -26,7 +27,15 @@ data class Share(
         is DavUrl -> ShareKind.WEBDAV
         is DocTree -> ShareKind.DOCUMENTS
         is SharePath -> ShareKind.SMB
+        ArchiveAddress -> ShareKind.ARCHIVE
+        is OpdsAddress -> ShareKind.OPDS
     }
+
+    /** True for a catalog whose address must be entered again ([OpdsAddress.feed]): it is not asked until then. */
+    val addressLost: Boolean get() = path is OpdsAddress && path.feed == null
+
+    /** True when a password or an address that may hold a key is kept for it. */
+    val hasSecret: Boolean get() = password.isNotEmpty() || (path as? OpdsAddress)?.feed != null
 
     /** The share's top as the app's paths spell it. */
     val root: String get() = Remotes.rootOf(id)

@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.data.BookId
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
@@ -21,11 +22,40 @@ interface RemoteFs : Closeable {
     /** Opens the file [path] for reading at any position. */
     fun open(path: String): RemoteInput
 
+    /** Reads file [path] from its start to its end, one cut off failing: for one [open] fails for with [LengthUnknown]. */
+    fun stream(path: String): InputStream = throw LengthUnknown(path)
+
     /**
      * False when [path] can be read only front to back, so a read behind or far ahead
      * fetches it again from its start: books there are fetched whole instead.
      */
     fun seekable(path: String): Boolean = true
+
+    /** True when [path] is a book whose pages come apart from its file ([pages]); asks nothing. */
+    fun hasPages(path: String): Boolean = false
+
+    /** The pages of book [path] where the share serves them apart from its file; null where it does not. */
+    fun pages(path: String): RemotePages? = null
+
+    /** How many pages book [path] is listed with; -1 when not told. Asks nothing. */
+    fun pageCount(path: String): Int = -1
+
+    /**
+     * What the share calls the book [path] whatever its address, for one whose pages come apart
+     * from its file: stands for its contents where the file itself cannot be read; the ID of
+     * its file as [minty.emanata.data.BookIds.keyOf] writes it once a copy told ([copied]). Null
+     * for any other. Asks nothing.
+     */
+    fun identity(path: String): String? = null
+
+    /** Notes that the file of book [path] has Book ID [id], as a copy of it told ([identity]). */
+    fun copied(path: String, id: BookId) {}
+
+    /** Finds out what follows book [path] where that is not known yet: the last one known of a list that goes on ([siblings]). */
+    fun listOn(path: String) {}
+
+    /** The books read on from one to the next around book [path], in order; null when they are its folder's by name. Asks nothing. */
+    fun siblings(path: String): List<String>? = null
 
     /** Free and total bytes of the share; null when it does not say. */
     fun space(): Pair<Long, Long>?
@@ -69,6 +99,15 @@ interface RemoteFs : Closeable {
     fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = false
 }
 
+/** A book's pages as its share serves them apart from its file ([RemoteFs.pages]). */
+sealed interface RemotePages {
+    /** All in one ZIP, read in place through [input], which the taker closes. */
+    class Zip(val input: RemoteInput) : RemotePages
+
+    /** One by one: [count] images named [ext], each [read] whole by its place. */
+    class Each(val count: Int, val ext: String, val read: (Int) -> ByteArray) : RemotePages
+}
+
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
 /** A change the share turned down, by [why], for the item [name] where that matters; the share itself stays reachable. */
@@ -103,7 +142,7 @@ class ChangeRefused(val why: Why, message: String? = null, val name: String? = n
 /**
  * A file or folder on a share: sizes in bytes (-1 for a file the server lists without
  * one), times in milliseconds since the epoch (0 = unknown); [isLink] for a junction or
- * symbolic link the server tells of.
+ * symbolic link the server tells of; [about] is a size only listed, not to be relied on.
  */
 data class RemoteStat(
     val name: String,
@@ -111,7 +150,8 @@ data class RemoteStat(
     val size: Long,
     val modified: Long,
     val created: Long,
-    val isLink: Boolean = false
+    val isLink: Boolean = false,
+    val about: Long = -1
 )
 
 /** An open file on a share, read at any position. */
@@ -160,13 +200,15 @@ interface RemoteInput : Closeable {
 /**
  * A network failure, by what the user can do about it. A [lasting] one (a sign-in or
  * share the host turned down) holds until the share is edited or the user retries:
- * trying again unasked could lock the account.
+ * trying again unasked could lock the account. One of [oneFile] alone leaves the share
+ * reachable: a catalog's books may lie on servers of their own.
  */
 class RemoteException(
     val reason: Reason,
     message: String? = null,
     cause: Throwable? = null,
-    val lasting: Boolean = false
+    val lasting: Boolean = false,
+    val oneFile: Boolean = false
 ) : IOException(message ?: reason.name, cause) {
     enum class Reason {
         /** The host could not be reached: offline, wrong address, or it is off. */
@@ -184,8 +226,14 @@ class RemoteException(
         /** Nothing is at the path on the share, or not what was asked for (a file listed as a folder). */
         MISSING,
 
+        /** Not known: a book of a catalog's list that is not kept. Listed again it may be there. */
+        UNLISTED,
+
         /** The share was removed from the app. */
         UNKNOWN_SHARE,
+
+        /** The server asked for a pause before the next request. */
+        BUSY,
 
         /** Background network use on metered connections is None, and the connection is metered ([NetPolicy.blocksAll]). */
         METERED

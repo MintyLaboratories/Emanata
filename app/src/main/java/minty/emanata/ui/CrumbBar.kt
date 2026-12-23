@@ -3,6 +3,8 @@ package minty.emanata.ui
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Matrix
+import android.text.Layout
+import android.text.TextUtils
 import android.util.AttributeSet
 import android.util.TypedValue
 import android.view.Gravity
@@ -12,16 +14,19 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
+import androidx.core.view.children
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.Crumb
+import kotlin.math.ceil
 
 /**
  * The location as tappable crumbs, `[app icon] / Device / Comics / Series`: the
  * app's one-color icon stays pinned at the start and opens the locations, while
  * the crumbs after it scroll, kept scrolled so the current folder is always
  * visible. The current folder is not tappable; forward crumbs after it (a deeper
- * folder browsed before going up) are gray and tappable.
+ * folder browsed before going up) are gray and tappable. In a [Compact] window crumbs that
+ * do not fit whole are left out from the start behind a "…", which brings them back to scroll.
  */
 class CrumbBar @JvmOverloads constructor(
     context: Context,
@@ -55,7 +60,24 @@ class CrumbBar @JvmOverloads constructor(
     var currentIndex: Int = -1
         private set
 
-    private var currentView: View? = null
+    private var currentView: TextView? = null
+
+    /** Stands for the crumbs left out; a tap shows the whole path. */
+    private val more: TextView = crumbView().apply {
+        id = R.id.crumbs_more
+        text = "…"
+        contentDescription = context.getString(R.string.crumbs_all)
+        style(this, Kind.BEHIND)
+        visibility = View.GONE
+        setOnClickListener {
+            whole = true
+            scroll.scrollTo(0, 0)
+            requestLayout()
+        }
+    }
+
+    /** The whole path shows and scrolls, asked for with "…"; until the crumbs change. */
+    private var whole = false
 
     init {
         orientation = HORIZONTAL
@@ -81,6 +103,7 @@ class CrumbBar @JvmOverloads constructor(
         row.orientation = HORIZONTAL
         row.gravity = Gravity.CENTER_VERTICAL
         scroll.addView(row, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        addView(more)
         addView(scroll, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         // Whenever the crumbs or the space for them change, show the end.
         row.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> scrollToEnd() }
@@ -89,6 +112,7 @@ class CrumbBar @JvmOverloads constructor(
 
     /** Shows [list] with the current folder at [current] (default: the last crumb). */
     fun show(list: List<Crumb>, current: Int = list.lastIndex) {
+        if (list != crumbs || current != currentIndex) whole = false
         crumbs = list
         currentIndex = current
         row.removeAllViews()
@@ -99,8 +123,9 @@ class CrumbBar @JvmOverloads constructor(
                 i == current -> Kind.CURRENT
                 else -> Kind.AHEAD
             }
-            if (i > 0 || showLocations) row.addView(separatorView(ahead = kind == Kind.AHEAD))
+            if (i > 0 || showLocations) row.addView(separatorView(ahead = kind == Kind.AHEAD).also { it.tag = i })
             val view = crumbView()
+            view.tag = i
             view.text = crumb.label
             style(view, kind)
             if (kind != Kind.CURRENT) view.setOnClickListener { onCrumbClick?.invoke(crumb) }
@@ -110,8 +135,36 @@ class CrumbBar @JvmOverloads constructor(
         scrollToEnd()
     }
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (Compact.of(resources) && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) fitCrumbs(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** Leaves out the first crumbs so the rest show whole in [width] ([CrumbFit]), unless the whole path was asked for. */
+    private fun fitCrumbs(width: Int) {
+        val views = row.children.filterIsInstance<TextView>().toList()
+        val names = views.filter { it.text != SEPARATOR }
+        val separator = views.firstOrNull { it.text == SEPARATOR }?.let(::natural) ?: 0
+        val room = width - if (showLocations) locationsButton.layoutParams.width else 0
+        val ahead = if (currentIndex < crumbs.lastIndex) dp(FORWARD_PEEK_DP) else 0
+        val fit = if (whole) CrumbFit.Fit(0, null) else CrumbFit.of(names.map(::natural), currentIndex, room, separator, natural(more), ahead)
+        for (view in views) show(view, view.tag as Int >= fit.first)
+        show(more, fit.first > 0)
+        currentView?.let { if (it.maxWidth != (fit.currentMax ?: Int.MAX_VALUE)) it.maxWidth = fit.currentMax ?: Int.MAX_VALUE }
+    }
+
+    private fun show(view: View, shown: Boolean) {
+        val visibility = if (shown) View.VISIBLE else View.GONE
+        if (view.visibility != visibility) view.visibility = visibility
+    }
+
+    /** The width [view] needs to show its text whole. */
+    private fun natural(view: TextView): Int =
+        maxOf(ceil(Layout.getDesiredWidth(view.text, view.paint)).toInt() + view.paddingLeft + view.paddingRight, view.minimumWidth)
+
     /** Scrolls the current crumb, and a little of any forward crumbs, into view. */
     private fun scrollToEnd() {
+        if (whole) return
         val view = currentView
         if (view == null || currentIndex == crumbs.lastIndex) {
             // Clamped to the scroll range.
@@ -141,6 +194,7 @@ class CrumbBar @JvmOverloads constructor(
     private fun crumbView(): TextView = TextView(context).apply {
         setTextAppearance(R.style.TextAppearance_Emanata_Crumb)
         maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
         minHeight = dp(MIN_TOUCH_DP)
         val h = dp(12)
         val v = dp(8)
@@ -150,7 +204,7 @@ class CrumbBar @JvmOverloads constructor(
 
     private fun separatorView(ahead: Boolean): TextView = TextView(context).apply {
         setTextAppearance(R.style.TextAppearance_Emanata_Crumb)
-        text = "/"
+        text = SEPARATOR
         setTextColor(MaterialColors.getColor(this@CrumbBar, com.google.android.material.R.attr.colorOnSurfaceVariant))
         if (ahead) alpha = AHEAD_ALPHA
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -179,6 +233,8 @@ class CrumbBar @JvmOverloads constructor(
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private companion object {
+        const val SEPARATOR = "/"
+
         /** Crumbs are at least this tall, to be easy to hit. */
         const val MIN_TOUCH_DP = 48
 

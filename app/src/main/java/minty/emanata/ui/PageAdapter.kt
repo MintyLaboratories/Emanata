@@ -38,6 +38,7 @@ import minty.emanata.BuildConfig
 import minty.emanata.R
 import minty.emanata.ai.AiOutcome
 import minty.emanata.ai.AiQueue
+import minty.emanata.ai.AiTurns
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.reader.Adjustments
@@ -400,6 +401,13 @@ class PageAdapter(
         images.forEach { it.look = look }
         turnable.forEach(::fillAround)
     }
+
+    /** The color laid under pages with see-through parts, 0 for none; set on every image at once ([ZoomImageView.backing]). */
+    var backing: Int = 0
+        set(value) {
+            field = value
+            images.forEach { it.backing = value }
+        }
 
     /** In paged reading, fills the room around the pages with their own edges' colors ([PageSurround]). */
     var pageColors = false
@@ -796,6 +804,7 @@ class PageAdapter(
         if (this@PageAdapter.onLongPress != null) onLongPress = { pressed(this) }
         verticalDrag = this@PageAdapter.verticalDrag
         look = this@PageAdapter.look
+        backing = this@PageAdapter.backing
         if (mode == Mode.CONTINUOUS) viewport = { out -> listArea(this, out) }
         images += this
     }
@@ -1812,8 +1821,13 @@ class PageAdapter(
         if (aiPaused) it.pause()
     }
 
-    /** The reader's touches and scrolling, which AI work waits out between tiles. */
+    /** The reader's touches and scrolling, which AI work waits out between tiles, a whole book's too ([AiTurns]). */
     private val motion = ReaderMotion()
+    private val moving: () -> Boolean = motion.let { m -> { m.moving } }
+
+    init {
+        AiTurns.shared.watch(moving)
+    }
 
     /** Follows the reader's touches, so AI work waits while it is touched; call with every touch event its window gets. */
     fun touched(action: Int) = motion.touched(action)
@@ -2277,6 +2291,7 @@ class PageAdapter(
      */
     fun release(closeSources: Boolean = true) {
         released = true
+        AiTurns.shared.unwatch(moving)
         mainHandler.removeCallbacks(rethinkAi)
         ai?.release()
         sample = null

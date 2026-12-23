@@ -36,7 +36,8 @@ object ComicInfoWriter {
      * pixel [width] and [height] (-1: unknown), whether it is a [wide] single image (a spread;
      * null: unknown), and the page it was made from: [source], its entry name in the source book,
      * and [sourceIndex], its index among the source's pages (-1: none); [same] when its bytes are
-     * the source page's, so sizes the source's ComicInfo gives still hold.
+     * the source page's, so sizes the source's ComicInfo gives still hold; [pictured] when it shows
+     * that page's picture, if only at another size, so what its picture told still holds.
      */
     data class OutputPage(
         val key: String,
@@ -46,7 +47,8 @@ object ComicInfoWriter {
         val wide: Boolean? = null,
         val source: String? = null,
         val sourceIndex: Int = -1,
-        val same: Boolean = false
+        val same: Boolean = false,
+        val pictured: Boolean = same
     )
 
     /**

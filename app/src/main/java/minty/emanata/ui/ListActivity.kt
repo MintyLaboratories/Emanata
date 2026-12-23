@@ -18,6 +18,7 @@ import android.util.TypedValue
 import android.util.LruCache
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextPaint
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
@@ -47,6 +48,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -104,6 +107,7 @@ import minty.emanata.data.NameMatch
 import minty.emanata.data.Prefs
 import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.ReadingDirection
 import minty.emanata.data.RemovalNotices
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.RingOption
@@ -205,6 +209,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The bar's buttons, by what they do. */
     private val barViews = LinkedHashMap<SelectionActions.Bar, View>()
 
+    /** Their names' size as styled, in pixels; [fitBar] may show them smaller. */
+    private var barNameSize = 0f
+
+    /** The bar's height with its names at that size: the floating button keeps its place, and the view ring its room, whatever the names shrink to. */
+    private var barFullHeight = 0
+
     /** The selection's ⋮ menu while it shows. */
     private var morePopup: PopupWindow? = null
 
@@ -296,6 +306,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Says a share's kept listing shows because the share failed, with Retry; gone with the next listing. */
     private var keptNote: Snackbar? = null
+
+    /** The look for books to offer an update of ([offerDirectionUpdate]); tests wait for it. */
+    internal var offerJob: Job? = null
+        private set
+
+    /** The last such offer; held here for the reason [factsNote] is. */
+    private var offerNote: Snackbar? = null
 
     /**
      * The last note on share books held back from the facts ([showFactsNote]), with why. Held here:
@@ -650,6 +667,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (left) return
         if (!hasStorageAccess()) return
         calibration.update()
+        // Also on the first resume: a rotation in the reader makes this screen anew.
+        offerDirectionUpdate()
         if (!resumedOnce) {
             // Right after onCreate's listing, or after access was granted to start up with.
             resumedOnce = true
@@ -918,8 +937,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             added = { library.favorites() },
             history = { library.history().map { it.path } },
             // A share's folder is taken as it is; browsing it says when it cannot be reached.
-            isDir = { Remotes.file(it, askNetwork = false).isDirectory },
-            reachable = { nearestFolder(it) != null }
+            isDir = { !Remotes.isCatalog(it) && Remotes.file(it, askNetwork = false).isDirectory },
+            reachable = { !Remotes.isCatalog(it) && nearestFolder(it) != null }
         )
         return path?.let { Remotes.file(it) } ?: deviceStart()
     }
@@ -1188,9 +1207,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Browses [dir], or when it no longer exists its nearest existing parent (the device's
      * storage when none is left), saying so (unless [noted] already) and dropping the
      * forward crumbs through it. A folder on a share is found gone only by listing it; one
-     * listed just before ([prelisted]) is not listed again.
+     * listed just before ([prelisted]) is not listed again. A folder of an online catalog opens
+     * on its own screen ([CatalogActivity]).
      */
     private fun loadDirectory(dir: File, highlight: String? = null, noted: Boolean = false, prelisted: List<File>? = null) {
+        // An online catalog has its own screen, over this one as it is.
+        if (Remotes.isCatalog(dir.absolutePath)) return CatalogActivity.open(this, dir.absolutePath, highlight)
         if (!dir.isDirectory) {
             val missing = dir.absolutePath
             if (!noted) toast(R.string.folder_gone)
@@ -1685,8 +1707,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             accessed = snap.accessById[item.id] ?: item.time,
             id = item.id,
             year = Years.fromName(item.name),
-            direction = snap.directionOf(item.path, isDir = false),
-            directionSet = snap.isDirectionSet(item.path, isDir = false),
+            direction = snap.directionOf(item.path, isDir = false, item.id),
+            directionSet = snap.isDirectionSet(item.path, isDir = false, item.id),
             subtitle = where?.ifEmpty { null },
             presence = presence
         )
@@ -1715,8 +1737,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             accessed = maxOf(bookmark.time, snap.history[bookmark.id]?.time ?: 0),
             id = bookmark.id,
             year = Years.fromName(file.name),
-            direction = snap.directionOf(bookmark.path, isDir = false),
-            directionSet = snap.isDirectionSet(bookmark.path, isDir = false),
+            direction = snap.directionOf(bookmark.path, isDir = false, bookmark.id),
+            directionSet = snap.isDirectionSet(bookmark.path, isDir = false, bookmark.id),
             subtitle = getString(R.string.page_number, bookmark.page + 1),
             presence = presence
         )
@@ -1854,7 +1876,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * [entry] with the page count read from its book when it has none of its own, less
      * the pages it hides ([hidden] counts by path), and the direction detected in it when
-     * its folder has none set.
+     * none is set for it or its folder.
      */
     private fun withFacts(entry: BookEntry, hidden: Map<BookId, Int>): BookEntry {
         if (entry.isDir) return entry
@@ -1986,8 +2008,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             )
         }
         if (atTop && dir != null) recycler.scrollToPosition(0)
-        // Grid rows share the height the header and section headers leave.
-        if (view.grid && view.rows > 0) updateCellSize()
+        // Grid rows share the height the header and section headers leave, or keep clear of the floating button below them.
+        if (view.grid && (view.rows > 0 || Compact.of(resources))) updateCellSize()
     }
 
     private fun updateEmptyState() {
@@ -2108,12 +2130,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val fabLp = fab.layoutParams as CoordinatorLayout.LayoutParams
         val window = resources.configuration.screenWidthDp * resources.displayMetrics.density
         if ((window - bar.measuredWidth) / 2 >= fabLp.marginEnd + fab.measuredWidth + gap) return
-        val raise = (bar.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin + bar.measuredHeight + gap - fabLp.bottomMargin
+        val raise = (bar.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin + maxOf(bar.measuredHeight, barFullHeight) + gap - fabLp.bottomMargin
         for (v in listOf<View>(fab, findViewById(R.id.operation_stack))) {
             val lp = v.layoutParams as CoordinatorLayout.LayoutParams
             lp.bottomMargin += raise
             v.layoutParams = lp
         }
+        // The list still scrolls its last row clear of the button.
+        recycler.updatePadding(bottom = recycler.paddingBottom + raise)
     }
 
     /** The selection bar's X and Select all, and the floating bar's buttons in their fixed order. */
@@ -2163,6 +2187,27 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             view.findViewById<TextView>(R.id.bar_action_label).setText(label)
             view.contentDescription = getString(label)
         }
+        if (Compact.of(resources)) fitBar()
+    }
+
+    /** Sizes the bar's buttons so that all of them, ⋮ too, and their names fit a narrow window ([BarFit]). */
+    private fun fitBar() {
+        val density = resources.displayMetrics.density
+        val names = barViews.values.map { it.findViewById<TextView>(R.id.bar_action_label) }
+        if (barNameSize == 0f) {
+            barNameSize = names.first().textSize
+            selectionActions.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            barFullHeight = selectionActions.measuredHeight
+        }
+        val styled = barNameSize
+        val paint = TextPaint(names.first().paint).apply { textSize = styled }
+        val room = (resources.configuration.screenWidthDp * density).toInt() - selectionActions.paddingLeft - selectionActions.paddingRight - 2 * resources.getDimensionPixelSize(R.dimen.space_1)
+        val fit = BarFit.of(names.size, room, resources.getDimensionPixelSize(R.dimen.bar_action_width), names.maxOf { paint.measureText(it.text.toString()) }, resources.getDimensionPixelSize(R.dimen.space_1), Compact.textScale(resources))
+        for ((view, name) in barViews.values.zip(names)) {
+            view.updateLayoutParams { width = fit.width }
+            name.visibility = if (fit.scale > 0f) View.VISIBLE else View.GONE
+            if (fit.scale > 0f) name.setTextSize(TypedValue.COMPLEX_UNIT_PX, styled * fit.scale)
+        }
     }
 
     private fun barIdOf(bar: SelectionActions.Bar): Int = when (bar) {
@@ -2189,7 +2234,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selection.entries,
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
-            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
+            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canUpscale,
             packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
@@ -2628,7 +2673,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (rebuilds.isNotEmpty()) {
                 // What each takes, told here: the checks of what is there keep to the main thread.
                 val taken = rebuilds.associateWith { action ->
-                    entries.filter { canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name)) }
+                    entries.filter {
+                        if (action == MoreAction.UPSCALE) canUpscale(it)
+                        else canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name))
+                    }
                 }
                 val alone = entries.none { it.isDir }
                 val found = withContext(AppDispatchers.io) { rebuildBlocks(taken, alone, hash) }
@@ -2644,7 +2692,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Why each rebuild (Compact, Make compatible, Repack as CBZ) cannot run on the items it
+     * Why each rebuild (Compact, Make compatible, Upscale, Repack as CBZ) cannot run on the items it
      * [taken], or null where it can: none of them can be written where it is ("read-only");
      * for Embed metadata, which replaces books, none on its share either;
      * or, books [alone] selected, each one's mark says it had that done already. Blocking I/O.
@@ -2669,6 +2717,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 action == MoreAction.EMBED_METADATA -> embedWhy(items)?.let { getString(WriteBackRow.textOf(it)) }
                 action == MoreAction.COMPACT -> done(items)?.takeIf { d -> d.all { it.compactedBy != null } }?.let { getString(R.string.rebuild_why_compacted, it.first().compactedBy) }
                 action == MoreAction.MAKE_COMPATIBLE -> done(items)?.takeIf { d -> d.all { it.compatible } }?.let { getString(R.string.rebuild_why_compatible) }
+                action == MoreAction.UPSCALE -> done(items)?.takeIf { d -> d.all { it.upscaled } }?.let { getString(R.string.rebuild_why_upscaled) }
                 else -> null
             }
         }
@@ -2742,7 +2791,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
             MoreAction.MAKE_COMPATIBLE -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPATIBLE)
             MoreAction.REPACK_CBZ -> rebuild(entries.filter { canRebuild(it) && (it.isDir || SelectionActions.repackable(it.name)) }, FileJobs.Rebuild.REPACK)
-            MoreAction.EMBED_METADATA -> books(entries.filter(::canRebuild)) { paths -> fileActions.embed(paths) { endSelection() } }
+            MoreAction.UPSCALE -> books(entries.filter(::canUpscale), loose = true) { paths, folders -> fileActions.upscale(paths, folders) { endSelection() } }
+            MoreAction.EMBED_METADATA -> books(entries.filter(::canRebuild)) { paths, _ -> fileActions.embed(paths) { endSelection() } }
             MoreAction.PACK, MoreAction.PACK_COMPACTED ->
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
@@ -2808,26 +2858,31 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
 
-    /** True when [entry] is a folder Pack may take, on the device or a share. */
-    private fun canPack(entry: BookEntry): Boolean = entry.isDir && canChangeFiles(entry)
+    /** True when [entry] is what Upscale takes: as [canRebuild], on the device only. */
+    private fun canUpscale(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
+
+    /** True when [entry] is a folder Pack may take, on the device or a share; an online catalog's hold books alone. */
+    private fun canPack(entry: BookEntry): Boolean = entry.isDir && !Remotes.isCatalog(entry.path) && canChangeFiles(entry)
 
     /**
      * Rebuilds as [how] says the books among [entries] and every book inside the folders
      * among them (for Repack, those that are not ZIP), once asked.
      */
     private fun rebuild(entries: List<BookEntry>, how: FileJobs.Rebuild) =
-        books(entries, { how != FileJobs.Rebuild.REPACK || SelectionActions.repackable(it) }) { paths -> fileActions.rebuild(paths, how) { endSelection() } }
+        books(entries, { how != FileJobs.Rebuild.REPACK || SelectionActions.repackable(it) }) { paths, _ -> fileActions.rebuild(paths, how) { endSelection() } }
 
     /**
      * Gives [then] the books among [entries] and every book inside the folders among them
-     * that [keep] takes; the spinner shows while folders are searched.
+     * that [keep] takes; with [loose], the folders among them holding images only
+     * ([PackFolders]) as they are; the spinner shows while folders are searched.
      */
-    private fun books(entries: List<BookEntry>, keep: (String) -> Boolean = { true }, then: (List<String>) -> Unit) {
+    private fun books(entries: List<BookEntry>, keep: (String) -> Boolean = { true }, loose: Boolean = false, then: (List<String>, List<File>) -> Unit) {
         if (rebuildWalk?.isActive == true) return
         rebuildWalk = lifecycleScope.launch {
             val books = entries.filter { !it.isDir }.map { it.file }
             val folders = entries.filter { it.isDir }.map { it.file }
             val unread = ArrayList<String>()
+            var images = emptyList<File>()
             val paths = if (folders.isEmpty()) {
                 books.map { it.absolutePath }
             } else {
@@ -2835,15 +2890,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { rebuildTargets(books, folders, { unread += it.name }) { !isActive } }.filter(keep)
+                    if (loose) images = withContext(AppDispatchers.io) { folders.filter { PackFolders.of(it).why == null } }
+                    withContext(AppDispatchers.io) { rebuildTargets(books, folders - images.toSet(), { unread += it.name }) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }
             }
             if (unread.isNotEmpty()) toast(resources.getQuantityString(R.plurals.rebuild_unread, unread.size, unread.size, unread.first()))
-            else if (paths.isEmpty()) toast(R.string.rebuild_no_books)
-            if (paths.isEmpty()) return@launch
-            then(paths)
+            else if (paths.isEmpty() && images.isEmpty()) toast(R.string.rebuild_no_books)
+            if (paths.isEmpty() && images.isEmpty()) return@launch
+            then(paths, images)
         }
     }
 
@@ -2906,6 +2962,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Says [text], what a job did, with Show for the new file at [path]. */
     private fun tellSaved(text: String, path: String) {
         Snackbar.make(recycler, text, Snackbar.LENGTH_LONG).setTextMaxLines(SAVED_LINES).setAction(R.string.saved_show) { openLocation(File(path)) }.show()
+    }
+
+    /** Offers to embed the new direction of books changed in the reader whose files still say another ([DirectionOffers]); once per change, used up only as this screen shows it. */
+    private fun offerDirectionUpdate() {
+        offerJob?.cancel()
+        val changed = DirectionOffers.pending()
+        if (changed.isEmpty()) return
+        offerJob = lifecycleScope.launch {
+            val due = withContext(AppDispatchers.io) { changed.mapNotNull { b -> DirectionOffers.due(b, library, prefs)?.let { b.path to it } } }
+            withResumed { DirectionOffers.take() }
+            val (path, embedded) = due.firstOrNull() ?: return@launch
+            val text = if (due.size > 1) resources.getQuantityString(R.plurals.direction_outdated_count, due.size, due.size) else {
+                val name = when (embedded) {
+                    ReadingDirection.RTL -> R.string.direction_rtl
+                    ReadingDirection.TTB -> R.string.direction_ttb
+                    ReadingDirection.LTR -> R.string.direction_ltr
+                }
+                getString(R.string.direction_outdated, File(path).name, getString(name))
+            }
+            offerNote = Snackbar.make(recycler, text, DIRECTION_OFFER_MS).setTextMaxLines(SAVED_LINES)
+                .setAction(R.string.direction_update) { fileActions.embed(due.map { it.first }) }.also { it.show() }
+        }
     }
 
     /** The name of the folder at [path] as its crumb shows it: a location's own name at its root. */
@@ -3041,7 +3119,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun columnCount(): Int {
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
-        return GridSizing.columns(view.columns, widthDp)
+        // Larger text on a phone held upright gets wider cells rather than broken words; on its side, covers would outgrow the screen.
+        val upright = resources.configuration.run { screenHeightDp > screenWidthDp }
+        return GridSizing.columns(view.columns, widthDp, if (upright && Compact.of(resources)) Compact.textScale(resources) else 1f)
     }
 
     private fun keyboardVisible(): Boolean =
@@ -3057,10 +3137,29 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val inner = recycler.width - recycler.paddingLeft - recycler.paddingRight
         val width = inner.coerceAtLeast(0) / columnCount()
         val rows = view.rows
+        if (rows == 0 && Compact.of(resources)) {
+            // The keyboard lifts the button while searching: cells keep their size.
+            if (keyboardVisible() && adapter.cellWidth == width) return
+            adapter.setCellSize(width, clearCellHeight(inner, width))
+            return
+        }
         val header = if (rows > 0) headerHeight(inner) + sectionHeadersHeight(inner, rows) else 0
         val available = GridSizing.rowSpace(recycler.height, recycler.paddingTop, recycler.paddingBottom, header)
         val minPx = (MIN_CELL_DP * resources.displayMetrics.density).toInt()
         adapter.setCellSize(width, GridSizing.cellHeight(available, rows, minPx))
+    }
+
+    /** The height at which cells [width] px wide keep their text out from under the floating button before any scrolling; 0 for their own. */
+    private fun clearCellHeight(inner: Int, width: Int): Int {
+        if (fab.visibility != View.VISIBLE || fab.height == 0 || recycler.height == 0 || width <= 0) return 0
+        val gap = resources.getDimensionPixelSize(R.dimen.space_1)
+        val from = fab.top - recycler.top - gap
+        val (natural, text) = adapter.naturalCell(recycler, width)
+        val header = headerHeight(inner)
+        val section = sectionHeadersHeight(inner, 1)
+        return GridSizing.clearHeight(natural, text, from, from + fab.height + 2 * gap) { row ->
+            recycler.paddingTop + header + section * GridSizing.headersWithin(row + 1, sectionItems, columnCount())
+        }
     }
 
     /** Height of the "Recent" row with its margins at list width [width], measured from its layout; 0 without one. */
@@ -3397,7 +3496,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         backdrop.handle(intent)
         handleIncoming(intent)?.let {
             closeSearch()
-            loadDirectory(it)
+            loadDirectory(it, highlight = intent.getStringExtra(EXTRA_HIGHLIGHT))
         }
         handleDropDelete(intent)
     }
@@ -3446,7 +3545,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menuButtons = buttons
         // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
         searchInMenu = ToolbarButton.SEARCH !in buttons
-        for ((order, button) in buttons.withIndex()) addToolbarButton(menu, button, order)
+        val merged = ToolbarRoom.sharesSortAndFilter(buttons, resources.configuration.screenWidthDp, Compact.textScale(resources))
+        if (merged) {
+            menu.add(Menu.NONE, R.id.menu_bar_sort_filter, buttons.indexOfFirst { it in ToolbarRoom.SORT_FILTER }, R.string.menu_sort_filter)
+                .setIcon(R.drawable.ic_sort_filter).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
+        for ((order, button) in buttons.withIndex()) {
+            if (!merged || button !in ToolbarRoom.SORT_FILTER) addToolbarButton(menu, button, order)
+        }
         if (searchInMenu) addToolbarButton(menu, ToolbarButton.SEARCH, 0)
         reopenSearch(menu)
         return true
@@ -3654,6 +3760,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (searchInMenu) menu.findItem(R.id.menu_search)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_sort)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_filter)?.isVisible = !searching
+        menu.findItem(R.id.menu_bar_sort_filter)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_favorite)?.apply {
             val dir = currentDir
             val favorite = dir != null && library.isFavoriteFolder(dir.absolutePath)
@@ -3786,6 +3893,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_grid -> toggleGrid()
             R.id.menu_sort, R.id.menu_bar_sort -> showSortDialog()
             R.id.menu_filter, R.id.menu_bar_filter -> TabDialogFragment.show(this, TabDialogFragment.Kind.FILTER, tabName())
+            R.id.menu_bar_sort_filter -> TabDialogFragment.show(this, TabDialogFragment.Kind.SORT_FILTER, tabName())
             R.id.menu_grid_size -> TabViewDialogs.showGridSize(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_density -> TabViewDialogs.showDensity(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_detail -> TabViewDialogs.showDetail(this, prefs, tabName(), ::showCurrentView)
@@ -3961,6 +4069,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         private const val TAG = "ListActivity"
 
+        /** The path of the file to show in the folder handed in, on a screen already there. */
+        const val EXTRA_HIGHLIGHT = "highlight"
+
         /** The token of a book the reader dropped, to delete once confirmed ([handOffDropDelete], [handleDropDelete]). */
         const val EXTRA_DROP_DELETE = "drop_delete"
 
@@ -4013,6 +4124,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** The most lines of a message saying where new files went. */
         private const val SAVED_LINES = 5
+
+        /** How long the offer to update files after a direction change stays. */
+        private const val DIRECTION_OFFER_MS = 10_000
         private const val INCOMING_DIR = "incoming"
         private const val MAX_INCOMING_BYTES = 2L * 1024 * 1024 * 1024
         private const val DEEP_SEARCH_DELAY_MS = 300L

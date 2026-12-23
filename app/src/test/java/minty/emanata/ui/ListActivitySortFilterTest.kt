@@ -21,6 +21,9 @@ import minty.emanata.data.ReadingDirection
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
+import minty.emanata.data.FolderLayout
+import minty.emanata.data.HistoryItem
+import minty.emanata.testing.ref
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -188,5 +191,52 @@ class ListActivitySortFilterTest {
         activity.settle()
         assertEquals(View.GONE, activity.findViewById<Chip>(R.id.filter_chip).visibility)
         assertEquals(4, activity.shown().size)
+    }
+
+    /** Gives the book named [name] in the folder shown a direction of its own. */
+    private fun own(name: String, dir: String) {
+        val file = File(this.dir, name).apply { writeText(name) }
+        Library(ApplicationProvider.getApplicationContext()).setBookLayout(ref(file), FolderLayout.Direction(dir))
+    }
+
+    @Test
+    fun booksSortAndFilterByTheirOwnDirection() {
+        BookFactsCache.reset()
+        own("a (2001).cbz", "rtl")
+        own("b (2010).cbz", "ttb")
+        Library(ApplicationProvider.getApplicationContext()).setFolderLayout(dir.absolutePath, FolderLayout.Direction("ltr"))
+        prefs.setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.DIRECTION)))
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        val order = activity.shown().filter { it != "z extras" }
+        assertEquals("top to bottom between left and right", "b (2010).cbz", order[1])
+        assertEquals(setOf("a (2001).cbz", "c.pdf"), setOf(order[0], order[2]))
+        prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter(direction = ReadingDirection.RTL))
+        activity.settle()
+        assertEquals(listOf("a (2001).cbz"), activity.shown().filter { it != "z extras" })
+        // The reader applies none of them with Per-folder layout off.
+        prefs.perSeries = false
+        prefs.setFilter(Prefs.TAB_BROWSE, LibraryFilter(direction = ReadingDirection.TTB))
+        val without = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        without.settle()
+        assertEquals(emptyList<String>(), without.shown().filter { it != "z extras" })
+    }
+
+    @Test
+    fun historyAndBookmarksFilterByABooksOwnDirection() {
+        own("a (2001).cbz", "rtl")
+        val library = Library(ApplicationProvider.getApplicationContext())
+        for (name in listOf("a (2001).cbz", "b (2010).cbz")) {
+            val file = File(dir, name).apply { writeText(name) }
+            library.addBookmark(Bookmark(file.absolutePath, name, 0, "", 1000L, bookId(file)))
+            library.addHistory(HistoryItem(file.absolutePath, name, 1, 3, 1000L, bookId(file)))
+        }
+        for (tab in listOf(Prefs.TAB_BOOKMARKS, Prefs.TAB_HISTORY)) {
+            prefs.startupTab = tab
+            prefs.setFilter(tab, LibraryFilter(direction = ReadingDirection.RTL))
+            val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+            activity.settle()
+            assertEquals("tab $tab", listOf("a (2001).cbz"), activity.shown())
+        }
     }
 }

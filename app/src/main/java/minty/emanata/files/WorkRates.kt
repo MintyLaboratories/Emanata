@@ -25,15 +25,15 @@ enum class SizeClass(val key: String, val scale: Double) {
 /**
  * What a Convert action does to each page, named by [key] in the rate record: [COMPACT]
  * (lossless JPEG XL at the efforts [minty.emanata.compact.PageWork] uses),
- * [COMPATIBLE], and later [upscale] by model. Actions that copy pages as they are have none.
+ * [COMPATIBLE], and [upscale] by what it runs. Actions that copy pages as they are have none.
  */
 data class Step(val key: String) {
     companion object {
         val COMPACT = Step("compact")
         val COMPATIBLE = Step("compatible")
 
-        /** Upscaling with [model], its name made safe for the record. */
-        fun upscale(model: String) = Step("upscale:" + model.lowercase(Locale.ROOT).replace(UNSAFE, "_"))
+        /** Upscaling with what [run] names (models, settings), made safe for the record. */
+        fun upscale(run: String) = Step("upscale:" + run.lowercase(Locale.ROOT).replace(UNSAFE, "_"))
 
         private val UNSAFE = Regex("[^a-z0-9._-]")
     }
@@ -69,8 +69,9 @@ enum class Container(val key: String) {
  * of wall time per page by [Step], format and [SizeClass] (pages convert side by side, each
  * charged its share); seconds per byte read by location and [Container], and written by
  * location and action; the bytes each action writes per byte of book; and each action's time
- * per book beyond those (opening, checking, putting the new file in place). Work done with
- * the app away counts only as how much slower it ran ([slowdown]).
+ * per book beyond those (opening, checking, putting the new file in place). An upscaled page
+ * counts by its pixels instead ([secondsPerMegapixel]). Work done with
+ * the app away counts only as how much slower it ran ([slowdown]), upscaled pages, mostly the GPU's work, apart.
  * Each figure blends what was measured with its seed, the seed counting as a few units
  * measured, so a first job leans on the seed and later ones on what they measured; only the
  * most recent work counts ([CAP_PAGES], [CAP_BYTES], [CAP_BOOKS]). Locations are [DEVICE] or
@@ -97,6 +98,13 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
     fun secondsPerPage(step: Step, format: ImageKind?, size: SizeClass, lossy: Boolean = false): Double =
         blended(pageKey(step, format, size, lossy), PRIOR_PAGES, pageSeed(step, format, size, lossy))
 
+    /** Seconds of wall time a megapixel of a page takes for [step]; [seed] until some are measured. */
+    @Synchronized
+    fun secondsPerMegapixel(step: Step, seed: Double): Double = blended(pixelsKey(step), PRIOR_MEGAPIXELS, seed)
+
+    /** How much slower than the reference device this one works, as calibration tells. */
+    fun speed(): Double = seeds.speed().coerceIn(MIN_SPEED, MAX_SPEED)
+
     /** Bytes a second read from a book in [container] at [location]. */
     @Synchronized
     fun readRate(location: String, container: Container): Double = 1 / blended(readKey(location, container), PRIOR_BYTES, 1 / readSeed(location, container))
@@ -111,21 +119,24 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
     /** Bytes a second uploaded to share [location] and read back. */
     fun uploadRate(location: String): Double = writeRate(location, UPLOAD)
 
-    /** Bytes action [op] writes per byte of book. */
+    /** Bytes action [op] writes per byte of book; [seed] until some are measured. */
     @Synchronized
-    fun outputShare(op: String): Double = blended(outputKey(op), PRIOR_BYTES, OUTPUT_SHARES[op] ?: 1.0)
+    fun outputShare(op: String, seed: Double = OUTPUT_SHARES[op] ?: 1.0): Double = blended(outputKey(op), PRIOR_BYTES, seed)
 
     /** Seconds per book of action [op] beyond reading, converting and writing. */
     @Synchronized
     fun bookSeconds(op: String): Double = blended(bookKey(op), PRIOR_BOOKS, BOOK_SECONDS)
 
-    /** How many times longer work takes with the app away than these figures say. */
+    /** How many times longer work takes with the app away than these figures say; [upscaling]: AI models' work. */
     @Synchronized
-    fun slowdown(): Double = blended(BACK_KEY, PRIOR_BACK, BACK_SLOWDOWN)
+    fun slowdown(upscaling: Boolean = false): Double = blended(backKey(upscaling), PRIOR_BACK, BACK_SLOWDOWN)
 
     /** One page of [format], [bytes] long ([lossy] as [secondsPerPage] says), took [seconds] for [step]. */
     fun page(step: Step, format: ImageKind?, bytes: Long, seconds: Double, lossy: Boolean = false) =
         add(pageKey(step, format, SizeClass.of(bytes), lossy), 1.0, seconds, CAP_PAGES)
+
+    /** A page of [megapixels] took [seconds] for [step]. */
+    fun megapixels(step: Step, megapixels: Double, seconds: Double) = add(pixelsKey(step), megapixels, seconds, CAP_MEGAPIXELS)
 
     /** [bytes] of a book in [container] at [location] read in [seconds]. */
     fun read(location: String, container: Container, bytes: Long, seconds: Double) = add(readKey(location, container), bytes.toDouble(), seconds, CAP_BYTES)
@@ -149,8 +160,8 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
     /** A book of action [op] took [seconds] beyond reading, converting and writing. */
     fun book(op: String, seconds: Double) = add(bookKey(op), 1.0, seconds, CAP_BOOKS)
 
-    /** Work these figures put at [expected] seconds took [seconds] with the app away. */
-    fun away(expected: Double, seconds: Double) = add(BACK_KEY, expected, seconds, CAP_BACK)
+    /** Work these figures put at [expected] seconds took [seconds] with the app away; [upscaling] as [slowdown] says. */
+    fun away(expected: Double, seconds: Double, upscaling: Boolean = false) = add(backKey(upscaling), expected, seconds, CAP_BACK)
 
     @Synchronized
     private fun add(key: String, amount: Double, seconds: Double, cap: Double) {
@@ -177,7 +188,7 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
             tallies[pageKey(step, format, other, lossy)]?.takeIf { it.amount >= PRIOR_PAGES }?.let { other to it }
         }.maxByOrNull { it.second.amount }
         if (near != null) return near.second.seconds / near.second.amount * scale(format, size) / scale(format, near.first)
-        return defaultSeconds(step, format, lossy) * scale(format, size) * seeds.speed().coerceIn(MIN_SPEED, MAX_SPEED)
+        return defaultSeconds(step, format, lossy) * scale(format, size) * speed()
     }
 
     /** How a page's time scales with its [size] class: a JPEG's bytes follow its pixels; a lossless page's, how well it compresses. */
@@ -188,7 +199,7 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
             Container.RAR -> RAR_READ
             Container.SEVEN_ZIP -> SEVEN_ZIP_READ
             else -> DEVICE_READ
-        } / seeds.speed().coerceIn(MIN_SPEED, MAX_SPEED)
+        } / speed()
         if (location == DEVICE) return local
         val share = shareId(location)?.let(seeds.shareRead)?.takeIf { it > 0 } ?: SHARE_READ
         // Unpacking a solid archive may be slower than the share.
@@ -274,7 +285,8 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
         private fun writeKey(location: String, op: String) = "write/$location/$op"
         private fun bookKey(op: String) = "book/$op"
         private fun outputKey(op: String) = "out/$op"
-        private const val BACK_KEY = "away"
+        private fun pixelsKey(step: Step) = "pixels/${step.key}"
+        private fun backKey(upscaling: Boolean) = if (upscaling) "away/upscale" else "away"
 
         /** Calibration's 4000x6000 JPEG decode, and the CPU time of its 4000x6000 JPEG XL decode, on the reference tablet. */
         const val REF_JPEG_MS = 93.0
@@ -285,7 +297,7 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
         /** A page a step leaves as it is: read and sniffed. */
         private const val GLANCE = 0.01
 
-        /** A page of a step with no default (a model never run here). */
+        /** A page of a step with no default. */
         private const val UNKNOWN_STEP = 5.0
 
         /**
@@ -312,18 +324,23 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
 
         /**
          * How many times longer work takes with the app away, before any is measured: the system
-         * clocks its cores down for an app not in front (one job measured 2.9 to 3.4 times).
+         * clocks its cores down for an app not in front (one job measured 2.9 to 3.4 times; for
+         * AI models not measured, taken to be alike).
          */
         const val BACK_SLOWDOWN = 3.5
 
         /** How many units a seed counts as. */
         private const val PRIOR_PAGES = 3.0
+
+        /** Three pages of 1.5 megapixels. */
+        private const val PRIOR_MEGAPIXELS = 4.5
         private const val PRIOR_BYTES = 32.0 * 1024 * 1024
         private const val PRIOR_BOOKS = 2.0
         private const val PRIOR_BACK = 60.0
 
-        /** The most recent work kept: pages, bytes, books per figure. */
+        /** The most recent work kept: pages, megapixels, bytes, books per figure. */
         const val CAP_PAGES = 300.0
+        const val CAP_MEGAPIXELS = 600.0
         const val CAP_BYTES = 2.0 * 1024 * 1024 * 1024
         const val CAP_BOOKS = 50.0
         const val CAP_BACK = 3600.0

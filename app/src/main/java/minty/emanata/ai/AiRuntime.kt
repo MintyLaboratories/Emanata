@@ -174,6 +174,9 @@ internal class OneThread(name: String) {
 
     private val executor = Executors.newSingleThreadExecutor { r -> Thread(r, name).apply { isDaemon = true; thread = this } }
 
+    /** Runs [task] on the thread after what waits there, without waiting for it; at once when called from it. */
+    fun later(task: Runnable) = if (Thread.currentThread() === thread) task.run() else executor.execute(task)
+
     fun <T> run(block: () -> T): T {
         if (Thread.currentThread() === thread) return block()
         val future = executor.submit(Callable(block))

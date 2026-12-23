@@ -29,13 +29,17 @@ app/src/main/java/minty/emanata/
                              BackgroundImages (private copies of pictures),
                              BackgroundPlacement, BackgroundRenderer,
                              BackgroundVeil (text contrast over them)
-  compact/                   Compact, Make compatible, Repack and Pack: Compactor
+  compact/                   Compact, Make compatible, Repack, Pack and Upscale: Compactor
                              (flat CBZ), OutputMarks (comment marks), PageWork
-                             (each page), PackFolders, LibJxl (JNI)
+                             (each page), UpscaleWork (each page through the AI
+                             models), UpscaledPages (finished ones), NewPages (what
+                             is known of a new book's pages), PackFolders,
+                             LibJxl (JNI)
   data/                      Prefs, Library (history/bookmarks/favorites),
                              Thumbs, models
   files/                     FileSpace (device and shares), Transfer (copy/move
                              with checks), ShareUpload (books written to shares),
+                             UpscaleJournal (Upscale runs to go on with),
                              FileWork, FileClipboard
   ai/                        AI page processing: LibNcnn (JNI), TilePlan,
                              ModelProbe, TileEngine, Sessions, AiPages; models:
@@ -202,6 +206,13 @@ Each session starts with a warm-up that reports leave out; `ab` compares two bui
 `tools/bench/plans` holds plans for the synthetic books, read fast and slowly.
 
 See its `--help`; its tests run with `py -m unittest discover tools/bench`.
+
+### Upscale check
+
+`tools/bench/upscale_check.py` runs [Upscale](file-operations.md#upscale) on a device with a debug build and judges it by criteria written down before any run (`CRITERIA`): a new book beside the original, the same again against its estimate, a run canceled and asked for again, one the app was stopped in, and one in place. It works on a synthetic book of 10 pages (`make`, needs ImageMagick) and tells each page's model and encoder times.
+
+- It drives `CompactCheckService` (debug and bench builds, shell only), whose `upscale` mode upscales any book or folder on the device with the models named: it logs the plan, each pause and the most memory held for each page, then checks the new book's page sizes, mark, AI setting and known seams. `upscaled` follows a run that went on by itself.
+- Each page made is logged in every build, with its times and bytes (`UpscaleWork`).
 
 ### Resampler check
 

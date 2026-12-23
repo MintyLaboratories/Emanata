@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.animation.ValueAnimator
 import android.content.res.ColorStateList
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
@@ -528,15 +529,14 @@ class BookAdapter(
         val notes = DetailText.notes(note, if (item.dropped) context.getString(R.string.dropped_note) else null)
         // Empty while unknown: grid cells still hold its line so covers stay even.
         val dense = when {
-            options.detail == DetailDisplay.DENSE ->
-                DetailText.withNote(notes, DetailText.dense(item) { FileUtils.formatSize(context, it) }).ifEmpty { if (grid) "" else null }
+            options.detail == DetailDisplay.DENSE -> fitting(context.resources, holder.title::measureDetail, denseForms(context, notes, item)).ifEmpty { if (grid) "" else null }
             // Hidden details still say an item is missing.
             else -> note.takeIf { options.detail == DetailDisplay.HIDDEN }
         }
         holder.title.detail = dense
         holder.title.visibility = if (mode == TitleDisplay.HIDDEN && dense == null) View.GONE else View.VISIBLE
         val comfortable = options.detail == DetailDisplay.COMFORTABLE
-        val subtitle = if (comfortable) DetailText.withNote(notes, item.subtitle ?: subtitleFor(context, item)) else ""
+        val subtitle = if (!comfortable) "" else fitting(context.resources, holder.subtitle.paint::measureText, subtitleForms(context, notes, item))
         holder.subtitle.text = subtitle
         holder.subtitle.visibility = when {
             subtitle.isNotEmpty() -> View.VISIBLE
@@ -748,7 +748,7 @@ class BookAdapter(
         val coverParams = cover.layoutParams as LinearLayout.LayoutParams
         val body = cover.parent as View
         // Neighbors' halves add up to the spacing; the list's edges get a half.
-        val half = (options.spacing * card.resources.displayMetrics.density / 2).roundToInt()
+        val half = halfSpacing(card.resources)
         cardParams.setMargins(half, half, half, half)
         val rows = cellHeight > 0
         cardParams.height = if (rows) {
@@ -761,6 +761,38 @@ class BookAdapter(
         coverParams.height = if (rows) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
         coverParams.weight = if (rows) 1f else 0f
         card.layoutParams = cardParams
+    }
+
+    /** Half the space between grid cells, in pixels. */
+    private fun halfSpacing(res: Resources): Int = (options.spacing * res.displayMetrics.density / 2).roundToInt()
+
+    /** A grid cell for [naturalCell] to measure. */
+    private var cellProbe: View? = null
+
+    /**
+     * The height a grid cell [width] px wide takes in [parent] on its own, its margins included,
+     * and how much of its bottom is text: what every cell reserves for its title and details.
+     */
+    fun naturalCell(parent: ViewGroup, width: Int): Pair<Int, Int> {
+        val res = parent.resources
+        val probe = cellProbe ?: LayoutInflater.from(parent.context).inflate(R.layout.item_book_grid, parent, false).also { cellProbe = it }
+        val margins = 2 * halfSpacing(res)
+        val cover = probe.findViewById<View>(R.id.cover)
+        cover.visibility = View.GONE
+        val dense = options.detail == DetailDisplay.DENSE
+        probe.findViewById<TitleView>(R.id.title).apply {
+            mode = TitleMotion.effective(options.title, ValueAnimator.areAnimatorsEnabled())
+            reserve = true
+            detail = if (dense) "" else null
+            visibility = if (mode == TitleDisplay.HIDDEN && !dense) View.GONE else View.VISIBLE
+        }
+        probe.findViewById<TextView>(R.id.subtitle).visibility = if (options.detail == DetailDisplay.COMFORTABLE) View.VISIBLE else View.GONE
+        val card = (width - margins).coerceAtLeast(0)
+        probe.measure(View.MeasureSpec.makeMeasureSpec(card, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        // The card pads its cover on every side; only what lies below the cover is text.
+        val padding = res.getDimensionPixelSize(R.dimen.space_1)
+        val height = CoverGeometry.freeHeight(card - 2 * padding, options.shape.ratio, res.getDimensionPixelSize(R.dimen.grid_thumb_h))
+        return height + probe.measuredHeight + margins to probe.measuredHeight - 2 * padding + margins / 2
     }
 
     /** A list row's thumbnail: the density's height, the cover shape's width. */
@@ -863,6 +895,30 @@ class BookAdapter(
             setColor(MaterialColors.getColor(view, role))
         }
         view.setTextColor(MaterialColors.getColor(view, textRole))
+    }
+
+    /** The first of [forms], longest first, [measure] finds to fit a cell in a [Compact] window's grid; the shortest when none does, the longest elsewhere. */
+    private fun fitting(res: Resources, measure: (String) -> Float, forms: List<String>): String {
+        if (!grid || cellWidth <= 0 || !Compact.of(res)) return forms.first()
+        // Beside the texts: half the cells' spacing, the card's padding and the texts' margin.
+        val beside = halfSpacing(res) + 2 * res.getDimensionPixelSize(R.dimen.space_1)
+        return BadgeFit.choose(forms, cellWidth - 2f * beside, measure).ifEmpty { forms.last() }
+    }
+
+    /** What a comfortable row says under its title after [notes], then the same shorter: "142 MB · 224 pages", "142 MB · 224 p.", "224 pages", "224 p.". */
+    private fun subtitleForms(context: android.content.Context, notes: String?, item: BookEntry): List<String> {
+        val whole = DetailText.withNote(notes, item.subtitle ?: subtitleFor(context, item))
+        if (item.isDir || item.subtitle != null || item.pages <= 0) return listOf(whole)
+        val pages = context.resources.getQuantityString(R.plurals.pages_count, item.pages, item.pages)
+        val short = context.getString(R.string.pages_count_short, item.pages)
+        return listOf(whole, whole.removeSuffix(pages) + short, DetailText.withNote(notes, pages), DetailText.withNote(notes, short))
+    }
+
+    /** Dense details after [notes], then without the size. */
+    private fun denseForms(context: android.content.Context, notes: String?, item: BookEntry): List<String> {
+        val whole = DetailText.withNote(notes, DetailText.dense(item) { FileUtils.formatSize(context, it) })
+        val count = DetailText.withNote(notes, DetailText.dense(item.copy(size = 0)) { "" })
+        return if (count.isEmpty()) listOf(whole) else listOf(whole, count)
     }
 
     private fun subtitleFor(context: android.content.Context, item: BookEntry): String {

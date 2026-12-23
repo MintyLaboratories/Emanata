@@ -1,10 +1,14 @@
 package minty.emanata
 
+import android.app.Activity
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.ModelCatalog
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.LikenessStore
+import minty.emanata.files.FileWork
+import minty.emanata.files.UpscaleJournal
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.joined
 import minty.emanata.testing.openDatabases
@@ -15,9 +19,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.experimental.LazyApplication
+import java.io.File
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
@@ -78,6 +84,24 @@ class AppTest {
         // Opened again, the index knows only what is on disk now.
         BookIds.init(app)
         assertNull(BookIds.known(book))
+    }
+
+    @Test
+    fun anUpscaleTheAppWasStoppedInIsQueuedWithTheFirstScreen() {
+        FileWork.reset()
+        val app = ApplicationProvider.getApplicationContext<App>()
+        val gone = UpscaleJournal.Item(File(tmp.root, "gone.cbz").path, null, listOf(ModelCatalog.DEFAULT_UPSCALE), "none")
+        UpscaleJournal(File(app.filesDir, "upscale-runs")).begin().keep(UpscaleJournal.Run(listOf(gone), 90, 7, inPlace = false, skipHidden = false))
+        UpscaleJournal.stopped()
+        assertTrue("not before", FileWork.operations.value.isEmpty())
+        Robolectric.buildActivity(Activity::class.java).setup()
+        awaitUntil("its queuing and end") { FileWork.operations.value.singleOrNull()?.outcome != null }
+        // Failed at once: libjxl is not there on the JVM.
+        val status = FileWork.operations.value.single()
+        assertEquals(FileWork.Kind.UPSCALE to "gone.cbz", status.kind to status.name)
+        assertTrue(status.outcome is FileWork.Outcome.Failed)
+        app.onTerminate()
+        FileWork.reset()
     }
 
     private companion object {

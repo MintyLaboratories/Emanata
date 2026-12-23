@@ -9,7 +9,6 @@ import minty.emanata.util.HiddenNames
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
-import java.util.IdentityHashMap
 
 /** The year a name gives as `(2014)`. */
 object Years {
@@ -106,8 +105,8 @@ data class BookFacts(
 }
 
 /**
- * Book [this] reading in the direction detected in it ([facts]) when [detect] is on and its
- * folder has none set, as the library lists it; [this] otherwise.
+ * Book [this] reading in the direction detected in it ([facts]) when [detect] is on and
+ * none is set for it or its folder, as the library lists it; [this] otherwise.
  */
 fun BookEntry.withDetectedDirection(facts: BookFacts?, detect: Boolean): BookEntry {
     val detected = facts?.detected?.direction
@@ -125,8 +124,8 @@ data class CoverFront(val page: Int, val half: Wraparound.Half?, val version: St
 /**
  * Sort and filter values of entries: what each entry holds, folder sizes found
  * so far by path, and [facts] read from the books themselves, less the pages each book
- * hides ([hidden] counts them). With [detect], a book whose folder has no direction
- * set reads in the direction its facts suggest.
+ * hides ([hidden] counts them). With [detect], a book with no direction set for it or its
+ * folder reads in the direction its facts suggest.
  */
 class EntryValues(
     private val folderSizes: Map<String, Long> = emptyMap(),
@@ -145,22 +144,27 @@ class EntryValues(
         SortKey.NAME -> null
     }
 
-    /** The direction set for the entry's folder, else the detected one when asked for, else the default. */
+    /** The direction set for the entry or its folder, else the detected one when asked for, else the default. */
     private fun direction(entry: BookEntry): ReadingDirection? {
         if (entry.isDir || entry.directionSet || !detect) return entry.direction
         return facts(entry)?.direction ?: entry.direction
     }
 
-    /** These values frozen for [entries] and [keys], so later findings do not reorder a list already shown. */
+    /**
+     * These values frozen for [entries] and [keys], so later findings do not reorder a list already
+     * shown: an entry is known by its path, bookmark and ID, as finding its presence makes it anew, or by
+     * the first two where it had no ID yet. Versions of a book last seen at one path stay apart.
+     */
     fun frozen(entries: Collection<BookEntry>, keys: Set<SortKey>): SortValues {
-        val table = IdentityHashMap<BookEntry, Map<SortKey, Long?>>(entries.size)
-        for (e in entries) table[e] = keys.associateWith { of(e, it) }
-        return SortValues { e, key -> if (key in keys) table[e]?.get(key) else of(e, key) }
+        val table = HashMap<Triple<String, Int, BookId?>, Map<SortKey, Long?>>(entries.size * 2)
+        for (e in entries) table[Triple(e.path, e.bookmarkPage, e.id)] = keys.associateWith { of(e, it) }
+        fun row(e: BookEntry) = table[Triple(e.path, e.bookmarkPage, e.id)] ?: table[Triple(e.path, e.bookmarkPage, null)]
+        return SortValues { e, key -> if (key in keys) row(e)?.get(key) else of(e, key) }
     }
 }
 
 /**
- * Favorites, read marks, history, access times and the directions set for folders,
+ * Favorites, read marks, history, access times and the directions set for folders and books,
  * loaded once per listing instead of once per row. Books are known by their [BookId]
  * as the index knows it ([BookIds.known]): a file not hashed yet shows nothing kept for
  * it until its ID is found ([withId]).
@@ -180,13 +184,18 @@ class LibrarySnapshot(
     val seen: Map<BookId, Library.Seen> = emptyMap(),
     /** Directions set for folders, by folder path. */
     private val directions: Map<String, ReadingDirection> = emptyMap(),
-    private val defaultDirection: ReadingDirection = ReadingDirection.LTR
+    private val defaultDirection: ReadingDirection = ReadingDirection.LTR,
+    /** The direction of each book keeping its own layout, null where that sets none: its folder's does not count for it. */
+    private val bookDirections: Map<BookId, ReadingDirection?> = emptyMap()
 ) {
-    /** The direction a folder's books read in, or a book in its folder. */
-    fun directionOf(path: String, isDir: Boolean): ReadingDirection = directions[folderOf(path, isDir)] ?: defaultDirection
+    /** The direction a folder's books read in, or a book: its own when [id] keeps a layout, else its folder's. */
+    fun directionOf(path: String, isDir: Boolean, id: BookId? = null): ReadingDirection = setDirection(path, isDir, id) ?: defaultDirection
 
-    /** True when the direction of [path] was set for its folder. */
-    fun isDirectionSet(path: String, isDir: Boolean): Boolean = folderOf(path, isDir) in directions
+    /** True when the direction of [path] was set for its folder, or for book [id] itself. */
+    fun isDirectionSet(path: String, isDir: Boolean, id: BookId? = null): Boolean = setDirection(path, isDir, id) != null
+
+    private fun setDirection(path: String, isDir: Boolean, id: BookId?): ReadingDirection? =
+        if (id != null && id in bookDirections) bookDirections[id] else directions[folderOf(path, isDir)]
 
     private fun folderOf(path: String, isDir: Boolean) =
         if (isDir) path else path.substring(0, path.indexOfLast { isSeparator(it) }.coerceAtLeast(0))
@@ -234,7 +243,7 @@ class LibrarySnapshot(
         return withId(entry, id)
     }
 
-    /** Book [entry] as book [id]: its favorite, read mark, Dropped mark, history and access, noting where it is seen now. */
+    /** Book [entry] as book [id]: its favorite, read mark, Dropped mark, history, access and own direction, noting where it is seen now. */
     fun withId(entry: BookEntry, id: BookId): BookEntry {
         val h = history[id]
         seen[id]?.let { if (it.path != entry.path) sighted[id] = entry.path }
@@ -246,7 +255,9 @@ class LibrarySnapshot(
             begun = h != null,
             pages = if (h != null && h.total > 0) h.total else entry.pages,
             progressPage = h?.page ?: entry.progressPage,
-            accessed = accessById[id] ?: entry.accessed
+            accessed = accessById[id] ?: entry.accessed,
+            direction = directionOf(entry.path, isDir = false, id),
+            directionSet = isDirectionSet(entry.path, isDir = false, id)
         )
     }
 
@@ -296,7 +307,8 @@ class LibrarySnapshot(
                 accessById = byId,
                 seen = library.seenAt(),
                 directions = if (prefs.perSeries) library.folderDirections() else emptyMap(),
-                defaultDirection = ReadingDirection.of(prefs.readingDir) ?: ReadingDirection.LTR
+                defaultDirection = ReadingDirection.of(prefs.readingDir) ?: ReadingDirection.LTR,
+                bookDirections = if (prefs.perSeries) library.bookDirections() else emptyMap()
             )
         }
     }

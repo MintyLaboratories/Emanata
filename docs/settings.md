@@ -42,9 +42,9 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **Theme** opens the Theme screen; the row shows the theme and appearance ("Infinity · System"). Settings search finds it by the appearances, theme names and key color names.
   - **Appearance:** System / Light / Dark, for any theme.
   - **Themes:** Infinity (the original colors), Strawberry, System (the wallpaper's colors, Android 12+), Emanata, Newsprint, Ink, Pumpkin, Anaglyph, then your own. Built-ins keep their colors; Save as… copies one. Your own can be renamed, deleted, exported and imported as JSON (`"format": "emanata-theme"`; a file with one mode gets the other made from it). Names are unique, the built-ins' included: an import named like one gets " (2)". Reset all settings keeps your own themes and returns to Infinity.
-  - **Preview:** real components in the theme's light and dark, side by side.
+  - **Preview:** real components in the theme's light and dark, side by side; in a narrow window, one under the other.
   - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives the whole theme anew, as every color must read on the new surfaces. A key's button opens the color picker: hexagon swatches, a lightness × chroma square with a hue strip, a hex field (`#RRGGBB` or `#RGB`), the mode's key colors as a row, and the key's contrast against the mode's background (none for Background itself; the derived color may be moved to reach the ratios above). OK applies it; Cancel or Back changes nothing; turning the device keeps the picker and what was typed.
-  - **Background image:** a picture behind the library, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
+  - **Background image:** a picture behind the library, and [around the page](reader.md#around-the-page) where chosen, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
     - **Image:** none; one of the app's drawings (every built-in comes with its own, System with none); or **Add a picture…** (JPEG, PNG, WebP, AVIF or JPEG XL, at most 210 megapixels; 40 for WebP, AVIF, JPEG XL, progressive JPEG and interlaced PNG, which decode whole). The app keeps a private copy: at most 3840 pixels a side and 2 MB, without location or other metadata. It never reads the original again, and deletes the copy once no theme shows it.
     - **Opacity:** 0-100 %, 25 % by default (Emanata's 12 %).
     - **Size** (Fill the screen, Fit the screen, Original size, Tile) and **Position** (nine points).
@@ -108,7 +108,7 @@ Every Clear or Reset asks first.
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings and nested archives | Shows the space the cache takes. All are made again as needed. |
+| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives and the finished pages of an upscale that was stopped | Shows the space the cache takes. All are made again as needed. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear reading statistics** | Reading statistics; read marks stay | In Settings → Your data, or in Reading statistics in the library. |
 

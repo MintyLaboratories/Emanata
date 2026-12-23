@@ -10,7 +10,7 @@ object ShareForm {
     /**
      * The share the form describes, reached as [kind] says, keeping [previous]'s id
      * when editing one. A blank [name] takes the path's last folder (else the share's
-     * name on SMB, the host on WebDAV, the name it had for a folder from another app); a blank [password] while editing keeps
+     * name on SMB, the host on WebDAV or of a catalog, the name it had for a folder from another app); a blank [password] while editing keeps
      * [previous]'s, lost or not, only for the same server reached the same way: else
      * the password is asked for again ([SharePath.Problem.PASSWORD_AGAIN]), so it never
      * goes to a mistyped host or over another protocol. With [clearPassword], a blank
@@ -37,12 +37,18 @@ object ShareForm {
                 is DavUrl.Parsed.Invalid -> return Result.Invalid(p.problem)
                 is DavUrl.Parsed.Valid -> p.url
             }
+            ShareKind.ARCHIVE -> ArchiveAddress
+            // The address itself is never shown: left blank, it stays.
+            ShareKind.OPDS -> if (path.isBlank() && previous != null && !previous.addressLost) previous.path else when (val p = OpdsAddress.parse(path)) {
+                is OpdsAddress.Parsed.Invalid -> return Result.Invalid(p.problem)
+                is OpdsAddress.Parsed.Valid -> p.address
+            }
             // Only picking it again in the system's picker changes the folder: an edit keeps it.
             ShareKind.DOCUMENTS -> previous?.path as? DocTree ?: return Result.Invalid(SharePath.Problem.EMPTY)
         }
         val top = when (parsed) {
             is SharePath -> parsed.share
-            is DavUrl -> parsed.host
+            is DavUrl, is CatalogAddress -> parsed.host
             is DocTree -> previous!!.name
         }
         val label = name.trim().ifEmpty { parsed.dir.substringAfterLast('/').ifEmpty { top } }
@@ -55,7 +61,9 @@ object ShareForm {
         return Result.Ok(Share(previous?.id ?: ShareStore.newId(), label, parsed, user.trim(), secret, passwordLost = lost, thumbnails = thumbnails, speed = speed, writeBack = previous?.writeBack == true))
     }
 
+    private fun secureOf(address: ShareAddress): Boolean = (address as? DavUrl)?.secure ?: (address as? OpdsAddress)?.secure ?: false
+
     /** What a password is sent to: the protocol, host and port. */
     internal fun serverOf(address: ShareAddress): List<Any> =
-        listOf(address::class, address.host.lowercase(), address.port, (address as? DavUrl)?.secure ?: false)
+        listOf(address::class, address.host.lowercase(), address.port, secureOf(address))
 }

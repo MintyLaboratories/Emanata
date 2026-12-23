@@ -174,9 +174,11 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertArrayEquals(bytes(900), at(first).readBytes())
         val copy = "$shelf/Series/01.cbz"
         assertArrayEquals(bytes(1), at(copy).readBytes())
+        fun assertAllFollowed() = ids.forEachIndexed { i, id -> assertFollowed(id, "$shelf/Series/0${i + 1}.cbz") }
+        assertAllFollowed()
         // What is left goes before the copies were ever listed.
         delete(series)
-        for ((i, id) in ids.withIndex()) assertFollowed(id, "$shelf/Series/0${i + 1}.cbz")
+        assertAllFollowed()
         assertEquals(BookIds.peek(at(copy)), idOf(copy))
         assertEquals(ids[0], idOf(copy))
     }

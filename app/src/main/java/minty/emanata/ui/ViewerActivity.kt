@@ -698,12 +698,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         applySurround()
         loadPrefs()
         // A recreated reader (theme or language change, process death) continues at the book
-        // page it showed, wherever the hidden pages and name charset stored now put it, turned as it was.
+        // page it showed, wherever the hidden pages and name charset stored now put it, turned as it
+        // was; one still opening its book opens it as asked.
         spreadRotation.restore(savedInstanceState?.getIntArray(STATE_ROTATION))
         imageTurn.restore(savedInstanceState?.getIntArray(STATE_IMAGE_TURN))
         savedInstanceState?.getString(STATE_PATH)?.let {
             intent.putExtra(EXTRA_PATH, it)
-            carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET))
+            if (savedInstanceState.containsKey(STATE_START)) intent.putExtra(EXTRA_PAGE, savedInstanceState.getInt(STATE_START))
+            else carry = Carry(it, savedInstanceState.getInt(STATE_BOOK_PAGE), savedInstanceState.getString(STATE_CHARSET))
         }
 
         setSupportActionBar(toolbar)
@@ -929,13 +931,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         outState.putIntArray(STATE_IMAGE_TURN, imageTurn.save())
         val path = file?.absolutePath ?: return
         val src = source
+        outState.putString(STATE_PATH, path)
         // The book page shown, or while the book opens again, the one it was asked to land on.
         val c = if (src != null) {
             Carry(path, HiddenPages.bookIndex(src, currentIndex.coerceIn(0, src.pageCount - 1)), openedCharset)
         } else {
-            carry?.takeIf { it.path == path } ?: return
+            carry?.takeIf { it.path == path }
         }
-        outState.putString(STATE_PATH, path)
+        if (c == null) {
+            // Opening for the first time: as it was asked to.
+            outState.putInt(STATE_START, intent.getIntExtra(EXTRA_PAGE, -1))
+            return
+        }
         outState.putInt(STATE_BOOK_PAGE, c.page)
         outState.putString(STATE_CHARSET, c.charset)
     }
@@ -6017,6 +6024,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val STATE_PATH = "state_path"
         private const val STATE_BOOK_PAGE = "state_book_page"
         private const val STATE_CHARSET = "state_charset"
+        private const val STATE_START = "state_start"
         private const val STATE_ROTATION = "state_rotation"
         private const val STATE_IMAGE_TURN = "state_image_turn"
 

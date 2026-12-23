@@ -38,7 +38,7 @@ A `<plurals>` text has a form for each kind of number the language tells apart. 
 
 The folder puts the language in **Settings → General → Language** and lets libraries' texts in it into the app. `TranslationsTest` fails while a step or a text is missing.
 
-A variety of English (`values-en-rGB`) needs only the texts that differ; the rest show in American English. Android also gives a region's texts to related regions: en-GB's to en-AU. For one that only its choosers should see, use a private script code (`values-b+en+Qaaa`).
+A variety of English (`values-en-rGB`) needs only the texts that differ; the rest show in American English. Android also gives a region's texts to related regions: en-GB's to en-AU. For one that only its choosers should see, use a private script code (`values-b+en+Qaaa`) and leave it out of `locales_config.xml`: the system has no name for it.
 
 ## What is checked
 

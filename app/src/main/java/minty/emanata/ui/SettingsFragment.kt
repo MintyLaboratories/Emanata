@@ -340,10 +340,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 return@launch
             }
             val extra = layoutInflater.inflate(R.layout.dialog_check, null)
+            extra.findViewById<TextView>(R.id.dialog_message).setText(R.string.backup_passwords_msg)
             val without = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.backup_without_passwords) }
             AlertDialog.Builder(context)
                 .setTitle(R.string.pref_backup)
-                .setMessage(R.string.backup_passwords_msg)
                 .setView(extra)
                 .setPositiveButton(R.string.backup_export) { _, _ ->
                     exportPasswords = !without.isChecked
@@ -757,10 +757,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private fun askClearLibrary(library: Library) {
         val context = requireContext()
         val extra = layoutInflater.inflate(R.layout.dialog_check, null)
+        extra.findViewById<TextView>(R.id.dialog_message).setText(R.string.confirm_clear_library_msg)
         val sure = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.confirm_clear_library_check) }
         val dialog = AlertDialog.Builder(context)
             .setTitle(R.string.confirm_clear_library_title)
-            .setMessage(R.string.confirm_clear_library_msg)
             .setView(extra)
             .setPositiveButton(R.string.clear) { _, _ ->
                 val app = context.applicationContext

@@ -43,12 +43,12 @@ class RingOptionsDialogTest {
 
     private fun idle() = repeat(3) { shadowOf(Looper.getMainLooper()).idle() }
 
-    /** The checkbox at [position], laid out anew after what changed. */
+    /** The checkbox of option [position], after the message's row, laid out anew after what changed. */
     private fun RecyclerView.box(position: Int): CheckBox {
         idle()
         measure(0, 0)
         layout(0, 0, 800, 1600)
-        return findViewHolderForAdapterPosition(position)!!.itemView.findViewById(R.id.toolbar_button_shown)
+        return findViewHolderForAdapterPosition(position + 1)!!.itemView.findViewById(R.id.toolbar_button_shown)
     }
 
     @Test
@@ -86,7 +86,7 @@ class RingOptionsDialogTest {
         val list = RingOptionsDialog.show(activity, prefs).findViewById<RecyclerView>(R.id.view_ring_list)!!
         val order = prefs.ringOptions.order
         list.box(0)
-        val handle = list.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<View>(R.id.toolbar_button_handle)
+        val handle = list.findViewHolderForAdapterPosition(1)!!.itemView.findViewById<View>(R.id.toolbar_button_handle)
         assertEquals(listOf("Move down"), handle.createAccessibilityNodeInfo().actionList.mapNotNull { it.label?.toString() })
         assertTrue(handle.performAccessibilityAction(R.id.order_move_down, null))
         assertEquals(listOf(order[1], order[0]) + order.drop(2), prefs.ringOptions.order)

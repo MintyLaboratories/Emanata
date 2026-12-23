@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Upscale sheet: how long it takes, how large the new files come out and which pages stay as they are; the models of each step for this run and their load; quality and effort (advanced); then In place, Skip hidden pages and Embed metadata as the other Convert sheets have them. -->
+<!-- The Upscale sheet: its message; how long it takes, how large the new files come out and which pages stay as they are; the models of each step for this run and their load; quality and effort (advanced); then In place, Skip hidden pages and Embed metadata as the other Convert sheets have them. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -11,6 +11,8 @@
         android:orientation="vertical"
         android:paddingHorizontal="?attr/dialogPreferredPadding"
         android:paddingTop="@dimen/space_1">
+
+        <include layout="@layout/view_dialog_message" />
 
         <TextView
             android:id="@+id/convert_estimate"

@@ -68,7 +68,7 @@ class SettingsConfirmTest {
         return dialog
     }
 
-    private fun AlertDialog.message() = findViewById<TextView>(android.R.id.message)!!.text.toString()
+    private fun AlertDialog.message() = (findViewById<TextView>(R.id.dialog_message) ?: findViewById(android.R.id.message)!!).text.toString()
 
     private fun AlertDialog.press(which: Int) {
         getButton(which).performClick()

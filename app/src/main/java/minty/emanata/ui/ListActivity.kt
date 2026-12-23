@@ -921,7 +921,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             prefs.startupResume = prefs.startupResume.afterAnswer(resume, dontAsk.isChecked)
             if (resume) openViewer(file, page)
         }
-        val message = if (last.total > 0) {
+        extra.findViewById<TextView>(R.id.dialog_message).text = if (last.total > 0) {
             val percent = ((page + 1) * 100f / last.total).toInt().coerceIn(1, 100)
             last.name + "\n" + getString(R.string.resume_progress, page + 1, last.total, percent)
         } else {
@@ -929,7 +929,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         resumeOffer = AlertDialog.Builder(this)
             .setTitle(R.string.startup_resume_title)
-            .setMessage(message)
             .setView(extra)
             .setPositiveButton(R.string.resume_yes) { _, _ -> answer(resume = true) }
             .setNegativeButton(R.string.resume_no) { _, _ -> answer(resume = false) }

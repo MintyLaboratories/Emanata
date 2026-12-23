@@ -1745,7 +1745,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      */
     private fun askRepack(book: BookRef) {
         var answered = false
-        val view = FileActions.compactOptions(this, prefs, skipHidden = false)
+        val view = FileActions.compactOptions(this, prefs, skipHidden = false, message = getText(R.string.repack_note))
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val embed = EmbedRow(this, view, prefs, EmbedSources(this, library, prefs), listOf(book.path))
         val jobs = FileJobs(this, library, prefs)
@@ -1753,7 +1753,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         TimeText.show(view.findViewById(R.id.convert_estimate), lifecycleScope, forecast)
         repackAsk = AlertDialog.Builder(this)
             .setTitle(getString(R.string.repack_title_one, File(book.path).name))
-            .setMessage(R.string.repack_note)
             .setView(view)
             .setPositiveButton(R.string.more_repack) { _, _ ->
                 answered = true
@@ -2243,6 +2242,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun askStartPage(saved: Int, count: Int) {
         val percent = ((saved + 1) * 100f / count).toInt().coerceIn(1, 100)
         val extra = layoutInflater.inflate(R.layout.dialog_resume, null)
+        extra.findViewById<TextView>(R.id.dialog_message).text = getString(R.string.resume_progress, saved + 1, count, percent)
         val dontAsk = extra.findViewById<CheckBox>(R.id.resume_dont_ask)
         fun answer(resume: Boolean) {
             prefs.resumeMode = prefs.resumeMode.afterAnswer(resume, dontAsk.isChecked)
@@ -2250,7 +2250,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         AlertDialog.Builder(this)
             .setTitle(chapterLabel(file!!))
-            .setMessage(getString(R.string.resume_progress, saved + 1, count, percent))
             .setView(extra)
             .setPositiveButton(R.string.resume_page) { _, _ -> answer(resume = true) }
             .setNegativeButton(R.string.first_page) { _, _ -> answer(resume = false) }

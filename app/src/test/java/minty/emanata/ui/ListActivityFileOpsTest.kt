@@ -407,7 +407,7 @@ class ListActivityFileOpsTest {
         val dialog = latest()
         // The books among those selected; the warning; Skip hidden pages off each time.
         assertEquals(context.getString(R.string.compact_title_one, book.name), dialog.title())
-        assertEquals(context.getString(R.string.compact_warning), dialog.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(context.getString(R.string.compact_warning), dialog.findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         val inPlace = dialog.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.compact_in_place)!!
         assertFalse(inPlace.isChecked)
         assertFalse(dialog.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.compact_skip_hidden)!!.isChecked)
@@ -606,7 +606,7 @@ class ListActivityFileOpsTest {
         File(series, "cover.png").writeBytes(pngHead())
         val sheet = upscaleSheet(other.absolutePath, series.absolutePath)
         assertEquals("Upscale 2 books?", sheet.title())
-        assertEquals(context.getString(R.string.upscale_warning), sheet.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(context.getString(R.string.upscale_warning), sheet.findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         idleUntil("queued") { launched.last().get().selection.entries.isEmpty() }
         // Beside: asked nothing of unusual files. No libjxl on the JVM: it fails, leaving everything as it was.
@@ -690,7 +690,7 @@ class ListActivityFileOpsTest {
         item.performClick()
         idle()
         assertEquals(activity.getString(R.string.pack_title_one, "Other"), latest().title())
-        assertEquals(activity.getString(R.string.pack_message_one), latest().findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(activity.getString(R.string.pack_message_one), latest().findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         val cbz = File(shelf, "Other.cbz")
         settle { cbz.exists() && !other.exists() }

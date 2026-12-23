@@ -8,6 +8,7 @@ import android.util.TypedValue
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -200,7 +201,12 @@ internal class FileActions(
             FileJobs.Rebuild.UPSCALE -> throw IllegalArgumentException("Upscale needs its models: startUpscale")
         }
         val title = if (paths.size == 1) activity.getString(one, File(first).name) else activity.resources.getQuantityString(many, paths.size, paths.size)
-        val view = compactOptions(activity, prefs, skipHidden = how == FileJobs.Rebuild.COMPACT)
+        val message = when (how) {
+            FileJobs.Rebuild.COMPACT -> R.string.compact_warning
+            FileJobs.Rebuild.COMPATIBLE -> R.string.compatible_message
+            FileJobs.Rebuild.REPACK, FileJobs.Rebuild.UPSCALE -> R.string.repack_message
+        }
+        val view = compactOptions(activity, prefs, skipHidden = how == FileJobs.Rebuild.COMPACT, message = activity.getText(message))
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val skip = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)
         val embed = EmbedRow(activity, view, prefs, sources, paths)
@@ -230,13 +236,6 @@ internal class FileActions(
         }
         AlertDialog.Builder(activity)
             .setTitle(title)
-            .setMessage(
-                when (how) {
-                    FileJobs.Rebuild.COMPACT -> R.string.compact_warning
-                    FileJobs.Rebuild.COMPATIBLE -> R.string.compatible_message
-                    FileJobs.Rebuild.REPACK, FileJobs.Rebuild.UPSCALE -> R.string.repack_message
-                }
-            )
             .setView(view)
             .setPositiveButton(
                 when (how) {
@@ -402,11 +401,11 @@ internal class FileActions(
             if (!compacted) return activity.getString(text)
             return listOf(text, R.string.compact_warning).joinToString("\n\n") { activity.getString(it).asSentence(activity) }
         }
+        val told = view.findViewById<TextView>(R.id.dialog_message).apply { text = message() }
         fun tellTime() = TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(plans, compacted, writeBack.writeBack()))
         var telling = tellTime()
-        val dialog = AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity)
             .setTitle(title)
-            .setMessage(message())
             .setView(view)
             .setPositiveButton(if (compacted) R.string.more_pack_compacted else R.string.more_pack) { _, _ ->
                 asked.set(false)
@@ -423,7 +422,7 @@ internal class FileActions(
         changed = {
             telling.cancel()
             telling = tellTime()
-            dialog.setMessage(message())
+            told.text = message()
         }
     }
 
@@ -973,12 +972,13 @@ internal class FileActions(
         private const val TOAST_TEXT_SP = 14f
 
         /**
-         * The options of a Convert sheet: when [inPlace] In place, as last chosen; when
+         * The options of a Convert sheet under its [message]: when [inPlace] In place, as last chosen; when
          * [skipHidden] Skip hidden pages (off each time); each with its note; and the Embed
          * metadata row, for [EmbedRow] to wire.
          */
-        fun compactOptions(activity: AppCompatActivity, prefs: Prefs, skipHidden: Boolean, inPlace: Boolean = true): View {
+        fun compactOptions(activity: AppCompatActivity, prefs: Prefs, skipHidden: Boolean, inPlace: Boolean = true, message: CharSequence = ""): View {
             val view = activity.layoutInflater.inflate(R.layout.dialog_compact, null)
+            view.findViewById<TextView>(R.id.dialog_message).text = message
             view.findViewById<MaterialSwitch>(R.id.compact_in_place).isChecked = prefs.compactInPlace
             if (!inPlace) {
                 view.findViewById<View>(R.id.compact_in_place).visibility = View.GONE

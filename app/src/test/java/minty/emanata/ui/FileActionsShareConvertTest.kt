@@ -331,7 +331,7 @@ class FileActionsShareConvertTest {
         return Remotes.file("/net/s1/$name")
     }
 
-    private fun AlertDialog.message() = findViewById<TextView>(android.R.id.message)!!.text.toString()
+    private fun AlertDialog.message() = (findViewById<TextView>(R.id.dialog_message) ?: findViewById(android.R.id.message)!!).text.toString()
 
     private fun AlertDialog.savedIn() = findViewById<TextView>(R.id.convert_saved_in)!!
 

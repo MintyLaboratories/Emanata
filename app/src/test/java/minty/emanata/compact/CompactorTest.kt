@@ -547,6 +547,59 @@ class CompactorTest {
     }
 
     @Test
+    fun aPageKeptElsewhereGoesInFromThereAndStays() {
+        val source = zip("Kept.cbz", listOf("1.png" to page(PNG), "2.jpg" to page(JPG)))
+        val made = page(9, 700)
+        val kept = tmp.newFile().apply { writeBytes(made) }
+        val dir = scratch
+        var pieces = -1L
+        val request = Compactor.Request(
+            source, { if (it[0] == PNG_FILL) PageWork.Made(made, "jxl", file = kept) else null }, inPlace = false, suffix = "upscaled",
+            placer = { _, _, swap ->
+                pieces = dir.walk().filter { it.isFile }.sumOf { it.length() }
+                swap()
+            }
+        )
+        val out = Compactor(dir, 1).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertEquals(listOf("1.jxl", "2.jpg"), entries(out.file).map { it.first })
+        assertArrayEquals(made, entries(out.file)[0].second)
+        assertEquals("only the page kept as it was takes room of its own", 2000L, pieces)
+        assertArrayEquals(made, kept.readBytes())
+    }
+
+    @Test
+    fun aStopEndsTheBooksWorkAtThatPageAndLeavesTheBook() {
+        val source = zip("Stop.cbz", (1..9).map { "$it.png" to page(PNG) })
+        val before = source.readBytes()
+        val dir = scratch
+        val tried = java.util.concurrent.atomic.AtomicInteger()
+        val why = IllegalStateException("no model")
+        val request = Compactor.Request(source, { if (tried.incrementAndGet() == 3) throw Compactor.Stop(why) else PageWork.Made(page(9), "jxl") }, inPlace = true, suffix = "upscaled")
+        val stop = assertThrows(Compactor.Stop::class.java) { Compactor(dir, 1).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive) }
+        assertTrue(stop.why === why)
+        assertEquals("no page after it", 3, tried.get())
+        assertArrayEquals(before, source.readBytes())
+        assertTrue(dir.list()!!.isEmpty())
+        assertTrue(tmp.root.list()!!.none { it.endsWith(".part") })
+    }
+
+    @Test
+    fun theRoomAskedForGrowsWithThePagesAndCountsThoseReady() {
+        val source = zip("Grow.cbz", (1..4).map { "$it.png" to page(PNG) })
+        val asked = mutableListOf<Long>()
+        fun ask(growth: Int, ready: Long) {
+            val request = Compactor.Request(source, halve, inPlace = false, suffix = "upscaled", growth = growth, ready = ready)
+            assertThrows(ChangeRefused::class.java) {
+                Compactor(scratch, 1, claim = { _, bytes -> asked += bytes; false }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
+            }
+        }
+        ask(4, 0)
+        ask(4, 5_000)
+        ask(4, 1_000_000)
+        assertEquals(listOf(64_000L, 59_000L, 32_000L), asked.map { it - Compactor.SPARE_BYTES })
+    }
+
+    @Test
     fun theBooksRoomIsClaimedOnceBeforeAnyWork() {
         val source = zip("Claim.cbz", (1..4).map { "$it.png" to page(PNG) })
         val before = source.readBytes()

@@ -35,6 +35,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.Semaphore
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -105,8 +106,15 @@ class Compactor(
         /** What "Embed metadata" puts in the ComicInfo.xml, made when there is none; null to only bring one in line with the pages. */
         val embed: Embedding? = null,
         /** Who rewrites the Emanata element the book holds for the new pages when [embed] is null ([EmbedCarry]); null keeps the element as it is. */
-        val carry: Stamp? = null
+        val carry: Stamp? = null,
+        /** How many times larger than the book's files the pages made anew may come out together, for the room asked for. */
+        val growth: Int = GROWTH,
+        /** Bytes of pages made anew that are on the device already ([PageWork.Made.file]): no more room is asked for them. */
+        val ready: Long = 0
     )
+
+    /** Thrown by [Request.convert] to end the book's work for [why], which would keep every page from being made anew; the book stays as it is. */
+    class Stop(val why: Exception) : Exception(why)
 
     /** The app and version that writes an Emanata element, and the date (`yyyy-MM-dd`). */
     class Stamp(val tool: String?, val written: String?)
@@ -177,7 +185,7 @@ class Compactor(
             val infoKept: Boolean = false,
             val copied: Set<Int> = emptySet()
         ) : Result() {
-            /** Where the new file is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth]). */
+            /** Where the new file goes, then is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth], or the [Placer]'s own). */
             var file: File = file
                 internal set
         }
@@ -230,13 +238,14 @@ class Compactor(
         val dir = book.parentFile ?: throw IOException("No folder")
         sweep(dir)
         // Room for the pieces and for the new file, each as large as the files unpacked when kept or made smaller, else twice.
-        val room = total * (if (request.smallerOnly || request.convert == null) 1 else GROWTH)
+        val room = total * (if (request.smallerOnly || request.convert == null) 1 else request.growth)
+        val pieceRoom = (room - request.ready).coerceAtLeast(0)
         // Every file kept and read from where it is: no pieces, only the new file.
         val noPieces = request.convert == null && files.all { reader.looseFile(it) != null }
         val enough = when {
             noPieces -> claim(dir, room + SPARE_BYTES)
-            sameVolume(scratch, dir) -> claim(dir, 2 * room + SPARE_BYTES)
-            else -> claim(scratch, room + SPARE_BYTES) && claim(dir, room + SPARE_BYTES)
+            sameVolume(scratch, dir) -> claim(dir, pieceRoom + room + SPARE_BYTES)
+            else -> claim(scratch, pieceRoom + SPARE_BYTES) && claim(dir, room + SPARE_BYTES)
         }
         if (!enough) throw ChangeRefused(ChangeRefused.Why.FULL)
         val work = File(scratch, "book-${System.nanoTime()}")
@@ -291,7 +300,7 @@ class Compactor(
             val copied = pages.indices.filterTo(HashSet()) { k -> files.indexOf(pages[k]).let { it >= 0 && converted[it].made == null } }
             val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept, copied)
             request.placer.place(result, out) {
-                result.file = place(out, book, target, removed != null, request.replace, request.keepBoth)
+                result.file = place(out, book, result.file, removed != null, request.replace, request.keepBoth)
                 part = null
                 if (time > 0) result.file.setLastModified(time)
             }
@@ -316,6 +325,8 @@ class Compactor(
         val shares = WallShares()
         val meter = request.meter
         val futures = ArrayList<Future<*>>()
+        // Why no other page need be tried ([Stop]).
+        val stop = AtomicReference<Stop>()
         var done = 0L
         val lock = Any()
         fun advance(bytes: Long) = synchronized(lock) {
@@ -325,6 +336,7 @@ class Compactor(
         try {
             for (i in files.indices.sortedBy { files[it].index }) {
                 check(progress)
+                stop.get()?.let { throw it }
                 val entry = files[i]
                 val file = File(work, i.toString())
                 if (request.convert == null || !isPage(entry)) {
@@ -370,10 +382,13 @@ class Compactor(
                 futures += pool.submit {
                     try {
                         var failed = false
-                        val made = if (!progress.alive) null else gate.pass {
+                        val made = if (!progress.alive || stop.get() != null) null else gate.pass {
                             shares.start(i)
                             try {
                                 request.convert?.invoke(bytes)
+                            } catch (e: Stop) {
+                                stop.compareAndSet(null, e)
+                                throw e
                             } catch (e: Exception) {
                                 failed = true
                                 null
@@ -385,8 +400,8 @@ class Compactor(
                             }
                         }
                         val keep = made?.bytes ?: bytes
-                        // A folder's file kept as it is goes into the new archive from where it is.
-                        val own = if (made == null) reader.looseFile(entry) else null
+                        // A folder's file kept as it is, and a page kept elsewhere, go into the new archive from where they are.
+                        val own = if (made == null) reader.looseFile(entry) else made.file
                         if (own == null) {
                             ensureRoom(work, keep.size.toLong())
                             file.writeBytes(keep)
@@ -689,7 +704,7 @@ class Compactor(
         const val SPARE_BYTES = 256L * 1024 * 1024
 
         /** How much larger than its files the pieces of a book made compatible may grow: lossless JPEG XL becomes WebP or PNG. */
-        private const val GROWTH = 2
+        const val GROWTH = 2
 
         /** How old a new file left in a book's folder ([PART]) must be to be taken for one a run that ended early left. */
         const val STALE_PART_MS = 6L * 60 * 60 * 1000

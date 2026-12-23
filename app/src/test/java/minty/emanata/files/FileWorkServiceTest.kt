@@ -72,6 +72,49 @@ class FileWorkServiceTest {
     }
 
     @Test
+    fun aHeatPauseKeepsTheDeviceAwakeHoweverLongAndBatterySaverLetsItSleep() {
+        val pauses = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<FileWork.Pause>>()
+        val id = FileWork.start(FileWork.Kind.COMPACT, "big.cbz") { p ->
+            while (true) p.paused(pauses.take().orElse(null) ?: break)
+            p.paused(null)
+            pauses.take()
+            FileWork.Outcome.Done(null)
+        }
+        fun pause(why: FileWork.Pause?) {
+            pauses.put(java.util.Optional.ofNullable(why))
+            idleUntil("the pause told") { FileWork.operations.value.first { it.id == id }.let { it.running && it.paused == why } }
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        fun text() = notifications.allNotifications.last().extras.getString(android.app.Notification.EXTRA_TEXT)!!
+        fun acquired() = ShadowPowerManager.getLatestWakeLock().let { shadowOf(it).timesHeld }
+
+        pause(FileWork.Pause.HEAT)
+        assertTrue(text(), text().endsWith("Paused until the device cools down"))
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+        // Longer than the lock lasts without progress: taken anew meanwhile.
+        val before = acquired()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3 * FileWorkService.WAKE_MS))
+        assertTrue("taken anew", acquired() >= before + 5)
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+
+        pause(FileWork.Pause.SAVER)
+        assertTrue(text(), text().endsWith("Paused while battery saver is on"))
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+        val asleep = acquired()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(FileWorkService.WAKE_MS))
+        assertEquals("left alone", asleep, acquired())
+
+        pause(null)
+        assertEquals("big.cbz", text())
+        assertTrue("awake for the work", ShadowPowerManager.getLatestWakeLock().isHeld)
+        pauses.put(java.util.Optional.empty())
+        idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
+    }
+
+    @Test
     fun cancelFromTheNotificationCancelsTheOperation() {
         FileWork.start(FileWork.Kind.COPY, "big.cbz") { p ->
             awaitUntil("the cancel") { !p.alive }

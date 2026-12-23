@@ -24,6 +24,27 @@ import java.util.concurrent.atomic.AtomicLong
 object FileWork {
     enum class Kind { COPY, MOVE, DELETE, RENAME, COMPACT, COMPATIBLE, PACK, REPACK, EMBED }
 
+    /** Why the operation under way waits by itself ([Status.paused]); with [awake], the device stays awake for it to go on. */
+    enum class Pause(val awake: Boolean) {
+        /** The device is hot. */
+        HEAT(true),
+
+        /** Battery saver is on. */
+        SAVER(false),
+
+        /** The reader's AI pages go first. */
+        READER(false),
+
+        /** The book its work is for is open in the reader: done, it takes its place once that closes. */
+        BOOK_OPEN(false),
+
+        /** An AI model is downloading. */
+        MODEL(true),
+
+        /** Too little memory is free. */
+        MEMORY(true)
+    }
+
     /**
      * What rebuilding books did beyond their count: bytes [saved] (less than 0 when they
      * grew), books left [unchanged] ([nested] of them for holding other archives), and by
@@ -103,7 +124,8 @@ object FileWork {
      * stop the step under way; finished once [outcome] is set. Its [id] is its place in the
      * queue, and among the operation stack's bubbles ([nextOrder]). A Convert job's [plan] is
      * the seconds each item is expected to take with the app in front ([ConvertEstimate]), and
-     * its own speed is measured [since] the plan was set or the app came or went.
+     * its own speed is measured [since] the plan was set, the app came or went or a pause ended.
+     * While it waits by itself, [paused] says why.
      */
     data class Status(
         val kind: Kind,
@@ -118,7 +140,8 @@ object FileWork {
         val id: Long = 0,
         val into: String? = null,
         val plan: List<Double>? = null,
-        val since: Since? = null
+        val since: Since? = null,
+        val paused: Pause? = null
     ) {
         /** True until its turn comes. */
         val waiting: Boolean get() = started == null && outcome == null
@@ -149,10 +172,10 @@ object FileWork {
         /**
          * Seconds left at [now] (by [clock]) while it runs to a [plan], the app [front] or away
          * (work then takes [slowdown] times as long), refined by how fast it went [since]
-         * ([ConvertEstimate.remaining]); else null.
+         * ([ConvertEstimate.remaining]); else null, and while [paused], when nothing tells how long.
          */
         fun secondsLeft(now: Long, front: Boolean = FileWork.inFront(), slowdown: Double = FileWork.slowdown()): Double? {
-            val planned = plan?.takeIf { it.isNotEmpty() } ?: return null
+            val planned = plan?.takeIf { it.isNotEmpty() && paused == null } ?: return null
             val start = started?.takeIf { outcome == null } ?: return null
             val from = since ?: Since(start, 0, 0.0, front)
             fun pace(here: Boolean) = if (here) 1.0 else slowdown.coerceAtLeast(1.0)
@@ -179,6 +202,9 @@ object FileWork {
 
         /** Tells the seconds each item is expected to take ([Status.plan]). */
         fun plan(seconds: List<Double>) {}
+
+        /** Tells that the work waits by itself, for [why] ([Status.paused]); null once it goes on. */
+        fun paused(why: Pause?) {}
     }
 
     private class Op(val id: Long, val count: Int, val unrun: () -> Int, val work: (Progress) -> Outcome) {
@@ -284,6 +310,17 @@ object FileWork {
                 override fun plan(seconds: List<Double>) {
                     edit(flow, op.id) { it.copy(plan = seconds, since = it.here(clock(), inFront())) }
                 }
+
+                override fun paused(why: Pause?) {
+                    edit(flow, op.id) {
+                        when {
+                            it.paused == why -> it
+                            // The time waited is no part of its speed.
+                            why == null && it.since != null -> it.copy(paused = null, since = it.here(clock(), inFront()))
+                            else -> it.copy(paused = why)
+                        }
+                    }
+                }
             }
             outcome = try {
                 op.work(progress)
@@ -304,7 +341,7 @@ object FileWork {
     @Synchronized
     private fun finish(flow: MutableStateFlow<List<Status>>, op: Op, outcome: Outcome) {
         if (flow !== state || running !== op) return
-        edit(flow, op.id) { it.copy(outcome = outcome) }
+        edit(flow, op.id) { it.copy(outcome = outcome, paused = null) }
         running = null
         pump()
     }

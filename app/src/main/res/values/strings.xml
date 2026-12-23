@@ -895,6 +895,13 @@
         <item quantity="other">Packed %1$d of %2$d folders</item>
     </plurals>
     <string name="op_waiting">Waiting for the operations before it</string>
+    <!-- Why the operation under way waits by itself, in place of its time left. -->
+    <string name="op_paused_heat">Paused until the device cools down</string>
+    <string name="op_paused_saver">Paused while battery saver is on</string>
+    <string name="op_paused_reader">Paused while the reader\'s AI works</string>
+    <string name="op_paused_book">Waiting for the book to close</string>
+    <string name="op_paused_model">Waiting for an AI model to download</string>
+    <string name="op_paused_memory">Paused until more memory is free</string>
     <!-- On a bubble: older bubbles folded away. -->
     <plurals name="op_folded">
         <item quantity="one">%1$d more</item>

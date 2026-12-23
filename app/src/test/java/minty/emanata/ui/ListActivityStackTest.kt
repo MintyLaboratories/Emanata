@@ -302,6 +302,37 @@ class ListActivityStackTest {
     }
 
     @Test
+    fun theCardAndTheBubbleTellWhyAJobWaits() {
+        val activity = launch()
+        val at = Semaphore(0)
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COMPACT, "Book A.cbz") { p ->
+            p.plan(listOf(600.0))
+            p.paused(FileWork.Pause.HEAT)
+            at.release()
+            go.acquire()
+            p.paused(null)
+            at.release()
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        at.acquire()
+        idle()
+        val button = activity.stack.buttons().single().second
+        val why = context.getString(R.string.op_paused_heat)
+        assertTrue(button.contentDescription.toString(), button.contentDescription.toString().endsWith(why))
+        button.performClick()
+        idle()
+        val left = activity.stack.cardView()!!.findViewById<TextView>(R.id.op_left)
+        assertEquals(why, left.text.toString())
+        go.release()
+        at.acquire()
+        waitFor("the time left back") { left.text.toString() == context.getString(R.string.left_minutes, 10) }
+        go.release()
+        waitFor("every operation done") { FileWork.operations.value.isEmpty() }
+    }
+
+    @Test
     fun aJobWithoutAPlanTellsNoTimeLeft() {
         val activity = launch()
         val go = Semaphore(0)

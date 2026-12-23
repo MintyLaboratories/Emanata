@@ -30,6 +30,7 @@ import kotlinx.coroutines.launch
 import minty.emanata.R
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
+import minty.emanata.files.FileWorkService
 import minty.emanata.util.FileUtils
 
 /** A bubble of the operation stack: a pick waiting to be pasted, or a queued operation. */
@@ -225,8 +226,8 @@ internal class OperationStack(
     /** How far [status] is, in whole percent; null while waiting or when nothing tells. */
     private fun percent(status: FileWork.Status): Int? = if (status.waiting) null else status.fraction?.let { (it * 100).toInt() }
 
-    /** The time left of [status] as shown ([TimeText.left]); null unless it runs to a plan. */
-    private fun left(status: FileWork.Status): String? = status.secondsLeft(FileWork.clock())?.let { TimeText.left(activity, it) }
+    /** The time left of [status] as shown, or why it waits by itself ([FileWorkService.leftOf]); null when neither tells. */
+    private fun left(status: FileWork.Status): String? = FileWorkService.leftOf(activity, status, FileWork.clock())
 
     /** Sets [view]'s colors, icon, actions and folded count for [bubble]. */
     private fun bindLook(view: View, bubble: Bubble, folded: Int) {
@@ -334,8 +335,7 @@ internal class OperationStack(
     private fun describe(status: FileWork.Status): String {
         val what = what(status)
         if (status.waiting) return activity.getString(R.string.op_described, what, activity.getString(R.string.op_waiting))
-        val percent = percent(status) ?: return what
-        val described = activity.getString(R.string.op_described, what, activity.getString(R.string.op_percent, percent))
+        val described = percent(status)?.let { activity.getString(R.string.op_described, what, activity.getString(R.string.op_percent, it)) } ?: what
         return left(status)?.let { activity.getString(R.string.op_described, described, it) } ?: described
     }
 

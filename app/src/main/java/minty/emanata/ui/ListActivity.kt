@@ -107,6 +107,7 @@ import minty.emanata.data.NameMatch
 import minty.emanata.data.Prefs
 import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.ReadingDirection
 import minty.emanata.data.RemovalNotices
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.RingOption
@@ -304,6 +305,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Says a share's kept listing shows because the share failed, with Retry; gone with the next listing. */
     private var keptNote: Snackbar? = null
+
+    /** The look for books to offer an update of ([offerDirectionUpdate]); tests wait for it. */
+    internal var offerJob: Job? = null
+        private set
+
+    /** The last such offer; held here for the reason [factsNote] is. */
+    private var offerNote: Snackbar? = null
 
     /**
      * The last note on share books held back from the facts ([showFactsNote]), with why. Held here:
@@ -664,6 +672,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (!started) startUp()
             return
         }
+        offerDirectionUpdate()
         // Refresh so files added/removed outside the app (or from the viewer)
         // appear immediately.
         if (mode == TAB_BROWSE) currentDir?.let { loadDirectory(it) }
@@ -2937,6 +2946,26 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         Snackbar.make(recycler, text, Snackbar.LENGTH_LONG).setTextMaxLines(SAVED_LINES).setAction(R.string.saved_show) { openLocation(File(path)) }.show()
     }
 
+    /** Offers to embed the new direction of books changed in the reader whose files still say another ([DirectionOffers]); once per change. */
+    private fun offerDirectionUpdate() {
+        val changed = DirectionOffers.take()
+        if (changed.isEmpty()) return
+        offerJob = lifecycleScope.launch {
+            val due = withContext(AppDispatchers.io) { changed.mapNotNull { b -> DirectionOffers.due(b, library, prefs)?.let { b.path to it } } }
+            val (path, embedded) = due.firstOrNull() ?: return@launch
+            val text = if (due.size > 1) resources.getQuantityString(R.plurals.direction_outdated_count, due.size, due.size) else {
+                val name = when (embedded) {
+                    ReadingDirection.RTL -> R.string.direction_rtl
+                    ReadingDirection.TTB -> R.string.direction_ttb
+                    ReadingDirection.LTR -> R.string.direction_ltr
+                }
+                getString(R.string.direction_outdated, File(path).name, getString(name))
+            }
+            offerNote = Snackbar.make(recycler, text, DIRECTION_OFFER_MS).setTextMaxLines(SAVED_LINES)
+                .setAction(R.string.direction_update) { fileActions.embed(due.map { it.first }) }.also { it.show() }
+        }
+    }
+
     /** The name of the folder at [path] as its crumb shows it: a location's own name at its root. */
     private fun folderName(path: String): String = StorageRoot.folderName(path, roots)
 
@@ -4072,6 +4101,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** The most lines of a message saying where new files went. */
         private const val SAVED_LINES = 5
+
+        /** How long the offer to update files after a direction change stays. */
+        private const val DIRECTION_OFFER_MS = 10_000
         private const val INCOMING_DIR = "incoming"
         private const val MAX_INCOMING_BYTES = 2L * 1024 * 1024 * 1024
         private const val DEEP_SEARCH_DELAY_MS = 300L

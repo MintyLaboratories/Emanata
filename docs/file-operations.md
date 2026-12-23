@@ -489,6 +489,10 @@ What goes in, unreviewed:
 - CBR, CB7 and CBT books can't take it as they are: a dialog lists them and offers **Repack as CBZ**, whose sheet has Embed metadata.
 - Books on shares and folders served by other apps are not offered it.
 
+A reading direction changed in the reader leaves the file as it was. Back in the library, a note offers **Update…** when the file still says another confirmed direction; it opens the Embed dialog:
+- For CBZ and ZIP books on the device that can be written and have a direction of their own, with Per-folder layout on.
+- Once per change. Several books changed are offered together.
+
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
 - An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so readers that read front to back find one ComicInfo.xml.

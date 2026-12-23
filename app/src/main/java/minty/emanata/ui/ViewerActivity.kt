@@ -4055,6 +4055,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 setFolder(folder, FolderLayout.Direction(dir))
             }
         }
+        if (layoutOwn) book()?.let(DirectionOffers::changed)
         invalidateOptionsMenu()
         if (changed || mode != oldMode) attach()
         if (mode != oldMode) prepareStripAhead()

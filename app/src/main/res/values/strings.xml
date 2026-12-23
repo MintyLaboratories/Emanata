@@ -970,6 +970,13 @@
     <string name="direction_source_default">default</string>
     <string name="direction_source_book">set for this book</string>
     <string name="direction_source_embedded">embedded in the book</string>
+    <!-- After a book's reading direction was changed in the reader; the action opens the Embed dialog. -->
+    <string name="direction_outdated">The file “%1$s” still says “%2$s”</string>
+    <plurals name="direction_outdated_count">
+        <item quantity="one">%d file still says another reading direction</item>
+        <item quantity="other">%d files still say another reading direction</item>
+    </plurals>
+    <string name="direction_update">Update…</string>
     <string name="direction_info_over">%1$s (%2$s; the folder\'s is %3$s)</string>
     <string name="menu_keep_on">Keep screen on</string>
     <string name="menu_night">Night filter</string>

@@ -21,6 +21,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.annotation.FontRes
+import androidx.annotation.StyleRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.res.ResourcesCompat
@@ -41,6 +42,7 @@ import minty.emanata.theme.UiFont
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -60,6 +62,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowDisplayManager
 import java.io.File
+import java.text.Normalizer
 import kotlin.math.abs
 
 /** The app's font: narrow on phones until one is picked, in every text the app shows, and applied without a restart. */
@@ -126,10 +129,40 @@ class UiFontTest {
     }
 
     @Test
-    fun accentedLatinCyrillicAndVietnameseAreNarrowToo() {
-        for (text in listOf("ĄĆĘŁŃÓŚŹŻąćęłńóśźż", "ŐŰőűČŘŽčřžĞİŞğış", "Съешь ещё этих мягких", "ЇЄҐіїєґЎў", "Ngược đường ễ ữ ợ ằ", "Ελληνικά")) {
-            val ratio = width(font(R.font.narrow), text) / width(Typeface.DEFAULT, text)
-            assertTrue("$text $ratio", ratio < 0.95f)
+    @Config(sdk = [27, 34])
+    fun plainTextViewsShowEveryWeight() {
+        val activity = about(UiFont.NARROW)
+        fun shown(@StyleRes appearance: Int, bold: Boolean = false) =
+            width(TextView(activity).apply { setTextAppearance(appearance); if (bold) setTypeface(typeface, Typeface.BOLD) }.typeface)
+        val body = R.style.TextAppearance_Material3_BodyMedium
+        val label = R.style.TextAppearance_Material3_LabelLarge
+        val weights = listOf(R.font.roboto_condensed_regular, R.font.roboto_condensed_medium, R.font.roboto_condensed_bold).map { width(font(it)) }
+        assertEquals("three weights", 3, weights.toSet().size)
+        assertEquals(weights + weights[2], listOf(shown(body), shown(label), shown(body, bold = true), shown(label, bold = true)))
+    }
+
+    /** Every accented Latin letter, pinyin's and Vietnamese ones among them, and Cyrillic: none shows in the wider system font. */
+    @Test
+    fun accentedLatinAndCyrillicLettersAreNarrowToo() {
+        val letters = (('\u00C0'..'\u024F') + ('\u0400'..'\u045F') + ('\u1E00'..'\u1EFF')).map { it.toString() } - listOf("×", "÷")
+        for ((id, family) in listOf(R.font.narrow to "sans-serif", R.font.narrow_medium to "sans-serif-medium")) {
+            val system = Typeface.create(family, Typeface.NORMAL)
+            // Thin letters such as í lose the least, about 5 %.
+            assertEquals(family, emptyList<String>(), letters.filter { width(font(id), it) > 0.98f * width(system, it) })
+        }
+        val greek = "Ελληνικά"
+        assertTrue(width(font(R.font.narrow), greek) < 0.95f * width(Typeface.DEFAULT, greek))
+    }
+
+    /** Names spelled with a letter and its accent apart, as some systems store them, look like the others. */
+    @Test
+    fun accentsApartFromTheirLetterAreNarrowToo() {
+        for (name in listOf("Müller", "Čapek", "Ōkami", "Façade", "Ångström", "Żółw", "Lǎo Lǐ", "Ngược đường", "ṣaḥīḥ", "Йод ёж")) {
+            val apart = Normalizer.normalize(name, Normalizer.Form.NFD)
+            assertNotEquals(name, apart)
+            for (id in listOf(R.font.narrow, R.font.narrow_medium)) for (style in listOf(Typeface.NORMAL, Typeface.BOLD)) {
+                assertEquals(name, width(font(id, style), name), width(font(id, style), apart), 0.5f)
+            }
         }
     }
 

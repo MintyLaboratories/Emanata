@@ -57,7 +57,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
 - **Font:** System, or Narrow (Roboto Condensed), which fits about an eighth more text on a line. Until you pick one, a phone (a screen under 600 dp at its smaller side) shows Narrow and a tablet System; split screen does not change that, folding a foldable may.
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
-  - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin, Cyrillic, Greek and Vietnamese ones in common use.
+  - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.
   - A change applies at once. A book already open takes it when opened again.
 - **Per-app language:** system or English (Simplified, en-US).
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.

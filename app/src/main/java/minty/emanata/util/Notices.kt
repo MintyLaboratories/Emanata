@@ -226,7 +226,7 @@ object Notices {
         Notice("Material Symbols", APACHE_2, "https://github.com/google/material-design-icons", APACHE),
         Notice(
             "Roboto Condensed", OFL, "https://github.com/googlefonts/roboto-classic", listOf("roboto-condensed.txt"),
-            note = "The app's narrow font: the variable font of version 3.008, unchanged."
+            note = "The app's narrow font: the regular, medium and bold of version 3.016, unchanged."
         ),
         Notice(
             "Pepper&Carrot artwork", "CC BY 4.0", "https://www.peppercarrot.com/", listOf("cc-by-4.0.txt"),

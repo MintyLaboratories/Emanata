@@ -199,16 +199,20 @@ class NoticesTest {
 
     @Test
     fun theNarrowFontShipsUnchangedUnderItsLicense() {
-        // RobotoCondensed[wght].ttf of the project's 3.008 release (web/condensed).
-        val font = File("src/main/res/font/roboto_condensed.ttf").readBytes()
-        assertEquals("dace262afcee68a5276f200d8026c57221735c0118ab5fda8c2c0d3dc409a8d0", sha256(font))
+        // RobotoCondensed-Regular, -Medium and -Bold.ttf of the project's 3.016 release (android/static).
+        val released = mapOf(
+            "regular" to "8c4c429a54b4af66cd337311569c0eb1d8e6d909c19d393f24a2817a32dc0924",
+            "medium" to "094b121451c188f0471710828b62312715b01e8d58665d63cb036630f6b453ad",
+            "bold" to "a2929ecfdc87499679bc579da2e3cecead7fe0988607fb003afd9c07854a9594",
+        )
+        assertEquals(released, released.mapValues { (weight, _) -> sha256(File("src/main/res/font/roboto_condensed_$weight.ttf").readBytes()) })
         val roboto = Notices.all.single { it.name == "Roboto Condensed" }
         assertEquals(Notices.OFL, roboto.license)
-        assertTrue(roboto.note!!.contains("3.008, unchanged"))
+        assertTrue(roboto.note!!.contains("3.016, unchanged"))
         val text = File(assetDir, "roboto-condensed.txt").readText()
         assertTrue(text.startsWith("Copyright 2011 The Roboto Project Authors (${roboto.url})"))
         assertTrue(text.contains("SIL OPEN FONT LICENSE Version 1.1") && text.contains("THE FONT SOFTWARE IS PROVIDED \"AS IS\""))
-        assertTrue(thirdParty.contains("| [Roboto Condensed](${roboto.url}) 3.008, the narrow font, unchanged | OFL-1.1 |"))
+        assertTrue(thirdParty.contains("| [Roboto Condensed](${roboto.url}) 3.016, the narrow font, unchanged | OFL-1.1 |"))
     }
 
     /** [markdown] as plain text: hard line breaks and links dropped, whitespace runs as one space. */

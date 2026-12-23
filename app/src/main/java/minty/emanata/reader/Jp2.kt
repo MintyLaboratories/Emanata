@@ -13,7 +13,8 @@ import java.util.concurrent.Semaphore
  * skips the image's finest resolution levels: OpenJPEG's own power-of-two reduction, which
  * also skips their decoding work. Quick previews and covers take the coarsest level that
  * still covers them ([preview], [coverLevels]). Zoom detail reads rectangles ([regions]), each
- * decoding only the code-blocks under it.
+ * decoding only the code-blocks under it. OpenJPEG leaves samples in the file's ICC profile
+ * as they are; every bitmap given out is made sRGB after ([IccProfile]).
  */
 object Jp2 {
     /**
@@ -23,6 +24,8 @@ object Jp2 {
      * else the reversible 5/3 one, the fewest and most bits per sample of any component
      * ([depth], [deepest]), and whether the image starts at the reference grid's origin
      * ([atOrigin]: SIZ's XOsiz and YOsiz 0), where decode areas are in the image's own pixels.
+     * [icc] is the ICC profile the file around it gives the colors in, as stored (empty when cut
+     * short or over [IccProfile.MAX_BYTES]); null without one.
      */
     class Header(
         val width: Int,
@@ -31,8 +34,13 @@ object Jp2 {
         val lossy: Boolean,
         val depth: Int,
         val deepest: Int = depth,
-        val atOrigin: Boolean = true
-    )
+        val atOrigin: Boolean = true,
+        val icc: ByteArray? = null,
+        grayOnly: Boolean = false
+    ) {
+        /** [icc] where it can be used; null without one, or for one damaged, too large or not of the image's kind of samples (CMYK, or gray for a color image). */
+        val profile: IccProfile? by lazy { icc?.let(IccProfile::of)?.takeIf { grayOnly || !it.gray } }
+    }
 
     /**
      * Decodes [bytes] skipping its [reduce] finest resolution levels, only the `[left, top,
@@ -70,9 +78,10 @@ object Jp2 {
      * component under 8 bits per sample: the library's JNI then returns an uninitialized
      * image and crashes the app. With a [coverW] x [coverH] cover box ([Target.coverWidth]),
      * it skips at least the levels [coverLevels] allows, calling [coverSkips] first when
-     * that is more than the cap alone would and a [preview] can be made.
+     * that is more than the cap alone would and a [preview] can be made. In sRGB, or with
+     * [asStored] in the image's own profile ([Header.profile]).
      */
-    fun decode(bytes: ByteArray, capPixels: Long, coverW: Int = 0, coverH: Int = 0, coverSkips: () -> Unit = {}): Bitmap {
+    fun decode(bytes: ByteArray, capPixels: Long, coverW: Int = 0, coverH: Int = 0, asStored: Boolean = false, coverSkips: () -> Unit = {}): Bitmap {
         val header = decodable(bytes)
         val heap = heapPixels()
         val capped = reduceFor(header.width, header.height, minOf(capPixels, heap))
@@ -81,8 +90,12 @@ object Jp2 {
         val h = reduced(header.height, reduce)
         if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
         if (reduce > capped && previewLevel(header, Previews.sizeOf(header.width, header.height)) != null) coverSkips()
-        return whole(bytes, reduce)
+        val decoded = whole(bytes, reduce)
+        return if (asStored) decoded else shown(decoded, header)
     }
+
+    /** [decoded], samples of the image of [header], in sRGB. */
+    private fun shown(decoded: Bitmap, header: Header): Bitmap = header.profile?.toSrgb(decoded) ?: decoded
 
     /**
      * The preview ([Previews.TARGET]) of [bytes], made from its coarsest resolution level that
@@ -100,7 +113,7 @@ object Jp2 {
         val heap = heapPixels()
         while (reduce < header.levels && header.pixelsAt(reduce) > heap) reduce++
         if (header.pixelsAt(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
-        val level = whole(bytes, reduce)
+        val level = shown(whole(bytes, reduce), header)
         if (level.width == header.width && level.height == header.height && size[0] == header.width && size[1] == header.height) return level
         try {
             return Previews.make(level, size, if (header.atOrigin) window(header.width, header.height, level.width, level.height) else null)
@@ -210,13 +223,14 @@ object Jp2 {
             while (reduce < most && pixels(reduce) > heap) reduce++
             if (pixels(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
             gate.acquireUninterruptibly()
-            try {
-                return openJpeg(bytes, reduce, intArrayOf(left, top, right, bottom)) ?: throw DecodeException("Could not decode part of this JP2 image")
+            val part = try {
+                openJpeg(bytes, reduce, intArrayOf(left, top, right, bottom)) ?: throw DecodeException("Could not decode part of this JP2 image")
             } catch (e: LinkageError) {
                 throw DecodeException("No JP2 decoder on this device", e)
             } finally {
                 gate.release()
             }
+            return shown(part, header)
         }
 
         override fun close() = Unit
@@ -239,7 +253,8 @@ object Jp2 {
 
     /** The main header of the codestream in [bytes]; null when not found whole. */
     fun header(bytes: ByteArray): Header? {
-        val start = layout(bytes)?.codestream?.takeIf { it >= 0 } ?: return null
+        val layout = layout(bytes) ?: return null
+        val start = layout.codestream.takeIf { it >= 0 } ?: return null
         val size = siz(bytes, start) ?: return null
         if (size[0] <= 0 || size[1] <= 0) return null
         var components = 0
@@ -276,7 +291,7 @@ object Jp2 {
         }
         if (levels < 0 || depth < 0) return null
         val atOrigin = be32(bytes, start + 16) == 0L && be32(bytes, start + 20) == 0L
-        return Header(size[0], size[1], levels, lossy, depth, deepest, atOrigin)
+        return Header(size[0], size[1], levels, lossy, depth, deepest, atOrigin, layout.boxes?.icc, components <= 2 && layout.boxes?.palette != true)
     }
 
     private const val SIZ = 0x51
@@ -285,42 +300,79 @@ object Jp2 {
     private const val SOT = 0x90
     private const val EOC = 0xD9
 
-    /** Where a file's parts lie: its image header box's size, if seen, and where its codestream starts (-1 when past [bytes]). */
-    private class Layout(val ihdr: IntArray?, val codestream: Int)
+    /**
+     * What a file's JP2 header box holds: the size its image header box gives, if seen, the
+     * ICC profile of the color specification box that counts ([Header.icc]) and whether a
+     * [palette] gives the colors.
+     */
+    private class Boxes(val ihdr: IntArray?, val icc: ByteArray?, val palette: Boolean)
+
+    /** Where a file's parts lie: its header's [boxes], if seen, and where its codestream starts (-1 when past [bytes]). */
+    private class Layout(val boxes: Boxes?, val codestream: Int) {
+        val ihdr: IntArray? get() = boxes?.ihdr
+    }
 
     /** The [Layout] of a bare codestream or of a JP2 or JPX file's top-level boxes; null for other bytes or broken boxes. */
     private fun layout(bytes: ByteArray): Layout? {
         if (ImageKind.sniff(bytes) != ImageKind.JP2) return null
         if (bytes[0] == 0xFF.toByte()) return Layout(null, 0)
-        var ihdr: IntArray? = null
+        var boxes: Boxes? = null
         var at = 0L
         while (at + 8 <= bytes.size) {
             val box = box(bytes, at) ?: return null
             when (box.type) {
-                "jp2h" -> ihdr = ihdrIn(bytes, box.content, box.end)
-                "jp2c" -> return Layout(ihdr, box.content.toInt())
+                "jp2h" -> boxes = boxesIn(bytes, box.content, box.end)
+                "jp2c" -> return Layout(boxes, box.content.toInt())
             }
             at = box.end
         }
-        return Layout(ihdr, -1)
+        return Layout(boxes, -1)
     }
 
-    /** The image header box's height and width among the boxes of [bytes] from [from] to [end], as `[width, height]`. */
-    private fun ihdrIn(bytes: ByteArray, from: Long, end: Long): IntArray? {
+    /**
+     * The [Boxes] of [bytes] from [from] to [end], as far as they read. The first color
+     * specification box naming a color space or a restricted ICC profile counts, as in
+     * OpenJPEG; without one, the first with any ICC profile (JPX).
+     */
+    private fun boxesIn(bytes: ByteArray, from: Long, end: Long): Boxes {
+        var ihdr: IntArray? = null
+        var method = 0
+        var icc: ByteArray? = null
+        var palette = false
         var at = from
         val stop = minOf(end, bytes.size.toLong())
         while (at + 8 <= stop) {
-            val box = box(bytes, at) ?: return null
-            if (box.type == "ihdr") {
-                if (box.content + 8 > stop) return null
-                val h = be32(bytes, box.content.toInt())
-                val w = be32(bytes, box.content.toInt() + 4)
-                return if (w in 1..Int.MAX_VALUE && h in 1..Int.MAX_VALUE) intArrayOf(w.toInt(), h.toInt()) else null
+            val box = box(bytes, at) ?: break
+            val start = box.content
+            when (box.type) {
+                "ihdr" -> if (ihdr == null && start + 8 <= stop) {
+                    val h = be32(bytes, start.toInt())
+                    val w = be32(bytes, start.toInt() + 4)
+                    if (w in 1..Int.MAX_VALUE && h in 1..Int.MAX_VALUE) ihdr = intArrayOf(w.toInt(), h.toInt())
+                }
+                "colr" -> if (start + COLR_HEADER <= minOf(box.end, stop)) {
+                    val m = bytes[start.toInt()].toInt()
+                    if (m in COLR_ENUMERATED..COLR_RESTRICTED && method !in COLR_ENUMERATED..COLR_RESTRICTED || m == COLR_ANY_ICC && method == 0) {
+                        method = m
+                        icc = if (m == COLR_ENUMERATED) null else iccIn(bytes, start + COLR_HEADER, box.end, stop)
+                    }
+                }
+                "pclr" -> palette = true
             }
             at = box.end
         }
-        return null
+        return Boxes(ihdr, icc, palette)
     }
+
+    /** The profile in [bytes] from [from] to [end]; empty when it ends past [stop] or is over [IccProfile.MAX_BYTES]. */
+    private fun iccIn(bytes: ByteArray, from: Long, end: Long, stop: Long): ByteArray =
+        if (end > stop || end - from > IccProfile.MAX_BYTES) ByteArray(0) else bytes.copyOfRange(from.toInt(), end.toInt())
+
+    /** A color specification box's method, precedence and approximation, a byte each, and its methods: a color space by number, a restricted ICC profile, any ICC profile. */
+    private const val COLR_HEADER = 3
+    private const val COLR_ENUMERATED = 1
+    private const val COLR_RESTRICTED = 2
+    private const val COLR_ANY_ICC = 3
 
     private class Box(val type: String, val content: Long, val end: Long)
 
@@ -337,7 +389,7 @@ object Jp2 {
         } else if (length == 0L) {
             return Box(type, at + 8, Long.MAX_VALUE)
         }
-        if (length < header) return null
+        if (length < header || length > Long.MAX_VALUE - at) return null
         return Box(type, at + header, at + length)
     }
 

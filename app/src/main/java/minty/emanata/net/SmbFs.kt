@@ -267,6 +267,11 @@ class SmbFs(private val share: Share) : RemoteFs {
         removeEntry(entryAt(smbPath(path)))
     }
 
+    override fun removeFile(path: String) {
+        require(path.trim('/').isNotEmpty()) { "Not deleting the share" }
+        removeEntry(Entry(smbPath(path), isDirectory = false, isLink = false))
+    }
+
     /** What is at [p], a link as itself rather than what it points to. */
     private fun entryAt(p: String): Entry = call { d ->
         d.open(

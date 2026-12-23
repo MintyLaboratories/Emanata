@@ -1,8 +1,13 @@
 package minty.emanata.ui
 
 import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.database.sqlite.SQLiteDatabase
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.Library
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
@@ -253,6 +258,65 @@ internal class FileJobsTransferTest : ShareJobsCase() {
             assertArrayEquals(bytes(900), at(book).readBytes())
         }
         FileClipboard.clear()
+    }
+
+    /** Copies folder Series of three books known to the index, the first kept, to another folder of the device, [alive] asked with the copy's path once it is in place; the ID kept, and the copy. */
+    private fun copySeries(alive: (String) -> Boolean): Triple<BookId, String, String> {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val id = keep(write(series, "01.cbz", 1))
+        for (n in 2..3) idOf(write(series, "0$n.cbz", n))
+        val card = folder("Card", false)
+        val copy = Transfer.child(card, "Series")
+        val heard = object : Heard() {
+            override val alive get() = !File(copy).exists() || alive(copy)
+        }
+        val item = FileClipboard.Item(series, true)
+        val outcome = jobs.transfer(FileClipboard.Clip(listOf(item), move = false), card, listOf(FileJobs.Plan(item, item.name)), heard)
+        assertEquals(1, (outcome as FileWork.Outcome.Done).count)
+        return Triple(id, series, copy)
+    }
+
+    @Test
+    fun aCopyCanceledOnceInPlaceIsReadOnlyForBooksSomethingIsKeptFor() {
+        val (id, series, copy) = copySeries { false }
+        assertEquals(listOf(id, null, null), (1..3).map { BookIds.last(Transfer.child(copy, "0$it.cbz")) })
+        delete(series)
+        assertFollowed(id, Transfer.child(copy, "01.cbz").replace(File.separatorChar, '/'))
+    }
+
+    /** However many books it copied. */
+    @Test
+    fun aCanceledCopyLooksUpWhatIsKeptOnce() {
+        var looks = 0
+        val counting = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val stored = super.getSharedPreferences(name, mode)
+                return object : SharedPreferences by stored {
+                    override fun getString(key: String, default: String?): String? {
+                        // Read here only to tell what is kept for every book.
+                        if (key == "no_repack") looks++
+                        return stored.getString(key, default)
+                    }
+                }
+            }
+        }
+        library = Library(counting)
+        jobs = newJobs()
+        copySeries { false }
+        assertEquals(1, looks)
+    }
+
+    @Test
+    fun theBooksOfACopiedFolderAreIndexedInOneWrite() {
+        fun stored(copy: String) = SQLiteDatabase.openDatabase(context.getDatabasePath("book_ids.db").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT path FROM ids", null).use { rows -> List(rows.count) { rows.moveToNext(); rows.getString(0) } }.count { it.startsWith(copy) }
+        }
+        val meanwhile = ArrayList<Int>()
+        val (_, _, copy) = copySeries { meanwhile += stored(it); true }
+        assertEquals(listOf(0, 0, 0), meanwhile)
+        assertEquals(3, stored(copy))
     }
 
     @Test

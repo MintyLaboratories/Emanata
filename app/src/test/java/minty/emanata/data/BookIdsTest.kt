@@ -1,6 +1,7 @@
 package minty.emanata.data
 
 import android.app.Application
+import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.FileEnds
@@ -130,6 +131,21 @@ class BookIdsTest {
         index.load()
         assertEquals(id, index.get(f.absolutePath, f.length(), f.lastModified()))
         assertEquals(id, index.last(f.absolutePath))
+    }
+
+    @Test
+    fun idsFoundTogetherAreKnownAtOnceAndWrittenOnceAllAreFound() {
+        val (a, b, c) = listOf("a.cbz", "b.cbz", "c.cbz").mapIndexed { i, name -> book(name, 70_000, seed = i) }
+        fun stored() = SQLiteDatabase.openDatabase(context.getDatabasePath("book_ids.db").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            db.rawQuery("SELECT path FROM ids", null).use { rows -> List(rows.count) { rows.moveToNext(); rows.getString(0) }.toSet() }
+        }
+        BookIds.together {
+            for (f in listOf(a, b, c)) assertEquals(BookIds.of(f), BookIds.known(f))
+            assertEquals(emptySet<String>(), stored())
+            BookIds.moved(a.path, a.path + ".new")
+            BookIds.removed(b.path)
+        }
+        assertEquals("as they are by then", setOf(a.path + ".new", c.path), stored())
     }
 
     @Test

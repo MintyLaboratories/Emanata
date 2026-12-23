@@ -684,10 +684,15 @@ object Remotes {
     }
 
     /** Deletes the file, link or empty folder at [path] ([RemoteFs.remove]). */
-    fun remove(path: String) {
+    fun remove(path: String) = removing(path) { it.remove(relOf(path)) }
+
+    /** Deletes the file at [path], just found to be one ([RemoteFs.removeFile]). */
+    fun removeFile(path: String) = removing(path) { it.removeFile(relOf(path)) }
+
+    private fun removing(path: String, block: (RemoteFs) -> Unit) {
         require(!isRoot(path)) { "Not deleting a share" }
         try {
-            Timing.span("share remove") { call(path) { it.remove(relOf(path)) } }
+            Timing.span("share remove") { call(path) { block(it) } }
         } finally {
             changedAt(path)
         }

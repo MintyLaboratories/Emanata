@@ -49,6 +49,9 @@ interface ArchiveReader : Closeable {
     /** The first [max] bytes of [entry], or all of a shorter one; a reader on a share fetches little more than them. */
     fun readHead(entry: ArchiveEntry, max: Int): ByteArray = read(entry) { BitmapUtils.readHead(it, max) }
 
+    /** True when [read]ing [entry] is known to ask no share for anything: the archive is a local file, or what holds [entry] is here already. */
+    fun atHand(entry: ArchiveEntry): Boolean = false
+
     /** The file holding [entry] alone, as it is, where it is one (a folder's file); null inside an archive. */
     fun looseFile(entry: ArchiveEntry): File? = null
 

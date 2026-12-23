@@ -61,6 +61,8 @@ class RarReader private constructor(
 
     override val incomplete: Boolean
 
+    override fun atHand(entry: ArchiveEntry): Boolean = remote == null
+
     /** The place of the header each entry's data follows among those libarchive walks (folders and links too): its own, or that of the entry it is a copy of. */
     private val ordinals: IntArray
 

@@ -166,7 +166,7 @@ class Transfer(
                     // Neither size nor time told: nothing tells it from another file.
                     !was.isDirectory && now.size < 0 && now.modified <= 0 -> undeleted = true
                     else -> {
-                        space.remove(path)
+                        if (was.isDirectory) space.remove(path) else space.removeFile(path)
                         gone += path
                     }
                 }

@@ -57,6 +57,8 @@ class TarReader(
         }
     }
 
+    override fun atHand(entry: ArchiveEntry): Boolean = remote == null
+
     /** Entry streams share the file's channel position, so reads are serialized. */
     @Synchronized
     override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = read(entry, Long.MAX_VALUE, block)

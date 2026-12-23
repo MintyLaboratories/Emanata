@@ -65,19 +65,54 @@ class BookIndex(context: Context) {
     /** Forgets every row but those of [keep]. Blocking. */
     fun clear(keep: Set<BookId> = emptySet()) = removeWhere { _, row -> BookId(row.id) !in keep }
 
+    /** Rows the current thread [put] in [together], not written yet, by path; null outside it. */
+    private val unwritten = ThreadLocal<LinkedHashMap<String, Row>?>()
+
+    /** Runs [block]; the rows it [put]s on this thread are known at once, and written in one transaction as it ends or fails. Blocking. */
+    fun <T> together(block: () -> T): T {
+        if (unwritten.get() != null) return block()
+        val rows = LinkedHashMap<String, Row>()
+        unwritten.set(rows)
+        try {
+            return block()
+        } finally {
+            unwritten.remove()
+            write(rows)
+        }
+    }
+
+    /** Stores [rows] by path, but for those moved, removed or replaced since they were [put]. */
+    private fun write(rows: Map<String, Row>) {
+        if (rows.isEmpty()) return
+        val map = loaded()
+        val db = store.helper.writableDatabase
+        db.beginTransaction()
+        try {
+            for ((path, row) in rows) if (map[path] === row) insert(db, path, row)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun insert(db: SQLiteDatabase, path: String, row: Row) {
+        val values = ContentValues(4).apply {
+            put(PATH, path)
+            put(SIZE, row.size)
+            put(MODIFIED, row.modified)
+            put(ID, row.id)
+        }
+        db.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     /** Remembers [id] for [path] at [size] and [modified]. Blocking. */
     fun put(path: String, size: Long, modified: Long, id: BookId) {
         val map = loaded()
         val known = map[path]
         if (known != null && known.size == size && known.modified == modified && known.id == id.value) return
-        map[path] = Row(size, modified, id.value)
-        val row = ContentValues(4).apply {
-            put(PATH, path)
-            put(SIZE, size)
-            put(MODIFIED, modified)
-            put(ID, id.value)
-        }
-        store.helper.writableDatabase.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE)
+        val row = Row(size, modified, id.value)
+        map[path] = row
+        unwritten.get()?.let { it[path] = row } ?: insert(store.helper.writableDatabase, path, row)
     }
 
     /** Re-points the rows of [old], a file or folder renamed or moved by the app, to [new]. Blocking. */
@@ -93,16 +128,7 @@ class BookIndex(context: Context) {
                 val to = new + p.removePrefix(old)
                 map[to] = row
                 db.delete(TABLE, "$PATH = ?", arrayOf(p))
-                db.insertWithOnConflict(
-                    TABLE, null,
-                    ContentValues(4).apply {
-                        put(PATH, to)
-                        put(SIZE, row.size)
-                        put(MODIFIED, row.modified)
-                        put(ID, row.id)
-                    },
-                    SQLiteDatabase.CONFLICT_REPLACE
-                )
+                insert(db, to, row)
             }
             db.setTransactionSuccessful()
         } finally {

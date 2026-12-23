@@ -62,6 +62,8 @@ class ExtractingReader(
         return file.inputStream().use(block)
     }
 
+    override fun atHand(entry: ArchiveEntry): Boolean = kept(entry) != null
+
     private fun fileOf(entry: ArchiveEntry) = File(dir, entry.index.toString())
 
     private fun kept(entry: ArchiveEntry): File? = fileOf(entry).takeIf { it.isFile }

@@ -22,6 +22,7 @@ import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.Waits
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -124,9 +125,23 @@ class ViewerActivityShareWaitTest {
      * nothing the open started still runs: no decode, no auto-crop measure, no job.
      * The reader then asks the share for nothing more on its own.
      */
-    private fun ViewerActivity.settled() = idleUntil("the first page shown, its scans let go, all the open started done") {
-        progress().visibility != View.VISIBLE && scansReleased() && openSettled() &&
-            pageAdapter?.let { !it.blankAt(pages().currentItem) && it.measures == 0 } == true
+    private fun ViewerActivity.settled() = idleUntil(SETTLED) { isSettled() }
+
+    private fun ViewerActivity.isSettled() = progress().visibility != View.VISIBLE && scansReleased() && openSettled() &&
+        pageAdapter?.let { !it.blankAt(pages().currentItem) && it.measures == 0 } == true
+
+    /** Waits as [settled]; how many items the pager had meanwhile, each time that changed. */
+    private fun ViewerActivity.layoutsUntilSettled(): List<Int> {
+        val looper = shadowOf(Looper.getMainLooper())
+        val counts = ArrayList<Int>()
+        awaitUntil(SETTLED) {
+            while (!looper.isIdle) {
+                looper.runOneTask()
+                pages().adapter?.itemCount?.let { if (it != counts.lastOrNull()) counts += it }
+            }
+            isSettled()
+        }
+        return counts
     }
 
     private fun ViewerActivity.note() = findViewById<View>(R.id.viewer_share_wait)
@@ -303,7 +318,108 @@ class ViewerActivityShareWaitTest {
         assertFalse(viewer.isFinishing)
     }
 
+    /** Its folder's listing tells its stat too. */
+    @Test
+    fun aBookOpensWithoutAskingForItsStatAlone() {
+        val viewer = launch()
+        viewer.settled()
+        assertEquals(1, fake.lists)
+        assertEquals(0, fake.stats)
+    }
+
+    /**
+     * Opens book Tale 003 of 16 pages, the 14th called a front cover by a ComicInfo.xml stored after
+     * the first [before] pages, until it settled; its file.
+     */
+    private fun openWithACoverInside(before: Int): File {
+        // On a share fast enough to read page sizes ahead.
+        Remotes.serve(listOf(FakeRemoteFs.share().copy(speed = ShareSpeed.FAST))) { fake }
+        Remotes.onMainThread = { Looper.getMainLooper().thread === Thread.currentThread() }
+        val pages = (1..16).map { i -> Fixtures.entry("Tale 003-%03d.png".format(i), noise(200, 300, i)) }
+        val info = "<ComicInfo><Pages>${(0..15).joinToString("") { "<Page Image=\"$it\"${if (it == 13) " Type=\"FrontCover\"" else ""}/>" }}</Pages></ComicInfo>"
+        val entries = pages.take(before) + Fixtures.entry("ComicInfo.xml", info.toByteArray()) + pages.drop(before)
+        val book = Fixtures.zip(File(tmp.root, "share/Tale 003.cbz"), *entries.toTypedArray())
+        launch("/net/s1/Tale 003.cbz").settled()
+        return book
+    }
+
+    /**
+     * Opens the book of [openWithACoverInside] again, its direction not detected, while the share
+     * holds back its ComicInfo.xml, until its first page shows. The hold, and the reader.
+     */
+    private fun reopenWithItsComicInfoHeld(): Pair<CountDownLatch, ViewerActivity> {
+        Prefs(ApplicationProvider.getApplicationContext()).detectDirection = false
+        val book = openWithACoverInside(before = 14)
+        val at = book.readBytes().toString(Charsets.ISO_8859_1).indexOf("ComicInfo.xml").toLong()
+        fake.slowReads = at until at + 13
+        val held = CountDownLatch(1).also { fake.slow = it }
+        val viewer = launch("/net/s1/Tale 003.cbz")
+        idleUntil("the first page shown") { viewer.progress().visibility != View.VISIBLE && viewer.pageAdapter?.blankAt(0) == false }
+        awaitHeld()
+        idleUntil("the pages decoded") { !viewer.busy }
+        assertFalse("its ComicInfo may lay it out again", viewer.openSettled())
+        return held to viewer
+    }
+
+    /** Opens the book of [openWithACoverInside] again; how many items its layouts had ([layoutsUntilSettled]), the share held until the reader is up so none goes unseen. */
+    private fun layoutsOnReopening(): List<Int> {
+        val held = CountDownLatch(1).also { fake.slow = it }
+        val viewer = launch("/net/s1/Tale 003.cbz")
+        held.release()
+        return viewer.layoutsUntilSettled()
+    }
+
+    private fun CountDownLatch.release() {
+        fake.slow = null
+        countDown()
+    }
+
+    @Test
+    fun aBookWhosePageSizesAreKnownShowsBeforeItsComicInfoIsRead() {
+        Prefs(ApplicationProvider.getApplicationContext()).twoPage = TwoPage.ON
+        val (held, viewer) = reopenWithItsComicInfoHeld()
+        assertEquals("[1][2 3]...[14 15][16]", 9, viewer.pages().adapter!!.itemCount)
+        held.release()
+        idleUntil("the cover laid out alone") { viewer.pages().adapter!!.itemCount == 10 }
+    }
+
+    @Test
+    fun aBookWhoseComicInfoWasReadForItsDirectionIsLaidOutByItAtOnce() {
+        Prefs(ApplicationProvider.getApplicationContext()).twoPage = TwoPage.ON
+        openWithACoverInside(before = 14)
+        assertEquals(listOf(10), layoutsOnReopening())
+    }
+
+    /** The zip's end, read as it opens, holds it. */
+    @Test
+    fun aBookWhoseComicInfoIsStoredLastIsLaidOutByItAtOnce() {
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.twoPage = TwoPage.ON
+        prefs.detectDirection = false
+        openWithACoverInside(before = 16)
+        assertEquals(listOf(10), layoutsOnReopening())
+    }
+
+    @Test
+    fun aStripShowsBeforeItsComicInfoIsReadAndIsPagedByItOnceChosen() {
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.twoPage = TwoPage.ON
+        prefs.perSeries = false
+        prefs.pageMode = "continuous"
+        prefs.readingDir = "ttb"
+        // No page size is read but those the book opens on.
+        prefs.saverScans = true
+        saveBattery()
+        val (held, viewer) = reopenWithItsComicInfoHeld()
+        assertEquals(View.VISIBLE, viewer.findViewById<View>(R.id.viewer_vertical).visibility)
+        ReaderSheet(viewer).tap(R.id.btn_dir_ltr).dialog.dismiss()
+        assertEquals("[1][2 3]...[14 15][16]", 9, viewer.pages().adapter!!.itemCount)
+        held.release()
+        idleUntil("the cover laid out alone") { viewer.pages().adapter!!.itemCount == 10 }
+    }
+
     private companion object {
         const val PAGES = 16
+        const val SETTLED = "the first page shown, its scans let go, all the open started done"
     }
 }

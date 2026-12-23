@@ -442,6 +442,9 @@ class RemoteChannel(
         from until stop
     }
 
+    /** True while kept runs hold the [length] bytes from [start], up to the file's end: a stream of them ([streamAt]) asks the share for nothing. */
+    fun keeps(start: Long, length: Long): Boolean = unkept(start, minOf(size, start + length)).isEmpty()
+
     private fun counted(ahead: Boolean) = synchronized(keptLock) {
         fetches++
         if (ahead) aheads++

@@ -165,6 +165,16 @@ class SmbFsWriteTest {
         assertEquals(listOf("b.cbz"), dir.list()!!.toList())
     }
 
+    @Test
+    fun aFileKnownToBeOneIsOpenedOnceToBeDeleted() {
+        create("a.cbz", ByteArray(4))
+        val asked = ArrayList<String>()
+        files.refuse = { asked += it; null }
+        fs.removeFile("a.cbz")
+        assertEquals(listOf("open a.cbz"), asked.filter { it.startsWith("open") })
+        assertEquals(0, dir.list()!!.size)
+    }
+
     /** On a server with streams, `a.cbz: 1` would be written into `a.cbz`, listed nowhere. */
     @Test
     fun namesTheShareCannotHoldAreNeverSent() {

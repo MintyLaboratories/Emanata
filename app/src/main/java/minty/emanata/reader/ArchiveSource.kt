@@ -282,10 +282,15 @@ class ArchiveSource(
      * a solid archive, [cheapOnly] reads only those stored before the first page.
      */
     override fun comicInfo(cheapOnly: Boolean): ComicInfo? =
-        if (cheapOnly) cheapInfo else withRoot { ComicInfo.read(it) }
+        if (cheapOnly) cheapInfo.value else withRoot { ComicInfo.read(it) }
 
     /** What [comicInfo] reads cheaply, kept: opening a book asks for it more than once. */
-    private val cheapInfo: ComicInfo? by lazy { withRoot { ComicInfo.read(it, before = cheapBefore(it)) } }
+    private val cheapInfo: Lazy<ComicInfo?> = lazy { withRoot { ComicInfo.read(it, before = cheapBefore(it)) } }
+
+    override fun comicInfoAtHand(): Boolean = cheapInfo.isInitialized() || withRoot { reader ->
+        val before = cheapBefore(reader)
+        ComicInfo.entriesOf(reader).all { it.index >= before || reader.atHand(it) }
+    }
 
     override val nameCharset: Charset? = slots[0].reader?.nameCharset
 

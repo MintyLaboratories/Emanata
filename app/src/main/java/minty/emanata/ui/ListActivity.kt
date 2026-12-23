@@ -3405,7 +3405,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
             }
             out
-        } catch (e: java.io.IOException) {
+        } catch (e: Exception) {
+            // Not only I/O: the other app may have given no access, and its provider may throw anything.
+            Log.w(TAG, "a document handed in cannot be read", e)
             out.delete()
             null
         }

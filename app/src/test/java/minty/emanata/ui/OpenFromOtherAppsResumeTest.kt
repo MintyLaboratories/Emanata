@@ -21,6 +21,7 @@ import minty.emanata.data.ResumeMode
 import org.json.JSONArray
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -30,6 +31,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
@@ -108,6 +110,15 @@ class OpenFromOtherAppsResumeTest {
     private fun storedName(key: String, id: BookId): String {
         val rows = JSONArray(context.getSharedPreferences("library", 0).getString(key, "[]"))
         return (0 until rows.length()).map(rows::getJSONObject).single { it.getString("id") == id.hex }.getString("name")
+    }
+
+    @Test
+    fun aBookHandedInWithoutAccessSaysItCannotBeOpened() {
+        val uri = Uri.parse("content://elsewhere.documents/document/copy.cbz")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { throw SecurityException("Permission Denial") }
+        val list = Robolectric.buildActivity(ListActivity::class.java, Intent(Intent.ACTION_VIEW, uri)).setup().get()
+        idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() == context.getString(R.string.error_open) }
+        assertNull(shadowOf(list).nextStartedActivity)
     }
 
     @Test

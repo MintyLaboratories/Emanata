@@ -3,10 +3,12 @@ package minty.emanata.ui
 import android.Manifest
 import android.app.Activity
 import android.app.Application
+import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Environment
+import android.provider.MediaStore
 import android.view.View
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -32,6 +34,8 @@ import org.robolectric.fakes.RoboMenuItem
 import org.robolectric.shadows.ShadowMediaScannerConnection
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.io.IOException
+import java.io.OutputStream
 
 /** Save page and Crop page put pictures where galleries show them, on every Android version. */
 @RunWith(RobolectricTestRunner::class)
@@ -77,7 +81,7 @@ class SavePictureTest {
     }
 
     private fun saveCrop(): CropActivity {
-        val page = tmp.newFile("page.png").apply { writeBytes(TestImages.png(26, 40)) }
+        val page = File(tmp.newFolder(), "page.png").apply { writeBytes(TestImages.png(26, 40)) }
         val intent = Intent(context, CropActivity::class.java).putExtra(CropActivity.EXTRA_PATH, page.absolutePath)
         val crop = Robolectric.buildActivity(CropActivity::class.java, intent).setup().get()
         val progress = crop.findViewById<View>(R.id.crop_progress)
@@ -122,6 +126,24 @@ class SavePictureTest {
             val values = shadowOf(context.contentResolver).insertStatements.last().contentValues
             assertEquals("Pictures/Emanata", values.getAsString("relative_path"))
             assertTrue(values.getAsString("_display_name").startsWith(prefix))
+        }
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun fullStorageIsNamedAsTheReason() {
+        for ((save, said) in listOf<Pair<() -> Activity, String>>({ savePage() } to "Couldn't save the page", { saveCrop() } to "Couldn't save the crop")) {
+            for ((message, reason) in listOf("write failed: ENOSPC (No space left on device)" to ": Not enough free space", "write failed: EIO (I/O error)" to "")) {
+                ShadowToast.reset()
+                val resolver = shadowOf(context.contentResolver)
+                val stopped = object : OutputStream() {
+                    override fun write(b: Int) = throw IOException(message)
+                }
+                // The pictures inserted are numbered from 1.
+                for (id in 1L..4L) resolver.registerOutputStream(ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), stopped)
+                save()
+                assertEquals(said + reason, toastShown())
+            }
         }
     }
 

@@ -5838,9 +5838,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val name = fileSafeName(page)
         holdProgress()
         lifecycleScope.launch {
+            var step = R.string.error_load
             val outcome = withContext(AppDispatchers.io) {
                 runCatching {
                     val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
+                    step = if (share) R.string.page_share_failed else R.string.page_save_failed
                     if (share) shareUri(bitmap, name) else {
                         pictures.save(bitmap, name)
                         null
@@ -5849,8 +5851,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             releaseProgress()
             val uri = outcome.getOrNull()
+            val failure = outcome.exceptionOrNull()
             when {
-                outcome.isFailure -> toast(R.string.error_load)
+                failure != null -> toast(PictureSaver.failure(this@ViewerActivity, step, failure))
                 share && uri != null -> startActivity(
                     Intent.createChooser(
                         Intent(Intent.ACTION_SEND)
@@ -5871,7 +5874,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         dir.mkdirs()
         dir.listFiles()?.forEach { runCatching { it.delete() } } // keep only the latest shared page
         val out = File(dir, "$name.png")
-        out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        out.outputStream().use { bitmap.writePng(it) }
         return FileProvider.getUriForFile(this, "$packageName.files", out)
     }
 
@@ -5954,23 +5957,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         holdProgress()
         lifecycleScope.launch {
-            val bitmap = withContext(AppDispatchers.io) {
-                try {
-                    src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
-                } catch (t: Throwable) {
-                    null
+            val outcome = withContext(AppDispatchers.io) {
+                runCatching {
+                    val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
+                    File(cacheDir, "crop_src.png").also { out -> out.outputStream().use { bitmap.writePng(it) } }
                 }
             }
-            val outFile = if (bitmap == null) null else withContext(AppDispatchers.io) {
-                runCatching {
-                    val out = File(cacheDir, "crop_src.png")
-                    out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    out
-                }.getOrNull()
-            }
             releaseProgress()
-            if (outFile == null) {
-                toast(R.string.error_load)
+            val outFile = outcome.getOrElse {
+                toast(PictureSaver.failure(this@ViewerActivity, R.string.error_load, it))
                 return@launch
             }
             cropSource = outFile

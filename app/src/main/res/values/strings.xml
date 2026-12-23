@@ -1417,6 +1417,11 @@
     <string name="duration_minutes_seconds">%1$d min %2$d s</string>
     <string name="menu_share_page">Share this page</string>
     <string name="menu_save_page">Save page to gallery</string>
+    <string name="page_save_failed">Couldn\'t save the page</string>
+    <string name="page_share_failed">Couldn\'t share the page</string>
+    <!-- %1$s: what failed, as "Couldn't save the page"; %2$s: why, as "Not enough free space". -->
+    <string name="failed_because">%1$s: %2$s</string>
+    <string name="no_free_space">Not enough free space</string>
     <string name="page_saved">Saved to Pictures/Emanata</string>
     <string name="picture_no_access">Not saved: Emanata has no access to files</string>
     <string name="menu_hide_page">Hide this page</string>

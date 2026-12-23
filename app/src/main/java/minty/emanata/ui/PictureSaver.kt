@@ -2,17 +2,22 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.content.ContentValues
+import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.annotation.StringRes
 import minty.emanata.R
+import minty.emanata.files.FileFault
 import java.io.File
+import java.io.FilterOutputStream
 import java.io.IOException
 import java.io.OutputStream
 
@@ -51,7 +56,7 @@ class PictureSaver(private val activity: ComponentActivity) {
         val resolver = activity.contentResolver
         val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Could not create the picture")
         try {
-            resolver.openOutputStream(uri)!!.use { write(bitmap, it) }
+            resolver.openOutputStream(uri)!!.use { bitmap.writePng(it) }
             resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
         } catch (t: Throwable) {
             resolver.delete(uri, null, null)
@@ -65,7 +70,7 @@ class PictureSaver(private val activity: ComponentActivity) {
         dir.mkdirs()
         val out = File(dir, file)
         try {
-            out.outputStream().use { write(bitmap, it) }
+            out.outputStream().use { bitmap.writePng(it) }
         } catch (t: Throwable) {
             out.delete()
             throw t
@@ -74,12 +79,36 @@ class PictureSaver(private val activity: ComponentActivity) {
         MediaScannerConnection.scanFile(activity.applicationContext, arrayOf(out.path), arrayOf(TYPE), null)
     }
 
-    private fun write(bitmap: Bitmap, out: OutputStream) {
-        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)) throw IOException("Could not write the picture")
-    }
+    companion object {
+        private const val TAG = "PictureSaver"
+        private const val FOLDER = "Emanata"
+        private const val TYPE = "image/png"
 
-    private companion object {
-        const val FOLDER = "Emanata"
-        const val TYPE = "image/png"
+        /** [what] could not be done, and that storage is full where [error] says so; [error] goes to the log. */
+        fun failure(context: Context, @StringRes what: Int, error: Throwable): String {
+            Log.w(TAG, "A picture failed", error)
+            val text = context.getString(what)
+            return if (FileFault.full(error)) context.getString(R.string.failed_because, text, context.getString(R.string.no_free_space)) else text
+        }
     }
+}
+
+/** Writes this as a PNG to [out]; throws what stopped [out], which [Bitmap.compress] itself keeps quiet about. */
+internal fun Bitmap.writePng(out: OutputStream) {
+    var stopped: IOException? = null
+    val watched = object : FilterOutputStream(out) {
+        override fun write(b: Int) = watch { out.write(b) }
+        override fun write(b: ByteArray, off: Int, len: Int) = watch { out.write(b, off, len) }
+        override fun flush() = watch { out.flush() }
+
+        private fun watch(write: () -> Unit) = try {
+            write()
+        } catch (e: IOException) {
+            stopped = stopped ?: e
+            throw e
+        }
+    }
+    val done = compress(Bitmap.CompressFormat.PNG, 100, watched)
+    stopped?.let { throw it }
+    if (!done) throw IOException("Could not write the picture")
 }

@@ -46,6 +46,7 @@ internal class FakeSmbFiles(private val dir: File) {
         return when (command) {
             CREATE -> "open ${nameAt(r, 44, 46)}"
             CLOSE -> (if (open[r.getLong(BODY + 8)]?.deleteOnClose == true) "delete " else "close ") + path(8)
+            FLUSH -> "flush ${path(8)}"
             READ -> "read ${path(16)}"
             WRITE -> "write ${path(16)}"
             QUERY_INFO -> "stat ${path(24)}"
@@ -63,7 +64,7 @@ internal class FakeSmbFiles(private val dir: File) {
         refuse(label(command, r)!!)?.let { return Reply(it) }
         if (command == CREATE) return create(r)
         val at = when (command) {
-            CLOSE, QUERY_DIRECTORY -> 8
+            CLOSE, FLUSH, QUERY_DIRECTORY -> 8
             QUERY_INFO -> 24
             else -> 16
         }
@@ -75,6 +76,7 @@ internal class FakeSmbFiles(private val dir: File) {
                 if (o.deleteOnClose) if (o.asLink) links -= rel(o.file) else o.file.delete()
                 Reply(0, body(60) { putShort(60) })
             }
+            FLUSH -> Reply(0, body(4) { putShort(4) })
             READ -> read(r, o)
             WRITE -> write(r, o)
             QUERY_INFO -> info(r, o)
@@ -234,6 +236,7 @@ internal class FakeSmbFiles(private val dir: File) {
 
         private const val CREATE = 5
         private const val CLOSE = 6
+        private const val FLUSH = 7
         private const val READ = 8
         private const val WRITE = 9
         private const val QUERY_DIRECTORY = 14
@@ -269,6 +272,6 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val NOT_A_DIRECTORY = 0xC0000103L
         private const val END_OF_FILE = 0xC0000011L
         private const val FILE_CLOSED = 0xC0000128L
-        private const val NOT_SUPPORTED = 0xC00000BBL
+        const val NOT_SUPPORTED = 0xC00000BBL
     }
 }

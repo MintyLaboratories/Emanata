@@ -74,6 +74,28 @@ class SmbFsWriteTest {
         assertEquals(3_000_000_000L / 4096 * 4096, fs.space()!!.first)
     }
 
+    /** A move deletes its source once the copy is written: the server has it on its disk by then. */
+    @Test
+    fun whatIsWrittenIsFlushedOnTheWayAndBeforeItIsClosed() {
+        create("a.cbz", ByteArray(130 shl 20))
+        val steps = server.events.filter { it.endsWith(" a.cbz") }
+        val written = steps.joinToString(" ") { it.substringBefore(' ') }.split("flush").map { part -> part.split(' ').count { it == "write" } }
+        assertEquals("$written", 4, written.size)
+        // Of 130 MB, 64, 64, the rest, then nothing.
+        assertEquals("$written", listOf(written[0], written[0], written[0] / 32, 0), written)
+        assertTrue("$written", written[0] >= 64)
+        assertEquals("close a.cbz", steps.last())
+    }
+
+    @Test
+    fun aServerThatFlushesNothingTakesFilesButOneThatFailsToDoesNot() {
+        files.refuse = { if (it == "flush a.cbz") FakeSmbFiles.NOT_SUPPORTED else null }
+        create("a.cbz", ByteArray(5))
+        assertEquals(5L, File(dir, "a.cbz").length())
+        files.refuse = { if (it == "flush b.cbz") FakeSmbFiles.DISK_FULL else null }
+        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { create("b.cbz", ByteArray(5)) }.why)
+    }
+
     @Test
     fun aFileTakesTheTimeItIsGiven() {
         create("a.cbz", ByteArray(3))

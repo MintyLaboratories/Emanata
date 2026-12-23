@@ -179,7 +179,8 @@ class SmbFs(private val share: Share) : RemoteFs {
 
     /**
      * Written in [WRITE_BYTES] pieces, each marking the connection as used; never repeated, as
-     * [input] is consumed. Closed before it counts as written: a server may tell only then what it could not store.
+     * [input] is consumed. On the server's disk ([flush]) and closed before it counts as written: a
+     * server may tell only then what it could not store.
      */
     override fun create(path: String, input: InputStream, length: Long) = busy {
         checkName(path)
@@ -194,18 +195,33 @@ class SmbFs(private val share: Share) : RemoteFs {
         try {
             val buffer = ByteArray(WRITE_BYTES)
             var at = 0L
+            var flushed = 0L
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
                 if (n == 0) continue
                 once { file.write(buffer, at, 0, n) }
                 at += n
+                if (at - flushed >= FLUSH_BYTES) {
+                    flush(file)
+                    flushed = at
+                }
             }
+            flush(file)
         } catch (e: Throwable) {
             runCatching { file.close() }
             throw e
         }
         once { file.close() }
+    }
+
+    /** Has the server store what [file] was written on its disk, where it takes such a request. */
+    private fun flush(file: SmbFile) = once {
+        try {
+            file.flush()
+        } catch (e: SMBApiException) {
+            if (e.statusCode !in NO_FLUSH_STATUSES) throw e
+        }
     }
 
     override fun setModified(path: String, time: Long) = change({ false }) { d ->
@@ -1061,6 +1077,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         /** How much a write sends at a time. */
         private const val WRITE_BYTES = 1 shl 20
 
+        /** How much is written at most before it is flushed: little enough for a slow disk to store within the wait for an answer. */
+        private const val FLUSH_BYTES = 64L shl 20
+
         /** How much one server-side copy request copies, so progress shows and canceling is heard. */
         private const val COPY_BYTES = 16L shl 20
 
@@ -1209,6 +1228,9 @@ class SmbFs(private val share: Share) : RemoteFs {
                 throw failed(e).first
             }
         }
+
+        /** What servers answer that flush nothing on request: not supported, not implemented, no such request. */
+        private val NO_FLUSH_STATUSES = setOf(NtStatus.STATUS_NOT_SUPPORTED.value, NtStatus.STATUS_NOT_IMPLEMENTED.value, 0xC0000010L)
 
         /** What a server answers for a session or share it turns down. */
         private val DENIED_STATUSES = setOf(

@@ -2,15 +2,19 @@ package minty.emanata.data
 
 import android.content.Context
 import minty.emanata.ai.ProcessedStore
+import minty.emanata.compact.NewPages
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.net.FileEnds
 import minty.emanata.net.Listings
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.Remotes
+import minty.emanata.reader.HiddenPages
 import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
+import minty.emanata.reader.PageSource
 import minty.emanata.reader.PreviewStore
+import minty.emanata.reader.StoredPages
 import minty.emanata.util.CacheFiles
 import java.io.File
 
@@ -108,6 +112,41 @@ object BookCaches {
         PageSeams(PageSeams.dirIn(cacheDir)).carry(from, same.oldNames, to, same.newNames, map, move)
         PreviewStore.carry(PreviewStore.dirIn(cacheDir), from, same.oldNames, to, same.newNames, map, move)
         if (count == same.newNames.size && map.indices.all { map[it] == it }) BookFactsCache(app).carry(old, new, move)
+    }
+
+    /**
+     * Gives book [new], whose pages show what those of book [old] ([oldNames]) did at other
+     * sizes, page `i` as page [moves]`[i]` of [newNames], what still holds of them: the seams
+     * and the pages seen; with [facts] the book's facts too, when no page was left out. [old] keeps it all. Blocking.
+     */
+    fun carryPictures(context: Context, old: BookId, oldNames: List<String>, new: BookId, newNames: List<String>, moves: IntArray, facts: Boolean) {
+        val app = context.applicationContext
+        if (moves.size != oldNames.size) return
+        PageSeams(PageSeams.dirIn(app.cacheDir)).carry(keyOf(old), oldNames, keyOf(new), newNames, moves, move = false)
+        if (facts && moves.size == newNames.size && moves.indices.all { moves[it] == it }) BookFactsCache(app).carry(old, new, move = false)
+    }
+
+    /**
+     * Keeps for book [id] what is known of its [pages] from making them: their sizes and seams,
+     * those across the pages [hidden] in it (its scanner tags too with [tags]) as well, so that a
+     * reader need not read the pages for them. Blocking.
+     */
+    fun keep(context: Context, id: BookId, pages: NewPages, hidden: Set<Int>, tags: Boolean) {
+        val cacheDir = context.applicationContext.cacheDir
+        fun stored(source: PageSource) = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), keyOf(id), source)
+        val all = stored(pages)
+        all.writeSizes(pages.sizes.toTypedArray())
+        val seams = all.readSeams()
+        val ltr = pages.seams.of(rightToLeft = false)
+        val rtl = pages.seams.of(rightToLeft = true)
+        for (i in ltr.indices) seams.set(i, ltr[i] ?: continue, rtl[i] ?: continue)
+        if (seams.anyChecked) all.writeSeams(seams)
+        val shown = HiddenPages.wrap(pages, hidden, tags)
+        if (shown === pages) return
+        val across = stored(shown)
+        val found = across.readSeams()
+        NewPages.seamsOf(shown, found)
+        if (found.anyChecked) across.writeSeams(found)
     }
 
     /** The cache key of book [id]'s contents, as [BookIds.keyOf] makes it. */

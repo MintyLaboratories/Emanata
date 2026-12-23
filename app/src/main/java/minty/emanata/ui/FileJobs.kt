@@ -67,6 +67,7 @@ import minty.emanata.reader.ImageKind
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PreviewStore
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Formats
 import kotlinx.coroutines.asExecutor
@@ -720,6 +721,9 @@ internal class FileJobs(
             return work::make
         }
 
+        /** Keeps the sides of [page], a page of the current book as read, for the seams of the new one ([Compactor.Request.sides]). */
+        fun sides(page: ByteArray): () -> SpreadSeams.Sides? = work!!.sides(page)
+
         /** Learns how fast the files of a book in [container] are read and written; its pages teach by themselves ([UpscaleEstimate.learn]), and its whole time, waits and all, nothing. */
         fun meter(container: Container): Compactor.Meter {
             val meter = BookMeter(ConvertRates.get(app), ConvertOp.UPSCALE, WorkRates.DEVICE, container)
@@ -859,9 +863,16 @@ internal class FileJobs(
                     // Kept on the device until the data has followed, should the app stop in between.
                     val handover = id?.takeIf { it != newId }
                         ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same, noAi = upscaling != null)) }
+                    // The new pages show the same pictures. What is embedded may tell another direction than the book's facts.
+                    if (upscaling != null && id != null) runCatching {
+                        BookCaches.carryPictures(app, id, pageNames(listed), newId, result.pages.names, result.moves, facts = embed == null)
+                    }
                     swap()
                     follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
-                    if (upscaling != null) library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
+                    if (upscaling != null) {
+                        library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
+                        keepPages(newId, result)
+                    }
                     handover?.let(handovers::remove)
                 }
                 if (upscaling != null) upscaling.place(book, result, ::put) else OpenBooks.unlessOpen(path, ::put)
@@ -986,7 +997,8 @@ internal class FileJobs(
                     embedding(Remotes.file(path)) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
                 },
                 carry = stamp(), growth = upscaling?.growth ?: Compactor.GROWTH, ready = upscaling?.ready ?: 0,
-                weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE
+                weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE,
+                sides = upscaling?.let { it::sides }
             )
             val open = {
                 (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw IOException("Not an archive: ${File(path).name}"))
@@ -1128,7 +1140,10 @@ internal class FileJobs(
                                 }
                                 val book = BookRef(newId, result.file.absolutePath)
                                 library.carryFolder(plan.folder, byPage.toList(), book, result.pageCount, shared, keep = plan.keepFolder)
-                                if (upscaling != null) library.setAiPicks(book, AiPicks.NONE)
+                                if (upscaling != null) {
+                                    library.setAiPicks(book, AiPicks.NONE)
+                                    keepPages(newId, result)
+                                }
                             }
                         }
                         // Neither an image nor the file replaced open meanwhile: the reader waits.
@@ -1148,7 +1163,7 @@ internal class FileJobs(
                         embed = embed?.let { e ->
                             embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
                         },
-                        carry = stamp()
+                        carry = stamp(), sides = upscaling?.let { it::sides }
                     )
                     val began = System.nanoTime()
                     val result = when (val made = compactor.run(request, { FolderReader(files, dir) }, progress)) {
@@ -1190,6 +1205,11 @@ internal class FileJobs(
         }
         return failure?.let { FileWork.Outcome.Failed(it, done + unchanged, plans.size, gone, summary()) }
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
+    }
+
+    /** Keeps what is known of the pages of upscaled book [id] from making them ([result]), its hidden ones as the library has them now: only caches, so nothing fails for them. */
+    private fun keepPages(id: BookId, result: Compactor.Result.Rebuilt) {
+        runCatching { BookCaches.keep(app, id, result.pages, library.hiddenPages(id), prefs.hideScannerTags) }
     }
 
     /** True when folder [dir] holds what is packed of it still, and nothing more to pack: [files], each as it was ([stats], size and time). */
@@ -1494,6 +1514,12 @@ internal class FileJobs(
         /** How much of an upscaled book's work its pages are, in percent: next to all of it. */
         const val UPSCALE_SHARE = 98
 
+        /** The pages among the files its reader lists as [entries], in the book's order. */
+        fun pagesOf(entries: List<ArchiveEntry>): List<ArchiveEntry> = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
+
+        /** The names of [pagesOf] [entries]. */
+        fun pageNames(entries: List<ArchiveEntry>): List<String> = pagesOf(entries).map { it.path }
+
         /**
          * The pages of a book whose files its reader lists as [entries] that came out
          * byte-identical in its rebuilt file [part], book page `i` as page [moves]`[i]`: sizes
@@ -1501,7 +1527,7 @@ internal class FileJobs(
          * those the rebuild [copied] as read. Null when none is, or the pages do not line up.
          */
         fun samePages(entries: List<ArchiveEntry>, part: File, moves: IntArray, copied: Set<Int>): BookCaches.SamePages? {
-            val old = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
+            val old = pagesOf(entries)
             if (old.size != moves.size) return null
             val files = ZipFile(part).use { zip -> zip.entries().asSequence().filter { !it.isDirectory }.toList() }
             val new = Compactor.pagesOf(files.map { it.name to it.size }).map { files[it] }

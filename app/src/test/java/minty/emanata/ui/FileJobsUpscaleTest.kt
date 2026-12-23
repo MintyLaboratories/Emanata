@@ -130,7 +130,9 @@ class FileJobsUpscaleTest {
         z.entries().toList().filter { it.name.endsWith(".jxl") }.map { e -> FakeJxl().info(z.getInputStream(e).readBytes())!!.let { listOf(it.width, it.height) } }
     }
 
-    private val kept get() = UpscaledPages.dirIn(context.cacheDir).listFiles().orEmpty().toList()
+    /** The pages kept, and all that is. */
+    private val kept get() = everything.filter { it.extension == "jxl" }
+    private val everything get() = UpscaledPages.dirIn(context.cacheDir).listFiles().orEmpty().toList()
 
     private fun noneLeftBehind() {
         assertTrue(tmp.root.list()!!.none { it.endsWith(".part") })
@@ -163,7 +165,7 @@ class FileJobsUpscaleTest {
         assertEquals(1, library.historyFor(now)!!.page)
         assertEquals("no AI on pages that have been through it", AiPicks.NONE, library.aiPicks(now))
         assertEquals("its models closed", 1, ai.closed)
-        assertTrue("no page kept once in place", kept.isEmpty())
+        assertTrue("no page kept once in place", everything.isEmpty())
         assertTrue(jobs.handovers.entries().isEmpty())
         noneLeftBehind()
 
@@ -194,7 +196,7 @@ class FileJobsUpscaleTest {
         assertEquals("only the three pages left", 6, ai.made)
         assertEquals(book.absolutePath, done.path)
         assertEquals(List(6) { listOf(24, 36) }, sizes(book))
-        assertTrue(kept.isEmpty())
+        assertTrue(everything.isEmpty())
         assertEquals("closed after each run", 2, ai.closed)
     }
 

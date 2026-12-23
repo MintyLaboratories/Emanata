@@ -617,6 +617,40 @@ class FolderPickerTest {
         assertTrue(dialog.isShowing)
     }
 
+    /** The drive is served as a share, whose listing can be held. */
+    @Test
+    fun aDrivePulledOutWhileItsFolderIsReadLeadsToStorage() {
+        File(root, "Alpha").mkdirs()
+        val (fake, share) = share()
+        val usb = StorageRoot(share.path, "Drive A", StorageRoot.Kind.USB)
+        val device = StorageRoots.list(context).filter { it.kind == StorageRoot.Kind.DEVICE }
+        var mounted = device + usb
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, listRoots = { mounted }) {}
+        picker.browseFrom(root.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage")
+        dialog.tapRow("..")
+        waitFor(dialog, "Storage devices")
+
+        val gate = CountDownLatch(1)
+        fake.slow = gate
+        try {
+            dialog.tapRow("Drive A")
+            awaitUntil("the drive asked for its folders") { fake.held.get() == 1 }
+            val read = picker.browser!!.reading!!
+            mounted = device
+            volumesChange()
+            assertTrue("its read is dropped", read.isCancelled)
+            waitFor(dialog, "Storage")
+            assertEquals("Drive A was removed", ShadowToast.getTextOfLatestToast())
+            assertEquals(1, ShadowToast.shownToastCount())
+            assertEquals(listOf("Alpha"), dialog.rows())
+        } finally {
+            gate.countDown()
+        }
+    }
+
     @Test
     fun theVolumeListLeavesSharesOutAndOkPicksAVolume() {
         val (_, share) = share()

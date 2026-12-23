@@ -136,6 +136,18 @@ class OpdsCatalogTest {
     }
 
     @Test
+    fun aBookThatLeftTheFirstListIsReadOn() {
+        fun list(vararg ids: Int) = server.feed("", "Books", *ids.map { server.book("urn:$it", "B$it", server.file("/f/$it.cbz")) }.toTypedArray())
+        for (i in 1..3) web.file("books.example", "/f/$i.cbz", zip(4, from = 10 * i))
+        serve()
+        list(1, 2)
+        val top = page(first)
+        list(2, 3)
+        assertEquals(listOf("B2.cbz", "B3.cbz"), page(first).folder!!.books.map { it.name })
+        open(top, "B1.cbz").use { assertArrayEquals(image(10), it.pageBytes(0)) }
+    }
+
+    @Test
     fun aBookKeepsItsNameWhateverItsTitleBecomes() {
         val key = series(server.book("1", "One", server.file("/f/1.cbz")), server.book("2", "Two", server.file("/f/2.cbz"))).folder!!.key
         // As a server marking progress in titles does, and one listing the book to go on with first.

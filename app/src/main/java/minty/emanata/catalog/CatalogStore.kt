@@ -10,6 +10,7 @@ import java.io.File
 /**
  * The books of a catalog's folders as last listed, one JSON file per folder under [dir], so a
  * book in History or Favorites is known, and opens, without its list being asked for again.
+ * Books their list no longer names are kept beside them ([CatalogFolder.past]).
  * [secrets] (what of the catalog's address may be a key) are never written ([Veil]). The
  * folders used longest ago go once there are more than [maxFolders].
  */
@@ -30,16 +31,19 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
         return found
     }
 
-    /** Keeps [folder], its first [MAX_BOOKS] books, in place of what was kept of it: sizes found out before stay for books not changed since, and Book IDs of their files for those of the same identity. */
+    /** Keeps [folder], its first [MAX_BOOKS] books and [MAX_PAST] past ones, in place of what was kept of it: sizes found out before stay for books not changed since, and Book IDs of their files for those of the same identity. */
     @Synchronized
     fun put(folder: CatalogFolder) {
-        val known = get(folder.key)?.books.orEmpty().associateBy { it.name }
-        val books = folder.books.take(MAX_BOOKS).map { b ->
+        val known = get(folder.key)?.let { it.books + it.past }.orEmpty().associateBy { it.name }
+        fun List<CatalogBook>.asKnown() = map { b ->
             val before = known[b.name] ?: return@map b
             val same = before.original == b.original && before.about == b.about && before.modified == b.modified
             b.copy(size = if (b.size < 0 && same) before.size else b.size, fileId = b.fileId ?: before.fileId?.takeIf { before.identity == b.identity })
         }
-        val kept = folder.copy(books = books)
+        val kept = folder.copy(
+            books = folder.books.take(MAX_BOOKS).asKnown(), past = folder.past.take(MAX_PAST).asKnown(),
+            forgot = folder.forgot || folder.books.size > MAX_BOOKS || folder.past.size > MAX_PAST
+        )
         if (kept == memory[folder.key]) return
         write(kept)
         trim()
@@ -54,8 +58,9 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
     @Synchronized
     private fun edit(key: String, name: String, change: (CatalogBook) -> CatalogBook) {
         val folder = get(key) ?: return
-        val books = folder.books.map { if (it.name == name) change(it) else it }
-        if (books != folder.books) write(folder.copy(books = books))
+        fun List<CatalogBook>.changed() = map { if (it.name == name) change(it) else it }
+        val changed = folder.copy(books = folder.books.changed(), past = folder.past.changed())
+        if (changed != folder) write(changed)
     }
 
     private fun write(folder: CatalogFolder) {
@@ -87,7 +92,9 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
 
     private fun json(folder: CatalogFolder) = JSONObject()
         .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name).put("whole", folder.whole).put("alone", folder.alone).putOpt("ref", folder.ref)
-        .put("books", JSONArray().also { out -> folder.books.forEach { out.put(json(it)) } })
+        .put("books", json(folder.books)).put("past", json(folder.past)).put("forgot", folder.forgot)
+
+    private fun json(books: List<CatalogBook>) = JSONArray().also { out -> books.forEach { out.put(json(it)) } }
 
     private fun json(b: CatalogBook) = JSONObject().put("name", b.name).put("title", veiled(b.title)).put("id", veiled(b.identity))
         .putOpt("original", b.original?.let(::veiled)).put("size", b.size).put("about", b.about).put("modified", b.modified)
@@ -101,10 +108,12 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
         })
 
     private fun read(o: JSONObject): CatalogFolder {
-        val books = o.getJSONArray("books")
+        fun books(name: String) = o.getJSONArray(name).let { all -> List(all.length()) { book(all.getJSONObject(it)) } }
+        // Refs hold no key: they are kept as they are.
+        fun ref(name: String) = if (o.has(name)) o.getString(name) else null
         return CatalogFolder(
-            o.getString("key"), unveiled(o.getString("title")), List(books.length()) { book(books.getJSONObject(it)) }, Follows.valueOf(o.getString("follows")),
-            o.getBoolean("whole"), o.getBoolean("alone"), if (o.has("ref")) o.getString("ref") else null
+            o.getString("key"), unveiled(o.getString("title")), books("books"), Follows.valueOf(o.getString("follows")),
+            o.getBoolean("whole"), o.getBoolean("alone"), ref("ref"), books("past"), o.getBoolean("forgot")
         )
     }
 
@@ -131,6 +140,9 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
 
         /** The most books one folder keeps. */
         const val MAX_BOOKS = 10_000
+
+        /** The most books no longer listed one folder keeps. */
+        const val MAX_PAST = 1000
         private const val IN_MEMORY = 32
         private const val NAME_CHARS = 32
 

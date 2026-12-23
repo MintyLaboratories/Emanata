@@ -1,6 +1,7 @@
 package minty.emanata.catalog
 
 import android.app.Application
+import minty.emanata.data.BookId
 import minty.emanata.net.OpdsAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,7 +28,8 @@ class CatalogStoreTest {
             CatalogBook("b.cbz", "B", "id-b", null, -1, 8, 0, BookPages.Each("https://b.example/p/{pageNumber}", "jpg", 4), null, Closed.PRIVATE),
             CatalogBook("c.cbz", "C", "id-c")
         ),
-        Follows.AS_LISTED
+        Follows.AS_LISTED, whole = false, ref = "run:https://b.example/f",
+        past = listOf(CatalogBook("d.cbz", "D", "id-d", "https://b.example/d.cbz", fileId = "00000000000000ab"))
     )
 
     private fun text() = tmp.root.walkTopDown().filter { it.isFile }.joinToString("\n") { it.readText() }
@@ -52,7 +54,7 @@ class CatalogStoreTest {
             val pages = if (i % 2 == 0) BookPages.Each("$link/{pageNumber}", "jpg", 2) else BookPages.Zip(link, 1, 1)
             CatalogBook("$i.pdf", "T $key", "urn:$key:$i", link, cover = link, pages = pages)
         }
-        val kept = CatalogFolder("f", "Of $key", books, Follows.NOTHING)
+        val kept = CatalogFolder("f", "Of $key", books.dropLast(1), Follows.NOTHING, past = books.takeLast(1))
         CatalogStore(tmp.root, address.secrets).put(kept)
         for (secret in listOf(key, "t%2Bk9", "t+k9")) assertFalse(secret, text().contains(secret))
         assertEquals(kept, CatalogStore(tmp.root, address.secrets).get("f"))
@@ -78,6 +80,23 @@ class CatalogStoreTest {
         assertEquals(1234L, store.get("f")!!.books[1].size)
         store.put(folder.copy(books = folder.books.map { it.copy(modified = 99) }))
         assertEquals(-1L, store.get("f")!!.books[1].size)
+    }
+
+    @Test
+    fun whatWasFoundOutOfABookStaysWhenItsListNamesItNoMore() {
+        val store = CatalogStore(tmp.root)
+        store.put(folder)
+        store.sized("f", "b.cbz", 1234)
+        store.copied("f", "b.cbz", BookId(7))
+        val (gone, left) = folder.books.partition { it.name == "b.cbz" }
+        store.put(folder.copy(books = left, past = gone + folder.past))
+        store.sized("f", "d.cbz", 99)
+        val past = CatalogStore(tmp.root).get("f")!!.past
+        assertEquals(listOf("b.cbz" to 1234L, "d.cbz" to 99L), past.map { it.name to it.size })
+        assertEquals(BookId(7).hex, past[0].fileId)
+        // Back in the list, it is as it was.
+        store.put(folder)
+        assertEquals(1234L to BookId(7).hex, store.get("f")!!.books[1].let { it.size to it.fileId })
     }
 
     @Test

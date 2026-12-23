@@ -23,6 +23,10 @@ import java.util.concurrent.atomic.AtomicReference
  * kept is asked for when its key tells where. The top lists nothing: it is browsed page by page
  * ([page]), not as a folder.
  *
+ * A list that names a book no more does not say it is gone: it is known on by its path, whose name
+ * no other book gets. One of a list not kept is [RemoteException.Reason.UNLISTED], not missing. Only
+ * where a folder's key tells where its books lie ([Catalog.refOf]) is one not listed there gone.
+ *
  * A book's file is read by Range at the address its redirects ended at. Whether the catalog's
  * own server honors Range holds for all its books, another server's answer for the one book.
  */
@@ -43,15 +47,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     fun page(ref: String, next: String? = null): FeedPage {
         val page = catalog.page(ref, next)
         val folder = page.folder ?: return page
-        val kept = store.get(folder.key)?.books.orEmpty()
-        val books = named(folder.books, kept)
-        val all = if (folder.whole) books else {
-            val now = books.associateBy { it.identity }
-            val others = kept.filter { it.identity !in now }
-            // Its first page leads; what comes after is as it was listed before, until it is again.
-            if (next == null) books + others else kept.map { now[it.identity] ?: it } + kept.mapTo(HashSet()) { it.identity }.let { known -> books.filter { it.identity !in known } }
-        }
-        store.put(folder.copy(books = all))
+        val books = synchronized(store) { keep(folder, first = next == null) }
         val byIdentity = books.associateBy { it.identity }
         return page.copy(
             folder = folder.copy(books = books),
@@ -59,13 +55,32 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         )
     }
 
-    /** [books] under the names [kept] has them, new ones under names of their own. */
-    private fun named(books: List<CatalogBook>, kept: List<CatalogBook>): List<CatalogBook> {
+    /** Keeps [folder], one page of its list, the [first] or a later one, with what is kept of the others. Its books under their names. */
+    private fun keep(folder: CatalogFolder, first: Boolean): List<CatalogBook> {
+        val kept = store.get(folder.key)
+        val listed = kept?.books.orEmpty()
+        val known = listed + kept?.past.orEmpty()
+        // A new book may not get the name of one forgotten.
+        val books = named(folder.books, known, plain = kept?.forgot != true)
+        val now = books.associateBy { it.identity }
+        val all = when {
+            folder.whole -> books
+            // Its first page leads; what comes after is as it was listed before, until it is again.
+            first -> books + listed.filter { it.identity !in now }
+            else -> listed.mapTo(HashSet()) { it.identity }.let { before -> listed.map { now[it.identity] ?: it } + books.filter { it.identity !in before } }
+        }
+        val past = if (catalog.refOf(folder.key) != null) emptyList() else all.mapTo(HashSet()) { it.identity }.let { still -> known.filter { it.identity !in still } }
+        store.put(folder.copy(books = all, past = past, forgot = kept?.forgot == true))
+        return books
+    }
+
+    /** [books] under the names [kept] has them, new ones under names of their own: made ones ([apart]) unless [plain] ones do. */
+    private fun named(books: List<CatalogBook>, kept: List<CatalogBook>, plain: Boolean): List<CatalogBook> {
         val names = kept.associate { it.identity to it.name }
         val taken = kept.associateTo(HashMap()) { it.name to it.identity }
         return books.map { book ->
             val before = names[book.identity]?.takeIf { it.substringAfterLast('.') == book.name.substringAfterLast('.') }
-            val name = before ?: book.name.takeIf { taken.getOrDefault(it, book.identity) == book.identity } ?: apart(book)
+            val name = before ?: book.name.takeIf { plain && taken.getOrDefault(it, book.identity) == book.identity } ?: apart(book)
             taken[name] = book.identity
             if (name == book.name) book else book.copy(name = name)
         }
@@ -83,19 +98,24 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     private fun folderOf(key: String): CatalogFolder? = store.get(key) ?: catalog.folder(key)?.also(store::put)
 
-    private fun bookOf(path: String): CatalogBook? = path.split('/').takeIf { it.size == 2 }?.let { (key, name) -> folderOf(key)?.books?.firstOrNull { it.name == name } }
+    private fun bookOf(path: String): CatalogBook? = bookOf(path, ::folderOf)
 
-    private fun keptBook(path: String): CatalogBook? = path.split('/').takeIf { it.size == 2 }?.let { (key, name) -> store.get(key)?.books?.firstOrNull { it.name == name } }
+    private fun keptBook(path: String): CatalogBook? = bookOf(path, store::get)
+
+    private fun bookOf(path: String, folder: (String) -> CatalogFolder?): CatalogBook? = path.split('/').takeIf { it.size == 2 }?.let { (key, name) ->
+        folder(key)?.let { f -> f.books.firstOrNull { it.name == name } ?: f.past.firstOrNull { it.name == name } }
+    }
 
     private fun statOf(book: CatalogBook) = RemoteStat(book.name, false, book.size, book.modified, 0, about = book.about)
 
     override fun list(path: String): List<RemoteStat> {
         if (path.isEmpty()) return emptyList()
-        return folderOf(path)?.books?.map(::statOf) ?: throw missing(path)
+        return folderOf(path)?.books?.map(::statOf) ?: throw unknown(path)
     }
 
     override fun stat(path: String): RemoteStat? =
-        if ('/' in path) bookOf(path)?.let(::statOf) else folderOf(path)?.let { RemoteStat(path, true, 0, 0, 0) }
+        (if ('/' in path) bookOf(path)?.let(::statOf) else folderOf(path)?.let { RemoteStat(path, true, 0, 0, 0) })
+            ?: unknown(path).let { if (it.reason == RemoteException.Reason.MISSING) null else throw it }
 
     /** The file [seekable] opened last to find out, with its path and when: what opens it next goes on with it. */
     private val opened = AtomicReference<Triple<String, HttpFile, Long>?>()
@@ -168,7 +188,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     /** The book at [path], when it may be read. */
     private fun readable(path: String): CatalogBook {
-        val book = bookOf(path) ?: throw missing(path)
+        val book = bookOf(path) ?: throw unknown(path)
         if (book.closed != null) throw RemoteException(RemoteException.Reason.DENIED, "Closed: ${book.closed}")
         return book
     }
@@ -186,6 +206,10 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     private fun addressOf(text: String): HttpUrl = text.toHttpUrlOrNull() ?: throw IOException("Not a web address")
 
     private fun missing(path: String) = RemoteException(RemoteException.Reason.MISSING, path)
+
+    /** What a [path] not known is: missing where its folder's list tells, else only of a list not kept. */
+    private fun unknown(path: String) =
+        if (catalog.refOf(path.substringBefore('/')) != null) missing(path) else RemoteException(RemoteException.Reason.UNLISTED, path)
 
     /** Catalogs tell nothing of their space. */
     override fun space(): Pair<Long, Long>? = null

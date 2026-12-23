@@ -857,6 +857,7 @@ internal class FileActions(
                 RemoteException.Reason.MISSING -> R.string.file_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
                 RemoteException.Reason.BUSY -> R.string.catalog_busy
+                RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted
                 else -> R.string.share_unreachable
             }
         )

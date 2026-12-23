@@ -3,6 +3,8 @@ package minty.emanata.catalog
 import android.app.Application
 import minty.emanata.catalog.CatalogShare.Companion.path
 import minty.emanata.data.BookIds
+import minty.emanata.data.Presence
+import minty.emanata.data.PresenceCheck
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.NetPolicy
@@ -212,8 +214,84 @@ class CatalogFsTest {
         repeat(2) { assertEquals(10L, Remotes.stat(path("g", "a.cbz"))!!.size) }
         assertEquals(1, web.asked.size)
         catalog.keysTell = false
-        assertNull(Remotes.stat(path("h", "a.cbz")))
+        assertEquals(RemoteException.Reason.UNLISTED, reasonOf { Remotes.stat(path("h", "a.cbz")) }.reason)
         assertEquals(1, web.asked.size)
+    }
+
+    /** Lists folder `f` of [books] anew, as a list of books whose key does not tell where it is. */
+    private fun relist(vararg books: CatalogBook, follows: Follows = Follows.NOTHING): List<String> {
+        catalog.keysTell = false
+        web.text("books.example", "/list/f", "")
+        catalog.folders["f"] = CatalogFolder("f", "Folder", books.toList(), follows, ref = "f")
+        return Remotes.catalog(CatalogShare.ID) { it.page("f") }.folder!!.books.map { it.name }
+    }
+
+    private fun reads(name: String, page: ByteArray) = open(name).use { assertArrayEquals(name, page, it.pageBytes(0)) }
+
+    @Test
+    fun aBookItsListNamesNoMoreIsStillThere() {
+        for (i in 1..3) web.file("books.example", "/$i.cbz", zip(2, from = 10 * i))
+        val books = (1..3).map { CatalogBook("B$it.cbz", "B$it", "urn:$it", url("/$it.cbz")) }
+        relist(books[0], books[1])
+        val seen = Remotes.stat(path("f", "B1.cbz"))!!
+        assertEquals(listOf("B2.cbz", "B3.cbz"), relist(books[1], books[2]))
+        assertEquals(seen, Remotes.stat(path("f", "B1.cbz")))
+        val check = PresenceCheck(PresenceCheck.LiveWorld, PresenceCheck.Memo())
+        // The list just read says nothing of it either.
+        assertEquals(listOf("B2.cbz", "B3.cbz"), Remotes.list("/net/${CatalogShare.ID}/f").map { it.name })
+        assertFalse(check.quick(path("f", "B1.cbz")).missing)
+        assertEquals(Presence.PRESENT, check.stat(path("f", "B1.cbz")).presence)
+        reads("B1.cbz", image(10))
+        assertEquals(listOf("B1.cbz"), CatalogStore(File(tmp.root, "store")).get("f")!!.past.map { it.name })
+        // Listed again, it is as the others.
+        relist(books[0])
+        assertEquals(listOf("B1.cbz") to setOf("B2.cbz", "B3.cbz"), share.store.get("f")!!.let { f -> f.books.map { it.name } to f.past.map { it.name }.toSet() })
+        // A folder that is the place its books lie in tells what is gone.
+        catalog.keysTell = true
+        Remotes.catalog(CatalogShare.ID) { it.page("f") }
+        assertNull(Remotes.stat(path("f", "B2.cbz")))
+        assertTrue(check.stat(path("f", "B2.cbz")).missing)
+    }
+
+    @Test
+    fun aBookOfAListNotKeptIsNotCalledMissing() {
+        relist(CatalogBook("B1.cbz", "B1", "urn:1", url("/1.cbz")))
+        val check = PresenceCheck(PresenceCheck.LiveWorld, PresenceCheck.Memo())
+        for (gone in listOf(path("f", "B2.cbz"), path("g", "B1.cbz"))) {
+            val found = check.stat(gone)
+            assertEquals(Presence.UNREACHABLE to false, found.presence to found.missing)
+            assertEquals(RemoteException.Reason.UNLISTED, reasonOf { open(gone.substringAfterLast('/').takeIf { "/f/" in gone } ?: "B2.cbz") }.reason)
+        }
+        assertFalse("the catalog itself is fine", Remotes.unreachable(CatalogShare.ID))
+    }
+
+    @Test
+    fun aBooksNameIsNeverGivenToAnother() {
+        repeat(4) { i -> web.file("books.example", "/one/$i", image(i)); web.file("books.example", "/two/$i", image(50 + i)) }
+        fun volume(of: String) = CatalogBook("Volume 1.cbz", "Volume 1", "urn:$of", modified = 7, pages = BookPages.Each(url("/$of/") + "{pageNumber}", "jpg", 4))
+        assertEquals(listOf("Volume 1.cbz"), relist(volume("one")))
+        val id = BookIds.of(remote("Volume 1.cbz"))
+        reads("Volume 1.cbz", image(0))
+        relist(CatalogBook("Other.cbz", "Other", "urn:3"))
+        val second = relist(volume("two")).single()
+        assertNotEquals("Volume 1.cbz", second)
+        assertNotEquals(id, BookIds.of(remote(second)))
+        reads(second, image(50))
+        reads("Volume 1.cbz", image(0))
+        assertEquals(id, BookIds.of(remote("Volume 1.cbz")))
+    }
+
+    @Test
+    fun namesOfForgottenBooksAreNotGivenOutAgain() {
+        val many = Array(CatalogStore.MAX_PAST + 1) { CatalogBook("B$it.cbz", "B$it", "urn:$it") }
+        relist(*many)
+        relist(CatalogBook("Other.cbz", "Other", "urn:other"))
+        assertEquals(CatalogStore.MAX_PAST, share.store.get("f")!!.past.size)
+        val forgotten = many.last().name
+        assertEquals(RemoteException.Reason.UNLISTED, reasonOf { Remotes.stat(path("f", forgotten)) }.reason)
+        // Nor once some of those known are listed again.
+        relist(*many.take(10).toTypedArray())
+        assertNotEquals(forgotten, relist(CatalogBook(forgotten, "B", "urn:new")).single())
     }
 
     @Test

@@ -214,6 +214,9 @@ class RemoteException(
         /** Nothing is at the path on the share, or not what was asked for (a file listed as a folder). */
         MISSING,
 
+        /** Not known: a book of a catalog's list that is not kept. Listed again it may be there. */
+        UNLISTED,
+
         /** The share was removed from the app. */
         UNKNOWN_SHARE,
 

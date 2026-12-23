@@ -3,6 +3,7 @@ package minty.emanata.net
 import android.content.Context
 import android.util.Base64
 import minty.emanata.catalog.CatalogStore
+import minty.emanata.data.BookIds
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -61,7 +62,11 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
         synchronized(LOCK) {
             val list = all().toMutableList()
             val at = list.indexOfFirst { it.id == share.id }
-            if (at >= 0 && list[at].path is OpdsAddress && list[at].path.host != share.path.host) dropBooks(share.id)
+            if (at >= 0 && list[at].path is OpdsAddress && list[at].path.host != share.path.host) {
+                dropBooks(share.id)
+                // Another server's books may have the same paths.
+                BookIds.removed(Remotes.rootOf(share.id))
+            }
             if (at >= 0) list[at] = share else list.add(share)
             write(list)
         }

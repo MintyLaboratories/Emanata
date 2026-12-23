@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.catalog.CatalogStore
+import minty.emanata.data.BookIds
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -102,10 +103,16 @@ class ShareStoreTest {
             parentFile!!.mkdirs()
             writeText("{}")
         }
+        BookIds.init(context)
+        val book = Remotes.file("/net/f6/first/a.cbz") as RemoteFile
+        val id = BookIds.ofCopy(book, 3, 1, File(context.cacheDir, "a.cbz").apply { writeText("abc") })
         store.put(opds.copy(name = "Comics", path = OpdsAddress(false, "b.example", 8080, "/other")))
         assertTrue("the same server, reached another way", kept.exists())
+        assertEquals(id, BookIds.last(book.path))
         store.put(opds.copy(path = OpdsAddress(true, "c.example", 443, "/opds")))
         assertFalse(kept.exists())
+        assertNull("another server's book at the same path is another one", BookIds.last(book.path))
+        BookIds.close()
         store.remove("f6")
     }
 

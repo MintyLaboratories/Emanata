@@ -83,7 +83,9 @@ enum class Follows {
  * Books listed together, shown as folder [key] (a name for paths) of the catalog, called [title].
  * Unless [whole], its list goes on: these are some of its books. With [alone] a single one is the
  * place itself. [ref] is where it is listed, for a catalog whose keys do not tell
- * ([Catalog.refOf]); it holds no key of the catalog's address ([Veil]).
+ * ([Catalog.refOf]); it holds no key of the catalog's address ([Veil]). [past] are books listed
+ * there before, those gone last first: they keep their names, and may still be read. With [forgot]
+ * there were more than are kept.
  */
 data class CatalogFolder(
     val key: String,
@@ -92,7 +94,9 @@ data class CatalogFolder(
     val follows: Follows,
     val whole: Boolean = true,
     val alone: Boolean = false,
-    val ref: String? = null
+    val ref: String? = null,
+    val past: List<CatalogBook> = emptyList(),
+    val forgot: Boolean = false
 )
 
 /** One item of a list. */
@@ -168,7 +172,11 @@ interface Catalog : Closeable {
     /** The key of the folder the books at [ref] are kept as; null when not known without asking. */
     fun keyOf(ref: String): String?
 
-    /** The ref listing folder [key]; null when its key does not tell. */
+    /**
+     * The ref listing folder [key]; null when its key does not tell. A key that tells is that of the
+     * place its books lie in: one not listed there is gone. Any other is that of a mere list of
+     * books, and one it no longer names may still be there.
+     */
     fun refOf(key: String): String?
 
     /** Folder [key], asked for anew; null when nothing is there, or its key does not tell where. */

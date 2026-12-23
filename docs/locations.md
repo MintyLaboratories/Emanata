@@ -254,7 +254,8 @@ Browsing goes by the catalog's own lists.
 - Your place, bookmarks and the rest are kept by the app: nothing is sent to the server, and a place kept there is not taken over.
 - The next chapter is the next book as listed, in a list that is a series or a folder. In the catalog's first lists (the latest, those being read), its groups and search results, nothing follows a book.
 - A user who may read but not download sees the pages all the same.
-- After a restore on another device, the address and password are asked for, and a book in History opens again once its list was browsed. Its place is kept.
+- A book its list no longer names (the latest, those being read) stays in History, Favorites and Bookmarks and opens as before, while the server has it. The app remembers the last 1,000 such books of each list.
+- After a restore on another device, the address and password are asked for. A book in History shows as not reachable until its list was browsed, then opens again. Its place is kept.
 
 ### Downloading
 

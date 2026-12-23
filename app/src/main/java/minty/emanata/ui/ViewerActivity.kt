@@ -1544,6 +1544,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val folderDecides = folderDirection()
             val perFolder = layoutFolder() != null
             val slice = maySlice()
+            val strip = mode != MODE_PAGED
             val charset = prefs.charset
             var readIn: String? = null
             var landing: Int? = null
@@ -1556,10 +1557,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val (opened, siblings, contents) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 // A file taking the book's place is waited for here, never on the main thread.
                 whenReady(target)
-                val job = coroutineContext.job
                 // Before anything is read of the book: on a share this tells its size and time as they are now.
                 // A catalog's list may be known only once its book opened.
                 val around = if (Remotes.isCatalog(path)) null else siblingChapters(target)
+                val job = coroutineContext.job
                 val fetch = PageSources.Fetch(canceled = { !job.isActive }) { done, total -> showFetched(done, total) }
                 // The ID first: on a share, the reads of the book's ends start opening it too.
                 // A share sending files only whole has it from the copy fetched to open the book.
@@ -1589,7 +1590,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                         Traces.section("open: direction") { runCatching { detectBeforeOpen(target, src, siblings) }.getOrNull() }
                     }
                     known = s.getOrNull()?.let { src ->
-                        knownSizes(target, src, opening = startOf(src.pageCount, id, landing ?: intent.getIntExtra(EXTRA_PAGE, -1)).page)
+                        val opening = startOf(src.pageCount, id, landing ?: intent.getIntExtra(EXTRA_PAGE, -1)).page
+                        knownSizes(target, src, opening, strip = strip && own == null && found?.detected == null)
                     }
                     // Slices found before, or whose shape alone tells, read as one column from the first page; seams wait.
                     s.getOrNull()?.takeIf { slice }?.let { src ->
@@ -1653,7 +1655,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             applyDetection()
             source = src
             aiBooks()
-            readMarked(src)
+            readMarked(src, spreads = known?.marks == null)
             known?.let { showPages(it) }
             setup(src)
             updateShareWait()
@@ -2131,13 +2133,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         else -> getString(R.string.error_open)
     }
 
-    private fun siblingChapters(f: File): List<File> {
-        val dir = f.parentFile ?: return listOf(f)
     /**
      * The books read on from one to the next around [f], [f] among them. Listing its folder on a share
      * tells [f]'s stat as it is now, so one replaced since is not taken for the one before; where the
      * listing fails or lacks it, [f] is asked for itself ([RemoteFile.refresh]). Blocking.
      */
+    private fun siblingChapters(f: File): List<File> {
+        val dir = f.parentFile ?: return listOf(f)
         Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) }.let { if (f.path in listed) it else it + f } }
         val files = dir.listFiles()
         if (f is RemoteFile && files?.any { it.path == f.path } != true) f.refresh()
@@ -2252,13 +2254,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * A book's pages as [store]d, their [names], the [sizes] known of them (null where unknown),
-     * the [marks] of its ComicInfo, what the spread engine finds in all three, the [seams] between
+     * the [marks] of its ComicInfo (null: left to [readMarked]), what the spread engine finds in all three, the [seams] between
      * its pages checked before, and the pages [seen] before.
      */
     private class KnownPages(
         val store: StoredPages,
         val sizes: Array<IntArray?>,
-        val marks: List<Spreads.Mark?>,
+        val marks: List<Spreads.Mark?>?,
         val analysis: Spreads.Analysis,
         val seams: PageSeams.Found,
         val seen: BitSet
@@ -2289,19 +2291,46 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * The page names of [src], the sizes, seams and pages seen stored for them, what its
      * ComicInfo says of them where that is cheap to read, and their [Spreads.classify], with the
      * sizes of the pages the book opens on at [opening] read first ([sizeOpening]), so a spread
-     * there is laid out as one from the start. Blocking.
+     * there is laid out as one from the start. On a share, a ComicInfo may take a request of its own:
+     * a book opening as a [strip], or with every size known, does not wait for it. Blocking.
      */
-    private suspend fun knownSizes(book: File, src: PageSource, opening: Int = -1): KnownPages {
+    private suspend fun knownSizes(book: File, src: PageSource, opening: Int = -1, strip: Boolean = false): KnownPages {
         val store = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), src)
         val sizes = store.readSizes()
         if (opening >= 0) Traces.section("open: sizes of the first pages") { sizeOpening(src, sizes, opening) }
-        val marks = PageMarks.read(src)
-        return KnownPages(store, sizes, marks, classify(store.names, sizes, marks), store.readSeams(), withContext(seenIo) { store.readSeen() })
+        val marks = if (opening >= 0 && book is RemoteFile && (strip || sizes.none { it == null })) null else PageMarks.read(src)
+        return KnownPages(store, sizes, marks, classify(store.names, sizes, marks.orEmpty()), store.readSeams(), withContext(seenIo) { store.readSeen() })
     }
 
     /** What the spread engine finds in page [names] of [sizes] and [marks]. Blocking on long books. */
     private fun classify(names: List<String?>, sizes: Array<IntArray?>, marks: List<Spreads.Mark?>): Spreads.Analysis =
         Spreads.classify(names.map { it.orEmpty() }, sizes.toList(), marks)
+
+    /** What the spread engine finds in the open book [src]'s pages [names] of [sizes], by its marks as they are known once done ([takeMarks]). */
+    private suspend fun classified(src: PageSource, names: List<String?>, sizes: Array<IntArray?>): Spreads.Analysis {
+        while (true) {
+            val marks = pageMarks
+            val found = withContext(AppDispatchers.io) { classify(names, sizes, marks) }
+            if (marks === pageMarks || source !== src) return found
+        }
+    }
+
+    /** Takes [marks], what [src]'s ComicInfo says of its pages, read once the book showed, and lays it out again when they change its spreads. */
+    private suspend fun takeMarks(src: PageSource, marks: List<Spreads.Mark?>) {
+        if (source !== src || marks.isEmpty()) return
+        pageMarks = marks
+        while (true) {
+            val sizes = pageSizes.copyOf()
+            val found = classified(src, pageNames, sizes)
+            if (source !== src) return
+            // Sizes read meanwhile count too.
+            if (!pageSizes.contentEquals(sizes)) continue
+            analysis = found
+            layoutStale = true
+            relayout()
+            return syncAiShape()
+        }
+    }
 
     /** Takes the [known] pages of the open book as what the spread engine reads. */
     private fun showPages(known: KnownPages) {
@@ -2309,7 +2338,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pageNames = known.names
         pageStore = known.store
         pageSizes = known.sizes
-        pageMarks = known.marks
+        pageMarks = known.marks.orEmpty()
         val id = favoriteFile()?.let { bookId }
         ignoreSeams = id != null && library.ignoresSeams(id)
         ownFirstAlone = id?.let(library::firstPageAlone)
@@ -2347,7 +2376,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         previous?.cancel()
         if (!src.cheapSizes || pageSizes.none { it == null } || applied.thrift.pausedScans || sharedHeld(book)) return
         val names = pageNames
-        val marks = pageMarks
         val store = pageStore ?: return
         val sizes = pageSizes.copyOf()
         val from = currentIndex
@@ -2357,16 +2385,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             sizesFound?.takeIf { it.first === src }?.second?.forEachIndexed { i, s -> if (s != null && i < sizes.size && sizes[i] == null) sizes[i] = s }
             sizesFound = src to sizes
             val known = sizes.count { it != null }
-            val found = withContext(AppDispatchers.io) {
+            val scanned = withContext(AppDispatchers.io) {
                 val job = coroutineContext.job
                 if (!PageSizes.scan(src, sizes, from) { !job.isActive }) {
                     if (sizes.count { it != null } > known) store.writeSizes(sizes)
-                    return@withContext null
+                    return@withContext false
                 }
                 store.writeSizes(sizes)
-                classify(names, sizes, marks)
+                true
             }
-            if (found == null || source !== src || file != book) return@launch
+            if (!scanned) return@launch
+            val found = classified(src, names, sizes)
+            if (source !== src || file != book) return@launch
             pageSizes = sizes
             analysis = found
             layoutStale = true
@@ -2413,12 +2443,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             learnJob = null
             val round = ++learnRound
             val names = pageNames
-            val marks = pageMarks
             val sizes = pageSizes.copyOf()
-            val found = withContext(AppDispatchers.io) {
-                store.writeSizes(sizes)
-                classify(names, sizes, marks)
-            }
+            withContext(AppDispatchers.io) { store.writeSizes(sizes) }
+            val found = classified(src, names, sizes)
             if (round != learnRound || source !== src || file != book) return@launch
             analysis = found
             layoutStale = true
@@ -3095,6 +3122,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 if (LargeBookWarning.wouldHold(prefs, next)) return@withContext null to false
                 // Nested archives are not copied ahead: a book needing new copies opens when reached.
                 whenReady(next)
+                // It may have been replaced since this book's folder was listed.
+                (next as? RemoteFile)?.refresh()
                 val job = coroutineContext.job
                 id = BookIds.find(next)
                 if (resumes(id)) return@withContext null to false
@@ -3122,8 +3151,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             stripAheadId = id
             stripAheadMarked = marked
             aiBooks()
-                // It may have been replaced since this book's folder was listed.
-                (next as? RemoteFile)?.refresh()
             // The mode or the setting may have changed while the archive was opening.
             if (mode != MODE_PAGED && prefs.autoNext) adapter?.append(src)
         }
@@ -5112,16 +5139,22 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Reads what [src]'s ComicInfo says of manga where that is cheap, then reads its pages by it
-     * ([syncAiShape]); a ComicInfo only unpacking pages reaches is left to Book info.
+     * ([syncAiShape]); a ComicInfo only unpacking pages reaches is left to Book info. With [spreads],
+     * takes what it says of its pages too ([takeMarks]).
      */
-    private fun readMarked(src: PageSource) {
+    private fun readMarked(src: PageSource, spreads: Boolean) {
         markedJob?.cancel()
         markedJob = lifecycleScope.launch {
-            val marked = withContext(AppDispatchers.io) { runCatching { src.comicInfo(cheapOnly = true) }.getOrNull()?.manga }
+            val (marked, marks) = withContext(AppDispatchers.io) {
+                runCatching { src.comicInfo(cheapOnly = true) }.getOrNull()?.manga to if (spreads) PageMarks.read(src) else emptyList()
+            }
+            if (source !== src) return@launch
             // Book info may have read a ComicInfo too costly here meanwhile.
-            if (source !== src || bookMarked?.takeIf { it.first === src }?.second != null) return@launch
-            bookMarked = src to marked
-            syncAiShape()
+            if (bookMarked?.takeIf { it.first === src }?.second == null) {
+                bookMarked = src to marked
+                syncAiShape()
+            }
+            takeMarks(src, marks)
         }
     }
 

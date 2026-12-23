@@ -177,6 +177,7 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 
 Heat or battery saver (`AiConditions`) or a model still downloading puts the queue off for 15 s, doubling to 2 min.
 
+- A page waits only for the models it runs: at a size its chain's upscaler skips, it is cleaned up without that upscaler.
 - A page wanted first meanwhile is tried at once.
 - A model download ending or failing wakes the queue.
 - A failed download is not retried until picked again.
@@ -278,9 +279,9 @@ In both catalogs:
 ### Storage and download
 
 - `ModelStore` keeps each model in its own folder in `noBackupFilesDir/ai-models`. The folder is not backed up and not cleared with the cache.
-- `ModelDownloads` runs downloads one at a time in the app's process, so they go on when Settings is left.
+- `ModelDownloads` runs downloads one at a time in the app's process, so they go on when Settings is left. A delete runs beside them; it waits only for that model's own download to stop.
 - While **AI model downloads** asks (`NetRules.askModels`), a download not confirmed is held as `UNCONFIRMED` with nothing fetched, unless its parts are already there. `DownloadAsk` shows the dialog for picks in Settings and the reader and starts the confirmed ones; Download in Models and the detector's Download are confirmations themselves. The app may start a held download by itself again; it stays held while asking.
-- On a metered connection a download the user asks for follows **Actions I start on metered connections** (`NetPolicy.start`): Block holds it as blocked; Ask holds one larger than **Large book size** until asked for again. The app does not start a held download by itself while asking would still hold it. Under **None** a running download stops between chunks, its parts kept.
+- On a metered connection a download the user asks for follows **Actions I start on metered connections** (`NetPolicy.start`): Block holds it as blocked; Ask holds one larger than **Large book size** until asked for again. The app does not start a held download by itself while asking would still hold it. A download that waited its turn is judged again as it comes. Under **None** a running download stops between chunks, its parts kept.
 
 `ModelDownloader` fetches each file in these steps:
 

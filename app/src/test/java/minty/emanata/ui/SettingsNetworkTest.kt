@@ -1,7 +1,10 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import android.widget.ListView
 import androidx.appcompat.app.AlertDialog
@@ -18,6 +21,10 @@ import minty.emanata.net.MeteredUse
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.NetSkip
+import minty.emanata.net.RemoteCache
+import minty.emanata.net.Remotes
+import minty.emanata.testing.idleUntil
+import minty.emanata.util.Backup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,6 +37,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.io.File
 
 /** Settings › Network: what is skipped on metered connections and slow shares, the background-use presets, what actions the user starts do, and the large-book size. */
 @RunWith(RobolectricTestRunner::class)
@@ -46,6 +54,8 @@ class SettingsNetworkTest {
     @After
     fun tearDown() {
         NetPolicy.rules = NetRules()
+        RemoteCache.limitBytes = RemoteCache.DEFAULT_LIMIT_BYTES
+        Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -275,6 +285,30 @@ class SettingsNetworkTest {
         assertEquals(MeteredStart.ALLOW, prefs.meteredStart)
         assertEquals(100, prefs.meteredWarnMb)
         assertEquals(setOf(NetSkip.COVERS), prefs.meteredSkip)
+    }
+
+    @Test
+    fun aRestoredCacheSizeAndTimeoutAreInForceAtOnce() {
+        val sp = PreferenceManager.getDefaultSharedPreferences(context)
+        sp.edit().putString(Prefs.KEY_NETWORK_CACHE, "1").putString(Prefs.KEY_NETWORK_TIMEOUT, "120").commit()
+        val backup = Backup.export(context)
+        sp.edit().clear().commit()
+        val copy = File(RemoteCache.dirIn(context.cacheDir).apply { mkdirs() }, "copy").apply { writeBytes(ByteArray(2 shl 20)) }
+        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        idle()
+        val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+        assertEquals(RemoteCache.DEFAULT_LIMIT_BYTES, RemoteCache.limitBytes)
+        fragment.findPreference<Preference>("pref_restore")!!.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val asked = shadowOf(activity).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/backup.json")
+        shadowOf(context.contentResolver).registerInputStream(uri, backup.byteInputStream())
+        activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+        idleUntil("the backup restored and the cache trimmed") { Prefs(context).networkTimeoutMs == 120_000L && !copy.exists() }
+        assertEquals(1L shl 20, RemoteCache.limitBytes)
+        assertEquals(120_000L, Remotes.answerMs)
     }
 
     @Test

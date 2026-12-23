@@ -137,9 +137,10 @@ class PrefsStartupTest {
         prefs.importAll(library)
         assertEquals("/net/s1", prefs.startupPath)
         assertNull(prefs.exportAll()["pref_startup_path"])
-        // A backup with neither leaves the choice alone.
+        // A backup with neither goes back to the default.
         prefs.importAll(mapOf("pref_startup_tab" to Prefs.TAB_HISTORY))
-        assertEquals("/net/s1", prefs.startupLibrary)
+        assertNull(prefs.startupPath)
+        assertEquals(StartupLocation.DEVICE, prefs.startupLocation)
     }
 
     @Test

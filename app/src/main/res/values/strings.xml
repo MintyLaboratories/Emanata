@@ -1771,6 +1771,8 @@
     <string name="pref_ai_fallback_desc">For pages already too large to upscale: the upscaled result would pass %1$d MP, and the upscaler has no smaller 2× version that fits. Pages are never reduced first.</string>
     <string name="ai_fallback_none">None, skip</string>
     <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
+    <!-- %1$s: a default chain, as "Manga"; %2$s: its fallback upscaler for large pages: an AI model, or the text above. -->
+    <string name="ai_fallback_of">%1$s, large pages: %2$s</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
     <string name="pref_ai_sizes_desc" formatted="false">Skips AI on pages read too small to gain from it. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>

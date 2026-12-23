@@ -863,22 +863,19 @@ class Prefs(context: Context) {
         e.apply()
     }
 
-    /** Every stored `pref_*` value of a simple type, for backup. */
-    fun exportAll(): Map<String, Any> =
-        sp.all.filter { (k, v) -> k in KNOWN_KEYS && (v is String || v is Boolean || v is Int) }
-            .mapValues { it.value as Any }
+    /** Every stored setting, for backup; one never changed from its default may be absent. */
+    fun exportAll(): Map<String, Any> = sp.all.filter { (k, v) -> fits(k, v) }.mapValues { it.value as Any }
 
     /**
-     * Restores values written by [exportAll]; unknown keys and odd types are ignored. The metered
-     * choices go together, as do the custom startup folder and library: a backup holding any
-     * of a group resets those it lacks.
+     * Replaces the settings with [values], written by [exportAll]: a setting absent there goes
+     * back to its default, but the user's own themes stay, as in [reset]. Unknown keys are
+     * ignored; a value of another type than its setting's counts as absent.
      */
     fun importAll(values: Map<String, Any>) {
+        val taken = values.filter { (k, v) -> fits(k, v) }
         val e = sp.edit()
-        for (group in listOf(METERED_KEYS, STARTUP_CUSTOM_KEYS)) {
-            if (group.any { it in values }) for (key in group) if (key !in values) e.remove(key)
-        }
-        write(e, values.filterKeys { it in KNOWN_KEYS })
+        for (key in KNOWN_KEYS) if (key !in taken && key != KEY_THEME_CUSTOMS) e.remove(key)
+        write(e, taken)
         e.apply()
     }
 
@@ -904,7 +901,6 @@ class Prefs(context: Context) {
         private const val VIEW_ROWS = "rows"
         private const val VIEW_DENSITY = "density"
         private const val VIEW_DETAIL = "detail"
-        private val VIEW_FIELDS = listOf(VIEW_GRID, VIEW_COLUMNS, VIEW_ROWS, VIEW_DENSITY, VIEW_DETAIL)
 
         /** The key of one [field] of [tab]'s view, e.g. `pref_view_browse_grid`. */
         private fun viewKey(tab: String, field: String) = "pref_view_${tab}_$field"
@@ -912,7 +908,6 @@ class Prefs(context: Context) {
         private const val SORT_BY = "by"
         private const val SORT_THEN = "then"
         private const val SORT_FOLDERS_FIRST = "folders_first"
-        private val SORT_FIELDS = listOf(SORT_BY, SORT_THEN, SORT_FOLDERS_FIRST)
 
         /** The key of one [field] of [tab]'s sort, e.g. `pref_sort_browse_by`. */
         private fun sortKey(tab: String, field: String) = "pref_sort_${tab}_$field"
@@ -970,8 +965,6 @@ class Prefs(context: Context) {
         /** "Background network use on metered connections": shown, not stored; [meteredUse] reads it from the others. */
         const val KEY_METERED_USE = "pref_metered_use"
 
-        /** The metered choices restored together: one a backup lacks goes back to its default. */
-        private val METERED_KEYS = listOf(KEY_METERED_SKIP, KEY_METERED_NONE, KEY_METERED_START, KEY_METERED_WARN, KEY_METERED_WARN_MB)
         const val KEY_METERED_WARN_MB = "pref_metered_warn_mb"
         const val DEFAULT_METERED_WARN_MB = NetRules.LARGE_MB_DEFAULT
         private const val MIN_NETWORK_TIMEOUT_S = 5L
@@ -1015,9 +1008,6 @@ class Prefs(context: Context) {
         private const val KEY_STARTUP_LOCATION = "pref_startup_location"
         private const val KEY_STARTUP_PATH = "pref_startup_path"
         private const val KEY_STARTUP_LIBRARY = "pref_startup_library"
-
-        /** The custom startup location, stored under one of these: restored together. */
-        private val STARTUP_CUSTOM_KEYS = listOf(KEY_STARTUP_PATH, KEY_STARTUP_LIBRARY)
         private const val KEY_STARTUP_RESUME = "pref_startup_resume"
         const val KEY_OUTPUT_LOCATION = "pref_output_location"
         private const val KEY_LOCATION_STARTS = "pref_location_starts"
@@ -1073,22 +1063,40 @@ class Prefs(context: Context) {
         /** The key of [kind]'s fallback upscaler ([aiFallback]). */
         fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
 
-        private val KNOWN_KEYS = setOf(
-            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_PURE_BLACK, KEY_UI_FONT, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
-            KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
-            KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
-            KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,
-            KEY_STARTUP_LIBRARY, KEY_DEVICE_NAME, KEY_SURROUND,
-            KEY_PINCH_PEEK, KEY_TITLE_DISPLAY, KEY_SHORTEN_PREFIXES, KEY_PATHVIEW, KEY_LIST_STATUSBAR,
-            KEY_QUICK_FAB, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_AUTO_CROP, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_PER_SERIES,
-            KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_TAP_ZONE_WIDTH, KEY_DOUBLE_TAP_ANYWHERE, KEY_ADJUST_BRIGHTNESS,
-            KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
-            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_OUTPUT_LOCATION, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
-            KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS, KEY_INSERTED_PAGES, KEY_PAIR_VARIANTS, KEY_COVER_FRONTS,
-            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_AI_SUGGEST,
-            KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
-            KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK
-        ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } + fallbackKey(kind) } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
+        private val BOOLEAN_KEYS = setOf(
+            KEY_KEEP_SIMPLE, KEY_PURE_BLACK, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_AUTO_NEXT, KEY_NIGHT, KEY_VOLUME_KEYS, KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP,
+            KEY_DOUBLE_TAP_ANYWHERE, KEY_FLING, KEY_TAP_ZONES_MIRROR, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_SHORTEN_PREFIXES, KEY_PATHVIEW, KEY_LIST_STATUSBAR, KEY_QUICK_FAB,
+            KEY_AUTO_CROP, KEY_PER_SERIES, KEY_LINEAR_LIGHT, KEY_GROUP_FAVORITES, KEY_DETECT_DIRECTION, KEY_SITE_ICONS_DDG, KEY_COVER_ALONE, KEY_JOIN_SPREADS,
+            KEY_HIDE_TAGS, KEY_PAIR_VARIANTS, KEY_COVER_FRONTS, KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE,
+            KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_SIMILAR_SHARES, KEY_METERED_WARN, KEY_METERED_NONE
+        ) + TABS.flatMap { listOf(viewKey(it, VIEW_GRID), sortKey(it, SORT_FOLDERS_FIRST)) }
+
+        private val INT_KEYS = setOf(
+            KEY_SPACING, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONE_WIDTH, KEY_ADJUST_BRIGHTNESS, KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION,
+            KEY_COVER_SPACING, KEY_UPSCALE_QUALITY, KEY_UPSCALE_EFFORT, KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE
+        ) + TABS.flatMap { listOf(viewKey(it, VIEW_COLUMNS), viewKey(it, VIEW_ROWS)) }
+
+        private val STRING_KEYS = setOf(
+            KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_UI_FONT, KEY_LOCALE, KEY_CHARSET, KEY_READING_DIR, KEY_PAGE_MODE, KEY_FIT, KEY_FILTER,
+            KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_TAP_ZONE_LAYOUT, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR, KEY_DEVICE_NAME, KEY_SURROUND,
+            KEY_PINCH_PEEK, KEY_TITLE_DISPLAY, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS,
+            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_LIBRARY, KEY_STARTUP_RESUME, KEY_OUTPUT_LOCATION, KEY_LOCATION_STARTS,
+            KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS,
+            KEY_WIDE_PAGES, KEY_INSERTED_PAGES, KEY_AI_SUGGEST, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN_MB,
+            KEY_METERED_START, KEY_MODEL_ASK
+        ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } + fallbackKey(kind) } +
+            TABS.flatMap { listOf(viewKey(it, VIEW_DENSITY), viewKey(it, VIEW_DETAIL), sortKey(it, SORT_BY), sortKey(it, SORT_THEN)) }
+
+        /** The settings a backup holds, each of one type. */
+        internal val KNOWN_KEYS = STRING_KEYS + BOOLEAN_KEYS + INT_KEYS
+
+        /** True when [key] is a setting in backups and [value] of the type it is stored as. */
+        private fun fits(key: String, value: Any?): Boolean = when (value) {
+            is String -> key in STRING_KEYS
+            is Boolean -> key in BOOLEAN_KEYS
+            is Int -> key in INT_KEYS
+            else -> false
+        }
 
         /** Puts each of [values] into [e]: a string, boolean or int is written, null removes its key, other types are ignored. */
         internal fun write(e: SharedPreferences.Editor, values: Map<String, Any?>) {

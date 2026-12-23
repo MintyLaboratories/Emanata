@@ -230,8 +230,7 @@ class ViewerActivityAiChoicesTest {
 
     /**
      * Opens [viewer]'s upscale picker, lets the Anime4K B slider go at M, does [between], lets it go
-     * at VL ([picked] then), does [atVl] and closes it; returns once the downloads queued as it closed ran
-     * (deletes first, then VL's, which fails offline).
+     * at VL ([picked] then), does [atVl] and closes it; returns once VL's download, queued as it closed, failed offline.
      */
     private fun slideMThenVl(
         viewer: ViewerActivity = open(), picked: () -> String? = { Prefs(context).aiModel(AiStep.UPSCALE) }, between: () -> Unit = {}, atVl: () -> Unit = {}
@@ -325,7 +324,7 @@ class ViewerActivityAiChoicesTest {
     @Test
     fun aLevelPassedOverIsDeletedWhenItsPickDownloadedIt() {
         slideMThenVl(between = { install("anime4k-b-m") })
-        assertFalse(store.dir(level("anime4k-b-m")).exists())
+        idleUntil("the level deleted") { !store.dir(level("anime4k-b-m")).exists() }
     }
 
     @Test
@@ -606,6 +605,22 @@ class ViewerActivityAiChoicesTest {
         val elsewhere = open(another(tmp.newFolder(), "Other v01.cbz"))
         assertEquals(listOf(upscaler), elsewhere.aiChainRun())
         assertEquals(R.id.btn_ai_default, scopeShown(ReaderSheet(elsewhere)))
+    }
+
+    @Test
+    fun anImportedModelDeletedMeanwhileLeavesTheOpenBooksChain() {
+        prefs.aiEnabled = true
+        try {
+            val mine = store.imported("user-9", "Mine", AiStep.ARTIFACTS, pageMs = 10)
+            Library(context).setFolderAiPicks(folder, AiPicks(mapOf(AiStep.ARTIFACTS to mine.id)))
+            val viewer = open()
+            assertEquals(listOf(mine, upscaler), viewer.aiChainRun())
+            store.dropImported()
+            ModelDownloads.changed()
+            idleUntil("the chain without it") { viewer.aiChainRun() == listOf(upscaler) }
+        } finally {
+            store.dropImported()
+        }
     }
 
     @Test

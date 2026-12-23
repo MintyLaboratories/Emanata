@@ -42,6 +42,7 @@ class ReaderAiJpegCleanupTest {
     private lateinit var ai: ReaderAi
     private val downloads = ArrayList<String>()
     private var stop: Fallback? = null
+    private val runtime = FakeRuntime()
 
     private val clean = DeJpegTest.art()
     private val jpeg = DeJpegTest.jpeg(clean, 50)
@@ -55,7 +56,7 @@ class ReaderAiJpegCleanupTest {
         prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK.id)
         models = ModelStore(tmp.newFolder("models"))
         ai = ReaderAi(
-            prefs, { null }, models, ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }), FakeRuntime(),
+            prefs, { null }, models, ProcessedStore(tmp.newFolder(), PngPageCodec, Executor { it.run() }), runtime,
             { stop }, { downloads += it.id }, threads = 2
         )
     }
@@ -171,6 +172,32 @@ class ReaderAiJpegCleanupTest {
     }
 
     @Test
+    fun aJpegPageOnlyTheFilterRunsOnIsCleanedWithoutTheRestOfItsChain() {
+        // The default upscaler is not downloaded, then downloaded: a page shown at its own size needs neither its files nor its memory.
+        for (id in listOf(0, 1)) {
+            if (id == 1) installUpscaler()
+            val book = object : PageSource by Book(listOf(jpeg)) {
+                override val bookKey = "id:${BookId(id.toLong()).hex}"
+            }
+            val out = ai.enhance(book, 0, target, DeJpegTest.W, DeJpegTest.H) { false }
+            assertTrue("$out", out is AiOutcome.Done)
+        }
+        assertEquals(emptyList<String>(), downloads)
+        assertEquals(emptySet<String>(), ai.started.value)
+        assertTrue("not opened", runtime.asked.isEmpty())
+    }
+
+    /** Puts the default upscaler's files in place. */
+    private fun installUpscaler() {
+        val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        for (f in upscale.files) {
+            models.dir(upscale).mkdirs()
+            RandomAccessFile(File(models.dir(upscale), f.name), "rw").use { it.setLength(f.bytes) }
+            File(models.dir(upscale), f.name + ModelStore.STAMP).writeText(f.sha256)
+        }
+    }
+
+    @Test
     fun aJpegPageOverEightMegapixelsIsStillFilteredAtFullSize() {
         prefs.setAiModel(AiStep.UPSCALE, null)
         val book = object : PageSource by Book(listOf(jpeg)) {
@@ -182,12 +209,7 @@ class ReaderAiJpegCleanupTest {
 
     @Test
     fun theModelsAfterItStillRunOnAPageItSkips() {
-        val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
-        for (f in upscale.files) {
-            models.dir(upscale).mkdirs()
-            RandomAccessFile(File(models.dir(upscale), f.name), "rw").use { it.setLength(f.bytes) }
-            File(models.dir(upscale), f.name + ModelStore.STAMP).writeText(f.sha256)
-        }
+        installUpscaler()
         val book = Book(listOf(png))
         val shown = Target(DeJpegTest.W * 2, DeJpegTest.H * 2)
         val out = ai.enhance(book, 0, shown, DeJpegTest.W * 2, DeJpegTest.H * 2) { false }

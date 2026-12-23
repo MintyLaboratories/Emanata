@@ -360,7 +360,9 @@ class SettingsFragment : PreferenceFragmentCompat() {
             lifecycleScope.launch {
                 // Opening share passwords takes a moment, and closing their connections may wait on the network.
                 val ok = withContext(NonCancellable + AppDispatchers.io) {
-                    runCatching { readCapped(app, uri) }.getOrNull()?.let { text -> runCatching { Backup.import(app, text) }.getOrDefault(false) } ?: false
+                    val done = runCatching { readCapped(app, uri) }.getOrNull()?.let { text -> runCatching { Backup.import(app, text) }.getOrDefault(false) } ?: false
+                    if (done) applyNetwork(app, Prefs(app))
+                    done
                 }
                 if (!ok) {
                     toast(R.string.restore_failed)
@@ -375,6 +377,19 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 activity?.recreate()
             }
         }
+
+    /** Puts the network cache's limit and the network timeout stored in [prefs] in force. */
+    private fun applyNetwork(context: android.content.Context, prefs: Prefs) {
+        Remotes.answerMs = prefs.networkTimeoutMs
+        limitCache(context, prefs.networkCacheBytes)
+    }
+
+    /** Limits the network cache to [bytes], trimming it in the background. */
+    private fun limitCache(context: android.content.Context, bytes: Long) {
+        RemoteCache.limitBytes = bytes
+        val dir = RemoteCache.dirIn(context.cacheDir)
+        thread(name = "network-cache-trim", isDaemon = true) { RemoteCache.trim(dir, bytes) }
+    }
 
     /** Reads at most [Backup.MAX_BYTES] from [uri]; a larger file is not a backup. Blocking. */
     private fun readCapped(context: android.content.Context, uri: android.net.Uri): String? {
@@ -435,9 +450,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<Preference>(Prefs.KEY_NETWORK_CACHE)?.setOnPreferenceChangeListener { _, value ->
             val bytes = ((value as String).toLongOrNull() ?: return@setOnPreferenceChangeListener false) shl 20
-            RemoteCache.limitBytes = bytes
-            val dir = RemoteCache.dirIn(requireContext().cacheDir)
-            thread(name = "network-cache-trim", isDaemon = true) { RemoteCache.trim(dir, bytes) }
+            limitCache(requireContext(), bytes)
             true
         }
 
@@ -638,8 +651,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             confirm(requireContext(), R.string.confirm_reset_title, R.string.confirm_reset_msg, R.string.reset) {
                 prefs.reset()
                 LiveTheme.reload(requireContext(), remakeShown = false)
-                RemoteCache.limitBytes = prefs.networkCacheBytes
-                Remotes.answerMs = prefs.networkTimeoutMs
+                applyNetwork(requireContext(), prefs)
                 AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
                 Locales.apply(requireContext(), Languages.SYSTEM)
                 toast(R.string.pref_reset_done)
@@ -972,10 +984,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             if (!isAdded) return
             for ((kind, ms) in loads) findPreference<AiLoadPreference>(loadKey(kind))?.pageMs = ms
-            // Keep it simple hides the size slider: sizes set away from the defaults show here instead.
-            val sizes = if (prefs.keepSimple) AiSizeText.changed(context, prefs.aiThresholds) else null
             val chains = ChainKind.entries.associateWith { AiChain.chosen(prefs, it) }
-            ai?.summary = if (prefs.aiEnabled) listOfNotNull(ModelText.chains(context, chains, loads, prefs.saverAi), sizes).joinToString("\n")
+            // Keep it simple hides the size slider and the fallback upscalers: those set away from the defaults show here instead.
+            val sizes = if (prefs.keepSimple) AiSizeText.changed(context, prefs.aiThresholds) else null
+            val fallbacks = if (prefs.keepSimple) ModelText.fallbacksSet(context, prefs, chains) else null
+            ai?.summary = if (prefs.aiEnabled) listOfNotNull(ModelText.chains(context, chains, loads, prefs.saverAi), fallbacks, sizes).joinToString("\n")
             else getString(R.string.pref_ai_desc)
             val downloaded = installed.count { it !is BuiltInModel }
             manager?.summary = resources.getQuantityString(R.plurals.ai_models_summary, downloaded, downloaded, ModelText.size(context, used))

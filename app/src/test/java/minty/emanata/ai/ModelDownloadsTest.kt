@@ -328,7 +328,7 @@ class ModelDownloadsTest {
         first.countDown()
         afterQueued()
         assertTrue(store.installed(running))
-        assertFalse(store.dir(waiting).exists())
+        awaitUntil("the delete") { !store.dir(waiting).exists() }
         assertFalse(waiting.id in ModelDownloads.state.value.states)
         assertTrue("never asked: $paths", paths.none { it.contains(waiting.id) })
     }
@@ -345,7 +345,85 @@ class ModelDownloadsTest {
         first.countDown()
         afterQueued()
         assertFalse(m.id in ModelDownloads.state.value.states)
-        assertFalse(store.dir(m).exists())
+        awaitUntil("the delete") { !store.dir(m).exists() }
+    }
+
+    @Test
+    fun aDeleteDoesNotWaitForOtherDownloads() {
+        val installed = model("dl-gone")
+        assertInstalls(installed, ModelDownloads.start(store, installed))
+        val ahead = model("dl-slow")
+        val queued = model("dl-queued")
+        gate = CountDownLatch(1)
+        val slow = ModelDownloads.start(store, ahead)
+        waitForRequests(3)
+        ModelDownloads.start(store, queued)
+        store.dir(queued).mkdirs()
+        val generation = ModelDownloads.state.value.generation
+        ModelDownloads.delete(store, installed)
+        // One queued behind the download at work is gone at once too.
+        ModelDownloads.delete(store, queued)
+        awaitUntil("both deletes") { ModelDownloads.state.value.generation == generation + 2 }
+        assertFalse(store.dir(installed).exists() || store.dir(queued).exists())
+        gate.countDown()
+        assertInstalls(ahead, slow)
+    }
+
+    @Test
+    fun aModelPickedAgainWhileItsDeleteWaitsIsDownloadedAfterIt() {
+        val m = model("dl-again")
+        val first = CountDownLatch(1)
+        holds += first
+        ModelDownloads.start(store, m)
+        waitForRequests(1)
+        // In place already, as its files will seem until the delete, which waits for the download at work.
+        for (f in m.files) {
+            store.target(m, f).writeBytes(files["/${f.name}"]!!)
+            store.stamped(m, f)
+        }
+        ModelDownloads.delete(store, m)
+        val again = ModelDownloads.start(store, m)
+        assertTrue("its files are on their way out", again != null)
+        first.countDown()
+        assertInstalls(m, again)
+    }
+
+    /** Queues [m] ([optional] or asked for) behind a download at work, turns the connection metered, and waits for [m]'s turn to end. */
+    private fun turnsMeteredWhileWaiting(m: CatalogModel, optional: Boolean) {
+        metered(false)
+        val hold = CountDownLatch(1)
+        gate = hold
+        val before = requests.get()
+        val ahead = ModelDownloads.start(store, model("${m.id}-ahead"))!!
+        waitForRequests(before + 1)
+        val job = ModelDownloads.start(store, m, optional = optional)!!
+        metered(true)
+        hold.countDown()
+        awaitJob("the download ahead", ahead)
+        awaitJob("${m.id}'s turn", job)
+    }
+
+    @Test
+    fun aDownloadWhoseTurnComesOnAMeteredConnectionFollowsTheMeteredChoices() {
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.BLOCK)
+        val asked = model("dl-turn-asked")
+        turnsMeteredWhileWaiting(asked, optional = false)
+        assertEquals(DownloadFailure.BLOCKED, failure(asked))
+        val own = model("dl-turn-own")
+        turnsMeteredWhileWaiting(own, optional = true)
+        assertEquals(DownloadFailure.METERED, failure(own))
+        assertTrue("neither asked: $paths", paths.none { it == "/${asked.id}.param" || it == "/${own.id}.param" })
+        // Larger than the large-book size: held once, then downloaded when asked for again.
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ASK, largeMb = 0)
+        val large = model("dl-turn-large")
+        turnsMeteredWhileWaiting(large, optional = false)
+        assertEquals(DownloadFailure.LARGE, failure(large))
+        assertInstalls(large, ModelDownloads.start(store, large))
+        // Allowed: it goes on.
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ALLOW)
+        val allowed = model("dl-turn-allowed")
+        turnsMeteredWhileWaiting(allowed, optional = false)
+        assertTrue(store.installed(allowed))
     }
 
     /** Returns once everything queued so far ran: downloads run one at a time in the order asked. */

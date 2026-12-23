@@ -19,8 +19,11 @@ internal object OutcomeNotices {
     /** What an operation of an earlier process came to, kept in [file]. */
     class Left(val notes: List<OutcomeText.Note>, internal val file: File)
 
-    /** The names under which outcomes of this process are kept and shown, by operation. */
+    /** The names under which outcomes of this process are kept and shown, by operation; also once told, as [left] is to leave them alone. */
     private val names = ConcurrentHashMap<Long, String>()
+
+    /** Those of [names] a screen told. */
+    private val told = ConcurrentHashMap.newKeySet<Long>()
 
     /** Shows and keeps the outcome of [status], once; not one canceled, as the user did that. Blocking. */
     fun untold(context: Context, status: FileWork.Status) {
@@ -34,12 +37,13 @@ internal object OutcomeNotices {
         runCatching { File(dirIn(context).apply { mkdirs() }, name).writeText(encode(notes)) }
         FileWorkService.showEnded(context, name, status.kind, notes.first().title, notes.first().text, notes.joinToString("\n\n") { it.text })
         // A screen told it meanwhile.
-        if (FileWork.operations.value.none { it.id == status.id }) told(context, status.id)
+        if (FileWork.operations.value.none { it.id == status.id }) letGo(context, File(dirIn(context), name))
     }
 
-    /** A screen tells the outcome of operation [id]: it is shown and kept no longer. */
-    fun told(context: Context, id: Long) {
-        letGo(context, File(dirIn(context), names.remove(id) ?: return))
+    /** A screen tells the outcome of operation [id]: it is shown and kept no longer. Returns whether it was. */
+    fun told(context: Context, id: Long): Boolean {
+        letGo(context, File(dirIn(context), names[id] ?: return false))
+        return told.add(id)
     }
 
     /** What is kept of operations of earlier processes, in the order they ended; damaged ones are dropped. Blocking. */
@@ -60,7 +64,10 @@ internal object OutcomeNotices {
 
     /** Forgets what is of this process, as the app ending does. */
     @VisibleForTesting
-    internal fun stopped() = names.clear()
+    internal fun stopped() {
+        names.clear()
+        told.clear()
+    }
 
     private fun dirIn(context: Context) = File(context.noBackupFilesDir, "untold-outcomes")
 

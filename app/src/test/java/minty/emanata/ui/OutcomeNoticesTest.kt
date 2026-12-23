@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
+import android.content.ContextWrapper
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -118,6 +119,27 @@ class OutcomeNoticesTest {
         idleUntil("it to be told") { ShadowDialog.getLatestDialog() != null }
         assertTrue(message(), "4.jxl" in message())
         assertTrue(ShadowToast.getTextOfLatestToast().startsWith(context.resources.getQuantityString(R.plurals.compatible_count, 1, 1)))
+    }
+
+    @Test
+    fun oneToldWhileItIsBeingKeptIsLetGo() {
+        FileWork.onUntold = {}
+        ended(FileWork.Kind.COPY, FileWork.Outcome.Done(null))
+        val status = FileWork.operations.value.single()
+        var told = false
+        OutcomeNotices.untold(object : ContextWrapper(context) {
+            override fun getNoBackupFilesDir(): File {
+                if (!told) {
+                    told = true
+                    FileWork.acknowledge(status.id)
+                    OutcomeNotices.told(baseContext, status.id)
+                }
+                return super.getNoBackupFilesDir()
+            }
+        }, status)
+        assertTrue(told)
+        assertEquals(emptyList<String>(), kept())
+        assertEquals(emptyList<Notification>(), shown())
     }
 
     @Test

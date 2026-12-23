@@ -359,4 +359,20 @@ class NameCharsetTest {
             assertEquals("$n in $language", "Shift_JIS", NameCharset.guess(names("$n/001.jpg", "$n/002.jpg", charset = "windows-31j"), language))
         }
     }
+
+    @Test
+    fun guessReadsApostrophesAndDashesInPlaceAsLatin() {
+        fun check(want: String, vararg names: String) {
+            for (language in listOf("en", "fr", "ja", "zh")) for (n in names) {
+                assertEquals("$n in $language", want, NameCharset.guess(names("$n 01.jpg", charset = want), language))
+                assertEquals("$n in $language", want, NameCharset.guess(names("$n/001.jpg", "$n/002.jpg", charset = want), language))
+            }
+        }
+        check(
+            "windows-1252", "L\u2019école", "L\u2019Avenir", "L\u2019Été", "Aujourd\u2019hui", "Don\u2019t", "Sailors\u2019 Rest",
+            "Red \u2013 Blue", "Part 1\u20133", "Red \u2014 Blue", "Ça", "Ça va"
+        )
+        // The same bytes are letters here.
+        check("IBM437", "HÆVN", "KÆR", "Æble", "Août", "Où")
+    }
 }

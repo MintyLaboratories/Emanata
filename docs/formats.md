@@ -46,7 +46,7 @@ A hard link (how tar stores a file's second name) reads as the file it names.
 
 ### File names
 
-Names in a ZIP or TAR not marked as Unicode are read as UTF-8 where they all decode as it, else in the charset their characters fit best (`NameCharset`). An accented letter and the plain one after it also decode as one Chinese, Japanese or Korean character, so one or two of these among plain letters, and rare ones, count less than an accent.
+Names in a ZIP or TAR not marked as Unicode are read as UTF-8 where they all decode as it, else in the charset their characters fit best (`NameCharset`). An accented letter and the plain one after it also decode as one Chinese, Japanese or Korean character, so one or two of these among plain letters, and rare ones, count less than an accent. A typographic apostrophe in a word and a dash between spaces or digits count as an accent.
 
 ## Page order
 

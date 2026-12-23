@@ -70,12 +70,14 @@ object NameCharset {
      * How much the character at [i] of [s], read in the [charset] of [name], looks like part of a
      * file name: kana most; common ideographs and Hangul, and Cyrillic letters next to another; then
      * an accented Latin letter, less so in a run of them (as other scripts read wrongly make);
-     * symbols and odd forms below 0. One or two characters of another script among plain letters, or a rare one,
-     * count less than an accent: an accented letter and the plain one after it read so.
+     * symbols and odd forms below 0, but an apostrophe or a dash in its place ([inPlace]) as an accent.
+     * One or two characters of another script among plain letters, or a rare one, count less than an
+     * accent: an accented letter and the plain one after it read so.
      */
     private fun scoreAt(s: String, i: Int, name: String, charset: Charset): Int {
         fun near(range: IntRange) = (i > 0 && s[i - 1].code in range) || (i < s.lastIndex && s[i + 1].code in range)
         val code = s[i].code
+        if (inPlace(s, i)) return 2
         val score = when (code) {
             in 0x3040..0x30FF -> 4
             in 0xAC00..0xD7A3, in 0x4E00..0x9FFF -> 3
@@ -97,7 +99,37 @@ object NameCharset {
             if (letters == 2 || (letters == 1 && code < 0x3000)) return 0
             if (letters == 1 && first == last) return 1
         }
+        // Big5's kana are an extension: one alone is an accented capital and the letter after it.
+        if (name == "Big5" && first == last && code in 0x3040..0x30FF) return 1
         return if (code in 0x4E00..0xD7A3) minOf(score, commonness(s[i], name, charset)) else score
+    }
+
+    /**
+     * True for a typographic apostrophe within or ending a word that has a small letter (in
+     * capitals only, its byte is as likely the Æ of IBM437), and for a dash between spaces or digits.
+     */
+    private fun inPlace(s: String, i: Int): Boolean {
+        val before = s.getOrElse(i - 1) { '\n' }
+        val after = s.getOrElse(i + 1) { '\n' }
+        fun apart(c: Char) = c == ' ' || c in '0'..'9'
+        return when (s[i]) {
+            '\u2013', '\u2014' -> apart(before) && apart(after)
+            '\u2019' -> {
+                // Below '@' is no second byte of an ideograph; an accent alone after it may be one.
+                val joins = when {
+                    after < '@' -> before.code < 0x80
+                    after.code < 0x80 -> after.isLetter()
+                    else -> after.isLetter() && s.getOrNull(i + 2)?.isLetter() == true
+                }
+                if (!before.isLetter() || !joins) return false
+                var first = i
+                while (first > 0 && s[first - 1].isLetter()) first--
+                var last = i
+                while (last < s.lastIndex && s[last + 1].isLetter()) last++
+                (first..last).any { s[it].isLowerCase() }
+            }
+            else -> false
+        }
     }
 
     /**

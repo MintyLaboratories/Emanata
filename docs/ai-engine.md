@@ -168,9 +168,9 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 
 - Each model keeps back what the models after it are expected to take.
 - A chain expected to run past its time at the rates measured on the device falls back before any model opens, and before the page is decoded, where the page's size is known.
+- Those rates drift back toward the catalog's with each page refused so.
 - A run cut short after four tiles, or half of them if fewer, counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
-- Those rates drift back toward the catalog's with each such page.
 - A page that times out or fails keeps its plain rendering.
 
 ### Heat, battery saver and downloads
@@ -235,6 +235,22 @@ Trimming:
 - Models of a reader that hides or closes stay open 15 s (`HeldModels`), longer while the next reader's book loads. Coming back or opening the next book with the same models then skips their setup. Their weights and GPU memory are kept that long on purpose; once the app is on the background list they close at once.
 - Once that book is open, the models it does not run close.
 - All close once the app is on the background list.
+
+### Whole books
+
+Upscaling a book ([Upscale](file-operations.md#upscale)) uses the same models, tiles and output cap as the reader (`ReaderAi.upscale`), with these differences:
+
+- Every model of the chain runs on every page, whatever size the page would show at. The last one's output is kept as it comes, never resampled and never put in the processed-page cache.
+- A page whose upscaler is left out for the [output cap](#output-over-32-mp) is not made at all, so none is only cleaned and stored lossily.
+- A page may take an hour. Nobody waits on it.
+- Its models live on a thread of their own (`JobAi`), apart from the readers'.
+
+The reader goes first (`AiTurns`):
+
+- When a page read needs models, the job's page stops within a tile and its models close before the reader's open. The page is made from its start later.
+- The job goes on once the reader has needed no model for 15 s. A page begun between two of the reader's would only be thrown away.
+- While a reader is touched or scrolls, AI on or off, the job waits between tiles.
+- Its models also close at each pause for heat or battery saver, and when memory runs low.
 
 ## Where models come from
 
@@ -511,7 +527,8 @@ Heat is read as calibration reads it:
 ### Threads
 
 - Every ncnn call on a model runs on the thread it opened on. That thread lives as long as the process: its OpenMP runtime aborts when started again.
-- AI pages share one thread. The covers' text detector has its own, CPU only, so neither waits for the other.
+- The reader's AI pages share one thread, and a whole book's have another. Their ncnn calls still run on one thread, a page at a time.
+- The covers' text detector has its own, CPU only, so neither waits for the other.
 - Each thread's ncnn threads are placed on the large cores before each CPU run and let go before each GPU run.
 
 ## Emanata Quick

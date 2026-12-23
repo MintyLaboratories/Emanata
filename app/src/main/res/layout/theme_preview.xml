@@ -28,6 +28,7 @@
         android:textColor="?attr/colorOnSurface" />
 
     <com.google.android.material.card.MaterialCardView
+        android:id="@+id/preview_card"
         style="@style/Widget.Emanata.Card"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -163,6 +164,7 @@
     </LinearLayout>
 
     <TextView
+        android:id="@+id/preview_error"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="@string/theme_sample_error"

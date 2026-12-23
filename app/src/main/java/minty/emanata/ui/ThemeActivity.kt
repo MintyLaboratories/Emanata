@@ -1,7 +1,6 @@
 package minty.emanata.ui
 
 import android.content.Context
-import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.ContextThemeWrapper
@@ -28,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.theme.BackgroundImage
+import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeColors
 import minty.emanata.theme.ThemeDerivation
@@ -51,6 +52,7 @@ class ThemeActivity : ThemedActivity() {
     private lateinit var store: ThemeStore
     private lateinit var prefs: Prefs
     private var dialog: AlertDialog? = null
+    internal val background = BackgroundSection(this)
 
     /** The key color the open picker edits; kept through recreation so its answer lands on the same key. */
     private data class Editing(val presetId: String, val key: ThemeKey, val dark: Boolean)
@@ -59,9 +61,11 @@ class ThemeActivity : ThemedActivity() {
     /** Exports the chosen preset, as the Export button does: it is still the chosen one when the file comes back. */
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
-        val text = ThemeJson.export(exported(current()))
+        val theme = exported(current())
         lifecycleScope.launch {
             val ok = withContext(AppDispatchers.io) {
+                val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
+                val text = ThemeJson.export(theme, picture)
                 runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.isSuccess
             }
             toast(if (ok) R.string.theme_exported else R.string.op_failed)
@@ -85,7 +89,7 @@ class ThemeActivity : ThemedActivity() {
                     }
                 }.getOrNull()
             }
-            val preset = text?.let { ThemeJson.import(it, "") }
+            val preset = text?.let { withContext(AppDispatchers.io) { imported(it) } }
             if (preset == null) {
                 toast(R.string.theme_import_failed)
                 return@launch
@@ -93,6 +97,14 @@ class ThemeActivity : ThemedActivity() {
             store.add(preset.copy(name = freeName(preset.name.ifBlank { getString(R.string.theme_imported_name) })))
             applyOrShow()
         }
+    }
+
+    /** The theme in a file's [text], its picture kept here; without its background when that picture is not in it or unreadable. Null for no theme. Blocking. */
+    private fun imported(text: String): ThemePreset? {
+        val preset = ThemeJson.import(text, "") ?: return null
+        val background = preset.background?.takeIf { it.image is BackgroundImage.File } ?: return preset
+        val name = ThemeJson.picture(text)?.let(BackgroundImages(this)::keep)
+        return preset.copy(background = name?.let { background.copy(image = BackgroundImage.File(it)) })
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,6 +141,7 @@ class ThemeActivity : ThemedActivity() {
     override fun onDestroy() {
         dialog?.dismiss()
         dialog = null
+        background.dismiss()
         super.onDestroy()
     }
 
@@ -148,11 +161,10 @@ class ThemeActivity : ThemedActivity() {
         }
     }
 
-    private val dark: Boolean
-        get() = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+    private val dark: Boolean get() = LibraryBackground.isDark(this)
 
     /** The preset shown: the chosen one, or Infinity where presets are not supported. */
-    private fun current(): ThemePreset = if (LiveTheme.supported) store.current() else ThemePresets.infinity(this)
+    private fun current(): ThemePreset = if (LiveTheme.supported) store.current() else store.find(ThemePresets.INFINITY)!!
 
     /** Fills the screen for the preset chosen now. */
     internal fun show() {
@@ -166,8 +178,10 @@ class ThemeActivity : ThemedActivity() {
         findViewById<View>(R.id.theme_export).apply { isVisible = supported; setOnClickListener { export(current) } }
         findViewById<View>(R.id.theme_import).apply { isVisible = supported; setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
         val colors = ThemeDerivation.derive(current)
+        background.clearPanes()
         preview(findViewById(R.id.theme_preview_light), colors, dark = false)
         preview(findViewById(R.id.theme_preview_dark), colors, dark = true)
+        background.show()
         findViewById<View>(R.id.theme_read_only).isVisible = supported && current.builtIn
         listOf(R.id.theme_keys_title, R.id.theme_keys_hint, R.id.theme_keys).forEach { findViewById<View>(it).isVisible = supported }
         fillKeys(current)
@@ -249,6 +263,7 @@ class ThemeActivity : ThemedActivity() {
         view.findViewById<TextView>(R.id.preview_mode).setText(if (dark) R.string.theme_preview_dark else R.string.theme_preview_light)
         pill(view.findViewById(R.id.preview_read), R.attr.colorRead)
         pill(view.findViewById(R.id.preview_progress), R.attr.colorInProgress)
+        background.addPane(frame, view, dark)
         frame.addView(view)
     }
 
@@ -301,7 +316,8 @@ class ThemeActivity : ThemedActivity() {
 
     private fun saveAs(current: ThemePreset) {
         askName(getString(R.string.theme_save_as), freeName(getString(R.string.theme_copy_name, ThemeText.name(this, current))), except = null) { name ->
-            store.saveAs(current, name)
+            // As stored now: the opacity slider changes it without filling the screen again.
+            store.saveAs(store.find(current.id) ?: current, name)
             applyOrShow()
         }
     }
@@ -375,7 +391,8 @@ class ThemeActivity : ThemedActivity() {
         const val STATE_KEY = "editing_key"
         const val STATE_DARK = "editing_dark"
         const val SWATCH_DP = 18
-        const val MAX_IMPORT_BYTES = 64 * 1024
+        /** A theme's colors, and its picture in Base64. */
+        const val MAX_IMPORT_BYTES = 64 * 1024 + BackgroundImages.MAX_BYTES / 3 * 4
         val UNSAFE = Regex("""[\\/:*?"<>|\s]+""")
     }
 }

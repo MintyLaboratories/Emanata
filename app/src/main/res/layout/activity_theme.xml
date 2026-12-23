@@ -142,6 +142,69 @@
                     android:layout_weight="1" />
             </LinearLayout>
 
+            <!-- The image behind the library ([BackgroundSection]). -->
+            <TextView
+                style="@style/Widget.Emanata.SheetSection"
+                android:text="@string/theme_background" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/theme_background_image"
+                style="@style/Widget.Emanata.SheetPicker" />
+
+            <TextView
+                android:id="@+id/theme_background_opacity_label"
+                style="@style/Widget.Emanata.SheetLabel" />
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/theme_background_opacity"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:contentDescription="@string/theme_background_opacity_name"
+                android:saveEnabled="false"
+                android:stepSize="1"
+                android:value="0"
+                android:valueFrom="0"
+                android:valueTo="100"
+                app:tickVisible="false" />
+
+            <TextView
+                android:id="@+id/theme_background_fit_label"
+                style="@style/Widget.Emanata.SheetLabel"
+                android:text="@string/theme_background_fit" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/theme_background_fit"
+                style="@style/Widget.Emanata.SheetPicker" />
+
+            <TextView
+                android:id="@+id/theme_background_anchor_label"
+                style="@style/Widget.Emanata.SheetLabel"
+                android:text="@string/theme_background_anchor" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/theme_background_anchor"
+                style="@style/Widget.Emanata.SheetPicker" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_background_adjust"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_background_adjust" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/theme_background_reset"
+                    style="@style/Widget.Material3.Chip.Assist"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/theme_background_reset" />
+            </com.google.android.material.chip.ChipGroup>
+
             <TextView
                 android:id="@+id/theme_keys_title"
                 style="@style/Widget.Emanata.SheetSection"

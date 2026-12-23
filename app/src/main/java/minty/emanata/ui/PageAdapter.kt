@@ -1031,6 +1031,8 @@ class PageAdapter(
         removal ?: return
         removal.chapters.forEach { retire(it) }
         prefetchFrom = removal.moved(prefetchFrom)
+        readingAt = removal.moved(readingAt)
+        sampleItem = removal.moved(sampleItem)
         notifyItemRangeRemoved(removal.position, removal.count)
     }
 
@@ -1088,7 +1090,7 @@ class PageAdapter(
      */
     private fun detailRank(key: PageKey): Int? {
         if (readingAt < 0) return null
-        val d = layout.itemOf(key.part) - readingAt
+        val d = strip.positionOf(key.part) - readingAt
         return when {
             d == 0 -> 0
             d == -1 -> 2
@@ -2108,7 +2110,7 @@ class PageAdapter(
             val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && ai?.tried(it) != true }
             if (urgent.isNotEmpty()) {
                 keys.removeAll(urgent.toSet())
-                ai?.current?.let { if (it !in urgent && layout.itemOf(it.part) != readingAt) keys.remove(it) }
+                ai?.current?.let { if (it !in urgent && strip.positionOf(it.part) != readingAt) keys.remove(it) }
                 keys.addAll(0, urgent)
             }
         }
@@ -2220,7 +2222,7 @@ class PageAdapter(
         val bitmap = cache.get(key) ?: return null
         val chapter = strip.chapterOf(key.page)
         if (key.page < chapter.first) return null
-        return AiPage(chapter.value.source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(layout.itemOf(key.part)))
+        return AiPage(chapter.value.source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(strip.positionOf(key.part)))
     }
 
     /**

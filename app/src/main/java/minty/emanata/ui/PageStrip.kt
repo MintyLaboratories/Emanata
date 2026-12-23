@@ -48,6 +48,9 @@ class PageStrip<T>(first: T, pageCount: Int, private val layout: PageLayout) {
     /** The page each slot of item [position] shows, as [PageLayout.slots]. */
     fun slots(position: Int): IntArray = layout.slots(item(position), end)
 
+    /** The item position showing [part]; negative for one trimmed away. */
+    fun positionOf(part: PageLayout.Part): Int = layout.itemOf(part) - layout.itemOf(base)
+
     /** The part each slot of item [position] shows, as [PageLayout.parts]. */
     fun parts(position: Int): Array<PageLayout.Part?> = layout.parts(item(position), end)
 

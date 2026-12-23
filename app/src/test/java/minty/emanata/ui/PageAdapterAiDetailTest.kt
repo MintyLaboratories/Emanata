@@ -520,4 +520,30 @@ class PageAdapterAiDetailTest {
         assertEquals(0, source.detailLoads.get())
         adapter.release()
     }
+
+    @Test
+    fun rolledOnIntoTheNextBookTheProcessedPagesNearTheOneReadAreKept() {
+        shadowOf(context.getSystemService(ActivityManager::class.java)).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = 8L shl 30 })
+        val enhancer = Enhancer(processed)
+        val adapter = PageAdapter(source = Source(7), mode = PageAdapter.Mode.CONTINUOUS, onTap = { _, _ -> }, doubleTapZoom = true, preload = 1, enhancer = enhancer)
+        val rv = RecyclerView(context).apply {
+            layoutManager = LinearLayoutManager(context)
+            itemAnimator = null
+            this.adapter = adapter
+            layOut(600, 900)
+        }
+        turnTo(adapter, rv, 6)
+        val last = enhancer.outputs.single { it.page == 6 }
+        assertTrue(adapter.append(Source(7)))
+        rv.scrollToPosition(7)
+        rv.layOut(600, 900)
+        // The first book, read past, is trimmed away: the second one's first page is item 0.
+        adapter.dropTo(7)
+        rv.layOut(600, 900)
+        turnTo(adapter, rv, 0)
+        turnTo(adapter, rv, 1)
+        for (page in 0..1) assertFalse("page $page of the second book", enhancer.outputs.last { it.page == page }.released)
+        assertTrue("the first book's last page", last.released)
+        adapter.release()
+    }
 }

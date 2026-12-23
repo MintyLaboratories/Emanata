@@ -147,4 +147,14 @@ class PageStripTest {
         assertEquals(0, strip.itemCount)
         assertEquals(0, strip.base)
     }
+
+    @Test
+    fun aPagesPositionCountsFromTheTrimmedStart() {
+        val strip = single(4)
+        strip.append("b", 4)
+        assertEquals(5, strip.positionOf(PageLayout.Part(5)))
+        strip.dropTo(3)
+        assertEquals(2, strip.positionOf(PageLayout.Part(5)))
+        assertEquals(-3, strip.positionOf(PageLayout.Part(0)))
+    }
 }

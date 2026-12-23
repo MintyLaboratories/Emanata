@@ -25,6 +25,8 @@ import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.net.ChangeRefused
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.FakeUpscaler
@@ -253,6 +255,30 @@ class FileJobsUpscaleFoldersTest {
         val failed = upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Failed
         assertEquals(UpscaleStopped.Why.MODEL_FAILED, (failed.error as UpscaleStopped).why)
         assertEquals(2, dir.listFiles()!!.size)
+    }
+
+    /** Pack takes it, Upscale never. */
+    @Test
+    fun aFolderOnAShareIsLeftAlone() {
+        val share = tmp.newFolder("share")
+        val dir = folder("share/Loose", 2)
+        val had = contents(dir)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(share) }
+        try {
+            for (inPlace in listOf(false, true)) {
+                val here = folder("Here $inPlace", 1)
+                val p = Running()
+                val outcome = upscale(folders = listOf(Remotes.file("/net/s1/Loose"), here), inPlace = inPlace, p = p) as FileWork.Outcome.Failed
+                assertEquals(ChangeRefused.Why.READ_ONLY, (outcome.error as ChangeRefused).why)
+                assertEquals("the one here is made all the same", 1, outcome.done)
+                assertEquals(0.0, p.plans.single()[0], 0.0)
+                assertEquals(had, contents(dir))
+                assertEquals(listOf("Loose"), share.list()!!.toList())
+            }
+            assertEquals(2, ai.made)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

@@ -36,6 +36,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
@@ -1508,6 +1509,7 @@ class ListActivityFileOpsTest {
         val (_, fake) = browseShare()
         val whys = listOf(
             FakeRemoteFs.share().copy(path = DocTree("content://provider/tree/books")) to R.string.write_back_why_app_folder,
+            FakeRemoteFs.share().copy(path = ArchiveAddress) to R.string.write_back_why_catalog,
             FakeRemoteFs.share().copy(passwordLost = true) to R.string.write_back_why_password
         )
         for ((share, why) in whys) {
@@ -1520,6 +1522,17 @@ class ListActivityFileOpsTest {
             assertEquals(activity.getString(why), embed.findViewById<android.widget.TextView>(R.id.more_action_reason).text.toString())
             assertTrue(activity.moreRow(MoreAction.MAKE_COMPATIBLE).isEnabled)
         }
+    }
+
+    /** Its folders hold books alone. */
+    @Test
+    fun aCatalogsFolderIsNeitherPackedNorUpscaled() {
+        val (_, fake) = browseShare()
+        val activity = launch()
+        activity.select("/net/s1/Series")
+        assertTrue(activity.moreItems().contains(MoreAction.PACK))
+        Remotes.serve(listOf(FakeRemoteFs.share().copy(path = ArchiveAddress))) { fake }
+        assertEquals(emptyList<MoreAction>(), activity.moreItems().filter { it in listOf(MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.UPSCALE) })
     }
 
     @Test

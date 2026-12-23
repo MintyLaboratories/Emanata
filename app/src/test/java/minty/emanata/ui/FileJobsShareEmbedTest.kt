@@ -1,6 +1,11 @@
 package minty.emanata.ui
 
 import android.app.Application
+import minty.emanata.catalog.CatalogBook
+import minty.emanata.catalog.CatalogFolder
+import minty.emanata.catalog.CatalogShare
+import minty.emanata.catalog.FakeCatalog
+import minty.emanata.catalog.Follows
 import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.OutputMarks
 import minty.emanata.data.BookFacts
@@ -19,6 +24,7 @@ import minty.emanata.net.FakeDavServer
 import minty.emanata.net.FakeRemoteFs.Change
 import minty.emanata.net.FakeSmbFiles
 import minty.emanata.net.FakeSmbServer
+import minty.emanata.net.FakeWeb
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
@@ -100,6 +106,50 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
         assertArrayEquals(intArrayOf(101, 150), PageSizes(PageSizes.dirIn(context.cacheDir)).read("id:${now.hex}", names)!![1])
         assertEquals(facts, BookFactsCache(context).get(now))
         assertEquals("nothing on the device", emptyList<String>(), converted())
+        assertTidy()
+    }
+
+    @Test
+    fun theDirectionWrittenIsNotedAsTheFilesOwnWhereverTheAppStopped() {
+        var noted = 0
+        for (done in listOf(false, true)) {
+            var at = 0
+            while (true) {
+                fresh()
+                val path = book()
+                library.setEmbedSeeded(refOf(path), ReadingDirection.LTR)
+                keep(path)
+                val stopped = stoppedAt(at, done) { embed(path) }
+                jobs.recover()
+                listed()
+                val written = "<Manga>" in comicInfo(on("Book.cbz"))
+                assertEquals("step $at, done $done", if (written) ReadingDirection.RTL else ReadingDirection.LTR, library.embeddedDirection(idOf(path)))
+                if (!stopped) break
+                if (written) noted++
+                at++
+            }
+        }
+        assertTrue("$noted stops with the book in place", noted > 0)
+    }
+
+    @Test
+    fun aCatalogsBookIsRefusedBeforeAnyOfItIsFetched() {
+        FakeWeb().use { web ->
+            web.text("books.example", "/list/f", "")
+            val bytes = zipBytes(pages + info)
+            web.file("books.example", "/a.cbz", bytes)
+            val catalog = FakeCatalog(web)
+            catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "urn:a", web.https("books.example", "/a.cbz").toString(), size = bytes.size.toLong())), Follows.BY_NAME)
+            CatalogShare(catalog, tmp.newFolder()).use {
+                val path = CatalogShare.path("f", "a.cbz")
+                val embedded = embed(path) as FileWork.Outcome.Failed
+                assertEquals(ChangeRefused.Why.READ_ONLY, (embedded.error as ChangeRefused).why)
+                assertEquals(emptyList<String>(), web.paths("books.example").filter { "a.cbz" in it })
+                val back = jobs.rebuild(listOf(path), FileJobs.Rebuild.REPACK, true, false, jobs.look(listOf(path)), Heard(), writeBack = setOf(CatalogShare.ID)) as FileWork.Outcome.Failed
+                assertEquals(ChangeRefused.Why.READ_ONLY, (back.error as ChangeRefused).why)
+            }
+        }
+        assertEquals(emptyList<String>(), converted())
         assertTidy()
     }
 

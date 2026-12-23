@@ -45,6 +45,15 @@ class RemoteFile(
         asked = true
     }
 
+    /**
+     * The bytes the file takes to fetch: as sure, else as only listed, else as its server tells on
+     * opening it; 0 when nothing does. Blocking; throws when its stat cannot be had.
+     */
+    fun bytesToFetch(): Long {
+        val stat = fresh()?.takeIf { !it.isDirectory } ?: return 0
+        return maxOf(stat.size, stat.about).takeIf { it >= 0 } ?: runCatching { Remotes.open(where).use { it.length } }.getOrDefault(0)
+    }
+
     /** The folder's entries; throws when the share fails, where [listFiles] gives null. */
     fun entries(): List<RemoteFile> = Remotes.list(where)
 

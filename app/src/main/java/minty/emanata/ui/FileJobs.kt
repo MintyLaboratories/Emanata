@@ -298,12 +298,6 @@ internal class FileJobs(
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, sourceLeft, gone, done))
     }
 
-    /** The bytes catalog book [book] takes to download: as sure, else as listed, else as its server tells now; 0 when it does not. Blocking. */
-    fun bytesOf(book: RemoteFile): Long {
-        val stat = book.fresh() ?: return 0
-        return maxOf(stat.size, stat.about).takeIf { it >= 0 } ?: runCatching { Remotes.open(book.path).use { it.length } }.getOrDefault(0)
-    }
-
     /**
      * Downloads the catalog book [plan] names into folder [targetDir] of the device, made when it
      * is not there, as [transfer] copies a book. The copy and the book read online are one book
@@ -314,7 +308,7 @@ internal class FileJobs(
         val dir = File(targetDir)
         val missing = generateSequence(dir) { it.parentFile }.takeWhile { !it.exists() }.toList()
         val near = missing.lastOrNull()?.parentFile ?: dir
-        if (!FreeSpace.of(app).claim(near, bytesOf(book))) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.FULL)
         if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("Could not make ${dir.name}")
         val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p)
         val copy = (outcome as? FileWork.Outcome.Done)?.path

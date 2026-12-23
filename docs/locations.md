@@ -271,7 +271,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 ### Network use
 
 - At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
-- Covers follow **Skip on metered connections**, and opening or downloading a book **Actions I start on metered connections**, as for shares.
+- Covers follow **Skip on metered connections**, and opening or downloading a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
 - The covers take at most 64 MB of the cache.
 - Backups remember the catalogs you added; OPDS addresses are sealed in them as passwords are. "Forget missing books" leaves books of online catalogs alone.
 

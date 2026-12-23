@@ -584,7 +584,7 @@ internal class FileActions(
         val target = Transfer.child(dir.absolutePath, name)
         launchPlan {
             val (bytes, there) = withContext(AppDispatchers.io) {
-                (if (weigh) jobs.bytesOf(Remotes.file(path) as RemoteFile) else 0L) to runCatching { FileSpaces.of(target).stat(target) }.getOrNull()
+                (if (weigh) runCatching { (Remotes.file(path) as RemoteFile).bytesToFetch() }.getOrDefault(0) else 0L) to runCatching { FileSpaces.of(target).stat(target) }.getOrNull()
             }
             if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchPlan askClash(path, dir, name, there)
             AlertDialog.Builder(activity)

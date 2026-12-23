@@ -7,7 +7,6 @@ import minty.emanata.ai.PageUpscaler
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
 import minty.emanata.files.FileWork
-import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.Calibrator
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.ImageKind
@@ -42,7 +41,8 @@ class UpscaleStopped(val why: Why) : Exception("Upscale stopped: $why") {
  * output cap's rules leave out ([UpscaleChain.enlarges]) throw [PageWork.Unconverted]: they stay
  * as they are, byte for byte. While heat, battery saver, a reader or a model's download holds
  * it back, it waits, telling [paused] why; a page stopped so is made from its start later.
- * What would fail on every page throws [Compactor.Stop]. Throws [CancellationException] once
+ * What would fail on every page, a finished page that cannot be kept and anything unexpected
+ * throw [Compactor.Stop], so no book comes out half enlarged. Throws [CancellationException] once
  * not [alive]. One page at a time: a page, its result and the encoder are held at once.
  */
 class UpscaleWork(
@@ -77,9 +77,17 @@ class UpscaleWork(
     /** [page], an image file's bytes, upscaled. */
     fun make(page: ByteArray): PageWork.Made {
         if (animated(page, jxl)) throw PageWork.Unconverted("Animated")
-        val key = keyOf(page)
-        val done = pages.get(key) ?: pages.put(key, encoded(page, key))
-        return PageWork.Made(done.bytes, "jxl", file = done.file)
+        try {
+            val key = keyOf(page)
+            val done = pages.get(key) ?: pages.put(key, encoded(page, key))
+            return PageWork.Made(done.bytes, "jxl", file = done.file)
+        } catch (e: PageWork.Unconverted) {
+            throw e
+        } catch (e: Compactor.Stop) {
+            throw e
+        } catch (e: Exception) {
+            throw if (alive()) Compactor.Stop(e) else e
+        }
     }
 
     private fun keyOf(page: ByteArray): String = UpscaledPages.keyOf(UpscaledPages.contentOf(page), recipe).also { synchronized(used) { used += it } }
@@ -108,9 +116,14 @@ class UpscaleWork(
                 is Upscaled.Made -> {
                     hot = 0
                     try {
-                        out.sides?.let { pages.putSides(key, it) }
+                        // Without them the new book's seams are scanned: no reason to lose the page.
+                        out.sides?.let { runCatching { pages.putSides(key, it) } }
                         val encoding = clock()
-                        val file = Calibrator.working { encoder.encode(out.bitmap, out.gray, quality, effort) }
+                        val file = try {
+                            Calibrator.working { encoder.encode(out.bitmap, out.gray, quality, effort) }
+                        } catch (e: OutOfMemoryError) {
+                            null
+                        }
                         if (file != null) {
                             Log.i(TAG, "page made: ${out.bitmap.width}x${out.bitmap.height}, models ${out.ms} ms, encoder ${clock() - encoding} ms, ${page.size} to ${file.size} bytes")
                             made(page, file, (out.ms + clock() - encoding) / 1000.0)

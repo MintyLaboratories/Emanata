@@ -1,12 +1,14 @@
 package minty.emanata.compact
 
 import android.app.Application
+import android.graphics.Bitmap
 import minty.emanata.ai.AiQueue
 import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
 import minty.emanata.files.FileWork
+import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.SpreadSeams
 import minty.emanata.testing.FakeJxl
@@ -15,6 +17,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -25,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.IOException
 import java.util.concurrent.CancellationException
 
 /** A page made for an upscaled book: found finished, made, kept as it is, waited for, or the end of its book's work. */
@@ -160,6 +164,50 @@ class UpscaleWorkTest {
         // No memory for this one page: it alone is kept.
         ai.answer = { throw OutOfMemoryError() }
         assertThrows(PageWork.Unconverted::class.java) { work().make(FakeUpscaler.png(3)) }
+    }
+
+    @Test
+    fun aPageThatCannotBeKeptOrFailsUnexpectedlyEndsTheBooksWork() {
+        fun stop(work: UpscaleWork) = assertThrows(Compactor.Stop::class.java) { work.make(FakeUpscaler.png(1)) }.why
+        pages = UpscaledPages(tmp.newFolder()) { 0 }
+        assertEquals(ChangeRefused.Why.FULL, (stop(work()) as ChangeRefused).why)
+        // No folder to write to.
+        pages = UpscaledPages(tmp.newFile())
+        assertTrue(stop(work()) is IOException)
+        val odd = IllegalStateException("odd")
+        ai.answer = { throw odd }
+        assertSame(odd, stop(work()))
+        // Canceled: no reason to tell.
+        ai.answer = { alive = false; throw CancellationException() }
+        assertThrows(CancellationException::class.java) { work().make(FakeUpscaler.png(1)) }
+    }
+
+    @Test
+    fun aPageWhoseSidesCannotBeKeptIsMadeAllTheSame() {
+        ai.sides = SpreadSeams.sides(IntArray(16 * 200) { 0xFF000000.toInt() or it * 977 }, 16, 200)!!
+        var puts = 0
+        pages = UpscaledPages(tmp.newFolder()) { if (puts++ == 0) 0 else Long.MAX_VALUE / 2 }
+        val work = work()
+        assertTrue(work.make(FakeUpscaler.png(1)).file!!.exists())
+        assertEquals("its sides, then the page", 2, puts)
+        assertEquals(1, ai.made)
+    }
+
+    @Test
+    fun anEncoderOutOfMemoryIsTriedOnceMoreWithoutTheModels() {
+        var tries = 0
+        val short = object : JxlCodec by jxl {
+            override fun encodeLossy(page: Bitmap, gray: Boolean, quality: Int, effort: Int, tier: Int): ByteArray? =
+                if (tries++ in failing) throw OutOfMemoryError() else jxl.encodeLossy(page, gray, quality, effort, tier)
+
+            var failing = 0..0
+        }
+        val work = UpscaleWork(ai, short, pages, chain)
+        work.make(FakeUpscaler.png(1))
+        assertEquals(1, ai.letGos)
+        tries = 0
+        short.failing = 0..9
+        assertEquals(UpscaleStopped.Why.NOT_ENCODED, (assertThrows(Compactor.Stop::class.java) { work.make(FakeUpscaler.png(2)) }.why as UpscaleStopped).why)
     }
 
     @Test

@@ -15,6 +15,7 @@ import minty.emanata.compact.PageWork
 import minty.emanata.compact.UpscaleStopped
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookIds
+import minty.emanata.data.FreeSpace
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
@@ -66,6 +67,9 @@ class FileJobsUpscaleTest {
     private val two = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
     private val clean = ModelCatalog.forStep(AiStep.ARTIFACTS).first { it.scale == 1 }
 
+    /** The bytes free where a file goes. */
+    private var free: (File) -> Long = { Long.MAX_VALUE / 2 }
+
     /** A run's end of the work: canceled once not [alive]; what it was told of waits. */
     private class Running : FileWork.Progress {
         @Volatile
@@ -86,7 +90,7 @@ class FileJobsUpscaleTest {
         context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
         library = Library(context)
         val jxl = FakeJxl()
-        jobs = FileJobs(context, library, Prefs(context), { ai }, { jxl }) { PageWork(jxl, FakeImages()) }
+        jobs = FileJobs(context, library, Prefs(context), { ai }, { jxl }, { FreeSpace(null) { free(it) } }) { PageWork(jxl, FakeImages()) }
     }
 
     private fun zip(name: String, pages: Int, info: String? = null): File = File(tmp.root, name).also { file ->
@@ -245,6 +249,24 @@ class FileJobsUpscaleTest {
         ai.answer = { null }
         assertTrue(upscale(book, inPlace = true) is FileWork.Outcome.Done)
         assertEquals(4, ai.made)
+    }
+
+    @Test
+    fun aDeviceFullMidwayEndsTheBookAtThatPageAndKeepsThePagesDone() {
+        val book = zip("Full.cbz", 6)
+        val bytes = book.readBytes()
+        // The third page made no longer fits; the smaller originals would.
+        free = { if (it == UpscaledPages.dirIn(context.cacheDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
+        val failed = upscale(book, inPlace = true) as FileWork.Outcome.Failed
+        assertEquals(ChangeRefused.Why.FULL, (failed.error as ChangeRefused).why)
+        assertEquals("no page after it", 3, ai.asked)
+        assertArrayEquals("not half upscaled", bytes, book.readBytes())
+        assertEquals(2, kept.size)
+        noneLeftBehind()
+        free = { Long.MAX_VALUE / 2 }
+        assertTrue(upscale(book, inPlace = true) is FileWork.Outcome.Done)
+        assertEquals("the third again, and those after it", 7, ai.made)
+        assertEquals(List(6) { listOf(24, 36) }, sizes(book))
     }
 
     @Test

@@ -486,7 +486,7 @@ A book none of whose pages is enlarged gets no new file.
 - They are found by the page's own bytes, the models' files and the settings. A changed page or model is made anew. A damaged file is never used.
 - A location that takes no new file is refused before any page is made.
 - Pages not taken up again for a week are deleted at the app's start. **Clear cache** deletes them too, except while a job runs.
-- A model that fails twice on one page ends the book's turn, so no book comes out half enlarged. So does a model that is not downloaded.
+- A model that fails twice on one page ends the book's turn, so no book comes out half enlarged. So does a model that is not downloaded, and a finished page that can't be stored, as when the device is full.
 
 ### Pauses
 

@@ -97,10 +97,13 @@ internal class FileJobs(
     private val upscaler: (Context) -> PageUpscaler = JobAi::of,
     /** What encodes upscaled pages; null where libjxl is missing. Tests stand in their own. */
     private val jxl: () -> JxlCodec? = ::platformJxl,
+    /** The room for files made. Tests stand in their own. */
+    space: (Context) -> FreeSpace = FreeSpace::of,
     /** What makes pages anew for Compact and Make compatible; null where libjxl is missing. Tests stand in their own. */
     private val pageWork: () -> PageWork? = ::platformPages
 ) {
     private val app = context.applicationContext
+    private val space by lazy { space(app) }
 
     /** What "Embed metadata" embeds unreviewed. */
     private val sources = EmbedSources(app, library, prefs)
@@ -662,7 +665,7 @@ internal class FileJobs(
         private val kept: UpscaleJournal.Job?
     ) : AutoCloseable {
         private val ai = upscaler(app)
-        private val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir))
+        private val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir), space::free)
 
         /** The work on the current book: its path, its pages, and the book as it was when they began. */
         private var path = ""
@@ -833,7 +836,7 @@ internal class FileJobs(
     ) {
         // An upscaled page, its models and its encoder take hundreds of megabytes: one at a time.
         private val compactor = (if (upscaling != null) 1 else CompactWorkers.max()).let { workers ->
-            Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
+            Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, free = space::free, claim = space::claim)
         }
 
         private val convert: ((ByteArray) -> PageWork.Made?)? = when (how) {
@@ -1092,7 +1095,7 @@ internal class FileJobs(
         val seen = settled(chosen)
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
         val workers = if (upscaling != null) 1 else CompactWorkers.max()
-        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
+        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, free = space::free, claim = space::claim)
         // Pages kept as they are stream from where they are, never read whole.
         val convert: ((ByteArray) -> PageWork.Made?)? = pages?.let { it::compact }
         val cost: (ByteArray) -> Long = pages?.let { it::memoryFor } ?: { it.size.toLong() }

@@ -16,6 +16,7 @@ import minty.emanata.compact.UpscaleStopped
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookIds
 import minty.emanata.data.FolderLayout
+import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
@@ -23,6 +24,7 @@ import minty.emanata.data.ReaderLayout
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
+import minty.emanata.net.ChangeRefused
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.FakeUpscaler
@@ -64,6 +66,9 @@ class FileJobsUpscaleFoldersTest {
     private val two = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
     private val chain = UpscaleChain(listOf(two))
 
+    /** The bytes free where a file goes. */
+    private var free: (File) -> Long = { Long.MAX_VALUE / 2 }
+
     /** A run's end of the work, and what it told: items, plans, progress. */
     private class Running : FileWork.Progress {
         @Volatile
@@ -98,7 +103,7 @@ class FileJobsUpscaleFoldersTest {
         ConvertRates.reset(context)
         library = Library(context)
         val jxl = FakeJxl()
-        jobs = FileJobs(context, library, Prefs(context), { ai }, { jxl }) { PageWork(jxl, FakeImages()) }
+        jobs = FileJobs(context, library, Prefs(context), { ai }, { jxl }, { FreeSpace(null) { free(it) } }) { PageWork(jxl, FakeImages()) }
     }
 
     @After
@@ -217,6 +222,20 @@ class FileJobsUpscaleFoldersTest {
         assertTrue(upscale(folders = listOf(dir), inPlace = true) is FileWork.Outcome.Done)
         assertEquals("only the three left", 5, ai.made)
         assertFalse(dir.exists())
+    }
+
+    @Test
+    fun aFolderElsewhereStaysWhenTheFinishedPagesFillTheDevice() {
+        val dir = folder("Card", 5)
+        val before = contents(dir)
+        // The folder's own volume has room all along.
+        free = { if (it.startsWith(context.cacheDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
+        val failed = upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Failed
+        assertEquals(ChangeRefused.Why.FULL, (failed.error as ChangeRefused).why)
+        assertEquals("no image after it", 3, ai.asked)
+        assertEquals(before, contents(dir))
+        assertEquals("no book of it", listOf("Card"), tmp.root.list()!!.toList())
+        noneLeftBehind()
     }
 
     @Test

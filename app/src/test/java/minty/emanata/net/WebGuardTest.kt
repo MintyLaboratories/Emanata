@@ -36,8 +36,13 @@ class WebGuardTest {
             assertTrue(host, WebGuard.refusedAddress(host, public = true))
             assertFalse(host, WebGuard.refusedAddress(host, public = false))
         }
+        // The local-use NAT64 prefix: a private address behind a /96, a /48 and a /64.
+        for (host in listOf("[64:ff9b:1::c0a8:101]", "[64:ff9b:1:c0a8:1:100::]", "[64:ff9b:1:0:c0:a801:100:0]")) {
+            assertTrue(host, WebGuard.refusedAddress(host, public = true))
+            assertFalse(host, WebGuard.refusedAddress(host, public = false))
+        }
         // Public ones carried the same way, a look-alike prefix, and the range VPN apps give public names.
-        for (host in listOf("[64:ff9b::c000:209]", "[2002:c000:209::1]", "[64:ff9b:0:1::7f00:1]", "198.18.0.7")) {
+        for (host in listOf("[64:ff9b::c000:209]", "[64:ff9b:1::c000:209]", "[2002:c000:209::1]", "[64:ff9b:0:1::7f00:1]", "198.18.0.7")) {
             assertFalse(host, WebGuard.refusedAddress(host, public = true))
         }
     }

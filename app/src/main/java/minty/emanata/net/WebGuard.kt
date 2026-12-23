@@ -147,9 +147,18 @@ object WebGuard {
 
     private val NAT64 = byteArrayOf(0, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
 
-    /** The IPv4 address the IPv6 address [b] leads to through a gateway: NAT64 (64:ff9b::/96) or 6to4 (2002::/16); null for any other. */
+    /** The first bytes of the NAT64 prefixes a network picks for itself (64:ff9b:1::/48). */
+    private val LOCAL_NAT64 = byteArrayOf(0, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 1)
+
+    /**
+     * The IPv4 address the IPv6 address [b] leads to through a gateway: NAT64 (64:ff9b::/96, or a
+     * /96 in 64:ff9b:1::/48) or 6to4 (2002::/16); null for any other. A shorter local NAT64 prefix
+     * puts it elsewhere and ends in zeros: 0.0.0.0 then, as where it is cannot be told.
+     */
     private fun carried(b: ByteArray): InetAddress? = when {
         NAT64.indices.all { b[it] == NAT64[it] } -> InetAddress.getByAddress(b.copyOfRange(12, 16))
+        LOCAL_NAT64.indices.all { b[it] == LOCAL_NAT64[it] } ->
+            InetAddress.getByAddress(if ((13..15).all { b[it].toInt() == 0 }) ByteArray(4) else b.copyOfRange(12, 16))
         b[0].toInt() == 0x20 && b[1].toInt() == 0x02 -> InetAddress.getByAddress(b.copyOfRange(2, 6))
         else -> null
     }

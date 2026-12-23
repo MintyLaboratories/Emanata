@@ -32,6 +32,14 @@ class StorageRootsTest {
     fun deviceStorageComesFirstWithVolumeApi() = assertDeviceFirst()
 
     @Test
+    fun theDeviceTakesTheUsersName() {
+        Prefs(context).deviceName = "Slate"
+        assertEquals("Slate", StorageRoots.list(context).first().name)
+        Prefs(context).deviceName = ""
+        assertEquals("Device", StorageRoots.list(context).first().name)
+    }
+
+    @Test
     fun orderedByKind() {
         val share = StorageRoot("/shares/a", "Share A", StorageRoot.Kind.SHARE)
         val usb = StorageRoot("/storage/1A2B-3C4D", "Drive A", StorageRoot.Kind.USB)

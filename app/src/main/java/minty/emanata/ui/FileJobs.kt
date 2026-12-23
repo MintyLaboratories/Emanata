@@ -891,7 +891,7 @@ internal class FileJobs(
         return items.size
     }
 
-    /** Re-points everything kept for [old] and inside it to [new]: the library, start folders and the picks waiting. */
+    /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */
     private fun followMove(old: String, new: String) {
         library.replacePath(old, new)
         prefs.followPath(old, new)

@@ -2,6 +2,7 @@ package minty.emanata.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Environment
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.PreferenceManager
 import minty.emanata.ai.AiStep
@@ -513,19 +514,28 @@ class Prefs(context: Context) {
         set(v) = put(KEY_HANDED, if (v) HANDED_LEFT else HANDED_RIGHT)
 
     /**
-     * The folder a location ([StorageRoot], by its [root] path) opens at when picked: one
-     * set below it ([setLocationStart]), else the root itself.
+     * The Location of a library ([StorageRoot], by its [root] path), where it opens when picked:
+     * one set below it ([setLocationStart]), else the root itself.
      */
     fun locationStart(root: String): String = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null))[root] ?: root
 
-    /** Makes [folder] where the location at [root] opens; the root itself, null, or a folder elsewhere clears it. */
+    /** Makes [folder] the Location of the library at [root]; the root itself, null, or a folder elsewhere clears it. */
     fun setLocationStart(root: String, folder: String?) {
         val starts = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null)).toMutableMap()
         if (LocationStarts.isBelow(folder, root)) starts[root] = folder!! else starts.remove(root)
         put(KEY_LOCATION_STARTS, LocationStarts.encode(starts))
     }
 
-    /** Re-points the startup folder, the locations' start folders and the last folder browsed after [old] moved to [new]. */
+    /** The Location set for the device's storage ([locationStart]); null while it opens at its top. */
+    val deviceLocation: String?
+        get() = Environment.getExternalStorageDirectory().absolutePath.let { root -> locationStart(root).takeIf { it != root } }
+
+    /** The user's name for the device's storage; null for "Device" ([StorageRoots.deviceName]). */
+    var deviceName: String?
+        get() = sp.getString(KEY_DEVICE_NAME, null)?.takeIf { it.isNotBlank() }
+        set(v) = put(KEY_DEVICE_NAME, v?.trim()?.takeIf { it.isNotEmpty() })
+
+    /** Re-points the startup folder, the libraries' Locations and the last folder browsed after [old] moved to [new]. */
     fun followPath(old: String, new: String) {
         fun moved(p: String?) = p != null && (p == old || p.startsWith("$old/"))
         fun remap(p: String) = new + p.removePrefix(old)
@@ -917,6 +927,7 @@ class Prefs(context: Context) {
         private const val KEY_STARTUP_PATH = "pref_startup_path"
         private const val KEY_STARTUP_RESUME = "pref_startup_resume"
         private const val KEY_LOCATION_STARTS = "pref_location_starts"
+        private const val KEY_DEVICE_NAME = "pref_device_name"
         private const val KEY_AUTO_CROP = "pref_auto_crop"
         private const val KEY_PRELOAD = "pref_preload"
         private const val KEY_AUTO_SPEED = "pref_auto_scroll_speed"
@@ -972,7 +983,7 @@ class Prefs(context: Context) {
             KEY_QUICK_FAB, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_AUTO_CROP, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_PER_SERIES,
             KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_TAP_ZONE_WIDTH, KEY_DOUBLE_TAP_ANYWHERE, KEY_ADJUST_BRIGHTNESS,
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
-            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
+            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DEVICE_NAME, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,

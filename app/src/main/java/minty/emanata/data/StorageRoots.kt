@@ -21,7 +21,7 @@ object StorageRoots {
         out.add(
             StorageRoot(
                 Environment.getExternalStorageDirectory().absolutePath,
-                context.getString(R.string.root_device),
+                deviceName(context),
                 StorageRoot.Kind.DEVICE
             )
         )
@@ -48,6 +48,9 @@ object StorageRoots {
         for (share in Remotes.shares()) out.add(StorageRoot(share.root, share.name, StorageRoot.Kind.SHARE))
         return ordered(out.distinctBy { it.path })
     }
+
+    /** What the device's storage is called: the user's name for it, else "Device". */
+    fun deviceName(context: Context): String = Prefs(context).deviceName ?: context.getString(R.string.root_device)
 
     /** [roots] by kind (device, SD cards, USB drives, shares), keeping their order within each kind. */
     fun ordered(roots: List<StorageRoot>): List<StorageRoot> = roots.sortedBy { it.kind.ordinal }

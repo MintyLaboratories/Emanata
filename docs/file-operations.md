@@ -245,7 +245,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and start folders follow a folder moved or renamed.
+- Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
 - A deleted item's favorites, history and bookmarks go with it.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless an identical copy elsewhere keeps them.
 

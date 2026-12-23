@@ -445,7 +445,7 @@ class ListActivitySharesTest {
         removeShare(activity, forget = false)
         assertEquals(emptyList<String>(), ShareStore(context, box).all().map { it.name })
         assertEquals(listOf("Device"), activity.locations?.shownRoots?.map { it.name })
-        assertEquals("its start folder goes with it", "/net/s1", prefs.locationStart("/net/s1"))
+        assertEquals("its Location goes with it", "/net/s1", prefs.locationStart("/net/s1"))
         assertEquals("its library stays unless asked", 2, library.favorites().size)
         assertEquals(1, library.history().size)
         assertEquals(1, library.bookmarks().size)

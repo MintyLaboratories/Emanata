@@ -6,7 +6,7 @@ Where the file browser reads: the device, its folders and the network shares you
 
 The location bar sits below the tabs and shows the current folder as tappable crumbs (`Device / Comics / Series`).
 
-- Roots are named: `Device`, or the SD card's label.
+- Roots are named: `Device` (or the name you gave it), or the SD card's label.
 - The bar is at least 48 dp tall.
 - Back navigates up, never above a root.
 - Going up keeps the deeper folders as gray **forward crumbs**. Opening another folder drops them.
@@ -31,7 +31,7 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 - Plugging one in opens the sheet with the drive highlighted: at once in the library, otherwise on returning to it.
 - Pulling one out while a book on it is open closes the book and says why.
 
-### Start folder per location
+### Libraries
 
 The device is one library, and so is each share and each folder from another app.
 
@@ -41,14 +41,14 @@ The device is one library, and so is each share and each folder from another app
 
 ### Folder picker
 
-Picking a folder (a start folder, or Startup location's "Other folder…") opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a start folder starts at the folder set now.
+Picking a folder (a library's Location, or Startup location's "Other folder…") opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a Location starts at the folder set now.
 
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
 - At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there.
 - Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
 - **OK** picks the folder shown; **Cancel** closes.
-- **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a location's start folder, New is colored as a warning there: a folder of its own keeps the top tidy.
+- **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a library's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
 - Suggested folders are shown in the theme's color: folders named like comics ("Comics", "Manga", "BD"…), and folders holding CBZ or CBR books, in themselves or one folder down. Only folders on the device, SD cards and USB drives are looked into, at most 400 folders each time; shares are not.
 - A folder slow to read keeps the current list until it arrives, with a thin bar after 0.3 s. A newer tap wins over a slower earlier one.
 - A share that cannot be read shows its folder empty, saying why.
@@ -59,8 +59,8 @@ A startup folder on a share is waited for up to the **Network timeout**.
 
 1. After 2 s without an answer, a dialog naming the share ("Waiting for Share A…") offers two choices:
    - **Wait**: the list keeps spinning.
-   - **Open device**: the device's start folder opens at once.
-2. When the timeout passes, or the share cannot be reached, the dialog closes and the device's start folder opens with a note.
+   - **Open device**: the device's Location opens at once.
+2. When the timeout passes, or the share cannot be reached, the dialog closes and the device's Location opens with a note.
 3. While the app is shown and that folder is browsed, the unreachable share is asked again, less often each time (at most every 5 min).
 4. Once the share answers, a bar offers to open it, or says why it refused.
 
@@ -167,7 +167,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - It is read-only: rename, delete, move, copy and New folder say so.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
 - A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
-- Long-press it to rename it, set its start folder, or remove it. Removing it gives back the access Android granted.
+- Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
 - Backups leave these folders out: the access belongs to this device.
 

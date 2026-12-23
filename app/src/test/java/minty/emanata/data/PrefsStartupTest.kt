@@ -2,9 +2,11 @@ package minty.emanata.data
 
 import android.app.Application
 import android.content.Context
+import android.os.Environment
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,7 +36,7 @@ class PrefsStartupTest {
     }
 
     @Test
-    fun startFoldersFollowAFolderMovedOrRenamed() {
+    fun locationsFollowAFolderMovedOrRenamed() {
         val prefs = Prefs(context)
         prefs.setStartupFolder("/net/s1/Series/Arc")
         prefs.setLocationStart("/net/s1", "/net/s1/Series/Arc")
@@ -51,7 +53,7 @@ class PrefsStartupTest {
     }
 
     @Test
-    fun eachLocationKeepsItsOwnStartFolder() {
+    fun eachLibraryKeepsItsOwnLocation() {
         val prefs = Prefs(context)
         assertEquals("/storage/emulated/0", prefs.locationStart("/storage/emulated/0"))
         prefs.setLocationStart("/storage/emulated/0", "/storage/emulated/0/Comics")
@@ -66,6 +68,25 @@ class PrefsStartupTest {
         assertEquals("/storage/emulated/0", prefs.locationStart("/storage/emulated/0"))
         assertEquals("/net/s10", Prefs(context).also { it.setLocationStart("/net/s1", "/net/s10/x") }.locationStart("/net/s10"))
         assertEquals("/net/s1", prefs.locationStart("/net/s1"))
+    }
+
+    @Test
+    fun theDevicesLocationAndNameAreBackedUp() {
+        val prefs = Prefs(context)
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        assertNull(prefs.deviceLocation)
+        assertNull(prefs.deviceName)
+        prefs.setLocationStart(root, "$root/Comics")
+        prefs.deviceName = " Slate "
+        assertEquals("$root/Comics", prefs.deviceLocation)
+        assertEquals("Slate", prefs.deviceName)
+        val saved = prefs.exportAll()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        prefs.importAll(saved)
+        assertEquals("$root/Comics", prefs.deviceLocation)
+        assertEquals("Slate", prefs.deviceName)
+        prefs.deviceName = "  "
+        assertNull(prefs.deviceName)
     }
 
     @Test

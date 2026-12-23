@@ -5,10 +5,12 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.text.InputType
 import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -60,7 +62,7 @@ class LocationSheet : BottomSheetDialogFragment() {
 
         fun onLocationPicked(root: StorageRoot)
 
-        /** A share was added, edited or removed. */
+        /** A share was added, edited or removed, or the device renamed. */
         fun onSharesChanged()
     }
 
@@ -214,8 +216,6 @@ class LocationSheet : BottomSheetDialogFragment() {
             .setItems(arrayOf(getString(R.string.share_add), getString(R.string.docs_add))) { _, which ->
                 if (which == 0) activity?.let { ShareDialog.show(it, null) } else pickFromApp()
             }
-        }
-        return row
             .show()
     }
 
@@ -224,6 +224,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             pickTree.launch(null)
         } catch (e: ActivityNotFoundException) {
             Toast.makeText(requireContext(), R.string.docs_no_picker, Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** Adds the folder [tree] the system's picker gave, off the main thread, then tells the [Host]. */
@@ -239,15 +240,42 @@ class LocationSheet : BottomSheetDialogFragment() {
         }
     }
 
-    /** The device's start folder. */
+    /** The device's Location and name. */
     private fun deviceMenu(root: StorageRoot) {
         AlertDialog.Builder(requireContext())
             .setTitle(root.name)
-            .setItems(arrayOf(startLabel(root))) { _, _ -> pickStart(root) }
+            .setItems(arrayOf(startLabel(root), getString(R.string.location_rename))) { _, which -> if (which == 0) pickStart(root) else renameDevice() }
             .show()
     }
 
-    /** "Start folder…", naming where [root] opens when that is not its top. */
+    /** Asks for the device's name; blank goes back to "Device". */
+    private fun renameDevice() {
+        val context = requireContext()
+        val prefs = Prefs(context)
+        val input = EditText(context).apply {
+            id = R.id.location_name
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = context.getString(R.string.root_device)
+            setText(prefs.deviceName)
+            selectAll()
+        }
+        val pad = resources.getDimensionPixelSize(R.dimen.space_5)
+        val container = LinearLayout(context).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.menu_rename)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                prefs.deviceName = input.text.toString()
+                host?.onSharesChanged()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** "Location…", naming where [root] opens when that is not its top. */
     private fun startLabel(root: StorageRoot): String {
         val below = root.segments(Prefs(requireContext()).locationStart(root.path))
         return if (below.isEmpty()) getString(R.string.location_start_folder) else getString(R.string.location_start_folder_set, below.joinToString("/"))
@@ -263,7 +291,7 @@ class LocationSheet : BottomSheetDialogFragment() {
         }.browseFrom(prefs.locationStart(root.path))
     }
 
-    /** Edit or remove the share [id] at [root], or set its start folder. */
+    /** Edit or remove the share [id] at [root], or set its Location. */
     private fun shareMenu(id: String, root: StorageRoot) {
         val context = requireContext()
         val name = root.name

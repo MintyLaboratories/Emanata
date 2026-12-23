@@ -975,10 +975,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun locationName(path: String): String =
         StorageRoot.of(path, roots)?.name
             ?: Remotes.idOf(path)?.let { Remotes.share(it)?.name.orEmpty() }
-            ?: getString(R.string.root_device)
+            ?: StorageRoots.deviceName(this)
 
     /**
-     * Opens the device's start folder instead of [dir], whose share has not answered, saying
+     * Opens the device's Location instead of [dir], whose share has not answered, saying
      * so when [say], and goes on asking the share ([keepTrying]).
      */
     private fun startOnDevice(dir: RemoteFile, attempt: Deferred<Result<List<RemoteFile>>>, say: Boolean) {
@@ -1045,7 +1045,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             Snackbar.make(recycler, getString(refused, name), Snackbar.LENGTH_LONG).show()
             return
         }
-        // A start folder gone is said by browsing it.
+        // A Location gone is said by browsing it.
         Snackbar.make(recycler, getString(R.string.share_answering, name), Snackbar.LENGTH_LONG)
             .setAction(R.string.share_open) { loadDirectory(dir, prelisted = answer.getOrNull()) }
             .show()
@@ -3847,7 +3847,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override val locationRoots: List<StorageRoot> get() = roots
 
-    /** Opens [root] at its start folder ([Prefs.locationStart]); [loadDirectory] climbs out of one that is gone. */
+    /** Opens [root] at its Location ([Prefs.locationStart]); [loadDirectory] climbs out of one that is gone. */
     override fun onLocationPicked(root: StorageRoot) {
         Remotes.idOf(root.path)?.let { Remotes.retry(it) }
         loadDirectory(Remotes.file(prefs.locationStart(root.path)))
@@ -3855,6 +3855,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override fun onSharesChanged() {
         refreshRoots()
+        // It may name what was renamed.
+        if (started && mode == TAB_BROWSE) updateRecentHeader()
         // Covers follow a share's "Load thumbnails".
         adapter.notifyDataSetChanged()
     }

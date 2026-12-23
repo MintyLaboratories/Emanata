@@ -107,8 +107,10 @@
     <string name="share_problem_password_again">Enter the password again for the new server</string>
     <string name="share_edit">Edit…</string>
     <string name="share_remove">Remove</string>
-    <string name="location_start_folder">Start folder…</string>
-    <string name="location_start_folder_set">Start folder: %1$s</string>
+    <!-- The folder a library (the device or a share) opens at. -->
+    <string name="location_start_folder">Location…</string>
+    <string name="location_start_folder_set">Location: %1$s</string>
+    <string name="location_rename">Rename…</string>
     <string name="location_start_set">Opens at %1$s</string>
     <string name="network_wait_gave_up">%1$s did not answer, so %2$s opened instead</string>
     <string name="network_wait">Wait</string>

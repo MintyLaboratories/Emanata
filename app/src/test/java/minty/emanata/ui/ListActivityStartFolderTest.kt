@@ -56,7 +56,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
-/** Each location opens at its own start folder; a startup folder on a share slow to answer is waited for, or gives way to the device's. */
+/** Each library opens at its own Location; a startup folder on a share slow to answer is waited for, or gives way to the device's. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class ListActivityStartFolderTest {
@@ -190,7 +190,7 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun theDeviceOpensAtItsStartFolder() {
+    fun theDeviceOpensAtItsLocation() {
         prefs.setLocationStart(device.absolutePath, comics.absolutePath)
         val activity = launch()
         location(activity, "Device").performClick()
@@ -199,7 +199,7 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun aDeviceStartFolderNowGoneSaysSoRatherThanEmpty() {
+    fun aDeviceLocationNowGoneSaysSoRatherThanEmpty() {
         prefs.setLocationStart(device.absolutePath, comics.absolutePath)
         prefs.lastPath = null
         comics.delete()
@@ -216,7 +216,7 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun aShareOpensAtItsStartFolder() {
+    fun aShareOpensAtItsLocation() {
         prefs.setLocationStart("/net/s1", "/net/s1/Series")
         val activity = launch()
         location(activity, "Share A").performClick()
@@ -226,12 +226,12 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun theStartFolderIsPickedFromTheLocationsLongPress() {
+    fun aLibrarysLocationIsPickedByLongPressAndClearedAtItsTop() {
         val activity = launch()
         location(activity, "Device").performLongClick()
         idle()
         val menu = ShadowDialog.getLatestDialog() as AlertDialog
-        assertEquals(activity.getString(R.string.location_start_folder), menu.listView.adapter.getItem(0).toString())
+        assertEquals(listOf("Location…", "Rename…"), menu.items())
         shadowOf(menu.listView).performItemClick(0)
         // The folders of the device's top; into Comics, then OK.
         val picker = dialogAfter("the device's folders", menu)
@@ -248,10 +248,69 @@ class ListActivityStartFolderTest {
         picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         assertEquals(comics.absolutePath, prefs.locationStart(device.absolutePath))
+        assertEquals("Opens at Device / Comics", ShadowToast.getTextOfLatestToast())
+        // The menu names it now, and choosing the top clears it.
+        (sheet().first { it.findViewById<TextView>(R.id.location_name).text == "Device" }).performLongClick()
+        idle()
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals("Location: Comics", again.items().first())
+        shadowOf(again.listView).performItemClick(0)
+        val second = dialogAfter("the Location's folders", again)
+        val shownNow = second.findViewById<CrumbBar>(R.id.picker_crumbs)!!
+        idleUntil("the folders in Comics again") { shownNow.crumbs.map { it.label } == listOf("Storage", "Comics") }
+        second.findViewById<View>(R.id.picker_home)!!.performClick()
+        idleUntil("the device's top") { shownNow.crumbs.map { it.label } == listOf("Storage") }
+        second.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertNull(prefs.deviceLocation)
+    }
+
+    private fun AlertDialog.items() = (0 until listView.adapter.count).map { listView.adapter.getItem(it).toString() }
+
+    /** The rows of the Locations sheet open now. */
+    private fun sheet(): List<View> {
+        val list = ShadowDialog.getShownDialogs().last { it.isShowing && it.findViewById<View>(R.id.locations_list) != null }
+            .findViewById<LinearLayout>(R.id.locations_list)
+        return (0 until list.childCount).map { list.getChildAt(it) }
     }
 
     @Test
-    fun anUnreachableShareKeepsItsStartFolderAndSaysWhy() {
+    fun theDeviceIsRenamedEverywhereAndABlankNameRestoresIt() {
+        val book = File(device, "One.cbz").apply { writeBytes(ByteArray(10)) }
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 3, 20, 1L, bookId(book)))
+        prefs.lastPath = comics.absolutePath
+        val activity = launch()
+        fun subtitle() = activity.findViewById<RecyclerView>(R.id.recycler).let { (it.adapter as BookAdapter).header?.subtitle }
+        fun rename(to: String, now: String) {
+            location(activity, now).performLongClick()
+            idle()
+            val menu = ShadowDialog.getLatestDialog() as AlertDialog
+            shadowOf(menu.listView).performItemClick(1)
+            idle()
+            val ask = ShadowDialog.getLatestDialog() as AlertDialog
+            val input = ask.findViewById<TextView>(R.id.location_name)!!
+            assertEquals("Device", input.hint.toString())
+            assertEquals(if (now == "Device") "" else now, input.text.toString())
+            input.text = to
+            ask.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle()
+        }
+        assertEquals("Device", subtitle())
+        rename(" Slate ", now = "Device")
+        assertEquals(listOf("Slate", "Comics"), activity.crumbs())
+        assertEquals("Slate", sheet().first().findViewById<TextView>(R.id.location_name).text.toString())
+        assertEquals("Slate", subtitle())
+        assertEquals("Slate / Comics", FolderPicker.describe(context, comics.absolutePath).toString())
+        ShadowDialog.getShownDialogs().last { it.isShowing }.dismiss()
+        idle()
+        rename("  ", now = "Slate")
+        assertNull(prefs.deviceName)
+        assertEquals(listOf("Device", "Comics"), activity.crumbs())
+        assertEquals("Device", subtitle())
+    }
+
+    @Test
+    fun anUnreachableShareKeepsItsLocationAndSaysWhy() {
         prefs.setLocationStart("/net/s1", "/net/s1/Series")
         val activity = launch()
         fake.offline = true
@@ -260,8 +319,8 @@ class ListActivityStartFolderTest {
         val menu = ShadowDialog.getLatestDialog() as AlertDialog
         ShadowToast.reset()
         shadowOf(menu.listView).performItemClick(1)
-        // The picker shows the start folder empty, saying why; Cancel keeps it.
-        val picker = dialogAfter("the share's start folder", menu)
+        // The picker shows the Location empty, saying why; Cancel keeps it.
+        val picker = dialogAfter("the share's Location", menu)
         val empty = picker.findViewById<TextView>(R.id.picker_empty)!!
         assertEquals(activity.getString(R.string.share_unreachable_named, "Share A"), empty.text.toString())
         assertEquals(View.VISIBLE, empty.visibility)

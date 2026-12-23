@@ -723,6 +723,8 @@ internal class FileActions(
         }
         val summary = outcome.rebuilt
         val full = if (summary == null) text else withPlaces(text, summary)
+        // It may have run for hours: a passing note could go unseen.
+        if (status.kind == FileWork.Kind.UPSCALE && outcome is FileWork.Outcome.Failed) return tellStopped(full, outcome)
         val saved = summary?.onDevice?.files?.lastOrNull()
         if (saved != null && onSaved != null) onSaved(full, saved)
         else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
@@ -835,14 +837,28 @@ internal class FileActions(
 
     /** Lists by book the pages a rebuild of [kind] could not make anew, if any; those re-encoded are only counted ([withReencoded]). */
     private fun tellPages(summary: FileWork.Summary, kind: FileWork.Kind) {
-        if (summary.failed.isEmpty()) return
-        val list = summary.failed.entries.joinToString("\n") { (book, names) -> activity.getString(R.string.reencoded_book, book, names.joinToString(", ")) }
-        val upscale = kind == FileWork.Kind.UPSCALE
-        AlertDialog.Builder(activity)
-            .setTitle(if (upscale) R.string.unenlarged_title else R.string.unconverted_title)
-            .setMessage(activity.getString(if (upscale) R.string.unenlarged_message else R.string.unconverted_compact) + "\n\n" + list)
-            .setPositiveButton(android.R.string.ok, null)
-            .show()
+        val text = pagesText(summary, kind) ?: return
+        tellIn(if (kind == FileWork.Kind.UPSCALE) R.string.unenlarged_title else R.string.unconverted_title, text)
+    }
+
+    /** What [tellPages] lists; for Upscale those the AI models or the encoder failed on apart from those left out by rule. Null for none. */
+    private fun pagesText(summary: FileWork.Summary, kind: FileWork.Kind): String? {
+        fun list(message: Int, pages: Map<String, List<String>>): String? = if (pages.isEmpty()) null else
+            activity.getString(message) + "\n\n" + pages.entries.joinToString("\n") { (book, names) -> activity.getString(R.string.reencoded_book, book, names.joinToString(", ")) }
+        if (kind != FileWork.Kind.UPSCALE) return list(R.string.unconverted_compact, summary.failed)
+        val ruled = summary.failed.mapValues { (book, names) -> names - summary.broken[book].orEmpty().toSet() }.filterValues { it.isNotEmpty() }
+        return listOfNotNull(list(R.string.unenlarged_message, ruled), list(R.string.unenlarged_broken, summary.broken)).ifEmpty { return null }.joinToString("\n\n")
+    }
+
+    /** Tells that an Upscale ended as [outcome], [text] saying the first failure: then why each other book was given up, and the pages not enlarged of those done. */
+    private fun tellStopped(text: String, outcome: FileWork.Outcome.Failed) {
+        val others = outcome.summary?.stopped.orEmpty().filter { it !== outcome.error }.map(::describe).distinct()
+        val pages = outcome.summary?.let { pagesText(it, FileWork.Kind.UPSCALE) }
+        tellIn(R.string.upscale_stopped_title, (listOf(text) + others + listOfNotNull(pages)).joinToString("\n\n"))
+    }
+
+    private fun tellIn(title: Int, text: String) {
+        AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
     }
 
     /**
@@ -905,7 +921,8 @@ internal class FileActions(
                 UpscaleStopped.Why.NO_UPSCALER -> R.string.upscale_no_model
                 UpscaleStopped.Why.NOT_ENCODED -> R.string.upscale_not_encoded
                 UpscaleStopped.Why.APP_STOPPED -> R.string.upscale_app_stopped
-            }
+            },
+            error.book
         )
         error is ChangeRefused -> activity.getString(
             when (error.why) {

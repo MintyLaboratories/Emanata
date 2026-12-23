@@ -823,11 +823,15 @@
     </plurals>
     <string name="unenlarged_title">Pages not enlarged</string>
     <string name="unenlarged_message">These pages were kept as they were: too large, animated, see-through or unreadable:</string>
-    <string name="upscale_model_failed">The AI model failed. Pages already upscaled are kept for the next try</string>
+    <string name="unenlarged_broken">These pages failed and were kept as they were. The original is still there: upscale it again, or with another model, to try them once more:</string>
+    <string name="upscale_stopped_title">Upscale didn\'t finish</string>
+    <!-- %1$s: the book. -->
+    <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model</string>
     <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
     <string name="upscale_no_model">No AI model that enlarges is chosen</string>
     <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try</string>
-    <string name="upscale_not_encoded">A page couldn\'t be saved. Pages already upscaled are kept for the next try</string>
+    <!-- %1$s: the book. -->
+    <string name="upscale_not_encoded">Upscaled pages of %1$s couldn\'t be made into JPEG XL, so it stays as it was. Try again later</string>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
     <string name="rebuild_no_books">No books in the folders selected</string>

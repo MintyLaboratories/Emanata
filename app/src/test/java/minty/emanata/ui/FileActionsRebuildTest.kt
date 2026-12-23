@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.compact.UpscaleStopped
+import minty.emanata.compact.UpscaleStopped.Why
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
@@ -97,7 +99,7 @@ class FileActionsRebuildTest {
     private fun upscaled(outcome: FileWork.Outcome): String {
         FileWork.start(FileWork.Kind.UPSCALE, "Book A.cbz", 2) { outcome }
         settle()
-        return ShadowToast.getTextOfLatestToast()
+        return ShadowToast.getTextOfLatestToast().orEmpty()
     }
 
     @Test
@@ -113,15 +115,33 @@ class FileActionsRebuildTest {
         assertTrue(message(dialog).startsWith(context.getString(R.string.unenlarged_message)))
         assertTrue(message(dialog).contains("4.png, 9.png"))
         assertEquals("2 pages can't be enlarged; nothing changed", upscaled(done(0, FileWork.Summary(0, unchanged = 1, failed = kept))))
+        // Those that failed are told apart from those left out by rule.
+        upscaled(done(1, FileWork.Summary(0, failed = kept, broken = mapOf("Book A (upscaled).cbz" to listOf("9.png")))))
+        val (ruled, broken) = message(ShadowDialog.getLatestDialog() as AlertDialog).split(context.getString(R.string.unenlarged_broken))
+        assertTrue(ruled, ruled.startsWith(context.getString(R.string.unenlarged_message)) && "4.png" in ruled && "9.png" !in ruled)
+        assertTrue(broken, "9.png" in broken && "4.png" !in broken)
     }
 
     @Test
-    fun anUpscaleThatStopsSaysWhyAndThatItsPagesAreKept() {
-        val said = minty.emanata.compact.UpscaleStopped.Why.entries.map { why ->
-            upscaled(FileWork.Outcome.Failed(minty.emanata.compact.UpscaleStopped(why), 0, 1))
+    fun anUpscaleThatStopsSaysWhyInADialogThatStays() {
+        fun dialog(outcome: FileWork.Outcome): String {
+            upscaled(outcome)
+            return message(ShadowDialog.getLatestDialog() as AlertDialog)
         }
+        val said = Why.entries.map { why -> dialog(FileWork.Outcome.Failed(UpscaleStopped(why, "Book A.cbz"), 0, 1)) }
         assertEquals(said.size, said.toSet().size)
-        assertEquals(context.getString(R.string.file_failed, context.getString(R.string.upscale_model_failed)), said[0])
+        assertEquals(context.getString(R.string.file_failed, context.getString(R.string.upscale_model_failed, "Book A.cbz")), said[0])
+        assertNull("no passing note", ShadowToast.getLatestToast())
+        // Several: each book given up, then the pages of those done.
+        val first = UpscaleStopped(Why.MODEL_FAILED, "A.cbz")
+        val summary = FileWork.Summary(
+            0, failed = mapOf("C.cbz" to listOf("7.png")), broken = mapOf("C.cbz" to listOf("7.png")), stopped = listOf(first, UpscaleStopped(Why.NOT_ENCODED, "B.cbz"))
+        )
+        val all = dialog(FileWork.Outcome.Failed(first, 1, 3, summary = summary)).split("\n\n")
+        assertTrue(all[0], all[0].startsWith("Upscaled 1 of 3 books") && "A.cbz" in all[0])
+        assertEquals(context.getString(R.string.upscale_not_encoded, "B.cbz"), all[1])
+        assertEquals(context.getString(R.string.unenlarged_broken), all[2])
+        assertEquals("C.cbz: 7.png", all[3])
         assertEquals(
             context.getString(R.string.file_canceled_part, "Upscaled 1 of 3 books"),
             upscaled(FileWork.Outcome.Canceled(1, 3, summary = FileWork.Summary(0)))

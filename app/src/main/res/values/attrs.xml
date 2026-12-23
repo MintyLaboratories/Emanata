@@ -50,6 +50,7 @@
 
     <!-- The reader's chrome over the page, whatever the app theme. -->
     <attr name="colorReaderBackground" format="color" />
+    <attr name="colorReaderBackgroundWhite" format="color" />
     <attr name="colorReaderBar" format="color" />
     <attr name="colorReaderBarFade" format="color" />
     <attr name="colorReaderCard" format="color" />

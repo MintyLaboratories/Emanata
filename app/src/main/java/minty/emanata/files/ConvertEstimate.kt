@@ -30,21 +30,23 @@ data class PagePlan(val format: ImageKind?, val bytes: Long, val lossy: Boolean 
  * ([WorkRates.DEVICE] or a share), how its files are held, its [pages] when listed (null when
  * not: the pages of the books listed stand in), and [done] when its mark says it had this done
  * already (it is skipped); null when its mark was not read (the share of books read done
- * stands in).
+ * stands in). With [back], the new file of one on a share goes back there, else to the device.
  */
 data class BookPlan(
     val bytes: Long,
     val location: String = WorkRates.DEVICE,
     val container: Container = Container.ZIP,
     val pages: List<PagePlan>? = null,
-    val done: Boolean? = false
+    val done: Boolean? = false,
+    val back: Boolean = false
 )
 
 /**
  * How long Convert work takes with the app in front, from this device's [rates]: each book
  * reads, converts its pages (reading overlaps converting, so the slower of the two counts),
  * writes its new file (as many bytes per byte of book as its action writes) and reads it
- * back, plus its action's time per book. A book not listed is taken to hold
+ * back, plus its action's time per book. One on a share is fetched whole before that and its
+ * new file delivered after it ([travel]). A book not listed is taken to hold
  * pages as those listed do, by bytes; with none listed, medium JPEGs. A book whose mark was
  * not read is taken to be done as often as those read were.
  */
@@ -76,15 +78,26 @@ class ConvertEstimate(private val rates: WorkRates) {
     /** Seconds [book] takes for [op] when not done; [perByte] and [pageShare] stand in for pages not listed. */
     private fun seconds(op: ConvertOp, book: BookPlan, perByte: Double, pageShare: Double): Double {
         val bytes = book.bytes.coerceAtLeast(0).toDouble()
-        val read = bytes / rates.readRate(book.location, book.container)
+        val read = bytes / rates.readRate(WorkRates.DEVICE, book.container)
         val step = op.step
         val convert = when {
             step == null -> 0.0
             book.pages != null -> convertSeconds(step, book.pages)
             else -> bytes * pageShare * perByte
         }
-        val write = bytes * rates.outputShare(op.key) / rates.writeRate(book.location, op.key)
-        return maxOf(read, convert) + write + rates.bookSeconds(op.key)
+        val write = bytes * rates.outputShare(op.key) / rates.writeRate(WorkRates.DEVICE, op.key)
+        return maxOf(read, convert) + write + rates.bookSeconds(op.key) + travel(op, book).let { (fetch, deliver) -> fetch + deliver }
+    }
+
+    /**
+     * Seconds fetching [book] takes, and delivering what [op] makes of it: uploaded and read
+     * back when it goes [BookPlan.back], else copied into the device's output folder. None on the device.
+     */
+    fun travel(op: ConvertOp, book: BookPlan): Pair<Double, Double> {
+        if (book.location == WorkRates.DEVICE) return 0.0 to 0.0
+        val bytes = book.bytes.coerceAtLeast(0).toDouble()
+        val made = bytes * rates.outputShare(op.key)
+        return bytes / rates.fetchRate(book.location) to made / if (book.back) rates.uploadRate(book.location) else rates.writeRate(WorkRates.DEVICE, op.key)
     }
 
     private fun convertSeconds(step: Step, pages: List<PagePlan>): Double =

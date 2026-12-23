@@ -1,5 +1,10 @@
 package minty.emanata.compact
 
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFs
+import minty.emanata.net.RemoteStat
+import minty.emanata.net.Remotes
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -42,6 +47,31 @@ class RebuildTargetsTest {
             RebuildTargets.of(emptyList(), listOf(File(tmp.root, "A"))) { ++asked > 1 }
         }
         assertEquals(2, asked)
+    }
+
+    @Test
+    fun aShareGivesItsBooksButNoLinksAndNamesTheFoldersItDidNotList() {
+        file("Series/Vol 2.cbz")
+        file("Series/~Vol 3.cbz")
+        file("Series/Linked/Else.cbz")
+        file("Series/Locked/In.cbz")
+        file("Series/Extras/Art.cbr")
+        val there = FakeRemoteFs(tmp.root)
+        val linked = object : RemoteFs by there {
+            override fun list(path: String): List<RemoteStat> {
+                if (path.endsWith("Locked")) throw RemoteException(RemoteException.Reason.DENIED)
+                return there.list(path).map { if (it.name == "Linked") it.copy(isLink = true) else it }
+            }
+        }
+        Remotes.serve(listOf(FakeRemoteFs.share())) { linked }
+        try {
+            val unread = ArrayList<String>()
+            val got = RebuildTargets.of(emptyList(), listOf(Remotes.file("/net/s1/Series")), { unread += it.name })
+            assertEquals(listOf("/net/s1/Series/Extras/Art.cbr", "/net/s1/Series/Vol 2.cbz"), got)
+            assertEquals(listOf("Locked"), unread)
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

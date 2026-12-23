@@ -49,7 +49,7 @@ object EmbedCarry {
         }
         val carried = EmbedBuilder.of(metadata, pages, entries, hash, tool, written, seams).emanata ?: return null
         if (carried.copy(tool = old.tool, written = old.written).xml() == old.xml()) return null
-        // No direction or cover for the standard fields: unchecked, Embed never touches them.
+        // No direction: unchecked, Embed never changes `Manga`.
         return ComicInfoSplice.Embed(BookMetadata(), carried)
     }
 }

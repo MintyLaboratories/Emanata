@@ -1,6 +1,10 @@
 package minty.emanata.compact
 
 import minty.emanata.data.Xxh3
+import minty.emanata.net.RemoteChannel
+import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
+import minty.emanata.util.Formats
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -194,16 +198,23 @@ object OutputMarks {
     fun verified(tail: Tail): Done = done(chain(String(tail.comment, Charsets.ISO_8859_1), tail.directory))
 
     /**
-     * [verified] for the ZIP [file] on the device; nothing for one that is no ZIP or cannot
-     * be read, a file on a share included (rebuilds never run there): a share's tail reads
-     * through [tail] with its remote channel. Blocking.
+     * [verified] for the ZIP [file]; nothing for one that is no ZIP or cannot be read. On a
+     * share only its end is read, and only of a book named as a ZIP on a server that need not
+     * send it whole. Blocking.
      */
     fun verified(file: File, hash: Xxh3): Done = try {
-        FileChannel.open(file.toPath(), StandardOpenOption.READ).use { tail(it, hash) }?.let(::verified) ?: Done.NOTHING
+        channelOf(file)?.use { tail(it, hash) }?.let(::verified) ?: Done.NOTHING
     } catch (e: IOException) {
         Done.NOTHING
     } catch (e: SecurityException) {
         Done.NOTHING
+    }
+
+    /** The bytes of [file] at any place; null for one on a share not to be read for its mark ([verified]). */
+    private fun channelOf(file: File): SeekableByteChannel? = when {
+        file !is RemoteFile -> FileChannel.open(file.toPath(), StandardOpenOption.READ)
+        Formats.ext(file.name) !in Formats.ZIP || !Remotes.seekable(file.path) -> null
+        else -> RemoteChannel.open(file.path, entriesAhead = false)
     }
 
     /**

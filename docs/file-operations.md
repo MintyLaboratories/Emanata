@@ -51,11 +51,12 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 | Action | Applies to | Shown off, saying why |
 | --- | --- | --- |
 | **Pack**, **Pack compacted** | Folders on the device | Unless each folder holds images only; also when books are selected too |
-| **Losslessly compact**, **Make compatible** | Books on the device | Where nothing selected can be written, or where each book's mark says it had that done already |
-| **Repack as CBZ** | CBR, CB7 and CBT books on the device | The same |
+| **Losslessly compact**, **Make compatible** | Books on the device and [on shares](#books-on-shares) | Where nothing selected on the device can be written, or where each book's mark says it had that done already |
+| **Repack as CBZ** | CBR, CB7 and CBT books, likewise | Where nothing selected on the device can be written |
 | **Embed metadata** | Books on the device | Where nothing selected can be written |
 
-- For Losslessly compact, Make compatible, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders.
+- For Losslessly compact, Make compatible, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
+- A share's marks are read for at most 2 seconds, and only where hashing on shares is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - These three run whether or not the device is charging.
 
 ### Floating button
@@ -233,7 +234,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   3. It deletes what it copied from the source.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
-- What a copy cut off part way (the app closed) left behind is put right when its folder is next listed.
+- What a copy cut off part way (the app closed) left behind is put right when its folder is next listed. On a share, another device may still be writing the copy, so it is deleted only once a day old.
 - Within one share the server copies itself (SMB server-side copy, WebDAV COPY) where it can.
 
 ### Cancel and background work
@@ -245,7 +246,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and start folders follow a folder moved or renamed.
+- Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
 - A deleted item's favorites, history and bookmarks go with it.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless an identical copy elsewhere keeps them.
 
@@ -427,6 +428,30 @@ Compact, Make compatible and Repack as CBZ write their new file the same way.
 | Off | Beside the book: `Book.cbz`, or `Book (compacted).cbz` / `Book (compatible).cbz` / `Book (repacked).cbz` when taken |
 | On | It replaces the book once fully written and checked. A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`, its old file removed |
 
+### Books on shares
+
+Losslessly compact, Make compatible and Repack as CBZ fetch a book from its share whole, convert it on the device, and put the new file where **Write back to share** says. The checkbox is remembered per share, off for a new one. Books from several shares have one checkbox, ticked when it was for each.
+
+| Write back to share | Where the new file goes |
+| --- | --- |
+| Off | The [Output location](locations.md#output-location)'s **Converted** folder on the device. Nothing on the share changes, and In place is off |
+| On | Beside the book on the share, or with In place in its place, as on the device |
+
+- The checkbox is off, saying why, for folders from other apps and for a share whose password must be entered again.
+- Before a book is fetched, an empty file is made, renamed and deleted in its folder, once per folder. A share that takes no changes or has no room for the book says so then. One that lets files be added but not deleted takes new files; In place is refused; the empty file stays there, hidden, and is used again.
+- In place gives the empty file a name as long as the one the old book is set aside under, and tries again for each longer name. A name too long for the share is known before the fetch.
+- The network cache's copy of a book is used when there is one, but not for In place: what replaces a book is made from the book as it is now.
+- The new file is [uploaded](locations.md#files-being-uploaded) under a hidden name, read back and compared before it gets its name. Only then is the old book deleted, and only while its size and time are as they were when it was fetched. Where a server gives renamed files a new time, the book's bytes decide.
+- A new file that can't be written back goes to the Converted folder instead. The book on the share and everything kept for it stay as they were.
+- An old `.cbr`, `.cb7` or `.cbt` that can't be deleted after its `.cbz` is in place stays, and is named.
+- A share that stops answering ends the turn of its other books; the rest go on.
+- Should the app stop midway, the share is put right when the folder is next listed. The book's data follows the new file then, at the next Convert of a book there, or as the reader opens the new file.
+- When the new file or its copy on the device was read before that, both books' data is joined: marks, bookmarks and hidden pages of both, the progress further on, and the old book's settings first.
+- Embed metadata applies to the new file. **Review…** does not list ComicBookInfo fields for a share's book; they are converted all the same.
+- Pack and **Convert › Embed metadata** are for the device only.
+
+On a metered connection these follow **Actions I start on metered connections**. A book counts once for its fetch, and twice more when written back: the upload and its check.
+
 ### Embed metadata
 
 Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer) has an **Embed metadata** checkbox. It starts as last confirmed in any of them (unchecked at first).
@@ -487,9 +512,15 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 ```
 
 - `dir`: `ltr`, `rtl` or `ttb`; `from`: `book`, `folder` or `detected`; a direction without `vetted="true"` is unconfirmed.
-- `first`: the book's own **First page alone (this book)**, `alone` or `paired`; absent when the book follows the setting. Kept only while the pages hash matches.
+- `first`: the book's own **First page alone (this book)**, `alone` or `paired`; absent when the book follows the setting, and when the file starts with a hidden page (the choice is for the first page shown). Kept only while the pages hash matches.
 - Pages are named by their entry names. `em:Img` gives the byte size of each page another record names; `em:Pair`'s `b` is the page after `a` when written. `em:Seam` holds a seam check's verdicts, reading left to right and right to left.
 - `pages`: XXH3-64 (seed 0), as 16 lowercase hex digits, of the book's pages in natural order of their paths, each written as its path in UTF-8, NUL, its uncompressed size in decimal, NUL, its CRC-32 in decimal, NUL. All of it comes from the archive's directory.
+- That natural order is fixed per `v` too:
+  - Paths compare folder by folder (`/` and `\` both separate), a shorter path before a longer one it starts.
+  - File names compare without their extension first (`x-156.jpg` before `x-156-157.jpg`), then by it.
+  - Runs of the digits 0-9 compare as numbers, leading zeros ignored (`9` before `10`).
+  - Other characters compare by UTF-16 code unit, lowercased, after NFC (`a` before `B`); a name that ends first comes first.
+  - Paths equal by all of this compare as they are, by UTF-16 code unit.
 - Which entries are pages is fixed per `v`: an image or archive extension, not empty, not hidden nor under a hidden or `__MACOSX` folder. `v="1"`: `jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `avif`, `heic`, `heif`, `jxl`, `tif`, `tiff`, `zip`, `cbz`, `rar`, `cbr`, `7z`, `cb7`, `tar`, `cbt`; `v="2"` adds `jp2`, `j2k`, `jpx`.
 - So recompressing the archive, storing its entries in another order, or editing its ComicInfo.xml, comment or other files leaves the data whole. Changing, renaming, adding or removing a page breaks the binding: then a page's data holds only while its name and byte size still match, pairs and seams only while both pages match and stay next to each other, and the direction always. Two pages of the same size swapped pass this check.
 - Without CRC-32s (TAR, and RAR or 7z as read today) the name and size check always decides.
@@ -515,6 +546,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - A book left as it was (nothing smaller, nothing to convert, or holding other archives) is said so.
 - The message gives the bytes saved and counts the pages re-encoded.
 - The list of pages not converted follows, also when another book failed or the run was canceled.
+- New files on the device from books on shares: how many, and in which folder. **Show** opens it.
 
 ### Speed, memory and space
 
@@ -522,11 +554,12 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - Only as many convert at once as half the app's memory holds by their size decoded.
 - Pages over 64 MB are copied as they are, and counted as not converted when Make compatible had to convert them.
 - The work passes through the app's cache: the files unpacked need room there, and again for the new file (twice for Make compatible).
+- A book from a share needs room there for its copy too.
 - The run stops before free space drops under 256 MB.
 
 ### Open books and interruptions
 
-- A book open in the reader is left out (in use).
+- A book open in the reader is left out (in use) before anything is fetched. One opened while its new file takes its place opens once that is done.
 - Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again.
 - A new file left half-written in the book's folder (`.Book.cbz.<n>.part`) is removed by a later run.
 
@@ -555,8 +588,9 @@ The estimate comes from speeds measured on this device with the app open, kept i
 - Seconds of wall time per page, by action, page format and size class (under 1 MB, under 4 MB, larger).
   - The format is told by name; lossy WebP and JPEG XL holding a JPEG are told apart by the first bytes of a few pages.
   - Pages converting side by side are each charged their share.
-- Bytes a second read, by location (device or each share, seeded by the share's measured read speed) and archive kind.
-- Bytes a second written, by location and action, and bytes written per byte of book.
+- Bytes a second read, by archive kind.
+- Bytes a second written, by action, and bytes written per byte of book.
+- For each share, bytes a second fetched, and bytes a second uploaded and read back, both seeded by its measured read speed.
 - Each action's time per book beyond those.
 
 Work done with the app away counts only as how many times slower it ran. That is 3.5 before any is measured: the system clocks the cores down for an app not in front.
@@ -567,7 +601,7 @@ Each figure is learned from real jobs, only the most recent counting, and blends
 
 Nothing is decoded to estimate.
 
-- Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read.
+- Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read, as do a share's books that are not ZIP, or all of them where hashing on shares is skipped.
 - Books are listed (sizes, page names) for up to 1.5 s. Books past that count as holding pages like those listed.
 
 ### While a job runs

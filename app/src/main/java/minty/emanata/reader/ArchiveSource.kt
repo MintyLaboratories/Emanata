@@ -269,8 +269,8 @@ class ArchiveSource(
     override fun pageName(index: Int): String? = pages.getOrNull(index)?.path
 
     /**
-     * The outer archive's ComicInfo.xml; inner archives' own are not read. In a solid
-     * archive, [cheapOnly] reads it only when it is stored before the first page.
+     * The outer archive's ComicInfo.xml and ComicBook.xml; inner archives' own are not read. In
+     * a solid archive, [cheapOnly] reads only those stored before the first page.
      */
     override fun comicInfo(cheapOnly: Boolean): ComicInfo? = withRoot { reader ->
         ComicInfo.read(reader, before = if (cheapOnly) cheapBefore(reader) else Int.MAX_VALUE)
@@ -280,9 +280,9 @@ class ArchiveSource(
 
     override fun archiveEntries(): List<ArchiveEntry> = withRoot { it.entries }
 
-    override fun comicInfoCostly(): Boolean = withRoot { reader ->
-        val entry = ComicInfo.entryOf(reader)
-        entry != null && entry.index >= cheapBefore(reader)
+    override fun comicInfoCostly(ownOnly: Boolean): Boolean = withRoot { reader ->
+        val before = cheapBefore(reader)
+        ComicInfo.entriesOf(reader, ownOnly).any { it.index >= before }
     }
 
     /**

@@ -55,6 +55,16 @@ class EmbedBuilderTest {
     }
 
     @Test
+    fun firstPageAloneGoesInOnlyWhenTheFileStartsWithThePageItWasSetFor() {
+        fun first(shown: String, out: List<OutputPage>) =
+            EmbedBuilder.of(BookMetadata(firstAlone = false, firstShown = shown), out, emptyList(), Xxh3Port, null, null).emanata!!.firstAlone
+        assertEquals(false, first("a.jpg", pages()))
+        // a is hidden: kept in the file, it would take b's place as first; left out, b is first.
+        assertEquals(null, first("b.jpg", pages()))
+        assertEquals(false, first("b.jpg", pages(left = setOf("a"))))
+    }
+
+    @Test
     fun noneKnownNoneWritten() {
         val out = pages()
         assertEquals(emptyList<EmanataData.Seam>(), EmbedBuilder.of(BookMetadata(), out, emptyList(), Xxh3Port, null, null).emanata!!.seams)

@@ -34,6 +34,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -293,7 +294,26 @@ class FileJobsEmbedTest {
         assertTrue(jobs.handovers.entries().isEmpty())
     }
 
-    /** Stores a verdict for the seam after each page of [names] in [book] but the last. */
+    @Test
+    fun firstPageAloneIsNotEmbeddedInAFileKeepingAHiddenFirstPage() {
+        val book = zip("Book.cbz", pages)
+        val paths = listOf(book.absolutePath)
+        fun first(file: File) = ComicInfo.parse(comicInfo(file).toByteArray()).emanata!!.firstAlone
+        library.setFirstPageAlone(ref(book), false)
+        library.setHiddenPages(ref(book), setOf(0), 3)
+        assertTrue(jobs.embedInPlace(paths, emptyMap(), jobs.look(paths), Going) is FileWork.Outcome.Done)
+        assertNull(first(book))
+        library.setHiddenPages(ref(book), emptySet(), 3)
+        assertTrue(jobs.embedInPlace(paths, emptyMap(), jobs.look(paths), Going) is FileWork.Outcome.Done)
+        assertEquals(false, first(book))
+        // Left out of a rebuild, the hidden page is not the new file's first.
+        library.setHiddenPages(ref(book), setOf(0), 3)
+        val skipped = jobs.rebuild(paths, FileJobs.Rebuild.REPACK, false, true, jobs.look(paths), Going, embed = FileJobs.Embed(emptyMap()))
+        assertTrue(skipped is FileWork.Outcome.Done)
+        assertEquals(false, first(File(tmp.root, "Book (repacked).cbz")))
+    }
+
+    /** Stores a verdict for every seam between [names] in [book] but the last, which stays unchecked. */
     private fun storeSeams(book: File, names: List<String>) {
         val found = PageSeams.Found(names.size)
         for (i in 0 until names.size - 2) found.set(i, Verdict(Seam.MATCH, 0.8), Verdict(Seam.NO_MATCH, 0.4))

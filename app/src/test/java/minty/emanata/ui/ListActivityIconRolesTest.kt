@@ -54,7 +54,8 @@ class ListActivityIconRolesTest {
     @Test
     fun typeIconsAndRecentTakeTheirRoles() {
         val shelf = File(root, "Shelf").apply { mkdirs() }
-        val read = File(shelf, "Series").apply { mkdirs() }.let { File(it, "01.cbz").apply { createNewFile() } }
+        // Not a copy of the shelf's own book, which would make the shelf the recent folder.
+        val read = File(shelf, "Series").apply { mkdirs() }.let { File(it, "01.cbz").apply { writeText("read") } }
         File(shelf, "manual.pdf").createNewFile()
         File(shelf, "comic.cbz").createNewFile()
         Library(context).addHistory(HistoryItem(read.absolutePath, read.name, 1, 10, System.currentTimeMillis(), bookId(read)))

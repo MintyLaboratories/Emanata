@@ -26,6 +26,8 @@ import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.DavUrl
+import minty.emanata.files.ShareUpload
+import minty.emanata.files.UploadJournal
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.Remotes
@@ -180,6 +182,33 @@ class ListActivitySharesTest {
     }
 
     @Test
+    fun aBookBeingUploadedShowsOnlyWithHiddenFiles() {
+        for (path in listOf("~Loose.cbz", "Series/~001.cbz")) fake.create(path, ByteArray(10).inputStream(), 10)
+        Prefs(context).lastPath = "/net/s1"
+        val recycler = launch().findViewById<RecyclerView>(R.id.recycler)
+        assertEquals(listOf("Loose.cbz", "Series"), rows(recycler).sorted())
+        Prefs(context).showHidden = true
+        assertEquals(listOf("Loose.cbz", "Series", "~Loose.cbz"), rows(launch().findViewById(R.id.recycler)).sorted())
+    }
+
+    /** The app stopped in the middle of an upload over a book: listing its folder puts the book back and deletes the upload. */
+    @Test
+    fun listingAFolderPutsRightWhatAnUploadLeft() {
+        val journal = ShareUpload.journalIn(context)
+        val content = UploadJournal.Content(4_000, ByteArray(1024) { 7 }, ByteArray(1024) { 7 })
+        fake.create("~Loose.cbz", ByteArray(2_000) { 7 }.inputStream(), 2_000)
+        fake.rename("Loose.cbz", ".Loose.cbz.1.emanata-kept")
+        journal.put(
+            UploadJournal.Entry("e", "/net/s1/~Loose.cbz", content, System.currentTimeMillis(), "/net/s1/Loose.cbz", "/net/s1/.Loose.cbz.1.emanata-kept")
+        )
+        Prefs(context).showHidden = true
+        Prefs(context).lastPath = "/net/s1"
+        assertEquals(listOf("Loose.cbz", "Series"), rows(launch().findViewById(R.id.recycler)).sorted())
+        assertEquals(listOf("Loose.cbz", "Series"), fake.list("").map { it.name }.sorted())
+        assertTrue(journal.entries().isEmpty())
+    }
+
+    @Test
     fun aShareWithoutThumbnailsIsNotReadForBookIds() {
         ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
         Remotes.init(context)
@@ -265,11 +294,23 @@ class ListActivitySharesTest {
         assertFalse(menu.findItem(R.id.menu_large).isVisible)
     }
 
+    /** Taps "Add library…" and picks [kind] from what it offers. */
+    private fun addLibrary(kind: Int) {
+        sheetList().findViewById<View>(R.id.location_add).performClick()
+        idle()
+        val offer = ShadowDialog.getLatestDialog() as AlertDialog
+        val labels = (0 until offer.listView.adapter.count).map { offer.listView.adapter.getItem(it).toString() }
+        assertEquals(listOf("Network share…", "From another app…"), labels)
+        val at = labels.indexOf(context.getString(kind))
+        offer.listView.performItemClick(null, at, at.toLong())
+        idle()
+    }
+
     @Test
     fun theFormAddsAShareAndSaysWhatIsWrongWithAPath() {
         val activity = launch()
         openSheet(activity)
-        sheetList().findViewById<View>(R.id.location_add).performClick()
+        addLibrary(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         // A share not added yet has no speed measured to show.
@@ -302,7 +343,7 @@ class ListActivitySharesTest {
     fun theFormAddsAWebDavShareAndEditsItAsOne() {
         val activity = launch()
         openSheet(activity)
-        sheetList().findViewById<View>(R.id.location_add).performClick()
+        addLibrary(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         val pathLayout = dialog.findViewById<TextInputLayout>(R.id.share_path_layout)!!
@@ -378,7 +419,7 @@ class ListActivitySharesTest {
             override fun seal(plain: ByteArray): ByteArray = throw java.security.GeneralSecurityException("keystore")
             override fun open(sealed: ByteArray): ByteArray = box.open(sealed)
         }
-        sheetList().findViewById<View>(R.id.location_add).performClick()
+        addLibrary(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         dialog.findViewById<TextView>(R.id.share_path)!!.text = "nas.local/books"
@@ -433,7 +474,7 @@ class ListActivitySharesTest {
         removeShare(activity, forget = false)
         assertEquals(emptyList<String>(), ShareStore(context, box).all().map { it.name })
         assertEquals(listOf("Device"), activity.locations?.shownRoots?.map { it.name })
-        assertEquals("its start folder goes with it", "/net/s1", prefs.locationStart("/net/s1"))
+        assertEquals("its Location goes with it", "/net/s1", prefs.locationStart("/net/s1"))
         assertEquals("its library stays unless asked", 2, library.favorites().size)
         assertEquals(1, library.history().size)
         assertEquals(1, library.bookmarks().size)

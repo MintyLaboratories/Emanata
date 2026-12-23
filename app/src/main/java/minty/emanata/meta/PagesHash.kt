@@ -9,8 +9,8 @@ import java.util.Locale
 /**
  * The hash Emanata data is bound to ([EmanataData.pages]): XXH3-64 over a book's page
  * entries only, so other tools may edit its ComicInfo.xml or comment without breaking it.
- * Which entries count as pages is fixed per version: a later change to what the reader
- * lists as pages needs a new version, not a change to an existing one. Data of every
+ * Which entries count as pages, and their order ([NaturalOrder]), are fixed per version: a
+ * later change to either needs a new version, not a change to an existing one. Data of every
  * [KNOWN] version is still read; new data is written with [VERSION].
  */
 object PagesHash {

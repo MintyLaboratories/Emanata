@@ -9,9 +9,10 @@ object EmbedBuilder {
     /**
      * What a new file whose pages are [pages] (in book order) embeds of [metadata], which names
      * pages by their entry names in the source book: the `Manga` rule for the standard fields,
-     * and the Emanata element (the chosen thumbnail among it) naming pages by their new entry names, bound
-     * to the pages hash of [entries] (every file of the new archive, with size and CRC-32).
-     * Choices on pages the new file lacks drop; a pair needs a page after its first. Of [seams]
+     * and the Emanata element (direction, chosen thumbnail, spread choices) naming pages by their
+     * new entry names, bound to the pages hash of [entries] (every file of the new archive, with
+     * size and CRC-32). Choices on pages the new file lacks drop, "First page alone" when the file
+     * starts with another page than it was set for; a pair needs a page after its first. Of [seams]
      * (source names), only those between two pages written as they were ([OutputPage.same])
      * and still next to each other go in.
      */
@@ -40,10 +41,11 @@ object EmbedBuilder {
         val alone = metadata.alone.mapNotNullTo(LinkedHashSet(), keyOf::get)
         val pairs = metadata.pairedWithNext.mapNotNull(keyOf::get).sortedBy { at.getValue(it) }
             .mapNotNull { a -> pages.getOrNull(at.getValue(a) + 1)?.let { a to it.key } }
+        val firstAlone = metadata.firstAlone.takeIf { metadata.firstShown == null || pages.firstOrNull()?.source == metadata.firstShown }
         val sizes = pages.associate { it.key to it.size }
         val emanata = EmanataData(
             pages = PagesHash.of(entries, hash), tool = tool, written = written,
-            direction = metadata.direction, cover = cover, firstAlone = metadata.firstAlone, alone = alone, pairs = pairs, seams = keptSeams, sizes = sizes
+            direction = metadata.direction, cover = cover, firstAlone = firstAlone, alone = alone, pairs = pairs, seams = keptSeams, sizes = sizes
         )
         return ComicInfoSplice.Embed(metadata, emanata)
     }

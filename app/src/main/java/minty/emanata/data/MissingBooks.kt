@@ -2,6 +2,7 @@ package minty.emanata.data
 
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -198,7 +199,7 @@ class MissingBooks(
 
     /**
      * Every archive and PDF below [location]'s root, its folders listed [lanes] at a time, level
-     * by level; hidden folders are left out. Null when a listing failed, or once not [alive].
+     * by level; hidden books and folders are left out. Null when a listing failed, or once not [alive].
      */
     private fun walk(location: Location): List<Entry>? {
         val out = ArrayList<Entry>()
@@ -217,7 +218,7 @@ class MissingBooks(
                     if (e.isDir) {
                         // App folders hold no library; hidden ones are looked for where last seen.
                         if (!e.name.startsWith(".") && !(e.name == "Android" && e.parent == location.root)) next += e.path
-                    } else if (Formats.typeOf(e.name).let { it == EntryType.ARCHIVE || it == EntryType.PDF }) {
+                    } else if (!HiddenNames.isHidden(e.name, Remotes.isRemote(e.path)) && Formats.typeOf(e.name).let { it == EntryType.ARCHIVE || it == EntryType.PDF }) {
                         out += Entry(e.path, e.size, e.modified)
                     }
                 }

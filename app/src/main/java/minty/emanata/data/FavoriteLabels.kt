@@ -54,7 +54,7 @@ object FavoriteLabels {
             fun of(path: String, roots: List<StorageRoot>): Item {
                 val root = StorageRoot.of(path, roots)
                 if (root != null && root.path == path) return Item(path, root.name, root, emptyList())
-                val parts = if (root != null) root.segments(path) else Paths.parts(path)
+                val parts = if (root != null) root.shownSegments(path) else Paths.parts(path)
                 val name = parts.lastOrNull() ?: path
                 return Item(path, name, root, parts.dropLast(1))
             }

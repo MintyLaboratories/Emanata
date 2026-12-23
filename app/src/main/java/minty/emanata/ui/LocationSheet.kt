@@ -5,10 +5,12 @@ import android.content.ActivityNotFoundException
 import android.net.Uri
 import android.os.Bundle
 import android.util.Log
+import android.text.InputType
 import android.text.format.Formatter
 import android.view.LayoutInflater
 import android.view.View
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -42,11 +44,11 @@ import minty.emanata.util.AppDispatchers
 /**
  * The location picker the app icon crumb opens: every storage root with its icon (a
  * cloud for a WebDAV share, a grid for a folder another app serves), name and free
- * space, the current one highlighted (or a drive just plugged in), then "Add network
- * share…" and "Add from another app…" (the system's folder picker, [DocTrees]). A share
- * says "Not reachable" (or why it failed) instead of its free space; tapping it tries it
- * again, a long press edits or removes it, or sets its start folder
- * ([Prefs.locationStart]), as a long press on the device does.
+ * space, the current one highlighted (or a drive just plugged in), then "Add library…":
+ * a network share, or a folder from another app (the system's folder picker, [DocTrees]).
+ * A share says "Not reachable" (or why it failed) instead of its free space; tapping it
+ * tries it again, a long press edits or removes it, or sets its Location
+ * ([Prefs.locationStart]). A long press on the device sets its Location or renames it.
  * Tapping a root hands it to the [Host] activity. [update] redraws an open sheet as
  * drives and shares come and go; the sheet comes back after a rotation. Free space
  * is read off the main thread and kept ([LocationSpace]): a share's shows as kept and
@@ -60,7 +62,7 @@ class LocationSheet : BottomSheetDialogFragment() {
 
         fun onLocationPicked(root: StorageRoot)
 
-        /** A share was added, edited or removed. */
+        /** A share was added, edited or removed, or the device renamed. */
         fun onSharesChanged()
     }
 
@@ -160,7 +162,6 @@ class LocationSheet : BottomSheetDialogFragment() {
             container.addView(row)
         }
         container.addView(addRow(inflater, container))
-        container.addView(docsRow(inflater, container))
         cancelSpace()
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
@@ -197,32 +198,33 @@ class LocationSheet : BottomSheetDialogFragment() {
         detail.visibility = View.VISIBLE
     }
 
-    /** The "Add network share…" row. */
+    /** The "Add library…" row. */
     private fun addRow(inflater: LayoutInflater, container: LinearLayout): View {
         val row = inflater.inflate(R.layout.item_location, container, false)
         row.findViewById<ImageView>(R.id.location_icon).setImageResource(R.drawable.ic_add)
-        row.findViewById<TextView>(R.id.location_name).setText(R.string.share_add)
+        row.findViewById<TextView>(R.id.location_name).setText(R.string.location_add_library)
         row.findViewById<View>(R.id.location_detail).visibility = View.GONE
         row.id = R.id.location_add
-        row.setOnClickListener { activity?.let { ShareDialog.show(it, null) } }
+        row.setOnClickListener { addLibrary() }
         return row
     }
 
-    /** The "Add from another app…" row. */
-    private fun docsRow(inflater: LayoutInflater, container: LinearLayout): View {
-        val row = inflater.inflate(R.layout.item_location, container, false)
-        row.findViewById<ImageView>(R.id.location_icon).setImageResource(R.drawable.ic_apps)
-        row.findViewById<TextView>(R.id.location_name).setText(R.string.docs_add)
-        row.findViewById<View>(R.id.location_detail).visibility = View.GONE
-        row.id = R.id.location_add_docs
-        row.setOnClickListener {
-            try {
-                pickTree.launch(null)
-            } catch (e: ActivityNotFoundException) {
-                Toast.makeText(requireContext(), R.string.docs_no_picker, Toast.LENGTH_SHORT).show()
+    /** Asks what to add: a network share or a folder from another app. */
+    private fun addLibrary() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.location_add_library)
+            .setItems(arrayOf(getString(R.string.share_add), getString(R.string.docs_add))) { _, which ->
+                if (which == 0) activity?.let { ShareDialog.show(it, null) } else pickFromApp()
             }
+            .show()
+    }
+
+    private fun pickFromApp() {
+        try {
+            pickTree.launch(null)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(requireContext(), R.string.docs_no_picker, Toast.LENGTH_SHORT).show()
         }
-        return row
     }
 
     /** Adds the folder [tree] the system's picker gave, off the main thread, then tells the [Host]. */
@@ -238,15 +240,42 @@ class LocationSheet : BottomSheetDialogFragment() {
         }
     }
 
-    /** The device's start folder. */
+    /** The device's Location and name. */
     private fun deviceMenu(root: StorageRoot) {
         AlertDialog.Builder(requireContext())
             .setTitle(root.name)
-            .setItems(arrayOf(startLabel(root))) { _, _ -> pickStart(root) }
+            .setItems(arrayOf(startLabel(root), getString(R.string.location_rename))) { _, which -> if (which == 0) pickStart(root) else renameDevice() }
             .show()
     }
 
-    /** "Start folder…", naming where [root] opens when that is not its top. */
+    /** Asks for the device's name; blank goes back to "Device". */
+    private fun renameDevice() {
+        val context = requireContext()
+        val prefs = Prefs(context)
+        val input = EditText(context).apply {
+            id = R.id.location_name
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            hint = context.getString(R.string.root_device)
+            setText(prefs.deviceName)
+            selectAll()
+        }
+        val pad = resources.getDimensionPixelSize(R.dimen.space_5)
+        val container = LinearLayout(context).apply {
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.menu_rename)
+            .setView(container)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                prefs.deviceName = input.text.toString()
+                host?.onSharesChanged()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    /** "Location…", naming where [root] opens when that is not its top. */
     private fun startLabel(root: StorageRoot): String {
         val below = root.segments(Prefs(requireContext()).locationStart(root.path))
         return if (below.isEmpty()) getString(R.string.location_start_folder) else getString(R.string.location_start_folder_set, below.joinToString("/"))
@@ -258,11 +287,13 @@ class LocationSheet : BottomSheetDialogFragment() {
         val prefs = Prefs(owner)
         FolderPicker(owner, owner.lifecycleScope, forLocation = true) { picked ->
             prefs.setLocationStart(root.path, picked)
+            // The output location may have moved with it.
+            (owner as? ListActivity)?.refreshRoots()
             Toast.makeText(owner, owner.getString(R.string.location_start_set, FolderPicker.describe(owner, prefs.locationStart(root.path))), Toast.LENGTH_SHORT).show()
         }.browseFrom(prefs.locationStart(root.path))
     }
 
-    /** Edit or remove the share [id] at [root], or set its start folder. */
+    /** Edit or remove the share [id] at [root], or set its Location. */
     private fun shareMenu(id: String, root: StorageRoot) {
         val context = requireContext()
         val name = root.name

@@ -78,6 +78,21 @@ class RemotesWriteTest {
     }
 
     @Test
+    fun aWriteAskingForASignInLeavesTheShareReadable() {
+        FakeDavServer(dir).use { server ->
+            Remotes.serve(listOf(server.share("d1"))) { DavFs(it) }
+            server.changeAnswer = 401
+            try {
+                Remotes.create("/net/d1/new.cbz", ByteArrayInputStream(ByteArray(7)), 7)
+                fail("no failure")
+            } catch (e: RemoteException) {
+                assertEquals(RemoteException.Reason.DENIED, e.reason)
+            }
+            assertEquals(listOf("Series"), Remotes.list("/net/d1").map { it.name })
+        }
+    }
+
+    @Test
     fun aReadOnlyShareStaysBrowsable() {
         fake.readOnly = true
         try {

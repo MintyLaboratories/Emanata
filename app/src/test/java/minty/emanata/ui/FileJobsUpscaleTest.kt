@@ -21,6 +21,8 @@ import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
+import minty.emanata.net.ChangeRefused
+import minty.emanata.net.Remotes
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.FakeUpscaler
@@ -313,6 +315,14 @@ class FileJobsUpscaleTest {
         assertEquals("Name (upscaled 2).cbz", File(outcome.path!!).name)
         assertEquals("mine", there.readText())
         assertEquals(AiPicks.NONE, library.aiPicks(bookId(File(outcome.path!!))))
+    }
+
+    @Test
+    fun aBookOnAShareIsLeftAlone() {
+        val paths = listOf("${Remotes.TOP}/none/Far.cbz")
+        val failed = jobs.upscale(paths, FileJobs.Upscale(mapOf(paths[0] to UpscaleChain(listOf(two)))), false, false, jobs.look(paths), Running()) as FileWork.Outcome.Failed
+        assertEquals(ChangeRefused.Why.READ_ONLY, (failed.error as ChangeRefused).why)
+        assertEquals(0, ai.asked)
     }
 
     @Test

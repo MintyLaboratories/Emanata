@@ -41,6 +41,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 
 /** A solid archive opened in the reader: the offer to repack it as CBZ, and what each answer does. */
 @RunWith(RobolectricTestRunner::class)
@@ -98,6 +100,27 @@ class ViewerActivityRepackTest {
     /** The offer to repack, while it shows. */
     private fun offer(): AlertDialog? = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf {
         it.isShowing && it.findViewById<TextView>(android.R.id.message)?.text?.toString() == context.getString(R.string.repack_note)
+    }
+
+    /** A file taking the opened book's place, as on a slow share: the reader starts at once and shows the book once that is done. */
+    @Test
+    fun aBookBeingReplacedOpensOnceItIsInPlace() {
+        val book = solid()
+        val placing = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val work = thread { OpenBooks.unlessOpen(book.absolutePath) { placing.countDown(); go.await() } }
+        placing.await()
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        controllers += controller
+        val progress = controller.get().findViewById<View>(R.id.viewer_progress)
+        idle()
+        assertEquals(View.VISIBLE, progress.visibility)
+        assertEquals(null, controller.get().pageAdapter)
+        go.countDown()
+        work.join()
+        idleUntil("the book open", step = { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }) { progress.visibility != View.VISIBLE && controller.get().openSettled() }
+        assertNotNull(controller.get().pageAdapter)
     }
 
     @Test

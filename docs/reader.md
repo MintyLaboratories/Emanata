@@ -187,6 +187,22 @@ The fit modes are fit screen, fit width, fit height and stretch.
 
 The **Page gap** slider sets a margin around each paged page, or the gap between the pages of a column.
 
+### Around the page
+
+**Settings → Reader → Around the page** picks what fills the screen around the pages, page gaps included:
+
+| Choice | Fills with |
+|---|---|
+| **Black** (default) | Black |
+| **White** | White |
+| **Theme** | The theme's background color |
+| **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
+
+- A change shows at once.
+- The night filter dims it with the page. The page filter and the color adjustments change Page colors only.
+- Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
+- The crop screen stays black.
+
 ## Color
 
 ### Page filter
@@ -281,6 +297,8 @@ The **Chapter drawer** opens from its toolbar button, or from Chapters in the me
 - *In this folder*: the files beside it.
 
 The current ones are highlighted. Tap one to go there.
+
+In a book with chapters, the bottom bar names the one on screen. The top bar names the book.
 
 ### Next and previous chapter
 

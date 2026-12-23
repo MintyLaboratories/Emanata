@@ -332,6 +332,16 @@ class FolderBrowser(
         }
     }
 
+    /** True from the first move until the dialog closes. */
+    val isOpen: Boolean get() = dialog?.isShowing ?: (reading?.isActive == true)
+
+    /** Closes the dialog, and the name New asks for, picking nothing. */
+    fun close() {
+        stop()
+        newFolderDialog?.dismiss()
+        dialog?.dismiss()
+    }
+
     private fun create(): AlertDialog {
         val d = AlertDialog.Builder(context)
             .setView(view)
@@ -382,9 +392,9 @@ class FolderBrowser(
                 }
                 is Row.Folder -> {
                     icon.setImageResource(R.drawable.ic_folder)
-                    name.text = item.dir.name
+                    name.text = StorageRoot.folderName(item.dir.absolutePath, roots)
                     highlight = item.dir.absolutePath in suggested
-                    row.contentDescription = if (highlight) context.getString(R.string.picker_suggested, item.dir.name) else null
+                    row.contentDescription = if (highlight) context.getString(R.string.picker_suggested, name.text) else null
                 }
                 is Row.Volume -> {
                     icon.setImageResource(LocationSheet.iconOf(item.root.kind))

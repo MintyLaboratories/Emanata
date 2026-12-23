@@ -141,8 +141,8 @@ data class ComicInfo(
         fun read(reader: ArchiveReader, before: Int = Int.MAX_VALUE): ComicInfo? {
             fun parsed(entry: ArchiveEntry?): ComicInfo? = entry?.takeIf { it.index < before }
                 ?.let { e -> runCatching { reader.read(e) { parse(readUpTo(it, MAX_BYTES)) } }.getOrNull() }
-            val info = parsed(nearest(reader.entries.filter { isComicInfo(it.path) }))
-            val book = parsed(nearest(reader.entries.filter { isComicBook(it.path) }))?.standardOnly()
+            val info = parsed(infoOf(reader))
+            val book = parsed(bookOf(reader))?.standardOnly()
             return when {
                 book == null -> info
                 info == null -> book
@@ -150,9 +150,13 @@ data class ComicInfo(
             }
         }
 
-        /** The entry [read] reads first: the ComicInfo.xml nearest the top, else the ComicBook.xml nearest it; null when there is neither. */
-        fun entryOf(reader: ArchiveReader): ArchiveEntry? = nearest(reader.entries.filter { isComicInfo(it.path) })
-            ?: nearest(reader.entries.filter { isComicBook(it.path) })
+        /** The entries [read] reads: the ComicInfo.xml and the ComicBook.xml nearest the top, those there are; with [ownOnly] the ComicInfo.xml alone. */
+        fun entriesOf(reader: ArchiveReader, ownOnly: Boolean = false): List<ArchiveEntry> =
+            listOfNotNull(infoOf(reader), if (ownOnly) null else bookOf(reader))
+
+        private fun infoOf(reader: ArchiveReader) = nearest(reader.entries.filter { isComicInfo(it.path) })
+
+        private fun bookOf(reader: ArchiveReader) = nearest(reader.entries.filter { isComicBook(it.path) })
 
         private fun nearest(entries: List<ArchiveEntry>): ArchiveEntry? = entries.minByOrNull { e -> e.path.count { it == '/' || it == '\\' } }
 

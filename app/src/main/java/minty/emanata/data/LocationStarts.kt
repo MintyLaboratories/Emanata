@@ -3,7 +3,7 @@ package minty.emanata.data
 import org.json.JSONException
 import org.json.JSONObject
 
-/** The start folder of each location, by the location's root path, as stored ([Prefs.locationStart]). */
+/** The Location of each library: the folder it opens at, by its root path, as stored ([Prefs.locationStart]). */
 object LocationStarts {
     /** True when [folder] lies strictly below [root]. */
     fun isBelow(folder: String?, root: String): Boolean =

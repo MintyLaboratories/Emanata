@@ -150,6 +150,13 @@ class CleanupSharesTest {
     }
 
     @Test
+    fun anUploadUnderWayIsNoCopy() {
+        File(dir, "first/Tale.cbz").copyTo(File(dir, "first/~Tale.cbz"))
+        val (_, list) = launch()
+        assertEquals(2, list.row(1).findViewById<LinearLayout>(R.id.locations).childCount)
+    }
+
+    @Test
     fun onAMeteredConnectionShareBooksAreNotReadAndTheBarSaysWhy() {
         Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true, cellular = true) }
         Metered.forget()

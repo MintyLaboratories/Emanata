@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The first launch's questions, shown with the first calibration (OnboardingForm). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:accessibilityHeading="true"
+        android:text="@string/onboarding_location"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        tools:targetApi="28" />
+
+    <TextView
+        android:id="@+id/onboarding_folder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_1"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
+        tools:text="Device / Comics" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/onboarding_choose"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="@string/onboarding_choose" />
+
+    <TextView
+        android:id="@+id/onboarding_location_hint"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        tools:text="The library opens here." />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_4"
+        android:accessibilityHeading="true"
+        android:text="@string/pref_model_ask"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        tools:targetApi="28" />
+
+    <RadioGroup
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <RadioButton
+            android:id="@+id/onboarding_models_ask"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            tools:text="Ask before each download" />
+
+        <RadioButton
+            android:id="@+id/onboarding_models_never"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            tools:text="Never ask" />
+    </RadioGroup>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_3"
+        android:accessibilityHeading="true"
+        android:text="@string/pref_metered_use"
+        android:textAppearance="?attr/textAppearanceTitleMedium"
+        tools:targetApi="28" />
+
+    <RadioGroup
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <RadioButton
+            android:id="@+id/onboarding_metered_none"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:text="@string/onboarding_metered_none" />
+
+        <RadioButton
+            android:id="@+id/onboarding_metered_limited"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:text="@string/onboarding_metered_limited" />
+
+        <RadioButton
+            android:id="@+id/onboarding_metered_full"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:minHeight="48dp"
+            android:saveEnabled="false"
+            android:text="@string/onboarding_metered_full" />
+    </RadioGroup>
+
+    <CheckBox
+        android:id="@+id/onboarding_metered_ask"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:saveEnabled="false"
+        android:text="@string/onboarding_metered_ask" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:text="@string/onboarding_settings"
+        android:textAppearance="?attr/textAppearanceBodySmall"
+        android:textColor="?attr/colorOnSurfaceVariant" />
+</LinearLayout>

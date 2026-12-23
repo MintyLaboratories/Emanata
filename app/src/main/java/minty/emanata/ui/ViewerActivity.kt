@@ -10,6 +10,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -46,6 +47,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
@@ -117,6 +119,7 @@ import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.data.Surround
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.net.NetPolicy
@@ -166,6 +169,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Collect
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Traces
@@ -238,6 +242,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** True from when a book starts to open until its pages are known, with [progress] shown. */
     private var opening = false
+
+    /** [progress]'s own tint, on a dark surround. */
+    private var spinnerTint: ColorStateList? = null
 
     /** How much of a book on a share is fetched, below [progress]. */
     private lateinit var fetched: TextView
@@ -667,6 +674,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         setContentView(R.layout.activity_viewer)
         bindViews()
         applied = settings.readerNow()
+        applySurround()
         loadPrefs()
         // A recreated reader (theme or language change, process death) continues at the book
         // page it showed, wherever the hidden pages and name charset stored now put it, turned as it was.
@@ -1014,6 +1022,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         autoProgress = findViewById(R.id.auto_progress)
         aiDot = AiDot(findViewById(R.id.ai_dot), resources.getDimensionPixelSize(R.dimen.ai_dot_margin))
         progress = findViewById(R.id.viewer_progress)
+        spinnerTint = progress.indeterminateTintList
         fetched = findViewById(R.id.viewer_fetched)
         shareWait = findViewById(R.id.viewer_share_wait)
         shareWaitSpinner = findViewById(R.id.viewer_share_wait_spinner)
@@ -1181,6 +1190,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             applyWidePages()
             shown = true
         }
+        if (s.surround != old.surround) applySurround()
         if (s.joinSpreads != old.joinSpreads) {
             applyJoinSpreads()
             shown = true
@@ -1458,7 +1468,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         bookRoots = StorageRoots.list(this)
         refreshFavorites()
         loadAdjustments()
-        toolbar.title = chapterLabel(target)
+        supportActionBar?.title = chapterLabel(target)
         opening = true
         progress.visibility = View.VISIBLE
         markedRead = false
@@ -1466,6 +1476,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         timeShareWait(OPENING)
         landedAtEnd = false
         bookChapters = emptyList()
+        updateChapterText()
         repeatedBack.reset()
         hideHintNow()
         backPage = -1
@@ -1499,6 +1510,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             var found: BookId? = null
             var fresh = false
             val (opened, siblings, contents) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
+                // A file taking the book's place is waited for here, never on the main thread.
+                whenReady(path)
                 val job = coroutineContext.job
                 val fetch = PageSources.Fetch(canceled = { !job.isActive }) { done, total -> showFetched(done, total) }
                 // The ID first: on a share, the reads of the book's ends start opening it too.
@@ -1598,6 +1611,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
         }
+    }
+
+    /** Returns once no file is taking the place of the book at [path] and what was kept for the book it replaced is its own ([FileJobs.recoverAt]). Off the main thread. */
+    private suspend fun whenReady(path: String) {
+        OpenBooks.whenPlaced(path)
+        runCatching { FileJobs(applicationContext, library, prefs).recoverAt(path) }
     }
 
     /**
@@ -2034,7 +2053,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val dir = f.parentFile ?: return listOf(f)
         val files = dir.listFiles() ?: return listOf(f)
         val openable = files
-            .filter { it.isFile && !it.name.startsWith(".") && Formats.isOpenable(it.name) }
+            .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
         return if (openable.any { it.absolutePath == f.absolutePath }) openable else openable + f
     }
@@ -2155,7 +2174,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun seedEmbedded(book: File, id: BookId, raw: PageSource) {
         if (library.embedSeeded(id)) return
         val entries = runCatching { raw.archiveEntries() }.getOrNull() ?: return
-        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly()) return
+        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly(ownOnly = true)) return
         val info = runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull() ?: return
         val names = List(raw.pageCount) { runCatching { raw.pageName(it) }.getOrNull() }
         val seed = EmbeddedSeed.of(info, names, entries, BookIds.xxh3) ?: EmbeddedSeed()
@@ -2825,6 +2844,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         a.turned = spreadRotation.held >= 0
         a.filter = filter
         a.adjustments = adjustments
+        a.pageColors = applied.surround == Surround.PAGE
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
         a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
@@ -2904,6 +2924,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val (src, ok) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 if (LargeBookWarning.wouldHold(prefs, next)) return@withContext null to false
                 // Nested archives are not copied ahead: a book needing new copies opens when reached.
+                whenReady(next.absolutePath)
                 val job = coroutineContext.job
                 id = BookIds.find(next)
                 val s = runCatching {
@@ -3003,7 +3024,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seenPages.clear()
         markedRead = false
         landedAtEnd = false
-        toolbar.title = chapterLabel(nextFile)
+        supportActionBar?.title = chapterLabel(nextFile)
 
         a.dropTo(boundary)
         lm?.scrollToPositionWithOffset((anchor - boundary).coerceAtLeast(0), top)
@@ -3260,7 +3281,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val count = source?.pageCount ?: 0
         pageText.text = if (itemNumbers()) getString(R.string.page_indicator, shownItem() + 1, layout.itemCount(count))
         else getString(R.string.page_indicator, currentIndex + 1, count)
-        chapterText.text = modeLabel()
+        updateChapterText()
         updateChapterButtons()
         updateEndCard()
         if (currentIndex in 0 until count) {
@@ -3292,8 +3313,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         invalidateOptionsMenu()
     }
 
-    private fun modeLabel(): String =
-        getString(if (mode == MODE_CONTINUOUS) R.string.page_mode_continuous else R.string.page_mode_paged)
+    /** Names the chapter on screen beside the slider; a book without chapters shows nothing there. */
+    private fun updateChapterText() {
+        val chapter = bookChapters.getOrNull(Chapters.indexAt(bookChapters, currentIndex))
+        chapterText.visibility = if (chapter == null) View.GONE else View.VISIBLE
+        chapterText.text = chapter?.let { it.name ?: getString(R.string.chapter_loose) }
+    }
 
     private fun updateEndCard() {
         val src = source ?: return
@@ -3759,6 +3784,27 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (hasFocus && prefs.fullscreen) applyFullscreen(true)
         note.hold(!hasFocus)
         if (hasFocus) showSuggestion()
+    }
+
+    /** Fills the area around the pages as chosen ([Surround]), the system bars' strips included; what shows over a light one turns dark. */
+    private fun applySurround() {
+        val role = when (applied.surround) {
+            Surround.BLACK, Surround.PAGE -> R.attr.colorReaderBackground
+            Surround.WHITE -> R.attr.colorReaderBackgroundWhite
+            Surround.THEME -> com.google.android.material.R.attr.colorSurface
+        }
+        val color = MaterialColors.getColor(progress, role)
+        findViewById<View>(R.id.viewer_root).setBackgroundColor(color)
+        adapter?.pageColors = applied.surround == Surround.PAGE
+        // The window fits the system bars: their strips show its own background.
+        window.setBackgroundDrawable(ColorDrawable(color))
+        val light = MaterialColors.isColorLight(color)
+        progress.indeterminateTintList =
+            if (light) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
     }
 
     private fun toggleBars() {

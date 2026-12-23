@@ -19,7 +19,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 
 ### Recent row
 
-- A **Recent** row sits above the browsing list, empty folders included.
+- A **Recent** row sits above the browsing list, empty folders included. The recent folder itself shows none.
 - It opens the folder holding the last chapter you read.
 - It follows a book the moment it is opened, names a share's folder after the share, and redraws only when it changes.
 
@@ -31,7 +31,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 
 ### Search
 
-- Search is incremental, within the current folder. An open search stays open, with its text, when the screen turns.
+- Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
 - **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
@@ -40,7 +40,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
   4. it holds all your words, in any order.
 - For 2 to 4, case, accents, apostrophes and full-width forms are ignored, and `_`, punctuation and symbols count as spaces: `Zorp Tales - 01` finds `[Grp] Zorp_Tales_-_01.cbz`. A word may be part of a longer one: `tale` finds `Tales`, `01` finds `v01`.
 - While you search, better matches list first; within each, the tab's sort applies.
-- The button at the start of the search field picks where to search: **Files** (the list) or an enabled [search site](settings.md#search-sites). It shows only while a site is enabled, and is back on Files each time search opens.
+- The button at the start of the search field picks where to search: **Files** (the list) or an enabled [search site](settings.md#search-sites). It shows only while a site is enabled, and is back on Files each time you open the search.
 - For a site, typing leaves the list alone; the keyboard's search key opens the site's results.
 
 ## Sort and filter
@@ -241,7 +241,12 @@ The model:
 
 ### Startup
 
-- **Startup tab** and **startup location**. The location is last seen, first or most recent favorite folder, or a custom folder picked from the favorites.
+- **Startup tab:** the tab shown first.
+- **Startup location:** where Browse opens.
+  - **Device's Location** (default): the folder set as the device's [Location](locations.md#libraries). While none is set, the last folder seen.
+  - **Last seen**, **First favorite folder**, **Most recent favorite folder**.
+  - **Custom:** a library's Location, or any folder through **Other folder…**. A library picked here is followed when its Location changes.
+  - A folder that is gone opens its nearest parent. A removed share opens the last folder seen.
 - **Resume reading at startup:** Ask (default), Yes or No.
 - As the app starts, Ask offers to reopen the book read last at its page.
 - Ticking *Don't ask again* turns the answer into Yes or No.

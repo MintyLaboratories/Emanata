@@ -5,6 +5,7 @@ import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.Slices
 import minty.emanata.reader.Wraparound
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
@@ -267,7 +268,7 @@ class LibrarySnapshot(
 
         /** The items of [files] a user would see: sub-folders and openable files, minus hidden ones unless [showHidden]. */
         fun visibleOf(files: List<File>, showHidden: Boolean): List<File> =
-            files.filter { (showHidden || !it.name.startsWith(".")) && (it.isDirectory || Formats.isOpenable(it.name)) }
+            files.filter { (showHidden || !HiddenNames.isHidden(it)) && (it.isDirectory || Formats.isOpenable(it.name)) }
 
         /** The page count of a folder of loose page images named [names], or -1 when it is not one. */
         internal fun looseImages(names: List<String>): Int =

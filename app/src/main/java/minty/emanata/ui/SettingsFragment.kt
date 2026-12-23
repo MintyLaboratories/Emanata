@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.os.Bundle
+import android.os.Environment
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
@@ -9,6 +10,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ArrayRes
 import androidx.appcompat.app.AlertDialog
 import android.widget.CheckBox
 import android.widget.Toast
@@ -50,8 +52,11 @@ import minty.emanata.data.CropAnchor
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
 import minty.emanata.data.FabAction
+import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.data.SettingsRepository
+import minty.emanata.data.StorageRoot
+import minty.emanata.data.StorageRoots
 import minty.emanata.data.Thrift
 import minty.emanata.data.StartupLocation
 import minty.emanata.net.MeteredStart
@@ -68,8 +73,10 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Locales
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -402,8 +409,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
+        findPreference<ListPreference>(Prefs.KEY_OUTPUT_LOCATION)?.let { setUpOutputLocation(it, prefs) }
         findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)?.let { setUpTallThreshold(it) }
-        findPreference<ListPreference>("pref_wide_pages")?.let { setUpWidePages(it) }
+        findPreference<ListPreference>("pref_wide_pages")?.let { describeChoice(it, R.array.wide_pages_descs) }
+        findPreference<ListPreference>("pref_surround")?.let { describeChoice(it, R.array.surround_descs) }
         setUpTapZones(prefs)
 
         findPreference<Preference>(Prefs.KEY_NETWORK_CACHE)?.setOnPreferenceChangeListener { _, value ->
@@ -946,10 +955,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 pref.summaryProvider = Preference.SummaryProvider<ListPreference> { text }
             }
         }
-        // A choice shows once stored, after its listener: the refresh waits for the disk first.
-        refreshAi = { lifecycleScope.launch { show(ModelDownloads.state.value) } }
+        // One refresh at a time, the last of what is now: an older one never shows over a newer.
+        // Queued, so a choice shows once stored, after its listener.
+        val asked = Channel<Unit>(Channel.CONFLATED)
+        refreshAi = { asked.trySend(Unit) }
+        lifecycleScope.launch(AppDispatchers.mainQueued) { for (ask in asked) show(ModelDownloads.state.value) }
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { ModelDownloads.state.collect { show(it) } }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { ModelDownloads.state.collect { refreshAi() } }
         }
         // A failed download waits to be chosen again; one the app's end cut short goes on, unless on a metered connection; one not begun waits for an OK while asking.
         lifecycleScope.launch(AppDispatchers.io) {
@@ -1018,37 +1030,85 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Shows the choice and what it does. */
-    private fun setUpWidePages(pref: ListPreference) {
-        val descs = resources.getStringArray(R.array.wide_pages_descs)
+    /** Shows the choice and what it does: its line of [lines], if it has one. */
+    private fun describeChoice(pref: ListPreference, @ArrayRes lines: Int) {
+        val descs = resources.getStringArray(lines)
         pref.summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
             val desc = descs.getOrNull(p.findIndexOfValue(p.value))
-            if (desc == null) p.entry else "${p.entry}\n$desc"
+            if (desc.isNullOrEmpty()) p.entry else "${p.entry}\n$desc"
         }
     }
 
-    /** Shows the custom folder in the summary; choosing Custom asks for the folder first. */
+    /** Shows the folder or library in the summary; choosing Custom asks for one first. */
     private fun setUpStartupLocation(pref: ListPreference, prefs: Prefs) {
+        val roots = StorageRoots.list(requireContext())
+        fun locationOf(root: StorageRoot) = getString(R.string.library_location, root.name)
+        pref.entries = pref.entries.also { it[pref.findIndexOfValue(StartupLocation.DEVICE)] = locationOf(roots.first()) }
         val summary = Preference.SummaryProvider<ListPreference> { p ->
+            val device = prefs.deviceLocation
+            val library = prefs.startupLibrary
             val path = prefs.startupPath
-            if (p.value == StartupLocation.CUSTOM && path != null) {
-                TextUtils.expandTemplate(
-                    getText(R.string.startup_custom_summary),
-                    FolderPicker.describe(requireContext(), path)
-                )
-            } else {
-                p.entry
+            when {
+                p.value == StartupLocation.DEVICE ->
+                    if (device == null) getString(R.string.startup_device_unset, p.entry)
+                    else TextUtils.expandTemplate(getText(R.string.startup_device_summary), p.entry, FolderPicker.describe(requireContext(), device))
+                p.value != StartupLocation.CUSTOM -> p.entry
+                // A share removed since is not named.
+                library != null -> roots.firstOrNull { it.path == library }
+                    ?.let { TextUtils.expandTemplate(getText(R.string.startup_custom_summary), locationOf(it)) } ?: p.entry
+                path != null -> TextUtils.expandTemplate(getText(R.string.startup_custom_summary), FolderPicker.describe(requireContext(), path))
+                else -> p.entry
             }
         }
         pref.summaryProvider = summary
         pref.setOnPreferenceChangeListener { _, value ->
             if (value != StartupLocation.CUSTOM) return@setOnPreferenceChangeListener true
-            FolderPicker(requireContext(), lifecycleScope) { path ->
-                prefs.setStartupFolder(path)
+            fun picked() {
                 pref.value = StartupLocation.CUSTOM
                 // Same value, new folder: refresh the summary.
                 pref.summaryProvider = summary
-            }.show()
+            }
+            FolderPicker(requireContext(), lifecycleScope) { path ->
+                prefs.setStartupFolder(path)
+                picked()
+            }.showLibraries { root ->
+                prefs.setStartupLibrary(root.path)
+                picked()
+            }
+            false
+        }
+    }
+
+    /** Shows the folder in the summary, and where books go while it cannot take them; a folder chosen is asked for first. */
+    private fun setUpOutputLocation(pref: ListPreference, prefs: Prefs) {
+        fun show() {
+            val device = Environment.getExternalStorageDirectory()
+            val chosen = prefs.outputLocation
+            pref.value = if (chosen == null) OUTPUT_DEFAULT else OUTPUT_CUSTOM
+            val place = OutputLocation.place(prefs)
+            val now = FolderPicker.describe(requireContext(), place.dir.parent ?: device.path)
+            val folder = if (place.fellBack) {
+                TextUtils.expandTemplate(getText(R.string.output_location_away), FolderPicker.describe(requireContext(), chosen!!), now)
+            } else {
+                now
+            }
+            pref.summary = TextUtils.expandTemplate(getText(R.string.output_location_summary), folder)
+        }
+        show()
+        pref.setOnPreferenceChangeListener { _, value ->
+            if (value == OUTPUT_DEFAULT) {
+                prefs.outputLocation = null
+                show()
+            } else {
+                FolderPicker(requireContext(), lifecycleScope, title = R.string.pref_output_location, deviceOnly = true) { path ->
+                    if (OutputLocation.takesFiles(File(path))) {
+                        prefs.outputLocation = path
+                        show()
+                    } else {
+                        toast(R.string.rebuild_why_read_only)
+                    }
+                }.show()
+            }
             false
         }
     }
@@ -1062,6 +1122,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         const val BACKUP_NAME = "emanata-backup.json"
         const val STATE_PASSWORDS = "export_passwords"
         const val STATE_QUERY = "search_query"
+        const val OUTPUT_DEFAULT = "default"
+        const val OUTPUT_CUSTOM = "custom"
 
         /** The tint's opacity over a setting a search result opened. */
         const val FLASH_ALPHA = 0x3D

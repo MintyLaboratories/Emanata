@@ -15,6 +15,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
@@ -254,6 +255,164 @@ class ListActivitySearchTest {
         }
     }
 
+    /** Runs [check] with the Search button on the toolbar, then with it in the menu. */
+    private fun withAndWithoutTheButton(check: () -> Unit) {
+        for (shown in listOf(true, false)) {
+            prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, shown)
+            prefs.lastPath = dir.absolutePath
+            check()
+        }
+    }
+
+    private fun ListActivity.assertSearching(text: String, site: SearchSite?, typing: Boolean, listed: List<String>) {
+        settle()
+        assertTrue(searchItem().isActionViewExpanded)
+        assertEquals(text, searchView!!.query.toString())
+        assertEquals(site, searchSite)
+        assertEquals(typing, searchView!!.hasFocus())
+        assertEquals(listed, listed())
+    }
+
+    private fun ListActivity.assertNotSearching(listed: List<String>) {
+        settle()
+        assertFalse(searchItem().isActionViewExpanded)
+        assertEquals("", searchView!!.query.toString())
+        assertEquals(listed.toSet(), listed().toSet())
+    }
+
+    @Test
+    fun aRecreateKeepsTheFieldFocusedOnlyWhileTypedIn() = withAndWithoutTheButton {
+        val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+        screen.get().apply {
+            settle()
+            openSearch()
+            searchView!!.setQuery("zorp tales", false)
+            assertSearching("zorp tales", null, typing = true, listOf(book.name))
+        }
+        screen.recreate()
+        screen.get().apply {
+            assertSearching("zorp tales", null, typing = true, listOf(book.name))
+            searchView!!.setQuery("zorp tales", true)
+        }
+        screen.recreate()
+        screen.get().assertSearching("zorp tales", null, typing = false, listOf(book.name))
+        screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun listingTheSameFolderAgainKeepsTheSearch() = withAndWithoutTheButton {
+        val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+        screen.get().apply {
+            settle()
+            openSearch()
+            searchView!!.setQuery("zorp tales", false)
+            settle()
+            invalidateOptionsMenu()
+            assertSearching("zorp tales", null, typing = true, listOf(book.name))
+            shadowOf(this).clickMenuItem(R.id.menu_refresh)
+            assertSearching("zorp tales", null, typing = true, listOf(book.name))
+            searchView!!.setQuery("zorp tales", true)
+        }
+        // Another screen over the library, then back.
+        screen.pause().stop()
+        val added = Fixtures.zip(File(dir, "Zorp Tales 004.cbz"), "01.png" to TestImages.png(4, 6))
+        screen.restart().start().resume()
+        screen.get().apply {
+            assertSearching("zorp tales", null, typing = false, listOf(book.name, added.name))
+            pick(a)
+            invalidateOptionsMenu()
+            settle()
+            assertEquals(a, searchSite)
+            assertEquals("zorp tales", searchView!!.query.toString())
+            // Closed, it stays closed.
+            searchItem().collapseActionView()
+            invalidateOptionsMenu()
+            assertNotSearching(listOf(folder.name, book.name, added.name, tagged.name))
+        }
+        added.delete()
+        screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun anotherFolderOrTabClosesTheSearch() = withAndWithoutTheButton {
+        val inner = Fixtures.zip(File(folder, "Other 1.cbz"), "01.png" to TestImages.png(4, 6))
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp folder", false)
+        activity.assertSearching("zorp folder", null, typing = true, listOf(folder.name))
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        recycler.findViewHolderForAdapterPosition((recycler.adapter as BookAdapter).positionOf(folder.absolutePath))!!.itemView.performClick()
+        activity.assertNotSearching(listOf(inner.name))
+        activity.openSearch()
+        activity.searchView!!.setQuery("nothing", false)
+        activity.assertSearching("nothing", null, typing = true, emptyList())
+        activity.findViewById<TabLayout>(R.id.tabs).getTabAt(2)!!.select()
+        activity.assertNotSearching(emptyList())
+        // A search on a tab stays through its refresh.
+        activity.openSearch()
+        activity.searchView!!.setQuery("x", false)
+        shadowOf(activity).clickMenuItem(R.id.menu_refresh)
+        activity.assertSearching("x", null, typing = true, emptyList())
+    }
+
+    @Test
+    fun aFolderGoneDuringARecreateTakesItsSearchAlong() {
+        prefs.lastPath = folder.absolutePath
+        val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+        screen.get().apply {
+            settle()
+            openSearch()
+            searchView!!.setQuery("nothing", false)
+            settle()
+        }
+        folder.deleteRecursively()
+        screen.recreate()
+        screen.get().settle()
+        assertFalse(screen.get().searchItem().isActionViewExpanded)
+    }
+
+    @Test
+    fun otherToolbarButtonsRebuildTheMenuAroundTheSearch() {
+        val screen = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = screen.get()
+        activity.settle()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", true)
+        screen.pause().stop()
+        prefs.toolbarButtons = ToolbarButtons.DEFAULT.with(ToolbarButton.SEARCH, false).with(ToolbarButton.SORT, false)
+        screen.restart().start().resume()
+        activity.assertSearching("zorp tales", null, typing = false, listOf(book.name))
+        assertNull(activity.findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_bar_sort))
+    }
+
+    @Test
+    fun aSearchedSiteTurnedOffGivesWayToTheFiles() {
+        val activity = launch()
+        activity.openSearch()
+        activity.pick(a)
+        activity.searchView!!.setQuery("zorp tales", false)
+        activity.settle()
+        assertEquals(3, activity.listed().size)
+        prefs.searchSites = SearchSites(listOf(a.copy(enabled = false), c))
+        activity.invalidateOptionsMenu()
+        activity.assertSearching("zorp tales", null, typing = true, listOf(book.name))
+        assertEquals(View.VISIBLE, activity.searchPicker!!.visibility)
+        prefs.searchSites = SearchSites(listOf(b))
+        activity.invalidateOptionsMenu()
+        assertEquals(View.GONE, activity.searchPicker!!.visibility)
+    }
+
+    @Test
+    fun aBookOpenedFromTheResultsPutsTheKeyboardAway() {
+        val activity = launch()
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", false)
+        activity.settle()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        recycler.findViewHolderForAdapterPosition((recycler.adapter as BookAdapter).positionOf(book.absolutePath))!!.itemView.performClick()
+        activity.assertSearching("zorp tales", null, typing = false, listOf(book.name))
+    }
+
     @Test
     fun theBrowserAppChoiceHandsTheAddressOff() {
         prefs.searchOpen = SearchOpen.BROWSER
@@ -340,6 +499,8 @@ class ListActivitySearchTest {
     @Test
     fun searchingSubfoldersMatchesTheSameWay() {
         val inner = Fixtures.zip(File(folder, "[Grp] Zorp_Tales_-_07.cbz"), "01.png" to TestImages.png(4, 6))
+        // Hidden files are left out as in a listing.
+        inner.copyTo(File(folder, ".Zorp Tales 07.cbz"))
         prefs.deepSearch = true
         val activity = launch()
         activity.openSearch()

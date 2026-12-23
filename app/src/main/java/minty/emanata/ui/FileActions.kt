@@ -21,6 +21,7 @@ import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.UpscaleStopped
 import minty.emanata.data.Library
+import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
@@ -45,8 +46,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * The file operations of the library's selection, on the device and on shares: Rename,
  * Delete, and Move or Copy, which pick the items up ([FileClipboard]) for a Paste bubble
- * to put into the folder browsed; for books on the device, Compact and Make
- * compatible ([FileJobs.rebuild]); and for folders of loose images, Pack ([FileJobs.pack]). Each runs as one queued [FileWork], over its items one
+ * to put into the folder browsed; for books, Compact, Make compatible and Repack as CBZ
+ * ([FileJobs.rebuild]); and for folders of loose images, Pack ([FileJobs.pack]). Each runs as one queued [FileWork], over its items one
  * at a time, going on past one that fails; its progress shows on its bubble, and its
  * outcome as a toast, saying how many were done when not all. Favorites, history,
  * bookmarks and all else kept for an item follow it when it moves or is renamed, and go
@@ -63,7 +64,9 @@ internal class FileActions(
     /** Hears the picks waiting change. */
     private val onClipChanged: () -> Unit,
     /** Names the folder at a path, as its crumb does. */
-    private val folderNameOf: (String) -> String = { File(it).name }
+    private val folderNameOf: (String) -> String = { File(it).name },
+    /** Tells an outcome with a way to the new file on the device at a path; null to tell it as any other. */
+    private val onSaved: ((text: String, path: String) -> Unit)? = null
 ) {
     /** Operations this screen saw unfinished, by id. */
     private val watching = HashSet<Long>()
@@ -175,12 +178,17 @@ internal class FileActions(
      * Rebuilds the books at [paths] as [how] says once confirmed: compacts them losslessly,
      * makes their pages in formats few readers open ones every reader opens, or repacks
      * them as CBZ. The dialog says how long it takes ([TimeText]), warns, and offers In place
-     * (remembered, shared by all three), for Compact Skip hidden pages (off each time), and
-     * Embed metadata with Review ([EmbedRow]).
+     * (remembered, shared by all three), for Compact Skip hidden pages (off each time), for
+     * books on shares Write back to share ([WriteBackRow]), without which nothing there is
+     * replaced, and Embed metadata with Review ([EmbedRow]). What crosses a metered connection
+     * follows "Actions I start on metered connections" ([weighed]).
      * One queued operation, a book at a time; [onConfirmed] runs as it is queued.
      */
     fun rebuild(paths: List<String>, how: FileJobs.Rebuild, onConfirmed: () -> Unit = {}) {
         val first = paths.firstOrNull() ?: return
+        if (paths.any(Remotes::overNetwork) && NetPolicy.startNow(0, prefs.netRules) == NetPolicy.Start.BLOCK) {
+            return toast(activity.getString(R.string.convert_blocked), long = true)
+        }
         val (one, many) = when (how) {
             FileJobs.Rebuild.COMPACT -> R.string.compact_title_one to R.plurals.compact_title
             FileJobs.Rebuild.COMPATIBLE -> R.string.compatible_title_one to R.plurals.compatible_title
@@ -192,11 +200,30 @@ internal class FileActions(
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val skip = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)
         val embed = EmbedRow(activity, view, prefs, sources, paths, folders = false)
-        val writeBack = WriteBackRow(view, paths, ShareStore(activity))
         // Books are listed for it only while the dialog shows, or once confirmed.
         val asked = AtomicBoolean(true)
-        val forecast = jobs.forecast(paths, how) { asked.get() }
-        TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, forecast)
+        val plans = jobs.plans(paths, how) { asked.get() }
+        val savedIn = if (paths.any(Remotes::isRemote)) FolderPicker.describe(activity, OutputLocation.place(prefs).dir.path).toString() else ""
+        var changed: () -> Unit = {}
+        val writeBack = WriteBackRow(view, paths, ShareStore(activity), savedIn) { changed() }
+        var forecast = jobs.forecast(plans, how, writeBack.writeBack())
+        var telling = TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, forecast)
+        // Only what goes back to a share is replaced there.
+        val nothingHere = paths.all(Remotes::isRemote)
+        var replace = inPlace.isChecked
+        fun offerInPlace() {
+            val can = !nothingHere || writeBack.writeBack().isNotEmpty()
+            if (inPlace.isEnabled) replace = inPlace.isChecked
+            inPlace.isEnabled = can
+            inPlace.isChecked = can && replace
+        }
+        offerInPlace()
+        changed = {
+            offerInPlace()
+            telling.cancel()
+            forecast = jobs.forecast(plans, how, writeBack.writeBack())
+            telling = TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, forecast)
+        }
         AlertDialog.Builder(activity)
             .setTitle(title)
             .setMessage(
@@ -214,18 +241,47 @@ internal class FileActions(
                     FileJobs.Rebuild.REPACK, FileJobs.Rebuild.UPSCALE -> R.string.more_repack
                 }
             ) { _, _ ->
-                prefs.compactInPlace = inPlace.isChecked
-                writeBack.confirm()
-                onConfirmed()
+                if (inPlace.isEnabled) prefs.compactInPlace = inPlace.isChecked
+                val back = writeBack.confirm()
+                val embedding = embed.confirmed()
                 val skipHidden = how == FileJobs.Rebuild.COMPACT && skip.isChecked
-                startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embed.confirmed())
-                // Asked once, as the first operation starts: operations show their progress there while the app is away.
-                notificationAsk.once()
+                weighed(paths, back, canceled = { asked.set(false) }) {
+                    onConfirmed()
+                    startRebuild(jobs, paths, how, inPlace.isChecked, skipHidden, forecast, embedding, back)
+                    // Asked once, as the first operation starts: operations show their progress there while the app is away.
+                    notificationAsk.once()
+                }
             }
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
             .setOnCancelListener { asked.set(false) }
             .show()
     }
+
+    /**
+     * Runs [go], which converts the books at [paths], those on the shares [back] names written
+     * back, asking first when what that moves over a metered connection weighs more than
+     * [NetRules.largeBytes] (Convert anyway / Cancel, which runs [canceled]): each book there
+     * once, and one written back twice more, uploaded and read back.
+     */
+    private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, go: () -> Unit) {
+        val rules = prefs.netRules
+        val shared = paths.filter(Remotes::overNetwork)
+        if (shared.isEmpty() || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go()
+        launchPlan {
+            val bytes = withContext(AppDispatchers.io) { shared.sumOf { Remotes.file(it).length() * if (Remotes.idOf(it) in back) WRITTEN_BACK_TRIPS else 1 } }
+            if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go()
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.convert_large_title)
+                .setMessage(activity.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(activity, bytes)))
+                .setPositiveButton(R.string.convert_large_go) { _, _ -> go() }
+                .setNegativeButton(R.string.cancel) { _, _ -> canceled() }
+                .setOnCancelListener { canceled() }
+                .show()
+        }
+    }
+
+    /** Hands books' data on its way to new files on share [id] over, now that it answers ([FileJobs.recoverOn]). Blocking. */
+    fun recoverOn(id: String) = jobs.recoverOn(id)
 
     // ------------------------------------------------------------------ embed
 
@@ -573,7 +629,11 @@ internal class FileActions(
                 if (outcome.done > 0) activity.getString(R.string.file_failed_part, part(status.kind, outcome.done, outcome.count, outcome.summary), describe(outcome.error))
                 else activity.getString(R.string.file_failed, describe(outcome.error))
         }
-        toast(text, long = outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
+        val summary = outcome.rebuilt
+        val full = if (summary == null) text else withPlaces(text, summary)
+        val saved = summary?.onDevice?.files?.lastOrNull()
+        if (saved != null && onSaved != null) onSaved(full, saved)
+        else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         // Also when other books failed or the run was canceled: those books were rebuilt all the same.
         outcome.rebuilt?.let { tellPages(it, status.kind) }
     }
@@ -662,6 +722,19 @@ internal class FileActions(
         return if (kept.isEmpty()) text else activity.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.joinToString(", "))
     }
 
+    /** [text] saying where new files of books on shares went on the device, and which books could not be deleted there, as [summary] tells. */
+    private fun withPlaces(text: String, summary: FileWork.Summary): String {
+        val res = activity.resources
+        val kept = summary.originalsKept
+        var out = if (kept.isEmpty()) text else res.getQuantityString(R.plurals.rebuild_originals_kept, kept.size, text, kept.size, kept.joinToString(", "))
+        val device = summary.onDevice ?: return out
+        val folder = FolderPicker.describe(activity, device.folder)
+        val saved = device.files.size - device.instead
+        if (saved > 0) out = res.getQuantityString(R.plurals.rebuild_saved_in, saved, out, saved, folder)
+        if (device.instead > 0) out = res.getQuantityString(R.plurals.rebuild_saved_instead, device.instead, out, device.instead, folder)
+        return if (device.fellBack) activity.getString(R.string.rebuild_fell_back, out) else out
+    }
+
     /** [text] with how many pages [summary] re-encoded, if any. */
     private fun withReencoded(text: String, summary: FileWork.Summary?): String {
         val pages = summary?.reencoded?.values?.sumOf { it.size } ?: 0
@@ -745,9 +818,11 @@ internal class FileActions(
             when (error.why) {
                 ChangeRefused.Why.READ_ONLY -> R.string.file_read_only
                 ChangeRefused.Why.FULL -> R.string.file_full
+                ChangeRefused.Why.TOO_LARGE -> R.string.file_too_large
                 ChangeRefused.Why.IN_USE -> R.string.file_in_use
                 ChangeRefused.Why.IN_READER -> R.string.file_in_reader
                 ChangeRefused.Why.TAKEN -> R.string.file_exists
+                ChangeRefused.Why.NO_DELETE -> R.string.file_no_delete
             }
         )
         error is RemoteException -> activity.getString(
@@ -765,6 +840,9 @@ internal class FileActions(
     private fun toast(text: String, long: Boolean = false) = Toast.makeText(activity, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
     companion object {
+        /** How many times a book written back crosses its connection: fetched, uploaded, read back. */
+        private const val WRITTEN_BACK_TRIPS = 3
+
         /**
          * The options of a Convert sheet: when [inPlace] In place, as last chosen; when
          * [skipHidden] Skip hidden pages (off each time); each with its note; and the Embed
@@ -787,7 +865,7 @@ internal class FileActions(
         /**
          * Queues rebuilding the books at [paths] as [how] says through [jobs], in place when
          * [inPlace], each book expected to take what [forecast] says (worked out as it starts without one),
-         * embedding metadata as [embed] says.
+         * embedding metadata as [embed] says, new files of books on the shares [writeBack] names written back.
          */
         fun startRebuild(
             jobs: FileJobs,
@@ -796,11 +874,12 @@ internal class FileActions(
             inPlace: Boolean,
             skipHidden: Boolean = false,
             forecast: Future<List<Double>>? = null,
-            embed: FileJobs.Embed? = null
+            embed: FileJobs.Embed? = null,
+            writeBack: Set<String> = emptySet()
         ) {
             val first = paths.firstOrNull() ?: return
             val chosen = jobs.look(paths)
-            FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed) }
+            FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack) }
         }
 
         /** Queues upscaling the books at [paths] through [jobs] as [upscale] says ([FileJobs.upscale]). */

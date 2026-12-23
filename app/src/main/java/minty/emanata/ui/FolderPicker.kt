@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
@@ -21,20 +22,24 @@ import java.io.File
  * Picks a folder: the favorite folders first (labeled as in the Favorites tab),
  * then the storage roots, then "Other folder…" to browse for one in one dialog
  * ([FolderBrowser]) from the phone storage root. Folders are read in [scope] off the
- * main thread. [forLocation] marks picking a library's location ([FolderBrowser]).
+ * main thread. [forLocation] marks picking a library's location ([FolderBrowser]);
+ * [title] heads the first list; [deviceOnly] leaves out shares and favorites on them.
  */
 class FolderPicker(
     private val context: Context,
     private val scope: CoroutineScope,
     private val forLocation: Boolean = false,
-    private val roots: List<StorageRoot> = StorageRoots.list(context),
+    roots: List<StorageRoot> = StorageRoots.list(context),
+    @StringRes private val title: Int = R.string.pref_startup_custom,
+    private val deviceOnly: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
+    private val roots = if (deviceOnly) roots.filter { it.kind != StorageRoot.Kind.SHARE } else roots
 
     fun show() {
         scope.launch {
             val favorites = withContext(AppDispatchers.io) {
-                LibraryOrder.favorites(context, Prefs(context), roots).filter { it.isDir }
+                LibraryOrder.favorites(context, Prefs(context), roots).filter { it.isDir && !(deviceOnly && Remotes.isRemote(it.path)) }
             }
             val labels = ArrayList<CharSequence>()
             val actions = ArrayList<() -> Unit>()
@@ -49,11 +54,25 @@ class FolderPicker(
             labels.add(context.getString(R.string.picker_other_folder))
             actions.add { browse(Remotes.file(roots.first().path)) }
             AlertDialog.Builder(context)
-                .setTitle(R.string.pref_startup_custom)
+                .setTitle(title)
                 .setItems(labels.toTypedArray()) { _, which -> actions[which]() }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
         }
+    }
+
+    /** Lists each library's Location (the device's first, then the shares'), handed to [onLibrary], then "Other folder…" to browse for one. */
+    fun showLibraries(onLibrary: (StorageRoot) -> Unit) {
+        val prefs = Prefs(context)
+        val libraries = roots.filter { it.kind == StorageRoot.Kind.DEVICE || it.kind == StorageRoot.Kind.SHARE }
+        val labels = libraries.map { root -> Crumbs.of(prefs.locationStart(root.path), roots).joinToString(" / ") { it.label } }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pref_startup_location)
+            .setItems((labels + context.getString(R.string.picker_other_folder)).toTypedArray()) { _, which ->
+                libraries.getOrNull(which)?.let(onLibrary) ?: browse(Remotes.file(roots.first().path))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** Browses for a folder from [path] ([FolderBrowser]), without the favorites and roots first. */

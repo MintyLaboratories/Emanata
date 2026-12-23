@@ -91,10 +91,9 @@
 
             <TextView
                 android:id="@+id/viewer_chapter_text"
-                android:layout_width="wrap_content"
+                android:layout_width="@dimen/reader_chapter_width"
                 android:layout_height="wrap_content"
-                android:maxWidth="96dp"
-                android:ellipsize="end"
+                android:ellipsize="middle"
                 android:maxLines="1"
                 android:textColor="?attr/colorOnReaderDim"
                 android:textSize="11sp"
@@ -363,6 +362,9 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:layout_marginTop="64dp"
+        android:background="@drawable/bg_reader_bottom"
+        android:paddingHorizontal="@dimen/space_4"
+        android:paddingVertical="@dimen/space_2"
         android:textColor="?attr/colorOnReader"
         android:visibility="gone" />
 

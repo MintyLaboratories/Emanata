@@ -2,12 +2,14 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.app.Application
+import android.os.Environment
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.Prefs
 import minty.emanata.testing.idleUntil
 import minty.emanata.reader.CalibrationOffer
 import minty.emanata.reader.Calibrator
@@ -23,7 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The library offers calibration: the screen on its own the first time, a banner later. */
 @RunWith(RobolectricTestRunner::class)
@@ -88,6 +92,52 @@ class ListActivityCalibrationTest {
         c.windowFocusChanged(true)
         idle()
         assertFalse(a.screenStarted())
+    }
+
+    private fun crumbs(a: ListActivity) = a.findViewById<CrumbBar>(R.id.pathbar).crumbs.map { it.label }
+
+    /** The library started in Last, left for another screen. */
+    private fun leftInLast(): ActivityController<ListActivity> {
+        val root = Environment.getExternalStorageDirectory()
+        prefs().lastPath = File(root, "Last").apply { mkdirs() }.absolutePath
+        val c = launch()
+        assertEquals(listOf("Device", "Last"), crumbs(c.get()))
+        return c.pause()
+    }
+
+    private fun prefs() = Prefs(ApplicationProvider.getApplicationContext())
+
+    /** Picks Comics as the device's Location, as the first launch's questions do. */
+    private fun pickComics() {
+        val root = Environment.getExternalStorageDirectory()
+        prefs().setLocationStart(root.absolutePath, File(root, "Comics").apply { mkdirs() }.absolutePath)
+        prefs().locationPicked = true
+    }
+
+    private fun ActivityController<ListActivity>.back(): List<String> {
+        idleUntil("the folder listed") { get().listJob?.isCompleted == true }
+        return crumbs(get())
+    }
+
+    @Test
+    fun theLibraryOpensOnceAtTheLocationPickedInTheQuestions() {
+        val c = leftInLast()
+        pickComics()
+        assertEquals(listOf("Device", "Comics"), c.resume().back())
+        assertFalse(prefs().locationPicked)
+    }
+
+    @Test
+    fun aLibraryMadeAgainOpensAtTheLocationPickedMeanwhile() {
+        val c = leftInLast()
+        pickComics()
+        assertEquals(listOf("Device", "Comics"), c.recreate().resume().back())
+        assertFalse(prefs().locationPicked)
+    }
+
+    @Test
+    fun withNoLocationPickedTheLibraryStaysPut() {
+        assertEquals(listOf("Device", "Last"), leftInLast().resume().back())
     }
 
     @Test

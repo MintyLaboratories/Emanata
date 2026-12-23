@@ -27,7 +27,8 @@ object EmbedAnswers {
             cover = best.cover.takeIf { answer.cover },
             alone = if (answer.spreads) best.alone else emptySet(),
             pairedWithNext = if (answer.spreads) best.pairedWithNext else emptySet(),
-            firstAlone = best.firstAlone.takeIf { answer.spreads }
+            firstAlone = best.firstAlone.takeIf { answer.spreads },
+            firstShown = best.firstShown.takeIf { answer.spreads }
         )
     }
 }

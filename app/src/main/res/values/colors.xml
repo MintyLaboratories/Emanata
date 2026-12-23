@@ -83,8 +83,9 @@
 
 
     <!-- ================= Semantic extras ================= -->
-    <!-- Reader is always pure black for maximum contrast, in both themes. -->
+    <!-- The reader around the pages, in both themes: pure black, or white where chosen. -->
     <color name="reader_bg">#FF000000</color>
+    <color name="reader_bg_white">#FFFFFFFF</color>
     <color name="reader_bar">#E6101014</color>
     <color name="night_overlay">#66000000</color>
     <color name="auto_progress">#99808080</color>

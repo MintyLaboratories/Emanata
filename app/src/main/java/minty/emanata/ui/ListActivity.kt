@@ -80,6 +80,7 @@ import minty.emanata.data.EntryValues
 import minty.emanata.data.FavoriteClassifier
 import minty.emanata.data.FavoriteKind
 import minty.emanata.data.FavoriteKindCache
+import minty.emanata.data.FavoriteLabel
 import minty.emanata.data.FavoriteLabels
 import minty.emanata.data.FileStat
 import minty.emanata.data.FolderReads
@@ -123,6 +124,7 @@ import minty.emanata.files.BookUris
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
+import minty.emanata.files.ShareUpload
 import minty.emanata.files.Transfer
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
@@ -134,6 +136,7 @@ import minty.emanata.reader.BookFactsReader
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.Timing
 import kotlinx.coroutines.CompletableDeferred
@@ -314,6 +317,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Whether a folder can be written; tests stand in read-only ones. Blocking. */
     internal var canWrite: (File) -> Boolean = { it.canWrite() }
 
+    /** Finds the books in folders to rebuild ([RebuildTargets.of]); tests stand in a slow one. Blocking. */
+    internal var rebuildTargets: (List<File>, List<File>, (File) -> Unit, () -> Boolean) -> List<String> = RebuildTargets::of
+
     /** A drive plugged in that the location picker has not shown yet. */
     private var pluggedDrive: String? = null
     private var mode = TAB_BROWSE
@@ -347,9 +353,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Search sits in the ⋮ menu, its toolbar button hidden. */
     private var searchInMenu = false
 
-    /** The search open before a recreate: its text and the site it searched (null: Files); opened again with the menu. */
+    /** The buttons the menu was built with ([onCreateOptionsMenu]). */
+    private var menuButtons: List<ToolbarButton> = emptyList()
+
+    /** Where the open search began: its tab, and in Browse its folder (null: none yet, the first opened is it). It closes anywhere else. */
+    private var searchedAt: Pair<Int, String?>? = null
+
+    /**
+     * The search open before a recreate or a rebuilt menu: its text, the site it searched (null:
+     * Files) and whether it was being typed in; opened again with the menu.
+     */
     private var searchToReopen: String? = null
     private var siteToReopen: String? = null
+    private var typingToReopen = false
 
     /** The library's search field, and the button at its start picking where it searches. */
     internal var searchView: SearchView? = null
@@ -474,7 +490,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         stack.setLeftHanded(prefs.leftHanded)
         filterChip = findViewById(R.id.filter_chip)
-        calibration = CalibrationBanner(this, findViewById(R.id.calibration_banner)) {
+        calibration = CalibrationBanner(this, findViewById(R.id.calibration_banner), { startActivity(CalibrationScreenActivity.intent(this)) }) {
             hasWindowFocus() && hasStorageAccess() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         filterChip.setOnClickListener { TabDialogFragment.show(this, TabDialogFragment.Kind.FILTER, tabName()) }
@@ -549,7 +565,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         viewRing.onLongTap = ::onRingLongTap
         setUpSelection()
         placeButton()
-        fileActions = FileActions(this, library, prefs, ::locationName, ::fileWorkDone, {}, ::folderName)
+        fileActions = FileActions(this, library, prefs, ::locationName, ::fileWorkDone, {}, ::folderName, ::tellSaved)
         bookShare = BookShare(this, prefs) { adapter.shownCover(recycler, it.path) }
         updateFab()
         pathbar.visibility = if (prefs.listPathView) View.VISIBLE else View.GONE
@@ -583,6 +599,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         restored = savedInstanceState
         searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
         siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
+        typingToReopen = savedInstanceState?.getBoolean(STATE_SEARCH_TYPING) == true
+        if (savedInstanceState != null && searchToReopen != null) {
+            searchedAt = searchPlace(savedInstanceState.getInt(STATE_MODE), savedInstanceState.getString(STATE_DIR))
+        }
         // What another app hands in is shown on Browse, not on the startup tab; a
         // recreate restores the screen instead of handling it again.
         savedInstanceState?.let(backdrop::restore) ?: backdrop.handle(intent)
@@ -610,6 +630,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (searching) {
             outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
             searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
+            outState.putBoolean(STATE_SEARCH_TYPING, searchView?.hasFocus() == true)
         }
         backdrop.save(outState)
     }
@@ -617,6 +638,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     override fun onResume() {
         super.onResume()
         applyStatusBarSetting()
+        // A Location picked at first launch opens, whatever opened its screen.
+        if (prefs.locationPicked && started && hasStorageAccess()) {
+            prefs.locationPicked = false
+            loadDirectory(deviceStart())
+        }
         // A drive may have come or gone while stopped.
         val left = refreshRoots()
         showPluggedDrive()
@@ -708,7 +734,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             return false
         }
-        if (mode == TAB_BROWSE) showCrumbs(dir)
+        if (mode == TAB_BROWSE) {
+            showCrumbs(dir)
+            // On resume the folder is listed again anyway.
+            if (before.map { it.renamed } != roots.map { it.renamed } && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshCurrent()
+        }
         return false
     }
 
@@ -880,6 +910,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun startDirectory(): File {
         val path = StartupLocation.resolve(
             choice = prefs.startupLocation,
+            device = prefs.deviceLocation,
             custom = prefs.startupPath,
             last = prefs.lastPath,
             shown = { LibraryOrder.favorites(this, prefs, roots).map { it.path } },
@@ -965,10 +996,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun locationName(path: String): String =
         StorageRoot.of(path, roots)?.name
             ?: Remotes.idOf(path)?.let { Remotes.share(it)?.name.orEmpty() }
-            ?: getString(R.string.root_device)
+            ?: StorageRoots.deviceName(this)
 
     /**
-     * Opens the device's start folder instead of [dir], whose share has not answered, saying
+     * Opens the device's Location instead of [dir], whose share has not answered, saying
      * so when [say], and goes on asking the share ([keepTrying]).
      */
     private fun startOnDevice(dir: RemoteFile, attempt: Deferred<Result<List<RemoteFile>>>, say: Boolean) {
@@ -1035,7 +1066,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             Snackbar.make(recycler, getString(refused, name), Snackbar.LENGTH_LONG).show()
             return
         }
-        // A start folder gone is said by browsing it.
+        // A Location gone is said by browsing it.
         Snackbar.make(recycler, getString(R.string.share_answering, name), Snackbar.LENGTH_LONG)
             .setAction(R.string.share_open) { loadDirectory(dir, prelisted = answer.getOrNull()) }
             .show()
@@ -1179,7 +1210,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selectTab(TAB_BROWSE)
 
         val atRoot = roots.any { it.path == dir.absolutePath }
-        supportActionBar?.title = if (atRoot || dir.name.isBlank()) getString(R.string.app_name) else dir.name
+        supportActionBar?.title = if (atRoot || dir.name.isBlank()) getString(R.string.app_name) else folderName(dir.absolutePath)
         showCrumbs(dir)
         pathbar.visibility = if (prefs.listPathView) View.VISIBLE else View.GONE
         invalidateOptionsMenu()
@@ -1368,7 +1399,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun knownKindOf(dir: File, entries: List<BookEntry>): FavoriteKind? {
         val path = dir.absolutePath
         folderKinds.get(path)?.let { (time, kind) -> if (time == dir.lastModified()) return kind }
-        val visible = entries.filter { !it.name.startsWith(".") }
+        val visible = entries.filter { !HiddenNames.isHidden(it.file) }
         return FavoriteClassifier.quickKind(
             books = visible.count { it.type == EntryType.ARCHIVE || it.type == EntryType.PDF },
             images = visible.count { it.type == EntryType.IMAGE },
@@ -1380,8 +1411,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Before showing tab [tab] (Browse at [dir]): covers still loading for another tab or
      * folder are dropped, so those of the view about to show come first, and the selection ends.
+     * A search open elsewhere closes; the tab or folder listed again keeps its own, and
+     * the first folder opened takes one begun before it.
      */
     private fun switchingTo(tab: Int, dir: File? = null) {
+        searchedAt?.let { (searched, folder) ->
+            if (searched != tab || (folder != null && folder != dir?.absolutePath)) closeSearch()
+            else searchedAt = searchPlace(tab, dir?.absolutePath)
+        }
         if (mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)) {
             adapter.cancelCovers()
             endSelection()
@@ -1420,16 +1457,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             dir is RemoteFile -> dir.entries().toTypedArray<File>()
             else -> dir.listFiles()
         } ?: return emptyList()
-        // What copies and moves stopped part way left here is put right, then listed again.
+        // What uploads, copies and moves stopped part way left here is put right, then listed again.
         val path = dir.absolutePath
-        if (!kept && files.any { Transfer.isSideName(it.name) } && Transfer.sweep(FileSpaces.of(path), path, files.map { it.name })) {
+        if (!kept && putRight(path, files.map { it.name })) {
             files = (if (dir is RemoteFile) dir.entries().toTypedArray<File>() else dir.listFiles()) ?: return emptyList()
         }
         val showHidden = prefs.showHidden
         val snap = snapshot()
         val out = ArrayList<BookEntry>(files.size)
         for (f in files) {
-            if (!showHidden && f.name.startsWith(".")) continue
+            if (!showHidden && HiddenNames.isHidden(f)) continue
             val isDir = f.isDirectory
             if (!isDir && Formats.typeOf(f.name) == EntryType.OTHER) continue
             out.add(if (f is RemoteFile) shareEntry(f, isDir, snap) else entryFor(f, snap))
@@ -1439,13 +1476,25 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return out
     }
 
+    /** Puts right what uploads, copies and moves stopped part way left in the folder at [path], listed as [names]; true when anything changed. */
+    private fun putRight(path: String, names: List<String>): Boolean {
+        val space = FileSpaces.of(path)
+        val uploads = Remotes.isRemote(path) && ShareUpload.recover(ShareUpload.journalIn(this), space, path, names)
+        // The share answers: books' data still on its way to new files there follows now.
+        Remotes.idOf(path)?.let(fileActions::recoverOn)
+        return names.any(Transfer::isSideName) && Transfer.sweep(space, path, names) || uploads
+    }
+
     /** The row of [file] on a share; a folder counted from its kept listing, never asking the network. */
     private fun shareEntry(file: RemoteFile, isDir: Boolean, snap: LibrarySnapshot): BookEntry {
         val children = if (isDir) Remotes.cachedList(file.absolutePath)?.let { LibrarySnapshot.visibleOf(it, prefs.showHidden) } else null
         return snap.entry(file, children)
     }
 
-    private fun entryFor(file: File, snap: LibrarySnapshot): BookEntry = snap.entry(file, prefs.showHidden)
+    private fun entryFor(file: File, snap: LibrarySnapshot): BookEntry {
+        val entry = snap.entry(file, prefs.showHidden)
+        return StorageRoot.renamed(entry.path, roots)?.let { entry.copy(label = FavoriteLabel("", it)) } ?: entry
+    }
 
     private fun showFavorites() {
         switchingTo(TAB_FAVORITES)
@@ -1484,7 +1533,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val entry = entryFor(Remotes.file(path, askNetwork = false), snap)
                 .let { if (id != null) snap.withId(it, id) else it }
                 .let { if (id == null && !it.isDir) it.copy(isDir = true, type = EntryType.FOLDER, favorite = true) else it }
-                .let { if (label != null) it.copy(name = label.name, label = label) else it }
+                .let { LibraryOrder.labeled(it, label, roots) }
                 .copy(presence = presence)
             val kind = when {
                 !entry.isDir -> FavoriteKind.COMIC
@@ -1920,11 +1969,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Keeps a "Recent" row at the top of the browse list, pointing at the folder of
      * the last chapter that was read. Chapters are almost always just numbered, so
      * the folder name is what identifies the series — and tapping the row jumps
-     * straight back to it.
+     * straight back to it. That folder itself shows no row.
      */
     private fun updateRecentHeader() {
         val show = mode == TAB_BROWSE && query.isBlank()
-        val dir = if (show) RecentRow.folderOf(library.history()) else null
+        val dir = if (show) RecentRow.folderOf(library.history())?.takeIf { it != currentDir?.absolutePath } else null
+        // A row coming above a list at its top is scrolled into view with it.
+        val atTop = adapter.header == null && (recycler.findViewHolderForAdapterPosition(0)?.itemView?.top ?: -1) >= 0
         adapter.header = dir?.let {
             BookAdapter.Header(
                 title = getString(R.string.recent),
@@ -1933,6 +1984,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 onClick = { loadDirectory(Remotes.file(it)) }
             )
         }
+        if (atTop && dir != null) recycler.scrollToPosition(0)
         // Grid rows share the height the header and section headers leave.
         if (view.grid && view.rows > 0) updateCellSize()
     }
@@ -2136,7 +2188,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selection.entries,
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
-            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
+            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canEmbed,
             packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
@@ -2574,7 +2626,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             if (rebuilds.isNotEmpty()) {
                 // What each takes, told here: the checks of what is there keep to the main thread.
-                val taken = rebuilds.associateWith { action -> entries.filter { canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name)) } }
+                val taken = rebuilds.associateWith { action ->
+                    entries.filter {
+                        if (action == MoreAction.EMBED_METADATA) canEmbed(it)
+                        else canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name))
+                    }
+                }
                 val alone = entries.none { it.isDir }
                 val found = withContext(AppDispatchers.io) { rebuildBlocks(taken, alone, hash) }
                 for (action in rebuilds) reasons[action] = found[action]
@@ -2595,9 +2652,18 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun rebuildBlocks(taken: Map<MoreAction, List<BookEntry>>, alone: Boolean, hash: Xxh3): Map<MoreAction, String?> {
         val marks = HashMap<String, OutputMarks.Done>()
-        // Marks are read for books alone, a few at most: each costs a read of the file's tail.
-        fun done(items: List<BookEntry>): List<OutputMarks.Done>? =
-            if (!alone || items.isEmpty() || items.size > MARK_CHECKS) null else items.map { marks.getOrPut(it.path) { OutputMarks.verified(it.file, hash) } }
+        val until = System.nanoTime() + SHARE_MARKS_MS * 1_000_000
+        // Marks are read for books alone, a few at most: each costs a read of the file's tail. On a
+        // share only where background hashing may read it, and not for long.
+        fun done(items: List<BookEntry>): List<OutputMarks.Done>? {
+            if (!alone || items.isEmpty() || items.size > MARK_CHECKS) return null
+            return items.map {
+                marks.getOrPut(it.path) {
+                    if (Remotes.isRemote(it.path) && (System.nanoTime() > until || !NetPolicy.mayAt(NetWork.HASHING, it.path))) return null
+                    OutputMarks.verified(it.file, hash)
+                }
+            }
+        }
         return taken.mapValues { (action, items) ->
             when {
                 items.isNotEmpty() && items.none { writable(it) } -> getString(R.string.rebuild_why_read_only)
@@ -2608,8 +2674,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /** True when the new file of [entry]'s rebuild can be written where it goes: in the folder itself, or beside the book. Blocking. */
-    private fun writable(entry: BookEntry): Boolean = (if (entry.isDir) entry.file else entry.file.parentFile)?.let(canWrite) == true
+    /** True when the new file of [entry]'s rebuild can be written: in the folder itself, or beside the book; for one on a share always, if only to the device. Blocking. */
+    private fun writable(entry: BookEntry): Boolean = Remotes.isRemote(entry.path) || (if (entry.isDir) entry.file else entry.file.parentFile)?.let(canWrite) == true
 
     /** Turns ⋮ menu item [tag] (a [MoreAction] or [MORE_CONVERT_TAG]) off saying [why] (nothing while it is not known), or on again when null; in the menu or its submenu. */
     private fun offMore(tag: Any, why: String?) {
@@ -2670,7 +2736,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
             MoreAction.MAKE_COMPATIBLE -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPATIBLE)
             MoreAction.REPACK_CBZ -> rebuild(entries.filter { canRebuild(it) && (it.isDir || SelectionActions.repackable(it.name)) }, FileJobs.Rebuild.REPACK)
-            MoreAction.EMBED_METADATA -> books(entries.filter(::canRebuild)) { paths -> fileActions.embed(paths) { endSelection() } }
+            MoreAction.EMBED_METADATA -> books(entries.filter(::canEmbed)) { paths -> fileActions.embed(paths) { endSelection() } }
             MoreAction.PACK, MoreAction.PACK_COMPACTED ->
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
@@ -2731,11 +2797,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * True when [entry] is what Compact and Make compatible take, on the device and changeable:
-     * an archive, or a folder, which gives every book inside it.
+     * True when [entry] is what Compact and Make compatible take, on the device or a share:
+     * a changeable archive, or a folder, which gives every book inside it.
      */
-    private fun canRebuild(entry: BookEntry): Boolean =
-        (entry.isDir || Formats.isArchiveName(entry.name)) && !Remotes.isRemote(entry.path) && canChangeFiles(entry)
+    private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
+
+    /** True when [entry] is what Embed metadata takes: as [canRebuild], on the device only. */
+    private fun canEmbed(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
 
     /** True when [entry] is a folder Pack may take: on the device and changeable. */
     private fun canPack(entry: BookEntry): Boolean = entry.isDir && !Remotes.isRemote(entry.path) && canChangeFiles(entry)
@@ -2756,6 +2824,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         rebuildWalk = lifecycleScope.launch {
             val books = entries.filter { !it.isDir }.map { it.file }
             val folders = entries.filter { it.isDir }.map { it.file }
+            val unread = ArrayList<String>()
             val paths = if (folders.isEmpty()) {
                 books.map { it.absolutePath }
             } else {
@@ -2763,12 +2832,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders) { !isActive } }.filter(keep)
+                    withContext(AppDispatchers.io) { rebuildTargets(books, folders, { unread += it.name }) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }
             }
-            if (paths.isEmpty()) return@launch toast(R.string.rebuild_no_books)
+            if (unread.isNotEmpty()) toast(resources.getQuantityString(R.plurals.rebuild_unread, unread.size, unread.size, unread.first()))
+            else if (paths.isEmpty()) toast(R.string.rebuild_no_books)
+            if (paths.isEmpty()) return@launch
             then(paths)
         }
     }
@@ -2827,6 +2898,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dir = currentDir
         if (mode != TAB_BROWSE || dir == null) return toast(R.string.paste_hint_browse)
         fileActions.paste(dir, id)
+    }
+
+    /** Says [text], what a job did, with Show for the new file at [path]. */
+    private fun tellSaved(text: String, path: String) {
+        Snackbar.make(recycler, text, Snackbar.LENGTH_LONG).setTextMaxLines(SAVED_LINES).setAction(R.string.saved_show) { openLocation(File(path)) }.show()
     }
 
     /** The name of the folder at [path] as its crumb shows it: a location's own name at its root. */
@@ -3099,7 +3175,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /** Opens [file] at [page] in the reader; a large book on a share over a metered connection asks first ([LargeBookWarning]). */
-    private fun openViewer(file: File, page: Int) = LargeBookWarning.check(this, file, page)
+    private fun openViewer(file: File, page: Int) {
+        // Back from the book, an open search shows its results, not the keyboard.
+        if (searching) searchView?.clearFocus()
+        LargeBookWarning.check(this, file, page)
+    }
 
     override fun openConfirmed(path: String, page: Int) {
         val intent = Intent(this, ViewerActivity::class.java)
@@ -3216,7 +3296,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = dir.listFiles()
-            ?.filter { it.isFile && !it.name.startsWith(".") && Formats.isOpenable(it.name) }
+            ?.filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             ?.sortedWith(compareBy(NaturalOrder) { it.name })
             ?: return null
         if (books.isEmpty()) return null
@@ -3312,7 +3392,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         super.onNewIntent(intent)
         setIntent(intent)
         backdrop.handle(intent)
-        handleIncoming(intent)?.let { loadDirectory(it) }
+        handleIncoming(intent)?.let {
+            closeSearch()
+            loadDirectory(it)
+        }
         handleDropDelete(intent)
     }
 
@@ -3336,11 +3419,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ menu
 
+    /** Rebuilding the menu closes an open search: its menu is updated in place, and rebuilt around it only for other toolbar buttons. */
+    override fun invalidateOptionsMenu() {
+        val menu = menu
+        if (!searching || menu == null) return super.invalidateOptionsMenu()
+        if (prefs.toolbarButtons.visible != menuButtons) {
+            searchToReopen = searchView?.query?.toString().orEmpty()
+            siteToReopen = searchSite?.name
+            typingToReopen = searchView?.hasFocus() == true
+            return super.invalidateOptionsMenu()
+        }
+        onPrepareOptionsMenu(menu)
+        // The sites may have changed in Settings: one no longer enabled gives way to the files.
+        val site = searchSite?.let { prefs.searchSites.enabled(it.name) }
+        if (site != searchSite || (searchPicker?.visibility == View.VISIBLE) == prefs.searchSites.enabled.isEmpty()) searchIn(site)
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_list, menu)
         this.menu = menu
         searching = false
         val buttons = prefs.toolbarButtons.visible
+        menuButtons = buttons
         // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
         searchInMenu = ToolbarButton.SEARCH !in buttons
         for ((order, button) in buttons.withIndex()) addToolbarButton(menu, button, order)
@@ -3349,16 +3449,30 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return true
     }
 
-    /** Opens the search the screen had before a recreate, with its text and target. */
+    /** [searchedAt] for a search on [tab], in folder [dir] when browsing. */
+    private fun searchPlace(tab: Int, dir: String?): Pair<Int, String?> = tab to dir.takeIf { tab == TAB_BROWSE }
+
+    /** Closes the search, one still waiting to open again too. */
+    private fun closeSearch() {
+        searchedAt = null
+        searchToReopen = null
+        menu?.findItem(R.id.menu_search)?.collapseActionView()
+    }
+
+    /** Opens the search the screen had before a recreate or a rebuilt menu, with its text and target; the keyboard only while it was typed in. */
     private fun reopenSearch(menu: Menu) {
         val text = searchToReopen ?: return
         val site = siteToReopen?.let { prefs.searchSites.enabled(it) }
         searchToReopen = null
         siteToReopen = null
         val item = menu.findItem(R.id.menu_search) ?: return
+        // Expanding takes the folder shown now, not yet the one searched before a recreate.
+        val place = searchedAt
         item.expandActionView()
+        if (place != null) searchedAt = place
         searchIn(site)
         searchView?.setQuery(text, false)
+        if (!typingToReopen) searchView?.clearFocus()
     }
 
     /** Adds [button] to the toolbar at [order] among the buttons; Search to the menu while [searchInMenu]. */
@@ -3385,6 +3499,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
                 searching = true
+                searchedAt = searchPlace(mode, currentDir?.absolutePath)
                 searchIn(null)
                 updateToolbarButtons()
                 return true
@@ -3392,6 +3507,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
             override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
                 searching = false
+                searchedAt = null
                 searchPopup?.dismiss()
                 updateToolbarButtons()
                 return true
@@ -3576,9 +3692,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val match = NameMatch.Query(text)
         val ranked = root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
-            .onEnter { showHidden || !it.name.startsWith(".") }
+            .onEnter { showHidden || !HiddenNames.isHidden(it) }
             .takeWhile { alive() }
-            .filter { it != root }
+            .filter { it != root && (showHidden || !HiddenNames.isHidden(it)) }
             .map { it to NameMatch.rank(match, it.name) }
             .filter { (f, rank) -> rank != NameMatch.NONE && (f.isDirectory || Formats.isOpenable(f.name)) }
         return NameMatch.best(ranked, DEEP_SEARCH_LIMIT)
@@ -3794,7 +3910,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override val locationRoots: List<StorageRoot> get() = roots
 
-    /** Opens [root] at its start folder ([Prefs.locationStart]); [loadDirectory] climbs out of one that is gone. */
+    /** Opens [root] at its Location ([Prefs.locationStart]); [loadDirectory] climbs out of one that is gone. */
     override fun onLocationPicked(root: StorageRoot) {
         Remotes.idOf(root.path)?.let { Remotes.retry(it) }
         loadDirectory(Remotes.file(prefs.locationStart(root.path)))
@@ -3802,6 +3918,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override fun onSharesChanged() {
         refreshRoots()
+        // It may name what was renamed.
+        if (started && mode == TAB_BROWSE) updateRecentHeader()
         // Covers follow a share's "Load thumbnails".
         adapter.notifyDataSetChanged()
     }
@@ -3872,6 +3990,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_SELECTED = "selected"
         private const val STATE_SEARCH = "search"
         private const val STATE_SEARCH_SITE = "search_site"
+        private const val STATE_SEARCH_TYPING = "search_typing"
 
         /** How faint a button or ⋮ menu item the selection cannot use now shows. */
         private const val DISABLED_ALPHA = 0.38f
@@ -3885,6 +4004,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** Books selected beyond this are not read for their marks as the ⋮ menu opens; their rebuild still leaves alone those done. */
         private const val MARK_CHECKS = 50
+
+        /** How long the ⋮ menu reads marks of books on shares, at most: past it Convert's items stay on. */
+        private const val SHARE_MARKS_MS = 2_000L
+
+        /** The most lines of a message saying where new files went. */
+        private const val SAVED_LINES = 5
         private const val INCOMING_DIR = "incoming"
         private const val MAX_INCOMING_BYTES = 2L * 1024 * 1024 * 1024
         private const val DEEP_SEARCH_DELAY_MS = 300L

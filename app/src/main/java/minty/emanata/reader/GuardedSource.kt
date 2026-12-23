@@ -149,10 +149,10 @@ class GuardedSource(private val inner: PageSource) : PageSource {
         }
     }
 
-    override fun comicInfoCostly(): Boolean {
+    override fun comicInfoCostly(ownOnly: Boolean): Boolean {
         if (!enter()) return false
         try {
-            return inner.comicInfoCostly()
+            return inner.comicInfoCostly(ownOnly)
         } finally {
             exit()
         }

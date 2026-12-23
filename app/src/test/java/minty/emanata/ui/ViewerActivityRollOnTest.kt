@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,9 @@ import minty.emanata.R
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.ChainKind
+import minty.emanata.compact.Handovers
+import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
@@ -130,6 +134,12 @@ class ViewerActivityRollOnTest {
     }
 
     @Test
+    fun theToolbarNamesTheBookScrolledInto() {
+        val viewer = rollOn()
+        assertEquals("b", viewer.findViewById<Toolbar>(R.id.viewer_toolbar).title.toString())
+    }
+
+    @Test
     fun reachingTheNextChaptersEndMarksItRead() {
         val b = bookId(second)
         val viewer = rollOn()
@@ -182,6 +192,28 @@ class ViewerActivityRollOnTest {
             controller.pause().stop().destroy()
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }
+    }
+
+    /** Rebuilt in place on their share, their data not over yet: each has it before it opens, the one read on into too. */
+    @Test
+    fun booksOnAShareHaveTheDataOfThoseTheyReplacedAsTheyOpen() {
+        val jobs = FileJobs(context, library, Prefs(context))
+        for ((i, file) in listOf(first, second).withIndex()) {
+            val old = BookId(i + 1L)
+            val path = "/net/s1/${file.name}"
+            library.setFavorite(BookRef(old, path), true)
+            jobs.handovers.release(jobs.handovers.add(Handovers.Entry(old, bookId(file), path, path, false, intArrayOf(0, 1, 2), 3)))
+        }
+        assertEquals(6, fromShare(ShareSpeed.FAST, "the second book laid in behind") { (strip().adapter?.itemCount ?: 0) >= 6 })
+        assertEquals(setOf(bookId(first), bookId(second)), library.favoriteBooks())
+        assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** A book being uploaded is no next chapter. */
+    @Test
+    fun aBookUploadedToAShareIsPassedOver() {
+        assertTrue(second.renameTo(File(second.parentFile, "~b.cbz")))
+        assertEquals(3, fromShare(ShareSpeed.FAST, "all the open started done") { openSettled() })
     }
 
     @Test

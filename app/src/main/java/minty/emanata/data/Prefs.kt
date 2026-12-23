@@ -2,6 +2,7 @@ package minty.emanata.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Environment
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.preference.PreferenceManager
 import minty.emanata.ai.AiStep
@@ -169,6 +170,11 @@ class Prefs(context: Context) {
     var hideScannerTags: Boolean
         get() = bool(KEY_HIDE_TAGS, false)
         set(v) = put(KEY_HIDE_TAGS, v)
+
+    /** What fills the reader around the pages. */
+    var surround: Surround
+        get() = Surround.of(sp.getString(KEY_SURROUND, null))
+        set(v) = put(KEY_SURROUND, v.key)
 
     /** What paged reading in portrait does while a wide page shows whole. */
     var widePages: WidePages
@@ -518,24 +524,35 @@ class Prefs(context: Context) {
         set(v) = put(KEY_HANDED, if (v) HANDED_LEFT else HANDED_RIGHT)
 
     /**
-     * The folder a location ([StorageRoot], by its [root] path) opens at when picked: one
-     * set below it ([setLocationStart]), else the root itself.
+     * The Location of a library ([StorageRoot], by its [root] path), where it opens when picked:
+     * one set below it ([setLocationStart]), else the root itself.
      */
     fun locationStart(root: String): String = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null))[root] ?: root
 
-    /** Makes [folder] where the location at [root] opens; the root itself, null, or a folder elsewhere clears it. */
+    /** Makes [folder] the Location of the library at [root]; the root itself, null, or a folder elsewhere clears it. */
     fun setLocationStart(root: String, folder: String?) {
         val starts = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null)).toMutableMap()
         if (LocationStarts.isBelow(folder, root)) starts[root] = folder!! else starts.remove(root)
         put(KEY_LOCATION_STARTS, LocationStarts.encode(starts))
     }
 
-    /** Re-points the startup folder, the locations' start folders and the last folder browsed after [old] moved to [new]. */
+    /** The Location set for the device's storage ([locationStart]); null while it opens at its top. */
+    val deviceLocation: String?
+        get() = Environment.getExternalStorageDirectory().absolutePath.let { root -> locationStart(root).takeIf { it != root } }
+
+    /** The user's name for the device's storage; null for "Device" ([StorageRoots.deviceName]). */
+    var deviceName: String?
+        get() = sp.getString(KEY_DEVICE_NAME, null)?.takeIf { it.isNotBlank() }
+        set(v) = put(KEY_DEVICE_NAME, v?.trim()?.takeIf { it.isNotEmpty() })
+
+    /** Re-points the startup folder, the output location, the libraries' Locations and the last folder browsed after [old] moved to [new]. */
     fun followPath(old: String, new: String) {
         fun moved(p: String?) = p != null && (p == old || p.startsWith("$old/"))
         fun remap(p: String) = new + p.removePrefix(old)
         val e = sp.edit()
         sp.getString(KEY_STARTUP_PATH, null)?.takeIf { moved(it) }?.let { e.putString(KEY_STARTUP_PATH, remap(it)) }
+        // Moved to a share, it goes back to its default: it is never on one.
+        outputLocation?.takeIf { moved(it) }?.let { e.putString(KEY_OUTPUT_LOCATION, remap(it).takeIf { p -> !Remotes.isRemote(p) }) }
         val starts = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null))
         if (starts.values.any { moved(it) }) {
             e.putString(KEY_LOCATION_STARTS, LocationStarts.encode(starts.mapValues { (_, v) -> if (moved(v)) remap(v) else v }))
@@ -715,18 +732,31 @@ class Prefs(context: Context) {
 
     /** One of [StartupLocation]'s choices. */
     var startupLocation: String
-        get() = sp.getString(KEY_STARTUP_LOCATION, null) ?: StartupLocation.LAST
+        get() = sp.getString(KEY_STARTUP_LOCATION, null) ?: StartupLocation.DEVICE
         set(v) = put(KEY_STARTUP_LOCATION, v)
 
-    /** The folder of the custom startup location. */
-    var startupPath: String?
-        get() = sp.getString(KEY_STARTUP_PATH, null)
-        set(v) = put(KEY_STARTUP_PATH, v)
+    /** The library, by its root path, whose Location is the custom startup location; null when that is a folder ([startupPath]). */
+    val startupLibrary: String? get() = sp.getString(KEY_STARTUP_LIBRARY, null)
+
+    /** The folder of the custom startup location: the one picked, or the picked library's Location as it is now. */
+    val startupPath: String? get() = startupLibrary?.let { locationStart(it) } ?: sp.getString(KEY_STARTUP_PATH, null)
 
     /** Makes [path] the custom startup location. */
-    fun setStartupFolder(path: String) {
-        sp.edit().putString(KEY_STARTUP_PATH, path).putString(KEY_STARTUP_LOCATION, StartupLocation.CUSTOM).apply()
-    }
+    fun setStartupFolder(path: String) = setStartupCustom(path, library = null)
+
+    /** Makes the Location of the library at [root] the custom startup location; it follows when that changes. */
+    fun setStartupLibrary(root: String) = setStartupCustom(path = null, root)
+
+    private fun setStartupCustom(path: String?, library: String?) = sp.edit()
+        .putString(KEY_STARTUP_PATH, path)
+        .putString(KEY_STARTUP_LIBRARY, library)
+        .putString(KEY_STARTUP_LOCATION, StartupLocation.CUSTOM)
+        .apply()
+
+    /** The folder [OutputLocation] is in, on the device; null for its default. */
+    var outputLocation: String?
+        get() = sp.getString(KEY_OUTPUT_LOCATION, null)
+        set(v) = put(KEY_OUTPUT_LOCATION, v)
 
     /** Settings sections the user folded away, by key. */
     var collapsedSettings: Set<String>
@@ -752,6 +782,16 @@ class Prefs(context: Context) {
     var askedNotifications: Boolean
         get() = ui.getBoolean("asked_notifications", false)
         set(v) = ui.edit().putBoolean("asked_notifications", v).apply()
+
+    /** True once the first launch's questions ([minty.emanata.ui.OnboardingForm]) were left, answered or not. */
+    var onboarded: Boolean
+        get() = ui.getBoolean("onboarded", false)
+        set(v) = ui.edit().putBoolean("onboarded", v).apply()
+
+    /** True from when the first launch's questions picked a Location until the library opens there. */
+    var locationPicked: Boolean
+        get() = ui.getBoolean("location_picked", false)
+        set(v) = ui.edit().putBoolean("location_picked", v).apply()
 
     val nightMode: Int
         get() = when (theme) {
@@ -791,11 +831,14 @@ class Prefs(context: Context) {
 
     /**
      * Restores values written by [exportAll]; unknown keys and odd types are ignored. The metered
-     * choices go together: a backup holding any of them resets those it lacks.
+     * choices go together, as do the custom startup folder and library: a backup holding any
+     * of a group resets those it lacks.
      */
     fun importAll(values: Map<String, Any>) {
         val e = sp.edit()
-        if (METERED_KEYS.any { it in values }) for (key in METERED_KEYS) if (key !in values) e.remove(key)
+        for (group in listOf(METERED_KEYS, STARTUP_CUSTOM_KEYS)) {
+            if (group.any { it in values }) for (key in group) if (key !in values) e.remove(key)
+        }
         write(e, values.filterKeys { it in KNOWN_KEYS })
         e.apply()
     }
@@ -926,8 +969,14 @@ class Prefs(context: Context) {
         private const val KEY_STARTUP_TAB = "pref_startup_tab"
         private const val KEY_STARTUP_LOCATION = "pref_startup_location"
         private const val KEY_STARTUP_PATH = "pref_startup_path"
+        private const val KEY_STARTUP_LIBRARY = "pref_startup_library"
+
+        /** The custom startup location, stored under one of these: restored together. */
+        private val STARTUP_CUSTOM_KEYS = listOf(KEY_STARTUP_PATH, KEY_STARTUP_LIBRARY)
         private const val KEY_STARTUP_RESUME = "pref_startup_resume"
+        const val KEY_OUTPUT_LOCATION = "pref_output_location"
         private const val KEY_LOCATION_STARTS = "pref_location_starts"
+        private const val KEY_DEVICE_NAME = "pref_device_name"
         private const val KEY_AUTO_CROP = "pref_auto_crop"
         private const val KEY_PRELOAD = "pref_preload"
         private const val KEY_AUTO_SPEED = "pref_auto_scroll_speed"
@@ -944,6 +993,7 @@ class Prefs(context: Context) {
         private const val KEY_SPREADS = "pref_spreads"
         private const val KEY_COVER_ALONE = "pref_cover_alone"
         private const val KEY_WIDE_PAGES = "pref_wide_pages"
+        private const val KEY_SURROUND = "pref_surround"
         private const val KEY_JOIN_SPREADS = "pref_join_spreads"
         private const val KEY_HIDE_TAGS = "pref_hide_scanner_tags"
         private const val KEY_SAVER_COVERS = "pref_saver_covers"
@@ -980,11 +1030,12 @@ class Prefs(context: Context) {
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
             KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,
+            KEY_STARTUP_LIBRARY, KEY_DEVICE_NAME, KEY_SURROUND,
             KEY_PINCH_PEEK, KEY_TITLE_DISPLAY, KEY_SHORTEN_PREFIXES, KEY_PATHVIEW, KEY_LIST_STATUSBAR,
             KEY_QUICK_FAB, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_AUTO_CROP, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_PER_SERIES,
             KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_TAP_ZONE_WIDTH, KEY_DOUBLE_TAP_ANYWHERE, KEY_ADJUST_BRIGHTNESS,
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
-            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
+            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_OUTPUT_LOCATION, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_AI_SUGGEST,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,

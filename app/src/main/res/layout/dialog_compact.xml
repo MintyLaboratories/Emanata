@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A Convert sheet: how long it takes, In place, for Compact Skip hidden pages, for books on a share Write back to share, and Embed metadata with Review, each with its note, under the dialog's message. -->
+<!-- A Convert sheet: how long it takes, In place, for Compact Skip hidden pages, for books on a share Write back to share and where new files go without it, and Embed metadata with Review, each with its note, under the dialog's message. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
@@ -63,6 +63,14 @@
 
         <TextView
             android:id="@+id/convert_write_back_why"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/convert_saved_in"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:textAppearance="?attr/textAppearanceBodySmall"

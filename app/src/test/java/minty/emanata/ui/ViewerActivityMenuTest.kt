@@ -109,6 +109,15 @@ class ViewerActivityMenuTest {
     }
 
     @Test
+    fun theToolbarNamesTheBookThroughARecreate() {
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book().absolutePath)
+        val screen = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        assertEquals("Series C 001", screen.get().findViewById<Toolbar>(R.id.viewer_toolbar).title.toString())
+        screen.recreate()
+        assertEquals("Series C 001", screen.get().findViewById<Toolbar>(R.id.viewer_toolbar).title.toString())
+    }
+
+    @Test
     fun theBookmarkButtonSaysWhatATapDoes() {
         val viewer = launch(book())
         assertEquals(context.getString(R.string.menu_bookmark_add), viewer.menu().findItem(R.id.menu_bookmark).title.toString())

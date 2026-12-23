@@ -6,7 +6,7 @@ Where the file browser reads: the device, its folders and the network shares you
 
 The location bar sits below the tabs and shows the current folder as tappable crumbs (`Device / Comics / Series`).
 
-- Roots are named: `Device`, or the SD card's label.
+- Roots are named: `Device` (or the name you gave it), or the SD card's label.
 - The bar is at least 48 dp tall.
 - Back navigates up, never above a root.
 - Going up keeps the deeper folders as gray **forward crumbs**. Opening another folder drops them.
@@ -31,20 +31,33 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 - Plugging one in opens the sheet with the drive highlighted: at once in the library, otherwise on returning to it.
 - Pulling one out while a book on it is open closes the book and says why.
 
-### Start folder per location
+### Libraries
 
-Long-press the device or a share in the Locations sheet to pick the folder it opens at. The default is its top. Picking that location then opens there.
+The device is one library, and so is each share and each folder from another app.
+
+- **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
+- **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
+- **Add library…** adds a **Network share** or a folder **From another app**.
+
+### Output location
+
+**Output location** (Settings → Library, advanced) is the folder for converted books that can't go beside their original. The default is the device's Location.
+
+- It is on the device, an SD card or a USB drive; shares are not offered. A read-only folder is turned down.
+- Books go into its `!Converted` folder, made with the first one. The app shows that folder as **Converted**, in the place `!Converted` sorts to. A folder of that name anywhere else keeps its name.
+- While the folder chosen is gone or can't be written to, the default is used; the setting says so.
+- It follows its folder when that is moved or renamed in the app.
 
 ### Folder picker
 
-Picking a folder (a start folder, or Startup location's "Other folder…") opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a start folder starts at the folder set now.
+Picking a folder (a library's Location, or "Other folder…" of Startup location and Output location) opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a Location starts at the folder set now.
 
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
 - At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there.
 - Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
 - **OK** picks the folder shown; **Cancel** closes.
-- **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a location's start folder, New is colored as a warning there: a folder of its own keeps the top tidy.
+- **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a library's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
 - Suggested folders are shown in the theme's color: folders named like comics ("Comics", "Manga", "BD"…), and folders holding CBZ or CBR books, in themselves or one folder down. Only folders on the device, SD cards and USB drives are looked into, at most 400 folders each time; shares are not.
 - A folder slow to read keeps the current list until it arrives, with a thin bar after 0.3 s. A newer tap wins over a slower earlier one.
 - A share that cannot be read shows its folder empty, saying why.
@@ -55,8 +68,8 @@ A startup folder on a share is waited for up to the **Network timeout**.
 
 1. After 2 s without an answer, a dialog naming the share ("Waiting for Share A…") offers two choices:
    - **Wait**: the list keeps spinning.
-   - **Open device**: the device's start folder opens at once.
-2. When the timeout passes, or the share cannot be reached, the dialog closes and the device's start folder opens with a note.
+   - **Open device**: the device's Location opens at once.
+2. When the timeout passes, or the share cannot be reached, the dialog closes and the device's Location opens with a note.
 3. While the app is shown and that folder is browsed, the unreachable share is asked again, less often each time (at most every 5 min).
 4. Once the share answers, a bar offers to open it, or says why it refused.
 
@@ -66,7 +79,7 @@ A refused sign-in is never retried unasked.
 
 ### Adding a share
 
-"Add network share…" in the Locations sheet asks SMB or WebDAV, then takes a name, a path, a user and a password. Everything else is defaulted.
+**Add library…** → **Network share…** in the Locations sheet asks SMB or WebDAV, then takes a name, a path, a user and a password. Everything else is defaulted.
 
 | | SMB | WebDAV |
 |---|---|---|
@@ -107,6 +120,12 @@ A folder browsed before shows at once as it was last listed:
 - The folder is listed again in the background, and changes in place only if something changed.
 - Item counts of its subfolders fill in after it shows. Only subfolders whose time changed are listed again.
 
+#### Files being uploaded
+
+- A book is uploaded to a share as `~` and its name, read back and compared, then renamed. A book it replaces is set aside until the new one is in place, and deleted last.
+- Books on shares whose names start with `~` are left out of lists, searches, counts and next chapters unless **Show hidden files** is on.
+- What an upload cut off part way left behind is put right when its folder is next listed: the upload is deleted, and a book set aside goes back under its name. Only files this device uploaded are deleted.
+
 ### Reading books from a share
 
 Books are read in place, with only the parts needed traveling.
@@ -139,6 +158,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - A share that cannot be reached says so ("Not reachable") with a Retry. This also shows over a folder shown as last listed.
 - A server that answers but refuses the sign-in says "Sign-in failed" ("… turned the user name or password down"). With a blank user it says "Guests not allowed" ("… lets no guests in: add a user name").
 - A refused sign-in is not tried again until you retry or edit the share, so a wrong password cannot lock the account.
+- A share that refuses a change (read-only, a sign-in needed to write, no space, a file too large) says why. Reading from it goes on.
 
 ### SMB connections
 
@@ -157,13 +177,13 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ## Folders from other apps
 
-"Add from another app…" in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
+**Add library…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
 
 - It is browsed and read like a share: crumbs, favorites, history, bookmarks, covers and the reader work the same.
 - It is read-only: rename, delete, move, copy and New folder say so.
 - It stays reachable without a network; whether the app serving it needs one is up to that app.
 - A folder the app is still loading (a cloud folder) is waited for up to the **Network timeout**, then shown as it is.
-- Long-press it to rename it, set its start folder, or remove it. Removing it gives back the access Android granted.
+- Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
 - Backups leave these folders out: the access belongs to this device.
 
@@ -195,10 +215,10 @@ Find duplicate files counts reading share files as hashing.
 
 ### Actions I start on metered connections
 
-What opening a book on a share, a paste to or from a share, Download and Compare do on a metered connection:
+What opening a book on a share, a paste to or from a share, converting books on a share, Download and Compare do on a metered connection:
 
 - **Block**: they don't run, and say so.
-- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
+- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
 
 Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.

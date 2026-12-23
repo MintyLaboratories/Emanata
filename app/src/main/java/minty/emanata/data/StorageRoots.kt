@@ -13,7 +13,8 @@ import java.io.File
 /**
  * The mounted storage volumes as [StorageRoot]s, in the order every list shows
  * them ([ordered]): the device's shared storage, SD cards, USB drives (readable
- * with all-files access, Android 11+), then network shares.
+ * with all-files access, Android 11+), then network shares. The one [OutputLocation] is on
+ * shows its folder by a translated name.
  */
 object StorageRoots {
     fun list(context: Context): List<StorageRoot> {
@@ -21,7 +22,7 @@ object StorageRoots {
         out.add(
             StorageRoot(
                 Environment.getExternalStorageDirectory().absolutePath,
-                context.getString(R.string.root_device),
+                deviceName(context),
                 StorageRoot.Kind.DEVICE
             )
         )
@@ -46,8 +47,18 @@ object StorageRoots {
             }
         }
         for (share in Remotes.shares()) out.add(StorageRoot(share.root, share.name, StorageRoot.Kind.SHARE))
-        return ordered(out.distinctBy { it.path })
+        val output = OutputLocation.place(Prefs(context)).dir.path
+        return withOutput(ordered(out.distinctBy { it.path }), output, context.getString(R.string.converted_folder))
     }
+
+    /** [roots], the folder [output] in one of them shown as [name]. */
+    internal fun withOutput(roots: List<StorageRoot>, output: String, name: String): List<StorageRoot> {
+        val holder = StorageRoot.of(output, roots)
+        return roots.map { if (it === holder) it.copy(renamed = mapOf(output to name)) else it }
+    }
+
+    /** What the device's storage is called: the user's name for it, else "Device". */
+    fun deviceName(context: Context): String = Prefs(context).deviceName ?: context.getString(R.string.root_device)
 
     /** [roots] by kind (device, SD cards, USB drives, shares), keeping their order within each kind. */
     fun ordered(roots: List<StorageRoot>): List<StorageRoot> = roots.sortedBy { it.kind.ordinal }

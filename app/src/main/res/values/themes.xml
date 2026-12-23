@@ -94,6 +94,7 @@
         <item name="colorOnImageScrim">@color/on_image_scrim</item>
 
         <item name="colorReaderBackground">@color/reader_bg</item>
+        <item name="colorReaderBackgroundWhite">@color/reader_bg_white</item>
         <item name="colorReaderBar">@color/reader_bar</item>
         <item name="colorReaderBarFade">@color/reader_bar_fade</item>
         <item name="colorReaderCard">@color/reader_card</item>

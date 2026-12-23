@@ -57,7 +57,7 @@ class WriteBackRowTest {
     private fun sheet(paths: List<String>): Pair<View, WriteBackRow> {
         val activity = Robolectric.buildActivity(AboutActivity::class.java).create().get()
         val view = FileActions.compactOptions(activity, Prefs(activity), skipHidden = false)
-        return view to WriteBackRow(view, paths, store)
+        return view to WriteBackRow(view, paths, store, "Device / Converted")
     }
 
     private fun View.box() = findViewById<MaterialCheckBox>(R.id.convert_write_back)
@@ -69,7 +69,7 @@ class WriteBackRowTest {
         val (view, row) = sheet(listOf("/sdcard/Books/Book.cbz"))
         assertEquals(View.GONE, view.box().visibility)
         assertEquals(View.GONE, view.reason().visibility)
-        assertFalse(row.confirm())
+        assertEquals(emptySet<String>(), row.confirm())
     }
 
     @Test
@@ -83,7 +83,7 @@ class WriteBackRowTest {
         assertTrue(view.box().isEnabled)
         assertFalse(view.box().isChecked)
         view.box().isChecked = true
-        assertTrue(row.confirm())
+        assertEquals(setOf("a1"), row.confirm())
         assertTrue(store.get("a1")!!.writeBack)
         assertFalse(store.get("b2")!!.writeBack)
         // The next sheet for that share starts as confirmed; another share's stays off.
@@ -98,7 +98,7 @@ class WriteBackRowTest {
         val (view, row) = sheet(listOf(book(a)))
         assertTrue(view.box().isChecked)
         view.box().isChecked = false
-        assertFalse(row.confirm())
+        assertEquals(emptySet<String>(), row.confirm())
         assertFalse(store.get("a1")!!.writeBack)
     }
 
@@ -112,7 +112,7 @@ class WriteBackRowTest {
         assertFalse(view.box().isChecked)
         assertEquals(View.VISIBLE, view.reason().visibility)
         assertEquals("Folders from other apps are read-only here", view.reason().text.toString())
-        assertFalse(row.confirm())
+        assertEquals(emptySet<String>(), row.confirm())
         // Turned off for a reason, the stored choice is left as it was.
         assertTrue(store.get("d1")!!.writeBack)
     }
@@ -127,14 +127,40 @@ class WriteBackRowTest {
         assertEquals("Enter the share's password again first", view.reason().text.toString())
     }
 
+    private fun View.saved() = findViewById<TextView>(R.id.convert_saved_in)
+
     @Test
-    fun booksOnSeveralSharesOrBesideTheDeviceShowNoRow() {
-        val a = smb("a1")
+    fun severalSharesHaveOneBoxTickedWhenAllAre() {
+        val a = smb("a1", writeBack = true)
         val b = smb("b2")
         store.put(a)
         store.put(b)
-        assertEquals(View.GONE, sheet(listOf(book(a), book(b))).first.box().visibility)
-        assertEquals(View.GONE, sheet(listOf(book(a), "/sdcard/Books/Book.cbz")).first.box().visibility)
+        val (view, row) = sheet(listOf(book(a), book(b), "/sdcard/Books/Book.cbz"))
+        assertEquals(View.VISIBLE, view.box().visibility)
+        assertFalse(view.box().isChecked)
+        assertEquals(View.VISIBLE, view.saved().visibility)
+        view.box().isChecked = true
+        assertEquals(View.GONE, view.saved().visibility)
+        assertEquals(setOf("a1", "b2"), row.confirm())
+        assertTrue(store.get("b2")!!.writeBack)
+        assertTrue(sheet(listOf(book(a), book(b))).first.box().isChecked)
+    }
+
+    @Test
+    fun aShareThatCannotBeWrittenIsLeftOutOfTheOthersChoice() {
+        val a = smb("a1", writeBack = true)
+        val docs = Share("d1", "Comics", DocTree("content://some.app.documents/tree/top%3AComics"), "", "")
+        store.put(a)
+        store.put(docs)
+        val (view, row) = sheet(listOf(book(a), book(docs)))
+        assertTrue(view.box().isEnabled)
+        assertTrue(view.box().isChecked)
+        // Its new files go to the device all the same.
+        assertEquals("Folders from other apps are read-only here", view.reason().text.toString())
+        assertEquals("New files of books on shares go to Device / Converted; the books there stay as they are", view.saved().text.toString())
+        assertEquals(View.VISIBLE, view.saved().visibility)
+        assertEquals(setOf("a1"), row.confirm())
+        assertFalse(store.get("d1")!!.writeBack)
     }
 
     @Test

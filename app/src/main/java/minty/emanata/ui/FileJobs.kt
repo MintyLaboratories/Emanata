@@ -324,7 +324,7 @@ internal class FileJobs(
             val follows = move && !result.undeleted
             val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
-            attempt { if (plan.replace) replaced(target, left) else if (left != null) index(target, left) }
+            attempt { if (plan.replace) replaced(target, left, result.copied) else if (left != null) index(target, left, result.copied) }
             if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
             if (move && !result.sourceLeft) gone += source
             changed += result.changed
@@ -335,22 +335,23 @@ internal class FileJobs(
 
     /**
      * Forgets what was kept for the item that was at [target], where another is now, copied from
-     * [source] or moved there (null); books that are there again keep theirs.
+     * [source] ([copied], as [index] takes it) or moved there (null); books that are there again keep theirs.
      */
-    private fun replaced(target: String, source: String?) {
+    private fun replaced(target: String, source: String?, copied: Map<String, Node>) {
         val noted = library.sizes()
         val sizes = library.seenUnder(target).map { noted[it] }
         BookIds.removed(target)
-        index(target, source) { size -> sizes.any { it == null || size < 0 || it == size } }
+        index(target, source, copied) { size -> sizes.any { it == null || size < 0 || it == size } }
         library.replacedUnder(target)
     }
 
     /**
      * Has the Book ID index know the books at [target], just put there, so that what is kept for a
      * book stays when another copy of it goes: by their [source], the item they are copies of,
-     * else read; on a share only those of a size that [mayMatter]. Blocking.
+     * each file there as [copied] ([Transfer.Result.copied]), else read; on a share only those
+     * changed since at their source, or of a size that [mayMatter]. Blocking.
      */
-    private fun index(target: String, source: String?, mayMatter: (Long) -> Boolean = { false }) {
+    private fun index(target: String, source: String?, copied: Map<String, Node>, mayMatter: (Long) -> Boolean = { false }) {
         val space = FileSpaces.of(target)
         fun visit(path: String, node: Node) {
             if (space.isLink(path, node)) return
@@ -362,7 +363,8 @@ internal class FileJobs(
                 return
             }
             val from = source?.let { it + path.removePrefix(target).replace('/', if (Remotes.isRemote(it)) '/' else File.separatorChar) }
-            val known = from != null && BookIds.copied(Remotes.file(from), path, node.size, node.modified)
+            val was = from?.let { copied[it] }
+            val known = was != null && BookIds.copied(Remotes.file(from), was.size, was.modified, path, node.size, node.modified)
             if (!known && mayMatter(node.size)) BookIds.of(file)
         }
         space.stat(target)?.let { visit(target, it) }

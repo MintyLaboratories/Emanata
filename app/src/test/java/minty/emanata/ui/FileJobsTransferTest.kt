@@ -188,6 +188,27 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertEquals(path, listOf(1), library.bookmarksFor(id).map { it.page })
     }
 
+    /** At its size, so only its time tells. */
+    @Test
+    fun aBookReplacedByOneOfItsSizeDuringItsCopyIsNotTakenForItsCopy() {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val first = write(series, "01.cbz", 1)
+        assertTrue(at(first).setLastModified(1_600_000_000_000L))
+        write(series, "02.cbz", 2)
+        val id = keep(first)
+        val shelf = folder("Other", true)
+        val new = ByteArray(bytes(1).size) { 3 }
+        fake.step = { what, done -> if (done && what.startsWith("create") && what.endsWith("02.cbz")) at(first).writeBytes(new) }
+        paste(series, shelf, move = false)
+        fake.step = { _, _ -> }
+        assertArrayEquals(new, at(first).readBytes())
+        val copy = "$shelf/Series/01.cbz"
+        assertEquals(id, idOf(copy))
+        // The new one goes; the copy still keeps the old one's.
+        delete(series)
+        assertFollowed(id, copy)
+    }
+
     @Test
     fun booksWhoseOriginalsWentFollowThoughOthersCouldNotBeDeleted() {
         val series = Transfer.child(folder("Library", true), "Series")

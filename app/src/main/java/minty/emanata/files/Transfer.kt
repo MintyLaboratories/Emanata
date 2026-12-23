@@ -39,13 +39,15 @@ class Transfer(
      * Where the item ended up; [sourceLeft] when a move copied it but any of the source is still
      * there: the files [changed] since they were copied (their names), or, when [undeleted], files as
      * they were copied. [gone] holds the paths it did delete then, a folder's alone for all in it.
+     * [copied] holds what was copied by its path at the source, each as it was then; none for a rename.
      */
     data class Result(
         val path: String,
         val sourceLeft: Boolean = false,
         val changed: List<String> = emptyList(),
         val undeleted: Boolean = false,
-        val gone: List<String> = emptyList()
+        val gone: List<String> = emptyList(),
+        val copied: Map<String, Node> = emptyMap()
     )
 
     private var done = 0L
@@ -113,7 +115,7 @@ class Transfer(
             throw e
         }
         commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
-        return if (move) removeCopied(from, target) else Result(target)
+        return if (move) removeCopied(from, target) else Result(target, copied = copied)
     }
 
     /**
@@ -173,8 +175,8 @@ class Transfer(
                 if (!was.isDirectory) undeleted = true
             }
         }
-        if (gone.size == copied.size) return Result(target)
-        return Result(target, sourceLeft = true, changed.reversed(), undeleted, gone.filter { parentOf(it) !in gone })
+        if (gone.size == copied.size) return Result(target, copied = copied)
+        return Result(target, sourceLeft = true, changed.reversed(), undeleted, gone.filter { parentOf(it) !in gone }, copied)
     }
 
     /** True when what [now] tells is not of the file [was], whose size is known; a size not told tells nothing. */

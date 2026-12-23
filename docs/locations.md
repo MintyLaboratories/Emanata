@@ -172,9 +172,9 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ### Passwords and backups
 
-- Passwords are sealed with a key in the Android Keystore.
-- Backups include the shares. Their passwords are sealed with a key derived from the app's device ID, bound to the share's server and user.
-- A restore on the same device, even after a reinstall, keeps the passwords. On another device each share asks for its password when opened.
+- Passwords are sealed with a key in the Android Keystore. Server names, folders and user names are not.
+- Backups include the shares. Their passwords are sealed with a key derived from the device ID Android gives the app (`ANDROID_ID`), bound to the share's server and user. The rest is readable in the file.
+- A restore on the same device, even after a reinstall, keeps the passwords. On another device each share asks for its password when opened. So does one after a factory reset, or in an Emanata signed with another key: both change the ID.
 - "Without passwords" in the export leaves them out.
 - A restore never replaces a password that works with one left out or older.
 
@@ -233,7 +233,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 
 OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
-- An address with a personal key in it (Kavita's) is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
+- The part of the address after the server may hold a personal key (Kavita's), so it is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. The server is not sealed. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
 - HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
 - Long-press the catalog in the Locations sheet to edit or remove it.
 - A refused sign-in opens the form once, and is not tried again until you retry or change it.
@@ -275,7 +275,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
 - Covers follow **Skip on metered connections**, and opening, downloading, copying or converting a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
 - The covers take at most 64 MB of the cache.
-- Backups remember the catalogs you added; OPDS addresses are sealed in them as passwords are. "Forget missing books" leaves books of online catalogs alone.
+- Backups remember the catalogs you added, their servers and user names readable. The rest of an OPDS address is sealed [as passwords are](#passwords-and-backups). "Forget missing books" leaves books of online catalogs alone.
 
 ### What a catalog's server may do
 

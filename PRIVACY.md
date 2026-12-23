@@ -30,7 +30,7 @@ Metered connections have their own limits: Settings → Network. They do not cov
 ## What stays on the device
 
 - Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Your data and Storage & cache clear them.
-- The passwords of shares and catalogs, and OPDS addresses, sealed with a key in the Android Keystore.
+- Your shares and catalogs. Passwords, and the part of an OPDS address after the server, are sealed with a key in the Android Keystore. Server names, folders and user names are not.
 - AI processing: pages and covers are never uploaded.
 
 Android's cloud backup is off for the app. A direct transfer to a new device may copy its data, but not shares and catalogs.
@@ -38,8 +38,10 @@ Android's cloud backup is off for the app. A direct transfer to a new device may
 ## Backups
 
 - Made only when you export one, to a file you choose.
-- Holds your favorites, history, bookmarks, read marks, statistics, settings, network shares, catalogs and background pictures. Book names and folders are in it, unencrypted.
-- Passwords and OPDS addresses are sealed, and open only on the device that made the backup. "Without passwords" leaves them out.
+- Holds your favorites, history, bookmarks, read marks, statistics, settings, network shares, catalogs and background pictures.
+- Passwords, and the part of an OPDS address after the server, are sealed. "Without passwords" leaves them out.
+- Everything else is unencrypted, also with "Without passwords": book names and folders, and the servers, folders and user names of your shares and catalogs.
+- The sealing key is made from the device ID Android gives the app (`ANDROID_ID`), which is used for nothing else. What is sealed opens only on the same device, and no longer after a factory reset or in an Emanata signed with another key.
 
 ## Permissions
 

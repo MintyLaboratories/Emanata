@@ -37,6 +37,9 @@ class BackgroundDrawable(
     private val paint = Paint()
     private var shown: Bitmap? = null
     private var shownFor: Made? = null
+
+    /** What [job] makes, unless it makes [held]. */
+    private var making: Made? = null
     private var held: BackgroundRenderer.Piece? = null
     private var holding = false
 
@@ -44,14 +47,14 @@ class BackgroundDrawable(
     internal var job: Job? = null
         private set
 
-    /** The image to show; null for the plain [base] color. */
+    /** The image to show; null for the plain [base] color. Set again, one that could not be made is tried again. */
     var background: ThemeBackground? = null
         set(value) {
-            if (field == value) return
+            val changed = field != value
             field = value
             paint.alpha = BackgroundVeil.imageAlpha(value?.opacity ?: 0)
             request()
-            invalidateSelf()
+            if (changed) invalidateSelf()
         }
 
     private fun wanted(): Made? = background?.takeIf { it.opacity > 0 && !bounds.isEmpty }
@@ -69,11 +72,13 @@ class BackgroundDrawable(
             return
         }
         if (holding) return
+        if (made == making && job?.isActive == true) return
+        job?.cancel()
         if (made == shownFor) {
             held = null
             return
         }
-        job?.cancel()
+        making = made
         last?.get()?.takeIf { it.first == made }?.let { return show(made, it.second) }
         job = scope.launch {
             val bitmap = withContext(AppDispatchers.io) { renderer.render(made.background, made.dark, made.width, made.height) }
@@ -84,7 +89,7 @@ class BackgroundDrawable(
 
     private fun show(made: Made, bitmap: Bitmap?) {
         shown = bitmap
-        shownFor = made
+        shownFor = made.takeIf { bitmap != null }
         held = null
         invalidateSelf()
     }
@@ -94,6 +99,7 @@ class BackgroundDrawable(
         val image = background?.image ?: return
         holding = true
         job?.cancel()
+        making = null
         job = scope.launch {
             val piece = withContext(AppDispatchers.io) { renderer.piece(image, dark) } ?: return@launch
             held = piece

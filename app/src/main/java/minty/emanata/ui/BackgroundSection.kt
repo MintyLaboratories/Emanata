@@ -66,7 +66,7 @@ class BackgroundSection(private val activity: ThemeActivity) {
         view<View>(R.id.theme_background_adjust).apply {
             isVisible = now != null
             isEnabled = now != null && now.opacity > 0
-            setOnClickListener { activity.startActivity(LibraryBackground.adjustIntent(activity)) }
+            setOnClickListener { adjust() }
         }
         view<View>(R.id.theme_background_reset).apply {
             isVisible = store.currentId in ThemePresets.ORDER && now != ThemePresets.background(store.currentId)
@@ -90,6 +90,19 @@ class BackgroundSection(private val activity: ThemeActivity) {
                 }
             }
         }
+    }
+
+    /** Goes to the library's editor, asking first when that closes a book open under this screen. */
+    private fun adjust() {
+        val go = { activity.startActivity(LibraryBackground.adjustIntent(activity)) }
+        val screens = activity.screensInTask()
+        if (screens.none { it is ViewerActivity } || screens.none { it is ListActivity }) return go()
+        dialog = AlertDialog.Builder(activity)
+            .setTitle(R.string.background_adjust_book_title)
+            .setMessage(R.string.background_adjust_book_msg)
+            .setPositiveButton(R.string.background_adjust_book_close) { _, _ -> go() }
+            .setNegativeButton(R.string.cancel, null)
+            .showKeepingFullscreen()
     }
 
     private fun showOpacity(now: ThemeBackground) {

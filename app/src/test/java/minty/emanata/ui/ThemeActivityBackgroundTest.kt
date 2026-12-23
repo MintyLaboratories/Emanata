@@ -48,6 +48,8 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** The Theme screen's Background image part: which image, how opaque, where; stored at once and shown in the previews. */
 @RunWith(RobolectricTestRunner::class)
@@ -252,5 +254,36 @@ class ThemeActivityBackgroundTest {
         // Nothing to see at no opacity, so nothing to adjust.
         store.setBackground(ThemePresets.INFINITY, ThemeBackground(BackgroundImage.Art(BackgroundArt.INK), 0))
         assertFalse(open().findViewById<View>(R.id.theme_background_adjust).isEnabled)
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun adjustAsksBeforeClosingAnOpenBook() {
+        // A book with no library under it stays open: the library opens above it.
+        val file = File(context.filesDir, "Book.cbz")
+        ZipOutputStream(file.outputStream()).use { z -> z.putNextEntry(ZipEntry("1.png")); z.write(png()) }
+        val book = Robolectric.buildActivity(ViewerActivity::class.java, Intent().putExtra(ViewerActivity.EXTRA_PATH, file.path)).create()
+        assertTrue(book.get().screensInTask().contains(book.get()))
+        val screen = open()
+        // The library asks for storage access of its own, so only its own start counts.
+        fun went() = generateSequence { shadowOf(screen).nextStartedActivity }.toList().any { it.component?.className == ListActivity::class.java.name }
+        screen.findViewById<View>(R.id.theme_background_adjust).performClick()
+        assertTrue(went())
+        val library = Robolectric.buildActivity(ListActivity::class.java).create()
+        ShadowDialog.reset()
+        screen.findViewById<View>(R.id.theme_background_adjust).performClick()
+        assertFalse(went())
+        dialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertFalse(went())
+        screen.findViewById<View>(R.id.theme_background_adjust).performClick()
+        dialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertTrue(went())
+        // The book closed, nothing is asked.
+        book.destroy()
+        screen.findViewById<View>(R.id.theme_background_adjust).performClick()
+        assertTrue(went())
+        library.destroy()
     }
 }

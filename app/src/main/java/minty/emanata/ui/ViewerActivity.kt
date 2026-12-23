@@ -3361,7 +3361,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         currentIndex = layout.shownPage(page)
         val item = pageToItem(currentIndex)
         currentItem = item
-        if (mode == MODE_PAGED) showItem(item) else vertical.scrollToPosition(listItem())
+        if (mode == MODE_PAGED) showItem(item) else showInStrip(listItem())
         seek.progress = item
         onPageChanged()
     }
@@ -3370,6 +3370,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun showItem(item: Int, back: Boolean = false) {
         pager.setCurrentItem(item, false)
         adapter?.landTall(item, back)
+    }
+
+    /**
+     * Scrolls the strip to its item [position]: one off screen from its top, as a plain scroll
+     * down to it would show its end; one in view no further than it takes to show it.
+     */
+    private fun showInStrip(position: Int) {
+        val lm = vertical.layoutManager as LinearLayoutManager
+        if (lm.findViewByPosition(position) != null) return vertical.scrollToPosition(position)
+        vertical.stopScroll()
+        lm.scrollToPositionWithOffset(position, 0)
     }
 
     /** Shows [item]; before the first or past the last it acts as [goTo] does there. [back]: turned back to. */
@@ -3381,7 +3392,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             else -> {
                 currentItem = item
                 currentIndex = itemToPage(item)
-                if (mode == MODE_PAGED) showItem(item, back) else vertical.scrollToPosition(listItem())
+                if (mode == MODE_PAGED) showItem(item, back) else showInStrip(listItem())
                 seek.progress = item
                 onPageChanged()
             }

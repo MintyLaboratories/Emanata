@@ -229,6 +229,24 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** Storage here that gives back other bytes than were written: the book is not replaced. */
+    @Test
+    fun aCopyGoneBadHereNeverReplacesTheBook() {
+        val path = book()
+        val before = on("Book.cbz").readBytes()
+        var opened = false
+        fake.step = { what, _ ->
+            if (what == "open Shelf/Book.cbz") opened = true
+            // The look at the book once its copy is written.
+            if (opened && what == "stat Shelf/Book.cbz") File(context.cacheDir, "compact/fetched/book.cbz").takeIf { it.length() == before.size.toLong() }?.let { f -> f.writeBytes(f.readBytes().also { it[2000]++ }) }
+        }
+        val outcome = embed(path) as FileWork.Outcome.Failed
+        assertEquals(FileProblem.Kind.DIFFERS, (outcome.error as FileProblem).kind)
+        assertArrayEquals(before, on("Book.cbz").readBytes())
+        assertEquals(listOf("Book.cbz"), names())
+        assertTidy()
+    }
+
     @Test
     fun canceledInEachPhaseNothingIsLeft() {
         for (phase in listOf("open Shelf/Book.cbz", "write Shelf/~Book.cbz", "open Shelf/~Book.cbz")) {

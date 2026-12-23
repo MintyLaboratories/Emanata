@@ -993,10 +993,12 @@ internal class FileJobs(
                 rates.fetched(location, bytes, secondsSince(fetching), folder = true)
                 folder.checkUnchanged()
                 val images = folder.contents.images.mapTo(HashSet()) { it.path }
-                val ids = files.mapIndexed { i, f -> if (f.path in images) f.stat()?.let { s -> runCatching { BookIds.ofCopy(f, s.size, s.modified, copies[i]) }.getOrNull() } else null }
+                val ids = files.mapIndexed { i, f -> if (f.path in images) f.stat()?.let { s -> runCatching { BookIds.ofCopy(f, s.size, s.modified, copies[i].file) }.getOrNull() } else null }
                 val meter = BookMeter(rates, op, WorkRates.DEVICE, Container.FOLDER)
                 val packing = System.nanoTime()
-                val result = run(plan, dir, FolderReader(copies, files.map { PackFolders.pathIn(File(plan.folder), it) }), meter, this)
+                // Images have no checksum of their own: what is packed is what the share sent.
+                val reader = FolderReader(copies.map { it.file }, files.map { PackFolders.pathIn(File(plan.folder), it) }, copies.map { it.crc })
+                val result = run(plan, dir, reader, meter, this)
                 meter.book(bytes, secondsSince(packing))
                 made = result.file
                 dir.deleteRecursively()

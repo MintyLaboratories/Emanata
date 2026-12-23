@@ -103,8 +103,9 @@ class BookDelivery(
 
     /**
      * The whole of [book] copied into folder [dir], which it makes, with the book's time: with
-     * [reuse] from the network cache where that has it. The book's own name may be too long
-     * for the device's storage, so the copy's is short, with its extension.
+     * [reuse] from the network cache where that has it, else, as the book may be replaced by
+     * what is made of the copy, read back and compared with what the share sent. The book's own
+     * name may be too long for the device's storage, so the copy's is short, with its extension.
      */
     fun fetch(book: RemoteFile, dir: File, reuse: Boolean): Fetched {
         val stat = book.fresh() ?: throw FileProblem(FileProblem.Kind.GONE, book.name)
@@ -129,17 +130,24 @@ class BookDelivery(
         }
         val now = book.fresh()
         if (now == null || now.size != stat.size || now.modified != stat.modified) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
+        if (!reuse && crcOf(copy) != crc) throw FileProblem(FileProblem.Kind.DIFFERS, book.name)
         copy.setLastModified(stat.modified)
         checkAlive()
         return Fetched(copy, ShareUpload.Original(stat.size, stat.modified, crc), done)
     }
+
+    /** The CRC-32 of [file] as it is stored here. */
+    private fun crcOf(file: File): Long = CheckedInput(file.inputStream(), ::checkAlive) {}.use { it.drain(); it.crc }
+
+    /** A file's local copy [file], and the CRC-32 of what its share sent. */
+    class Copy(val file: File, val crc: Long)
 
     /**
      * The local copies of [files], a folder's as it was just listed, in folder [dir], which it
      * makes: each with its file's time, and named by its place, as its own name may not fit the
      * device's storage. Fails when one is not of the size listed.
      */
-    fun fetchAll(files: List<RemoteFile>, dir: File): List<File> {
+    fun fetchAll(files: List<RemoteFile>, dir: File): List<Copy> {
         dir.mkdirs()
         val total = files.sumOf { it.length() }
         if (!claim(dir, total + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
@@ -154,7 +162,7 @@ class BookDelivery(
             val size = file.stat()?.size ?: -1
             if (size >= 0 && input.count != size) throw FileProblem(FileProblem.Kind.CHANGED, file.name)
             copy.setLastModified(file.lastModified())
-            copy
+            Copy(copy, input.crc)
         }.also { checkAlive() }
     }
 

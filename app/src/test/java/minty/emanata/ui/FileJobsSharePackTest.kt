@@ -179,6 +179,23 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         }
     }
 
+    /** Storage here that gives back other bytes than were written: no image goes. */
+    @Test
+    fun aCopyGoneBadHereIsNeverPacked() {
+        for (compacted in listOf(false, true)) {
+            fresh()
+            val folder = folder()
+            fake.step = { what, _ ->
+                if (what == "open Shelf/Loose/3.jpg") File(context.cacheDir, "compact/fetched/0.jpg").let { f -> f.writeBytes(f.readBytes().also { it[2000]++ }) }
+            }
+            val outcome = pack(folder, compacted = compacted)
+            assertTrue("$outcome", outcome is FileWork.Outcome.Failed)
+            assertEquals(listOf("Loose"), names())
+            assertEquals(3, on("Loose").list()!!.size)
+            assertEquals(emptyList<String>(), converted())
+        }
+    }
+
     /** What came, or changed, while the CBZ was uploaded: the folder stays whole. */
     @Test
     fun aFolderChangedDuringTheUploadStaysWhole() {

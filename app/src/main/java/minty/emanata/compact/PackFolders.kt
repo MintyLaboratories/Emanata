@@ -117,12 +117,12 @@ object PackFolders {
     private val MORE_JUNK = setOf(".nomedia", "ehthumbs.db", "ehthumbs_vista.db")
 }
 
-/** Reads [files], a folder's or copies of them, as the entries of an archive named [paths]. */
-class FolderReader(private val files: List<File>, paths: List<String>) : ArchiveReader {
+/** Reads [files], a folder's or copies of them, as the entries of an archive named [paths], with the CRC-32s their contents must have where known ([crcs]). */
+class FolderReader(private val files: List<File>, paths: List<String>, crcs: List<Long>? = null) : ArchiveReader {
     /** Names them by their paths in [dir] (by file names without it). */
     constructor(files: List<File>, dir: File? = null) : this(files, files.map { if (dir == null) it.name else PackFolders.pathIn(dir, it) })
 
-    override val entries: List<ArchiveEntry> = files.mapIndexed { i, f -> ArchiveEntry(paths[i], f.length(), i) }
+    override val entries: List<ArchiveEntry> = files.mapIndexed { i, f -> ArchiveEntry(paths[i], f.length(), i, crcs?.get(i) ?: -1) }
 
     override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = FileInputStream(looseFile(entry)).use(block)
 

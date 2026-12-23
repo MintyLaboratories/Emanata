@@ -31,6 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /** Covers come at exactly the requested size and are cached without loss. */
 @RunWith(RobolectricTestRunner::class)
@@ -168,6 +170,24 @@ class ThumbsTest {
     }
 
     private fun coverFiles(): List<String> = File(context.cacheDir, "covers").listFiles().orEmpty().map { it.name }.sorted()
+
+    /** The encoder tells that it did not write it all, as on a full device, by false alone. */
+    @Test
+    @Config(sdk = [34])
+    fun aCoverNotWrittenWholeIsNotKept() {
+        val book = File(context.cacheDir, "book.cbz")
+        ZipOutputStream(book.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("1.png"))
+            zip.write(cover().file.readBytes())
+            zip.closeEntry()
+        }
+        val entry = BookEntry(book, book.name, false, EntryType.ARCHIVE, book.length(), book.lastModified())
+        assertNotNull(Thumbs.load(context, entry, "UTF-8", 120, 180))
+        assertEquals(1, coverFiles().size)
+        // Wider than WebP takes.
+        assertNotNull(Thumbs.load(context, entry, "UTF-8", 17_000, 20))
+        assertEquals(1, coverFiles().size)
+    }
 
     /** A score map of [bitmap] with a title near its top when its middle is blue, else none. */
     private fun titleMap(bitmap: Bitmap): ScoreMap =

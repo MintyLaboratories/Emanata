@@ -8,6 +8,8 @@ import androidx.test.core.app.ApplicationProvider
 import minty.emanata.compact.Handovers
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PageWork
+import minty.emanata.compact.Pixels
+import minty.emanata.compact.Png
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
@@ -39,6 +41,8 @@ import minty.emanata.net.Remotes
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.SmbFs
+import minty.emanata.reader.PageSeams
+import minty.emanata.reader.SyntheticArt
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import org.apache.commons.compress.archivers.sevenz.SevenZMethod
@@ -244,6 +248,21 @@ class FileJobsShareTest {
             assertEquals(emptyList<String>(), converted())
             assertTidy()
         }
+    }
+
+    /** Its sides outlive the work on the new file, which the share takes only after. */
+    @Test
+    fun aBookWrittenBackKnowsTheSeamsOfThePagesDecoded() {
+        val pages = listOf("1.jpg" to jpeg(1)) + (2..4).map { n ->
+            val art = SyntheticArt.art(120, 600, n.toLong())
+            "$n.png" to Png.encode(Pixels(120, 600, 3, 8, ByteArray(art.size * 3) { i -> (art[i / 3] shr (16 - 8 * (i % 3))).toByte() }))
+        }
+        on("Book.cbz").writeBytes(zipBytes(pages))
+        val path = (run("$SHELF/Book.cbz") as FileWork.Outcome.Done).path!!
+        val file = on(path.substringAfterLast('/'))
+        val found = PageSeams(PageSeams.dirIn(context.cacheDir)).read("id:${BookIds.of(file).hex}", pagesOf(file).filter { it != "ComicInfo.xml" })!!
+        assertEquals(listOf(false, true, true), (0..2).map(found::checked))
+        assertTidy()
     }
 
     /** The bytes of a book compacted on the device. */

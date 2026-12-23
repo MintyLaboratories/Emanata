@@ -372,7 +372,7 @@ class PageWorkTest {
     }
 
     /** The sides [work] kept of [page] after [make] had it; null where it saw none. */
-    private fun sidesAfter(page: ByteArray, make: (ByteArray) -> PageWork.Made?) = runCatching { make(page) }.let { work.sides(page)() }
+    private fun sidesAfter(page: ByteArray, make: (ByteArray) -> PageWork.Made?) = runCatching { make(page) }.let { work.sides(page) }
 
     private fun assertSides(expected: Pixels, found: SpreadSeams.Sides?) {
         val argb = IntArray(expected.width * expected.height) { i ->
@@ -408,9 +408,9 @@ class PageWorkTest {
         // Told once, and only for the page last looked at.
         val page = Png.encode(color)
         work.compact(page)
-        assertNull(work.sides(page.copyOf())())
+        assertNull(work.sides(page.copyOf()))
         work.compact(page)
         work.compact(jpeg)
-        assertNull(work.sides(page)())
+        assertNull(work.sides(page))
     }
 }

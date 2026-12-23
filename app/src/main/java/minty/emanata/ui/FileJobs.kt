@@ -20,6 +20,7 @@ import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.PageWork
+import minty.emanata.compact.SidesFiles
 import minty.emanata.compact.UpscaleStopped
 import minty.emanata.compact.UpscaleWork
 import minty.emanata.compact.UpscaledPages
@@ -921,6 +922,9 @@ internal class FileJobs(
             Rebuild.REPACK, Rebuild.UPSCALE -> null
         }
 
+        /** The sides of the current book's pages, until the next: a share takes the new file after it is made. */
+        private val sides = SidesFiles(File(scratch, SIDES))
+
         /** True when pages may be made anew: each still shows its picture. */
         private val remade = upscaling != null || pages != null
 
@@ -1088,6 +1092,7 @@ internal class FileJobs(
             report: (Long, Long) -> Unit
         ): Compactor.Result {
             listed = emptyList()
+            sides.clear()
             val container = Container.of(book.name, false)
             val meter = if (upscaling == null) BookMeter(rates, how.op, WorkRates.DEVICE, container) else null
             val bytes = book.length()
@@ -1102,7 +1107,7 @@ internal class FileJobs(
                 },
                 carry = stamp(), growth = upscaling?.growth ?: Compactor.GROWTH, ready = upscaling?.ready ?: 0,
                 weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE,
-                sides = upscaling?.let { it::sides } ?: pages?.let { it::sides }
+                sides = upscaling?.let { it::sides } ?: pages?.let { work -> { page -> sides.keep(work.sides(page)) } }
             )
             val open = {
                 (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw IOException("Not an archive: ${File(path).name}"))
@@ -1175,6 +1180,7 @@ internal class FileJobs(
         if (upscaling == null) plan(p, null) { ConvertEstimate(rates).forecast(op, planFolders(plans.map { it.folder }, compacted, alive = { p.alive })) }
         val seen = settled(chosen)
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
+        val sides = SidesFiles(File(scratch, SIDES))
         val workers = if (upscaling != null) 1 else CompactWorkers.max()
         val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, free = space::free, claim = space::claim)
         // Pages kept as they are stream from where they are, never read whole.
@@ -1202,6 +1208,7 @@ internal class FileJobs(
                 if (!p.alive) return FileWork.Outcome.Canceled(done, plans.size, gone, summary())
                 val dir = File(plan.folder)
                 if (plans.size > 1) p.item(dir.name, i, plans.size)
+                sides.clear()
                 changed(plan.folder, seen?.getOrNull(i))?.let {
                     if (failure == null) failure = it
                     continue
@@ -1271,7 +1278,7 @@ internal class FileJobs(
                         embed = embed?.let { e ->
                             embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
                         },
-                        carry = stamp(), sides = upscaling?.let { it::sides } ?: pages?.let { it::sides }
+                        carry = stamp(), sides = upscaling?.let { it::sides } ?: pages?.let { work -> { page -> sides.keep(work.sides(page)) } }
                     )
                     val began = System.nanoTime()
                     val result = when (val made = compactor.run(request, { FolderReader(files, dir) }, progress)) {
@@ -1671,6 +1678,9 @@ internal class FileJobs(
 
         /** Under the cache: the pieces of a book being rebuilt. */
         const val SCRATCH = "compact"
+
+        /** Under [SCRATCH], the sides of the pages of the book being made ([SidesFiles]). */
+        private const val SIDES = "sides"
 
         /** Under the app's files: books' data on its way to their rebuilt files. */
         const val HANDOVERS = "handovers"

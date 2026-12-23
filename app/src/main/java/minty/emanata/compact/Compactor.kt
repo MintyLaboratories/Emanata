@@ -124,7 +124,7 @@ class Compactor(
         /**
          * Given where [convert] keeps each page's picture: takes the sides of a page as read, right
          * after [convert] had it and on the same thread, and gives what reads them back (null where
-         * they are not known). The seams between the new pages are told from them
+         * they are not known), without holding them: a long book's would fill the heap. The seams between the new pages are told from them
          * ([NewPages.seams]) and embedded with [embed].
          */
         val sides: ((ByteArray) -> () -> SpreadSeams.Sides?)? = null

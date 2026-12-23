@@ -78,14 +78,14 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
     private val seen = ThreadLocal<Pair<ByteArray, SpreadSeams.Sides>?>()
 
     /**
-     * For [Compactor.Request.sides]: the sides of [page], just given to [compact] or [compatible]
-     * on this thread, whether or not it was made anew. Known where that decoded its pixels in sRGB,
-     * all opaque at the sides; nothing is decoded for them.
+     * The sides of [page], just given to [compact] or [compatible] on this thread, whether or
+     * not it was made anew; told once. Known where that decoded its pixels in sRGB, all opaque at
+     * the sides; nothing is decoded for them.
      */
-    fun sides(page: ByteArray): () -> SpreadSeams.Sides? {
+    fun sides(page: ByteArray): SpreadSeams.Sides? {
         val found = seen.get()?.takeIf { it.first === page }?.second
         seen.remove()
-        return { found }
+        return found
     }
 
     /** [pixels], those of [page] in sRGB, looked at for its [sides]. */

@@ -546,12 +546,16 @@ class FileJobsShareTest {
     @Test
     fun aBookOpenInTheReaderIsLeftAlone() {
         val path = book("Book.cbz")
+        val asked = ArrayList<String>()
+        fake.step = { what, _ -> if (WRITES.any(what::startsWith)) asked += what }
         OpenBooks.opened(path)
         try {
             assertEquals(ChangeRefused.Why.IN_READER, ((run(path) as FileWork.Outcome.Failed).error as ChangeRefused).why)
         } finally {
             OpenBooks.closed(path)
         }
+        assertEquals("the share not even tried, so nothing fetched", emptyList<String>(), asked)
+        assertEquals(emptyList<String>(), converted())
         assertEquals(listOf("Book.cbz"), names())
         assertTidy()
     }
@@ -909,6 +913,73 @@ class FileJobsShareTest {
         on("Other.cbz").writeBytes(zipBytes(listOf("1.jpg" to jpeg(8))))
         run("$SHELF/Other.cbz", back = false)
         assertKeptFor(idOf("$SHELF/Book.cbz"), "$SHELF/Book.cbz")
+        assertFalse(library.hasData(old))
+        assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** A book kept in place on the share, the app stopping once the new file has its name; the book's own ID. */
+    private fun replacedThenStopped(): BookId {
+        var n = 0
+        while (true) {
+            fresh()
+            val path = book("Book.cbz")
+            val old = on("Book.cbz").readBytes()
+            val id = keep(path)
+            assertTrue(stoppedAt(n++, done = true) { run(path, inPlace = true) })
+            if (on("Book.cbz").isFile && !on("Book.cbz").readBytes().contentEquals(old)) return id
+        }
+    }
+
+    /** Opened from History: no folder of its share was listed. */
+    @Test
+    fun dataFollowsBeforeTheReaderOpensTheNewFile() {
+        val old = replacedThenStopped()
+        val path = "$SHELF/Book.cbz"
+        val tries = fake.tries
+        jobs.recoverAt("$SHELF/Other.cbz")
+        assertEquals("nothing asked for another book", tries, fake.tries)
+        jobs.recoverAt(path)
+        assertKeptFor(idOf(path), path)
+        assertFalse(library.hasData(old))
+        assertTidy()
+    }
+
+    /** Read before its data could follow: what was kept joins what the new file has by then. */
+    @Test
+    fun dataFollowsToANewFileReadMeanwhile() {
+        val old = replacedThenStopped()
+        val path = "$SHELF/Book.cbz"
+        val new = BookIds.peek(on("Book.cbz"))
+        library.addHistory(HistoryItem(path, "Book", 0, 3, 9, new))
+        listed()
+        assertKeptFor(new, path)
+        assertEquals(9L, library.historyFor(new)!!.time)
+        assertEquals(1, library.history().size)
+        assertFalse(library.hasData(old))
+        assertTidy()
+    }
+
+    /** The share drops as the new file gets its name; its copy put on the device is read before the share is back. */
+    @Test
+    fun dataFollowsThoughTheCopyOnTheDeviceWasRead() {
+        val path = book("Book.cbz")
+        val old = keep(path)
+        fake.step = { what, done ->
+            if (done && what == "rename Shelf/~Book.cbz Shelf/Book.cbz") {
+                fake.offline = true
+                throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
+            }
+        }
+        assertEquals(1, (run(path, inPlace = true) as FileWork.Outcome.Failed).summary!!.onDevice!!.instead)
+        val copy = File(output, "${OutputLocation.FOLDER}/Book.cbz")
+        val new = BookIds.of(copy)
+        library.addHistory(HistoryItem(copy.path, "Book", 0, 3, 9, new))
+        fake.step = { _, _ -> }
+        fake.offline = false
+        clock += Remotes.QUIET_MS
+        jobs.recoverAt(path)
+        assertEquals(new, idOf(path))
+        assertKeptFor(new, path)
         assertFalse(library.hasData(old))
         assertTrue(jobs.handovers.entries().isEmpty())
     }

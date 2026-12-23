@@ -548,13 +548,19 @@ class Library(context: Context) {
             val new = hidden.filter { it in 0 until pageCount }.toSortedSet()
             if (old == new) return@synchronized
             keep(book)
-            val all = readObject(KEY_HIDDEN)
-            if (new.isEmpty()) all.remove(id.hex) else all.put(id.hex, JSONArray(new.toList()))
-            sp.edit().putString(KEY_HIDDEN, all.toString()).apply()
-            val last = (pageCount - new.size - 1).coerceAtLeast(0)
-            // A bookmark on a page still shown is the one kept where others join it.
-            renumber(id, last, { HiddenPages.remap(it, old, new) }) { HiddenPages.toBook(it.page, old) !in new }
+            leaveOut(id, old, new, pageCount)
         }
+    }
+
+    /** [setHiddenPages] for book [id], from [old] to [new]. Called under [LOCK]. */
+    private fun leaveOut(id: BookId, old: Set<Int>, new: Set<Int>, pageCount: Int) {
+        if (old == new) return
+        val all = readObject(KEY_HIDDEN)
+        if (new.isEmpty()) all.remove(id.hex) else all.put(id.hex, JSONArray(new.sorted()))
+        sp.edit().putString(KEY_HIDDEN, all.toString()).apply()
+        val last = (pageCount - new.size - 1).coerceAtLeast(0)
+        // A bookmark on a page still shown is the one kept where others join it.
+        renumber(id, last, { HiddenPages.remap(it, old, new) }) { HiddenPages.toBook(it.page, old) !in new }
     }
 
     /**
@@ -1000,11 +1006,20 @@ class Library(context: Context) {
      * its favorite in its place, read and Dropped marks, history, bookmarks, hidden pages and own
      * settings, replacing what [to] kept of them; [from] keeps nothing after. Book page `i`
      * of [from] is page [moves]`[i]` of [to] (gone where -1), of [pageCount] pages; hidden
-     * pages, history and bookmarks follow their pages ([movePages]).
+     * pages, history and bookmarks follow their pages ([movePages]). With [merge], [to] was read
+     * before this came over: marks, bookmarks and hidden pages of both stay, its history is at
+     * the page further on, and its own settings stay where [from] has none.
      */
-    fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int) {
+    fun carryOver(from: BookId, to: BookRef, moves: IntArray, pageCount: Int, merge: Boolean = false) {
         if (from == to.id) return
         synchronized(LOCK) {
+            val moved = moves.indices.any { moves[it] != it } || moves.size != pageCount
+            if (merge) {
+                // Both count pages alike before they are joined.
+                if (moved) movePages(from, moves, pageCount)
+                val hidden = hiddenPages(from) + hiddenPages(to.id)
+                for (id in listOf(from, to.id)) leaveOut(id, hiddenPages(id), hidden, pageCount)
+            }
             val fromHex = from.hex
             val toHex = to.id.hex
             val e = sp.edit()
@@ -1016,7 +1031,7 @@ class Library(context: Context) {
             }
             for (k in ID_LIST_KEYS) {
                 val ids = readIds(k)
-                if (ids.remove(from)) ids.add(to.id) else ids.remove(to.id)
+                if (ids.remove(from)) ids.add(to.id) else if (!merge) ids.remove(to.id)
                 e.putString(k, JSONArray(ids.map { it.hex }).toString())
             }
             for (k in listOf(KEY_HISTORY, KEY_BOOKMARKS)) {
@@ -1025,7 +1040,7 @@ class Library(context: Context) {
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
                     when (o.optString("id")) {
-                        toHex -> continue
+                        toHex -> if (merge) out.put(o)
                         fromHex -> out.put(o.put("id", toHex).put("name", File(to.path).name))
                         else -> out.put(o)
                     }
@@ -1034,7 +1049,7 @@ class Library(context: Context) {
             }
             for (k in BOOK_OBJECT_KEYS - KEY_BOOKS) {
                 val o = readObject(k)
-                o.remove(toHex)
+                if (!merge) o.remove(toHex)
                 o.opt(fromHex)?.let { o.put(toHex, it) }
                 o.remove(fromHex)
                 e.putString(k, o.toString())
@@ -1045,9 +1060,20 @@ class Library(context: Context) {
             putSeen(books, to.id, to.path)
             e.putString(KEY_BOOKS, books.toString())
             e.apply()
-            if (moves.indices.any { moves[it] != it } || moves.size != pageCount) movePages(to.id, moves, pageCount)
+            if (merge) joinRows(to.id, pageCount) else if (moved) movePages(to.id, moves, pageCount)
             publishNameCharsets()
         }
+    }
+
+    /** Makes the history rows of book [id], of [pageCount] pages, one at the page furthest on, and its bookmarks on one page one. Called under [LOCK]. */
+    private fun joinRows(id: BookId, pageCount: Int) {
+        val history = history()
+        val rows = history.filter { it.id == id }
+        if (rows.size > 1) {
+            val one = rows[0].copy(page = rows.maxOf { it.page }, time = rows.maxOf { it.time })
+            writeHistory(history.mapNotNull { h -> if (h.id != id) h else one.takeIf { h === rows[0] } })
+        }
+        renumber(id, (pageCount - hiddenPages(id).size - 1).coerceAtLeast(0), { it }) { true }
     }
 
     /**

@@ -1463,7 +1463,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             var fresh = false
             val (opened, siblings, contents) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 // A file taking the book's place is waited for here, never on the main thread.
-                OpenBooks.whenPlaced(path)
+                whenReady(path)
                 val job = coroutineContext.job
                 val fetch = PageSources.Fetch(canceled = { !job.isActive }) { done, total -> showFetched(done, total) }
                 // The ID first: on a share, the reads of the book's ends start opening it too.
@@ -1563,6 +1563,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
         }
+    }
+
+    /** Returns once no file is taking the place of the book at [path] and what was kept for the book it replaced is its own ([FileJobs.recoverAt]). Off the main thread. */
+    private suspend fun whenReady(path: String) {
+        OpenBooks.whenPlaced(path)
+        runCatching { FileJobs(applicationContext, library, prefs).recoverAt(path) }
     }
 
     /**
@@ -2859,7 +2865,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val (src, ok) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 if (LargeBookWarning.wouldHold(prefs, next)) return@withContext null to false
                 // Nested archives are not copied ahead: a book needing new copies opens when reached.
-                OpenBooks.whenPlaced(next.absolutePath)
+                whenReady(next.absolutePath)
                 val job = coroutineContext.job
                 id = BookIds.find(next)
                 val s = runCatching {

@@ -443,7 +443,8 @@ Losslessly compact, Make compatible and Repack as CBZ fetch a book from its shar
 - A new file that can't be written back goes to the Converted folder instead. The book on the share and everything kept for it stay as they were.
 - An old `.cbr`, `.cb7` or `.cbt` that can't be deleted after its `.cbz` is in place stays, and is named.
 - A share that stops answering ends the turn of its other books; the rest go on.
-- Should the app stop midway, the share is put right when the folder is next listed. The book's data follows the new file then, or at the next Convert of a book there.
+- Should the app stop midway, the share is put right when the folder is next listed. The book's data follows the new file then, at the next Convert of a book there, or as the reader opens the new file.
+- When the new file or its copy on the device was read before that, both books' data is joined: marks, bookmarks and hidden pages of both, the progress further on, and the old book's settings first.
 - Embed metadata applies to the new file. **Review…** does not list ComicBookInfo fields for a share's book; they are converted all the same.
 - Pack and **Convert › Embed metadata** are for the device only.
 
@@ -550,7 +551,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 ### Open books and interruptions
 
-- A book open in the reader is left out (in use). One opened while its new file takes its place opens once that is done.
+- A book open in the reader is left out (in use) before anything is fetched. One opened while its new file takes its place opens once that is done.
 - Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again.
 - A new file left half-written in the book's folder (`.Book.cbz.<n>.part`) is removed by a later run.
 

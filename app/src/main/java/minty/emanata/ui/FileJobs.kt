@@ -1081,14 +1081,24 @@ internal class FileJobs(
         }
     }
 
-    /** Hands the data [e] tells of to its new file when that is in place, then forgets [e]; keeps [e] while its share does not tell. */
+    /** [recover] for the new file at [path] on a share alone, before the reader opens it; asks the share nothing when no data waits for it. Blocking. */
+    fun recoverAt(path: String) {
+        fun waits(e: Handovers.Entry) = e.target == path && !handovers.busy(e)
+        if (!Remotes.isRemote(path) || !handovers.any() || handovers.entries().none(::waits)) return
+        synchronized(RECOVERY) { handovers.entries().filter(::waits).forEach(::handOver) }
+    }
+
+    /**
+     * Hands the data [e] tells of to its new file when that is in place, joined to what is kept
+     * for that by now, then forgets [e]; keeps [e] while its share does not tell.
+     */
     private fun handOver(e: Handovers.Entry) {
         val placed = if (Remotes.isRemote(e.target)) placedOnShare(e) ?: return
         else File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
         if (placed) {
             // On a share the book goes last: the app may have stopped before it did.
             val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
-            if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept)
+            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, merge = library.mayHaveData(e.new))
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
         }
         handovers.remove(e)
@@ -1120,9 +1130,10 @@ internal class FileJobs(
      * [target] (Book ID [new]): book page `i` is now page [moves]`[i]` of [pageCount], its own
      * charset dropped (the new file names its pages in UTF-8) unless [namesKept] (written in
      * place, its names as they were), and what is cached for its pages [same] finds identical
-     * ([followCaches]). When the book's own file went ([removed]), picks waiting follow the new file.
+     * ([followCaches]). It replaces what is kept for the new file, or with [merge] joins it
+     * ([Library.carryOver]). When the book's own file went ([removed]), picks waiting follow the new file.
      */
-    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false) {
+    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, merge: Boolean = false) {
         val replaced = followCaches(path, old, new, target, removed, moves, same)
         if (replaced) BookIds.removed(path)
         val ref = BookRef(new, target)
@@ -1130,7 +1141,7 @@ internal class FileJobs(
             // The same new file was made from this book before, and has its data.
             library.seen(ref)
         } else if (old != null && old != ref.id) {
-            library.carryOver(old, ref, moves, pageCount)
+            library.carryOver(old, ref, moves, pageCount, merge)
             if (!namesKept) library.setNameCharset(ref, null)
             if (replaced) LikenessStore(app).remove(listOf(old))
         } else {

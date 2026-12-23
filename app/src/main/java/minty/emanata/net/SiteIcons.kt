@@ -8,6 +8,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -22,6 +24,9 @@ import java.util.concurrent.TimeUnit
 object SiteIcons {
     /** How long a site found without an icon is left alone. */
     const val RETRY_MS = 7L * 24 * 60 * 60 * 1000
+
+    /** How long an icon kept is used before the site is asked for it again. */
+    const val REFRESH_MS = 90L * 24 * 60 * 60 * 1000
 
     /** The most bytes an icon may have (a larger one is not used), and the most of a home page read for its icon links. */
     const val MAX_ICON_BYTES = 256 * 1024
@@ -92,11 +97,13 @@ object SiteIcons {
     /**
      * True when [origin]'s icon is worth fetching at [now]: none kept, and no note that none was
      * found within [RETRY_MS], or the note says DuckDuckGo was not asked and now it may be ([ddg]).
+     * One kept is fetched again once it, or a note that none was found since, is [REFRESH_MS] old.
      */
     fun wanted(dir: File, origin: String, ddg: Boolean, now: Long = System.currentTimeMillis()): Boolean {
         val key = keyOf(origin)
-        if (File(dir, key + ICON).isFile) return false
+        val icon = File(dir, key + ICON)
         val note = File(dir, key + NONE)
+        if (icon.isFile) return now - maxOf(icon.lastModified(), note.lastModified()) !in 0 until REFRESH_MS
         if (!note.isFile) return true
         if (ddg && runCatching { note.readText() }.getOrDefault("") != ASKED_DDG) return true
         return now - note.lastModified() !in 0 until RETRY_MS
@@ -122,7 +129,8 @@ object SiteIcons {
      * ([WebGuard.guarded]). Each request starts only while [may] (the network rules),
      * and all end within [FETCH_MS] of the start. Returns the icon, or null. Without any, notes
      * that none was found, unless a request got no answer or was not made: the next fetch tries
-     * again. Failing to keep the icon or the note on disk loses only that.
+     * again. An icon kept before stays until another is found. Failing to keep the icon or the note
+     * on disk loses only that.
      */
     fun fetch(dir: File, origin: String, ddg: Boolean, decodes: (ByteArray) -> Boolean, may: () -> Boolean = { true }): ByteArray? {
         val asked = "$origin/".toHttpUrlOrNull() ?: return null
@@ -152,7 +160,7 @@ object SiteIcons {
             runCatching {
                 dir.mkdirs()
                 tmp.writeBytes(found)
-                if (!tmp.renameTo(File(dir, key + ICON))) tmp.delete()
+                Files.move(tmp.toPath(), File(dir, key + ICON).toPath(), StandardCopyOption.REPLACE_EXISTING)
                 File(dir, key + NONE).delete()
             }.onFailure { tmp.delete() }
         } else if (!failed) {

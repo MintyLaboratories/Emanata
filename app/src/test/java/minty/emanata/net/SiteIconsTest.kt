@@ -176,6 +176,26 @@ class SiteIconsTest {
     }
 
     @Test
+    fun aKeptIconIsAskedForAgainAfterThreeMonthsAndStaysUntilAnotherIsFound() {
+        pages["/favicon.ico"] = image("old")
+        assertArrayEquals(image("old"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        val at = dir.listFiles()!!.single().lastModified()
+        assertFalse(SiteIcons.wanted(dir, origin, ddg = true, now = at + SiteIcons.REFRESH_MS - 1))
+        assertTrue(SiteIcons.wanted(dir, origin, ddg = true, now = at + SiteIcons.REFRESH_MS))
+        // None found now: the old one stays, for as long again.
+        pages.clear()
+        assertNull(SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertArrayEquals(image("old"), SiteIcons.kept(dir, origin))
+        val noted = dir.listFiles()!!.single { it.name.endsWith(".none") }.lastModified()
+        assertFalse(SiteIcons.wanted(dir, origin, ddg = true, now = noted + SiteIcons.REFRESH_MS - 1))
+        assertTrue(SiteIcons.wanted(dir, origin, ddg = true, now = noted + SiteIcons.REFRESH_MS))
+        pages["/favicon.ico"] = image("new")
+        assertArrayEquals(image("new"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertArrayEquals(image("new"), SiteIcons.kept(dir, origin))
+        assertEquals("the icon alone, no note", 1, dir.listFiles()!!.size)
+    }
+
+    @Test
     fun noAnswerLeavesNoNoteSoTheNextFetchTriesAgain() {
         SiteIcons.client = { OkHttpClient.Builder().addInterceptor { throw IOException("offline") }.build() }
         assertNull(SiteIcons.fetch(dir, origin, ddg = true, decodes))

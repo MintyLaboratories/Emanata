@@ -75,7 +75,7 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 
 ### [Make it yours](docs/settings.md)
 
-- Themes, your own colors and a background image.
+- Themes, your own colors, a background image and a narrow font.
 - Settings can be searched. "Keep it simple" hides the advanced ones.
 - Back up your library and settings to a file.
 

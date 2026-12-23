@@ -564,6 +564,7 @@
     <string name="error_open">Cannot open this file</string>
     <string name="error_open_storage">Not enough free storage to open this book</string>
     <string name="grant_access">Grant access</string>
+    <string name="no_file_access">No access to files</string>
     <string name="all_files_access">Emanata needs access to all files to open comic folders anywhere on your device.</string>
     <string name="page_indicator" translatable="false">%1$d / %2$d</string>
     <string name="read_progress" translatable="false">%1$d / %2$d</string>
@@ -795,6 +796,8 @@
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
     <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
+    <!-- %1$s: the file or folder that could not be changed or made. -->
+    <string name="file_in_read_only">%1$s is in a read-only location</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>
@@ -1396,6 +1399,7 @@
     <string name="menu_share_page">Share this page</string>
     <string name="menu_save_page">Save page to gallery</string>
     <string name="page_saved">Saved to Pictures/Emanata</string>
+    <string name="picture_no_access">Not saved: Emanata has no access to files</string>
     <string name="menu_hide_page">Hide this page</string>
     <!-- %1$s: the menu item "Unhide pages…". -->
     <string name="page_hidden">Page hidden; “%1$s” in the ⋮ menu brings it back</string>
@@ -1532,8 +1536,6 @@
     <string name="crop_title">Crop page</string>
     <string name="crop_save">Save</string>
     <string name="crop_rotate">Rotate</string>
-    <!-- %1$s: a file's name. -->
-    <string name="crop_saved">Saved: %1$s</string>
     <string name="crop_failed">Could not save the crop</string>
     <string name="pages_title">Pages</string>
     <string name="error_load">Could not load the page</string>

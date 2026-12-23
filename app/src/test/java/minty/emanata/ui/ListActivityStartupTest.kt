@@ -2,11 +2,16 @@ package minty.emanata.ui
 
 import minty.emanata.testing.toggleFavorite
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Environment
+import android.provider.Settings
+import android.view.View
+import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -28,6 +33,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -71,6 +77,78 @@ class ListActivityStartupTest {
         assertEquals(both, shadowOf(activity).lastRequestedPermission.requestedPermissions.toList())
         // One the manifest leaves out for this version is refused unasked.
         assertTrue(File("src/main/AndroidManifest.xml").readText().contains(Regex("""WRITE_EXTERNAL_STORAGE"\s+android:maxSdkVersion="29"""")))
+    }
+
+    /** The library started without storage access, its first request answered with a refusal. */
+    private fun refused(): ListActivity {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(context).denyPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        return Robolectric.buildActivity(ListActivity::class.java).setup().get().also { it.answer(PackageManager.PERMISSION_DENIED) }
+    }
+
+    /** Answers the permission request under way, ended first as Android does: it takes one at a time. */
+    private fun ListActivity.answer(result: Int) {
+        val asked = shadowOf(this).lastRequestedPermission
+        ReflectionHelpers.setField(Activity::class.java, this, "mHasCurrentPermissionsRequest", false)
+        onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, IntArray(asked.requestedPermissions.size) { result })
+    }
+
+    /** The screens opened since asked last, Android's own permission dialog aside. */
+    private fun ListActivity.opened(): List<Intent> =
+        generateSequence { shadowOf(this).nextStartedActivity }.filter { it.action != "android.content.pm.action.REQUEST_PERMISSIONS" }.toList()
+
+    private fun ListActivity.assertNoAccessShown() {
+        assertEquals(View.VISIBLE, findViewById<View>(R.id.empty_view).visibility)
+        assertEquals(getString(R.string.no_file_access), findViewById<TextView>(R.id.empty_text).text.toString())
+        val button = findViewById<TextView>(R.id.empty_retry)
+        assertEquals(View.VISIBLE, button.visibility)
+        assertEquals(getString(R.string.grant_access), button.text.toString())
+    }
+
+    private fun mayAskAgain(may: Boolean) =
+        shadowOf(ApplicationProvider.getApplicationContext<Application>().packageManager)
+            .setShouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE, may)
+
+    @Test
+    fun refusedStorageAccessIsToldAndAskedForAgain() {
+        val activity = refused()
+        activity.assertNoAccessShown()
+        val tabs = activity.findViewById<TabLayout>(R.id.tabs)
+        tabs.getTabAt(1)!!.select()
+        activity.settle()
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.empty_retry).visibility)
+        tabs.getTabAt(0)!!.select()
+        activity.settle()
+        activity.assertNoAccessShown()
+
+        mayAskAgain(true)
+        val first = shadowOf(activity).lastRequestedPermission
+        activity.findViewById<View>(R.id.empty_retry).performClick()
+        assertTrue(shadowOf(activity).lastRequestedPermission !== first)
+        activity.answer(PackageManager.PERMISSION_DENIED)
+        assertEquals(emptyList<Intent>(), activity.opened())
+        activity.assertNoAccessShown()
+
+        File(root, "Comics").mkdirs()
+        activity.findViewById<View>(R.id.empty_retry).performClick()
+        shadowOf(ApplicationProvider.getApplicationContext<Application>()).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        activity.answer(PackageManager.PERMISSION_GRANTED)
+        idleUntil("the library listed") { activity.findViewById<View>(R.id.empty_view).visibility == View.GONE }
+        activity.settle()
+        val adapter = activity.findViewById<RecyclerView>(R.id.recycler).adapter as BookAdapter
+        assertTrue(adapter.positionOf(File(root, "Comics").absolutePath) >= 0)
+    }
+
+    @Test
+    fun accessAndroidNoLongerAsksForOpensTheAppsSettings() {
+        mayAskAgain(false)
+        val activity = refused()
+        assertEquals("not at the start", emptyList<Intent>(), activity.opened())
+        activity.findViewById<View>(R.id.empty_retry).performClick()
+        activity.answer(PackageManager.PERMISSION_DENIED)
+        val opened = activity.opened().single()
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, opened.action)
+        assertEquals("package:${activity.packageName}", opened.dataString)
     }
 
     @Test

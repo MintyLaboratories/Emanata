@@ -27,7 +27,10 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         ALTERED,
 
         /** Not all it holds can be listed. */
-        DAMAGED
+        DAMAGED,
+
+        /** The folder it is in, or was to go to, takes no changes. */
+        READ_ONLY
     }
 
     companion object {

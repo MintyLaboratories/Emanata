@@ -75,6 +75,29 @@ class TransferTest {
     }
 
     @Test
+    fun aReadOnlyTargetFolderIsToldByTheItemsOwnName() {
+        write(File(device, "a.cbz"), 10)
+        write(File(device, "Series/1.cbz"), 10)
+        write(File(shareDir, "far.cbz"), 10)
+        val card = File(device, "Card").apply { mkdirs() }
+        // Too long for any file system: making its side name fails, as on a read-only card.
+        val name = "b".repeat(300)
+        DeviceSpace.canWrite = { it != card }
+        try {
+            for ((source, move) in listOf(p("a.cbz") to false, p("Series") to false, "/net/s1/far.cbz" to true)) {
+                val e = assertThrows(source, FileProblem::class.java) {
+                    Transfer(pause = {}).run(source, card.path, name, move = move, replace = false)
+                }
+                assertEquals(source, FileProblem.Kind.READ_ONLY to name, e.kind to e.name)
+            }
+        } finally {
+            DeviceSpace.canWrite = { it.canWrite() }
+        }
+        assertTrue(File(shareDir, "far.cbz").isFile)
+        assertEquals(emptyList<String>(), names(card))
+    }
+
+    @Test
     fun keepsTheModificationTimeOfDeviceCopies() {
         write(File(device, "a.cbz"), 10)
         File(device, "a.cbz").setLastModified(1_600_000_000_000L)

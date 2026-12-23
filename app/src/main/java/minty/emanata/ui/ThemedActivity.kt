@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.WindowCompat
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.UiFont
 import java.util.Collections
@@ -45,6 +46,16 @@ abstract class ThemedActivity : AppCompatActivity() {
     /** Makes this screen again in the font chosen since; one that keeps through a theme change (the reader, crop) takes it when opened next. */
     fun takeFont() {
         if (uiFont != UiFont.of(this) && !PureBlack.keepsThroughModeChange(this)) recreate()
+    }
+
+    /** Android 8.0 has dark navigation icons, but no theme attribute for them: they follow the status bar's. */
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT != Build.VERSION_CODES.O) return
+        val attrs = obtainStyledAttributes(intArrayOf(android.R.attr.windowLightStatusBar))
+        val dark = attrs.getBoolean(0, false)
+        attrs.recycle()
+        if (dark) WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightNavigationBars = true
     }
 
     override fun onDestroy() {

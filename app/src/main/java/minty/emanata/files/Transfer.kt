@@ -332,6 +332,9 @@ class Transfer(
         /** True when [name] may be a side name ([sweep]): cheap, for listings. */
         fun isSideName(name: String): Boolean = name.startsWith('.') && (name.endsWith(".$PART") || name.endsWith(".$OLD") || name.endsWith(".$KEPT"))
 
+        /** The name of the item [name] stands for when it is a side name, else [name] itself. */
+        internal fun itemName(name: String): String = SIDE.matchEntire(name)?.groupValues?.get(1) ?: name
+
         /** [name]'s side name of [kind], made at [stamp]; a long [name] is cut short in it ([FileUtils.aside]). */
         internal fun sideName(name: String, kind: String, stamp: String): String = ".${FileUtils.aside(name)}.$stamp.$kind"
 

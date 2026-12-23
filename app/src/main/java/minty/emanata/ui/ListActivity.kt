@@ -300,7 +300,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private lateinit var emptyIcon: ImageView
     private lateinit var emptyText: TextView
     private lateinit var emptySubtitle: TextView
-    private lateinit var retryButton: View
+    private lateinit var retryButton: TextView
 
     /** Why the folder browsed could not be listed (its share is unreachable); null when it was. */
     private var listError: RemoteException? = null
@@ -471,10 +471,20 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Kinds of folders browsed that their listing did not settle, with the modification time found at. */
     private val folderKinds = LruCache<String, Pair<Long, FavoriteKind>>(256)
 
+    /** Set when Android may no longer ask for the access [grantAccess] wants: its settings for the app open instead. */
+    private var mayNotAsk = false
+
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
             // Only read access is required to browse; write access (old Android) is a bonus.
-            if (result[Manifest.permission.READ_EXTERNAL_STORAGE] == true) startUp()
+            if (result[Manifest.permission.READ_EXTERNAL_STORAGE] == true) {
+                startUp()
+            } else {
+                updateEmptyState()
+                // A request cut short, as by a rotation, answers for nothing.
+                if (mayNotAsk && result.isNotEmpty() && !shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE)) openAppSettings()
+            }
+            mayNotAsk = false
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -524,7 +534,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         emptyText = findViewById(R.id.empty_text)
         emptySubtitle = findViewById(R.id.empty_subtitle)
         retryButton = findViewById(R.id.empty_retry)
-        retryButton.setOnClickListener { retryListing() }
+        retryButton.setOnClickListener { if (lacksAccess()) grantAccess() else retryListing() }
 
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayShowTitleEnabled(true)
@@ -815,24 +825,35 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             AlertDialog.Builder(this)
                 .setMessage(R.string.all_files_access)
-                .setPositiveButton(R.string.grant_access) { _, _ ->
-                    runCatching {
-                        startActivity(
-                            Intent(
-                                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                Uri.parse("package:$packageName")
-                            )
-                        )
-                    }.onFailure {
-                        startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-                    }
-                }
+                .setPositiveButton(R.string.grant_access) { _, _ -> grantAccess() }
                 .setNegativeButton(R.string.cancel, null)
+                .setOnDismissListener { updateEmptyState() }
                 .show()
         } else {
             permissionLauncher.launch(arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE))
         }
     }
+
+    /** Lets the user grant storage access: on Android's own screen for it from Android 11, else in its dialog or, once that no longer shows, the app's settings. */
+    private fun grantAccess() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            }.onFailure {
+                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
+            }
+        } else {
+            mayNotAsk = !shouldShowRequestPermissionRationale(Manifest.permission.READ_EXTERNAL_STORAGE)
+            requestStorageAccess()
+        }
+    }
+
+    private fun openAppSettings() =
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+
+    /** True when Browse is on the device's storage without access to it. */
+    private fun lacksAccess(): Boolean =
+        mode == TAB_BROWSE && currentDir?.let { Remotes.isRemote(it.absolutePath) } != true && !hasStorageAccess()
 
     /**
      * Opens the screen as it was before a recreate, else on the startup tab with
@@ -2013,11 +2034,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val visible = shown.isEmpty()
         emptyView.visibility = if (visible) View.VISIBLE else View.GONE
         val error = listError?.takeIf { mode == TAB_BROWSE }
-        retryButton.visibility = if (error != null) View.VISIBLE else View.GONE
+        val noAccess = visible && error == null && lacksAccess()
+        retryButton.visibility = if (error != null || noAccess) View.VISIBLE else View.GONE
+        retryButton.setText(if (noAccess) R.string.grant_access else R.string.retry)
         if (!visible) return
 
         val (icon, title, sub) = when {
             error != null -> Triple(R.drawable.ic_cloud_off, unreachableText(error), null)
+            noAccess -> Triple(R.drawable.ic_folder_open, getString(R.string.no_file_access), getString(R.string.all_files_access))
             query.isNotBlank() -> Triple(R.drawable.ic_search, getString(R.string.empty_search), null)
             prefs.filter(tabName()).isActive && allEntries.isNotEmpty() ->
                 Triple(R.drawable.ic_filter_list, getString(R.string.empty_filtered), null)
@@ -3257,10 +3281,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
                 val path = dir.absolutePath
                 lifecycleScope.launch {
-                    val created = withContext(AppDispatchers.io) {
-                        runCatching { FileSpaces.of(path).mkdir(Transfer.child(path, name)) }.isSuccess
+                    val error = withContext(AppDispatchers.io) {
+                        runCatching { FileSpaces.of(path).mkdir(Transfer.child(path, name)) }.exceptionOrNull()
                     }
-                    toast(if (created) R.string.folder_created else R.string.error_open)
+                    toast(if (error == null) getString(R.string.folder_created) else FolderBrowser.newFolderFailure(this@ListActivity, error))
                     refreshCurrent()
                 }
             }

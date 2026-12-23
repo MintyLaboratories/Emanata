@@ -110,7 +110,8 @@ class DecodeException(
  * TIFF with the built-in [Tiff] (its cap reduction is point sampling, DCT scaling for
  * JPEG strips and tiles), JPEG 2000 with OpenJPEG ([Jp2], whose cap reduction skips
  * resolution levels). Other formats use [ImageDecoder] on API 28+, with
- * [BitmapFactory] below that, the reader's pages on [PlatformPages]' cores.
+ * [BitmapFactory] below that, a JPEG turned as its EXIF orientation shows it here, the
+ * reader's pages on [PlatformPages]' cores.
  */
 object Decoders {
     private const val TAG = "Decoders"
@@ -875,7 +876,7 @@ object Decoders {
     }
 
     private fun quickLegacy(bytes: ByteArray): Bitmap {
-        val bounds = legacyBounds { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+        val bounds = platformSize(bytes)
             ?: throw DecodeException("Unsupported image format on this Android version", why = Why.ANDROID)
         val size = Previews.sizeOf(bounds[0], bounds[1])
         val opts = BitmapFactory.Options().apply {
@@ -883,7 +884,7 @@ object Decoders {
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
         val reduced = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: throw DecodeException("Could not decode image")
-        return finishPreview(reduced, size)
+        return finishPreview(OrientedRegions.turned(reduced, jpegTurn(bytes)), size)
     }
 
     /** [reduced] when the decoder already made it [size], else its preview, recycling [reduced]. */
@@ -1107,17 +1108,32 @@ object Decoders {
             inSampleSize = capSample(bounds[0], bounds[1], capPixels)
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+        val stored = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
             ?: throw DecodeException("Could not decode image")
+        return OrientedRegions.turned(stored, jpegTurn(bytes))
     }
+
+    /** The EXIF orientation of a JPEG, which [BitmapFactory] leaves for its caller to apply; 1 for other images. */
+    private fun jpegTurn(bytes: ByteArray): Int = runCatching { ImageHeaders.jpegOrientation(bytes) }.getOrNull() ?: 1
+
+    /** [jpegTurn] of [file], from its first bytes where they tell. */
+    private fun jpegTurn(file: File): Int {
+        val head = readPrefix(file, ImageHeaders.PREFIX_BYTES)
+        if (ImageKind.sniff(head) != ImageKind.JPEG) return 1
+        return runCatching { ImageHeaders.jpegOrientation(head) }.getOrNull() ?: jpegTurn(file.readBytes())
+    }
+
+    /** The size [stored] is shown at in EXIF [orientation]. */
+    private fun shownSize(stored: IntArray, orientation: Int): IntArray =
+        if (orientation in 5..8) intArrayOf(stored[1], stored[0]) else stored
 
     private fun platformSize(bytes: ByteArray): IntArray? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) headerSize(ImageDecoder.createSource(ByteBuffer.wrap(bytes)))
-        else legacyBounds { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
+        else legacyBounds { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }?.let { shownSize(it, jpegTurn(bytes)) }
 
     private fun platformSize(file: File): IntArray? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) headerSize(ImageDecoder.createSource(file))
-        else legacyBounds { BitmapFactory.decodeFile(file.path, it) }
+        else legacyBounds { BitmapFactory.decodeFile(file.path, it) }?.let { shownSize(it, jpegTurn(file)) }
 
     /** Stops [ImageDecoder] once the header is read; shared, so it keeps no stack trace or suppressed exceptions. */
     private object HeaderRead : RuntimeException(null, null, false, false)

@@ -33,6 +33,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
@@ -1415,19 +1416,40 @@ class ListActivityFileOpsTest {
         return shareDir
     }
 
+    /** Answers New folder with [name]. */
+    private fun ListActivity.makeFolder(name: String) {
+        val item = findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_new_folder)
+        onOptionsItemSelected(item)
+        idle()
+        val ask = latest()
+        ask.edit().setText(name)
+        ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+    }
+
     @Test
     fun makesNewFoldersOnShares() {
         val shareDir = serveShare()
         Prefs(context).lastPath = "/net/s1"
         val activity = launch()
-        val item = activity.findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_new_folder)
-        activity.onOptionsItemSelected(item)
-        idle()
-        val ask = latest()
-        ask.edit().setText("Fresh")
-        ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        activity.makeFolder("Fresh")
         settle { File(shareDir, "Fresh").isDirectory }
         activity.row("/net/s1/Fresh")
+    }
+
+    @Test
+    fun aNewFolderInAReadOnlyLocationSaysSo() {
+        val activity = launch()
+        ShadowToast.reset()
+        // Taken, so making it fails.
+        activity.makeFolder(other.name)
+        idleUntil("told it failed") { ShadowToast.getTextOfLatestToast() == "Operation failed" }
+        DeviceSpace.canWrite = { false }
+        try {
+            activity.makeFolder(other.name)
+            idleUntil("told why") { ShadowToast.getTextOfLatestToast() == "Other is in a read-only location" }
+        } finally {
+            DeviceSpace.canWrite = { it.canWrite() }
+        }
     }
 
     @Test

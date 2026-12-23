@@ -379,7 +379,7 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 
 Long-press a page to open the **Page menu**. With two pages on screen, it is for the one pressed.
 
-- The first row holds **Share**, **Save**, **Crop** and **Bookmark** (**Remove bookmark** on a bookmarked page).
+- The first row holds **Share**, **Save**, **Crop** and **Bookmark** (**Remove bookmark** on a bookmarked page). Saved pages and crops go to `Pictures/Emanata`.
 - The rows below are shown, hidden and ordered in Settings → **Page menu (long-press)**: **Hide this page**, **Set as thumbnail**, **Page info** and **Show alone / Pair with next**.
 
 #### Set as thumbnail

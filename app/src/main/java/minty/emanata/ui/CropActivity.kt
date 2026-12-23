@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.os.Bundle
-import android.os.Environment
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
@@ -17,15 +16,15 @@ import com.google.android.material.appbar.MaterialToolbar
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.io.FileOutputStream
 
-/** Crops an image (or a rendered page) and writes the result as a PNG. */
+/** Crops an image (or a rendered page) and saves the result with the device's pictures ([PictureSaver]). */
 class CropActivity : ThemedActivity() {
 
     private lateinit var cropView: CropView
     private lateinit var progress: ProgressBar
     private var bitmap: Bitmap? = null
     private var sourcePath: String? = null
+    private val pictures = PictureSaver(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,7 +38,7 @@ class CropActivity : ThemedActivity() {
         progress = findViewById(R.id.crop_progress)
 
         findViewById<android.view.View>(R.id.crop_rotate).setOnClickListener { rotate() }
-        findViewById<android.view.View>(R.id.crop_save).setOnClickListener { save() }
+        findViewById<android.view.View>(R.id.crop_save).setOnClickListener { pictures.whenAllowed(::save) }
 
         sourcePath = intent.getStringExtra(EXTRA_PATH)
         if (sourcePath == null) {
@@ -78,11 +77,11 @@ class CropActivity : ThemedActivity() {
         val rect: Rect = cropView.bitmapCropRect()
         progress.visibility = android.view.View.VISIBLE
         lifecycleScope.launch {
-            val out = withContext(AppDispatchers.io) { cropAndWrite(current, rect) }
+            val saved = withContext(AppDispatchers.io) { runCatching { cropAndSave(current, rect) }.isSuccess }
             progress.visibility = android.view.View.GONE
-            if (out != null) {
-                toast(getString(R.string.crop_saved, out.absolutePath))
-                setResult(RESULT_OK, android.content.Intent().putExtra(EXTRA_RESULT, out.absolutePath))
+            if (saved) {
+                toast(R.string.page_saved)
+                setResult(RESULT_OK)
                 finish()
             } else {
                 toast(R.string.crop_failed)
@@ -90,7 +89,7 @@ class CropActivity : ThemedActivity() {
         }
     }
 
-    private fun cropAndWrite(source: Bitmap, rect: Rect): File? = runCatching {
+    private fun cropAndSave(source: Bitmap, rect: Rect) {
         val safe = Rect(
             rect.left.coerceIn(0, source.width - 1),
             rect.top.coerceIn(0, source.height - 1),
@@ -98,25 +97,19 @@ class CropActivity : ThemedActivity() {
             rect.bottom.coerceIn(1, source.height)
         )
         val cropped = Bitmap.createBitmap(source, safe.left, safe.top, safe.width(), safe.height())
-        val dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-            ?: File(cacheDir, "cropped").apply { mkdirs() }
-        val file = File(dir, "crop_${System.currentTimeMillis()}.png")
-        FileOutputStream(file).use { stream ->
-            cropped.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        try {
+            pictures.save(cropped, "crop")
+        } finally {
+            if (cropped !== source) cropped.recycle()
         }
-        if (cropped !== source) cropped.recycle()
-        file
-    }.getOrNull()
+    }
 
     private fun decodeCapped(path: String, maxDim: Int): Bitmap? =
         runCatching { Decoders.decode(File(path), Target(maxDim, maxDim, Fit.SHRINK, capPixels = Long.MAX_VALUE)) }.getOrNull()
-
-    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     private fun toast(res: Int) = Toast.makeText(this, res, Toast.LENGTH_SHORT).show()
 
     companion object {
         const val EXTRA_PATH = "extra_path"
-        const val EXTRA_RESULT = "extra_result"
     }
 }

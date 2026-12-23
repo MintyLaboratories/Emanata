@@ -1302,11 +1302,13 @@ class PageAdapter(
                 val standIn = entry.standIn.await() ?: return@launch
                 if (entry.deferred.isActive && (holder.shown[slot] != key.code || holder.rough[slot])) applyBitmap(holder, slot, key, standIn, exact = false)
             }
-            val bitmap = entry.deferred.await()
-            if (bitmap == null) {
+            val decoded = entry.deferred.await()
+            if (decoded == null) {
                 failures[key.page]?.let { applyFailure(holder, slot, it) }
                 return@launch
             }
+            // The page may be processed by now, its bitmap cached in place of the decoded one.
+            val bitmap = cache.get(key) ?: decoded
             showBitmap(holder, slot, key, bitmap)
             updateLongStripAspect(holder, key.page, bitmap)
         }

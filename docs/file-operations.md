@@ -241,6 +241,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
+- The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
 - A name too long for the side name to fit is cut short in it. Should the app stop while such an item is set aside for another, it comes back under the cut name.
 - What a copy cut off part way (the app closed) left behind is put right when its folder is next listed. On a share, another device may still be writing the copy, so it is deleted only once a day old.
 - Within one share the server copies itself (SMB server-side copy, WebDAV COPY) where it can.

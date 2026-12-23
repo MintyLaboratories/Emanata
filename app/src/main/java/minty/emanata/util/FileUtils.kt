@@ -26,8 +26,8 @@ object FileUtils {
     /** The longest name [portableName] makes, in UTF-8 bytes: storage takes 255, and a file being written has a longer one. */
     private const val MAX_NAME_BYTES = 200
 
-    /** The longest name storage takes, in UTF-8 bytes. */
-    private const val STORED_NAME_BYTES = 255
+    /** The longest name storage takes: in UTF-8 bytes on the device, in characters (UTF-16) on some shares. */
+    private const val STORED_NAME = 255
 
     /** The longest name [aside] makes: what goes around it in a hidden file's name fits too. */
     private const val ASIDE_NAME_BYTES = 220
@@ -44,16 +44,16 @@ object FileUtils {
         return cut(clean.substring(0, dot), MAX_NAME_BYTES - ext.length).trimEnd('.', ' ').ifEmpty { "Book" } + ext
     }
 
-    /** [text] cut short to [max] UTF-8 bytes. */
-    private fun cut(text: String, max: Int): String {
+    /** [text] cut short to [max] UTF-8 bytes, and to [chars] characters. */
+    private fun cut(text: String, max: Int, chars: Int = Int.MAX_VALUE): String {
         var end = text.length
-        while (end > 0 && text.substring(0, end).toByteArray(Charsets.UTF_8).size > max) end = text.offsetByCodePoints(end, -1)
+        while (end > 0 && (end > chars || text.substring(0, end).toByteArray(Charsets.UTF_8).size > max)) end = text.offsetByCodePoints(end, -1)
         return text.substring(0, end)
     }
 
     /** [stem] with [tail] behind it, a name made from [name]: cut short before [tail] where storage takes no longer one. */
     fun named(stem: String, tail: String, name: String): String =
-        cut(stem, maxOf(STORED_NAME_BYTES, name.toByteArray(Charsets.UTF_8).size) - tail.toByteArray(Charsets.UTF_8).size) + tail
+        cut(stem, maxOf(STORED_NAME, name.toByteArray(Charsets.UTF_8).size) - tail.toByteArray(Charsets.UTF_8).size, maxOf(STORED_NAME, name.length) - tail.length) + tail
 
     /**
      * [name] as a hidden file beside it bears it: a long one cut short before its extension, a

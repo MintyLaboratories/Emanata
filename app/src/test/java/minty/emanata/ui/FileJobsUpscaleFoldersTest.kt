@@ -9,6 +9,7 @@ import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
+import minty.emanata.compact.FlatNames
 import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PageWork
@@ -131,7 +132,7 @@ class FileJobsUpscaleFoldersTest {
         }
     }
 
-    private fun plan(dir: File, inPlace: Boolean) = FileJobs.PackPlan(dir.absolutePath, "${dir.name}.cbz", keepFolder = !inPlace)
+    private fun plan(dir: File, inPlace: Boolean) = FileJobs.PackPlan(dir.absolutePath, FlatNames.packed(dir.name), keepFolder = !inPlace)
 
     private fun upscale(books: List<File> = emptyList(), folders: List<File> = emptyList(), inPlace: Boolean = false, p: Running = Running(), effort: Int = LossyJxl.EFFORT): FileWork.Outcome {
         val paths = books.map { it.absolutePath }
@@ -436,6 +437,19 @@ class FileJobsUpscaleFoldersTest {
         val made = File((upscale(listOf(zip("$name.cbz", 1))) as FileWork.Outcome.Done).path!!).name
         assertEquals(255, made.length)
         assertTrue(made.endsWith("L (upscaled).cbz"))
+        noneLeftBehind()
+    }
+
+    @Test
+    fun aFolderOfTheLongestNameIsUpscaledBesideAndInPlaceItsNameCutShort() {
+        val dir = folder("L".repeat(255), 1)
+        val beside = File((upscale(folders = listOf(dir)) as FileWork.Outcome.Done).path!!)
+        assertEquals("L".repeat(240) + " (upscaled).cbz", beside.name)
+        assertTrue(dir.isDirectory)
+        val made = File((upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Done).path!!)
+        assertEquals("L".repeat(251) + ".cbz", made.name)
+        assertEquals(listOf("1.jxl"), names(made))
+        assertFalse(dir.exists())
         noneLeftBehind()
     }
 

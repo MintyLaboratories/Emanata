@@ -139,5 +139,20 @@ class FlatNamesTest {
         assertEquals("Book (upscaled).cbz", FlatNames.suffixed("Book.cbr", "upscaled") { false })
         assertEquals("Book (upscaled 3).cbz", FlatNames.suffixed("Book.cbz", "upscaled") { it == "Book (upscaled).cbz" || it == "Book (upscaled 2).cbz" })
         assertEquals("page.jxl", FlatNames.withExtension("page.png", "jxl"))
+        // A dot in a folder's name is no extension.
+        assertEquals("Vol. 1.cbz", FlatNames.packed("Vol. 1"))
+    }
+
+    @Test
+    fun aNameTooLongForStorageIsCutBeforeItsExtension() {
+        assertEquals("n".repeat(251) + ".cbz", FlatNames.output("n".repeat(252) + ".7z", "compacted") { false })
+        assertEquals("n".repeat(251) + ".cbz", FlatNames.packed("n".repeat(251)))
+        for (length in 252..255) assertEquals("n".repeat(251) + ".cbz", FlatNames.packed("n".repeat(length)))
+        // 252 to 255 bytes, never cut within a character.
+        assertEquals("本".repeat(83) + ".cbz", FlatNames.packed("本".repeat(84)))
+        assertEquals("a" + "😀".repeat(62) + ".cbz", FlatNames.packed("a" + "😀".repeat(63)))
+        // A share counting characters: as many as it takes, whatever their bytes.
+        assertEquals("本".repeat(251) + ".cbz", FlatNames.packed("本".repeat(255)))
+        assertEquals("本".repeat(251) + ".cbz", FlatNames.output("本".repeat(252) + ".7z", "compacted") { false })
     }
 }

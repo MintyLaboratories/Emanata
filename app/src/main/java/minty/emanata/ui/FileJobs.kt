@@ -1308,7 +1308,7 @@ internal class FileJobs(
                     val ids = files.map { if (it in images) BookIds.find(it) else null }
                     val parent = dir.parentFile ?: throw IOException("No folder")
                     // `<name> (upscaled).cbz` where the folder stays; null for the name planned.
-                    val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, "${dir.name}.cbz")) }) else null
+                    val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, FlatNames.packed(dir.name))) }) else null
                     val (target, replace) = beside?.let { it() to false } ?: packTarget(plan, parent)
                     var removed = false
                     // Also one with broken images: it stays for another try.

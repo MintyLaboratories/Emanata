@@ -123,6 +123,21 @@ class CatalogThumbsTest {
     }
 
     @Test
+    fun aSignInTurnedDownIsNotTriedForEachCover() {
+        share.close()
+        val server = FakeOpds(web)
+        share = CatalogShare(server.catalog("ann", "changed since"), tmp.newFolder("own"))
+        fun load(i: Int) = runBlocking { thumbs.load(web.https("books.example", "/c/$i.jpg").toString(), 100, 150) }
+        for (i in 0 until 6) web.status("books.example", "/c/$i.jpg", 401)
+        for (i in 0 until 6) assertNull(load(i))
+        assertEquals(1, web.asked.size)
+        // Told right again, the covers come.
+        for (i in 0 until 2) web.on("books.example", "/c/$i.jpg") { MockResponse().setBody(Buffer().write(png())) }
+        Remotes.retry(CatalogShare.ID)
+        for (i in 0 until 2) assertNotNull(load(i))
+    }
+
+    @Test
     fun aCoverPastItsBoundIsRefused() {
         serve("a", png() + ByteArray(CatalogThumbs.MAX_BYTES.toInt()))
         assertNull(load("a"))

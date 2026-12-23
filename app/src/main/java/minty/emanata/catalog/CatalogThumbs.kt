@@ -68,8 +68,9 @@ class CatalogThumbs(private val cacheDir: File, private val shareId: String) {
         val file = File(dirIn(cacheDir), Hashes.sha256Hex(address))
         if (file.isFile) return file.readBytes().also { CacheFiles.touch(file) }
         if (!NetPolicy.may(NetWork.COVER, shareId) || !Remotes.thumbnails(Remotes.rootOf(shareId))) return null
-        // Told apart from the catalog failing: many covers are asked for, each on its own.
-        val asked = Remotes.catalog(shareId) { fs -> runCatching { fs.catalog.cover(address) } }
+        // Told apart from the catalog failing: many covers are asked for, each on its own. A sign-in
+        // turned down is the catalog's all the same: no other cover may try it again.
+        val asked = Remotes.catalog(shareId) { fs -> runCatching { fs.catalog.cover(address) }.onFailure { if ((it as? RemoteException)?.lasting == true) throw it } }
         val missing = (asked.exceptionOrNull() as? RemoteException)?.reason.let { it == RemoteException.Reason.MISSING || it == RemoteException.Reason.DENIED }
         val bytes = if (missing) null else asked.getOrThrow()
         if (bytes == null || ImageKind.sniff(bytes) !in KINDS) {

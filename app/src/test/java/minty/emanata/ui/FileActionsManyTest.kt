@@ -332,6 +332,27 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aMoveNamesTheOriginalsThatChangedMeanwhile() {
+        fun said(outcome: FileWork.Outcome): String {
+            FileWork.start(FileWork.Kind.MOVE, "Series", 2) { outcome }
+            settle()
+            return ShadowToast.getTextOfLatestToast()
+        }
+        val res = context.resources
+        fun changed(text: String, vararg names: String) = res.getQuantityString(R.plurals.file_sources_changed, names.size, text, names.size, names.joinToString(", "))
+        val one = listOf("1.cbz")
+        val part = res.getQuantityString(R.plurals.moved_part, 2, 1, 2)
+        assertEquals("Moved; 1.cbz changed after it was copied, so its new version was left where it was", said(FileWork.Outcome.Done(null, changed = one)))
+        assertEquals(changed(res.getQuantityString(R.plurals.moved_count, 2, 2), "1.cbz", "2.cbz"), said(FileWork.Outcome.Done(null, count = 2, changed = listOf("1.cbz", "2.cbz"))))
+        assertEquals(context.getString(R.string.file_source_left), said(FileWork.Outcome.Done(null, sourceLeft = true)))
+        val both = context.getString(R.string.file_originals_left, changed(context.getString(R.string.file_moved), "1.cbz"))
+        assertEquals(both, said(FileWork.Outcome.Done(null, sourceLeft = true, changed = one)))
+        val denied = RemoteException(RemoteException.Reason.DENIED)
+        assertEquals(context.getString(R.string.file_failed_part, changed(part, "1.cbz"), context.getString(R.string.file_denied)), said(FileWork.Outcome.Failed(denied, 1, 2, changed = one)))
+        assertEquals(changed(context.getString(R.string.file_canceled_part, part), "1.cbz"), said(FileWork.Outcome.Canceled(1, 2, changed = one)))
+    }
+
+    @Test
     fun aFailingPasteGoesOnWithTheRest() {
         val (fake, dir) = share()
         File(dir, "s.cbz").writeBytes(ByteArray(20))

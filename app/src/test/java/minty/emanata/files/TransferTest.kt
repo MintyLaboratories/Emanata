@@ -528,10 +528,25 @@ class TransferTest {
         write(File(shareDir, "Series/002.cbz"), 60_000)
         var new = ByteArray(0)
         fake.step = { what, done -> if (what == "open Series/002.cbz" && !done && new.isEmpty()) new = write(File(shareDir, "Series/001.cbz"), 70_000) }
-        assertTrue(Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false).sourceLeft)
+        val result = Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false)
+        assertTrue(result.sourceLeft)
+        assertEquals(listOf("001.cbz"), result.changed)
+        assertFalse(result.undeleted)
+        assertEquals(listOf("/net/s1/Series/002.cbz"), result.gone)
         assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
         assertArrayEquals(new, File(shareDir, "Series/001.cbz").readBytes())
         assertEquals(listOf("001.cbz", "002.cbz"), names(File(device, "Series")))
+    }
+
+    @Test
+    fun aMoveTellsWhatItCouldNotDeleteFromWhatWent() {
+        for (n in listOf("Series/001.cbz", "Series/002.cbz", "Series/Extras/003.cbz")) write(File(shareDir, n), 5_000)
+        fake.step = { what, done -> if (what == "remove Series/001.cbz" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) }
+        val result = Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false)
+        assertTrue(result.sourceLeft && result.undeleted)
+        assertEquals(emptyList<String>(), result.changed)
+        assertEquals("a folder's alone for all in it", setOf("/net/s1/Series/002.cbz", "/net/s1/Series/Extras"), result.gone.toSet())
+        assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
     }
 
     /** Written over in place, by one of the same size too: what was read is part old, part new. */

@@ -274,6 +274,7 @@ internal class FileJobs(
         val taken = lazy { FileSpaces.of(targetDir).list(targetDir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) } }
         var first: String? = null
         var sourceLeft = false
+        val changed = ArrayList<String>()
         val gone = ArrayList<String>()
         // Sources not pasted (yet).
         val unsettled = plans.map { it.item.path }.toHashSet()
@@ -283,7 +284,11 @@ internal class FileJobs(
         var failure: Exception? = null
         fun ended(outcome: FileWork.Outcome): FileWork.Outcome {
             val back = giveBack(clip, plans.map { it.item }.filter { it.path in unsettled })
-            return if (outcome is FileWork.Outcome.Canceled) outcome.copy(givenBack = back) else outcome
+            return when (outcome) {
+                is FileWork.Outcome.Done -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
+                is FileWork.Outcome.Canceled -> outcome.copy(givenBack = back, sourceLeft = sourceLeft, changed = changed)
+                is FileWork.Outcome.Failed -> outcome.copy(sourceLeft = sourceLeft, changed = changed)
+            }
         }
         for ((i, planned) in plans.withIndex()) {
             if (down.blocks(planned.item.path, targetDir)) continue
@@ -318,16 +323,14 @@ internal class FileJobs(
             val left = source.takeIf { !move || result.sourceLeft }
             // Where this fails, all that is kept stays.
             attempt { if (plan.replace) replaced(target, left) else if (left != null) index(target, left) }
-            if (move) {
-                if (result.sourceLeft) {
-                    sourceLeft = true
-                } else {
-                    followMove(source, target)
-                    gone += source
-                }
+            if (move && !result.sourceLeft) {
+                followMove(source, target)
+                gone += source
             }
+            changed += result.changed
+            if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
         }
-        return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, sourceLeft, gone, done))
+        return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, gone = gone, count = done))
     }
 
     /**

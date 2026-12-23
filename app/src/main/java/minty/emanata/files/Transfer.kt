@@ -35,8 +35,18 @@ class Transfer(
     /** Waits between tries to delete what a failure left ([discard]). */
     private val pause: (Long) -> Unit = { Thread.sleep(it) }
 ) {
-    /** Where the item ended up; [sourceLeft] when a move copied it but could not delete the source. */
-    data class Result(val path: String, val sourceLeft: Boolean = false)
+    /**
+     * Where the item ended up; [sourceLeft] when a move copied it but any of the source is still
+     * there: the files [changed] since they were copied (their names), or, when [undeleted], files as
+     * they were copied. [gone] holds the paths it did delete then, a folder's alone for all in it.
+     */
+    data class Result(
+        val path: String,
+        val sourceLeft: Boolean = false,
+        val changed: List<String> = emptyList(),
+        val undeleted: Boolean = false,
+        val gone: List<String> = emptyList()
+    )
 
     private var done = 0L
     private var total = 0L
@@ -103,8 +113,7 @@ class Transfer(
             throw e
         }
         commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
-        if (!move) return Result(target)
-        return Result(target, sourceLeft = !removeCopied(from))
+        return if (move) removeCopied(from, target) else Result(target)
     }
 
     /**
@@ -142,21 +151,31 @@ class Transfer(
         return target
     }
 
-    /** Deletes what was copied from the source, deepest first, each file only while it is as it was, each folder once emptied; false when anything is left. */
-    private fun removeCopied(space: FileSpace): Boolean {
-        var all = true
+    /** Deletes what was copied to [target] from the source, deepest first, each file only while it is as it was, each folder once emptied. */
+    private fun removeCopied(space: FileSpace, target: String): Result {
+        val gone = LinkedHashSet<String>()
+        val changed = ArrayList<String>()
+        var undeleted = false
         for ((path, was) in copied.entries.reversed()) {
             try {
-                if (was.isDirectory || isStill(space.stat(path) ?: continue, was)) space.remove(path) else all = false
+                val now = if (was.isDirectory) was else space.stat(path)
+                when {
+                    now == null -> gone += path
+                    !was.isDirectory && differs(now, was) -> changed += nameOf(path)
+                    // Neither size nor time told: nothing tells it from another file.
+                    !was.isDirectory && now.size < 0 && now.modified <= 0 -> undeleted = true
+                    else -> {
+                        space.remove(path)
+                        gone += path
+                    }
+                }
             } catch (e: IOException) {
-                all = false
+                if (!was.isDirectory) undeleted = true
             }
         }
-        return all
+        if (gone.size == copied.size) return Result(target)
+        return Result(target, sourceLeft = true, changed.reversed(), undeleted, gone.filter { parentOf(it) !in gone })
     }
-
-    /** True when [now] is the file [was] by its size and time; false also when neither is told, as nothing tells it from another file. */
-    private fun isStill(now: Node, was: Node): Boolean = !differs(now, was) && (now.size >= 0 || now.modified > 0)
 
     /** True when what [now] tells is not of the file [was], whose size is known; a size not told tells nothing. */
     private fun differs(now: Node, was: Node): Boolean =

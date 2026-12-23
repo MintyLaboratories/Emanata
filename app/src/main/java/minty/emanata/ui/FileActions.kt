@@ -760,7 +760,8 @@ internal class FileActions(
             is FileWork.Outcome.Done -> when (status.kind) {
                 FileWork.Kind.COPY -> counted(R.string.file_copied, R.plurals.copied_count, outcome.count)
                 FileWork.Kind.MOVE ->
-                    if (outcome.sourceLeft) activity.getString(R.string.file_source_left) else counted(R.string.file_moved, R.plurals.moved_count, outcome.count)
+                    if (outcome.sourceLeft && outcome.changed.isEmpty()) activity.getString(R.string.file_source_left)
+                    else withLeft(counted(R.string.file_moved, R.plurals.moved_count, outcome.count), outcome)
                 FileWork.Kind.DELETE -> activity.resources.getQuantityString(R.plurals.deleted_format, outcome.count, outcome.count)
                 FileWork.Kind.RENAME -> activity.getString(R.string.renamed)
                 FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.REPACK -> rebuilt(status.kind, outcome)
@@ -768,9 +769,9 @@ internal class FileActions(
                 FileWork.Kind.PACK -> packed(outcome)
                 FileWork.Kind.UPSCALE -> upscaled(outcome)
             }
-            is FileWork.Outcome.Canceled -> canceled(status.kind, outcome)
+            is FileWork.Outcome.Canceled -> withLeft(canceled(status.kind, outcome), outcome)
             is FileWork.Outcome.Failed ->
-                if (outcome.done > 0) activity.getString(R.string.file_failed_part, part(status.kind, outcome.done, outcome.count, outcome.summary), describe(outcome.error))
+                if (outcome.done > 0) activity.getString(R.string.file_failed_part, withLeft(part(status.kind, outcome.done, outcome.count, outcome.summary), outcome), describe(outcome.error))
                 else activity.getString(R.string.file_failed, describe(outcome.error))
         }
         val summary = outcome.rebuilt
@@ -779,9 +780,16 @@ internal class FileActions(
         if (status.kind == FileWork.Kind.UPSCALE && outcome is FileWork.Outcome.Failed) return tellStopped(full, outcome)
         val saved = summary?.onDevice?.files?.lastOrNull()
         if (saved != null && onSaved != null) onSaved(full, saved)
-        else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
+        else toast(full, long = full != text || outcome.changed.isNotEmpty() || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         // Also when other books failed or the run was canceled: those books were rebuilt all the same.
         outcome.rebuilt?.let { tellPages(it, status.kind) }
+    }
+
+    /** [text] naming the files whose new versions a move left at their source, and saying when it could not delete an original, as [outcome] tells. */
+    private fun withLeft(text: String, outcome: FileWork.Outcome): String {
+        val changed = outcome.changed
+        val out = if (changed.isEmpty()) text else activity.resources.getQuantityString(R.plurals.file_sources_changed, changed.size, text, changed.size, changed.listed(activity))
+        return if (outcome.sourceLeft) activity.getString(R.string.file_originals_left, out) else out
     }
 
     /** What a canceled operation did; for a move, how many items it did not reach are back as a Paste. */

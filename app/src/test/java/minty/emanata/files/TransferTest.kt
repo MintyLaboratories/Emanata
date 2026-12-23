@@ -343,6 +343,55 @@ class TransferTest {
         assertArrayEquals(inner, File(device, "Box/Box/inner.cbz").readBytes())
     }
 
+    /** A share, and another of its folder `Shelf`: one place reached two ways. */
+    private fun serveTwice() = Remotes.serve(listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2"))) { share ->
+        if (share.id == "s1") fake else FakeRemoteFs(File(shareDir, "Shelf"))
+    }
+
+    @Test
+    fun neverReplacesTheItemItselfReachedThroughAnotherShare() {
+        serveTwice()
+        val book = write(File(shareDir, "Shelf/a.cbz"), 40)
+        val one = write(File(shareDir, "Shelf/Series/001.cbz"), 50)
+        val inner = write(File(shareDir, "Shelf/Series/Series/002.cbz"), 60)
+        for (move in listOf(true, false)) {
+            for ((source, dir, name) in listOf(
+                Triple("/net/s1/Shelf/a.cbz", "/net/s2", "a.cbz"),
+                Triple("/net/s2/a.cbz", "/net/s1/Shelf", "a.cbz"),
+                Triple("/net/s1/Shelf/Series", "/net/s2", "Series"),
+                // Inside what it would replace.
+                Triple("/net/s1/Shelf/Series/Series", "/net/s2", "Series")
+            )) {
+                val e = assertThrows("$move $source", FileProblem::class.java) { Transfer(pause = {}).run(source, dir, name, move, replace = true) }
+                assertEquals(FileProblem.Kind.HOLDS_SOURCE, e.kind)
+                assertEquals(listOf("Series", "a.cbz"), names(File(shareDir, "Shelf")))
+                assertArrayEquals(book, File(shareDir, "Shelf/a.cbz").readBytes())
+                assertArrayEquals(one, File(shareDir, "Shelf/Series/001.cbz").readBytes())
+                assertArrayEquals(inner, File(shareDir, "Shelf/Series/Series/002.cbz").readBytes())
+            }
+        }
+        // Another item of that name is replaced as ever.
+        val other = write(File(shareDir, "a.cbz"), 70)
+        assertFalse(Transfer(pause = {}).run("/net/s1/a.cbz", "/net/s2", "a.cbz", move = true, replace = true).sourceLeft)
+        assertArrayEquals(other, File(shareDir, "Shelf/a.cbz").readBytes())
+        assertFalse(File(shareDir, "a.cbz").exists())
+    }
+
+    /** As a server listing its folders from a database does. */
+    @Test
+    fun anItemItsServerStillListsThoughItWentIsNotReplacedByItself() {
+        val book = write(File(shareDir, "Shelf/a.cbz"), 40)
+        serveTwice()
+        val stale = object : FileSpace by ShareSpace("s1") {
+            override fun stat(path: String) = Node("a.cbz", false, 40)
+        }
+        assertThrows(Exception::class.java) {
+            Transfer(spaceOf = { if (it.startsWith("/net/s1")) stale else ShareSpace("s2") }, pause = {}).run("/net/s1/Shelf/a.cbz", "/net/s2", "a.cbz", move = true, replace = true)
+        }
+        assertEquals(listOf("a.cbz"), names(File(shareDir, "Shelf")))
+        assertArrayEquals(book, File(shareDir, "Shelf/a.cbz").readBytes())
+    }
+
     @Test
     fun neverPutsAFolderInsideItself() {
         File(device, "Series/Sub").mkdirs()

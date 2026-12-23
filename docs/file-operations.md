@@ -202,6 +202,7 @@ Names already in the target folder are asked about once for all: **Replace / Kee
 - Skip pastes the others.
 - Two items of one name keep both.
 - A folder is replaced whole, never merged, and the dialog says so.
+- An item that is what it would replace, or is inside it, reached through another location (a share, and a share of one of its folders), is left alone, and the message says so.
 
 Names are checked again as each item's turn comes. A name taken since, or a Replace that would now replace another item than the one chosen, keeps both.
 

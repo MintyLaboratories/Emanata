@@ -5,7 +5,7 @@ import java.io.IOException
 /** Why a file operation on [name] stopped, for the user to be told plainly. */
 class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name") {
     enum class Kind {
-        /** What it would replace holds the item itself. */
+        /** What it would replace is the item itself, or holds it. */
         HOLDS_SOURCE,
 
         /** A link: links are not copied. */

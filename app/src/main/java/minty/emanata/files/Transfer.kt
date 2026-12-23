@@ -16,6 +16,8 @@ import java.util.concurrent.CancellationException
  * a move that copies (between spaces, or between the device's drives) also reads each
  * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied, so whatever came into a
  * folder meanwhile stays, and the folder with it. A move within one space is a rename.
+ * Two spaces may show one place (a share, and a share of a folder in it): an item that goes
+ * as what it would replace is set aside is that item, and both stay as they were.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
  * even around the folder itself. [progress] hears bytes done of the total, reading back
  * included; [alive] going false cancels at the next piece.
@@ -38,6 +40,9 @@ class Transfer(
 
     /** The source's files and folders copied so far, folders before what they hold. */
     private val copied = ArrayList<String>()
+
+    /** The first file copied; null when there was none. */
+    private var firstFile: String? = null
 
     /** The side names this transfer made, kept from [sweep] until it ends. */
     private val sides = ArrayList<String>()
@@ -87,7 +92,7 @@ class Transfer(
             discard(to, part)
             throw e
         }
-        commit(to, part, targetDir, name, existing != null)
+        commit(to, part, targetDir, name, existing != null) { checkApart(from, source, name) }
         if (!move) return Result(target)
         return Result(target, sourceLeft = !removeCopied(from))
     }
@@ -160,13 +165,24 @@ class Transfer(
         return Result(target)
     }
 
-    /** Renames the complete copy [part] to [name], setting aside what it replaces until then. */
-    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean) {
+    /**
+     * Fails when [source] went from [space] as the item [name] was set aside: they are one, or
+     * that item holds it, reached another way.
+     */
+    private fun checkApart(space: FileSpace, source: String, name: String) {
+        if (space.stat(source) == null) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
+        // A server may go on listing what went past it; opening it tells.
+        firstFile?.let { path -> space.open(path).use { it.read() } }
+    }
+
+    /** Renames the complete copy [part] to [name], setting aside what it replaces until then; [whileAside] throws to have that back. */
+    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean, whileAside: () -> Unit) {
         val target = child(targetDir, name)
         val old = if (replace) sideName(space, targetDir, name, OLD) else null
         try {
             if (old != null) check(space.rename(target, old)) { "Could not set $target aside" }
             try {
+                if (old != null) whileAside()
                 check(space.rename(part, target)) { "Could not rename $part" }
             } catch (e: Throwable) {
                 if (old != null) runCatching { space.rename(old, target) }
@@ -206,6 +222,7 @@ class Transfer(
         if (!node.isDirectory) {
             copyFile(from, source, node, to, target, verify)
             copied += source
+            if (firstFile == null) firstFile = source
             return
         }
         to.mkdir(target)

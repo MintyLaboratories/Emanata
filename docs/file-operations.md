@@ -312,7 +312,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### The dialog
 
-- It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages."
+- It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages".
 - **Skip hidden pages** (off each time) leaves out the pages hidden with Hide this page. That part can't be reversed.
 - **Embed metadata** and **Review…**: see [Embed metadata](#embed-metadata).
 

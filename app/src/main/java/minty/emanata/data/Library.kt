@@ -1131,9 +1131,10 @@ class Library(context: Context) {
      * page's with its own. Identical images are told apart by the name a row was kept under.
      * What [to] kept of these before is replaced. Images [shared] by copies elsewhere keep
      * their favorites and bookmarks, the book taking copies of them; the images keep the
-     * rest, for copies elsewhere. Written to disk before it returns.
+     * rest, for copies elsewhere. With [keep] the folder stays, and it and its images keep all
+     * they had, the book taking copies. Written to disk before it returns.
      */
-    fun carryFolder(folder: String, pages: List<BookRef?>, to: BookRef, pageCount: Int, shared: Set<BookId> = emptySet()) {
+    fun carryFolder(folder: String, pages: List<BookRef?>, to: BookRef, pageCount: Int, shared: Set<BookId> = emptySet(), keep: Boolean = false) {
         synchronized(LOCK) {
             val toHex = to.id.hex
             val at = HashMap<BookId, MutableList<Int>>()
@@ -1144,7 +1145,7 @@ class Library(context: Context) {
                 return all.firstOrNull { File(pages[it]!!.path).name == name } ?: all.first()
             }
             fun ofFolder(t: String) = t == folder || bookToken(t)?.let { it in at } == true
-            fun keeps(t: String) = bookToken(t)?.let { it in shared } == true
+            fun keeps(t: String) = keep || bookToken(t)?.let { it in shared } == true
             val e = sp.edit()
             val favorites = readStringList(KEY_FAVORITES)
             val token = tokenOf(to.id)
@@ -1203,7 +1204,7 @@ class Library(context: Context) {
                 val id = BookId.parse(o.optString("id"))
                 val p = pageOf(id, o.optString("name"))
                 if (p != null && markPlace < 0) markPlace = others.size
-                if (p == null || id in shared) others += o
+                if (p == null || keep || id in shared) others += o
                 if (p == null) continue
                 val page = shown(p)
                 val there = moved[page]

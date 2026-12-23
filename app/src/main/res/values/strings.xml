@@ -1705,7 +1705,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="surround_black">Black</string>
     <string name="surround_white">White</string>
     <string name="surround_theme">Theme</string>
-    <string name="surround_theme_desc">The theme\'s background color</string>
+    <string name="surround_theme_desc">The theme\'s background color and image</string>
     <string name="surround_page">Page colors</string>
     <string name="surround_page_desc">A gradient from each page\'s own edges; black in Continuous</string>
     <string name="pref_auto_next">Auto next chapter</string>

@@ -103,6 +103,10 @@ class SmbFs(private val share: Share) : RemoteFs {
     @Volatile
     private var overSmb2 = false
 
+    /** True once only encrypting let the app in ([open]): later connections encrypt from the start. */
+    @Volatile
+    private var encrypted = false
+
     override fun list(path: String): List<RemoteStat> = Timing.span("smb list") {
         call { d ->
             d.list(smbPath(path))
@@ -501,14 +505,23 @@ class SmbFs(private val share: Share) : RemoteFs {
      * grants an anonymous session SMBJ cannot use (Samba leaves such sessions unflagged, so
      * SMBJ derives SMB 3 keys from a session key there is none of), the share is reached
      * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
-     * next connection back to SMB 3.
+     * next connection back to SMB 3. A user whose password was not what was turned down is
+     * tried once more encrypting everything, as a host or share requiring it answers the
+     * same way as one denying access; not offered at first, as reading is slower so.
      */
     private fun open(wait: Long, span: String): Parts {
         if (!overSmb2) {
             try {
-                return attempt(wait, span, smb2 = false)
+                return attempt(wait, span, smb2 = false, encrypt = encrypted)
             } catch (e: AnonymousOverSmb2) {
                 Timing.mark("smb anonymous over SMB 2")
+            } catch (e: MaybeEncrypted) {
+                try {
+                    return attempt(wait, span, smb2 = false, encrypt = true).also { encrypted = true }
+                } catch (again: MaybeEncrypted) {
+                    encrypted = false
+                    throw RemoteException(RemoteException.Reason.DENIED, e.message)
+                }
             }
         }
         try {
@@ -524,8 +537,8 @@ class SmbFs(private val share: Share) : RemoteFs {
      * Connects and signs in once ([open]): anonymously over SMB 2 alone when [smb2], a host
      * refusing SMB 2 then failing as one that lets no guest in, as SMB 3 let none in either.
      */
-    private fun attempt(wait: Long, span: String, smb2: Boolean): Parts {
-        val own = SMBClient(config(wait, smb2Only = smb2))
+    private fun attempt(wait: Long, span: String, smb2: Boolean, encrypt: Boolean = false): Parts {
+        val own = SMBClient(config(wait, smb2Only = smb2, encrypt = encrypt))
         var c: Connection? = null
         try {
             c = Timing.span(span) {
@@ -578,7 +591,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         runCatching { Log.i(TAG, summary) }
         throw when (afterRefusals(named, dialect?.isSmb3x == true, failures.map { it.first })) {
             Then.NO_SHARE -> RemoteException(RemoteException.Reason.NO_SHARE, summary)
-            Then.DENIED -> RemoteException(RemoteException.Reason.DENIED, summary)
+            Then.DENIED ->
+                if (dialect?.isSmb3x == true && failures.all { (it.second as? SMBApiException)?.status == NtStatus.STATUS_ACCESS_DENIED }) MaybeEncrypted(summary)
+                else RemoteException(RemoteException.Reason.DENIED, summary)
             Then.NO_GUEST -> RemoteException(RemoteException.Reason.NO_GUEST, summary)
             Then.ANONYMOUS_OVER_SMB2 -> AnonymousOverSmb2(summary)
             Then.LAST_FAILURE -> failures.last().second
@@ -587,6 +602,9 @@ class SmbFs(private val share: Share) : RemoteFs {
 
     /** Signing in without a user name failed only as SMBJ cannot use an anonymous SMB 3 session ([open]). */
     private class AnonymousOverSmb2(message: String) : Exception(message)
+
+    /** Access denied over SMB 3 to a user the host did not call unknown: it may take encrypted requests only ([open]). */
+    private class MaybeEncrypted(message: String) : Exception(message)
 
     /** The failure to repeat instead of connecting: a refusal until [retry], else one from the last [Remotes.QUIET_MS]. */
     private fun remembered(): RemoteException? = synchronized(lock) {
@@ -1044,9 +1062,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         /**
          * A connection's settings: its own client id, so the host never takes two connections
          * for one client; connecting and each request waited on for up to [answerMs]; SMB 2.1
-         * and 2.0.2 alone when [smb2Only].
+         * and 2.0.2 alone when [smb2Only]; everything encrypted when [encrypt], where the host can.
          */
-        internal fun config(answerMs: Long, smb2Only: Boolean = false): SmbConfig =
+        internal fun config(answerMs: Long, smb2Only: Boolean = false, encrypt: Boolean = false): SmbConfig =
             SmbConfig.builder()
                 .apply { if (smb2Only) withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2) }
                 .withClientGuid(UUID.randomUUID())
@@ -1061,7 +1079,7 @@ class SmbFs(private val share: Share) : RemoteFs {
                 // server ended closes itself.
                 .withSoTimeout(0, TimeUnit.SECONDS)
                 .withSigningRequired(false)
-                .withEncryptData(false)
+                .withEncryptData(encrypt)
                 .withMultiProtocolNegotiate(false)
                 .withDfsEnabled(false)
                 .build()

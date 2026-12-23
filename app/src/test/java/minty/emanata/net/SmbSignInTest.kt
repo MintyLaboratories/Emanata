@@ -84,6 +84,26 @@ class SmbSignInTest {
         assertNull(anonymously(listOf(SMB_3_1_1), Answer(flags = FLAG_ANONYMOUS)))
     }
 
+    /** A share taking encrypted requests only denies access as any other: tried once more encrypting, never after a wrong password. */
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aUserDeniedAccessIsTriedOnceMoreEncrypting() {
+        for ((server, offers) in listOf(
+            FakeSmbServer(listOf(SMB_3_1_1), sessions = { Answer() }, trees = { false }) to listOf(false, true),
+            FakeSmbServer(listOf(SMB_3_0_2), sessions = { Answer(STATUS_ACCESS_DENIED) }) to listOf(false, true),
+            FakeSmbServer(listOf(SMB_3_1_1), sessions = { Answer(STATUS_LOGON_FAILURE) }) to listOf(false),
+            FakeSmbServer(listOf(SMB_2_1), sessions = { Answer() }, trees = { false }) to listOf(false)
+        )) server.use {
+            val fs = SmbFs(share(server.port, "user", "secret"))
+            repeat(2) {
+                val e = failure { fs.stat("probe") }
+                assertEquals(RemoteException.Reason.DENIED, e.reason)
+                assertTrue(e.lasting)
+            }
+            assertEquals(offers, server.encrypts)
+            fs.close()
+        }
+    }
+
     @Test(timeout = Waits.LIVENESS_MS)
     fun aBlankUserReachesASambaGuestShareOverSmb3AsAGuest() {
         for (dialect in listOf(SMB_3_1_1, SMB_3_0_2)) {

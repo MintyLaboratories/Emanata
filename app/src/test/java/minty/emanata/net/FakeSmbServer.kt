@@ -45,6 +45,9 @@ internal class FakeSmbServer(
     enum class Drop { NONE, BEFORE, AFTER }
 
     val events = CopyOnWriteArrayList<String>()
+
+    /** Whether each connection offered to encrypt, in order. */
+    val encrypts = CopyOnWriteArrayList<Boolean>()
     val connections = AtomicInteger()
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val sockets = CopyOnWriteArrayList<Socket>()
@@ -146,6 +149,7 @@ internal class FakeSmbServer(
         val offered = List(count) { r.getShort(100 + 2 * it).toInt() and 0xFFFF }
         val dialect = dialects.firstOrNull { it in offered }
         events += "negotiate ${offered.joinToString(",") { hex(it) }} -> ${dialect?.let(::hex) ?: "none"}"
+        encrypts += r.getInt(64 + 8) and CAP_ENCRYPTION != 0
         dialect ?: return error(STATUS_NOT_SUPPORTED, NEGOTIATE, messageId, 0)
         val smb311 = dialect == 0x0311
         return packet(0, NEGOTIATE, messageId, 0) {
@@ -286,6 +290,7 @@ internal class FakeSmbServer(
         private const val STATUS_USER_SESSION_DELETED = 0xC0000203L
         private const val STATUS_OBJECT_NAME_NOT_FOUND = 0xC0000034L
 
+        private const val CAP_ENCRYPTION = 0x40
         private const val NEGOTIATE = 0
         private const val SESSION_SETUP = 1
         private const val LOGOFF = 2

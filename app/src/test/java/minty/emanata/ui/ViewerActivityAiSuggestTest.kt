@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import androidx.viewpager2.widget.ViewPager2
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import minty.emanata.R
@@ -394,10 +395,12 @@ class ViewerActivityAiSuggestTest {
         }
     }
 
-    @Test
-    fun aDirectionFoundLatePicksTheMangaCleanup() {
+    /**
+     * Opens a book of low-quality pages behind a wraparound cover, whose direction, right to left,
+     * is found after its first page shows, once [meanwhile] ran on the settled rest of the open.
+     */
+    private fun openFoundLate(meanwhile: (ActivityController<ViewerActivity>) -> Unit = {}, then: (ActivityController<ViewerActivity>) -> Unit) {
         val detector = Thumbs.detector
-        // The cover is looked at after the first page shows, held until the pages were judged.
         val look = CountDownLatch(1)
         Thumbs.clear(context)
         try {
@@ -412,14 +415,70 @@ class ViewerActivityAiSuggestTest {
             idleUntil("the scans under way") { viewer.scansStarted }
             pass(500)
             assertNull("nothing said before the direction is known", said(viewer))
+            meanwhile(c)
             look.countDown()
             settle(viewer)
-            assertEquals(ChainKind.MANGA, viewer.aiKindRun())
-            assertEquals(context.getString(R.string.ai_suggest_ask, ModelNames.short(BuiltInModels.QUICK_MANGA)), said(viewer))
+            then(c)
         } finally {
             look.countDown()
             Thumbs.detector = detector
             Thumbs.clear(context)
+        }
+    }
+
+    private val quickManga = BuiltInModels.QUICK_MANGA
+    private val askedManga = context.getString(R.string.ai_suggest_ask, ModelNames.short(quickManga))
+
+    @Test
+    fun aDirectionFoundLatePicksTheMangaCleanup() = openFoundLate { c ->
+        assertEquals(ChainKind.MANGA, c.get().aiKindRun())
+        assertEquals(askedManga, said(c.get()))
+    }
+
+    private fun turnAPage(c: ActivityController<ViewerActivity>) {
+        c.get().findViewById<ViewPager2>(R.id.viewer_pager).setCurrentItem(1, false)
+        idle()
+    }
+
+    @Test
+    fun aDirectionFoundOncePagesTurnedPicksTheCleanupOfTheNextOpen() {
+        prefs.aiSuggest = AiSuggest.AUTO
+        openFoundLate(::turnAPage) { c ->
+            val viewer = c.get()
+            assertEquals("read on as it opened", ChainKind.OTHER, viewer.aiKindRun())
+            assertEquals(context.getString(R.string.ai_suggest_used, ModelNames.short(quickManga)), said(viewer))
+            assertEquals(AiPicks(mapOf(AiStep.ARTIFACTS to quickManga.id)), picks())
+            val next = open(viewer.intent.getStringExtra(ViewerActivity.EXTRA_PATH)!!).get()
+            assertEquals(ChainKind.MANGA, next.aiKindRun())
+        }
+    }
+
+    @Test
+    fun aDirectionPickedOverOneFoundLateDecidesTheCleanup() = openFoundLate({
+        turnAPage(it)
+        it.windowFocusChanged(false)
+    }) { c ->
+        ReaderSheet(c.get()).tap(R.id.btn_dir_rtl).tap(R.id.btn_dir_ltr).dialog.dismiss()
+        c.windowFocusChanged(true)
+        idle()
+        assertEquals(asked, said(c.get()))
+    }
+
+    @Test
+    fun aDirectionFoundLateLeavesTheChainThatCleansUp() {
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id, ChainKind.OTHER)
+        openFoundLate { c ->
+            assertEquals(ChainKind.MANGA, c.get().aiKindRun())
+            assertEquals(askedManga, said(c.get()))
+        }
+    }
+
+    @Test
+    fun aDirectionFoundLateMovesToAChainThatCleansUp() {
+        prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id, ChainKind.MANGA)
+        openFoundLate(::turnAPage) { c ->
+            assertEquals(ChainKind.OTHER, c.get().aiKindRun())
+            assertNull(said(c.get()))
         }
     }
 

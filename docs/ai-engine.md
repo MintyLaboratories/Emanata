@@ -158,7 +158,7 @@ The item finished when the processed version of each page that needed a run show
 
 - `PageSource.pageHead` reads the first 64 KB of three pages from the middle on. On a share, zip, RAR and tar books fetch little more than that per page; a 7z's reads grow as any stream's.
 - `JpegTables` and `JpegQuality` estimate each page's quality from its luma table. More than half must be below 90. A page that is no JPEG, or whose tables lie past its first 64 KB, counts as fine. The limit of 90 is a chosen one.
-- The direction may still be found after the book opens; the suggestion waits for it, since it decides between the two cleanups.
+- The direction may still be found after the book opens; the suggestion waits for it, since it decides the default chain and so the cleanup. Found after a page was turned, it holds from the next open on, and so already for the suggestion.
 - A model used is stored as the folder's pick at artifact removal (`Library.folderAiPicks`). A folder row with no step picked does not count as models of its own. No and Undo set `Library.aiSuggestDeclined`.
 - The checks run again when the bar can show: it waits while the window has no focus or another bar is up.
 

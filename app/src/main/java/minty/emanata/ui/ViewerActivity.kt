@@ -489,6 +489,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The direction the open book's contents suggest, when "Detect reading direction" looked. */
     private var detection: DirectionDetection.Detected? = null
 
+    /** The direction found for the open book too late to turn it ([detectAfterOpen]): its next open reads in it. */
+    private var detectionNext: DirectionDetection.Detected? = null
+
     /** True while [readingDir] is [detection]'s rather than a setting's. */
     private var detectedActive = false
 
@@ -1467,6 +1470,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         hideHintNow()
         backPage = -1
         detection = null
+        detectionNext = null
         slices = null
         slicesChecked = false
         layoutPicked = false
@@ -1845,7 +1849,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * read first (read with the library's facts, through its own file handle, and kept for
      * them), then a wraparound cover's front half its barcode and text agree on. The book turns to the direction found
      * while the reader is still where it opened and has not chosen one; otherwise the
-     * finding waits for the next open.
+     * finding waits for the next open ([detectionNext]).
      */
     private fun detectAfterOpen(book: File, src: PageSource, before: BookDirection.Contents) {
         val openedAt = currentIndex
@@ -1875,8 +1879,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 ensureActive()
                 DirectionDetection.withCover(contents, front)
             }
-            if (source !== src || file != book || choices != directionChoices || currentIndex != openedAt) return@launch
+            if (source !== src || file != book || choices != directionChoices) return@launch
             if (!prefs.detectDirection || folderDirection() || found == detection) return@launch
+            if (currentIndex != openedAt) {
+                detectionNext = found
+                return@launch
+            }
             detection = found
             showDetection()
             noteDetection()
@@ -2942,6 +2950,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
         // Its buttons act on the chapter just read.
         suggestFor = null
+        detectionNext = null
         note.dismiss()
         // The chapter just read is done: record it before moving on.
         currentIndex = (boundary - 1).coerceAtLeast(0)
@@ -4392,8 +4401,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun aiKindFolder(): String? = favoriteFile()?.parent
 
     /** The default chain the open book runs without picks of its own: its own kind, its folder's, else by its direction on screen. */
-    private fun aiKind(): ChainKind =
-        ChainKind.resolve(bookId?.let(library::chainKind), aiKindFolder()?.let(library::folderChainKind), readingDir == "rtl")
+    private fun aiKind(): ChainKind = aiKindIn(readingDir)
+
+    /** [aiKind] with the book read in [dir]. */
+    private fun aiKindIn(dir: String): ChainKind =
+        ChainKind.resolve(bookId?.let(library::chainKind), aiKindFolder()?.let(library::folderChainKind), dir == "rtl")
+
+    /** [aiKind] as the book's next open has it: in the direction found too late to turn this one ([detectionNext]), if any. */
+    private fun aiKindNext(): ChainKind {
+        val found = detectionNext?.takeIf { prefs.detectDirection && !folderDirection() && slices == null && !tallStripOn() }
+        return aiKindIn(found?.direction?.key ?: readingDir)
+    }
 
     /** [aiKind] of the next chapter laid in behind this one, which reads in this one's direction. */
     private fun stripAheadKind(): ChainKind =
@@ -4751,23 +4769,24 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private val suggestedFolders = HashSet<String>()
 
     /**
-     * Judges [book] by the starts of a few of its pages ([AiSuggestion]) and suggests cleaning
-     * them up, once a late finding of its direction settled which chain, and so which cleanup, it runs.
-     * Nothing is read where nothing may be suggested ([suggestionFolder]).
+     * Once a late finding of [book]'s direction settled which default chain it runs, judges it by
+     * the starts of a few of its pages ([AiSuggestion]) and suggests cleaning them up. Nothing is
+     * read where nothing may be suggested ([suggestionFolder]).
      */
     private fun suggestAi(book: File, src: PageSource) {
         suggestJob?.cancel()
         suggestFor = null
-        if (suggestionFolder(book, src) == null) return
         suggestJob = lifecycleScope.launch {
+            directionSettled()
+            if (source !== src || file != book || suggestionFolder(book, src) == null) return@launch
             val heads = withContext(AppDispatchers.io) {
                 AiSuggestion.pages(src.pageCount).map { page ->
                     ensureActive()
                     src.pageHead(page)
                 }
             }
-            // A detection may start another as it ends ([redetect]).
-            while (true) (lateDetectionJob?.takeIf { it.isActive } ?: break).join()
+            // Detected again meanwhile ([redetect]).
+            directionSettled()
             if (source !== src || file != book) return@launch
             if (!AiSuggestion.worthCleaning(heads)) return@launch
             suggestFor = suggestionFolder(book, src)
@@ -4775,21 +4794,30 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
+    /** Waits until no detection of the open book's direction runs: one may start another as it ends ([redetect]). */
+    private suspend fun directionSettled() {
+        while (true) (lateDetectionJob?.takeIf { it.isActive } ?: return).join()
+    }
+
     /**
-     * The folder a model may be suggested for as [book] is read; null while suggestions or AI
-     * processing are off, for a book or folder with models of its own, a folder suggestions were
-     * turned down for or that this reader asked about, a chain that removes artifacts already, and
-     * a book whose pages take no AI (PDF), or cost too much to read now: a solid archive, or while
-     * background reads are held back ([Thrift.pausedScans], [sharedHeld]).
+     * The folder a model may be suggested for as [book] is read ([suggestible]); null for one this
+     * reader asked about, and for a book whose pages take no AI (PDF), or cost too much to read
+     * now: a solid archive, or while background reads are held back ([Thrift.pausedScans], [sharedHeld]).
      */
     private fun suggestionFolder(book: File, src: PageSource): String? {
-        if (prefs.aiSuggest == AiSuggest.OFF || !prefs.aiEnabled || src.isVector || !src.cheapSizes) return null
-        if (applied.thrift.pausedScans || sharedHeld(book)) return null
-        val folder = aiKindFolder() ?: return null
-        if (folder in suggestedFolders || library.aiSuggestDeclined(folder)) return null
-        if (aiOwn() != null || !aiOfFolder()?.ids.isNullOrEmpty()) return null
-        return folder.takeIf { aiShown().models.none { it.step == AiStep.ARTIFACTS } }
+        if (src.isVector || !src.cheapSizes || applied.thrift.pausedScans || sharedHeld(book)) return null
+        return aiKindFolder()?.takeIf { it !in suggestedFolders && suggestible(it) }
     }
+
+    /**
+     * True while the settings and picks leave a cleanup to suggest for [folder], the open book's:
+     * suggestions and AI processing on, suggestions not turned down for it, no models of the
+     * folder's or the book's own, and no artifact removal in the default chain it runs ([aiKindNext]).
+     */
+    private fun suggestible(folder: String): Boolean =
+        prefs.aiSuggest != AiSuggest.OFF && prefs.aiEnabled && !library.aiSuggestDeclined(folder) &&
+            aiOwn() == null && aiOfFolder()?.ids.isNullOrEmpty() &&
+            AiPicks.of(prefs, aiKindNext()).models.none { it.step == AiStep.ARTIFACTS }
 
     /**
      * Suggests the cleanup for the folder found ([suggestFor]), if it still holds, in [note]'s bar:
@@ -4805,7 +4833,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         if (suggestionFolder(book, src) != folder) return
         suggestedFolders += folder
-        val model = AiSuggestion.cleanup(aiKind())
+        val model = AiSuggestion.cleanup(aiKindNext())
         val was = library.folderAiPicks(folder)
         fun use() {
             library.setFolderAiPicks(folder, AiPicks().with(model.step, model.id))

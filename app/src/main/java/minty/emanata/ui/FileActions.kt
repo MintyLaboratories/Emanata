@@ -37,6 +37,7 @@ import minty.emanata.net.WriteBack
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.asSentence
 import minty.emanata.util.listed
 import java.io.File
 import java.util.Locale
@@ -403,7 +404,8 @@ internal class FileActions(
             val away = paths.all { stays(it, writeBack.writeBack()) }
             val text = if (folders.size == 1) if (away) R.string.pack_message_away_one else R.string.pack_message_one
             else if (away) R.string.pack_message_away else R.string.pack_message
-            return activity.getString(text) + if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
+            if (!compacted) return activity.getString(text)
+            return listOf(text, R.string.compact_warning).joinToString("\n\n") { activity.getString(it).asSentence(activity) }
         }
         fun tellTime() = TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(plans, compacted, writeBack.writeBack()))
         var telling = tellTime()
@@ -872,6 +874,8 @@ internal class FileActions(
 
     /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
     private fun withPlaces(text: String, kind: FileWork.Kind, summary: FileWork.Summary): String {
+        // A reason's closing period goes after all of it.
+        if (text.last() in ".。") return withPlaces(text.dropLast(1), kind, summary).asSentence(activity)
         val res = activity.resources
         val kept = summary.originalsKept
         val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
@@ -909,7 +913,8 @@ internal class FileActions(
     private fun tellStopped(text: String, outcome: FileWork.Outcome.Failed) {
         val others = outcome.summary?.stopped.orEmpty().filter { it !== outcome.error }.map(::describe).distinct()
         val pages = outcome.summary?.let { pagesText(it, FileWork.Kind.UPSCALE) }
-        tellIn(R.string.upscale_stopped_title, (listOf(text) + others + listOfNotNull(pages)).joinToString("\n\n"))
+        val why = if (others.isEmpty() && pages == null) listOf(text) else (listOf(text) + others).map { it.asSentence(activity) }
+        tellIn(R.string.upscale_stopped_title, (why + listOfNotNull(pages)).joinToString("\n\n"))
     }
 
     private fun tellIn(title: Int, text: String) {

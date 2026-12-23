@@ -30,6 +30,7 @@ import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import minty.emanata.util.Locales
+import minty.emanata.util.asSentence
 import minty.emanata.util.listed
 import java.util.EnumMap
 import kotlin.math.roundToInt
@@ -312,7 +313,7 @@ class ModelPicker(
             })
             val padding = context.resources.getDimensionPixelSize(R.dimen.ai_model_rating_padding)
             setPadding(0, padding, 0, padding)
-            contentDescription = said(label, halves).let { if (hint == null) it else context.getString(R.string.ai_rating_explained, it, hint) }
+            contentDescription = said(label, halves).let { if (hint == null) it else context.getString(R.string.ai_rating_explained, it, hint.asSentence(context)) }
             ViewCompat.setScreenReaderFocusable(this, true)
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             if (hint != null) TooltipCompat.setTooltipText(this, hint)

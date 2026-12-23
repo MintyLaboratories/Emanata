@@ -79,6 +79,10 @@ object Locales {
     }
 }
 
+/** This text as a sentence beside others: with a closing period, unless it ends with one, or its like, already. */
+fun String.asSentence(context: Context): String =
+    if (isEmpty() || last() in ".!?…:。！？：") this else context.getString(R.string.sentence_ended, this)
+
 /** These as one text in the app's language: "Sort, Filter, Search". */
 fun <T> Iterable<T>.listed(context: Context, text: (T) -> CharSequence = { it.toString() }): String =
     joinToString(context.getString(R.string.list_separator), transform = text)

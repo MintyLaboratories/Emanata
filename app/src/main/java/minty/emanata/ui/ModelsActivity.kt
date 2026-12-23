@@ -65,6 +65,7 @@ import minty.emanata.ai.UserModel
 import minty.emanata.ai.UserModels
 import minty.emanata.data.Prefs
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.asSentence
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -308,7 +309,7 @@ object ModelText {
         if (files.installed) return CoverTextRow(title, details, context.getString(R.string.cover_text_in_use))
         return when (val d = files.state) {
             is DownloadState.Running -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_downloading, d.percent), progress = d.percent)
-            is DownloadState.Failed -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_failed, failure(context, d.failure)), download = true)
+            is DownloadState.Failed -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_failed, failure(context, d.failure).asSentence(context)), download = true)
             null -> CoverTextRow(
                 title, details,
                 context.getString(

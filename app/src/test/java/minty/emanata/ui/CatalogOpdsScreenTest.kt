@@ -345,7 +345,7 @@ class CatalogOpdsScreenTest {
             assertEquals(context.getString(R.string.share_http_warning), layout(R.id.catalog_address_layout).helperText)
             type(R.id.catalog_address, "https://ann@books.example/opds")
             save()
-            assertEquals("Not a web address. The user and password have fields of their own", layout(R.id.catalog_address_layout).error)
+            assertEquals("Not a web address. The user and password have fields of their own.", layout(R.id.catalog_address_layout).error)
             dismiss()
         }
         assertEquals(address, store.get("s1")!!.path)

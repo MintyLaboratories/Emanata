@@ -9,6 +9,8 @@
     <string name="list_separator">", "</string>
     <!-- Two whole sentences, one after the other. -->
     <string name="two_sentences">%1$s %2$s</string>
+    <!-- Ends a sentence that has no period of its own, where others are beside it. -->
+    <string name="sentence_ended">%1$s.</string>
     <string name="settings">Settings</string>
     <string name="about">About</string>
     <!-- %1$s: the version, as "1.0.0". -->
@@ -176,12 +178,12 @@
     <string name="opds_add_title">Add OPDS catalog</string>
     <string name="opds_edit_title">Edit OPDS catalog</string>
     <string name="opds_address_hint">The catalog\'s OPDS address, as its server shows it</string>
-    <!-- %1$s: the server, as "https://books.example:443/…". -->
+    <!-- %1$s: the server, as "https://books.example:443/…"; no period after it, which would read as part of it. -->
     <string name="opds_address_keep">Blank keeps the saved address at %1$s</string>
     <string name="opds_address_lost">The saved address can no longer be read; enter it again. It was at %1$s</string>
     <string name="opds_user_hint">Blank when the server asks for none</string>
     <string name="opds_problem_empty">Enter the catalog\'s address</string>
-    <string name="opds_problem_address">Not a web address. The user and password have fields of their own</string>
+    <string name="opds_problem_address">Not a web address. The user and password have fields of their own.</string>
     <string name="opds_problem_insecure">Use https://; plain http:// reaches only your own network</string>
     <!-- %1$s: the catalog\'s name. -->
     <string name="catalog_not_opds">%1$s isn\'t an OPDS catalog: check its address</string>
@@ -230,7 +232,7 @@
     <string name="catalog_download_which">Several books are here: long-press one to download it</string>
     <!-- How lists show the folder "!Downloaded", where books of online catalogs go; the folder keeps its name on storage. -->
     <string name="downloaded_folder">Downloaded</string>
-    <string name="download_blocked">Download blocked on a metered connection. See Settings › Network</string>
+    <string name="download_blocked">Download blocked on a metered connection. See Settings › Network.</string>
     <string name="download_large_title">Large download on a metered connection</string>
     <!-- %1$s: a book; %2$s: its size. -->
     <string name="download_large_msg">%1$s is %2$s. Downloading it on this metered connection may use that much data.</string>
@@ -247,7 +249,7 @@
     <!-- The app in the list of apps to share text with. -->
     <string name="archive_link_label">Open Internet Archive link</string>
     <string name="archive_link_none">Not an Internet Archive link</string>
-    <string name="archive_link_blocked">Link not opened: blocked on a metered connection. See Settings › Network</string>
+    <string name="archive_link_blocked">Link not opened: blocked on a metered connection. See Settings › Network.</string>
     <string name="archive_link_title">Open from the Internet Archive?</string>
     <string name="archive_link_msg">This adds the Internet Archive to your libraries, then asks archive.org for what the link names</string>
     <string name="catalog_following">Opening the link…</string>
@@ -365,7 +367,7 @@
     <string name="search_open_overlay">An overlay over the app</string>
     <string name="search_open_browser">The browser app</string>
     <string name="pref_site_icons_ddg">Site icons from DuckDuckGo</string>
-    <string name="pref_site_icons_ddg_summary">For sites without their own icon. Tells DuckDuckGo which sites you search</string>
+    <string name="pref_site_icons_ddg_summary">For sites without their own icon. Tells DuckDuckGo which sites you search.</string>
     <string name="search_in_files">Files</string>
     <!-- %1$s: a search site, or Files. -->
     <string name="search_in">Search in: %1$s</string>
@@ -449,8 +451,8 @@
     <string name="missing_checking">Checking books not found yet: %1$d of %2$d</string>
     <string name="missing_none">Every book your library keeps is still there</string>
     <plurals name="missing_found">
-        <item quantity="one">%1$d book was found nowhere.</item>
-        <item quantity="other">%1$d books were found nowhere.</item>
+        <item quantity="one">%1$d book was found nowhere</item>
+        <item quantity="other">%1$d books were found nowhere</item>
     </plurals>
     <!-- %1$s: the locations, as a list. -->
     <string name="missing_skipped">Not reached: %1$s. Books last seen there are kept.</string>
@@ -509,12 +511,12 @@
     </plurals>
     <string name="dupes_stopped">Exact copies: stopped before every file was checked</string>
     <plurals name="dupes_metered">
-        <item quantity="one">Exact copies: %1$d file on a share not checked. Skipped on a metered connection</item>
-        <item quantity="other">Exact copies: %1$d files on shares not checked. Skipped on a metered connection</item>
+        <item quantity="one">Exact copies: %1$d file on a share not checked. Skipped on a metered connection.</item>
+        <item quantity="other">Exact copies: %1$d files on shares not checked. Skipped on a metered connection.</item>
     </plurals>
     <plurals name="dupes_slow">
-        <item quantity="one">Exact copies: %1$d file on a share not checked. Skipped on a slow share</item>
-        <item quantity="other">Exact copies: %1$d files on shares not checked. Skipped on slow shares</item>
+        <item quantity="one">Exact copies: %1$d file on a share not checked. Skipped on a slow share.</item>
+        <item quantity="other">Exact copies: %1$d files on shares not checked. Skipped on slow shares.</item>
     </plurals>
     <string name="dupes_similar">Similar books (probable)</string>
     <!-- %1$d: books compared; %2$d: all of them, which picks the form. -->
@@ -533,12 +535,12 @@
         <item quantity="other">Similar books: %1$d of %2$d books not compared yet</item>
     </plurals>
     <plurals name="similar_metered">
-        <item quantity="one">Similar books: %1$d book on a share not compared. Skipped on a metered connection; Compare reads it</item>
-        <item quantity="other">Similar books: %1$d books on shares not compared. Skipped on a metered connection; Compare reads them</item>
+        <item quantity="one">Similar books: %1$d book on a share not compared. Skipped on a metered connection; Compare reads it.</item>
+        <item quantity="other">Similar books: %1$d books on shares not compared. Skipped on a metered connection; Compare reads them.</item>
     </plurals>
     <plurals name="similar_slow">
-        <item quantity="one">Similar books: %1$d book on a share not compared. Skipped on a slow share; Compare reads it</item>
-        <item quantity="other">Similar books: %1$d books on shares not compared. Skipped on slow shares; Compare reads them</item>
+        <item quantity="one">Similar books: %1$d book on a share not compared. Skipped on a slow share; Compare reads it.</item>
+        <item quantity="other">Similar books: %1$d books on shares not compared. Skipped on slow shares; Compare reads them.</item>
     </plurals>
     <!-- %2$s: the file's size. -->
     <plurals name="similar_pages">
@@ -947,7 +949,7 @@
     <string name="upscale_effort">Effort · %1$d</string>
     <string name="upscale_advanced_hint">Higher quality makes larger files. Higher effort takes longer for smaller ones.</string>
     <string name="upscale_in_place_folder_hint">A folder of images becomes a CBZ. In place, the folder is removed; off, it stays.</string>
-    <!-- %1$s: why, as a sentence. -->
+    <!-- %1$s: why, as a sentence with its period. -->
     <string name="upscale_not_started">Not started. %1$s</string>
     <plurals name="upscaled_count">
         <item quantity="one">Upscaled %1$d book</item>
@@ -977,12 +979,12 @@
     <string name="unenlarged_broken">These pages failed and were kept as they were. The original is still there: upscale it again, or with another model, to try them once more:</string>
     <string name="upscale_stopped_title">Upscale didn\'t finish</string>
     <!-- %1$s: the book. -->
-    <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model</string>
+    <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model.</string>
     <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
     <string name="upscale_no_model">No AI model that enlarges is chosen</string>
-    <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try</string>
+    <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try.</string>
     <!-- %1$s: the book. -->
-    <string name="upscale_not_encoded">Upscaled pages of %1$s couldn\'t be made into JPEG XL, so it stays as it was. Try again later</string>
+    <string name="upscale_not_encoded">Upscaled pages of %1$s couldn\'t be made into JPEG XL, so it stays as it was. Try again later.</string>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
     <string name="rebuild_no_books">No books in the folders selected</string>
@@ -1027,7 +1029,7 @@
     <string name="convert_saved_in">New files of books on shares go to %1$s; the books there stay as they are</string>
     <!-- %1$s: a folder on the device. -->
     <string name="convert_saved_in_packed">CBZs of folders on shares go to %1$s; the folders there stay as they are</string>
-    <string name="convert_blocked">Convert blocked on a metered connection. See Settings › Network</string>
+    <string name="convert_blocked">Convert blocked on a metered connection. See Settings › Network.</string>
     <string name="convert_large_title">Large convert on a metered connection</string>
     <!-- %1$s: a size. -->
     <string name="convert_large_msg">Fetching these items and writing back what goes to a share may use %1$s of this metered connection</string>
@@ -1358,7 +1360,7 @@
     <string name="ai_scope_book_hint">This book\'s own models; other books keep the default</string>
     <string name="ai_scope_book_in_folder_hint">This book\'s own models; Default goes back to this folder\'s</string>
     <!-- %1$s: a list, as "Upscale: waifu2x, Descreen: None". Default is the button's name. -->
-    <string name="ai_scope_folder_hint">This folder\'s own: %1$s. Default removes them for every book here</string>
+    <string name="ai_scope_folder_hint">This folder\'s own: %1$s. Default removes them for every book here.</string>
     <!-- %1$s: Manga or Everything else, the names of the two default chains. -->
     <string name="ai_scope_folder_rest_hint">Other steps follow the “%1$s” default</string>
     <!-- %1$s: Manga or Everything else. -->
@@ -1711,7 +1713,7 @@
     <string name="metered_start_none">Blocked: background network use is None</string>
     <string name="pref_metered_warn_mb">Large book size</string>
     <!-- %1$s: a size. The second Ask is the choice's name, metered_start_entry_ask. -->
-    <string name="pref_metered_warn_mb_desc">%1$s. Ask asks above this size</string>
+    <string name="pref_metered_warn_mb_desc">%1$s. Ask asks above this size.</string>
     <!-- What to skip; several are joined into a list by list_separator. -->
     <string name="net_skip_covers">Covers from shares</string>
     <string name="net_skip_covers_slow">Covers of books not on screen</string>
@@ -1723,15 +1725,15 @@
     <string name="net_skip_any">Any network use I didn\'t start</string>
     <string name="net_skip_none">None: opening a book, searching, Download and Compare always run</string>
     <!-- %1$s: a list of what is skipped. -->
-    <string name="net_skip_explicit">%1$s. Opening a book, searching, Download and Compare always run</string>
+    <string name="net_skip_explicit">%1$s. Opening a book, searching, Download and Compare always run.</string>
     <string name="big_book_title">Large book on a metered connection</string>
     <!-- %1$s: a book; %2$s: its size. -->
     <string name="big_book_msg">%1$s is %2$s. Opening it on this metered connection may use up to that much data.</string>
     <string name="big_book_open">Open anyway</string>
     <!-- %1$s: a book. -->
-    <string name="big_book_blocked">%1$s not opened: blocked on a metered connection. See Settings › Network</string>
-    <string name="compare_blocked">Compare blocked on a metered connection. See Settings › Network</string>
-    <string name="paste_blocked">Paste blocked on a metered connection. See Settings › Network</string>
+    <string name="big_book_blocked">%1$s not opened: blocked on a metered connection. See Settings › Network.</string>
+    <string name="compare_blocked">Compare blocked on a metered connection. See Settings › Network.</string>
+    <string name="paste_blocked">Paste blocked on a metered connection. See Settings › Network.</string>
     <string name="paste_large_title">Large paste on a metered connection</string>
     <!-- %1$s: a file or folder; %2$s: its size. -->
     <string name="paste_large_msg">%1$s is %2$s. Pasting it on this metered connection may use that much data.</string>
@@ -1791,7 +1793,7 @@
     <string name="pref_cat_adjustments">Default adjustments</string>
     <string name="pref_cat_ai">AI processing</string>
     <string name="pref_ai">AI processing</string>
-    <string name="pref_ai_desc">Pages pass through the models below, in order, on the GPU. Uses more battery</string>
+    <string name="pref_ai_desc">Pages pass through the models below, in order, on the GPU. Uses more battery.</string>
     <string name="pref_ai_artifacts">Artifact removal</string>
     <string name="pref_ai_descreen">Descreen</string>
     <string name="pref_ai_upscale">Upscale</string>
@@ -1856,7 +1858,7 @@
     <!-- %1$s: a default chain or a step, as "Manga"; %2$s: the models it runs. -->
     <string name="ai_chain_of">%1$s: %2$s</string>
     <string name="ai_chain_manga">Manga</string>
-    <string name="ai_chain_manga_desc">Black-and-white pages with dot patterns. Books read right to left use it unless set otherwise in the reader</string>
+    <string name="ai_chain_manga_desc">Black-and-white pages with dot patterns. Books read right to left use it unless set otherwise in the reader.</string>
     <string name="ai_chain_other">Everything else</string>
     <string name="ai_chain_other_desc">Color, and black-and-white without dot patterns</string>
     <string name="ai_load_title">Load estimate</string>
@@ -1869,7 +1871,7 @@
     <string name="ai_chain_slow">Heat or battery saver may pause AI processing</string>
     <string name="ai_chain_slow_heat">Heat may pause AI processing</string>
     <!-- %1$s: an AI model. -->
-    <string name="ai_model_short_of_memory">%1$s couldn\'t open: not enough memory is free, so its pages show without it. Close other apps, then leave and reopen the reader to try it again</string>
+    <string name="ai_model_short_of_memory">%1$s couldn\'t open: not enough memory is free, so its pages show without it. Close other apps, then leave and reopen the reader to try it again.</string>
     <!-- %1$s: an AI model. -->
     <string name="ai_model_does_not_open">%1$s doesn\'t run on this device, so pages show without it</string>
     <!-- %1$d: models downloaded; %2$s: the space they take. -->
@@ -1887,11 +1889,11 @@
     <string name="cover_text_conversion_ppocr">A third party\'s ncnn conversion with fp16 weights; its weights file is from the PaddleOCR-ncnn-CPP v0.3.0 release archive (MIT License).</string>
     <string name="cover_text_in_use">In use</string>
     <!-- %1$s: a size. -->
-    <string name="cover_text_ppocr_missing">Not downloaded yet (%1$s): it downloads the first time a wraparound cover needs it to tell its front or reading direction. Until then, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
-    <string name="cover_text_ppocr_missing_ask">Not downloaded yet (%1$s): tap Download to download it. Until then, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
-    <string name="cover_text_ppocr_downloading">Downloading, %1$d%%. Until it\'s done, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
-    <!-- %1$s: why, without a period, as "Not enough free space". -->
-    <string name="cover_text_ppocr_failed">%1$s. Until it\'s downloaded, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction</string>
+    <string name="cover_text_ppocr_missing">Not downloaded yet (%1$s): it downloads the first time a wraparound cover needs it to tell its front or reading direction. Until then, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction.</string>
+    <string name="cover_text_ppocr_missing_ask">Not downloaded yet (%1$s): tap Download to download it. Until then, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction.</string>
+    <string name="cover_text_ppocr_downloading">Downloading, %1$d%%. Until it\'s done, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction.</string>
+    <!-- %1$s: why, as "Not enough free space.". -->
+    <string name="cover_text_ppocr_failed">%1$s Until it\'s downloaded, a wraparound cover without a barcode shows whole, and no wraparound cover tells a book\'s reading direction.</string>
     <string name="ai_models_intro">Models download when chosen in Settings or here, and run on this device only</string>
     <string name="ai_step_artifacts">Artifact removal</string>
     <string name="ai_step_descreen">Descreen</string>
@@ -1962,7 +1964,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_rating_stars">%1$s: %2$s of 5 stars</string>
     <!-- Said by accessibility services. %1$s: a rating's name. -->
     <string name="ai_rating_worse_stars">%1$s: makes it worse</string>
-    <!-- Said by accessibility services. %1$s: ai_rating_stars or ai_rating_worse_stars; %2$s: what the rating means, as "Keeps the original colors". -->
+    <!-- Said by accessibility services. %1$s: ai_rating_stars or ai_rating_worse_stars; %2$s: what the rating means, as "Keeps the original colors.". -->
     <string name="ai_rating_explained">%1$s. %2$s</string>
     <!-- Above the ratings. %1$s: the strongest level's name. -->
     <string name="ai_ratings_up_to">Offers up to, at %1$s:</string>
@@ -1975,14 +1977,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_model_level_said">Level %1$s</string>
     <string name="ai_download">Download</string>
     <string name="ai_downloaded">Downloaded</string>
-    <string name="ai_download_failed_network">Download stopped: no connection. Tap Download to resume</string>
+    <string name="ai_download_failed_network">Download stopped: no connection. Tap Download to resume.</string>
     <string name="ai_download_failed_server">The server refused the download</string>
     <string name="ai_download_failed_mismatch">The download didn\'t match its checksum and was discarded</string>
     <string name="ai_download_failed_space">Not enough free space</string>
-    <string name="ai_download_failed_metered">Skipped on a metered connection. Tap Download to download anyway</string>
-    <string name="ai_download_failed_blocked">Blocked on a metered connection. See Settings › Network</string>
-    <string name="ai_download_failed_large">Large download on a metered connection. Tap Download again to download anyway</string>
-    <string name="ai_download_failed_unconfirmed">Waiting for your OK. Tap Download to download</string>
+    <string name="ai_download_failed_metered">Skipped on a metered connection. Tap Download to download anyway.</string>
+    <string name="ai_download_failed_blocked">Blocked on a metered connection. See Settings › Network.</string>
+    <string name="ai_download_failed_large">Large download on a metered connection. Tap Download again to download anyway.</string>
+    <string name="ai_download_failed_unconfirmed">Waiting for your OK. Tap Download to download.</string>
     <!-- Where "one" also stands for 21, 31 and so on, show the number: %1$d. -->
     <plurals name="ai_download_ask_title">
         <item quantity="one">Download AI model?</item>
@@ -2117,7 +2119,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_ring_desc">Holds back the halos sharp filters leave beside hard edges</string>
     <string name="pref_sharpen">Sharpen after scaling (%)</string>
     <!-- RCAS: the filter's name. -->
-    <string name="pref_sharpen_desc">A light RCAS sharpening of pages and zooms; 0 is off. Not on thumbnails or AI-processed pages</string>
+    <string name="pref_sharpen_desc">A light RCAS sharpening of pages and zooms; 0 is off. Not on thumbnails or AI-processed pages.</string>
     <string name="pref_tall_threshold">Tall page threshold</string>
     <!-- %1$s: a factor, as "1.50"; %2$s: height to width, as "2.40". -->
     <string name="pref_tall_threshold_summary">%1$s × the screen\'s shape: pages from %2$s:1 are tall</string>

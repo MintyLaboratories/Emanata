@@ -243,7 +243,7 @@ class CatalogDownloadTest {
         CatalogShare.metered(true)
         prefs.meteredStart = MeteredStart.BLOCK
         choose("Large", "Download")
-        idleUntil("told") { ShadowToast.getTextOfLatestToast() == "Download blocked on a metered connection. See Settings › Network" }
+        idleUntil("told") { ShadowToast.getTextOfLatestToast() == "Download blocked on a metered connection. See Settings › Network." }
         prefs.meteredStart = MeteredStart.ASK
         prefs.meteredWarnMb = 1
         choose("Large", "Download")

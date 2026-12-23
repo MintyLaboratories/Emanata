@@ -311,9 +311,12 @@ class FileActionsShareConvertTest {
 
     @Test
     fun packSaysWhetherTheFolderGoesAsTheBoxIs() {
+        val plain = packSheet(folder())
+        assertEquals("The folder becomes a CBZ of its images", plain.message())
+        plain.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         val sheet = packSheet(folder(), compacted = true)
-        val warning = "\n\n" + context.getString(R.string.compact_warning)
-        assertEquals("The folder becomes a CBZ of its images$warning", sheet.message())
+        val warning = "\n\nPixel-perfect and reversible, but older readers may not open JPEG XL pages."
+        assertEquals("The folder becomes a CBZ of its images.$warning", sheet.message())
         assertEquals("CBZs of folders on shares go to Device / Comics / Converted; the folders there stay as they are", sheet.savedIn().text.toString())
         assertEquals(View.VISIBLE, sheet.savedIn().visibility)
         assertEquals("In place is not for Pack", View.GONE, sheet.inPlace().visibility)

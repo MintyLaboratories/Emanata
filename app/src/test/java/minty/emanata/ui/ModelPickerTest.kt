@@ -308,7 +308,7 @@ class ModelPickerTest {
         )
         // A rating screen readers hear with what it means.
         val crisp = lsdir.findViewById<TableLayout>(R.id.ai_model_ratings).children.filterIsInstance<TableRow>().first { (it.getChildAt(0) as TextView).text == "Crisp" }
-        assertEquals("Crisp: 4 of 5 stars. Makes blurry or artifacted art crisp", crisp.contentDescription.toString())
+        assertEquals("Crisp: 4 of 5 stars. Makes blurry or artifacted art crisp.", crisp.contentDescription.toString())
     }
 
     @Test
@@ -324,7 +324,7 @@ class ModelPickerTest {
         assertEquals(ModelRatings.WORSE, ((desharp.getChildAt(1) as ViewGroup).getChildAt(0) as StarsView).halves)
         assertEquals(1, ((desharp.getChildAt(1) as ViewGroup).getChildAt(0) as StarsView).count)
         assertEquals("makes it worse", ((desharp.getChildAt(1) as ViewGroup).getChildAt(1) as TextView).text.toString())
-        assertEquals("Desharp: makes it worse. Cleans up sharpening artifacts", desharp.contentDescription.toString())
+        assertEquals("Desharp: makes it worse. Cleans up sharpening artifacts.", desharp.contentDescription.toString())
         // Unpicked, its slider stands at the largest level.
         val slider = slider(row)
         assertEquals(View.VISIBLE, row.findViewById<View>(R.id.ai_model_level).visibility)

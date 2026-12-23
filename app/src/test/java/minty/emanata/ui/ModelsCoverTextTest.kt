@@ -126,6 +126,8 @@ class ModelsCoverTextTest {
         val metered = row(DetectorFiles(false, DownloadState.Failed(DownloadFailure.METERED)))
         assertEquals(context.getString(R.string.cover_text_ppocr_failed, ModelText.failure(context, DownloadFailure.METERED)), metered.status)
         assertTrue(metered.download)
+        val full = row(DetectorFiles(false, DownloadState.Failed(DownloadFailure.SPACE)))
+        assertTrue(full.status, full.status.startsWith("Not enough free space. Until it's downloaded, "))
         // Each of those says what waits for the model: a barcodeless wraparound's front and every wraparound's reading direction.
         for (status in listOf(missing, asking, running, metered).map { it.status }) {
             assertTrue(status, status.contains("without a barcode shows whole"))

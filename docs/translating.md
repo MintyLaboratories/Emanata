@@ -43,6 +43,7 @@ A variety of English (`values-en-rGB`) needs only the texts that differ; the res
 ## What is checked
 
 - `TranslationsTest`, in every test run: no text missing or left over, placeholders and markup as in the English, every plural form the language's whole numbers take. It also keeps the English translatable: numbered placeholders, no counted noun outside a plural.
+- `EnglishTextTest`: the English texts' contractions, percent signs, On and Off, and closing periods.
 - Android lint, in `lintDebug` and in release builds: `MissingTranslation`, `ExtraTranslation`, `MissingQuantity` and the format checks are fatal, for the languages in `locales_config.xml`.
 - `PseudoLocaleTest`: screens in two made-up languages, on a phone and a tablet. No text may be cut or leave its place, and none in Settings may be plain English.
 
@@ -68,5 +69,5 @@ adb shell cmd locale set-app-locales minty.emanata.debug --locales en-XA   # --l
 - A sentence is one text with placeholders. Joining is for whole parts: `listed()` for lists, `two_sentences`, " · " between facts.
 - Numbers go through `Locales` (`decimal`, `count`, `megabytes`) or `getString`, sizes through `Formatter.formatShortFileSize`. `Locale.getDefault()` is the device's language, not always the app's.
 - Outside an activity, take texts from `Locales.localized(context)`.
-- English texts use contractions ("can't"), "40%" without a space, and On and Off. One sentence or less ends without a period.
+- English texts use contractions ("can't"), "40%" without a space, and On and Off. One sentence or less ends without a period, several end with one; `asSentence` adds it to a text shown beside others.
 - Say in a comment what a translator cannot see: a word's part of speech, what a placeholder holds, a tight space.

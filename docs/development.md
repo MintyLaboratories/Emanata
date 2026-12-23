@@ -195,6 +195,13 @@ Each session starts with a warm-up that reports leave out; `ab` compares two bui
 
 See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 
+### Upscale check
+
+`tools/bench/upscale_check.py` runs [Upscale](file-operations.md#upscale) on a device with a debug build and judges it by criteria written down before any run (`CRITERIA`): a new book beside the original, the same again against its estimate, a run canceled and asked for again, one the app was stopped in, and one in place. It works on a synthetic book of 10 pages (`make`, needs ImageMagick) and tells each page's model and encoder times.
+
+- It drives `CompactCheckService` (debug and bench builds, shell only), whose `upscale` mode upscales any book or folder on the device with the models named: it logs the plan, each pause and the most memory held for each page, then checks the new book's page sizes, mark, AI setting and known seams. `upscaled` follows a run that went on by itself.
+- Each page made is logged in every build, with its times and bytes (`UpscaleWork`).
+
 ### Resampler check
 
 `ResampleCheckService` (debug and bench builds, shell only) checks the native and GPU resamplers against the Kotlin model and times setups on synthetic pages; with `--ez trace true` each GPU job logs its steps under `ResampleGpu`. See its KDoc.

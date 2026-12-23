@@ -122,15 +122,28 @@ object WebGuard {
         return InetAddress.getByAddress(bytes)
     }
 
-    /** True for an address in the user's own network: loopback, private, link-local, carrier-grade NAT, unique local. */
+    /**
+     * True for an address in the user's own network: loopback, private, link-local, carrier-grade
+     * NAT, unique local, the reserved 240/4 with broadcast, or an IPv6 one carrying such an IPv4
+     * address ([carried]). 198.18/15 is not: VPN apps give public names addresses there.
+     */
     private fun isOwnAddress(address: InetAddress): Boolean {
         if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress || address.isAnyLocalAddress || address.isMulticastAddress) return true
         val b = address.address
         return when (b.size) {
-            4 -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64
-            16 -> (b[0].toInt() and 0xfe) == 0xfc
+            4 -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64 || (b[0].toInt() and 0xf0) == 0xf0
+            16 -> (b[0].toInt() and 0xfe) == 0xfc || carried(b)?.let(::isOwnAddress) == true
             else -> false
         }
+    }
+
+    private val NAT64 = byteArrayOf(0, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
+
+    /** The IPv4 address the IPv6 address [b] leads to through a gateway: NAT64 (64:ff9b::/96) or 6to4 (2002::/16); null for any other. */
+    private fun carried(b: ByteArray): InetAddress? = when {
+        NAT64.indices.all { b[it] == NAT64[it] } -> InetAddress.getByAddress(b.copyOfRange(12, 16))
+        b[0].toInt() == 0x20 && b[1].toInt() == 0x02 -> InetAddress.getByAddress(b.copyOfRange(2, 6))
+        else -> null
     }
 
     /** [isOwnAddress]; tests, whose every name reaches a local server, stand in their own. */

@@ -30,6 +30,19 @@ class WebGuardTest {
     }
 
     @Test
+    fun anIpv6AddressCarryingOneOfTheUsersNetworkIsRefusedFromAPublicSite() {
+        // NAT64 and 6to4 forms of loopback, link-local and broadcast addresses.
+        for (host in listOf("[64:ff9b::7f00:1]", "[64:ff9b::a9fe:102]", "[2002:7f00:1::1]", "[2002:a9fe:102::]", "[64:ff9b::ffff:ffff]", "255.255.255.255", "240.0.0.1")) {
+            assertTrue(host, WebGuard.refusedAddress(host, public = true))
+            assertFalse(host, WebGuard.refusedAddress(host, public = false))
+        }
+        // Public ones carried the same way, a look-alike prefix, and the range VPN apps give public names.
+        for (host in listOf("[64:ff9b::c000:209]", "[2002:c000:209::1]", "[64:ff9b:0:1::7f00:1]", "198.18.0.7")) {
+            assertFalse(host, WebGuard.refusedAddress(host, public = true))
+        }
+    }
+
+    @Test
     fun aRefusalIsFoundUnderWhatWrapsIt() {
         class Inside : java.io.IOException(), WebGuard.IntoOwnNetwork
         assertTrue(WebGuard.intoOwnNetwork(java.io.IOException(RuntimeException(Inside()))))

@@ -234,6 +234,34 @@ class CatalogOpdsScreenTest {
     }
 
     @Test
+    fun onlyAFolderListedWholeIsFilteredInsteadOfSearched() {
+        val book = { i: Int -> server.book("urn:$i", "Book $i", server.stream("/p/{pageNumber}")) }
+        server.feed("", "Books", server.place("Series", "/series"), server.place("Shelf", "/shelf"))
+        server.feed("/series", "Series", book(1), book(2))
+        server.feed("/shelf", "Shelf", book(1), links = """<link rel="next" href="/opds/shelf2"/>""")
+        server.feed("/shelf2", "Shelf", book(2))
+        server.feed("/find", "Found", book(2))
+        server.search()
+        add()
+        launch()
+        assertFalse(screen.model.top.isFolder)
+        tap("Series")
+        assertTrue(screen.model.top.isFolder)
+        screen.filter("2")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Book 2"), titles())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        tap("Shelf")
+        idleUntil("its second page") { titles().size == 2 }
+        assertFalse("some of it may not be here", screen.model.top.isFolder)
+        screen.search("2")
+        settle()
+        assertEquals(listOf("Book 2"), titles())
+        assertFalse("searched again from its results", screen.model.top.isFolder)
+    }
+
+    @Test
     fun aListThatNeverEndsEnds() {
         // Each page leads to another of the same books.
         web.on("books.example", "/opds") { r ->

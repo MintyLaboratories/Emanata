@@ -139,7 +139,7 @@ class OpdsCatalogTest {
     fun aBookKeepsItsNameWhateverItsTitleBecomes() {
         val key = series(server.book("1", "One", server.file("/f/1.cbz")), server.book("2", "Two", server.file("/f/2.cbz"))).folder!!.key
         // As a server marking progress in titles does, and one listing the book to go on with first.
-        val again = series(server.book("1", "Continue: One", server.file("/f/1.cbz")), server.book("1", "\u25D4 One", server.file("/f/1.cbz")), server.book("2", "Two", server.file("/f/2.cbz")))
+        val again = series(server.book("2", "Continue: Two", server.file("/f/2.cbz")), server.book("1", "\u25D4 One", server.file("/f/1.cbz")), server.book("2", "Two", server.file("/f/2.cbz")))
         assertEquals(listOf("\u25D4 One" to "One.cbz", "Two" to "Two.cbz"), books(again).map { it.title to it.book.name })
         assertEquals(listOf("One.cbz", "Two.cbz"), share!!.store.get(key)!!.books.map { it.name })
     }

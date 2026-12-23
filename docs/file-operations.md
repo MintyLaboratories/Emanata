@@ -506,6 +506,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 | Too little memory is free | A model opens: tried after 15 s, doubling to 2 min. One that needs more than the device ever gives a model fails instead |
 
 - The device stays awake for heat, the reader's AI, a calibration, a download and memory. It may sleep for battery saver and an open book.
+- A page tells nothing until it is finished, so the device stays awake for up to 70 min on one: the hour it may take, and 10 min as for other operations.
 - Other operations wait behind it meanwhile. Cancel works in every pause.
 - In place, a book that changed since its pages were read is left as it is. One moved or deleted meanwhile gets no new file.
 

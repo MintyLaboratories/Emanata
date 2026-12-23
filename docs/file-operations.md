@@ -232,6 +232,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   1. It copies.
   2. It checks each file's size and reads it back to compare its CRC-32.
   3. It deletes what it copied from the source.
+- A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
@@ -374,7 +375,7 @@ Solid RAR and 7z archives, told from their headers, unpack every page before the
 
 ## Pack
 
-**Pack** turns the selected folders of loose images (on the device) into books. Each becomes `<folder name>.cbz` beside it, stored entries in natural order.
+**Pack** turns the selected folders of loose images into books. Each becomes `<folder name>.cbz` beside it, stored entries in natural order. For folders on a share, see [Folders on shares](#folders-on-shares).
 
 - **Pack** stores the images as they are.
 - **Pack compacted** makes each smaller losslessly by the Compact rules, extensions changed and nothing else. It warns as Compact does.
@@ -405,6 +406,23 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 1. Every entry is read back and checked against its CRC-32.
 2. The new file takes its name.
 3. Only then does the folder take its data along and go: its files (still as they were), its unusual files and its litter.
+
+### Folders on shares
+
+Pack and Pack compacted fetch a folder's files from its share, pack them on the device, and put the CBZ where **Write back to share** says ([Books on shares](#books-on-shares)).
+
+| Write back to share | The CBZ | The folder |
+| --- | --- | --- |
+| Off | In the [Output location](locations.md#output-location)'s **Converted** folder on the device | Stays as it is, with everything kept for it; the CBZ takes a copy of that. Its unusual files are not asked about, nor packed |
+| On | Beside the folder | Goes, as on the device |
+
+- Written back, whether the share takes a new file and lets files be deleted is known before anything is fetched.
+- The folder is listed again once its files are here. Changed meanwhile, it is left alone.
+- The CBZ is uploaded, read back and compared before it gets its name. Only then does the folder go, file by file, each only while its size and time are as they were when it was read, then each folder once empty. OS litter goes too.
+- A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. Either is named; the CBZ is complete.
+- A CBZ that can't be written back goes to the Converted folder. The folder on the share and everything kept for it stay as they were.
+- On SMB, a folder that is a link is not packed and written back, nor one with a linked folder in it. A linked folder inside a dot-folder is left out and keeps the folder. A linked image is packed, and only the link goes. A WebDAV server does not tell links.
+- Should the app stop while the folder goes, the CBZ is there and the rest of the folder stays.
 
 ### What the new book takes over
 
@@ -448,10 +466,10 @@ Losslessly compact, Make compatible and Repack as CBZ fetch a book from its shar
 - A share that stops answering ends the turn of its other books; the rest go on.
 - Should the app stop midway, the share is put right when the folder is next listed. The book's data follows the new file then, at the next Convert of a book there, or as the reader opens the new file.
 - When the new file or its copy on the device was read before that, both books' data is joined: marks, bookmarks and hidden pages of both, the progress further on, and the old book's settings first.
-- Embed metadata applies to the new file. **Review…** does not list ComicBookInfo fields for a share's book; they are converted all the same.
-- Pack and **Convert › Embed metadata** are for the device only.
+- Embed metadata applies to the new file.
+- Pack has its own rules for [folders on shares](#folders-on-shares), as has **Convert › Embed metadata** for [books there](#embed-metadata-in-place).
 
-On a metered connection these follow **Actions I start on metered connections**. A book counts once for its fetch, and twice more when written back: the upload and its check.
+On a metered connection these, Pack and **Convert › Embed metadata** follow **Actions I start on metered connections**. A book or folder counts once for its fetch, and twice more when written back: the upload and its check. Convert › Embed metadata asks before its dialog, as a server that sends files only whole sends the book to fill that in.
 
 ### Embed metadata
 
@@ -487,7 +505,7 @@ What goes in, unreviewed:
 **Convert › Embed metadata** writes the same data into the book itself, with no new file:
 - It opens the Embed dialog for each CBZ or ZIP book. Only the books you confirm are written; Cancel skips the rest.
 - CBR, CB7 and CBT books can't take it as they are: a dialog lists them and offers **Repack as CBZ**, whose sheet has Embed metadata.
-- Books on shares and folders served by other apps are not offered it.
+- It is off, saying why, for books in folders from other apps and on a share whose password must be entered again: there no book can be replaced.
 
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
@@ -495,6 +513,11 @@ How the book is written:
 - Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date. Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
 - Not written: books with encrypted files, books split over several files, and books whose ComicInfo.xml can't be read (named when done).
+
+A book on a share is written the same way, in a copy:
+- The whole book is fetched, the copy written on the device, then uploaded over the book as In place does ([Books on shares](#books-on-shares)). The dialog says so, with the book's size.
+- Whether the share lets the book be replaced is known before the fetch.
+- One that fails, changed meanwhile or is open in the reader stays as it was. Nothing is kept on the device: embedding again gives the same.
 
 Everything kept for the book follows it, as for any book written in place below, its file name charset too: its pages keep their names. Every page is the same, so page sizes, seams, previews and the book's facts follow too.
 
@@ -591,7 +614,7 @@ The estimate comes from speeds measured on this device with the app open, kept i
   - Pages converting side by side are each charged their share.
 - Bytes a second read, by archive kind.
 - Bytes a second written, by action, and bytes written per byte of book.
-- For each share, bytes a second fetched, and bytes a second uploaded and read back, both seeded by its measured read speed.
+- For each share, bytes a second fetched, of books and of folders' many files, and bytes a second uploaded and read back, all seeded by its measured read speed.
 - Each action's time per book beyond those.
 
 Work done with the app away counts only as how many times slower it ran. That is 3.5 before any is measured: the system clocks the cores down for an app not in front.
@@ -606,6 +629,8 @@ Nothing is decoded to estimate.
 - Books are listed (sizes, page names) for up to 1.5 s. Books past that count as holding pages like those listed.
 
 ### While a job runs
+
+Convert › Embed metadata shows a time left for books on shares: their way here and back.
 
 The time left blends the job's plan with how fast the job has gone against it since the plan was made or the app last came or went. The job's own speed counts more as it gets further.
 

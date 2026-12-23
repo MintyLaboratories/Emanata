@@ -111,6 +111,7 @@ Values found in the background:
 
 - Only overflowing titles move, at about 30 dp/s, all in sync, paused while scrolling, with soft edges.
 - With system animations removed they hold still, cut in the middle.
+- On a phone, a word too long for its line breaks after `_` or `-`, before a capital or number, or before the extension, else with a hyphen.
 - **Shorten repeated prefixes** (on by default) leaves out the series name all items of a Set share: `Lumen - 001.cbz` shows as `001.cbz`.
 
 ### Detail display

@@ -218,6 +218,23 @@ class ListActivityViewLiveTest {
     }
 
     @Test
+    fun aGridRowAtTheTopStaysThereWhileCoversComeIn() {
+        prefs.setGridSize(Prefs.TAB_BROWSE, 4, 3)
+        val list = launch()
+        val r = list.recycler()
+        (r.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(12, 0)
+        settle()
+        val before = list.firstRow()
+        assertTrue("$before", before.first > 4)
+        assertEquals(0, before.second)
+        repeat(10) {
+            r.requestLayout()
+            settle()
+        }
+        assertEquals(before, list.firstRow())
+    }
+
+    @Test
     fun aRoundTripThroughTheGridComesBackToTheSameRow() {
         prefs.setGrid(Prefs.TAB_BROWSE, false)
         prefs.setGridSize(Prefs.TAB_BROWSE, 4, 0)

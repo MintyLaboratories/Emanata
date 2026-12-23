@@ -5894,7 +5894,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         grid.id = R.id.hidden_pages_grid
         val pad = (12 * resources.displayMetrics.density).toInt()
         grid.setPadding(pad, pad, pad, 0)
-        grid.layoutManager = GridLayoutManager(this, HIDDEN_COLUMNS)
+        grid.layoutManager = SteadyGridLayoutManager(this, HIDDEN_COLUMNS)
         lateinit var dialog: AlertDialog
         // Never closed here: it reads through the open book, which the reader closes.
         val pages = HidingSource(src.inner, hidden.toIntArray())

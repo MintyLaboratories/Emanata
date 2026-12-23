@@ -3130,7 +3130,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val target = back ?: left
         switchBack = left
         val next = if (grid) {
-            GridLayoutManager(this, columnCount()).apply {
+            SteadyGridLayoutManager(this, columnCount()).apply {
                 // The "Recent" row and section headers are not grid cells: they span the whole width.
                 spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                     override fun getSpanSize(position: Int): Int =

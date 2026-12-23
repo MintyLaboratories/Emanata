@@ -3,19 +3,24 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Intent
 import android.os.Bundle
+import android.os.Looper
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
@@ -29,6 +34,10 @@ class PagesActivityTest {
 
     @get:Rule
     val tmp = TemporaryFolder()
+
+    /** Touched, as on a phone or tablet: no cell takes focus, which would hold the grid's place. */
+    @Before
+    fun touch() = InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
 
     private fun PagesActivity.grid(): RecyclerView = findViewById(R.id.pages_recycler)
 
@@ -49,6 +58,20 @@ class PagesActivityTest {
             .putExtra(PagesActivity.EXTRA_PATH, book.absolutePath)
             .putExtra(PagesActivity.EXTRA_PAGE, 60)
         return Robolectric.buildActivity(PagesActivity::class.java, intent)
+    }
+
+    @Test
+    fun thePageReadStaysAtTheTopWhileThumbnailsComeIn() {
+        val controller = build().setup()
+        val pages = controller.get()
+        pages.awaitPages()
+        // A thumbnail coming in lays the grid out again.
+        repeat(25) {
+            pages.grid().requestLayout()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertEquals(60, pages.first())
+        controller.pause().stop().destroy()
     }
 
     @Test

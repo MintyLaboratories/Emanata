@@ -165,7 +165,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
     private fun beginPages(entry: BookEntry, scope: CoroutineScope, charset: String, cacheDir: File, linear: Boolean) {
         val columns = (full.width / density / CELL_DP).toInt().coerceIn(MIN_COLUMNS, MAX_COLUMNS)
         val cell = (full.width - grid.paddingLeft - grid.paddingRight) / columns
-        grid.layoutManager = GridLayoutManager(context, columns)
+        grid.layoutManager = SteadyGridLayoutManager(context, columns)
         val started = SystemClock.elapsedRealtime()
         val timing = FillTiming(started)
         loadJob = scope.launch {
@@ -201,7 +201,7 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
             avail, folder.tileCover, (MIN_COVER_DP * density).roundToInt(), (CELL_DP * density).roundToInt(),
             (COVER_PAD_DP * density).roundToInt(), MAX_FOLDER_COLUMNS, grid = folder.gridCover
         )
-        grid.layoutManager = GridLayoutManager(context, cells.columns)
+        grid.layoutManager = SteadyGridLayoutManager(context, cells.columns)
         val started = SystemClock.elapsedRealtime()
         val timing = FillTiming(started)
         loadJob = scope.launch {

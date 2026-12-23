@@ -12,7 +12,9 @@ import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +28,8 @@ import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.nio.Buffer
 import java.nio.ByteBuffer
+import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 
 /** When [GlesRunner] makes its context and lets go of it, on a stand-in for GL that draws nothing; what a driver frees with it only a device shows. */
@@ -43,6 +47,8 @@ class GlesRunnerTest {
     fun setUp() {
         made.set(0)
         destroyed.set(0)
+        refused.set(0)
+        gate = null
     }
 
     /** Lets every context go, so none is counted in the next test. */
@@ -106,7 +112,72 @@ class GlesRunnerTest {
         assertEquals(0, made.get())
     }
 
-    /** EGL that gives what is asked, counting contexts. */
+    /** Lets [gpu]'s context go; the driver then refuses the next [times] contexts asked for. */
+    private fun refuseAgain(gpu: GlesRunner, times: Int) {
+        gpu.release()
+        awaitUntil("the context to go") { destroyed.get() == made.get() }
+        refused.set(times)
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aContextNotMadeAgainCostsOnlyItsPage() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        assertTrue(page(gpu))
+        refuseAgain(gpu, times = 2)
+        // An upload ahead asks for no context, so a page counts once.
+        repeat(3) { gpu.prepare(rgba, W, H) }
+        repeat(2) { assertEquals("no OpenGL ES 3 context", gpu.unusable) }
+        assertTrue(page(gpu))
+        // That page ended the row: two more are not three.
+        refuseAgain(gpu, times = 2)
+        repeat(2) { assertEquals("no OpenGL ES 3 context", gpu.unusable) }
+        assertTrue(page(gpu))
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aContextNotMadeAgainForARunFailsThatRun() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        assertNull(gpu.unusable)
+        val tiles = DescreenPlan.tiles(W, H, listOf(Screen(7.5, 45.0, 10)), QuickDescreen.MAX_BYTES, gpu.maxSide, gpu.accumulator)
+        refuseAgain(gpu, times = 1)
+        assertFalse(gpu.run(tiles, rgba, out, W, H, { false }))
+        assertTrue(gpu.run(tiles, rgba, out, W, H, { false }))
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun threeContextsInARowNotMadeAgainTurnItOff() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        assertTrue(page(gpu))
+        refuseAgain(gpu, times = 3)
+        repeat(3) { gpu.unusable }
+        assertEquals(0, refused.get())
+        assertEquals("failed 3 pages in a row: no OpenGL ES 3 context", gpu.unusable)
+        assertEquals(1, made.get())
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aFirstContextNotMadeTurnsItOff() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        refused.set(1)
+        repeat(2) { assertEquals("no OpenGL ES 3 context", gpu.unusable) }
+        assertEquals(0, made.get())
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun anInterruptedWaitForTheContextCancelsThePageOnly() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        val held = CountDownLatch(1).also { gate = it }
+        Thread.currentThread().interrupt()
+        try {
+            assertThrows(CancellationException::class.java) { gpu.unusable }
+        } finally {
+            assertTrue(Thread.interrupted())
+            held.countDown()
+        }
+        assertTrue(page(gpu))
+    }
+
+    /** EGL that gives what is asked, counting contexts, but refuses the next [refused]; it answers once [gate] opens. */
     @Implements(EGL14::class)
     class Egl {
         companion object {
@@ -114,7 +185,10 @@ class GlesRunnerTest {
 
             @JvmStatic
             @Implementation
-            fun eglGetDisplay(id: Int): EGLDisplay = handle(1)
+            fun eglGetDisplay(id: Int): EGLDisplay {
+                gate?.await()
+                return handle(1)
+            }
 
             @JvmStatic
             @Implementation
@@ -130,8 +204,8 @@ class GlesRunnerTest {
 
             @JvmStatic
             @Implementation
-            fun eglCreateContext(display: EGLDisplay?, config: EGLConfig?, share: EGLContext?, attributes: IntArray?, at: Int): EGLContext =
-                handle(100 + made.incrementAndGet())
+            fun eglCreateContext(display: EGLDisplay?, config: EGLConfig?, share: EGLContext?, attributes: IntArray?, at: Int): EGLContext? =
+                if (refused.getAndUpdate { maxOf(it - 1, 0) } > 0) EGL14.EGL_NO_CONTEXT else handle(100 + made.incrementAndGet())
 
             @JvmStatic
             @Implementation
@@ -189,5 +263,9 @@ class GlesRunnerTest {
         const val NEVER = 3_600_000L
         val made = AtomicInteger()
         val destroyed = AtomicInteger()
+        val refused = AtomicInteger()
+
+        @Volatile
+        var gate: CountDownLatch? = null
     }
 }

@@ -602,6 +602,8 @@
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>
     <string name="file_too_large">The share takes no files this large</string>
+    <string name="file_bad_name">The share cannot hold the name %1$s</string>
+    <string name="file_bad_name_any">The share cannot hold that name</string>
     <string name="file_in_use">In use; try again later</string>
     <string name="share_titles_copied">Titles copied; paste them into your message</string>
     <!-- The clipboard's label for the titles of books shared. -->

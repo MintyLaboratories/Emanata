@@ -118,13 +118,21 @@ class DavFs(
         return if (total <= 0) null else e.quotaAvailable to total
     }
 
+    /** Refused is only what listings leave out ([Remotes.list]) or cannot carry: the item would never be seen again. */
+    override fun checkName(path: String) {
+        val name = path.substringAfterLast('/')
+        if (name.any { it == '\\' || it < ' ' }) throw ChangeRefused(ChangeRefused.Why.BAD_NAME, "Not a name here: $name", name)
+    }
+
     override fun mkdir(path: String) {
+        checkName(path)
         checkFree(path)
         change(request(urlOf(path, folder = true)).method("MKCOL", null), path, 201)
     }
 
     /** PUT, only where nothing is ([checkFree], and If-None-Match for the moment since); the body streams from [input], sent once. */
     override fun create(path: String, input: InputStream, length: Long) {
+        checkName(path)
         checkFree(path)
         val body = object : RequestBody() {
             override fun contentType() = OCTETS
@@ -161,6 +169,7 @@ class DavFs(
     private fun taken(path: String) = ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
 
     override fun rename(from: String, to: String) {
+        checkName(to)
         val folder = isFolder(from)
         change(
             request(urlOf(from, folder)).method("MOVE", null)
@@ -188,6 +197,7 @@ class DavFs(
      * server has no COPY or refuses it ([COPY_REFUSED]), to be copied through the device.
      */
     override fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean {
+        checkName(to)
         val size = stat(from)?.size?.coerceAtLeast(0) ?: throw RemoteException(RemoteException.Reason.MISSING, from)
         val r = request(urlOf(from, folder = false)).method("COPY", null)
             .header("Destination", urlOf(to, folder = false).toString()).header("Overwrite", "F").header("Depth", "0")

@@ -30,6 +30,9 @@ interface FileSpace {
     /** The entries of folder [path]. */
     fun list(path: String): List<Node>
 
+    /** Fails when this space cannot hold anything of [path]'s name, as far as that is known beforehand. */
+    fun checkName(path: String) {}
+
     /** Makes folder [path]; fails when anything is there. */
     fun mkdir(path: String)
 
@@ -151,6 +154,8 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
         val s = f.stat()
         Node(f.name, s?.isDirectory == true, s?.size ?: -1, s?.modified ?: 0, s?.isLink == true)
     }
+
+    override fun checkName(path: String) = Remotes.checkName(path)
 
     override fun mkdir(path: String) = Remotes.mkdir(path)
 

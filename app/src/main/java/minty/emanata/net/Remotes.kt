@@ -488,6 +488,11 @@ object Remotes {
         if (n == bytes.size) bytes else bytes.copyOf(n)
     }
 
+    /** Fails when the share of [path] cannot hold anything of its name ([RemoteFs.checkName]). Never asks the network. */
+    fun checkName(path: String) {
+        idOf(path)?.let { fsOf(it).checkName(relOf(path)) }
+    }
+
     /** Makes the folder [path]; fails when anything is there. */
     fun mkdir(path: String) {
         try {

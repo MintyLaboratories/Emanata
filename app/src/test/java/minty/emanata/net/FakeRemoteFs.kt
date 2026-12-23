@@ -57,7 +57,16 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     @Volatile
     var nameBytes = Int.MAX_VALUE
 
-    private fun checkName(path: String) {
+    /** Names the share cannot hold, known without asking it. */
+    @Volatile
+    var badName: (String) -> Boolean = { false }
+
+    override fun checkName(path: String) {
+        val name = path.substringAfterLast('/')
+        if (badName(name)) throw ChangeRefused(ChangeRefused.Why.BAD_NAME, "Not a name here: $name", name)
+    }
+
+    private fun checkLength(path: String) {
         if (path.substringAfterLast('/').toByteArray().size > nameBytes) throw java.io.IOException("Name too long: $path")
     }
 
@@ -164,12 +173,14 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun mkdir(path: String) = stepped("mkdir $path") {
         checkWrite(Change.MKDIR)
+        checkName(path)
         if (!at(path).mkdir()) throw java.io.IOException("Could not make $path")
     }
 
     override fun create(path: String, input: java.io.InputStream, length: Long) = stepped("create $path") {
         checkWrite(Change.CREATE)
         checkName(path)
+        checkLength(path)
         val f = at(path)
         if (!f.createNewFile()) throw ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
         val limit = dropWritesAfter
@@ -191,7 +202,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun rename(from: String, to: String) = stepped("rename $from $to") {
         checkWrite(Change.RENAME)
-        checkName(to)
+        checkLength(to)
         if (at(to).exists()) throw ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $to")
         if (!at(from).renameTo(at(to))) throw java.io.IOException("Could not rename $from")
     }

@@ -780,6 +780,7 @@ internal class FileActions(
             },
             error.book
         )
+        error is ChangeRefused && error.why == ChangeRefused.Why.BAD_NAME && error.name != null -> activity.getString(R.string.file_bad_name, error.name)
         error is ChangeRefused -> activity.getString(
             when (error.why) {
                 ChangeRefused.Why.READ_ONLY -> R.string.file_read_only
@@ -789,6 +790,7 @@ internal class FileActions(
                 ChangeRefused.Why.IN_READER -> R.string.file_in_reader
                 ChangeRefused.Why.TAKEN -> R.string.file_exists
                 ChangeRefused.Why.NO_DELETE -> R.string.file_no_delete
+                ChangeRefused.Why.BAD_NAME -> R.string.file_bad_name_any
             }
         )
         error is RemoteException -> activity.getString(

@@ -95,6 +95,39 @@ class SmbFsWriteTest {
         assertEquals(listOf("A.cbz", "b.cbz"), dir.list()!!.sorted())
     }
 
+    /** On a server with streams, `a.cbz: 1` would be written into `a.cbz`, listed nowhere. */
+    @Test
+    fun namesTheShareCannotHoldAreNeverSent() {
+        create("a.cbz", ByteArray(3))
+        val asked = ArrayList<String>()
+        files.refuse = { asked += it; null }
+        for (name in listOf("a.cbz: 1", "a?", "a*", "a<b", "a>b", "a|b", "a\"b", "a\\b", "a\tb", "a.", "a ")) {
+            for (change in listOf<() -> Unit>({ create(name, ByteArray(5)) }, { fs.mkdir(name) }, { fs.copy("a.cbz", name) {} }, { fs.checkName("Shelf/$name") })) {
+                val e = assertThrows(name, ChangeRefused::class.java) { change() }
+                assertEquals(ChangeRefused.Why.BAD_NAME, e.why)
+                assertEquals(name, e.name)
+            }
+            // An item set aside goes back under any name it may have had.
+            if (name != "a." && name != "a ") assertEquals(ChangeRefused.Why.BAD_NAME, assertThrows(ChangeRefused::class.java) { fs.rename("a.cbz", name) }.why)
+        }
+        assertEquals(emptyList<String>(), asked)
+        for (name in listOf("a.b.cbz", ".a", " a", "Zażółć & 100% #1.cbz")) fs.checkName(name)
+    }
+
+    /** A name too long, say. */
+    @Test
+    fun aNameTheServerTurnsDownIsNamed() {
+        create("a.cbz", ByteArray(3))
+        files.refuse = { if ("long" in it || it.startsWith("rename")) FakeSmbFiles.NAME_INVALID else null }
+        for (change in listOf<() -> Unit>({ create("long.cbz", ByteArray(5)) }, { fs.mkdir("long.cbz") }, { fs.rename("a.cbz", "long.cbz") })) {
+            val e = assertThrows(ChangeRefused::class.java) { change() }
+            assertEquals(ChangeRefused.Why.BAD_NAME, e.why)
+            assertEquals("long.cbz", e.name)
+        }
+        // Nothing is there, nor can be.
+        assertNull(fs.stat("long.cbz"))
+    }
+
     @Test
     fun refusedChangesSayWhyAndLeaveReadingAlone() {
         create("a.cbz", ByteArray(3))

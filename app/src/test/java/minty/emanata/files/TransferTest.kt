@@ -1,5 +1,6 @@
 package minty.emanata.files
 
+import minty.emanata.net.ChangeRefused
 import minty.emanata.net.DavFs
 import minty.emanata.net.FakeDavServer
 import minty.emanata.net.FakeRemoteFs
@@ -9,6 +10,7 @@ import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -263,6 +265,32 @@ class TransferTest {
         Transfer().run(p("book.cbz"), p("B"), "book.cbz", move = true, replace = true)
         assertArrayEquals(new, File(device, "B/book.cbz").readBytes())
         assertEquals(listOf("book.cbz"), names(File(device, "B")))
+    }
+
+    /** The side name a copy is made under may pass: its own is tried first. */
+    @Test
+    fun aNameTheShareCannotHoldFailsBeforeAnythingIsMade() {
+        fake.badName = { it == "Wait" }
+        File(device, "Wait").mkdirs()
+        write(File(device, "Wait/001.jpg"), 10)
+        File(device, "Series/Wait").mkdirs()
+        write(File(shareDir, "a.cbz"), 10)
+        val made = ArrayList<String>()
+        fake.step = { what, _ -> if (what.startsWith("mkdir") || what.startsWith("rename")) made += what }
+        for (change in listOf<() -> Unit>(
+            { Transfer().run(p("Wait"), "/net/s1", "Wait", move = true, replace = false) },
+            { Transfer().run("/net/s1/a.cbz", "/net/s1", "Wait", move = true, replace = false) },
+            { Transfer().rename("/net/s1/a.cbz", "Wait") }
+        )) {
+            val e = assertThrows(ChangeRefused::class.java) { change() }
+            assertEquals("Wait", e.name)
+        }
+        assertEquals(emptyList<String>(), made)
+        // Inside a folder: found on the way, the copy deleted.
+        assertEquals("Wait", assertThrows(ChangeRefused::class.java) { Transfer().run(p("Series"), "/net/s1", "Series", move = true, replace = false) }.name)
+        assertEquals(listOf("a.cbz"), names(shareDir))
+        assertTrue(File(device, "Wait/001.jpg").isFile)
+        assertTrue(File(device, "Series/Wait").isDirectory)
     }
 
     @Test

@@ -74,6 +74,26 @@ class DavFsWriteTest {
         assertEquals(5L, File(dir, "a.cbz").length())
     }
 
+    /** Listings leave names with a backslash out: such a book would seem lost. */
+    @Test
+    fun namesListingsLeaveOutAreNeverSent() {
+        File(dir, "a.cbz").writeBytes(ByteArray(5))
+        for (change in listOf<() -> Unit>(
+            { fs.create("x\\y.cbz", ByteArrayInputStream(ByteArray(3)), 3) }, { fs.mkdir("x\\y.cbz") },
+            { fs.rename("a.cbz", "x\\y.cbz") }, { fs.copy("a.cbz", "x\\y.cbz") {} }
+        )) {
+            try {
+                change()
+                fail("no failure")
+            } catch (e: ChangeRefused) {
+                assertEquals(ChangeRefused.Why.BAD_NAME, e.why)
+                assertEquals("x\\y.cbz", e.name)
+            }
+        }
+        assertEquals(0, server.requests.size)
+        fs.checkName("What: is * this?.cbz")
+    }
+
     /** 405 answers a folder made where one is, and any change a server does not take: only the first is a taken name. */
     @Test
     fun aServerWithoutFolderMakingIsReadOnly() {

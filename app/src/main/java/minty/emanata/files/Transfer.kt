@@ -62,6 +62,8 @@ class Transfer(
         if (node.isLink) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
         val existing = to.stat(target)
         if (existing != null && !replace) throw FileWork.NameTaken(name)
+        // Side names may pass where the name itself does not: known before anything is made.
+        if (existing == null) to.checkName(target)
         // Replacing what holds the source would delete the source with it.
         if (existing != null && isWithin(source, target, ignoreCase = true)) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
         if (move && from.sameAs(to)) {
@@ -103,6 +105,7 @@ class Transfer(
         val target = child(dir, name)
         val old = path.substring(dir.length + 1)
         if (space.stat(target) == null) {
+            space.checkName(target)
             if (!space.rename(path, target)) throw IOException("Could not rename $path")
             return target
         }

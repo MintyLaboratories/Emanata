@@ -30,6 +30,9 @@ interface RemoteFs : Closeable {
     /** Forgets a failure it remembered, so the next call tries the network again. */
     fun retry() {}
 
+    /** Fails with [ChangeRefused.Why.BAD_NAME] when this share cannot hold anything named as [path] is, as far as that is known without asking it. */
+    fun checkName(path: String) {}
+
     /** Makes folder [path]; fails when anything is there. */
     fun mkdir(path: String): Unit = throw readOnly()
 
@@ -65,8 +68,8 @@ interface RemoteFs : Closeable {
 
 private fun readOnly() = ChangeRefused(ChangeRefused.Why.READ_ONLY)
 
-/** A change the share turned down, by [why]; the share itself stays reachable. */
-class ChangeRefused(val why: Why, message: String? = null) : IOException(message ?: why.name) {
+/** A change the share turned down, by [why], for the item [name] where that matters; the share itself stays reachable. */
+class ChangeRefused(val why: Why, message: String? = null, val name: String? = null) : IOException(message ?: why.name) {
     enum class Why {
         /** The share takes no changes. */
         READ_ONLY,
@@ -87,7 +90,10 @@ class ChangeRefused(val why: Why, message: String? = null) : IOException(message
         TAKEN,
 
         /** Files can be added, but not deleted or replaced. */
-        NO_DELETE
+        NO_DELETE,
+
+        /** The share cannot hold an item of that name: a character it cannot store, or too long. */
+        BAD_NAME
     }
 }
 

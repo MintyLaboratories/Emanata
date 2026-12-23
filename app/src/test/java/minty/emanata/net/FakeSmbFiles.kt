@@ -233,6 +233,7 @@ internal class FakeSmbFiles(private val dir: File) {
 
         const val ACCESS_DENIED = 0xC0000022L
         const val DISK_FULL = 0xC000007FL
+        const val NAME_INVALID = 0xC0000033L
         private const val NOT_FOUND = 0xC0000034L
         private const val PATH_NOT_FOUND = 0xC000003AL
         private const val NOT_FOUND_FILE = 0xC000000FL

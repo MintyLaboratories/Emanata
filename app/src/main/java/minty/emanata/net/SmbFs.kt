@@ -129,6 +129,10 @@ class SmbFs(private val share: Share) : RemoteFs {
     } catch (e: RemoteException) {
         if (e.reason != RemoteException.Reason.MISSING) throw e
         null
+    } catch (e: ChangeRefused) {
+        // Nothing can be there.
+        if (e.why != ChangeRefused.Why.BAD_NAME) throw e
+        null
     }
 
     override fun open(path: String): RemoteInput {
@@ -145,18 +149,40 @@ class SmbFs(private val share: Share) : RemoteFs {
         synchronized(lock) { failure = null }
     }
 
-    override fun mkdir(path: String) {
+    /**
+     * Refused beyond [SharePath.validName]: a dot or space at the end, which Windows drops and
+     * Samba lists under a made-up name.
+     */
+    override fun checkName(path: String) {
+        val name = path.substringAfterLast('/')
+        if (!SharePath.validName(name) || name.endsWith('.') || name.endsWith(' ')) throw badName(path)
+    }
+
+    private fun badName(path: String) = path.substringAfterLast('/').let { ChangeRefused(ChangeRefused.Why.BAD_NAME, "Not a name here: $it", it) }
+
+    /** Runs [block], which names a new item [path]; the server turning the name down says which. */
+    private inline fun <T> naming(path: String, block: () -> T): T = try {
+        block()
+    } catch (e: ChangeRefused) {
+        throw if (e.why == ChangeRefused.Why.BAD_NAME) badName(path) else e
+    }
+
+    override fun mkdir(path: String) = naming(path) {
+        checkName(path)
         val p = smbPath(path)
         change({ d -> d.folderExists(p) }) { d -> d.mkdir(p) }
     }
 
     /** Written in [WRITE_BYTES] pieces, each marking the connection as used; never repeated, as [input] is consumed. */
     override fun create(path: String, input: InputStream, length: Long) = busy {
-        val file = once { d ->
-            d.openFile(
-                smbPath(path), EnumSet.of(AccessMask.GENERIC_WRITE), EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_CREATE, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
-            )
+        checkName(path)
+        val file = naming(path) {
+            once { d ->
+                d.openFile(
+                    smbPath(path), EnumSet.of(AccessMask.GENERIC_WRITE), EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_CREATE, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+                )
+            }
         }
         try {
             val buffer = ByteArray(WRITE_BYTES)
@@ -183,7 +209,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
     }
 
-    override fun rename(from: String, to: String) {
+    /** Takes an end [checkName] refuses, as an item set aside may have had it; never `:`, which would make [from] a stream of another file. */
+    override fun rename(from: String, to: String) = naming(to) {
+        if (!SharePath.validName(to.substringAfterLast('/'))) throw badName(to)
         val source = smbPath(from)
         val target = smbPath(to)
         val landed = { d: DiskShare ->
@@ -245,6 +273,7 @@ class SmbFs(private val share: Share) : RemoteFs {
      * server turns the first piece down, as one without copychunk or denying it does.
      */
     override fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = busy {
+        checkName(to)
         val source = once { d ->
             d.openFile(
                 smbPath(from), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL,
@@ -881,6 +910,7 @@ class SmbFs(private val share: Share) : RemoteFs {
                 NtStatus.STATUS_DISK_FULL -> Known(ChangeRefused(ChangeRefused.Why.FULL, e.message))
                 NtStatus.STATUS_SHARING_VIOLATION -> Known(ChangeRefused(ChangeRefused.Why.IN_USE, e.message))
                 NtStatus.STATUS_OBJECT_NAME_COLLISION -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
+                NtStatus.STATUS_OBJECT_NAME_INVALID, NtStatus.STATUS_NAME_TOO_LONG -> Known(ChangeRefused(ChangeRefused.Why.BAD_NAME, e.message))
                 else -> Known(IOException(e.message, e))
             }
         }

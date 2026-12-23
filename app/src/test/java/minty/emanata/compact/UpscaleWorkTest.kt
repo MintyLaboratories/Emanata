@@ -360,4 +360,12 @@ class UpscaleWorkTest {
         assertTrue(waits.drop(3).all { it == AiQueue.MAX_BACKOFF_MS })
         assertTrue("let go before each wait, to be asked afresh", asked.zipWithNext().all { (a, b) -> b.second > a.second })
     }
+
+    @Test
+    fun aPageCutShortIsKeptWithoutAskingTheModels() {
+        val page = FakeUpscaler.png(1, 40, 300)
+        keeps(page.copyOf(page.size * 2 / 3))
+        work().make(page)
+        keeps(javaClass.getResourceAsStream("/tiff/two-pages.tif")!!.use { it.readBytes() })
+    }
 }

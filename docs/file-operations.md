@@ -498,7 +498,7 @@ The new pages show the same pictures as the old ones, only larger, so what the r
 These stay byte for byte, and are counted and listed at the end:
 
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
-- animated pages, pages with transparency, and pages that don't decode;
+- animated pages, pages with transparency, pages that don't decode or are cut short, and TIFFs of several pages or turned by their Orientation tag;
 - pages the models or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
 
 After such a failure a small plain page goes through the same models and encoder. Made, the page alone is at fault and the book goes on. Not made, nothing else would be either: the book gets no new file, so none comes out half enlarged.

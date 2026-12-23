@@ -2901,7 +2901,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * a fixed item view type, so changing the mode, spread or reading direction
      * requires a new instance. Paged reading top to bottom turns the pager upright.
      * A [fresh] layout, one the reader asked for, takes every seam found so far
-     * ([relayout]). The pages the old adapter decoded show at once in the new one.
+     * ([relayout]). The pages the old adapter decoded show at once in the new one, the one
+     * on screen where it was: as far down a strip, at the same half of a split page, and as
+     * zoomed while the pages lie as they did.
      * These are only emitted from the UI thread.
      */
     private fun attach(fresh: Boolean = true, laid: PageLayout? = null) {
@@ -2911,6 +2913,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val decoded = adapter?.decoded(src).orEmpty()
         val processed = adapter?.processedOf(decoded).orEmpty()
         val made = adapter?.madeOf(decoded).orEmpty()
+        val shown = adapter?.takeIf { it.mode == adapterMode() && spread == useSpread() && shownCrop == cropOn() }?.shownOf(src)
+        val place = stripPlace()
+        val part = if (pager.adapter == null) null else layout.parts(currentItem, src.pageCount).filterNotNull().singleOrNull()
         pager.adapter = null
         vertical.adapter = null
         // The new adapter reads the same chapters: they must stay open, but for one read past.
@@ -2975,10 +2980,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Opening or reaching a book of another chain starts the window and the hour over.
         a.onAiChain = { keepUpOf(this).reading(it) }
         a.adopt(decoded, processed, made)
+        shown?.let(a::adopt)
         if (!started) a.pauseAi()
         adapter = a
 
-        val item = pageToItem(currentIndex)
+        val item = part?.takeIf { it.page == currentIndex }?.let(layout::itemOf) ?: pageToItem(currentIndex)
         currentItem = item
         // The roll-on chapter travels with the reader: adapters are rebuilt for
         // every layout change, so the already-opened source is laid in again.
@@ -2995,7 +3001,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             pager.visibility = View.GONE
             vertical.visibility = View.VISIBLE
             vertical.adapter = a
-            vertical.scrollToPosition(item)
+            if (place != null) (vertical.layoutManager as LinearLayoutManager).scrollToPositionWithOffset(place[0], place[1])
+            else vertical.scrollToPosition(item)
         }
         // The slider stays scoped to this chapter even while the strip holds more:
         // seeking past its end would roll on, which the slider should not do by itself.
@@ -3006,6 +3013,20 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         onPageChanged()
         // A new direction may make it read as manga, or no longer.
         syncAiKind()
+    }
+
+    /**
+     * The first item of the open chapter a strip shows and where its top is, for the adapter that
+     * replaces the one showing it; null in paged reading, and once the reader was sent to a page not shown yet.
+     */
+    private fun stripPlace(): IntArray? {
+        if (mode == MODE_PAGED || adapter?.mode != PageAdapter.Mode.CONTINUOUS) return null
+        val lm = vertical.layoutManager as? LinearLayoutManager ?: return null
+        val first = lm.findFirstVisibleItemPosition()
+        if (first < 0 || listItem() !in first..lm.findLastVisibleItemPosition()) return null
+        val item = maxOf(first, stripBase)
+        val top = lm.findViewByPosition(item)?.top ?: return null
+        return intArrayOf(item - stripBase, top)
     }
 
     /**

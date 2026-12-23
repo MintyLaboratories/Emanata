@@ -367,6 +367,39 @@ class ZoomImageView @JvmOverloads constructor(
         else fittedScale(mode, width.toFloat(), height.toFloat(), w, h)
     }
 
+    /** How far a page is zoomed in ([zoom], over its fitted scale) and the point of it, in fractions of the page, at the view's center. */
+    internal class Place(val zoom: Float, val x: Float, val y: Float)
+
+    /**
+     * The [Place] a page just set shows at instead of its fitted one, as the view it took over
+     * from left it; dropped once the page is laid out there, touched or replaced.
+     */
+    internal var startPlace: Place? = null
+
+    /** Where the page shows now, for a view that takes over from this one; null when it shows whole, and for a follower. */
+    internal fun place(): Place? {
+        startPlace?.let { return it }
+        if (leader != null || fitMode == FitMode.STRETCH || !zoomed && !canPan()) return null
+        val w = contentW()
+        val h = contentH()
+        if (w <= 0f || h <= 0f || width <= 0 || height <= 0) return null
+        matrix.getValues(values)
+        return Place(
+            currentScale / minScale,
+            (width / 2f - values[Matrix.MTRANS_X]) / (w * values[Matrix.MSCALE_X]),
+            (height / 2f - values[Matrix.MTRANS_Y]) / (h * values[Matrix.MSCALE_Y])
+        )
+    }
+
+    /** Moves the page, just fitted, to [startPlace]. */
+    private fun toStartPlace() {
+        val p = startPlace ?: return
+        currentScale = (minScale * p.zoom).coerceIn(minScale, maxScale)
+        matrix.setScale(currentScale, currentScale)
+        matrix.postTranslate(width / 2f - p.x * contentW() * currentScale, height / 2f - p.y * contentH() * currentScale)
+        clamp()
+    }
+
     fun fit(mode: FitMode = fitMode) {
         leader?.let {
             it.partnerChanged()
@@ -411,6 +444,7 @@ class ZoomImageView @JvmOverloads constructor(
         currentScale = scale
         minScale = scale
         maxScale = scale * 8f
+        toStartPlace()
         applyMatrix()
     }
 
@@ -862,12 +896,16 @@ class ZoomImageView @JvmOverloads constructor(
             return
         }
         stopFling()
+        startPlace = null
         dropDetail()
         dropBands()
         clearShaders(pageShaders)
         super.setImageDrawable(drawable)
         updateLayer()
-        post { fit(fitMode) }
+        post {
+            fit(fitMode)
+            if (width > 0 && height > 0) startPlace = null
+        }
     }
 
     /** A zoomed view coming back from a list's cache, which keeps its zoom, renders its detail again. */
@@ -1608,6 +1646,7 @@ class ZoomImageView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 // A finger on the page catches a fling.
                 stopFling()
+                startPlace = null
                 panned = false
                 activePointer = event.getPointerId(0)
                 lastX = event.x

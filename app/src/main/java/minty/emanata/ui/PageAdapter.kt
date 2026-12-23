@@ -132,7 +132,7 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class PageAdapter(
     source: PageSource,
-    private val mode: Mode,
+    internal val mode: Mode,
     private val onTap: (Float, Float) -> Unit,
     doubleTapZoom: Boolean,
     /** Where, as fractions of the list's area, a tap acts at once despite [doubleTapZoom] ([ZoomImageView.tapsAtOnce]). */
@@ -605,6 +605,39 @@ class PageAdapter(
             }
         }
     }
+
+    /**
+     * How an adapter shows a chapter, for one that replaces it, by its pages counted from its first:
+     * the [aspects] a column gives them, and the [places] of those zoomed or scrolled within their view.
+     */
+    internal class Shown(val aspects: Map<Int, Float>, val places: Map<PageLayout.Part, ZoomImageView.Place>)
+
+    /** How the chapter read from [source] shows here ([Shown]). */
+    internal fun shownOf(source: PageSource): Shown {
+        val chapter = strip.chapters.find { it.value.source === source }
+        if (released || chapter == null) return Shown(emptyMap(), emptyMap())
+        val pages = chapter.first until chapter.first + chapter.count
+        val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
+        for (image in images) {
+            if (!image.isAttachedToWindow) continue
+            val part = (image.detailSource as? SlotDetail)?.key?.part?.takeIf { it.page in pages } ?: continue
+            image.place()?.let { places[part.copy(page = part.page - chapter.first)] = it }
+        }
+        val shapes = if (mode == Mode.CONTINUOUS) aspects.filterKeys { it in pages }.mapKeys { it.key - chapter.first } else emptyMap()
+        return Shown(shapes, places)
+    }
+
+    /** Shows its first chapter's pages as an adapter they showed in before did ([shownOf]); call before it shows any. */
+    internal fun adopt(shown: Shown) {
+        if (mode == Mode.CONTINUOUS) {
+            aspects.putAll(shown.aspects)
+            shown.aspects[0]?.let { learnedAspect = it }
+        }
+        places.putAll(shown.places)
+    }
+
+    /** Where pages show within their view once their bitmap is there ([adopt]). */
+    private val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
 
     /** True when a page on screen is zoomed in. */
     fun zoomed(): Boolean = images.any { it.isAttachedToWindow && it.isZoomed }
@@ -1554,6 +1587,7 @@ class PageAdapter(
                 image.swapBitmap(bitmap, slotDetail(holder, key, bitmap))
             }
         }
+        places.remove(key.part)
         ReadProbes.current?.shown(image, key.page, exact = true)
         timing.done(image)
         learnEdges(key, bitmap)
@@ -1571,6 +1605,10 @@ class PageAdapter(
         image.setImageBitmap(bitmap)
         image.setFitMode(fitOf(key.page))
         image.detailSource = slotDetail(holder, key, bitmap)
+        places[key.part]?.let {
+            image.startPlace = it
+            image.fit()
+        }
         holder.shown[slot] = key.code
         holder.rough[slot] = false
         learnEdges(key, bitmap)

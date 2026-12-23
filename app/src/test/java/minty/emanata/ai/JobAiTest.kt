@@ -56,8 +56,15 @@ class JobAiTest {
     private var stop: Fallback? = null
     private var saving = false
 
+    /** The memory a model of the job's may take now, and the most it ever may. */
+    private var memory = Long.MAX_VALUE
+    private var most = Long.MAX_VALUE
+
     /** Whether the job's model fails on pages of the book's size. */
     private var fails = false
+
+    /** The bytes a model's run holds per input pixel; 0: not counted. */
+    private var heavy = 0L
 
     /** What each side's models did, in order: `job opens`, `reader runs`... once each in a row. */
     private val log = Collections.synchronizedList(ArrayList<String>())
@@ -73,7 +80,7 @@ class JobAiTest {
         override fun open(files: ModelFiles, gpu: Boolean, threads: Int, fp16: Boolean): TileModel? {
             if (gpu) return null
             say("$who opens")
-            val inner = FakeModel(onGpu = false, onClose = { say("$who closes") })
+            val inner = FakeModel(onGpu = false, bytesPerPixel = heavy, onClose = { say("$who closes") })
             var tiles = 0
             return object : TileModel by inner {
                 override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
@@ -105,7 +112,7 @@ class JobAiTest {
         }
         reader = ReaderAi(prefs, { null }, models, store(), runtime("reader"), { null }, {}, threads = 2, turns = turns)
         val thread = OneThread("test-job")
-        val ai = ReaderAi(prefs, { null }, models, store(), runtime("job"), { stop }, {}, threads = 2, thread = { thread.later(it) })
+        val ai = ReaderAi(prefs, { null }, models, store(), runtime("job"), { stop }, {}, threads = 2, thread = { thread.later(it) }, memory = { memory }, mostMemory = { most })
         job = JobAi(ai, thread, turns, { stop }, { saving })
     }
 
@@ -219,6 +226,34 @@ class JobAiTest {
         turns.unwatch(motion)
         touched.set(true)
         assertFalse("watched no more", turns.moving)
+    }
+
+    @Test
+    fun aModelShortOfMemoryIsNeverGivenUpUnlessTheDeviceHasTooLittle() {
+        memory = 0
+        var time = 0L
+        val waits = ArrayList<FileWork.Pause?>()
+        val work = UpscaleWork(job, FakeJxl(), UpscaledPages(tmp.newFolder()), chain, paused = { waits += it }, clock = { time }, sleep = {
+            time += it
+            if (time > 60 * 60_000) memory = most
+        })
+        assertEquals("jxl", work.make(file).ext)
+        assertTrue("an hour of it: $time", time > 60 * 60_000 && waits.size > 20)
+        assertEquals(setOf(FileWork.Pause.MEMORY, null), waits.toSet())
+        job.letGo()
+        // Short now, and it needs more than there ever is.
+        memory = 0
+        most = 1
+        assertEquals(Fallback.UNOPENED, (job.upscale(file, chain) { false } as Upscaled.Failed).why)
+    }
+
+    @Test
+    fun aModelRefusedWithAllMemoryFreeIsNotWaitedFor() {
+        // Its smallest tile passes what a tile may take, not what a model may.
+        heavy = 80L shl 10
+        memory = 1L shl 30
+        most = 1L shl 30
+        assertEquals(Fallback.UNOPENED, (job.upscale(file, chain) { false } as Upscaled.Failed).why)
     }
 
     @Test

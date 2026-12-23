@@ -159,7 +159,9 @@ class ReaderAi internal constructor(
     /** Tells a job on a whole book while a page read needs models: it lets go of its own first. */
     private val turns: AiTurns = AiTurns(),
     /** The thread its models live on, all they do run there; null: the readers' ([EXECUTOR]). */
-    private val thread: Executor? = null
+    private val thread: Executor? = null,
+    /** The most [memory] may ever say here ([ModelMemory.most]): a model needing more never opens. */
+    private val mostMemory: () -> Long = { Long.MAX_VALUE }
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -212,6 +214,9 @@ class ReaderAi internal constructor(
 
     /** Why each model that did not open last time did not, by model id; gone once it opens. */
     private val refusals = ConcurrentHashMap<String, ModelRefusal>()
+
+    /** Models that need more memory than this device ever gives one ([mostMemory]), by id. Worker thread only. */
+    private val neverFit = HashSet<String>()
 
     /** Times in a row each model was refused for memory, by model id. Worker thread only. */
     private val shortOfMemory = HashMap<String, Int>()
@@ -794,7 +799,8 @@ class ReaderAi internal constructor(
         fun jpegOnly(s: ChainStep) = (chain.models[s.index] as? BuiltInModel)?.jpegOnly == true
         val tables = if (planned.any(::jpegOnly)) header.value else null
         val steps = if (tables != null) planned else planned.filterNot(::jpegOnly)
-        fun unopened(m: AiModel) = if (m.id !in sessions) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
+        // Memory may come free, unless the device has too little of it.
+        fun unopened(m: AiModel) = if (m.id !in sessions && m.id !in neverFit) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
         val opened = openAll(chain.models, running, canceled, held, {}) { return unopened(it) }
         val whole = Target()
         val decoding = clock()
@@ -975,17 +981,23 @@ class ReaderAi internal constructor(
         // Put off again, untried, until the back-off since its last refusal has passed: a page turn or wake-up skips the queue's.
         shortOfMemoryAt[m.id]?.let { if (clock() - it < AiQueue.BACKOFF_MS) return null }
         opening()
+        val free = memory()
         val o = when (m) {
             is ShaderModel -> models.shaderFiles(m)?.let { files ->
-                ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = memory(), cache = programs, canceled = canceled, hold = held)
+                ShaderSessions.attempt(shaders, { files.map { it.readText() } }, m.scale, memoryBytes = free, cache = programs, canceled = canceled, hold = held)
             }
-            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = memory(), canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held, untiled = (m as? CatalogModel)?.untiled) }
+            else -> (files?.invoke() ?: models.files(m))?.let { f -> Sessions.attempt(runtime, f, threads, memoryBytes = free, canceled = canceled, tuning = tuningOf(m), clock = clock, hold = held, untiled = (m as? CatalogModel)?.untiled) }
         } ?: Opening.refused(ModelRefusal.NOT_LOADED)
         val s = o.session
         if (s != null) return opened(m, s)
         val why = o.refusal ?: ModelRefusal.NOT_LOADED
         refusals[m.id] = why
-        if (why == ModelRefusal.MEMORY) shortOfMemoryAt[m.id] = clock()
+        if (why == ModelRefusal.MEMORY) {
+            shortOfMemoryAt[m.id] = clock()
+            // Refused with all it could ever have, or needing more than that.
+            val most = mostMemory()
+            if (free >= most || o.bytes >= most) neverFit += m.id
+        }
         val tries = if (why == ModelRefusal.MEMORY) shortOfMemory.merge(m.id, 1, Int::plus)!! else MEMORY_TRIES
         if (tries < MEMORY_TRIES) {
             Log.w(TAG, "${m.id}: not enough memory free now (${o.bytes shr 20} of ${o.limit shr 20} MB); tried again later")
@@ -1313,7 +1325,7 @@ class ReaderAi internal constructor(
             return ReaderAi(
                 Prefs(app), { null }, ModelStore.of(app), ProcessedStore(ProcessedStore.dirIn(app.cacheDir)), LibNcnn, gate, {},
                 memory = { ModelMemory.of(app) }, programs = programsIn(app), tiles = TileChoices(TileChoices.dirIn(app)), engines = EngineTiming(),
-                times = PageTimes.of(app), thread = thread
+                times = PageTimes.of(app), thread = thread, mostMemory = { ModelMemory.most(app) }
             )
         }
     }

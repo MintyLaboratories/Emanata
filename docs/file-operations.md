@@ -502,7 +502,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 | The reader's AI works | It has needed no model for 15 s |
 | The book is open in the reader | It is closed. Only the last step waits: the pages are made while it is read |
 | A model is downloading | It is here |
-| Too little memory is free | 15 s later, twice at most |
+| Too little memory is free | A model opens: tried after 15 s, doubling to 2 min. One that needs more than the device ever gives a model fails instead |
 
 - The device stays awake for heat, the reader's AI, a download and memory. It may sleep for battery saver and an open book.
 - Other operations wait behind it meanwhile. Cancel works in every pause.

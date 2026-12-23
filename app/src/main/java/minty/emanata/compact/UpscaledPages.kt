@@ -2,11 +2,9 @@ package minty.emanata.compact
 
 import minty.emanata.data.FreeSpace
 import minty.emanata.net.ChangeRefused
-import minty.emanata.reader.Seams
 import minty.emanata.reader.SpreadSeams
 import java.io.File
 import java.io.FileOutputStream
-import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -65,11 +63,11 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
 
     /** Keeps [sides], those of the image file of the page under [key], as [put] keeps the page. */
     fun putSides(key: String, sides: SpreadSeams.Sides) {
-        put(key, encode(sides), SIDES)
+        put(key, SidesFiles.encode(sides), SIDES)
     }
 
     /** The sides kept under [key]; null when none are. */
-    fun sides(key: String): SpreadSeams.Sides? = get(key, SIDES)?.let { runCatching { decode(it.bytes) }.getOrNull() }
+    fun sides(key: String): SpreadSeams.Sides? = get(key, SIDES)?.let { runCatching { SidesFiles.decode(it.bytes) }.getOrNull() }
 
     /** Deletes what is kept under [keys]: their book is in place. */
     fun forget(keys: Set<String>) {
@@ -82,32 +80,12 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
 
     private fun nameOf(key: String, bytes: ByteArray, suffix: String) = "$key-%08x$suffix".format(CRC32().apply { update(bytes) }.value)
 
-    /** The bands of the left, then the right side, each side's count of them first. */
-    private fun encode(sides: SpreadSeams.Sides): ByteArray {
-        val edges = listOf(sides.left, sides.right)
-        val out = ByteBuffer.allocate(edges.sumOf { 4 + it.bands.size * BAND_FLOATS * 4 })
-        for (edge in edges) {
-            out.putInt(edge.bands.size)
-            for (band in edge.bands) band.forEach(out::putFloat)
-        }
-        return out.array()
-    }
-
-    private fun decode(bytes: ByteArray): SpreadSeams.Sides {
-        val data = ByteBuffer.wrap(bytes)
-        fun edge() = SpreadSeams.Edge(List(data.getInt()) { FloatArray(BAND_FLOATS) { data.getFloat() } })
-        return SpreadSeams.Sides(edge(), edge())
-    }
-
     companion object {
         /** Bumped when pages would come out better, so older ones are made again. */
         const val VERSION = 1
 
         private const val SUFFIX = ".jxl"
         private const val SIDES = ".sides"
-
-        /** Red, green and blue at each point of a band ([SpreadSeams.Edge]). */
-        private const val BAND_FLOATS = Seams.LENGTH * 3
         private const val TEMP = ".tmp"
 
         /** How long pages of a job never taken up again are kept. */

@@ -643,7 +643,7 @@ object Decoders {
     /**
      * Both [SpreadSeams.Sides] of an encoded image, or null when it does not decode. JPEG,
      * PNG and WebP decode only a strip of [SpreadSeams.COLUMNS] columns at each side, sampled
-     * down toward [Seams.LENGTH] tall ([BitmapRegionDecoder]); other formats decode whole,
+     * down ([SpreadSeams.sampleOf], [BitmapRegionDecoder]); other formats decode whole,
      * [SIDES_HEIGHT] tall. For analysis only, never shown. Blocking.
      */
     fun sides(bytes: ByteArray): SpreadSeams.Sides? = Calibrator.working { sidesFrom(bytes) }
@@ -657,62 +657,13 @@ object Decoders {
         return runCatching { wholeSides(bytes) }.getOrNull()
     }
 
-    /**
-     * Both sides of a decoded [page], as [sides] finds them in its encoded image: the
-     * strips of its outer columns, box-averaged down by [edgeSample] of its height.
-     */
-    internal fun sidesOf(page: Bitmap): SpreadSeams.Sides? {
-        val w = page.width
-        val h = page.height
-        if (w <= 0 || h <= 0) return null
-        val sample = edgeSample(h)
-        val columns = (SpreadSeams.COLUMNS * sample).coerceAtMost(w)
-        val strip = IntArray(columns * h)
-        fun side(right: Boolean): SpreadSeams.Edge? {
-            page.getPixels(strip, 0, columns, if (right) w - columns else 0, 0, columns, h)
-            val sw = (columns / sample).coerceAtLeast(1)
-            val sh = (h / sample).coerceAtLeast(1)
-            return SpreadSeams.edge(boxDown(strip, columns, h, sample), sw, sh, right)
-        }
-        val left = side(right = false) ?: return null
-        val right = side(right = true) ?: return null
-        return SpreadSeams.Sides(left, right)
-    }
+    /** Both sides of a decoded [page], as [sides] finds them in its encoded image ([SpreadSeams.sidesOf]). */
+    internal fun sidesOf(page: Bitmap): SpreadSeams.Sides? =
+        SpreadSeams.sidesOf(page.width, page.height) { x, columns, out -> page.getPixels(out, 0, columns, x, 0, columns, page.height) }
 
-    /**
-     * [w] x [h] ARGB [pixels] shrunk by [sample] each way, each pixel the mean of its block
-     * (opaque), as a decoder's sampled output: (w / [sample]) x (h / [sample]), at least 1 x 1.
-     */
-    internal fun boxDown(pixels: IntArray, w: Int, h: Int, sample: Int): IntArray {
-        if (sample <= 1) return pixels
-        val ow = (w / sample).coerceAtLeast(1)
-        val oh = (h / sample).coerceAtLeast(1)
-        val out = IntArray(ow * oh)
-        for (oy in 0 until oh) {
-            val y0 = oy * sample
-            val y1 = minOf(h, y0 + sample)
-            for (ox in 0 until ow) {
-                val x0 = ox * sample
-                val x1 = minOf(w, x0 + sample)
-                var r = 0
-                var g = 0
-                var b = 0
-                for (y in y0 until y1) for (x in x0 until x1) {
-                    val p = pixels[y * w + x]
-                    r += (p shr 16) and 0xFF
-                    g += (p shr 8) and 0xFF
-                    b += p and 0xFF
-                }
-                val n = (y1 - y0) * (x1 - x0)
-                out[oy * ow + ox] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
-            }
-        }
-        return out
-    }
-
-    /** The side strips of a [w] x [h] image, sampled down ([edgeSample] of its height), decoded alone. */
+    /** The side strips of a [w] x [h] image, sampled down ([SpreadSeams.sampleOf] its height), decoded alone. */
     private fun regionSides(bytes: ByteArray, w: Int, h: Int): SpreadSeams.Sides? {
-        val sample = edgeSample(h)
+        val sample = SpreadSeams.sampleOf(h)
         val columns = (SpreadSeams.COLUMNS * sample).coerceAtMost(w)
         val decoder = regionDecoder(bytes, w, h) ?: return null
         try {

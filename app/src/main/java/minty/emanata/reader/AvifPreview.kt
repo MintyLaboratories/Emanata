@@ -93,6 +93,19 @@ object AvifPreview {
         return if (known) true else null
     }
 
+    /**
+     * `[width, height]` of the AVIF or HEIF file [bytes] as it is shown, turned as its `irot`
+     * says; null when its boxes do not tell, or crop it (`clap`).
+     */
+    fun shownSize(bytes: ByteArray): IntArray? {
+        val meta = (findMeta(bytes, bytes.size) as? Found.At)?.box?.let { parseMeta(bytes, it) } ?: return null
+        val item = meta.items[meta.primary] ?: return null
+        if (meta.property(item, "clap") != null) return null
+        val size = meta.size(item) ?: return null
+        val turns = meta.property(item, "irot")?.let { if (it.body < it.end) bytes[it.body].toInt() and 3 else return null } ?: 0
+        return if (turns % 2 == 1) intArrayOf(size[1], size[0]) else size
+    }
+
     // ------------------------------------------------------------------ boxes
 
     /** A box at [start] whose contents run from [body] to [end] in the file. */

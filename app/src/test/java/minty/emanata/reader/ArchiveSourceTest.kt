@@ -236,4 +236,19 @@ class ArchiveSourceTest {
         assertFalse(SevenZipReader.separateBlocks("Archive with packed streams starting at offset 32, 1 pack sizes, 1 CRCs, 1 folders, 3 files and ...", 2))
         assertFalse("unreadable means solid", SevenZipReader.separateBlocks("something else", 2))
     }
+
+    @Test
+    fun aCheapComicInfoIsReadOnce() {
+        val book = Fixtures.zip(File(tmp.root, "info.cbz"), Fixtures.entry("1.png"), Fixtures.entry("ComicInfo.xml", "<ComicInfo><Year>2004</Year></ComicInfo>".toByteArray()))
+        val inner = ArchiveReader.open(book, "UTF-8")!!
+        var reads = 0
+        val counting = object : ArchiveReader by inner {
+            override fun <T> read(entry: ArchiveEntry, block: (java.io.InputStream) -> T): T {
+                reads++
+                return inner.read(entry, block)
+            }
+        }
+        ArchiveSource(counting).use { src -> repeat(3) { assertEquals(2004, src.comicInfo(cheapOnly = true)?.year) } }
+        assertEquals(1, reads)
+    }
 }

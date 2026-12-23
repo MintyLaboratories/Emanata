@@ -102,18 +102,44 @@ These show alone, and pairing starts over after each:
 - inserted pages (`156b`)
 - wide pages
 - filename spreads (`-023-024`, `p190-p191`, `22+23`)
+- foldouts: a wide image numbered as three or four pages (`-010-012`)
+- pages the book's `ComicInfo.xml` calls a double page or a cover (see below)
 
 Details:
 
 - Issue-page names (`Title 001-002`) are not spreads.
-- A spread's numbers tell which pages face each other.
+- A spread's numbers tell which pages face each other. A wide page without them counts more when it is as large as two of the book's pages. After a foldout of three pages, only the spreads past it count.
 - **First page alone (this book)** (reader sheet, two-page reading) fixes a book whose pairs start one page off. On gives `[1] [2 3] [4 5] …`, off gives `[1 2] [3 4] …`.
   - It alone decides the first screen. Off pairs the first two pages whatever their names, numbers or folders, unless one is a spread, wide or tall page, or shown alone by your choice.
   - A spread's numbers and seams decide the pages after the first screen, so one page there may show alone: `[1] [2] [3 4] …` or `[1 2] [3] [4 5] …`.
-  - Later covers show alone, on or off.
+  - Later covers show alone, on or off, unless variant covers [pair](#covers-and-inserted-pages).
   - It starts at **First page alone** in Settings (on by default) and is kept for the book once changed, backed up and embedded with its spread choices.
   - Fix single pages with *Show alone* / *Pair with next*.
 - Page sizes come from image headers, read once per book in the background.
+
+#### Page data in ComicInfo.xml
+
+`DoublePage` and the types `FrontCover`, `InnerCover` and `BackCover` count above page names and shapes, and below your own choices.
+
+- They are used only when `<Pages>` lists exactly the book's pages: as many, each once, every `Key` the name of its page.
+- A double page known to be no wider than tall is ignored. So is one of unknown size next to another: they may be the halves of one spread.
+- A cover shows alone and says nothing of the pairs, even when it is wide or marked `DoublePage` too.
+- An inner cover holds its place: the pages around it pair as if it did not show alone. After a wide one, pairing starts over.
+- Cover types on more than half the pages are ignored.
+- In a solid archive the file is read only when stored before the pages.
+
+#### Covers and inserted pages
+
+Three advanced settings (Settings → Reader), for paged reading:
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| **Inserted pages (like 156b)** | Show alone | *Pair like other pages* counts them, so the pages after them move on by one. *Hide* leaves out those whose number has a page of its own (`156` beside `156b`), once their edges were compared with both neighbors and the picture runs on into neither. |
+| **Pair variant covers** | Off | Two-page reading shows variant covers two at a time. The first cover stays alone. |
+| **Wraparound covers: front only** | Off | A cover as large as two pages, front and back in one image, shows only its front: the right half, or the left one read right to left. Only pages numbered 0, named or marked as covers, or lettered like variants (`001a`). Paging left or right only. |
+
+- *Hide* compares edges even with **Join spreads by their edges** off or a book's seams ignored. Until that is done, and in a solid archive until the pages around it were read, the page shows. One on screen, or already passed, stays until the book is opened again.
+- Hidden inserted pages still count in page numbers of two-page reading, and show in the page grid. Continuous reading shows them.
 
 ### Merge or Split
 
@@ -127,11 +153,11 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 - In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **First page alone (this book)** for the first page).
 - Its gutter is never cropped.
 - **Join spreads by their edges** (on by default, also in the reader sheet) turns this off.
-- **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no seam checks, pairing or joining.
+- **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no pairing or joining, and no seam checks but those hiding [inserted pages](#covers-and-inserted-pages) needs.
 
 #### How seams are matched
 
-- The facing edges of two pages are decoded as thin strips.
+- The facing edges of two pages are decoded as thin strips, less reduced for small pages so their detail still tells.
 - They must agree in color and shape within a fixed limit, or about as well as each edge agrees with columns inside it. A few columns trimmed at the cut are allowed for.
 - Blank, flat or nearly empty edges say nothing.
 

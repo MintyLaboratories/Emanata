@@ -122,8 +122,9 @@ class Compactor(
         /** How much of the whole work converting is, in percent. */
         val convertShare: Int = CONVERT_SHARE,
         /**
-         * Given where [convert] keeps each page's picture: takes the sides of a page as read, and
-         * gives what reads them back. The seams between the new pages are told from them
+         * Given where [convert] keeps each page's picture: takes the sides of a page as read, right
+         * after [convert] had it and on the same thread, and gives what reads them back (null where
+         * they are not known), without holding them: a long book's would fill the heap. The seams between the new pages are told from them
          * ([NewPages.seams]) and embedded with [embed].
          */
         val sides: ((ByteArray) -> () -> SpreadSeams.Sides?)? = null
@@ -231,7 +232,7 @@ class Compactor(
 
     /**
      * A file of the new archive, waiting in [scratch]; [failed] for a page kept because it
-     * could not be made anew, [broken] when another try may; [width] and [height] its pixel size where read (-1: unknown);
+     * could not be made anew, [broken] when another try may; [width] and [height] its size as shown where read (-1: unknown);
      * [sides] what reads back its page's sides, if kept ([Request.sides]).
      */
     private class Piece(
@@ -444,7 +445,7 @@ class Compactor(
                             ensureRoom(work, keep.size.toLong())
                             file.writeBytes(keep)
                         }
-                        val size = runCatching { PageProbe.sizeOf(keep) }.getOrNull()
+                        val size = runCatching { PageProbe.shownSize(keep) }.getOrNull()
                         val sides = request.sides?.takeIf { progress.alive && stop.get() == null }?.let { runCatching { it(bytes) }.getOrNull() }
                         pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1, sides, broken)
                         advance(i)

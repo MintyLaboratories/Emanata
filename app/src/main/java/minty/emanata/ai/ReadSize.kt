@@ -64,7 +64,7 @@ enum class PageClass(val key: Char, val widthCm: Double) {
             return median((story.ifEmpty { pages }).map { it.value.aspect })
         }
 
-        private val SPREADS = setOf(Spreads.Kind.SPREAD, Spreads.Kind.HALF_SPREAD, Spreads.Kind.SPREAD_WIDE, Spreads.Kind.WIDE)
+        private val SPREADS = setOf(Spreads.Kind.SPREAD, Spreads.Kind.HALF_SPREAD, Spreads.Kind.SPREAD_WIDE, Spreads.Kind.WIDE, Spreads.Kind.FOLDOUT)
 
         private fun median(xs: List<Double>): Double? {
             if (xs.isEmpty()) return null

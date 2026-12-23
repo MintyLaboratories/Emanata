@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.reader.AvifPreview
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
@@ -107,7 +108,18 @@ object PageProbe {
         return false
     }
 
-    /** Width and height of a page by its header: PNG, JPEG, JPEG XL, BMP, WebP, TIFF, AVIF, HEIF or JPEG 2000; null when unknown. */
+    /**
+     * Width and height of a page as it is shown, by its header: [sizeOf], an AVIF or HEIF turned
+     * as it says; null where its metadata may turn or crop it otherwise.
+     */
+    fun shownSize(bytes: ByteArray): IntArray? = when (ImageKind.sniff(bytes)) {
+        ImageKind.AVIF, ImageKind.HEIF -> AvifPreview.shownSize(bytes)
+        ImageKind.PNG -> if (pngChunk(bytes, "eXIf") != null) null else sizeOf(bytes)
+        ImageKind.WEBP -> if (type(bytes, 12) == "VP8X" && bytes.size > 20 && bytes[20].toInt() and VP8X_EXIF != 0) null else sizeOf(bytes)
+        else -> sizeOf(bytes)
+    }
+
+    /** Width and height of a page as stored, by its header: PNG, JPEG, JPEG XL, BMP, WebP, TIFF, AVIF, HEIF or JPEG 2000; null when unknown. */
     fun sizeOf(bytes: ByteArray): IntArray? = when (ImageKind.sniff(bytes)) {
         ImageKind.AVIF, ImageKind.HEIF -> isoSize(bytes)
         ImageKind.PNG -> ImageHeaders.pngSize(bytes)
@@ -279,4 +291,5 @@ object PageProbe {
 
     private const val VP8X_ANIMATION = 0x02
     private const val VP8X_ICC = 0x20
+    private const val VP8X_EXIF = 0x08
 }

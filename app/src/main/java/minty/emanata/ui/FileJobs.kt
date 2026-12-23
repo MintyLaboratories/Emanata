@@ -20,6 +20,7 @@ import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.PageWork
+import minty.emanata.compact.SidesFiles
 import minty.emanata.compact.UpscaleStopped
 import minty.emanata.compact.UpscaleWork
 import minty.emanata.compact.UpscaledPages
@@ -942,6 +943,17 @@ internal class FileJobs(
             Rebuild.REPACK, Rebuild.UPSCALE -> null
         }
 
+        /** The sides of the current book's pages, until the next: a share takes the new file after it is made. */
+        private val sides = SidesFiles(File(scratch, SIDES))
+
+        /** True when pages may be made anew: each still shows its picture. */
+        private val remade = upscaling != null || pages != null
+
+        /** Gives the new file of book [id], book [newId], what holds of the pictures its pages show still, with [facts] the book's too; only caches, so nothing fails for it. */
+        private fun carryPictures(id: BookId, newId: BookId, result: Compactor.Result.Rebuilt, facts: Boolean) {
+            if (remade && id != newId) runCatching { BookCaches.carryPictures(app, id, pageNames(listed), newId, result.pages.names, result.moves, facts) }
+        }
+
         /** The files of the current book as its reader lists them, kept once the compactor opens it. */
         private var listed: List<ArchiveEntry> = emptyList()
 
@@ -980,17 +992,13 @@ internal class FileJobs(
                     // Kept on the device until the data has followed, should the app stop in between.
                     val handover = id?.takeIf { it != newId }
                         ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same, embedded = embedded(result), noAi = upscaling != null)) }
-                    // The new pages show the same pictures. What is embedded may tell another direction than the book's facts.
-                    if (upscaling != null && id != null) runCatching {
-                        BookCaches.carryPictures(app, id, pageNames(listed), newId, result.pages.names, result.moves, facts = embed == null)
-                    }
+                    // What is embedded may tell another direction than the book's facts.
+                    if (id != null) carryPictures(id, newId, result, facts = upscaling != null && embed == null)
                     upscaling?.placing(target, newId)
                     swap()
                     follow(path, id, newId, target, removed, result.moves, result.pageCount, same, embedded = embedded(result))
-                    if (upscaling != null) {
-                        library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
-                        keepPages(newId, result)
-                    }
+                    if (upscaling != null) library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
+                    if (remade) keepPages(newId, result)
                     handover?.let(handovers::remove)
                 }
                 if (upscaling != null) upscaling.place(book, result, ::put) else OpenBooks.unlessOpen(path, ::put)
@@ -1049,7 +1057,10 @@ internal class FileJobs(
         /** Hands the data of book [id] at [path] to [made], its new file, as that takes its place on a share or the device. */
         private fun placer(path: String, made: File, result: Compactor.Result.Rebuilt, id: BookId): BookDelivery.Placer {
             val newId = BookIds.peek(made)
-            return handing(delivery, path, made, id, newId, result.moves, result.pageCount, sameAs(made, result, id, newId), embedded = embedded(result))
+            return handing(
+                delivery, path, made, id, newId, result.moves, result.pageCount, sameAs(made, result, id, newId), embedded = embedded(result),
+                before = { carryPictures(id, newId, result, facts = false) }, after = { if (remade) keepPages(newId, result) }
+            )
         }
 
         /** The pages of the current book, [id], that came out byte-identical in [new], ID [newId]. */
@@ -1067,6 +1078,7 @@ internal class FileJobs(
         ): Compactor.Result {
             listed = emptyList()
             metadata = null
+            sides.clear()
             val container = Container.of(book.name, false)
             val meter = if (upscaling == null) BookMeter(rates, how.op, WorkRates.DEVICE, container) else null
             val bytes = book.length()
@@ -1081,7 +1093,7 @@ internal class FileJobs(
                 },
                 carry = stamp(), growth = upscaling?.growth ?: Compactor.GROWTH, ready = upscaling?.ready ?: 0,
                 weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE,
-                sides = upscaling?.let { it::sides }
+                sides = upscaling?.let { it::sides } ?: pages?.let { work -> { page -> sides.keep(work.sides(page)) } }
             )
             val open = {
                 (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw IOException("Not an archive: ${File(path).name}"))
@@ -1104,11 +1116,11 @@ internal class FileJobs(
     /**
      * Hands the data of book [id] on a share at [path] to its new file as [delivery] puts that in
      * place: [made], ID [newId], the book's pages at [moves] of [pageCount], [same], [namesKept]
-     * and [embedded] as [follow] takes them.
+     * and [embedded] as [follow] takes them; [before] and [after] run around that.
      */
     private fun handing(
         delivery: BookDelivery, path: String, made: File, id: BookId, newId: BookId, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false,
-        embedded: Handovers.Embedded? = null
+        embedded: Handovers.Embedded? = null, before: () -> Unit = {}, after: () -> Unit = {}
     ) = BookDelivery.Placer { target, removes, put ->
         OpenBooks.unlessOpen(path) {
             val handover = if (id == newId) null else handovers.add(Handovers.Entry(id, newId, path, target, removes, moves, pageCount, same, namesKept, embedded))
@@ -1120,7 +1132,9 @@ internal class FileJobs(
                 throw e
             }
             try {
+                before()
                 follow(path, id, newId, target, removed, moves, pageCount, same, namesKept, embedded = embedded)
+                after()
                 handover?.let(handovers::remove)
             } catch (e: Exception) {
                 // The new file is in place: its data follows at the next recovery.
@@ -1165,6 +1179,7 @@ internal class FileJobs(
         val planned = if (upscaling != null) null else plan(p, null) { ConvertEstimate(rates).forecast(op, goingBack(planFolders(plans.map { it.folder }, compacted, alive = { p.alive }), writeBack)) }
         val seen = settled(chosen)
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
+        val sides = SidesFiles(File(scratch, SIDES))
         val workers = if (upscaling != null) 1 else CompactWorkers.max()
         val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, free = space::free, claim = space::claim)
         // Pages kept as they are stream from where they are, never read whole.
@@ -1213,6 +1228,7 @@ internal class FileJobs(
                     if (failure == null) failure = RemoteException(RemoteException.Reason.UNREACHABLE)
                     continue
                 }
+                sides.clear()
                 changed(plan.folder, seen?.getOrNull(i))?.let {
                     if (failure == null) failure = it
                     continue
@@ -1286,10 +1302,8 @@ internal class FileJobs(
                                 }
                                 val book = BookRef(newId, result.file.absolutePath)
                                 library.carryFolder(plan.folder, byPage.toList(), book, result.pageCount, shared, keep = keep)
-                                if (upscaling != null) {
-                                    library.setAiPicks(book, AiPicks.NONE)
-                                    keepPages(newId, result)
-                                }
+                                if (upscaling != null) library.setAiPicks(book, AiPicks.NONE)
+                                if (upscaling != null || pages != null) keepPages(newId, result)
                             }
                         }
                         // Neither an image nor the file replaced open meanwhile: the reader waits.
@@ -1308,7 +1322,7 @@ internal class FileJobs(
                         embed = embed?.let { e ->
                             embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
                         },
-                        carry = stamp(), sides = upscaling?.let { it::sides }
+                        carry = stamp(), sides = upscaling?.let { it::sides } ?: pages?.let { work -> { page -> sides.keep(work.sides(page)) } }
                     )
                     val began = System.nanoTime()
                     val result = when (val made = compactor.run(request, { FolderReader(files, dir) }, progress)) {
@@ -1361,7 +1375,7 @@ internal class FileJobs(
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
     }
 
-    /** Keeps what is known of the pages of upscaled book [id] from making them ([result]), its hidden ones as the library has them now: only caches, so nothing fails for them. */
+    /** Keeps what is known of the pages of new book [id] from making them ([result]), its hidden ones as the library has them now: only caches, so nothing fails for them. */
     private fun keepPages(id: BookId, result: Compactor.Result.Rebuilt) {
         runCatching { BookCaches.keep(app, id, result.pages, library.hiddenPages(id), prefs.hideScannerTags) }
     }
@@ -1929,6 +1943,9 @@ internal class FileJobs(
 
         /** Under the cache: the pieces of a book being rebuilt. */
         const val SCRATCH = "compact"
+
+        /** Under [SCRATCH], the sides of the pages of the book being made ([SidesFiles]). */
+        private const val SIDES = "sides"
 
         /** Under the app's files: books' data on its way to their rebuilt files. */
         const val HANDOVERS = "handovers"

@@ -272,9 +272,11 @@ class ArchiveSource(
      * The outer archive's ComicInfo.xml and ComicBook.xml; inner archives' own are not read. In
      * a solid archive, [cheapOnly] reads only those stored before the first page.
      */
-    override fun comicInfo(cheapOnly: Boolean): ComicInfo? = withRoot { reader ->
-        ComicInfo.read(reader, before = if (cheapOnly) cheapBefore(reader) else Int.MAX_VALUE)
-    }
+    override fun comicInfo(cheapOnly: Boolean): ComicInfo? =
+        if (cheapOnly) cheapInfo else withRoot { ComicInfo.read(it) }
+
+    /** What [comicInfo] reads cheaply, kept: opening a book asks for it more than once. */
+    private val cheapInfo: ComicInfo? by lazy { withRoot { ComicInfo.read(it, before = cheapBefore(it)) } }
 
     override val nameCharset: Charset? = slots[0].reader?.nameCharset
 

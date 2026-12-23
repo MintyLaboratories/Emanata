@@ -103,4 +103,20 @@ class PrefsDefaultsTest {
         assertEquals(600_000L, Prefs.timeoutMsOf("99999"))
         assertEquals(30_000L, Prefs.timeoutMsOf("soon"))
     }
+
+    @Test
+    fun coversAndInsertedPagesShowAsTheyAre() {
+        fun check(prefs: Prefs) {
+            assertEquals(InsertedPages.ALONE, prefs.insertedPages)
+            assertFalse(prefs.pairVariants)
+            assertFalse(prefs.coverFronts)
+        }
+        check(Prefs(context))
+        // The settings screen writes the same defaults.
+        PreferenceManager.setDefaultValues(context, R.xml.settings, true)
+        check(Prefs(context))
+        val values = context.resources.getStringArray(R.array.inserted_pages_values).toList()
+        assertEquals(InsertedPages.entries.map { it.key }, values)
+        assertEquals(values.size, context.resources.getStringArray(R.array.inserted_pages_entries).size)
+    }
 }

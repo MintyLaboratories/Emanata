@@ -78,6 +78,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
 - **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
 - **Hide scanner tag pages** (off) at a book's end.
+- **Inserted pages (like 156b)** (show alone), **Pair variant covers** (off) and **Wraparound covers: front only** (off), all advanced: [covers and inserted pages](reader.md#covers-and-inserted-pages).
 - **Auto-crop margins** (off).
 - **Per-folder layout** (on): a folder keeps its own direction, or whole layout.
 - **Preload pages:** off, 1, 2 (default), 4 or 6 pages ahead.

@@ -19,6 +19,7 @@ import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
+import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
@@ -693,5 +694,102 @@ class ViewerActivitySpreadsTest {
         // Nothing read ahead: the wide page is known once it loads, with the pages after the first.
         idleUntil("the wide page learned", step = { idleFor(100) }) { viewer.items() == 11 }
         assertEquals(11, viewer.items())
+    }
+
+    /** Pages 1-9 and 11-16, the wide 9 marked a double page in a ComicInfo.xml of [listed] pages; only the sizes of the pages it opens on are read. */
+    private fun openMarked(listed: Int): ViewerActivity {
+        prefs.twoPage = TwoPage.ON
+        prefs.saverScans = true
+        shadowOf(context.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(true)
+        val pages = (0 until listed).joinToString("") { "<Page Image=\"$it\"${if (it == 8) " DoublePage=\"true\"" else ""}/>" }
+        val entries = (numbered(1, 9) + numbered(11, 16)).map { Fixtures.entry("$it.png", if (it.endsWith("009")) wide else portrait) }
+        val info = Fixtures.entry("ComicInfo.xml", "<ComicInfo><Pages>$pages</Pages></ComicInfo>".toByteArray())
+        return openAt(Fixtures.zip(File(dir, "Tale 001.cbz"), *(entries + info).toTypedArray()), 0)
+    }
+
+    @Test
+    fun aDoublePageOfTheComicInfoIsASpreadBeforeItsSizeIsRead() {
+        assertEquals("[1][2][3 4][5 6][7 8][9][10 11][12 13][14 15]", openMarked(listed = 15).screens())
+    }
+
+    @Test
+    fun aComicInfoOfAnotherPageCountIsNotHeard() {
+        assertEquals("[1][2 3][4 5][6 7][8 9][10][11 12][13 14][15]", openMarked(listed = 14).screens())
+    }
+
+    private fun withInserted() = book((numbered(0, 6) + "Tale 001-003b").sorted())
+
+    @Test
+    fun insertedPagesFollowTheirSettingWhileReading() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = launch(withInserted())
+        assertEquals("[1][2 3][4][5][6][7 8]", viewer.screens())
+        prefs.insertedPages = InsertedPages.HIDE
+        // The pages around it share the screen in its place.
+        idleUntil("the page left out") { viewer.items() == 4 }
+        repeat(2) { viewer.next() }
+        assertEquals("4 / 8", viewer.indicator())
+        viewer.next()
+        assertEquals("7 / 8", viewer.indicator())
+        prefs.insertedPages = InsertedPages.NORMAL
+        idleUntil("the page paired") { viewer.items() == 5 }
+        assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
+    }
+
+    @Test
+    fun aHiddenInsertedPageTakesNoScreenOfItsOwn() {
+        prefs.insertedPages = InsertedPages.HIDE
+        val book = withInserted()
+        val viewer = launch(book)
+        idleUntil("the page left out") { viewer.items() == 7 }
+        repeat(6) { viewer.next() }
+        assertEquals("7 / 7", viewer.indicator())
+        assertTrue("read to its end", Library(context).isRead(bookId(book)))
+    }
+
+    @Test
+    fun variantCoversPairOnceAsked() {
+        prefs.twoPage = TwoPage.ON
+        val viewer = launch(book(listOf("a", "b", "c").map { "Tale 001-000$it" } + numbered(1, 4)))
+        assertEquals("[1][2][3][4 5][6 7]", viewer.screens())
+        prefs.pairVariants = true
+        idleUntil("the covers paired") { viewer.items() == 4 }
+        assertEquals("[1][2 3][4 5][6 7]", viewer.screens())
+    }
+
+    @Test
+    fun aWraparoundCoverShownByItsFrontIsNoWidePage() {
+        val names = numbered(0, 6)
+        val viewer = launch(book(names, setOf(names[0])))
+        viewer.sizesRead()
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, viewer.requestedOrientation)
+        prefs.coverFronts = true
+        idleUntil("the cover's front alone") { viewer.requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+        assertEquals(7, viewer.items())
+        assertEquals("1 / 7", viewer.indicator())
+    }
+
+    @Test
+    fun aSpreadLearnedLaterLeavesTheScreensReadAsTheyWere() {
+        prefs.twoPage = TwoPage.ON
+        prefs.joinSpreads = false
+        // The wide 020 votes even once its size is learned; until then 001 opens the pairs.
+        val viewer = launch(solidBook(numbered(0, 20) + numbered(22, 30), setOf("Tale 001-020")))
+        assertEquals(16, viewer.items())
+        viewer.next()
+        idleUntil("the wide page learned", step = { idleFor(100) }) { viewer.items() == 17 }
+        // [001|002] on screen stays, so 003 shows alone before [004|005].
+        assertEquals("2 / 30", viewer.indicator())
+        viewer.next()
+        assertEquals("4 / 30", viewer.indicator())
+        viewer.next()
+        assertEquals("5 / 30", viewer.indicator())
+        repeat(2) { viewer.previous() }
+        assertEquals("2 / 30", viewer.indicator())
+    }
+
+    private fun ViewerActivity.previous() {
+        findViewById<View>(R.id.btn_prev_page).performClick()
+        idle()
     }
 }

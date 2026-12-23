@@ -48,8 +48,8 @@ class PageSidesTest {
             0xFF000000.toInt(), 0xFF040404.toInt(), 0xFF101010.toInt(), 0xFF101010.toInt(),
             0xFF080808.toInt(), 0xFF0C0C0C.toInt(), 0xFF101010.toInt(), 0xFF101010.toInt()
         )
-        assertArrayEquals(intArrayOf(0xFF060606.toInt(), 0xFF101010.toInt()), Decoders.boxDown(px, 4, 2, 2))
-        assertEquals(px, Decoders.boxDown(px, 4, 2, 1))
+        assertArrayEquals(intArrayOf(0xFF060606.toInt(), 0xFF101010.toInt()), SpreadSeams.boxDown(px, 4, 2, 2))
+        assertEquals(px, SpreadSeams.boxDown(px, 4, 2, 1))
     }
 
     private fun decodedSides(page: ByteArray) = Decoders.sidesOf(Decoders.decode(page, Target()))!!

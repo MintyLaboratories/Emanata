@@ -271,4 +271,46 @@ class PageLayoutTest {
         assertEquals("[0][1][2][3][4]", items(kept, 5))
         assertEquals("[0][1][2|3]*[4]", items(single.keeping(1, merged, 5), 5))
     }
+
+    @Test
+    fun aPageLeftOutStandsForTheNextOneShown() {
+        // [0] [1|3] [4], pages 2 and 5 left out.
+        val layout = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 3), intArrayOf(4)), spread = true, rtl = false, leftOut = setOf(2, 5))
+        assertEquals(3, layout.itemCount(6))
+        assertEquals(listOf(0, 1, 1, 1, 2, 2), (0..5).map { layout.itemOf(it) })
+        assertEquals(listOf(0, 1, 1, 3, 4, 4), (0..5).map { layout.shownPage(it) })
+        assertTrue(layout.onLastItem(5, 6))
+        assertEquals(6, layout.step(4, 1))
+        val split = PageLayout.split(4, rtl = false, leftOut = setOf(1)) { it == 2 }
+        assertEquals("[0][2][2][3]", items(split, 4))
+        assertEquals(1, split.itemOf(1))
+        assertEquals("a plain layout leaves out none", 3, single.shownPage(3))
+    }
+
+    @Test
+    fun keepingLeavesOutWhatTheNewLayoutDoesButOnTheScreensKept() {
+        val old = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 2), intArrayOf(3, 4), intArrayOf(5, 6)), spread = true, rtl = false)
+        val next = PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 3), intArrayOf(4, 6)), spread = true, rtl = false, leftOut = setOf(2, 5))
+        val kept = old.keeping(1, next, 7)
+        assertEquals("[0][1|2][3][4|6]", items(kept, 7))
+        assertEquals(1, kept.itemOf(2))
+        assertEquals(3, kept.itemOf(5))
+        // The other way round: a page left out before the screens kept end stays out, one after them comes back.
+        val back = next.keeping(1, old, 7)
+        assertEquals("[0][1|3][4][5|6]", items(back, 7))
+        assertEquals(1, back.itemOf(2))
+    }
+
+    @Test
+    fun aWraparoundCoverShowsItsFrontHalf() {
+        fun first(layout: PageLayout) = layout.parts(0, 3).toList()
+        val views = listOf(intArrayOf(0), intArrayOf(1, 2))
+        val ltr = PageLayout.of(views, spread = true, rtl = false, joined = setOf(1))
+        assertEquals(listOf(PageLayout.Part(0, Half.RIGHT), null), first(ltr.showingFronts(setOf(0), 3)))
+        assertEquals(PageLayout.Part(0, Half.LEFT), first(PageLayout.of(views, spread = true, rtl = true).showingFronts(setOf(0), 3))[0])
+        assertEquals(listOf(PageLayout.Part(0, Half.RIGHT)), first(single.showingFronts(setOf(0), 3)))
+        // The rest stays as it was.
+        assertEquals("[0][1|2]*", items(ltr.showingFronts(setOf(0), 3), 3))
+        assertTrue(ltr.showingFronts(emptySet(), 3) === ltr)
+    }
 }

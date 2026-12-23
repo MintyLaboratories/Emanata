@@ -580,14 +580,14 @@ Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer
 
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
-- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks already made between pages copied as they were, each page by its new name, bound to a hash of the pages. Other readers ignore it.
+- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks known between its pages, each page by its new name, bound to a hash of the pages. Those are the checks already made, and those Compact and Make compatible make themselves (below). Other readers ignore it.
 - The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
 
 Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, AI picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
 
 Unchecked, an Emanata element the book already holds still follows its pages, as Embed metadata writes it:
 - Only what still holds for the book goes over (see [Emanata's element](#emanatas-element)), each page by its new name, bound to the new pages hash.
-- Choices on pages left out drop; seam checks stay only between pages copied as they were. **First page alone (this book)** stays while the first page is kept.
+- Choices on pages left out drop; seam checks stay between pages still next to each other. **First page alone (this book)** stays while the first page is kept.
 - `Manga`, page types and the rest of the ComicInfo.xml stay as they were. A book without the element gets none.
 - An element that would come out the same but for its `tool` and `written` is kept byte for byte.
 
@@ -664,6 +664,8 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 - Its file name charset is dropped, the new file naming its pages in UTF-8.
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
+- After Compact and Make compatible, seams and pages seen follow the pages made anew too: they show the same pictures.
+- Compact and Make compatible also check the seams between pages whose pixels they decoded: PNG, lossless WebP and other lossless pages, and every page made compatible but a JPEG held in JPEG XL. A JPEG is recompressed without decoding it, so its seams wait for the reader, as do pages in a color profile or with transparent edges.
 - The book's facts (reading direction detected, slices, cover) follow only when every page did, in the same order.
 - After [Upscale](#spreads-joined-pages-and-direction), seams, pages seen and facts follow the enlarged pages too.
 - The rest is read again.

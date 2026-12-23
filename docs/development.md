@@ -23,7 +23,12 @@ app/src/main/java/minty/emanata/
                              (key colors to every role), ThemePresets, ThemeStore,
                              ThemeJson; LiveTheme lays a preset over the color
                              resources (ColorTable: a resources.arsc for a
-                             ResourcesLoader) in each ThemedActivity
+                             ResourcesLoader) in each ThemedActivity.
+                             Background images (F1030): ThemeBackground,
+                             BackgroundArt (the app's drawings, drawn by code),
+                             BackgroundImages (private copies of pictures),
+                             BackgroundPlacement, BackgroundRenderer,
+                             BackgroundVeil (text contrast over them)
   compact/                   Compact, Make compatible, Repack and Pack: Compactor
                              (flat CBZ), OutputMarks (comment marks), PageWork
                              (each page), PackFolders, LibJxl (JNI)

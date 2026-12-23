@@ -4,7 +4,7 @@ The file browser: tabs, views, covers, sorting, filtering, favorites and the lib
 
 ## Browsing
 
-Browse local storage by folder, in list and grid layouts.
+Browse local storage by folder, in list and grid layouts. The theme's [background image](settings.md#theme-language-and-file-list) shows behind the list.
 
 ### Tabs
 

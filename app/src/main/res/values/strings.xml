@@ -564,6 +564,8 @@
     <string name="empty_search">No matches</string>
     <string name="search_hint">Search files…</string>
     <string name="error_open">Cannot open this file</string>
+    <!-- Shown as the book opens, and in its details below the number of pages. -->
+    <string name="book_incomplete">Part of this book couldn\'t be read, so pages may be missing</string>
     <string name="error_open_storage">Not enough free storage to open this book</string>
     <string name="grant_access">Grant access</string>
     <string name="no_file_access">No access to files</string>

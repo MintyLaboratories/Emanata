@@ -36,7 +36,7 @@ These do not open ("Cannot open this file"):
 - RAR 5 with any entry's dictionary over 64 MiB. This is libarchive's limit; WinRAR's default is 32 MB.
 - Encrypted RAR (entries or headers).
 
-A damaged header ends the listing: the pages before it can be read, and [Convert](file-operations.md#checks) leaves the book alone.
+A damaged header ends the listing: the pages before it can be read, the reader [says so](#nested-archives), and [Convert](file-operations.md#checks) leaves the book alone.
 
 A RAR 5 file stored as a reference to an identical one ("Save identical files as references") or as a hard link reads as the file it refers to. In a solid archive that unpacks again from the start.
 
@@ -64,7 +64,8 @@ Archives inside an archive open up to two levels deep. They sort by file name am
 - The least recently used copies are evicted past 2 GiB, never while a book holds them.
 - Inner archives over 1 GiB or past the per-book budget are skipped.
 - Covers copy only the inner archive holding the first page.
-- A copy that fails for lack of storage fails the whole open, so a book never opens with pages missing.
+- A copy that fails for lack of storage fails the whole open.
+- When an inner archive is skipped or can't be read, or a RAR's listing ends early, the reader says that pages may be missing as the book opens, and Book info says it below the number of pages.
 - Copies stop when the open is canceled.
 - The long-strip prefetch uses cached copies only.
 - At most four inner archives stay open per book; others reopen from their copies when read.

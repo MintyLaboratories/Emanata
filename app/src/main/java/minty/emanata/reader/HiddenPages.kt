@@ -82,6 +82,8 @@ class HidingSource(val inner: PageSource, private val shown: IntArray) : PageSou
 
     override val cheapSizes: Boolean get() = inner.cheapSizes
 
+    override val incomplete: Boolean get() = inner.incomplete
+
     override val solid: Boolean? get() = inner.solid
 
     override val dearSides: Boolean get() = inner.dearSides

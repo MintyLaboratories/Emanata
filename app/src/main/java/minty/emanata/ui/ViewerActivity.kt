@@ -1656,6 +1656,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (slice && !sliceSettled) detectSlicesLater(target, src, sliceSizes)
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
+            if (src.incomplete) toast(getString(R.string.book_incomplete))
         }
     }
 
@@ -5529,7 +5530,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             f.parent?.let { row(R.string.info_folder, it) }
             row(R.string.info_format, BookInfo.format(f.name, kind, getString(R.string.info_format_mismatch)))
             row(R.string.info_size, FileUtils.formatSize(this@ViewerActivity, size))
-            row(R.string.info_pages, if (hidden > 0) resources.getQuantityString(R.plurals.info_pages_hidden, hidden, pages, hidden) else pages.toString())
+            val count = if (hidden > 0) resources.getQuantityString(R.plurals.info_pages_hidden, hidden, pages, hidden) else pages.toString()
+            row(R.string.info_pages, if (src.incomplete) count + "\n" + getString(R.string.book_incomplete) else count)
             row(R.string.menu_reading_dir, direction)
             val read = src.nameCharset
             val book = favoriteFile()?.absolutePath

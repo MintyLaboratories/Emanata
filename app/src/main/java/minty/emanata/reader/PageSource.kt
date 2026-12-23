@@ -30,6 +30,9 @@ interface PageSource : Closeable {
      */
     val cheapSizes: Boolean get() = true
 
+    /** True when the book holds pages that are not among these: an archive inside it was left out, or its listing ended early at damage ([ArchiveReader.incomplete]). */
+    val incomplete: Boolean get() = false
+
     /** True when the book is a solid archive, as its reader told on opening; false when it is known not to be; null when unknown or no archive. */
     val solid: Boolean? get() = null
 

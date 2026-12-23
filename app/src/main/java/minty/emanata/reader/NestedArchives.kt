@@ -26,7 +26,7 @@ import java.io.OutputStream
  * Copying stops at the declared size, so a forged header cannot fill the disk.
  * These skips and unreadable inner archives are the same on every open; a copy that
  * cannot be made now throws [UnavailableException] instead, so a book never opens
- * with fewer pages than it has.
+ * with fewer pages than it has without saying so ([PageSource.incomplete]).
  *
  * Copying checks [canceled] as it goes. Without [copy], only copies already cached
  * are used, which lets a prefetch open a book without writing anything. Skipped

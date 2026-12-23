@@ -3,6 +3,7 @@ package minty.emanata.reader
 import minty.emanata.reader.Fixtures.entry
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -369,5 +370,23 @@ class NestedArchivesTest {
         stop.set(true)
         trimmer.join()
         if (failures.isNotEmpty()) throw failures.first()
+    }
+
+    @Test
+    fun aBookWithAnInnerArchiveLeftOutIsIncomplete() {
+        val issue = Fixtures.zipBytes(entry("01.jpg", Random(1).nextBytes(4096)))
+        val two = Fixtures.zip(File(tmp.root, "two.cbz"), entry("a.cbz", issue), entry("b.cbz", issue))
+        open(two).use { assertFalse(it.incomplete) }
+        open(two, nested(maxEntryBytes = 1024)).use { assertTrue("too large", it.incomplete) }
+        cache.deleteRecursively()
+        open(two, nested(maxBytes = issue.size + 100L)).use {
+            assertEquals(1, it.pageCount)
+            assertTrue("past the book's budget", it.incomplete)
+        }
+        val damaged = Fixtures.zip(File(tmp.root, "damaged.cbz"), entry("1.jpg"), entry("a.cbr", "not an archive".toByteArray()))
+        open(damaged).use { assertTrue("unreadable", GuardedSource(it).incomplete) }
+        var deep = Fixtures.zipBytes(entry("d4.jpg"))
+        for (n in 3 downTo 1) deep = Fixtures.zipBytes(entry("d$n.jpg"), entry("l.cbz", deep))
+        open(File(tmp.root, "deep.cbz").apply { writeBytes(deep) }).use { assertTrue("too deep", it.incomplete) }
     }
 }

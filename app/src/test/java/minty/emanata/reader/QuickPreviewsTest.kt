@@ -33,6 +33,16 @@ class QuickPreviewsTest {
     }
 
     @Test
+    fun jpeg2000PagesMayMissAFewTimes() {
+        val quick = QuickPreviews()
+        for (i in 1..3) quick.found("$i.jp2", false)
+        assertTrue(quick.worthReading("4.jp2"))
+        quick.found("4.jp2", false)
+        assertFalse(quick.worthReading("5.jp2"))
+        assertTrue(quick.worthReading("5.j2k"))
+    }
+
+    @Test
     fun oneMissAfterAHitIsTolerated() {
         val quick = QuickPreviews()
         quick.found("01.jpg", true)

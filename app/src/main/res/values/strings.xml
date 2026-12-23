@@ -599,7 +599,9 @@
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
     <string name="file_read_only">The share takes no changes</string>
+    <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>
+    <string name="file_too_large">The share takes no files this large</string>
     <string name="file_in_use">In use; try again later</string>
     <string name="share_titles_copied">Titles copied; paste them into your message</string>
     <!-- The clipboard's label for the titles of books shared. -->
@@ -686,7 +688,12 @@
     </plurals>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
-    <string name="rebuild_no_books">No books on the device in the folders selected</string>
+    <string name="rebuild_no_books">No books in the folders selected</string>
+    <!-- %2$s: the first folder. -->
+    <plurals name="rebuild_unread">
+        <item quantity="one">Couldn\'t read %2$s; its books are left out</item>
+        <item quantity="other">Couldn\'t read %1$d folders, such as %2$s; their books are left out</item>
+    </plurals>
     <plurals name="compact_title">
         <item quantity="one">Compact %1$d book?</item>
         <item quantity="other">Compact %1$d books?</item>
@@ -714,6 +721,12 @@
     <string name="write_back_to_share">Write back to share</string>
     <string name="write_back_why_app_folder">Folders from other apps are read-only here</string>
     <string name="write_back_why_password">Enter the share\'s password again first</string>
+    <!-- %1$s: a folder on the device. -->
+    <string name="convert_saved_in">New files of books on shares go to %1$s; the books there stay as they are</string>
+    <string name="convert_blocked">Convert blocked on a metered connection. See Settings › Network</string>
+    <string name="convert_large_title">Large convert on a metered connection</string>
+    <string name="convert_large_msg">Fetching these books and writing back what goes to a share may use %1$s of this metered connection.</string>
+    <string name="convert_large_go">Convert anyway</string>
     <string name="embed_metadata">Embed metadata</string>
     <string name="embed_review">Review…</string>
     <string name="embed_metadata_hint">Writes the reading direction, thumbnail and spread choices into each new file\'s ComicInfo.xml. A detected direction you don\'t review is marked unconfirmed.</string>
@@ -817,6 +830,23 @@
         <item quantity="one">%1$s; the ComicInfo.xml of %3$s couldn\'t be read, so it was kept as it was</item>
         <item quantity="other">%1$s; %2$d ComicInfo.xml files couldn\'t be read, so they were kept as they were: %3$s</item>
     </plurals>
+    <!-- %1$s: what was done; %2$d: books; %3$s: their names. -->
+    <plurals name="rebuild_originals_kept">
+        <item quantity="one">%1$s; couldn\'t delete %3$s, so it is still there beside its new file</item>
+        <item quantity="other">%1$s; couldn\'t delete %2$d books, so they are still there beside their new files: %3$s</item>
+    </plurals>
+    <!-- %1$s: what was done; %2$d: new files; %3$s: a folder on the device. -->
+    <plurals name="rebuild_saved_in">
+        <item quantity="one">%1$s; %2$d new file is in %3$s</item>
+        <item quantity="other">%1$s; %2$d new files are in %3$s</item>
+    </plurals>
+    <plurals name="rebuild_saved_instead">
+        <item quantity="one">%1$s; %2$d new file couldn\'t be written back and is in %3$s</item>
+        <item quantity="other">%1$s; %2$d new files couldn\'t be written back and are in %3$s</item>
+    </plurals>
+    <!-- %1$s: what was done and where new files are. -->
+    <string name="rebuild_fell_back">%1$s, as Output location can\'t be written to now</string>
+    <string name="saved_show">Show</string>
     <string name="unconverted_title">Pages not converted</string>
     <string name="unconverted_compact">These pages couldn\'t be converted and were kept as they were:</string>
     <!-- %1$s: what was done, as "Made 2 books compatible"; %2$d: pages re-encoded. -->
@@ -1637,6 +1667,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="startup_recent_favorite">Most recent favorite folder</string>
     <string name="startup_custom">Custom</string>
     <string name="startup_custom_summary">Custom: ^1</string>
+    <string name="pref_output_location">Output location</string>
+    <!-- ^1: a folder, as "Device / Comics", or output_location_away. -->
+    <string name="output_location_summary">^1\nFor converted books that can\'t go beside their original</string>
+    <!-- ^1: the folder chosen; ^2: the folder used instead. -->
+    <string name="output_location_away">^1 can\'t be written to now, so ^2 is used</string>
+    <string name="output_location_default">Device\'s Location</string>
+    <!-- How lists show the folder "!Converted", where converted books go; the folder keeps its name on storage. -->
+    <string name="converted_folder">Converted</string>
     <string name="picker_other_folder">Other folder…</string>
     <string name="picker_storage">Storage</string>
     <string name="picker_home">Go to Storage</string>
@@ -1891,6 +1929,14 @@ Built into the app; nothing to download. %2$s</string>
         <item>@string/startup_first_favorite</item>
         <item>@string/startup_recent_favorite</item>
         <item>@string/startup_custom</item>
+    </string-array>
+    <string-array name="output_location_entries">
+        <item>@string/output_location_default</item>
+        <item>@string/picker_other_folder</item>
+    </string-array>
+    <string-array name="output_location_values">
+        <item>default</item>
+        <item>custom</item>
     </string-array>
     <string-array name="startup_location_values">
         <item>device</item>

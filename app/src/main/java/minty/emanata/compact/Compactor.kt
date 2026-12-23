@@ -49,7 +49,8 @@ import java.util.zip.ZipOutputStream
  * Pages convert on up to [maxWorkers] threads at once, fewer while [limit] says so, and
  * only as many as [memory] bytes hold ([Request.cost]); each file passes through
  * [scratch] on its way, checked by the CRC its archive stores, if any; a folder's file kept
- * as it is is read from where it is. The new archive is written beside the book, every entry
+ * as it is is read from where it is. The new archive is written beside the book, or in
+ * [Request.folder], every entry
  * checked by its CRC, and only then put in place: as the book itself when [Request.inPlace]
  * (a non-ZIP book's file removed), as [Request.target] when given (over a file there only
  * when [Request.replace]), else beside it. With [Request.marks], its archive comment says
@@ -88,6 +89,8 @@ class Compactor(
         val placer: Placer = Placer { _, _, swap -> swap() },
         /** Where the new file goes; null to name it from the book. */
         val target: File? = null,
+        /** The folder the new file is written and named in; null for the book's own. */
+        val folder: File? = null,
         /** True to put the new file over one at [target]; else a file found there fails it. */
         val replace: Boolean = false,
         /** True to write the new file even when no page is made anew (a folder packed). */
@@ -227,7 +230,7 @@ class Compactor(
         val dropped = request.skip.mapNotNullTo(HashSet()) { pages.getOrNull(it) }
         val files = kept.filter { it !in dropped }.sortedWith(compareBy(NaturalOrder) { it.path })
         val total = files.sumOf { it.size.coerceAtLeast(0) }.coerceAtLeast(1)
-        val dir = book.parentFile ?: throw IOException("No folder")
+        val dir = request.folder ?: book.parentFile ?: throw IOException("No folder")
         sweep(dir)
         // Room for the pieces and for the new file, each as large as the files unpacked when kept or made smaller, else twice.
         val room = total * (if (request.smallerOnly || request.convert == null) 1 else GROWTH)

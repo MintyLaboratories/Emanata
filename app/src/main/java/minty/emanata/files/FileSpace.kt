@@ -7,6 +7,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.nio.file.Files
 
 /**
@@ -59,6 +60,18 @@ interface FileSpace {
     /** Copies file [from] to the new file [to] without passing through the device; false when it cannot. */
     fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = false
 
+    /** Up to [count] bytes of file [path] at [position], fewer only at its end; for a few bytes. */
+    fun peek(path: String, position: Long, count: Int): ByteArray
+
+    /** Sets when file [path] was modified, where this space lets it be told. */
+    fun setModified(path: String, time: Long) {}
+
+    /** Free bytes where [path] is; null when that is not told. */
+    fun free(path: String): Long? = null
+
+    /** This space, asked even while its share counts as unreachable: to put right what a failure left. */
+    fun insisting(): FileSpace = this
+
     /** False when [copy] is one request that canceling cannot stop part way. */
     val copyStops: Boolean get() = true
 }
@@ -97,6 +110,11 @@ object DeviceSpace : FileSpace {
         if (modified > 0) file.setLastModified(modified)
     }
 
+    override fun peek(path: String, position: Long, count: Int): ByteArray = RandomAccessFile(path, "r").use { file ->
+        file.seek(position)
+        filled(count) { bytes, n -> file.read(bytes, n, count - n) }
+    }
+
     override fun rename(from: String, to: String): Boolean {
         val target = File(to)
         if (target.exists()) throw FileWork.NameTaken(target.name)
@@ -123,11 +141,11 @@ object DeviceSpace : FileSpace {
     private const val BUFFER = 1 shl 20
 }
 
-/** Share [id], through [Remotes]. */
-class ShareSpace(val id: String) : FileSpace {
+/** Share [id], through [Remotes]; [insists] to ask it even while it counts as unreachable. */
+class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpace {
     override fun sameAs(other: FileSpace) = other is ShareSpace && other.id == id
 
-    override fun stat(path: String): Node? = Remotes.stat(path)?.let { Node(it.name, it.isDirectory, it.size, it.modified, it.isLink) }
+    override fun stat(path: String): Node? = Remotes.stat(path, eager = insists)?.let { Node(it.name, it.isDirectory, it.size, it.modified, it.isLink) }
 
     override fun list(path: String): List<Node> = Remotes.list(path).map { f ->
         val s = f.stat()
@@ -142,7 +160,7 @@ class ShareSpace(val id: String) : FileSpace {
     override fun create(path: String, input: InputStream, length: Long, modified: Long) = Remotes.create(path, input, length)
 
     override fun rename(from: String, to: String): Boolean {
-        Remotes.rename(from, to)
+        Remotes.rename(from, to, eager = insists)
         return true
     }
 
@@ -154,8 +172,30 @@ class ShareSpace(val id: String) : FileSpace {
 
     override fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = Remotes.copy(from, to, progress)
 
+    override fun peek(path: String, position: Long, count: Int): ByteArray = Remotes.open(path, eager = insists).use { input ->
+        filled(count) { bytes, n -> input.read(position + n, bytes, n, count - n) }
+    }
+
+    override fun setModified(path: String, time: Long) = Remotes.setModified(path, time)
+
+    override fun free(path: String): Long? = Remotes.space(id)?.first
+
+    override fun insisting(): FileSpace = ShareSpace(id, insists = true)
+
     /** WebDAV copies a file in one COPY; SMB in pieces. */
     override val copyStops: Boolean get() = Remotes.share(id)?.kind != ShareKind.WEBDAV
+}
+
+/** Up to [count] bytes as [read] gives them, told the bytes to fill and how many it did; it returns 0 or less at the end. */
+private inline fun filled(count: Int, read: (ByteArray, Int) -> Int): ByteArray {
+    val bytes = ByteArray(count)
+    var n = 0
+    while (n < count) {
+        val r = read(bytes, n)
+        if (r <= 0) break
+        n += r
+    }
+    return bytes.copyOf(n)
 }
 
 object FileSpaces {

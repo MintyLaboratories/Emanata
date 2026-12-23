@@ -31,7 +31,8 @@ object FileWork {
      * as they were, as they could not be made anew); [already] of those unchanged had it done
      * before, as their mark says. For Pack, the new files [keptBoth]: named anew, as their
      * name was taken. [infoKept] names the new files whose ComicInfo.xml could not be read,
-     * copied as it was.
+     * copied as it was. [onDevice] tells of books on shares whose new files went to the device;
+     * [originalsKept] names those left beside their new file, which could not be deleted.
      */
     data class Summary(
         val saved: Long,
@@ -41,11 +42,20 @@ object FileWork {
         val nested: Int = 0,
         val keptBoth: List<String> = emptyList(),
         val already: Int = 0,
-        val infoKept: List<String> = emptyList()
+        val infoKept: List<String> = emptyList(),
+        val onDevice: OnDevice? = null,
+        val originalsKept: List<String> = emptyList()
     ) {
         /** How many pages [failed]. */
         val failedPages: Int get() = failed.values.sumOf { it.size }
     }
+
+    /**
+     * New files of books on shares put into [folder] on the device, at [files]; [instead] of them
+     * because they could not be written back; [fellBack] when the Output location chosen could
+     * not be written to.
+     */
+    data class OnDevice(val folder: String, val files: List<String>, val instead: Int = 0, val fellBack: Boolean = false)
 
     sealed class Outcome {
         /** What is no longer where it was: deleted, or moved away. */

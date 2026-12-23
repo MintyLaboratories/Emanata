@@ -169,6 +169,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Collect
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Traces
@@ -1509,6 +1510,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             var found: BookId? = null
             var fresh = false
             val (opened, siblings, contents) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
+                // A file taking the book's place is waited for here, never on the main thread.
+                whenReady(path)
                 val job = coroutineContext.job
                 val fetch = PageSources.Fetch(canceled = { !job.isActive }) { done, total -> showFetched(done, total) }
                 // The ID first: on a share, the reads of the book's ends start opening it too.
@@ -1608,6 +1611,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
         }
+    }
+
+    /** Returns once no file is taking the place of the book at [path] and what was kept for the book it replaced is its own ([FileJobs.recoverAt]). Off the main thread. */
+    private suspend fun whenReady(path: String) {
+        OpenBooks.whenPlaced(path)
+        runCatching { FileJobs(applicationContext, library, prefs).recoverAt(path) }
     }
 
     /**
@@ -2044,7 +2053,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val dir = f.parentFile ?: return listOf(f)
         val files = dir.listFiles() ?: return listOf(f)
         val openable = files
-            .filter { it.isFile && !it.name.startsWith(".") && Formats.isOpenable(it.name) }
+            .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
         return if (openable.any { it.absolutePath == f.absolutePath }) openable else openable + f
     }
@@ -2915,6 +2924,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val (src, ok) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 if (LargeBookWarning.wouldHold(prefs, next)) return@withContext null to false
                 // Nested archives are not copied ahead: a book needing new copies opens when reached.
+                whenReady(next.absolutePath)
                 val job = coroutineContext.job
                 id = BookIds.find(next)
                 val s = runCatching {

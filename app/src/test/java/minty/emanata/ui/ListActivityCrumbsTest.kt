@@ -7,6 +7,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
@@ -91,6 +92,38 @@ class ListActivityCrumbsTest {
         pickLocation(activity, "Device")
         assertEquals(root.absolutePath, bar.crumbs[bar.currentIndex].path)
         assertEquals(0, bar.currentIndex)
+    }
+
+    private fun titles(activity: ListActivity): List<String> {
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        recycler.measure(0, 0)
+        recycler.layout(0, 0, 1000, 20000)
+        return (0 until recycler.childCount).mapNotNull { recycler.getChildAt(it).findViewById<TitleView>(R.id.title)?.text?.toString() }
+    }
+
+    /** The folder for converted books: another name on screen, the place of its own, and only that one folder. */
+    @Test
+    fun theConvertedFolderIsShownAsConvertedWhereItsNameSorts() {
+        val shelf = File(root, "attic/Comics")
+        listOf("!Converted/!Converted", "Alpha", "Zulu").forEach { File(shelf, it).mkdirs() }
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        Prefs(context).outputLocation = shelf.absolutePath
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        assertEquals(listOf("Converted", "Alpha", "Zulu"), titles(activity))
+        activity.findViewById<RecyclerView>(R.id.recycler).getChildAt(0).performClick()
+        activity.settle()
+        val bar = activity.findViewById<CrumbBar>(R.id.pathbar)
+        assertEquals(listOf("Device", "attic", "Comics", "Converted"), bar.crumbs.map { it.label })
+        assertEquals("Converted", activity.supportActionBar?.title.toString())
+        assertEquals(listOf("!Converted"), titles(activity))
+        // Another output location: the folder has its own name again, at once.
+        Prefs(context).outputLocation = null
+        bar.onCrumbClick?.invoke(bar.crumbs[2])
+        activity.settle()
+        activity.refreshRoots()
+        activity.settle()
+        assertEquals(listOf("!Converted", "Alpha", "Zulu"), titles(activity))
     }
 
     @Test

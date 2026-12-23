@@ -9,6 +9,8 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileWork
 import minty.emanata.meta.BookMetadata
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import org.junit.Assert.assertEquals
@@ -71,6 +73,9 @@ class NoSideFilesTest {
     private fun page(n: Int) = ByteArray(4000) { ((it * 5 + n) % 241).toByte() }
 
     private val pages = listOf("01.png" to page(1), "02.png" to page(2), "10.png" to page(3))
+
+    /** A JPEG as far as its first bytes tell, that the fake transcode shrinks. */
+    private val jpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte()) + ByteArray(3000) { (it % 40).toByte() }
 
     private val info = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<ComicInfo>\n  <Title>Sample</Title>\n</ComicInfo>\n".toByteArray()
 
@@ -146,6 +151,45 @@ class NoSideFilesTest {
         assertTrue(outcome.toString(), outcome is FileWork.Outcome.Done)
         assertOnly(before, added = setOf("Book (repacked).cbz"))
         assertTrue(comicInfo(File(books, "Book (repacked).cbz")).contains("YesAndRightToLeft"))
+    }
+
+    @Test
+    fun compactingInPlaceWritesOnlyTheBook() {
+        val b = book().apply { writeBytes(zipBytes(listOf("ComicInfo.xml" to info, "1.jpg" to jpeg))) }
+        val before = listing()
+        val outcome = jobs.rebuild(listOf(b.absolutePath), FileJobs.Rebuild.COMPACT, true, false, jobs.look(listOf(b.absolutePath)), Going)
+        assertEquals(1, (outcome as FileWork.Outcome.Done).count)
+        assertOnly(before, changed = setOf("Book.cbz"))
+    }
+
+    /** The same folder served as a share: written back beside the book, in its place, and not at all. */
+    @Test
+    fun aBookOnAShareChangesOnlyItsOwnFiles() {
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(books) }
+        val output = tmp.newFolder("out")
+        Prefs(ApplicationProvider.getApplicationContext()).outputLocation = output.path
+        try {
+            book()
+            val path = "/net/s1/Book.cbz"
+            val embed = FileJobs.Embed(mapOf(path to rtl))
+            fun repack(inPlace: Boolean, writeBack: Set<String>) {
+                val outcome = jobs.rebuild(listOf(path), FileJobs.Rebuild.REPACK, inPlace, false, jobs.look(listOf(path)), Going, embed = embed, writeBack = writeBack)
+                assertEquals(outcome.toString(), 1, (outcome as FileWork.Outcome.Done).count)
+            }
+            val before = listing()
+            repack(inPlace = false, writeBack = emptySet())
+            assertOnly(before)
+            assertEquals(listOf("!Converted", "Book.cbz"), output.walkTopDown().drop(1).map { it.name }.toList())
+            assertTrue(comicInfo(File(output, "!Converted/Book.cbz")).contains("YesAndRightToLeft"))
+            repack(inPlace = false, writeBack = setOf("s1"))
+            assertOnly(before, added = setOf("Book (repacked).cbz"))
+            val beside = listing()
+            repack(inPlace = true, writeBack = setOf("s1"))
+            assertOnly(beside, changed = setOf("Book.cbz"))
+            assertTrue(comicInfo(File(books, "Book.cbz")).contains("YesAndRightToLeft"))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

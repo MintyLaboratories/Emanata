@@ -499,6 +499,8 @@ class ListActivitySearchTest {
     @Test
     fun searchingSubfoldersMatchesTheSameWay() {
         val inner = Fixtures.zip(File(folder, "[Grp] Zorp_Tales_-_07.cbz"), "01.png" to TestImages.png(4, 6))
+        // Hidden files are left out as in a listing.
+        inner.copyTo(File(folder, ".Zorp Tales 07.cbz"))
         prefs.deepSearch = true
         val activity = launch()
         activity.openSearch()

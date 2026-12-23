@@ -4,6 +4,8 @@ import minty.emanata.compact.OutputMarks.Entry
 import minty.emanata.compact.OutputMarks.Operation
 import minty.emanata.data.BookIdBytes
 import minty.emanata.data.BookIds
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.testing.Xxh3Port
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
 import org.junit.After
@@ -96,6 +98,29 @@ class OutputMarksTest {
         assertEquals(OutputMarks.Done("Emanata", compatible = false, repacked = false), OutputMarks.verified(f, Xxh3Port))
         // Still a ZIP every entry of which reads.
         ZipFile(f).use { z -> assertEquals("two", z.getInputStream(z.getEntry("02.jpg")).readBytes().decodeToString()) }
+    }
+
+    /** Only its end is read, and nothing where the server would send the whole book or its name tells no ZIP. */
+    @Test
+    fun aMarkOnAShareIsReadFromTheBooksEnd() {
+        val dir = tmp.newFolder("share")
+        val f = zip("0.bin" to ByteArray(3_000_000) { (it * 31 % 251).toByte() })
+        assertTrue(write(f, "", Operation.COMPACT))
+        f.copyTo(File(dir, "Book.cbz"))
+        f.copyTo(File(dir, "Book.cbr"))
+        val fake = FakeRemoteFs(dir)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            assertEquals("Emanata", OutputMarks.verified(Remotes.file("/net/s1/Book.cbz"), Xxh3Port).compactedBy)
+            assertTrue("${fake.bytesRead} bytes read", fake.bytesRead < f.length() / 3)
+            assertEquals(OutputMarks.Done.NOTHING, OutputMarks.verified(Remotes.file("/net/s1/Book.cbr"), Xxh3Port))
+            fake.seekable = false
+            assertEquals(OutputMarks.Done.NOTHING, OutputMarks.verified(Remotes.file("/net/s1/Book.cbz"), Xxh3Port))
+            fake.offline = true
+            assertEquals(OutputMarks.Done.NOTHING, OutputMarks.verified(Remotes.file("/net/s1/Book.cbz"), Xxh3Port))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

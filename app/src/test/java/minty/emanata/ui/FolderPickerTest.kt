@@ -400,6 +400,36 @@ class FolderPickerTest {
     }
 
     @Test
+    fun theConvertedFolderIsListedByTheNameItIsShownBy() {
+        File(root, "!Converted").mkdirs()
+        File(root, "Alpha").mkdirs()
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope) {}.browseFrom(root.absolutePath)
+        val browser = dialogAfter("the device's folders", null)
+        waitFor(browser, "Storage")
+        assertEquals(listOf("Converted", "Alpha"), browser.rows())
+        browser.tapRow("Converted")
+        waitFor(browser, "Storage", "Converted")
+    }
+
+    /** The output location: no share, no favorite on one, its own title. */
+    @Test
+    fun aDevicePickerOffersNoShares() {
+        share()
+        val library = Library(context)
+        library.toggleFavorite(File(root, "Alpha").apply { mkdirs() })
+        library.toggleFavorite(Remotes.file("/net/s1/Series"))
+        val activity = activity()
+        FolderPicker(activity, activity.lifecycleScope, title = R.string.pref_output_location, deviceOnly = true) {}.show()
+        val first = dialogAfter("the picker", null)
+        assertEquals(listOf("Alpha", "Device", "Other folder…"), first.items())
+        assertEquals("Output location", first.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+        first.dismiss()
+        FolderPicker(activity, activity.lifecycleScope) {}.show()
+        assertEquals(listOf("Alpha", "Series", "Device", "Share A", "Other folder…"), dialogAfter("the other picker", first).items())
+    }
+
+    @Test
     fun describeUsesTheFavoriteLabelElseTheCrumbs() {
         val library = Library(context)
         val stacks = File(root, "stacks/Comics").apply { mkdirs() }

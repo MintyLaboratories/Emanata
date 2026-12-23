@@ -8,7 +8,8 @@ import java.io.RandomAccessFile
  * A share served from a local folder [dir], counting what is asked of it; [offline]
  * makes every call fail as an unreachable host would, [refuse] as a host turning the
  * sign-in down would, and [slow] holds every call until it opens, as a host slow to
- * answer would. Changes go to [dir], unless [readOnly] turns them down.
+ * answer would. Changes go to [dir], unless [readOnly] or [refuses] turns them down; [step]
+ * hears each call before and after it is made, and may throw as a call lost on the way would.
  */
 class FakeRemoteFs(private val dir: File) : RemoteFs {
     @Volatile
@@ -33,6 +34,32 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     @Volatile
     var readOnly = false
+
+    /** Why each kind of change is refused, those refused only. */
+    val refuses = java.util.concurrent.ConcurrentHashMap<Change, ChangeRefused.Why>()
+
+    enum class Change { MKDIR, CREATE, RENAME, DELETE }
+
+    /** Free and total bytes the share tells; null to tell none. */
+    @Volatile
+    var space: Pair<Long, Long>? = 3_000_000_000L to 8_000_000_000L
+
+    /** Hears every change, listing, stat and open, by its paths, before it reaches the files and once it has. */
+    @Volatile
+    var step: (what: String, done: Boolean) -> Unit = { _, _ -> }
+
+    private fun <T> stepped(what: String, block: () -> T): T {
+        step(what, false)
+        return block().also { step(what, true) }
+    }
+
+    /** The longest name files can be given, in bytes. */
+    @Volatile
+    var nameBytes = Int.MAX_VALUE
+
+    private fun checkName(path: String) {
+        if (path.substringAfterLast('/').toByteArray().size > nameBytes) throw java.io.IOException("Name too long: $path")
+    }
 
     /** Fails each write after this many bytes as a dropped network would, going [offline]; never when negative. */
     @Volatile
@@ -86,16 +113,16 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     private fun statOf(f: File) = RemoteStat(f.name, f.isDirectory, if (f.isDirectory) 0 else f.length(), f.lastModified(), f.lastModified() - 1000)
 
-    override fun list(path: String): List<RemoteStat> {
+    override fun list(path: String): List<RemoteStat> = stepped("list $path") {
         check()
         lists++
-        return at(path).listFiles()?.map { statOf(it) } ?: throw RemoteException(RemoteException.Reason.MISSING, "Not a folder: $path")
+        at(path).listFiles()?.map { statOf(it) } ?: throw RemoteException(RemoteException.Reason.MISSING, "Not a folder: $path")
     }
 
-    override fun stat(path: String): RemoteStat? {
+    override fun stat(path: String): RemoteStat? = stepped("stat $path") {
         check()
         stats++
-        return at(path).takeIf { it.exists() }?.let { statOf(it) }
+        at(path).takeIf { it.exists() }?.let { statOf(it) }
     }
 
     /** False to act as a server sending files only whole ([RemoteFs.seekable]). */
@@ -105,6 +132,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun open(path: String): RemoteInput {
         check()
+        step("open $path", false)
         val raf = RandomAccessFile(at(path), "r")
         return object : RemoteInput {
             override val length: Long = raf.length()
@@ -125,46 +153,57 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun space(): Pair<Long, Long>? {
         check()
-        return 3_000_000_000L to 8_000_000_000L
+        return space
     }
 
-    private fun checkWrite() {
+    private fun checkWrite(change: Change) {
         check()
+        refuses[change]?.let { throw ChangeRefused(it) }
         if (readOnly) throw RemoteException(RemoteException.Reason.DENIED, "Read-only")
     }
 
-    override fun mkdir(path: String) {
-        checkWrite()
+    override fun mkdir(path: String) = stepped("mkdir $path") {
+        checkWrite(Change.MKDIR)
         if (!at(path).mkdir()) throw java.io.IOException("Could not make $path")
     }
 
-    override fun create(path: String, input: java.io.InputStream, length: Long) {
-        checkWrite()
+    override fun create(path: String, input: java.io.InputStream, length: Long) = stepped("create $path") {
+        checkWrite(Change.CREATE)
+        checkName(path)
         val f = at(path)
-        if (!f.createNewFile()) throw java.io.IOException("Already there: $path")
+        if (!f.createNewFile()) throw ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
         val limit = dropWritesAfter
         if (limit >= 0) {
             f.outputStream().use { out -> out.write(input.readNBytes(limit.toInt())) }
             offline = true
             throw RemoteException(RemoteException.Reason.UNREACHABLE, "dropped")
         }
-        f.outputStream().use { input.copyTo(it) }
+        f.outputStream().use { out ->
+            val buffer = ByteArray(WRITE_BYTES)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                step("write $path", false)
+                out.write(buffer, 0, n)
+            }
+        }
     }
 
-    override fun rename(from: String, to: String) {
-        checkWrite()
-        if (at(to).exists()) throw java.io.IOException("Already there: $to")
+    override fun rename(from: String, to: String) = stepped("rename $from $to") {
+        checkWrite(Change.RENAME)
+        checkName(to)
+        if (at(to).exists()) throw ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $to")
         if (!at(from).renameTo(at(to))) throw java.io.IOException("Could not rename $from")
     }
 
-    override fun delete(path: String) {
-        checkWrite()
+    override fun delete(path: String) = stepped("delete $path") {
+        checkWrite(Change.DELETE)
         if (!at(path).exists()) throw RemoteException(RemoteException.Reason.MISSING)
         if (!at(path).deleteRecursively()) throw java.io.IOException("Could not delete $path")
     }
 
-    override fun remove(path: String) {
-        checkWrite()
+    override fun remove(path: String) = stepped("remove $path") {
+        checkWrite(Change.DELETE)
         if (!at(path).exists()) throw RemoteException(RemoteException.Reason.MISSING)
         if (!at(path).delete()) throw java.io.IOException("Could not delete $path")
     }
@@ -174,6 +213,9 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     }
 
     companion object {
+        /** The bytes [create] writes at a time. */
+        const val WRITE_BYTES = 64 * 1024
+
         /** A share named [name] with id [id], as the form would make it. */
         fun share(id: String = "s1", name: String = "Share A") =
             Share(id, name, SharePath("nas.local", SharePath.DEFAULT_PORT, "books", ""), "user", "secret")

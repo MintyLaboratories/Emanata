@@ -18,6 +18,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
+import minty.emanata.reader.Fixtures
+import minty.emanata.net.RemoteException
+import minty.emanata.net.Metered
+import minty.emanata.data.BookRef
+import minty.emanata.compact.Handovers
 import minty.emanata.testing.idleUntil
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.RebuildTargets
@@ -425,9 +430,9 @@ class ListActivityFileOpsTest {
             activity.moreRow(MoreAction.COMPACT).performClick()
         }
         val release = CountDownLatch(1)
-        activity.rebuildTargets = { books, folders, stopped ->
+        activity.rebuildTargets = { books, folders, unread, stopped ->
             release.await(10, TimeUnit.SECONDS)
-            RebuildTargets.of(books, folders, stopped)
+            RebuildTargets.of(books, folders, unread, stopped)
         }
         try {
             tap()
@@ -1365,5 +1370,111 @@ class ListActivityFileOpsTest {
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         settle { File(shareDir, "renamed.cbz").exists() }
         assertEquals(listOf("renamed.cbz"), shareDir.list()!!.toList())
+    }
+
+    // ------------------------------------------------------------------ shares
+
+    /** A share of a solid CBR, a CBZ marked as compacted and a folder of books, browsed at its top; its files, and what serves them. */
+    private fun browseShare(): Pair<File, FakeRemoteFs> {
+        val files = tmp.newFolder("share")
+        File(files, "Solid.cbr").writeBytes(Fixtures.rar5Bytes(Fixtures.entry("1.jpg", ByteArray(4000) { 1 }), Fixtures.entry("2.jpg", ByteArray(4000) { 2 }), solid = true))
+        File(files, "Series").mkdirs()
+        File(files, "Series/1.cbz").writeBytes(bytes)
+        val marked = File(files, "marked.cbz")
+        java.util.zip.ZipOutputStream(marked.outputStream()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("1.png"))
+            zip.write(byteArrayOf(1, 2, 3))
+            zip.closeEntry()
+        }
+        assertTrue(OutputMarks.write(marked, ByteArray(0), listOf(OutputMarks.Operation.COMPACT), BookIds.xxh3))
+        ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        ShareStore(context).put(FakeRemoteFs.share())
+        val fake = FakeRemoteFs(files)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        Prefs(context).lastPath = "/net/s1"
+        return files to fake
+    }
+
+    @Test
+    fun booksAndFoldersOnAShareAreOfferedConvertButNeitherPackNorEmbed() {
+        browseShare()
+        for ((path, repack) in listOf("/net/s1/Solid.cbr" to true, "/net/s1/marked.cbz" to false, "/net/s1/Series" to true)) {
+            val activity = launch()
+            activity.select(path)
+            assertEquals(path, listOfNotNull(MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ.takeIf { repack }), activity.moreItems().filter { it in MoreAction.CONVERT_GROUP })
+            // Never "read-only": a new file can go to the device.
+            assertTrue(path, activity.moreRow(MoreAction.MAKE_COMPATIBLE).isEnabled)
+        }
+    }
+
+    @Test
+    fun aShareBooksMarkIsReadUnlessTheConnectionIsMetered() {
+        browseShare()
+        val activity = launch()
+        activity.select("/net/s1/marked.cbz")
+        val compact = activity.moreItem(MoreAction.COMPACT)
+        assertFalse(compact.isEnabled)
+        assertEquals(activity.getString(R.string.rebuild_why_compacted, "Emanata"), compact.findViewById<android.widget.TextView>(R.id.more_action_reason).text.toString())
+        Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true) }
+        Metered.forget()
+        try {
+            val metered = launch()
+            metered.select("/net/s1/marked.cbz")
+            assertTrue(metered.moreItem(MoreAction.COMPACT).isEnabled)
+        } finally {
+            Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
+            Metered.forget()
+        }
+    }
+
+    @Test
+    fun aShareBookKeptOnTheDeviceIsShownByTheMessagesButton() {
+        val (files, _) = browseShare()
+        Prefs(context).outputLocation = shelf.absolutePath
+        val activity = launch()
+        activity.select("/net/s1/Solid.cbr")
+        activity.moreItems()
+        activity.moreRow(MoreAction.REPACK_CBZ).performClick()
+        awaitDialog("Repack asked")
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val made = File(shelf, "!Converted/Solid.cbz")
+        settle { made.isFile }
+        assertEquals(listOf("Series", "Solid.cbr", "marked.cbz"), files.list()!!.sorted())
+        fun button(): View? = activity.findViewById(com.google.android.material.R.id.snackbar_action)
+        idleUntil("the message shown") { button() != null }
+        assertEquals("Show", (button() as android.widget.TextView).text.toString())
+        button()!!.performClick()
+        activity.row(made.absolutePath)
+        assertEquals("Converted", activity.findViewById<CrumbBar>(R.id.pathbar).crumbs.last().label)
+    }
+
+    @Test
+    fun aFolderItsShareDoesNotListIsNamed() {
+        val (_, fake) = browseShare()
+        val activity = launch()
+        activity.select("/net/s1/Series")
+        activity.moreItems()
+        val row = activity.moreRow(MoreAction.COMPACT)
+        fake.refuse = RemoteException.Reason.DENIED
+        row.performClick()
+        idleUntil("said so") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals("Couldn't read Series; its books are left out", ShadowToast.getTextOfLatestToast())
+        fake.refuse = null
+        idle()
+    }
+
+    /** The app stopped once a new file was on its share, before the book's data followed: it does as the share is listed again. */
+    @Test
+    fun listingAShareBringsABooksDataToItsNewFile() {
+        val (files, _) = browseShare()
+        val old = BookIds.peek(File(files, "Solid.cbr"))
+        library.setFavorite(BookRef(old, "/net/s1/Solid.cbr"), true)
+        val made = BookIds.peek(File(files, "marked.cbz"))
+        val handovers = FileJobs(context, library, Prefs(context)).handovers
+        handovers.release(handovers.add(Handovers.Entry(old, made, "/net/s1/Solid.cbr", "/net/s1/marked.cbz", true, intArrayOf(0), 1)))
+        launch()
+        assertTrue(library.isFavorite(made))
+        assertFalse(library.isFavorite(old))
+        assertTrue(handovers.entries().isEmpty())
     }
 }

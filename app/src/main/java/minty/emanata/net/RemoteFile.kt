@@ -1,6 +1,7 @@
 package minty.emanata.net
 
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import java.io.File
 import java.io.FileFilter
 import java.io.FilenameFilter
@@ -82,7 +83,7 @@ class RemoteFile(
 
     private fun orphan(): Boolean = Remotes.isOrphan(where)
 
-    override fun isHidden(): Boolean = name.startsWith(".")
+    override fun isHidden(): Boolean = HiddenNames.isHidden(name, onShare = true)
 
     override fun length(): Long = stat()?.takeIf { !it.isDirectory }?.size?.coerceAtLeast(0) ?: 0L
 

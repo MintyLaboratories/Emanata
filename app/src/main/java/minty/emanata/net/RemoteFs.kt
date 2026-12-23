@@ -40,6 +40,9 @@ interface RemoteFs : Closeable {
      */
     fun create(path: String, input: InputStream, length: Long): Unit = throw readOnly()
 
+    /** Sets when file [path] was modified, in milliseconds since the epoch; nothing where the share keeps its own times. */
+    fun setModified(path: String, time: Long) {}
+
     /** Renames or moves [from] to [to] on this share; fails when anything is at [to]. */
     fun rename(from: String, to: String): Unit = throw readOnly()
 
@@ -71,6 +74,9 @@ class ChangeRefused(val why: Why, message: String? = null) : IOException(message
         /** No room left. */
         FULL,
 
+        /** The server takes no file this large. */
+        TOO_LARGE,
+
         /** Another program has the item open, or locked it. */
         IN_USE,
 
@@ -78,7 +84,10 @@ class ChangeRefused(val why: Why, message: String? = null) : IOException(message
         IN_READER,
 
         /** Something is there by that name. */
-        TAKEN
+        TAKEN,
+
+        /** Files can be added, but not deleted or replaced. */
+        NO_DELETE
     }
 }
 

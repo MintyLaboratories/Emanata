@@ -2,6 +2,7 @@ package minty.emanata.data
 
 import android.content.Context
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NameSkeleton
 import java.io.File
 
@@ -25,7 +26,7 @@ interface FolderView {
 /** A folder on disk, listed once; hidden entries are left out. */
 class FileFolder(private val dir: File) : FolderView {
     private val children: List<File> by lazy {
-        dir.listFiles()?.filter { !it.name.startsWith(".") }.orEmpty()
+        dir.listFiles()?.filterNot(HiddenNames::isHidden).orEmpty()
     }
 
     override fun fileNames(): List<String> = children.filter { it.isFile }.map { it.name }

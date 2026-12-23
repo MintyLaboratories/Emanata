@@ -102,6 +102,39 @@ class LibraryHiddenPagesTest {
         assertEquals(listOf(4, 8), library.bookmarksFor(a.id).map { it.page })
     }
 
+    /** Both books have data: the new file was read before the old one's data came over. */
+    @Test
+    fun dataCarriedOverJoinsWhatTheBookHas() {
+        // Page 0 is gone in b, the rest one page earlier.
+        val moves = IntArray(10) { it - 1 }
+        library.setHiddenPages(a, setOf(2), 10)
+        library.addHistory(HistoryItem(a.path, "a.cbz", 6, 9, 1, a.id))
+        library.addBookmark(Bookmark(a.path, "a.cbz", 4, "old", 1, a.id))
+        library.setFavorite(a, true)
+        library.setCoverPage(a, 5)
+        library.setHiddenPages(b, setOf(8), 9)
+        library.addHistory(HistoryItem(b.path, "b.cbz", 1, 8, 7, b.id))
+        library.addBookmark(Bookmark(b.path, "b.cbz", 4, "new", 2, b.id))
+        library.addBookmark(Bookmark(b.path, "b.cbz", 6, "", 3, b.id))
+        library.setRead(b, true)
+        library.setCoverPage(b, 3)
+        library.setFirstPageAlone(b, true)
+        library.carryOver(a.id, b, moves, 9, merge = true)
+        assertTrue(library.isFavorite(b.id))
+        assertTrue(library.isRead(b.id))
+        assertEquals(setOf(1, 8), library.hiddenPages(b.id))
+        // Shown page 6 of a is its page 7, page 6 of b: shown page 5 there. The later time stays.
+        val row = library.history().single()
+        assertEquals(5 to 7, row.page to row.total)
+        assertEquals(7L, row.time)
+        // Shown page 4 of both is one page of b now: a's page 5 is b's 4, shown 3, as is b's own page 4.
+        assertEquals(mapOf(3 to setOf("old", "new"), 5 to setOf("")), library.bookmarksFor(b.id).associate { it.page to it.note.split("\n").toSet() })
+        // Its own settings go before b's, which stay where a has none.
+        assertEquals(4, library.coverPage(b.id))
+        assertEquals(true, library.firstPageAlone(b.id))
+        assertEquals(false, library.hasData(a.id))
+    }
+
     @Test
     fun bookmarksMovedOntoOneAnotherBecomeOne() {
                 library.addBookmark(Bookmark(a.path, "a.cbz", 2, "", 1, a.id))

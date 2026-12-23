@@ -105,6 +105,21 @@ class RemoteCacheTest {
     }
 
     @Test
+    fun aCopyInUseIsNotTrimmedAndOneNotThereAsksNothing() {
+        assertNull(RemoteCache.withCopy(remote("1.cbr"), cacheDir) { throw AssertionError("no copy") })
+        assertEquals(0L, fake.bytesRead)
+        val copy = RemoteCache.fetch(remote("1.cbr"), cacheDir)
+        val length = RemoteCache.withCopy(remote("1.cbr"), cacheDir) {
+            RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
+            it.length()
+        }
+        assertEquals(1000L, length)
+        assertTrue(copy.exists())
+        RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
+        assertFalse(copy.exists())
+    }
+
+    @Test
     fun aFileLargerThanTheCacheIsRefused() {
         RemoteCache.limitBytes = 2500
         try {

@@ -5,36 +5,54 @@ import android.widget.TextView
 import androidx.core.view.isVisible
 import com.google.android.material.checkbox.MaterialCheckBox
 import minty.emanata.R
+import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.net.WriteBack
 
 /**
- * A Convert sheet's "Write back to share" row ([view] from `dialog_compact`) for books at [paths]
- * on one share: checked as last confirmed for that share ([minty.emanata.net.Share.writeBack]),
- * off for a new one; turned off with the reason when the share cannot be written
- * ([WriteBack.why]); gone for books on the device or on several shares.
+ * A Convert sheet's "Write back to share" row ([view] from `dialog_compact`) for the books among
+ * [paths] on shares, one box for all their shares: checked when each was last confirmed so
+ * ([minty.emanata.net.Share.writeBack], off for a new one); turned off with the reason when none
+ * can be written ([WriteBack.why]). Below it, that new files not written back go into [savedIn].
+ * Gone without books on shares. [changed] hears the box change.
  */
-class WriteBackRow(view: View, paths: List<String>, private val shares: ShareStore) {
+class WriteBackRow(view: View, paths: List<String>, private val shares: ShareStore, savedIn: String = "", private val changed: () -> Unit = {}) {
     private val box = view.findViewById<MaterialCheckBox>(R.id.convert_write_back)
     private val reason = view.findViewById<TextView>(R.id.convert_write_back_why)
-    private val id = WriteBack.shareOf(paths)
-    private val why = id?.let(shares::get)?.let(WriteBack::why)
+    private val saved = view.findViewById<TextView>(R.id.convert_saved_in)
+
+    /** The shares the books are on, read once: each read opens every share's password. */
+    private val found = paths.mapNotNullTo(LinkedHashSet()) { Remotes.idOf(it) }.let { ids -> if (ids.isEmpty()) emptyList() else shares.all().filter { it.id in ids } }
+
+    private val writable = found.filter { WriteBack.why(it) == null }
 
     init {
-        val share = id?.let(shares::get)
-        box.isVisible = share != null
-        box.isEnabled = share != null && why == null
-        box.isChecked = box.isEnabled && share?.writeBack == true
+        box.isVisible = found.isNotEmpty()
+        box.isEnabled = writable.isNotEmpty()
+        box.isChecked = writable.isNotEmpty() && writable.all { it.writeBack }
+        val why = found.firstNotNullOfOrNull(WriteBack::why)
         reason.isVisible = why != null
         reason.text = why?.let { view.context.getString(textOf(it)) }
+        saved.text = view.context.getString(R.string.convert_saved_in, savedIn)
+        show()
+        box.setOnCheckedChangeListener { _, _ ->
+            show()
+            changed()
+        }
     }
 
-    /** Keeps the box's state as the share's choice where it could be chosen; true to write back. */
-    fun confirm(): Boolean {
-        if (!box.isVisible || !box.isEnabled) return false
-        val now = id?.let(shares::get) ?: return false
-        if (now.writeBack != box.isChecked) shares.put(now.copy(writeBack = box.isChecked))
-        return box.isChecked
+    /** Tells where new files go while any does not go back. */
+    private fun show() {
+        saved.isVisible = found.isNotEmpty() && writeBack().size < found.size
+    }
+
+    /** The ids of the shares new files go back to as the box is now. */
+    fun writeBack(): Set<String> = if (box.isEnabled && box.isChecked) writable.mapTo(LinkedHashSet()) { it.id } else emptySet()
+
+    /** [writeBack], the box kept as the choice of each share it could be chosen for. */
+    fun confirm(): Set<String> {
+        for (share in writable) if (share.writeBack != box.isChecked) shares.put(share.copy(writeBack = box.isChecked))
+        return writeBack()
     }
 
     private fun textOf(why: WriteBack.Why): Int = when (why) {

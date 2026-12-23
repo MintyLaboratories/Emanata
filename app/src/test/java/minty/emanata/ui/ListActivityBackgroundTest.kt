@@ -232,6 +232,22 @@ class ListActivityBackgroundTest {
     }
 
     @Test
+    fun aPinchKeepsWhatIsBetweenTheFingersUnderAStatusBar() {
+        val list = launch()
+        val editor = list.openEditor()
+        // The editor starts below the bar, the image at the window's top.
+        val bar = 40f
+        list.findViewById<View>(android.R.id.content).translationY = bar
+        editor.pinch(floatArrayOf(150f, 300f, 250f, 300f), floatArrayOf(100f, 300f, 300f, 300f))
+        val bounds = list.backdrop.drawable.bounds
+        val size = bounds.width() to bounds.height()
+        // The centered image's middle goes twice as far from the fingers' middle.
+        assertEquals(2.0, editor.adjust.scale, 1e-6)
+        assertEquals((size.first / 2.0 - 200) / size.first, editor.adjust.dx, 1e-6)
+        assertEquals((size.second / 2.0 - 300 - bar) / size.second, editor.adjust.dy, 1e-6)
+    }
+
+    @Test
     fun backAndCancelLeaveItAsItWas() {
         val list = launch()
         val still = list.drawn()

@@ -31,7 +31,9 @@ class BackgroundAdjustOverlay(
             drawable.background = drawable.background?.copy(adjust = value.snapped())
         }
 
-    /** Where the fingers were at the last event: their middle, how far apart (0 for a single one) and at what angle the first two are. */
+    private val inWindow = IntArray(2)
+
+    /** Where the fingers were at the last event: their middle in the window, as the image is placed, how far apart (0 for a single one) and at what angle the first two are. */
     private class Fingers(val x: Float, val y: Float, val span: Float, val angle: Float)
 
     private var fingers: Fingers? = null
@@ -73,6 +75,7 @@ class BackgroundAdjustOverlay(
         val ys = down.map { event.getY(it) }
         val dx = if (down.size > 1) xs[1] - xs[0] else 0f
         val dy = if (down.size > 1) ys[1] - ys[0] else 0f
-        return Fingers(xs.average().toFloat(), ys.average().toFloat(), hypot(dx, dy), Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat())
+        getLocationInWindow(inWindow)
+        return Fingers(xs.average().toFloat() + inWindow[0], ys.average().toFloat() + inWindow[1], hypot(dx, dy), Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat())
     }
 }

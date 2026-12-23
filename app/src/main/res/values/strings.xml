@@ -1222,6 +1222,7 @@
     <string name="menu_share_page">Share this page</string>
     <string name="menu_save_page">Save page to gallery</string>
     <string name="page_saved">Saved to Pictures/Emanata</string>
+    <string name="picture_no_access">Not saved: Emanata has no access to files</string>
     <string name="menu_hide_page">Hide this page</string>
     <string name="page_hidden">Page hidden; “%1$s” in the ⋮ menu brings it back</string>
     <string name="hide_which_page">Hide which page?</string>
@@ -1341,7 +1342,6 @@
     <string name="crop_title">Crop page</string>
     <string name="crop_save">Save</string>
     <string name="crop_rotate">Rotate</string>
-    <string name="crop_saved">Saved: %1$s</string>
     <string name="crop_failed">Could not save the crop</string>
     <string name="pages_title">Pages</string>
     <string name="error_load">Could not load the page</string>

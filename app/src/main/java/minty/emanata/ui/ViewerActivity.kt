@@ -3,7 +3,6 @@ package minty.emanata.ui
 import android.annotation.SuppressLint
 import android.content.ComponentCallbacks2
 import android.content.Context
-import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
@@ -13,11 +12,9 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
@@ -657,14 +654,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var cropSource: File? = null
 
     private val cropLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (result.resultCode == RESULT_OK) {
-                result.data?.getStringExtra(CropActivity.EXTRA_RESULT)?.let {
-                    toast(getString(R.string.crop_saved, it))
-                }
-            }
-            deleteCropSource()
-        }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { deleteCropSource() }
+
+    private val pictures = PictureSaver(this)
 
     private val pagesLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -4069,7 +4061,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             R.id.menu_drop -> { dropOrUndrop(); true }
             R.id.menu_settings -> { startActivity(Intent(this, SettingsActivity::class.java)); true }
             R.id.menu_share_page -> { exportPage(share = true); true }
-            R.id.menu_save_page -> { exportPage(share = false); true }
+            R.id.menu_save_page -> { savePage(); true }
             R.id.menu_jump -> { showJumpDialog(); true }
             R.id.menu_rotate -> { cycleOrientation(); true }
             R.id.menu_bookmark -> { toggleBookmark(); true }
@@ -5509,7 +5501,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         val marked = bookId?.let { library.isBookmarked(it, page) } == true
         button(R.id.page_action_share, R.drawable.ic_share, R.string.page_share) { exportPage(share = true, page = page) }
-        button(R.id.page_action_save, R.drawable.ic_save_alt, R.string.page_save) { exportPage(share = false, page = page) }
+        button(R.id.page_action_save, R.drawable.ic_save_alt, R.string.page_save) { savePage(page) }
         button(R.id.page_action_crop, R.drawable.ic_crop, R.string.page_crop) { startCrop(page) }
         if (marked) button(R.id.page_action_bookmark, R.drawable.ic_bookmark_remove, R.string.page_unbookmark) { toggleBookmark(page) }
         else button(R.id.page_action_bookmark, R.drawable.ic_bookmark_border, R.string.page_bookmark) { toggleBookmark(page) }
@@ -5747,6 +5739,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = false
     }
 
+    private fun savePage(page: Int = currentIndex) = pictures.whenAllowed { exportPage(share = false, page) }
+
     /** Renders [page] at full resolution and either shares or saves it. */
     private fun exportPage(share: Boolean, page: Int = currentIndex) {
         val src = source ?: return
@@ -5757,7 +5751,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 runCatching {
                     val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
                     if (share) shareUri(bitmap, name) else {
-                        savePicture(bitmap, name)
+                        pictures.save(bitmap, name)
                         null
                     }
                 }
@@ -5788,32 +5782,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val out = File(dir, "$name.png")
         out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return FileProvider.getUriForFile(this, "$packageName.files", out)
-    }
-
-    private fun savePicture(bitmap: Bitmap, name: String) {
-        val stamp = System.currentTimeMillis()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Images.Media.DISPLAY_NAME, "${name}_$stamp.png")
-                put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Emanata")
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            }
-            val resolver = contentResolver
-            val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                ?: throw java.io.IOException("Could not create the picture")
-            try {
-                resolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
-            } catch (t: Throwable) {
-                resolver.delete(uri, null, null)
-                throw t
-            }
-        } else {
-            val dir = getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: File(cacheDir, "pictures")
-            dir.mkdirs()
-            File(dir, "${name}_$stamp.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
     }
 
     // ------------------------------------------------------------------ bookmarks

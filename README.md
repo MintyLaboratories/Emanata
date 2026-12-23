@@ -94,7 +94,7 @@ Books that need a password do not open, nor does EPUB. More: [Formats and render
 |---|---|
 | `MANAGE_EXTERNAL_STORAGE` ("All files access", Android 11+) | Open, move, rename, delete and convert comics in any folder, on SD cards and USB drives |
 | `READ_EXTERNAL_STORAGE` (Android 8–10) | Open comics |
-| `WRITE_EXTERNAL_STORAGE` (Android 8–10) | Move, rename, delete and convert comics |
+| `WRITE_EXTERNAL_STORAGE` (Android 8–10) | Move, rename, delete and convert comics; save pages to Pictures |
 | `INTERNET` | Everything under [Network use](#network-use) |
 | `ACCESS_NETWORK_STATE` | Tell whether a connection is metered, or gone |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Go on with file operations, and let other apps read books you share with them, while Emanata is in the background |

@@ -93,7 +93,7 @@ class Transfer(
             discard(to, part)
             throw e
         }
-        commit(to, part, targetDir, name, existing != null) { checkApart(from, source, name) }
+        commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
         if (!move) return Result(target)
         return Result(target, sourceLeft = !removeCopied(from))
     }
@@ -165,6 +165,14 @@ class Transfer(
         discard(space, old)
         return Result(target)
     }
+
+    /**
+     * Whether [source] may be in [targetDir] too, reached another way. Taken not to be, so that a
+     * finished copy never hangs on asking for it again: an online catalog's book, and what is
+     * copied from a share to the device, which deletes no source.
+     */
+    private fun mayBeOne(source: String, targetDir: String, move: Boolean): Boolean =
+        !Remotes.isCatalog(source) && (move || !Remotes.isRemote(source) || Remotes.isRemote(targetDir))
 
     /**
      * Fails when [source] went from [space] as the item [name] was set aside: they are one, or

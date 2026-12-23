@@ -377,6 +377,22 @@ class TransferTest {
         assertFalse(File(shareDir, "a.cbz").exists())
     }
 
+    @Test
+    fun aCopyFromAShareToTheDeviceIsNotUndoneByAShareGoneSince() {
+        val bytes = write(File(shareDir, "a.cbz"), 40)
+        write(File(device, "a.cbz"), 20)
+        var opened = 0
+        val once = object : FileSpace by ShareSpace("s1") {
+            override fun stat(path: String): Node? = if (opened > 0) throw IOException("Gone") else ShareSpace("s1").stat(path)
+
+            override fun open(path: String): InputStream = if (opened++ > 0) throw IOException("Gone") else ShareSpace("s1").open(path)
+        }
+        Transfer(spaceOf = { if (it.startsWith("/net/")) once else DeviceSpace }, pause = {}).run("/net/s1/a.cbz", device.path, "a.cbz", move = false, replace = true)
+        assertEquals(1, opened)
+        assertArrayEquals(bytes, File(device, "a.cbz").readBytes())
+        assertEquals(listOf("a.cbz"), names(device))
+    }
+
     /** As a server listing its folders from a database does. */
     @Test
     fun anItemItsServerStillListsThoughItWentIsNotReplacedByItself() {

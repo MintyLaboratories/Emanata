@@ -700,7 +700,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 ### Open books and interruptions
 
 - A book open in the reader is left out (in use) before anything is fetched; Upscale [waits for it](#pauses) instead. One opened while its new file takes its place opens once that is done.
-- Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again.
+- Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again. With the book's drive taken out by then, it follows once the drive is back: at the next start or Convert, or as the book is opened.
 - A new file left half-written in the book's folder (`.Book.cbz.<n>.part`) is removed by a later run.
 
 ### JPEG XL library

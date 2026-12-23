@@ -1808,20 +1808,23 @@ internal class FileJobs(
         }
     }
 
-    /** [recover] for the new file at [path] on a share alone, before the reader opens it; asks the share nothing when no data waits for it. Blocking. */
+    /** [recover] for the new file at [path] alone, before the reader opens it, its share or drive there again; asks a share nothing when no data waits for it. Blocking. */
     fun recoverAt(path: String) {
         fun waits(e: Handovers.Entry) = e.target == path && !handovers.busy(e)
-        if (!Remotes.isRemote(path) || !handovers.any() || handovers.entries().none(::waits)) return
-        synchronized(RECOVERY) { handovers.entries().filter(::waits).forEach(::handOver) }
+        if (!handovers.any() || handovers.entries().none(::waits)) return
+        synchronized(RECOVERY) {
+            // As in [recover].
+            if (!Remotes.isRemote(path) && path in InPlaceEmbed.recover(File(app.filesDir, EMBED_JOURNALS))) return
+            handovers.entries().filter(::waits).forEach(::handOver)
+        }
     }
 
     /**
      * Hands the data [e] tells of to its new file when that is in place, joined to what is kept
-     * for that by now, then forgets [e]; keeps [e] while its share does not tell.
+     * for that by now, then forgets [e]; keeps [e] while its share does not tell, or its drive is away.
      */
     private fun handOver(e: Handovers.Entry) {
-        val placed = if (Remotes.isRemote(e.target)) placedOnShare(e) ?: return
-        else File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
+        val placed = (if (Remotes.isRemote(e.target)) placedOnShare(e) else placedOnDevice(e)) ?: return
         if (placed) {
             // On a share the book goes last: the app may have stopped before it did.
             val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
@@ -1849,6 +1852,17 @@ internal class FileJobs(
         FileSpaces.of(path).stat(path) != null
     } catch (e: IOException) {
         null
+    }
+
+    /** Whether the new file [e] tells of is in place on the device; null while its folder is not there, as on a drive taken out, or the file cannot be read. */
+    private fun placedOnDevice(e: Handovers.Entry): Boolean? {
+        val file = File(e.target)
+        if (!file.isFile) return if (file.parentFile?.isDirectory == true) false else null
+        return try {
+            BookIds.peek(file) == e.new
+        } catch (x: IOException) {
+            null
+        }
     }
 
     /** Whether the new file [e] tells of is in place on its share, what its upload left there put right first; null when the share does not tell. */

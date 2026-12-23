@@ -119,6 +119,15 @@ class ViewerActivityKeepsPlaceTest {
         idle()
     }
 
+    private fun ViewerActivity.previous() {
+        findViewById<View>(R.id.btn_prev_page).performClick()
+        idle()
+    }
+
+    private fun ViewerActivity.hintShown() = findViewById<View>(R.id.viewer_hint).visibility == View.VISIBLE
+
+    private fun ViewerActivity.opened(): String? = shadowOf(this).nextStartedActivity?.getStringExtra(ViewerActivity.EXTRA_PATH)
+
     /** The top and height of each page the strip shows, by its number in the strip since the reader opened. */
     private fun ViewerActivity.placed(): Map<Int, Pair<Int, Int>> = strip().let { list ->
         (0 until list.childCount).map { list.getChildAt(it) }.mapNotNull { child ->
@@ -199,6 +208,28 @@ class ViewerActivityKeepsPlaceTest {
         assertTrue("page 2 of the second book: ${viewer.placed()}", 5 in viewer.placed())
     }
 
+    @Test
+    fun backOnTheNextBooksFirstPageCountsWithTheBookReadPastStillAbove() {
+        strips()
+        val first = book("a.cbz", List(4) { 90 })
+        val second = book("b.cbz", List(4) { 90 })
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { viewer.strip().adapter!!.itemCount == 8 }
+        viewer.scrollOn("the second book open") { viewer.openPath() == second.absolutePath }
+        viewer.strip().scrollBy(0, viewer.placed().getValue(3).first)
+        idle()
+        // Cut off at the bottom, the first page scrolls into view first.
+        assertEquals(288 to 288, viewer.placed()[4])
+        viewer.previous()
+        assertEquals(182 to 288, viewer.placed()[4])
+        assertFalse(viewer.hintShown())
+        viewer.previous()
+        assertTrue(viewer.hintShown())
+        assertNull(viewer.opened())
+        viewer.previous()
+        assertEquals(first.absolutePath, viewer.opened())
+    }
+
     // File decodes run on API 27, where the host decodes them (through BitmapFactory).
     @Test
     @Config(sdk = [27])
@@ -209,6 +240,8 @@ class ViewerActivityKeepsPlaceTest {
         val rolls = viewer.scrollOn("the last image") { viewer.openPath() == images.last().absolutePath }
         assertEquals(images.drop(1).map { it.absolutePath }, rolls.map { it.first })
         assertTrue("the image before still on screen: $rolls", rolls.all { it.second.size >= 2 })
+        viewer.previous()
+        assertEquals(images[3].absolutePath, viewer.opened())
     }
 
     // ---------------------------------------------------------------- pages loading, a new size

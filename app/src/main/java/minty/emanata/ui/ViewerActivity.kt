@@ -3284,7 +3284,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (page < 0) {
             // Only a back made at the very start counts; one that scrolls a strip's
             // first page up to its top does not.
-            val atStart = atChapterStart()
+            val atStart = if (stripBase > 0) firstPageWhole() else atChapterStart()
             goTo(0)
             if (atStart) backAtStart()
             return
@@ -5432,6 +5432,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             MODE_PAGED -> shownItem() == 0
             else -> !vertical.canScrollVertically(-1)
         }
+    }
+
+    /** True when a strip shows the open chapter's first page whole, or from its top at the screen's, below what is left of the one read before ([stripBase]). */
+    private fun firstPageWhole(): Boolean {
+        val first = vertical.layoutManager?.findViewByPosition(stripBase) ?: return false
+        return first.top == 0 || first.top > 0 && first.bottom <= vertical.height
     }
 
     private fun swipeMinPx(): Int = (resources.displayMetrics.widthPixels / 8f).toInt()

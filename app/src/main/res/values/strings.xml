@@ -1593,6 +1593,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="startup_recent_favorite">Most recent favorite folder</string>
     <string name="startup_custom">Custom</string>
     <string name="startup_custom_summary">Custom: ^1</string>
+    <string name="pref_output_location">Output location</string>
+    <!-- ^1: a folder, as "Device / Comics", or output_location_away. -->
+    <string name="output_location_summary">^1\nFor converted books that can\'t go beside their original</string>
+    <!-- ^1: the folder chosen; ^2: the folder used instead. -->
+    <string name="output_location_away">^1 can\'t be written to now, so ^2 is used</string>
+    <string name="output_location_default">Device\'s start folder</string>
+    <!-- How lists show the folder "!Converted", where converted books go; the folder keeps its name on storage. -->
+    <string name="converted_folder">Converted</string>
     <string name="picker_other_folder">Other folder…</string>
     <string name="picker_storage">Storage</string>
     <string name="picker_home">Go to Storage</string>
@@ -1836,6 +1844,14 @@ Built into the app; nothing to download. %2$s</string>
         <item>@string/startup_first_favorite</item>
         <item>@string/startup_recent_favorite</item>
         <item>@string/startup_custom</item>
+    </string-array>
+    <string-array name="output_location_entries">
+        <item>@string/output_location_default</item>
+        <item>@string/picker_other_folder</item>
+    </string-array>
+    <string-array name="output_location_values">
+        <item>default</item>
+        <item>custom</item>
     </string-array>
     <string-array name="startup_location_values">
         <item>last</item>

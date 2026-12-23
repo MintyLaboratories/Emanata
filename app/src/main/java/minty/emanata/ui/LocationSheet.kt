@@ -258,6 +258,8 @@ class LocationSheet : BottomSheetDialogFragment() {
         val prefs = Prefs(owner)
         FolderPicker(owner, owner.lifecycleScope, forLocation = true) { picked ->
             prefs.setLocationStart(root.path, picked)
+            // The output location may have moved with it.
+            (owner as? ListActivity)?.refreshRoots()
             Toast.makeText(owner, owner.getString(R.string.location_start_set, FolderPicker.describe(owner, prefs.locationStart(root.path))), Toast.LENGTH_SHORT).show()
         }.browseFrom(prefs.locationStart(root.path))
     }

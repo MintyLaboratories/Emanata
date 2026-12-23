@@ -80,6 +80,7 @@ import minty.emanata.data.EntryValues
 import minty.emanata.data.FavoriteClassifier
 import minty.emanata.data.FavoriteKind
 import minty.emanata.data.FavoriteKindCache
+import minty.emanata.data.FavoriteLabel
 import minty.emanata.data.FavoriteLabels
 import minty.emanata.data.FileStat
 import minty.emanata.data.FolderReads
@@ -702,7 +703,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             return false
         }
-        if (mode == TAB_BROWSE) showCrumbs(dir)
+        if (mode == TAB_BROWSE) {
+            showCrumbs(dir)
+            // On resume the folder is listed again anyway.
+            if (before.map { it.renamed } != roots.map { it.renamed } && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) refreshCurrent()
+        }
         return false
     }
 
@@ -1173,7 +1178,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selectTab(TAB_BROWSE)
 
         val atRoot = roots.any { it.path == dir.absolutePath }
-        supportActionBar?.title = if (atRoot || dir.name.isBlank()) getString(R.string.app_name) else dir.name
+        supportActionBar?.title = if (atRoot || dir.name.isBlank()) getString(R.string.app_name) else folderName(dir.absolutePath)
         showCrumbs(dir)
         pathbar.visibility = if (prefs.listPathView) View.VISIBLE else View.GONE
         invalidateOptionsMenu()
@@ -1446,7 +1451,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return snap.entry(file, children)
     }
 
-    private fun entryFor(file: File, snap: LibrarySnapshot): BookEntry = snap.entry(file, prefs.showHidden)
+    private fun entryFor(file: File, snap: LibrarySnapshot): BookEntry {
+        val entry = snap.entry(file, prefs.showHidden)
+        return StorageRoot.renamed(entry.path, roots)?.let { entry.copy(label = FavoriteLabel("", it)) } ?: entry
+    }
 
     private fun showFavorites() {
         switchingTo(TAB_FAVORITES)
@@ -1485,7 +1493,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val entry = entryFor(Remotes.file(path, askNetwork = false), snap)
                 .let { if (id != null) snap.withId(it, id) else it }
                 .let { if (id == null && !it.isDir) it.copy(isDir = true, type = EntryType.FOLDER, favorite = true) else it }
-                .let { if (label != null) it.copy(name = label.name, label = label) else it }
+                .let { LibraryOrder.labeled(it, label, roots) }
                 .copy(presence = presence)
             val kind = when {
                 !entry.isDir -> FavoriteKind.COMIC

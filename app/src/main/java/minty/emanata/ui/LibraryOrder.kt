@@ -35,7 +35,7 @@ object LibraryOrder {
             // Favorites on shares as known, without the network.
             snap.entry(Remotes.file(path, askNetwork = false), prefs.showHidden)
                 .let { if (id != null) snap.withId(it, id) else it }
-                .let { it.copy(name = label?.name ?: it.name, label = label) }
+                .let { labeled(it, label, roots) }
         }
         val sorted = entries.sortedWith(LibrarySort.comparator(prefs.sort(Prefs.TAB_FAVORITES), EntryValues()))
         if (!prefs.groupFavorites) return sorted
@@ -46,6 +46,12 @@ object LibraryOrder {
                 else -> cache.get(it.path, it.lastModified)
             }
         }.flatMap { it.entries }
+    }
+
+    /** [entry] shown as [label], sorted by the label's name, or by its own when [roots] show it by another ([StorageRoot.renamed]). */
+    fun labeled(entry: BookEntry, label: FavoriteLabel?, roots: List<StorageRoot>): BookEntry {
+        val own = label == null || StorageRoot.renamed(entry.path, roots) != null
+        return entry.copy(name = if (own) entry.name else label!!.name, label = label)
     }
 
     /** [label] with the name in the text color and its prefix and suffix grayed. */

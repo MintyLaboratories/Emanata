@@ -6,9 +6,10 @@ import java.io.File
 /**
  * A top of browsing that is never climbed above: the device's shared storage, a
  * removable volume (SD card, USB drive) or a network share. [path] is absolute
- * without a trailing slash; [name] stands in for it in crumbs and labels.
+ * without a trailing slash; [name] stands in for it in crumbs and labels. [renamed] are
+ * folders below it shown by another name than theirs, by path ([OutputLocation]).
  */
-data class StorageRoot(val path: String, val name: String, val kind: Kind) {
+data class StorageRoot(val path: String, val name: String, val kind: Kind, val renamed: Map<String, String> = emptyMap()) {
     /** Where a root lives; [REMOVABLE] is an SD card, or any removable volume not known to be USB. */
     enum class Kind { DEVICE, REMOVABLE, USB, SHARE }
 
@@ -19,18 +20,31 @@ data class StorageRoot(val path: String, val name: String, val kind: Kind) {
     fun segments(p: String): List<String> =
         if (p == path || !contains(p)) emptyList() else Paths.parts(p.substring(path.length))
 
+    /** [segments] as shown: a folder [renamed] by its other name. */
+    fun shownSegments(p: String): List<String> {
+        val names = segments(p)
+        val folder = renamed.keys.firstOrNull { StorageRoot(it, "", kind).contains(p) } ?: return names
+        val at = segments(folder).lastIndex
+        return names.mapIndexed { i, name -> if (i == at) renamed.getValue(folder) else name }
+    }
+
     companion object {
         /** The innermost of [roots] holding [path], or null when none does. */
         fun of(path: String, roots: List<StorageRoot>): StorageRoot? =
             roots.filter { it.contains(path) }.maxByOrNull { it.path.length }
 
+        /** The name the folder at [path] is shown by when that is not its own; null for any other. */
+        fun renamed(path: String, roots: List<StorageRoot>): String? = roots.firstNotNullOfOrNull { it.renamed[path] }
+
         /**
          * The name of the folder at [path] as its crumb shows it: a root's own name at the root,
-         * a share's name at its top even when [roots] does not list it, else the folder's name.
+         * a share's name at its top even when [roots] does not list it, else the folder's name,
+         * or the one it is shown by ([renamed]).
          */
         fun folderName(path: String, roots: List<StorageRoot>): String =
             roots.firstOrNull { it.path == path }?.name
                 ?: Remotes.idOf(path)?.takeIf { Remotes.relOf(path).isEmpty() }?.let { Remotes.share(it)?.name }
+                ?: renamed(path, roots)
                 ?: File(path).name
 
         /**
@@ -62,7 +76,7 @@ data class StorageRoot(val path: String, val name: String, val kind: Kind) {
          */
         fun describe(path: String, roots: List<StorageRoot>): String {
             val root = of(path, roots) ?: return path
-            val below = root.segments(path).joinToString("/")
+            val below = root.shownSegments(path).joinToString("/")
             return when {
                 root.kind == Kind.DEVICE -> below
                 below.isEmpty() -> root.name
@@ -137,7 +151,8 @@ object Crumbs {
             if (i >= path.length) break
             var end = i
             while (end < path.length && !isSeparator(path[end])) end++
-            out.add(Crumb(path.substring(i, end), path.substring(0, end), isRoot = false))
+            val here = path.substring(0, end)
+            out.add(Crumb(root.renamed[here] ?: path.substring(i, end), here, isRoot = false))
             i = end
         }
         return out

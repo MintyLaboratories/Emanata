@@ -525,12 +525,14 @@ class Prefs(context: Context) {
         put(KEY_LOCATION_STARTS, LocationStarts.encode(starts))
     }
 
-    /** Re-points the startup folder, the locations' start folders and the last folder browsed after [old] moved to [new]. */
+    /** Re-points the startup folder, the output location, the locations' start folders and the last folder browsed after [old] moved to [new]. */
     fun followPath(old: String, new: String) {
         fun moved(p: String?) = p != null && (p == old || p.startsWith("$old/"))
         fun remap(p: String) = new + p.removePrefix(old)
         val e = sp.edit()
         sp.getString(KEY_STARTUP_PATH, null)?.takeIf { moved(it) }?.let { e.putString(KEY_STARTUP_PATH, remap(it)) }
+        // Moved to a share, it goes back to its default: it is never on one.
+        outputLocation?.takeIf { moved(it) }?.let { e.putString(KEY_OUTPUT_LOCATION, remap(it).takeIf { p -> !Remotes.isRemote(p) }) }
         val starts = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null))
         if (starts.values.any { moved(it) }) {
             e.putString(KEY_LOCATION_STARTS, LocationStarts.encode(starts.mapValues { (_, v) -> if (moved(v)) remap(v) else v }))
@@ -717,6 +719,11 @@ class Prefs(context: Context) {
     fun setStartupFolder(path: String) {
         sp.edit().putString(KEY_STARTUP_PATH, path).putString(KEY_STARTUP_LOCATION, StartupLocation.CUSTOM).apply()
     }
+
+    /** The folder [OutputLocation] is in, on the device; null for its default. */
+    var outputLocation: String?
+        get() = sp.getString(KEY_OUTPUT_LOCATION, null)
+        set(v) = put(KEY_OUTPUT_LOCATION, v)
 
     /** Settings sections the user folded away, by key. */
     var collapsedSettings: Set<String>
@@ -916,6 +923,7 @@ class Prefs(context: Context) {
         private const val KEY_STARTUP_LOCATION = "pref_startup_location"
         private const val KEY_STARTUP_PATH = "pref_startup_path"
         private const val KEY_STARTUP_RESUME = "pref_startup_resume"
+        const val KEY_OUTPUT_LOCATION = "pref_output_location"
         private const val KEY_LOCATION_STARTS = "pref_location_starts"
         private const val KEY_AUTO_CROP = "pref_auto_crop"
         private const val KEY_PRELOAD = "pref_preload"
@@ -972,7 +980,7 @@ class Prefs(context: Context) {
             KEY_QUICK_FAB, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_AUTO_CROP, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_PER_SERIES,
             KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_TAP_ZONE_WIDTH, KEY_DOUBLE_TAP_ANYWHERE, KEY_ADJUST_BRIGHTNESS,
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
-            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
+            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_OUTPUT_LOCATION, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,

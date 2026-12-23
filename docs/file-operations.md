@@ -506,7 +506,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 ### Memory and space
 
 - One page is worked on at a time: the page, its result (up to 128 MB) and the encoder are held at once.
-- Room is asked for before it starts: the book's size times the models' scale, for the finished pages and again for the new file.
+- Room is asked for before it starts: the book's size times the models' scale, for the finished pages and again for the new file. Pages of this book finished before count as there.
 
 ## In place, checks and limits
 

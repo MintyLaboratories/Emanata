@@ -9,6 +9,7 @@ import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.Handovers
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PageWork
@@ -284,6 +285,28 @@ class FileJobsUpscaleTest {
         assertTrue(upscale(book, inPlace = true) is FileWork.Outcome.Done)
         assertEquals("the third again, and those after it", 7, ai.made)
         assertEquals(List(6) { listOf(24, 36) }, sizes(book))
+    }
+
+    @Test
+    fun onlyTheBooksOwnFinishedPagesCountAsRoomItNeedsNoMore() {
+        val book = zip("Room.cbz", 4)
+        val run = Running()
+        ai.answer = { if (it == 2) null.also { run.alive = false } else null }
+        assertTrue(upscale(book, p = run) is FileWork.Outcome.Canceled)
+        val own = kept.sumOf { it.length() }
+        assertEquals(2, kept.size)
+        // Another book's, more than this one needs in all.
+        UpscaledPages(UpscaledPages.dirIn(context.cacheDir)).put(UpscaledPages.keyOf("other", "x"), ByteArray(100_000))
+        // Twice its files (2x), for the pages and again for the new file, its own finished ones aside.
+        val need = 4 * (1..4).sumOf { FakeUpscaler.png(it).size } - own + Compactor.SPARE_BYTES
+        ai.answer = { null }
+        free = { need - 1 }
+        val failed = upscale(book) as FileWork.Outcome.Failed
+        assertEquals(ChangeRefused.Why.FULL, (failed.error as ChangeRefused).why)
+        assertEquals("told before any page", 3, ai.asked)
+        free = { need }
+        assertTrue(upscale(book) is FileWork.Outcome.Done)
+        assertEquals("only the two pages left", 4, ai.made)
     }
 
     @Test

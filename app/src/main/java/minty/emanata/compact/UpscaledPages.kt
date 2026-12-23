@@ -76,8 +76,9 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
         dir.listFiles()?.forEach { if (it.name.substringBefore('-') in keys) it.delete() }
     }
 
-    /** The bytes its pages take. */
-    fun bytes(): Long = dir.listFiles { f -> f.name.endsWith(SUFFIX) }?.sumOf { it.length() } ?: 0L
+    /** The bytes the pages kept under [keys] take. */
+    fun bytes(keys: Set<String>): Long =
+        dir.listFiles { f -> f.name.endsWith(SUFFIX) && f.name.substringBefore('-') in keys }?.sumOf { it.length() } ?: 0L
 
     private fun nameOf(key: String, bytes: ByteArray, suffix: String) = "$key-%08x$suffix".format(CRC32().apply { update(bytes) }.value)
 

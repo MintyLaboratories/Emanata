@@ -151,7 +151,7 @@ class UpscaleWorkTest {
             ai.answer = { Upscaled.Kept(why) }
             assertThrows(PageWork.Unconverted::class.java) { work().make(FakeUpscaler.png(1)) }
         }
-        assertEquals(0L, pages.bytes())
+        assertTrue(pages.keys().isEmpty())
     }
 
     @Test
@@ -215,7 +215,7 @@ class UpscaleWorkTest {
         jxl.failsLossy = true
         assertEquals(UpscaleStopped.Why.NOT_ENCODED, stops())
         assertEquals(2, ai.made)
-        assertEquals(0L, pages.bytes())
+        assertTrue(pages.keys().isEmpty())
     }
 
     @Test

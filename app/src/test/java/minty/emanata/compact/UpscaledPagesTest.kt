@@ -68,7 +68,7 @@ class UpscaledPagesTest {
         pages.putSides(key, sides)
         assertNull("no page with them", pages.get(key))
         assertEquals(emptySet<String>(), pages.keys())
-        assertEquals("not counted among the pages", 0L, pages.bytes())
+        assertEquals("not counted among the pages", 0L, pages.bytes(setOf(key)))
         pages.put(key, ByteArray(10))
         val back = UpscaledPages(dir).sides(key)!!
         for ((a, b) in listOf(sides.left to back.left, sides.right to back.right)) {
@@ -93,7 +93,8 @@ class UpscaledPagesTest {
         val refused = assertThrows(ChangeRefused::class.java) { pages.put(keyOf(page, "b"), ByteArray(100)) }
         assertEquals(ChangeRefused.Why.FULL, refused.why)
         assertNotNull(pages.get(first))
-        assertEquals(100L, pages.bytes())
+        assertEquals(100L, pages.bytes(setOf(first)))
+        assertEquals("another book's", 0L, pages.bytes(setOf(keyOf(page, "b"))))
     }
 
     @Test
@@ -111,7 +112,7 @@ class UpscaledPagesTest {
         assertNotNull("a job reads it", pages.get(keys[2]))
         UpscaledPages.clear(dir)
         assertNull(pages.get(keys[2]))
-        assertEquals(0L, pages.bytes())
+        assertEquals(0L, pages.bytes(keys.toSet()))
         UpscaledPages.trim(dir)
     }
 

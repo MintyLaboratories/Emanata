@@ -679,8 +679,9 @@ internal class FileJobs(
         var growth = Compactor.GROWTH
             private set
 
-        /** Bytes of pages finished before. */
-        val ready: Long get() = finished.bytes()
+        /** Bytes of the current book's pages finished before. */
+        var ready = 0L
+            private set
 
         /** How long each file of the current book takes beside the others: its pages as foretold, those finished before next to nothing. */
         var weigh: (ArchiveEntry) -> Double = { UpscaleEstimate.GLANCE }
@@ -719,7 +720,10 @@ internal class FileJobs(
             was = DeviceSpace.stat(path)
             growth = chain.scale
             val estimate = upscales.estimate(chain, upscale.quality, upscale.effort)
-            val seconds = books[path]?.let { upscales.read(it) { p.alive } }?.pages.orEmpty().associate { it.path to estimate.of(it).seconds }
+            val book = books[path]?.let { upscales.read(it) { p.alive } }
+            val seconds = book?.pages.orEmpty().associate { it.path to estimate.of(it).seconds }
+            val recipe = UpscaleWork.recipeOf(chain, upscale.quality, upscale.effort)
+            ready = finished.bytes(book?.pagesTo(skipHidden).orEmpty().mapNotNullTo(HashSet()) { page -> page.content?.let { UpscaledPages.keyOf(it, recipe) } })
             weigh = { entry -> seconds[entry.path] ?: UpscaleEstimate.GLANCE }
             val work = UpscaleWork(
                 ai, codec, finished, chain, upscale.quality, upscale.effort, { p.alive }, ::paused, downloading = { ModelDownloads.job(it) != null },

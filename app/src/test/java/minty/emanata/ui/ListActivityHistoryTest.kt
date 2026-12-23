@@ -5,9 +5,11 @@ import android.Manifest
 import android.app.Application
 import android.os.Environment
 import android.view.View
+import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.data.BookId
@@ -28,6 +30,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 /** History rows open their book; selected, the button continues it and the menu shows its folder. */
@@ -124,5 +127,27 @@ class ListActivityHistoryTest {
             assertFalse(tab, adapter.entryAt(rows()[1])!! in activity.selection)
             assertEquals(tab, 2, rows().map { adapter.getItemId(it) }.toSet().size)
         }
+    }
+
+    /** Both versions' rows selected are one file: it is converted once. */
+    @Test
+    fun versionsOfABookSelectedTogetherAreConvertedOnce() {
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 2, 10, 2L, BookId(7)))
+        val (activity, recycler) = launch()
+        recycler.findViewHolderForAdapterPosition(0)!!.itemView.performLongClick()
+        activity.settle()
+        activity.findViewById<MaterialToolbar>(R.id.selection_bar).menu.performIdentifierAction(R.id.menu_select_all, 0)
+        activity.settle()
+        assertEquals(2, activity.selection.size)
+        activity.findViewById<View>(R.id.selection_more).performClick()
+        activity.settle()
+        fun row(tag: Any) = activity.moreMenu!!.let { menu -> (0 until menu.childCount).map { menu.getChildAt(it) }.first { it.tag == tag } }
+        row(ListActivity.MORE_CONVERT_TAG).performClick()
+        row(MoreAction.COMPACT).performClick()
+        idleUntil("Compact asked") { ShadowDialog.getLatestDialog()?.isShowing == true }
+        val dialog = ShadowDialog.getLatestDialog()
+        assertEquals(context.getString(R.string.compact_title_one, book.name), dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+        dialog.dismiss()
+        activity.settle()
     }
 }

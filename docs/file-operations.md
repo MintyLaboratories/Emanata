@@ -438,6 +438,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - The folder is listed again once its files are here. Changed meanwhile, it is left alone.
 - The CBZ is uploaded, read back and compared before it gets its name. Only then does the folder go, file by file, each only while its size and time are as they were when it was read, then each folder once empty. OS litter goes too.
 - A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. The message names either and says that what's left is still there; the CBZ is complete.
+- With Replace, the CBZ there is read once before the upload: its bytes tell it where a server gives renamed files a new time. This read doesn't count toward what is asked about on a metered connection.
 - A CBZ that can't be written back goes to the Converted folder. The folder on the share and everything kept for it stay as they were.
 - On SMB, a folder that is a link is not packed and written back, nor one with a linked folder in it. A linked folder inside a dot-folder is left out and keeps the folder. A linked image is packed, and only the link goes. A WebDAV server does not tell links.
 - Should the app stop while the folder goes, the CBZ is there and the rest of the folder stays.
@@ -451,6 +452,10 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - Read state: it is read when every image was, and resumes at the image read last.
 - The images' bookmarks and hidden images, on their pages.
 - The color adjustments of the image read last.
+
+The same images packed again make the same book, which may have data of its own by then, even after its CBZ was deleted. Both are joined: marks, bookmarks and hidden pages of both, and the progress further on.
+- Where the folder stays, the book's own settings come first, and its own bookmark where both have one on a page.
+- Where the folder goes, the folder's settings come first, and the notes of bookmarks on one page are joined.
 
 ## Upscale
 
@@ -561,6 +566,8 @@ Compact, Make compatible, Repack as CBZ and Upscale write their new file the sam
 | --- | --- |
 | Off | Beside the book: `Book.cbz`, or `Book (compacted).cbz` / `Book (compatible).cbz` / `Book (repacked).cbz` when taken |
 | On | It replaces the book once fully written and checked. A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`, its old file removed |
+
+With In place, a book changed, moved or deleted by another app meanwhile is left as it is, and the message says so.
 
 ### Books on shares
 

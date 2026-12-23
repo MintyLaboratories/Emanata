@@ -237,7 +237,7 @@ The model:
 ### History
 
 - Reading history offers jump-back to the last page read.
-- A book whose file changed is a book of its own: both versions are listed, also in Favorites and Bookmarks.
+- A book whose file changed is a book of its own: both versions are listed, also in Favorites and Bookmarks. Selected together, they are converted once: they are one file.
 - Every history entry shows its **parent folder below the name**, so bare chapters like "Chapter 1" stay recognizable.
 - Tapping a history entry opens the book as **Resume where I left off** says.
 - Selected, the floating button continues it and ⋮ offers **Show in folder**.

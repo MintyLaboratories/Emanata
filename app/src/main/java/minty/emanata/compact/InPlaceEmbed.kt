@@ -103,7 +103,7 @@ class InPlaceEmbed(
             val others = entries.filter { !isRootInfo(it.path) }
             val pages = Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it] }
             val outPages = pages.mapIndexed { k, e ->
-                val size = runCatching { PageProbe.sizeOf(reader.read(e) { head(it) }) }.getOrNull()
+                val size = runCatching { PageProbe.shownSize(reader.read(e) { head(it) }) }.getOrNull()
                 ComicInfoWriter.OutputPage(
                     e.path, e.size, size?.get(0) ?: -1, size?.get(1) ?: -1, wide = size?.let { it[0] > it[1] },
                     source = e.path, sourceIndex = k, same = true

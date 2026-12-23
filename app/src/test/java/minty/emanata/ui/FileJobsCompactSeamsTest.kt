@@ -18,9 +18,11 @@ import minty.emanata.reader.SpreadSeams.Seam
 import minty.emanata.reader.SyntheticArt
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.Iso
 import minty.emanata.testing.bookId
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -151,6 +153,16 @@ class FileJobsCompactSeamsTest {
         val pages = art.mapIndexed { i, a -> "${i + 1}.jxl" to jxl.lossy(pixels(a, 4, alpha = if (i == 1) 0x80 else 0xFF)) }
         val out = made(book(*pages.toTypedArray()), FileJobs.Rebuild.COMPATIBLE)
         assertEquals(listOf(null, null, expected[2]), kept(out))
+    }
+
+    @Test
+    fun aPageCopiedTurnedKeepsTheSizeItShows() {
+        val turned = Iso.page(4032, 3024, turns = 1)
+        val cropped = Iso.page(4032, 3024, clap = true)
+        val out = made(book("1.jpg" to jpeg, "2.heic" to turned, "3.heic" to cropped), FileJobs.Rebuild.COMPACT)
+        val sizes = PageSizes(PageSizes.dirIn(context.cacheDir)).read("id:${bookId(out).hex}", names(out))!!
+        assertArrayEquals(intArrayOf(3024, 4032), sizes[1])
+        assertNull("left to the reader", sizes[2])
     }
 
     @Test

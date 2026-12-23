@@ -1,8 +1,10 @@
 package minty.emanata.compact
 
+import minty.emanata.reader.TestImages
 import minty.emanata.reader.Tiff
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.Iso
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -103,6 +105,24 @@ class PageProbeTest {
         }
         assertArrayEquals(intArrayOf(1200, 1700), PageProbe.sizeOf(bmp))
         assertNull(PageProbe.sizeOf("GIF89a....".toByteArray()))
+    }
+
+    @Test
+    fun aTurnedPagesSizeIsAsItShows() {
+        val sizes = (0..3).map { PageProbe.shownSize(Iso.page(4032, 3024, turns = it))!!.toList() }
+        assertEquals(listOf(listOf(4032, 3024), listOf(3024, 4032), listOf(4032, 3024), listOf(3024, 4032)), sizes)
+        assertArrayEquals(intArrayOf(4032, 3024), PageProbe.shownSize(Iso.page(4032, 3024)))
+        assertArrayEquals("as stored", intArrayOf(4032, 3024), PageProbe.sizeOf(Iso.page(4032, 3024, turns = 1)))
+        // A crop, or boxes that do not tell: left to a decoder.
+        assertNull(PageProbe.shownSize(Iso.page(4032, 3024, clap = true)))
+        assertNull(PageProbe.shownSize(Iso.page(4032, 3024).let { it.copyOf(it.size - 3) }))
+        // Nor where metadata may turn a page that says nothing of it in its header.
+        val png = Png.encode(pixels(3, 8))
+        assertArrayEquals(intArrayOf(3, 2), PageProbe.shownSize(png))
+        assertNull(PageProbe.shownSize(TestImages.withEmptyExif(png)))
+        val webp = "RIFF\u0000\u0000\u0000\u0000WEBPVP8X\u000a\u0000\u0000\u0000".toByteArray(Charsets.ISO_8859_1)
+        assertArrayEquals(intArrayOf(5, 7), PageProbe.shownSize(webp + byteArrayOf(0, 0, 0, 0, 4, 0, 0, 6, 0, 0)))
+        assertNull(PageProbe.shownSize(webp + byteArrayOf(8, 0, 0, 0, 4, 0, 0, 6, 0, 0)))
     }
 
     @Test

@@ -263,6 +263,17 @@ class LibrarySnapshot(
         )
     }
 
+    /** [entry] as listed before, a folder or book [id], with what is kept for it now; its file is not looked at. */
+    fun renewed(entry: BookEntry, id: BookId?): BookEntry = when {
+        entry.isDir -> entry.copy(
+            favorite = entry.path in favoriteFolders,
+            direction = directionOf(entry.path, isDir = true),
+            directionSet = isDirectionSet(entry.path, isDir = true)
+        )
+        id != null -> withId(entry, id)
+        else -> entry
+    }
+
     /** [sighted] as references, for [Library.seenAll]. */
     fun sightings(): List<BookRef> = sighted.map { (id, path) -> BookRef(id, path) }
 

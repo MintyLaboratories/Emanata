@@ -529,13 +529,14 @@ class ListActivitySearchTest {
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
 
         controller.pause().stop()
-        // Gone meanwhile, a result leaves once its folder is searched again.
+        // Gone meanwhile, a result leaves at once; one new is found once the folder is searched again.
         inner[0].delete()
+        File(folder, "Zorp Tales 19.cbz").writeBytes(ByteArray(0))
         controller.start().resume()
         activity.settle()
-        assertEquals(4, activity.listed().size)
+        assertEquals(3, activity.listed().size)
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
-        searched { activity.listed().size == 3 }
+        searched { activity.listed().size == 4 }
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
     }
 

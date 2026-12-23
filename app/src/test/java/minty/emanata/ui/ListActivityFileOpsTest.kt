@@ -1126,6 +1126,38 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    fun whatWasFoundInSubfoldersFollowsWhatIsDoneToItAtOnce() {
+        val inner = List(3) { File(other, "zorp $it.cbz").apply { writeBytes(ByteArray(100 + it) { i -> i.toByte() }) } }
+        Prefs(context).deepSearch = true
+        val activity = launch()
+        activity.findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar).menu.findItem(R.id.menu_search).expandActionView()
+        idle()
+        activity.searchView!!.setQuery("zorp", false)
+        fun listed() = (activity.recycler().adapter as BookAdapter).entries()
+        idleUntil("the subfolder searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) { listed().size == 3 }
+
+        // From here the clock stands still, so the subfolder is not searched again.
+        activity.act(inner[0].absolutePath, R.id.selection_delete)
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !inner[0].exists() }
+        assertEquals(listOf("zorp 1.cbz", "zorp 2.cbz"), listed().map { it.name })
+
+        activity.act(inner[1].absolutePath, R.id.selection_rename)
+        latest().edit().setText("zorp 9.cbz")
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        val renamed = File(other, "zorp 9.cbz")
+        settle { renamed.exists() }
+        assertEquals(setOf("zorp 2.cbz", "zorp 9.cbz"), listed().map { it.name }.toSet())
+
+        for (favorite in listOf(true, false)) {
+            activity.act(renamed.absolutePath, R.id.selection_favorite)
+            // The library changes just before the screen lists it.
+            settle { listed().single { it.path == renamed.absolutePath }.favorite == favorite }
+            assertEquals(favorite, library.isFavorite(bookId(renamed)))
+        }
+    }
+
+    @Test
     fun renamingChangesTheCaseOnly() {
         val activity = launch()
         activity.act(book.absolutePath, R.id.selection_rename)

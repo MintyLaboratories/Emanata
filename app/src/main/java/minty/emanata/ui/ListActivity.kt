@@ -1260,6 +1260,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         showProgress(true)
         Timing.mark("browse start, share=${dir is RemoteFile}")
         launchListing {
+            val found = deepResults
+            if (found != null) {
+                val now = withContext(AppDispatchers.io) { foundNow(found) }
+                // Another text typed meanwhile starts its own search.
+                if (deepResults === found) {
+                    deepResults = now
+                    applyFilterAndSort(resort = false)
+                }
+            }
             val remote = dir as? RemoteFile
             // A share's folder listed before shows at once as it was, while it is listed again.
             val kept = if (remote != null && prelisted == null) withContext(AppDispatchers.io) { runCatching { keptListing(remote) }.getOrNull() } else null
@@ -3036,6 +3045,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val path = (outcome as? FileWork.Outcome.Done)?.path
         // Forward crumbs never lead into what is gone, even after a canceled or failed operation.
         outcome.gone.forEach { trail = MissingFolder.trailAfter(trail, it) }
+        followInResults(outcome)
         val dir = currentDir
         if (mode == TAB_BROWSE && dir != null) {
             loadDirectory(dir, highlight = path?.takeIf { Transfer.parentOf(it) == dir.absolutePath })
@@ -3837,6 +3847,37 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val found = withContext(AppDispatchers.io) { deepSearch(dir, text) { isActive } }
             deepResults = found
             applyFilterAndSort()
+        }
+    }
+
+    /**
+     * Subfolder results [found] as they are now: read again from the device, less what is gone. On a
+     * share, which is not asked, only what the library keeps for them is. Blocking.
+     */
+    private fun foundNow(found: List<BookEntry>): List<BookEntry> {
+        val snap = snapshot()
+        return found.mapNotNull { e ->
+            when {
+                e.file is RemoteFile -> snap.renewed(e, idOf(e))
+                e.file.exists() -> entryFor(e.file, snap).copy(subtitle = e.subtitle)
+                else -> null
+            }
+        }
+    }
+
+    /** Takes what [outcome] removed out of the subfolder results; an item renamed in its folder stays, under its new name. */
+    private fun followInResults(outcome: FileWork.Outcome) {
+        val target = (outcome as? FileWork.Outcome.Done)?.path
+        val renamed = outcome.gone.singleOrNull()?.takeIf { target != null && Transfer.parentOf(it) == Transfer.parentOf(target) }
+        deepResults = deepResults?.mapNotNull { e ->
+            when {
+                // A folder on a share may have become a book: it is found again by the search.
+                target != null && e.path == renamed && !(e.isDir && e.file is RemoteFile) -> Remotes.file(target).let {
+                    e.copy(file = it, name = it.name, type = if (e.isDir) e.type else Formats.typeOf(it.name), label = null)
+                }
+                outcome.gone.any { Transfer.isWithin(e.path, it) } -> null
+                else -> e
+            }
         }
     }
 

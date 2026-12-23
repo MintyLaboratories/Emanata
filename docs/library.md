@@ -97,6 +97,7 @@ Values found in the background:
 - **Grid dimensions** are columns × rows, each Auto or 1–6.
 - They are picked on a 7 × 7 table: tap a cell, or drag and release.
 - Rows share the height below the Recent row and above the floating button.
+- On a phone, Auto columns get wider with larger text while it is held upright, and Auto rows change height by up to a quarter so that, before you scroll, the floating button covers no name or details.
 
 ### Title display
 

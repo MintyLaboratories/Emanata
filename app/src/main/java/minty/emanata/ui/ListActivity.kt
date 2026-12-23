@@ -47,6 +47,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.doOnPreDraw
+import androidx.core.view.updateLayoutParams
+import androidx.core.view.updatePadding
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -1985,8 +1987,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             )
         }
         if (atTop && dir != null) recycler.scrollToPosition(0)
-        // Grid rows share the height the header and section headers leave.
-        if (view.grid && view.rows > 0) updateCellSize()
+        // Grid rows share the height the header and section headers leave, or keep clear of the floating button below them.
+        if (view.grid && (view.rows > 0 || Compact.of(resources))) updateCellSize()
     }
 
     private fun updateEmptyState() {
@@ -2113,6 +2115,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             lp.bottomMargin += raise
             v.layoutParams = lp
         }
+        // The list still scrolls its last row clear of the button.
+        recycler.updatePadding(bottom = recycler.paddingBottom + raise)
     }
 
     /** The selection bar's X and Select all, and the floating bar's buttons in their fixed order. */
@@ -3038,7 +3042,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun columnCount(): Int {
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
-        return GridSizing.columns(view.columns, widthDp)
+        // Larger text on a phone held upright gets wider cells rather than broken words; on its side, covers would outgrow the screen.
+        val upright = resources.configuration.run { screenHeightDp > screenWidthDp }
+        return GridSizing.columns(view.columns, widthDp, if (upright && Compact.of(resources)) Compact.textScale(resources) else 1f)
     }
 
     private fun keyboardVisible(): Boolean =
@@ -3054,10 +3060,27 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val inner = recycler.width - recycler.paddingLeft - recycler.paddingRight
         val width = inner.coerceAtLeast(0) / columnCount()
         val rows = view.rows
+        if (rows == 0 && Compact.of(resources)) {
+            adapter.setCellSize(width, clearCellHeight(inner, width))
+            return
+        }
         val header = if (rows > 0) headerHeight(inner) + sectionHeadersHeight(inner, rows) else 0
         val available = GridSizing.rowSpace(recycler.height, recycler.paddingTop, recycler.paddingBottom, header)
         val minPx = (MIN_CELL_DP * resources.displayMetrics.density).toInt()
         adapter.setCellSize(width, GridSizing.cellHeight(available, rows, minPx))
+    }
+
+    /** The height at which cells [width] px wide keep their text out from under the floating button before any scrolling; 0 for their own. */
+    private fun clearCellHeight(inner: Int, width: Int): Int {
+        if (fab.visibility != View.VISIBLE || fab.height == 0 || recycler.height == 0 || width <= 0) return 0
+        val gap = resources.getDimensionPixelSize(R.dimen.space_1)
+        val from = fab.top - recycler.top - gap
+        val (natural, text) = adapter.naturalCell(recycler, width)
+        val header = headerHeight(inner)
+        val section = sectionHeadersHeight(inner, 1)
+        return GridSizing.clearHeight(natural, text, from, from + fab.height + 2 * gap) { row ->
+            recycler.paddingTop + header + section * GridSizing.headersWithin(row + 1, sectionItems, columnCount())
+        }
     }
 
     /** Height of the "Recent" row with its margins at list width [width], measured from its layout; 0 without one. */

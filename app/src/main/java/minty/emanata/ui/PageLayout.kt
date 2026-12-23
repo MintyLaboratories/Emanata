@@ -9,13 +9,15 @@ import minty.emanata.reader.Half
  * one, in reading order, as the spread engine laid them out; a page split in halves
  * spans two items. A [spread] layout's items are two-slot rows; [rtl] puts the first
  * part of a pair on the right. The items in [joined] show two pages that are one picture,
- * a spread in two files.
+ * a spread in two files. No item shows the pages [leftOut] of [views]: each stands for the
+ * next page shown, or the last one at the end.
  */
 class PageLayout(
     val spread: Boolean,
     private val rtl: Boolean = false,
     private val views: List<List<Part>>? = null,
-    private val joined: Set<Int> = emptySet()
+    private val joined: Set<Int> = emptySet(),
+    private val leftOut: Set<Int> = emptySet()
 ) {
 
     /** What one slot shows: [page], whole or one [half] of it. */
@@ -38,11 +40,12 @@ class PageLayout(
     /** True when items are laid out from [views] (or as pairs), so chapters cannot be laid end to end. */
     val grouped: Boolean get() = spread || views != null
 
-    /** The first item showing each page, for [views]. */
+    /** The first item showing each page, or standing for one [leftOut], for [views]. */
     private val itemOfPage: IntArray? = views?.let { v ->
-        val pages = v.maxOfOrNull { parts -> parts.maxOfOrNull { it.page } ?: -1 }?.plus(1) ?: 0
+        val pages = maxOf(v.maxOfOrNull { parts -> parts.maxOfOrNull { it.page } ?: -1 } ?: -1, leftOut.maxOrNull() ?: -1) + 1
         IntArray(pages) { -1 }.also { map ->
             for ((item, parts) in v.withIndex()) for (p in parts) if (map[p.page] < 0) map[p.page] = item
+            for (p in leftOut.sortedDescending()) if (map[p] < 0) map[p] = map.getOrNull(p + 1) ?: (v.size - 1)
         }
     }
 
@@ -70,6 +73,9 @@ class PageLayout(
             else -> map[page]
         }
     }
+
+    /** [page], or the first page of the item standing for it when it is [leftOut]. */
+    fun shownPage(page: Int): Int = if (page in leftOut) firstPage(itemOf(page)) else page
 
     /** The first page, in reading order, that [item] shows; outside the views, the page it would be. */
     fun firstPage(item: Int): Int {
@@ -139,7 +145,7 @@ class PageLayout(
 
     /**
      * This layout through [item], then [next] for the pages after it: [next]'s items that
-     * start past them, each page in between alone. The items up to
+     * start past them, each page in between alone but those it leaves out. The items up to
      * [item] keep their parts and joins whatever [next] makes of them.
      */
     fun keeping(item: Int, next: PageLayout, pageCount: Int): PageLayout {
@@ -147,20 +153,34 @@ class PageLayout(
         val last = kept.lastOrNull()?.maxOfOrNull { it.page } ?: -1
         val out = ArrayList<List<Part>>(kept)
         val outJoined = (0 until kept.size).filterTo(HashSet()) { joined(it) }
+        val without = leftOut.filterTo(HashSet()) { it <= last } + next.leftOut.filter { it > last }
         var page = last + 1
         for (i in 0 until next.itemCount(pageCount)) {
             val parts = next.readingParts(i, pageCount)
             val first = parts.firstOrNull()?.page ?: continue
             if (first <= last) continue
-            while (page < first) out += listOf(Part(page++))
+            while (page < first) page++.let { if (it !in without) out += listOf(Part(it)) }
             if (next.joined(i)) outJoined += out.size
             out += parts
             page = parts.maxOf { it.page } + 1
         }
-        while (page < pageCount) out += listOf(Part(page++))
+        while (page < pageCount) page++.let { if (it !in without) out += listOf(Part(it)) }
         // Two-slot rows only where some item holds two parts, as a merged layout has them.
         val rows = if (out.any { it.size > 1 }) spread || next.spread else spread
-        return PageLayout(rows, next.rtl, out, outJoined)
+        return PageLayout(rows, next.rtl, out, outJoined, without)
+    }
+
+    /**
+     * This layout of [pageCount] pages with only the front of each of [covers], wrapped around
+     * the book in one image: its right half, or its left one read right to left.
+     */
+    fun showingFronts(covers: Set<Int>, pageCount: Int): PageLayout {
+        if (covers.isEmpty()) return this
+        val front = if (rtl) Half.LEFT else Half.RIGHT
+        val fronts = (0 until itemCount(pageCount)).map { item ->
+            readingParts(item, pageCount).map { if (it.page in covers && it.half == Half.WHOLE) it.copy(half = front) else it }
+        }
+        return PageLayout(spread, rtl, fronts, joined, leftOut)
     }
 
     /** The first item through [item] that pairs a whole page [alone] says needs a screen of its own; -1 for none. */
@@ -178,21 +198,21 @@ class PageLayout(
     companion object {
         const val NONE = -1
 
-        /** A [spread] layout of [views] given as page indices in reading order, each page whole; [joined] as for [PageLayout]. */
-        fun of(views: List<IntArray>, spread: Boolean, rtl: Boolean, joined: Set<Int> = emptySet()): PageLayout =
-            PageLayout(spread, rtl, views.map { v -> v.map { Part(it) } }, joined)
+        /** A [spread] layout of [views] given as page indices in reading order, each page whole; [joined] and [leftOut] as for [PageLayout]. */
+        fun of(views: List<IntArray>, spread: Boolean, rtl: Boolean, joined: Set<Int> = emptySet(), leftOut: Set<Int> = emptySet()): PageLayout =
+            PageLayout(spread, rtl, views.map { v -> v.map { Part(it) } }, joined, leftOut)
 
         /**
-         * One page a screen for [count] pages, each page [splittable] says is a spread in
-         * one file shown as its two halves in reading order: the right one first when [rtl].
+         * One page a screen for [count] pages but those [leftOut], each page [splittable] says is a
+         * spread in one file shown as its two halves in reading order: the right one first when [rtl].
          */
-        fun split(count: Int, rtl: Boolean, splittable: (Int) -> Boolean): PageLayout {
+        fun split(count: Int, rtl: Boolean, leftOut: Set<Int> = emptySet(), splittable: (Int) -> Boolean): PageLayout {
             val first = if (rtl) Half.RIGHT else Half.LEFT
             val second = if (rtl) Half.LEFT else Half.RIGHT
-            val views = (0 until count).flatMap { i ->
+            val views = (0 until count).filter { it !in leftOut }.flatMap { i ->
                 if (splittable(i)) listOf(listOf(Part(i, first)), listOf(Part(i, second))) else listOf(listOf(Part(i)))
             }
-            return PageLayout(false, rtl, views)
+            return PageLayout(false, rtl, views, leftOut = leftOut)
         }
     }
 }

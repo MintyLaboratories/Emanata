@@ -1738,6 +1738,14 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_cover_alone_desc">Two-page reading shows the first page on its own, unless set for the book in the Reader settings sheet</string>
     <string name="pref_hide_scanner_tags">Hide scanner tag pages</string>
     <string name="pref_hide_scanner_tags_desc">Leaves out credit pages a scanner adds at the end of a book (zzzz, zWater)</string>
+    <string name="pref_inserted_pages">Inserted pages (like 156b)</string>
+    <string name="inserted_pages_normal">Pair like other pages</string>
+    <string name="inserted_pages_alone">Show alone</string>
+    <string name="inserted_pages_hide">Hide</string>
+    <string name="pref_pair_variants">Pair variant covers</string>
+    <string name="pref_pair_variants_desc">Two-page reading shows variant covers two at a time</string>
+    <string name="pref_cover_fronts">Wraparound covers: front only</string>
+    <string name="pref_cover_fronts_desc">Shows only the front of a cover image that holds the back too</string>
     <string name="pref_scale_pages">Scaling: pages at rest</string>
     <string name="pref_scale_zoom">Scaling: zoom</string>
     <string name="pref_scale_thumbs">Scaling: thumbnails and covers</string>
@@ -2254,6 +2262,16 @@ Built into the app; nothing to download. %2$s</string>
         <item>@string/wide_pages_nothing_desc</item>
         <item>@string/wide_pages_orientation_desc</item>
         <item>@string/wide_pages_image_desc</item>
+    </string-array>
+    <string-array name="inserted_pages_entries">
+        <item>@string/inserted_pages_normal</item>
+        <item>@string/inserted_pages_alone</item>
+        <item>@string/inserted_pages_hide</item>
+    </string-array>
+    <string-array name="inserted_pages_values" translatable="false">
+        <item>normal</item>
+        <item>alone</item>
+        <item>hide</item>
     </string-array>
     <string-array name="spreads_entries">
         <item>@string/spreads_split</item>

@@ -214,6 +214,35 @@
             app:key="pref_hide_scanner_tags"
             app:summary="@string/pref_hide_scanner_tags_desc"
             app:title="@string/pref_hide_scanner_tags" />
+        <ListPreference
+            app:defaultValue="alone"
+            app:entries="@array/inserted_pages_entries"
+            app:entryValues="@array/inserted_pages_values"
+            app:key="pref_inserted_pages"
+            app:title="@string/pref_inserted_pages"
+            app:useSimpleSummaryProvider="true">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </ListPreference>
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_pair_variants"
+            app:summary="@string/pref_pair_variants_desc"
+            app:title="@string/pref_pair_variants">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </SwitchPreferenceCompat>
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:key="pref_cover_fronts"
+            app:summary="@string/pref_cover_fronts_desc"
+            app:title="@string/pref_cover_fronts">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </SwitchPreferenceCompat>
         <!-- Summary: the choice and what it does (SettingsFragment). -->
         <ListPreference
             app:defaultValue="image"

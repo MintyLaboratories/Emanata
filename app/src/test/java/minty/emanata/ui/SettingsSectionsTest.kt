@@ -36,7 +36,8 @@ class SettingsSectionsTest {
 
     private val advanced = listOf(
         "pref_name_charset", "pref_scale_pages", "pref_scale_zoom", "pref_scale_thumbs", "pref_ring_up", "pref_ring_down", "pref_sharpen",
-        "pref_network_timeout", "pref_tall_threshold", "pref_ai_descreen", "pref_ai_manga_artifacts", "pref_ai_sizes", "pref_ai_dot"
+        "pref_network_timeout", "pref_tall_threshold", "pref_ai_descreen", "pref_ai_manga_artifacts", "pref_ai_sizes", "pref_ai_dot",
+        "pref_inserted_pages", "pref_pair_variants", "pref_cover_fronts"
     )
 
     /** AI steps shown with Keep it simple on. */

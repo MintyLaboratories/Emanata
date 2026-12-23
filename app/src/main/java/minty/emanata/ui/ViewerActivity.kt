@@ -153,6 +153,7 @@ import minty.emanata.reader.NameCharset
 import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageFormat
 import minty.emanata.reader.PageMoves
+import minty.emanata.reader.PageMarks
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.PageSizes
@@ -378,6 +379,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Where the open book's page sizes and seams are stored, as [pageNames] counts its pages. */
     private var pageStore: StoredPages? = null
     private var pageSizes: Array<IntArray?> = emptyArray()
+
+    /** What the open book's ComicInfo says of its pages ([PageMarks.read]). */
+    private var pageMarks: List<Spreads.Mark?> = emptyList()
 
     /** What the spread engine found in the open book's pages; null until the book is open. */
     private var analysis: Spreads.Analysis? = null
@@ -1260,6 +1264,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             return
         }
         if (s.coverAlone != old.coverAlone && ownFirstAlone == null && spread) rebuild = true
+        if (mode == MODE_PAGED && (s.insertedPages != old.insertedPages || s.pairVariants != old.pairVariants || s.coverFronts != old.coverFronts)) rebuild = true
         // Built into the seek strip's previews.
         if (s.thumbScaling != old.thumbScaling || s.linearLight != old.linearLight) dropSeekPreviews()
         if (rebuild) attach()
@@ -2179,12 +2184,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * A book's pages as [store]d, their [names], the [sizes] known of them (null where unknown),
-     * what the spread engine finds in both, the [seams] between its pages checked before, and
-     * the pages [seen] before.
+     * the [marks] of its ComicInfo, what the spread engine finds in all three, the [seams] between
+     * its pages checked before, and the pages [seen] before.
      */
     private class KnownPages(
         val store: StoredPages,
         val sizes: Array<IntArray?>,
+        val marks: List<Spreads.Mark?>,
         val analysis: Spreads.Analysis,
         val seams: PageSeams.Found,
         val seen: BitSet
@@ -2212,20 +2218,22 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun hiding(id: BookId?, src: PageSource): PageSource = HiddenPages.wrap(src, library.hiddenPages(id), prefs.hideScannerTags)
 
     /**
-     * The page names of [src], the sizes, seams and pages seen stored for them and their
-     * [Spreads.classify], with the sizes of the pages the book opens on at [opening] read
-     * first ([sizeOpening]), so a spread there is laid out as one from the start. Blocking.
+     * The page names of [src], the sizes, seams and pages seen stored for them, what its
+     * ComicInfo says of them where that is cheap to read, and their [Spreads.classify], with the
+     * sizes of the pages the book opens on at [opening] read first ([sizeOpening]), so a spread
+     * there is laid out as one from the start. Blocking.
      */
     private suspend fun knownSizes(book: File, src: PageSource, opening: Int = -1): KnownPages {
         val store = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), src)
         val sizes = store.readSizes()
         if (opening >= 0) Traces.section("open: sizes of the first pages") { sizeOpening(src, sizes, opening) }
-        return KnownPages(store, sizes, classify(store.names, sizes), store.readSeams(), withContext(seenIo) { store.readSeen() })
+        val marks = PageMarks.read(src)
+        return KnownPages(store, sizes, marks, classify(store.names, sizes, marks), store.readSeams(), withContext(seenIo) { store.readSeen() })
     }
 
-    /** What the spread engine finds in page [names] of [sizes]. Blocking on long books. */
-    private fun classify(names: List<String?>, sizes: Array<IntArray?>): Spreads.Analysis =
-        Spreads.classify(names.map { it.orEmpty() }, sizes.toList())
+    /** What the spread engine finds in page [names] of [sizes] and [marks]. Blocking on long books. */
+    private fun classify(names: List<String?>, sizes: Array<IntArray?>, marks: List<Spreads.Mark?>): Spreads.Analysis =
+        Spreads.classify(names.map { it.orEmpty() }, sizes.toList(), marks)
 
     /** Takes the [known] pages of the open book as what the spread engine reads. */
     private fun showPages(known: KnownPages) {
@@ -2233,6 +2241,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pageNames = known.names
         pageStore = known.store
         pageSizes = known.sizes
+        pageMarks = known.marks
         val id = favoriteFile()?.let { bookId }
         ignoreSeams = id != null && library.ignoresSeams(id)
         ownFirstAlone = id?.let(library::firstPageAlone)
@@ -2269,6 +2278,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         previous?.cancel()
         if (!src.cheapSizes || pageSizes.none { it == null } || applied.thrift.pausedScans || sharedHeld(book)) return
         val names = pageNames
+        val marks = pageMarks
         val store = pageStore ?: return
         val sizes = pageSizes.copyOf()
         val from = currentIndex
@@ -2285,7 +2295,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     return@withContext null
                 }
                 store.writeSizes(sizes)
-                classify(names, sizes)
+                classify(names, sizes, marks)
             }
             if (found == null || source !== src || file != book) return@launch
             pageSizes = sizes
@@ -2334,10 +2344,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             learnJob = null
             val round = ++learnRound
             val names = pageNames
+            val marks = pageMarks
             val sizes = pageSizes.copyOf()
             val found = withContext(AppDispatchers.io) {
                 store.writeSizes(sizes)
-                classify(names, sizes)
+                classify(names, sizes, marks)
             }
             if (round != learnRound || source !== src || file != book) return@launch
             analysis = found
@@ -2465,6 +2476,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * mode, or each page with spreads in one file split in halves ([SpreadDisplay.SPLIT]),
      * left or right, or with spreads in two files shown as one ([SpreadDisplay.MERGE]);
      * otherwise a page an item. Seams shown so far ([shownSeams]) settle pairs and merges.
+     * Inserted pages the reader hides ([Prefs.insertedPages]) are in no item; left or right, a
+     * wraparound cover may show by its front alone ([Prefs.coverFronts]).
      */
     private fun buildLayout(choices: SpreadOverrides = spreadChoices): PageLayout {
         val rtl = readingDir == "rtl"
@@ -2473,26 +2486,30 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         visit(currentIndex)
         shownVisits = visitedPages.cardinality()
         val options = spreadOptions(choices)
-        if (spread) {
-            val views = Spreads.pair(a, options)
-            return PageLayout.of(views, spread = true, rtl = rtl, joined = Spreads.joined(views, options))
+        val laid = lay(a, options, Spreads.leftOut(a, options), rtl)
+        return if (prefs.coverFronts && !topToBottom()) laid.showingFronts(a.wraparounds(), a.size) else laid
+    }
+
+    /** The items of [buildLayout] for the pages [a] with [options], less those [leftOut], each cover whole. */
+    private fun lay(a: Spreads.Analysis, options: Spreads.Options, leftOut: Set<Int>, rtl: Boolean): PageLayout {
+        fun of(views: List<IntArray>) = PageLayout.of(views, spread = true, rtl = rtl, joined = Spreads.joined(views, options), leftOut = leftOut)
+        if (spread) return of(Spreads.pair(a, options))
+        val sideways = !topToBottom()
+        if (sideways && spreadDisplay == SpreadDisplay.SPLIT && (0 until a.size).any { a.splittable(it) }) {
+            return PageLayout.split(a.size, rtl, leftOut) { a.splittable(it) }
         }
-        if (topToBottom()) return PageLayout(false, rtl)
-        if (spreadDisplay == SpreadDisplay.SPLIT && (0 until a.size).any { a.splittable(it) }) {
-            return PageLayout.split(a.size, rtl) { a.splittable(it) }
-        }
-        if (spreadDisplay == SpreadDisplay.MERGE && (!ignoreSeams || choices.paired.isNotEmpty())) {
+        if (sideways && spreadDisplay == SpreadDisplay.MERGE && (!ignoreSeams || options.paired.isNotEmpty())) {
             val views = Spreads.merge(a, options)
-            if (views.size < a.size) return PageLayout.of(views, spread = true, rtl = rtl, joined = Spreads.joined(views, options))
+            if (views.any { it.size > 1 }) return of(views)
         }
-        return PageLayout(false, rtl)
+        return if (leftOut.isEmpty()) PageLayout(false, rtl) else PageLayout.split(a.size, rtl, leftOut) { false }
     }
 
     /** The spread engine's options for the open book with its spread [choices] (counted in pages shown) and the seams shown so far. */
     private fun spreadOptions(choices: SpreadOverrides): Spreads.Options {
         val visited = visitedPages.stream().boxed().collect(Collectors.toSet())
         val seams = if (seamsRead()) shownSeams.of(readingDir == "rtl") else emptyList()
-        return Spreads.Options(firstAlone(), seams, visited, tallPages + choices.alone, choices.paired)
+        return Spreads.Options(firstAlone(), seams, visited, tallPages + choices.alone, choices.paired, prefs.insertedPages, prefs.pairVariants)
     }
 
     /** True when the open book shows its first page alone: its own choice, else "First page alone" ([Prefs.coverAlone]). */
@@ -2828,6 +2845,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         spread = useSpread()
         shownCrop = cropOn()
         layout = laid ?: buildLayout()
+        // A page left out of the layout: the one shown in its place.
+        currentIndex = layout.shownPage(currentIndex)
         val ahead = pagesAhead()
         shownAhead = ahead
         val a = PageAdapter(
@@ -3165,7 +3184,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             handleAdvance()
             return
         }
-        currentIndex = page
+        currentIndex = layout.shownPage(page)
         val item = pageToItem(currentIndex)
         currentItem = item
         if (mode == MODE_PAGED) showItem(item) else vertical.scrollToPosition(item)

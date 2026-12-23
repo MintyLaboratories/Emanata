@@ -100,7 +100,7 @@ class CatalogOpdsScreenTest {
     }
 
     private fun settle() {
-        idleUntil("the catalog listed") { !screen.model.top.loading }
+        idleUntil("the catalog listed") { !screen.model.top.loading && (grid.adapter as CatalogAdapter).settled }
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -248,7 +248,7 @@ class CatalogOpdsScreenTest {
         tap("Series")
         assertTrue(screen.model.top.isFolder)
         screen.filter("2")
-        shadowOf(Looper.getMainLooper()).idle()
+        settle()
         assertEquals(listOf("Book 2"), titles())
         screen.onBackPressedDispatcher.onBackPressed()
         settle()

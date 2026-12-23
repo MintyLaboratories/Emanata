@@ -60,9 +60,18 @@ class CatalogAdapter(
         val retry: View = view.findViewById(R.id.catalog_more_retry)
     }
 
+    /** True once the rows of the last [show] are in: they are compared with the old ones off the main thread. */
+    var settled = true
+        private set
+
     /** Shows [entries], then [foot]. */
-    fun show(entries: List<CatalogEntry>, foot: Foot?, done: () -> Unit = {}) =
-        submitList(entries.map { Row(it) } + listOfNotNull(foot?.let { Row(null, it) }), done)
+    fun show(entries: List<CatalogEntry>, foot: Foot?, done: () -> Unit = {}) {
+        settled = false
+        submitList(entries.map { Row(it) } + listOfNotNull(foot?.let { Row(null, it) })) {
+            settled = true
+            done()
+        }
+    }
 
     /** True for the foot at [position], which takes a whole row. */
     fun isFoot(position: Int): Boolean = position in 0 until itemCount && getItem(position).foot != null

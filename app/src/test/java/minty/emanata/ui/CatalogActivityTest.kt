@@ -96,7 +96,7 @@ class CatalogActivityTest {
 
     /** Runs the main looper until the list shown is in, and the grid shows it. */
     private fun settle() {
-        idleUntil("the catalog listed") { !screen.model.top.loading }
+        idleUntil("the catalog listed") { !screen.model.top.loading && adapter.settled }
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -254,7 +254,7 @@ class CatalogActivityTest {
         assertNull(started())
         val asked = archive.queries.size
         screen.filter("t")
-        shadowOf(Looper.getMainLooper()).idle()
+        settle()
         assertEquals(listOf("Three", "Two"), titles())
         assertEquals("the catalog is not searched", asked, archive.queries.size)
         tap("Two")

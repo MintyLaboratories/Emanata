@@ -24,6 +24,9 @@ app/src/main/java/minty/emanata/
                              ThemeJson; LiveTheme lays a preset over the color
                              resources (ColorTable: a resources.arsc for a
                              ResourcesLoader) in each ThemedActivity.
+                             UiFont: the app's font. Text styles name
+                             ?attr/uiFont or ?attr/uiFontMedium
+                             (res/values/text_styles.xml), never a family.
                              Background images: ThemeBackground,
                              BackgroundArt (the app's drawings, drawn by code),
                              BackgroundImages (private copies of pictures),

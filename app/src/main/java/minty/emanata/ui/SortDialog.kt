@@ -172,7 +172,7 @@ object SortDialog {
                 setText(label)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
                 setTextColor(fg)
-                if (selected) typeface = Typeface.DEFAULT_BOLD
+                if (selected) setTypeface(typeface, Typeface.BOLD)
             }
             val detail = level?.let {
                 TextView(context).apply {

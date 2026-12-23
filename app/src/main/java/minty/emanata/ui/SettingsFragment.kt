@@ -69,6 +69,7 @@ import minty.emanata.reader.AutoScroll
 import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
 import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.UiFont
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Locales
@@ -133,10 +134,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
         query = savedInstanceState?.getString(STATE_QUERY)
     }
 
-    /** The Theme row shows the preset and appearance as left on the Theme screen. */
+    /** The Theme row shows the preset and appearance as left on the Theme screen; the Font row the font in effect. */
     override fun onResume() {
         super.onResume()
         findPreference<ThemePreference>(Prefs.KEY_THEME)?.refresh()
+        findPreference<ListPreference>(Prefs.KEY_UI_FONT)?.value = UiFont.of(requireContext()).key
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -394,6 +396,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         // Stored once this returns: the screen comes back with it ([PureBlack]), the others as they show again.
         findPreference<Preference>(Prefs.KEY_PURE_BLACK)?.setOnPreferenceChangeListener { _, _ ->
             view?.post { activity?.takeIf { PureBlack.stale(it, prefs) }?.recreate() }
+            true
+        }
+
+        findPreference<Preference>(Prefs.KEY_UI_FONT)?.setOnPreferenceChangeListener { _, value ->
+            prefs.uiFont = UiFont.ofKey(value as String)
+            view?.post { (activity as? ThemedActivity)?.takeFont() }
             true
         }
 

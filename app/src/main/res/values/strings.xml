@@ -1491,6 +1491,7 @@
     <string name="pref_theme">Theme</string>
     <string name="pref_pure_black">Pure black in dark mode</string>
     <string name="pref_pure_black_desc">Black backgrounds; cards and sheets stay slightly lighter</string>
+    <string name="pref_ui_font">Font</string>
     <string name="pref_language">Language</string>
     <string name="pref_charset">Archive filename charset</string>
     <string name="charset_auto">Auto</string>
@@ -2166,6 +2167,15 @@ Built into the app; nothing to download. %2$s</string>
         <item>system</item>
         <item>light</item>
         <item>dark</item>
+    </string-array>
+
+    <string-array name="ui_font_entries">
+        <item>System</item>
+        <item>Narrow</item>
+    </string-array>
+    <string-array name="ui_font_values">
+        <item>system</item>
+        <item>narrow</item>
     </string-array>
 
     <string-array name="locale_entries">

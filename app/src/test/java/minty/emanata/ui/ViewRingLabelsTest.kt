@@ -19,6 +19,7 @@ import minty.emanata.data.RingOptions
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TitleDisplay
+import minty.emanata.theme.UiFont
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -55,6 +56,8 @@ class ViewRingLabelsTest {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         for (name in listOf("ui", "library", "favorite_kinds")) context.getSharedPreferences(name, 0).edit().clear().commit()
         prefs = Prefs(context)
+        // The wider font.
+        prefs.uiFont = UiFont.SYSTEM
         val dir = File(Environment.getExternalStorageDirectory(), "shelf").apply { mkdirs() }
         File(dir, "Book 01.cbz").createNewFile()
         prefs.lastPath = dir.absolutePath
@@ -139,6 +142,15 @@ class ViewRingLabelsTest {
     @Test
     fun aPhonesSixLongestLabelsFitAtTwiceTheFontSize() {
         for (left in listOf(false, true)) check(PHONE, 2.0f, left)
+    }
+
+    @Test
+    fun sixLongestLabelsFitInTheNarrowFontAndShrinkLess() {
+        val (_, _, system) = textSizes(2.0f, "w340dp-h800dp-xxhdpi")
+        prefs.uiFont = UiFont.NARROW
+        val (_, _, narrow) = textSizes(2.0f, "w340dp-h800dp-xxhdpi")
+        for ((i, size) in narrow.withIndex()) assertTrue("$size, in the system font ${system[i]}", size > system[i])
+        for (width in listOf(320, 340, 400)) for (left in listOf(false, true)) check("w${width}dp-h800dp-xxhdpi", 2.0f, left)
     }
 
     /** Common phone widths and split-screen or pop-up windows on a tablet. */

@@ -31,6 +31,7 @@ import minty.emanata.data.ToolbarButtons
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
+import minty.emanata.theme.UiFont
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -121,6 +122,14 @@ class ListActivityNarrowTest {
         assertFalse(menu.findItem(R.id.menu_sort).isVisible)
         assertFalse(menu.findItem(R.id.menu_filter).isVisible)
         assertEquals("Sort & Filter", menu.findItem(R.id.menu_bar_sort_filter).title.toString())
+    }
+
+    @Test
+    fun theNarrowFontLeavesRoomForTheTwoSooner() {
+        for ((font, first) in listOf(UiFont.SYSTEM to R.id.menu_bar_sort_filter, UiFont.NARROW to R.id.menu_bar_sort)) {
+            prefs.uiFont = font
+            assertEquals(font.key, first, library("w425dp-h940dp-port-xhdpi").buttons().first())
+        }
     }
 
     @Test

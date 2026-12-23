@@ -6,7 +6,6 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.text.Layout
 import android.text.StaticLayout
@@ -14,11 +13,12 @@ import android.text.TextPaint
 import android.text.TextUtils
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
+import minty.emanata.theme.UiFont
 
 /**
  * Stands in for a page that could not be decoded: a page-shaped card with a
  * crossed-out frame, [title], the page's [name] and the [reason]. Sized like a
- * portrait page so every fit mode lays it out as one. Colored by [context]'s reader roles.
+ * portrait page so every fit mode lays it out as one. Colored by [context]'s reader roles, in its font.
  */
 class ErrorPageDrawable(
     context: Context,
@@ -35,15 +35,17 @@ class ErrorPageDrawable(
     private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = role(context, R.attr.colorOnReaderSurface)
         textSize = WIDTH * 0.06f
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = UiFont.typeface(context, bold = true)
     }
     private val namePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = role(context, R.attr.colorOnReaderSurface)
         textSize = WIDTH * 0.045f
+        typeface = UiFont.typeface(context)
     }
     private val reasonPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         color = role(context, R.attr.colorOnReaderSurfaceVariant)
         textSize = WIDTH * 0.04f
+        typeface = UiFont.typeface(context)
     }
     private val textWidth = (WIDTH * 0.8f).toInt()
     private val layouts = listOf(

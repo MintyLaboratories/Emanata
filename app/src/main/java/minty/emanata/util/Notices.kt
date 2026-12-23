@@ -40,6 +40,7 @@ object Notices {
     const val BSD_3 = "BSD 3-Clause License"
     const val GPL_3 = "GNU General Public License version 3"
     const val DUAL_APACHE = "$APACHE_2 (dual-licensed; used under Apache-2.0)"
+    const val OFL = "SIL Open Font License 1.1"
     const val GLSLANG = "$BSD_3 and others"
 
     const val UPSTREAM_URL = "https://github.com/infinity6901/ComicReader"
@@ -228,6 +229,10 @@ object Notices {
                 "is on covers, on this device only."
         ),
         Notice("Material Symbols", APACHE_2, "https://github.com/google/material-design-icons", APACHE),
+        Notice(
+            "Roboto Condensed", OFL, "https://github.com/googlefonts/roboto-classic", listOf("roboto-condensed.txt"),
+            note = "The app's narrow font: the regular, medium and bold of version 3.016, unchanged."
+        ),
         Notice(
             "Pepper&Carrot artwork", "CC BY 4.0", "https://www.peppercarrot.com/", listOf("cc-by-4.0.txt"),
             note = "By David Revoy. Small cutouts of \"Portrait of Pepper\" (2017) and \"In Bloom\" (2022), scaled " +

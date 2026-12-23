@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The text styles of the libraries and the platform in the app's font: ?attr/uiFont, or
+  ?attr/uiFontMedium where theirs is medium. Those named like a library's replace it everywhere,
+  its own widgets included; the Platform ones reach plain views through the theme (themes.xml).
+-->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="UnusedResources">
+
+    <!-- Material 3 -->
+    <style name="TextAppearance.Material3.DisplayLarge" parent="TextAppearance.M3.Sys.Typescale.DisplayLarge">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.DisplayMedium" parent="TextAppearance.M3.Sys.Typescale.DisplayMedium">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.DisplaySmall" parent="TextAppearance.M3.Sys.Typescale.DisplaySmall">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.HeadlineLarge" parent="TextAppearance.M3.Sys.Typescale.HeadlineLarge">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.HeadlineMedium" parent="TextAppearance.M3.Sys.Typescale.HeadlineMedium">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.HeadlineSmall" parent="TextAppearance.M3.Sys.Typescale.HeadlineSmall">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.TitleLarge" parent="TextAppearance.M3.Sys.Typescale.TitleLarge">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.TitleMedium" parent="TextAppearance.M3.Sys.Typescale.TitleMedium">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.Material3.TitleSmall" parent="TextAppearance.M3.Sys.Typescale.TitleSmall">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.Material3.BodyLarge" parent="TextAppearance.M3.Sys.Typescale.BodyLarge">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.BodyMedium" parent="TextAppearance.M3.Sys.Typescale.BodyMedium">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.BodySmall" parent="TextAppearance.M3.Sys.Typescale.BodySmall">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Material3.LabelLarge" parent="TextAppearance.M3.Sys.Typescale.LabelLarge">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.Material3.LabelMedium" parent="TextAppearance.M3.Sys.Typescale.LabelMedium">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.Material3.LabelSmall" parent="TextAppearance.M3.Sys.Typescale.LabelSmall">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+
+    <!-- AppCompat: dialog titles and messages, buttons, switches, menu headers, setting categories -->
+    <style name="TextAppearance.AppCompat.Title" parent="android:TextAppearance.Material.Title">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.AppCompat.Subhead" parent="android:TextAppearance.Material.Subhead">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.AppCompat.Body2" parent="android:TextAppearance.Material.Body2">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.AppCompat.Widget.Button" parent="android:TextAppearance.Material.Widget.Button">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.AppCompat.Widget.Switch" parent="android:TextAppearance.Material.Button">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.AppCompat.Widget.PopupMenu.Header" parent="Base.TextAppearance.AppCompat.Widget.PopupMenu.Header">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+
+    <!-- The platform's -->
+    <style name="TextAppearance.Emanata.Platform" parent="android:TextAppearance.Material">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Small" parent="android:TextAppearance.Material.Small">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Medium" parent="android:TextAppearance.Material.Medium">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Large" parent="android:TextAppearance.Material.Large">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Inverse" parent="android:TextAppearance.Material.Inverse">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Small.Inverse" parent="android:TextAppearance.Material.Small.Inverse">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Medium.Inverse" parent="android:TextAppearance.Material.Medium.Inverse">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.Large.Inverse" parent="android:TextAppearance.Material.Large.Inverse">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.PopupMenu.Large" parent="android:TextAppearance.Material.Widget.PopupMenu.Large">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.PopupMenu.Small" parent="android:TextAppearance.Material.Widget.PopupMenu.Small">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.ActionMenu" parent="android:TextAppearance.Material.Widget.ActionBar.Menu">
+        <item name="android:fontFamily">?attr/uiFontMedium</item>
+        <item name="fontFamily">?attr/uiFontMedium</item>
+    </style>
+    <style name="TextAppearance.Emanata.Platform.DropDownItem" parent="android:TextAppearance.Material.Widget.DropDownItem">
+        <item name="android:fontFamily">?attr/uiFont</item>
+        <item name="fontFamily">?attr/uiFont</item>
+    </style>
+
+    <style name="Widget.Emanata.DropDownItem" parent="android:Widget.Material.DropDownItem.Spinner">
+        <item name="android:textAppearance">@style/TextAppearance.Emanata.Platform.DropDownItem</item>
+    </style>
+
+</resources>

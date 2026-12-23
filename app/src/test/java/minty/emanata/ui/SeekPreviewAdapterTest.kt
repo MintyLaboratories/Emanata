@@ -16,11 +16,13 @@ import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -99,6 +101,22 @@ class SeekPreviewAdapterTest {
         // Shown again, as on the strip's next opening, the shape is kept.
         adapter.show(List(3) { cell(it) }, current = 0)
         assertEquals(2f, adapter.cells[0].aspects[0], 0f)
+        adapter.release()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun onlyTheCurrentCellsLabelIsBold() {
+        val adapter = SeekPreviewAdapter(SolidSource(), thumbHeight = 90, linear = false, exact = false) {}
+        adapter.show(List(3) { cell(it) }, current = 0)
+        val strip = stripShowing(adapter)
+        val holder = strip.findViewHolderForAdapterPosition(0) as SeekPreviewAdapter.Holder
+        assertTrue(holder.label.typeface.isBold)
+        assertFalse((strip.findViewHolderForAdapterPosition(1) as SeekPreviewAdapter.Holder).label.typeface.isBold)
+        // The same cell, no longer the current one.
+        adapter.highlight(1)
+        adapter.onBindViewHolder(holder, 0)
+        assertFalse(holder.label.typeface.isBold)
         adapter.release()
     }
 

@@ -138,21 +138,22 @@ object Tiff {
         if (width <= 0 || height <= 0) throw DecodeException("TIFF has no image size")
         val compression = ifd.int(COMPRESSION, 1)
         if (compression !in COMPRESSIONS) {
-            throw DecodeException("TIFF compression ${COMPRESSION_NAMES[compression] ?: compression.toString()} is not supported")
+            val name = COMPRESSION_NAMES[compression] ?: compression.toString()
+            throw DecodeException("TIFF compression $name is not supported", why = DecodeException.Why.COMPRESSION, facts = listOf(name))
         }
         val samples = ifd.int(SAMPLES_PER_PIXEL, 1)
         val bitsPerSample = ifd.longs(BITS_PER_SAMPLE) ?: longArrayOf(1)
         val bits = bitsPerSample[0].toInt()
-        if (bitsPerSample.any { it.toInt() != bits }) throw DecodeException("TIFF samples of mixed sizes are not supported")
+        if (bitsPerSample.any { it.toInt() != bits }) throw DecodeException("TIFF samples of mixed sizes are not supported", why = DecodeException.Why.UNSUPPORTED)
         val format = ifd.int(SAMPLE_FORMAT, 1)
-        if (format != 1 && compression != COMPRESSION_JPEG) throw DecodeException("TIFF sample format $format is not supported")
+        if (format != 1 && compression != COMPRESSION_JPEG) throw DecodeException("TIFF sample format $format is not supported", why = DecodeException.Why.UNSUPPORTED)
         val photometric = ifd.int(PHOTOMETRIC, if (samples >= 3) PHOTO_RGB else PHOTO_BLACK_IS_ZERO)
         val base = when (photometric) {
             PHOTO_WHITE_IS_ZERO, PHOTO_BLACK_IS_ZERO, PHOTO_PALETTE -> 1
             PHOTO_RGB -> 3
             PHOTO_CMYK -> 4
-            PHOTO_YCBCR -> if (compression == COMPRESSION_JPEG) 3 else throw DecodeException("Uncompressed YCbCr TIFF is not supported")
-            else -> throw DecodeException("TIFF color model $photometric is not supported")
+            PHOTO_YCBCR -> if (compression == COMPRESSION_JPEG) 3 else throw DecodeException("Uncompressed YCbCr TIFF is not supported", why = DecodeException.Why.UNSUPPORTED)
+            else -> throw DecodeException("TIFF color model $photometric is not supported", why = DecodeException.Why.UNSUPPORTED)
         }
         if (samples < base) throw DecodeException("TIFF has too few samples per pixel")
         if (compression != COMPRESSION_JPEG) {
@@ -161,15 +162,15 @@ object Tiff {
                 PHOTO_RGB, PHOTO_CMYK -> bits == 8 || bits == 16
                 else -> bits in 1..16
             }
-            if (!allowed) throw DecodeException("$bits-bit TIFF of this color model is not supported")
+            if (!allowed) throw DecodeException("$bits-bit TIFF of this color model is not supported", why = DecodeException.Why.UNSUPPORTED)
         }
         val predictor = ifd.int(PREDICTOR, 1)
-        if (predictor != 1 && (predictor != 2 || (bits != 8 && bits != 16))) throw DecodeException("TIFF predictor $predictor is not supported")
+        if (predictor != 1 && (predictor != 2 || (bits != 8 && bits != 16))) throw DecodeException("TIFF predictor $predictor is not supported", why = DecodeException.Why.UNSUPPORTED)
         // The first extra sample is alpha when marked so; unspecified extras are ignored.
         val extra = ifd.longs(EXTRA_SAMPLES)?.firstOrNull()?.toInt() ?: 0
         val alpha = if (samples > base && (extra == ALPHA_ASSOCIATED || extra == ALPHA_UNASSOCIATED)) extra else 0
         val planar = ifd.int(PLANAR_CONFIG, 1) == 2 && samples > 1
-        if (planar && compression == COMPRESSION_JPEG) throw DecodeException("Planar JPEG TIFF is not supported")
+        if (planar && compression == COMPRESSION_JPEG) throw DecodeException("Planar JPEG TIFF is not supported", why = DecodeException.Why.UNSUPPORTED)
         val tiled = ifd.has(TILE_WIDTH)
         val chunkWidth = if (tiled) ifd.int(TILE_WIDTH) else width
         val chunkHeight = if (tiled) ifd.int(TILE_LENGTH) else ifd.long(ROWS_PER_STRIP, height.toLong()).coerceIn(1, height.toLong()).toInt()
@@ -390,7 +391,7 @@ object Tiff {
             COMPRESSION_PACKBITS -> PackBitsStream(raw)
             COMPRESSION_LZW -> LzwStream(raw)
             COMPRESSION_DEFLATE, COMPRESSION_DEFLATE_OLD -> InflaterInputStream(raw)
-            else -> throw DecodeException("TIFF compression ${page.compression} is not supported")
+            else -> throw DecodeException("TIFF compression ${page.compression} is not supported", why = DecodeException.Why.UNSUPPORTED)
         }
     }
 
@@ -607,12 +608,12 @@ object Tiff {
         val bigEndian = when {
             head[0] == 'I'.code.toByte() && head[1] == 'I'.code.toByte() -> false
             head[0] == 'M'.code.toByte() && head[1] == 'M'.code.toByte() -> true
-            else -> throw DecodeException("Not a TIFF image")
+            else -> throw DecodeException("Not a TIFF image", why = DecodeException.Why.NOT_VALID)
         }
         val big = when (read(head, 2, 2, bigEndian).toInt()) {
             42 -> false
             43 -> true
-            else -> throw DecodeException("Not a TIFF image")
+            else -> throw DecodeException("Not a TIFF image", why = DecodeException.Why.NOT_VALID)
         }
         return Triple(if (big) read(head, 8, 8, bigEndian) else read(head, 4, 4, bigEndian), big, bigEndian)
     }
@@ -904,7 +905,7 @@ object Tiff {
     private const val COMPRESSION_PACKBITS = 32773
     private const val COMPRESSION_DEFLATE_OLD = 32946
     private val COMPRESSIONS = setOf(1, COMPRESSION_LZW, COMPRESSION_JPEG, COMPRESSION_DEFLATE, COMPRESSION_PACKBITS, COMPRESSION_DEFLATE_OLD)
-    private val COMPRESSION_NAMES = mapOf(2 to "CCITT RLE", 3 to "CCITT G3", 4 to "CCITT G4", 6 to "old-style JPEG")
+    private val COMPRESSION_NAMES = mapOf(2 to "CCITT RLE", 3 to "CCITT G3", 4 to "CCITT G4", 6 to "OJPEG")
 
     private const val PHOTO_WHITE_IS_ZERO = 0
     private const val PHOTO_BLACK_IS_ZERO = 1

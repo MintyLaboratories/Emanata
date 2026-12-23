@@ -131,7 +131,7 @@ object Avif {
         gate.acquireUninterruptibly()
         try {
             val handle = codec.open(bytes, bytes.size, true, THREADS, firstLayer != null)
-            if (handle == 0L) throw DecodeException("Not a complete AVIF image")
+            if (handle == 0L) throw DecodeException("Not a complete AVIF image", why = DecodeException.Why.INCOMPLETE)
             try {
                 val file = AvifInfo(codec.info(handle))
                 checkSize(file)
@@ -206,7 +206,10 @@ object Avif {
 
     private fun checkSize(file: AvifInfo) {
         if (file.width.toLong() * file.height > MAX_PIXELS) {
-            throw DecodeException("AVIF image is too large (${file.width} x ${file.height})")
+            throw DecodeException(
+                "AVIF image is too large (${file.width} x ${file.height})",
+                why = DecodeException.Why.TOO_LARGE, facts = listOf(file.width, file.height)
+            )
         }
     }
 
@@ -232,7 +235,7 @@ object Avif {
     }
 
     private fun next(codec: AvifCodec, handle: Long) {
-        if (!codec.next(handle)) throw DecodeException("Not a complete AVIF image")
+        if (!codec.next(handle)) throw DecodeException("Not a complete AVIF image", why = DecodeException.Why.INCOMPLETE)
     }
 
     /**

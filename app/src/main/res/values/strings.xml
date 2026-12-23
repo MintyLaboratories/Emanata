@@ -1536,6 +1536,26 @@
     <string name="crop_failed">Could not save the crop</string>
     <string name="pages_title">Pages</string>
     <string name="error_load">Could not load the page</string>
+    <!-- Why, on the page's placeholder under error_load: up to four short lines. %1$s: the image's format, as "JPEG" or "AVIF". -->
+    <string name="page_damaged">Could not decode this image</string>
+    <string name="page_damaged_format">Could not decode this %1$s image</string>
+    <string name="page_not_read">Could not read this image</string>
+    <string name="page_not_read_format">Could not read this %1$s image</string>
+    <string name="page_no_memory">Not enough memory for this image</string>
+    <string name="page_no_memory_format">Not enough memory for this %1$s image</string>
+    <string name="page_not_valid">Not a valid %1$s image</string>
+    <!-- Its file ends early. -->
+    <string name="page_incomplete">Not a complete %1$s image</string>
+    <string name="page_unsupported">This kind of %1$s image is not supported</string>
+    <!-- %1$s: TIFF; %2$s: the name of a way to compress images, as "CCITT G4", or its number. -->
+    <string name="page_compression">%1$s compression %2$s is not supported</string>
+    <!-- %2$d × %3$d: its width and height in pixels. -->
+    <string name="page_too_large">%1$s image is too large (%2$d × %3$d)</string>
+    <!-- The page's file in the book has too many bytes. -->
+    <string name="page_file_too_large">Image entry is too large</string>
+    <!-- Decoder: the part of the app or of Android that reads images of this format. -->
+    <string name="page_no_decoder">No %1$s decoder on this device</string>
+    <string name="page_android">Unsupported image format on this Android version</string>
     <string name="menu_two_page">Two-page spread</string>
     <string name="menu_pages">Page thumbnails</string>
 

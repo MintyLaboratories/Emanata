@@ -47,7 +47,7 @@ object BitmapUtils {
             if (next < 0) return known
             // Longer than it said: the rest as any stream.
             val rest = readCapped(input)
-            if (known.size + 1L + rest.size > MAX_ENTRY_BYTES) throw DecodeException("Image entry is too large")
+            if (known.size + 1L + rest.size > MAX_ENTRY_BYTES) throw DecodeException("Image entry is too large", why = DecodeException.Why.FILE_TOO_LARGE)
             return known + byteArrayOf(next.toByte()) + rest
         }
         val out = ByteArrayOutputStream()
@@ -57,7 +57,7 @@ object BitmapUtils {
             val n = input.read(buf)
             if (n < 0) break
             total += n
-            if (total > MAX_ENTRY_BYTES) throw DecodeException("Image entry is too large")
+            if (total > MAX_ENTRY_BYTES) throw DecodeException("Image entry is too large", why = DecodeException.Why.FILE_TOO_LARGE)
             out.write(buf, 0, n)
         }
         return out.toByteArray()

@@ -64,6 +64,7 @@ adb shell cmd locale set-app-locales minty.emanata.debug --locales en-XA   # --l
 ## In code
 
 - No text in code: strings and plurals only. A count with a noun is a plural.
+- An exception's message is for the log. What the user reads is a string chosen by its kind, as `PageFailureText` does.
 - A sentence is one text with placeholders. Joining is for whole parts: `listed()` for lists, `two_sentences`, " · " between facts.
 - Numbers go through `Locales` (`decimal`, `count`, `megabytes`) or `getString`, sizes through `Formatter.formatShortFileSize`. `Locale.getDefault()` is the device's language, not always the app's.
 - Outside an activity, take texts from `Locales.localized(context)`.

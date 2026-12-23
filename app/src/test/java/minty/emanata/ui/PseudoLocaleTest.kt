@@ -293,11 +293,22 @@ class PseudoLocaleTest {
             val progress = viewer.findViewById<View>(R.id.viewer_progress)
             idleUntil("the book open") { progress.visibility != View.VISIBLE }
             cut(viewer.window.decorView).mapTo(found) { "reader: $it" }
+            // The pages do not decode: each shows the card that says so.
+            idleUntil("a page's failure") { card(viewer.window.decorView) != null }
+            val (title, _, reason) = card(viewer.window.decorView)!!.layouts
+            for (text in listOf(title, reason)) {
+                if (!fromResources(text.text)) found += "card: \"${text.text}\" is not from the resources"
+                if ((0 until text.lineCount).any { text.getEllipsisCount(it) > 0 }) found += "card: ends in …: ${text.text}"
+            }
             ReaderSheet(viewer).dialog.look("sheet", found)
             viewer.finish()
             idle()
         }
     }
+
+    /** The first failed page's card under [view]; null for none. */
+    private fun card(view: View): ErrorPageDrawable? =
+        (view as? ZoomImageView)?.drawable as? ErrorPageDrawable ?: (view as? ViewGroup)?.children?.firstNotNullOfOrNull(::card)
 
     // ------------------------------------------------------------------ right to left
 

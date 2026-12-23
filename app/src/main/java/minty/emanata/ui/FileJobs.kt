@@ -320,13 +320,13 @@ internal class FileJobs(
             }
             done++
             unsettled -= source
-            val left = source.takeIf { !move || result.sourceLeft }
+            // What is kept is for the files as they were copied: it goes along unless some of those are still at the source.
+            val follows = move && !result.undeleted
+            val left = source.takeIf { !follows }
             // Where this fails, all that is kept stays.
             attempt { if (plan.replace) replaced(target, left) else if (left != null) index(target, left) }
-            if (move && !result.sourceLeft) {
-                followMove(source, target)
-                gone += source
-            }
+            if (follows) followMove(source, target) else result.gone.forEach { followMove(it, target + it.removePrefix(source)) }
+            if (move && !result.sourceLeft) gone += source
             changed += result.changed
             if (result.undeleted || result.sourceLeft && result.changed.isEmpty()) sourceLeft = true
         }

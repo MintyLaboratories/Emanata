@@ -8,6 +8,7 @@ import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Transfer
+import minty.emanata.net.ChangeRefused
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.RemoteException
@@ -162,15 +163,73 @@ internal class FileJobsTransferTest : ShareJobsCase() {
     fun aBookReplacedOnTheDeviceDuringItsMoveIsNotTakenForItsCopy() {
         val series = Transfer.child(folder("Library", false), "Series")
         val first = write(series, "01.cbz", 1)
-        write(series, "02.cbz", 2)
+        val ids = listOf(first, write(series, "02.cbz", 2)).map(::keep)
         val shelf = folder("Other", true)
         fake.step = { what, done -> if (done && what.startsWith("create") && what.endsWith("02.cbz")) at(first).writeBytes(bytes(900)) }
-        assertTrue(paste(series, shelf, move = true).sourceLeft)
+        val moved = paste(series, shelf, move = true)
+        assertEquals(listOf("01.cbz"), moved.changed)
+        assertFalse("nothing else is left", moved.sourceLeft)
+        assertEquals(emptyList<String>(), moved.gone)
         fake.step = { _, _ -> }
         assertArrayEquals(bytes(900), at(first).readBytes())
         val copy = "$shelf/Series/01.cbz"
         assertArrayEquals(bytes(1), at(copy).readBytes())
+        // What is left goes before the copies were ever listed.
+        delete(series)
+        for ((i, id) in ids.withIndex()) assertFollowed(id, "$shelf/Series/0${i + 1}.cbz")
         assertEquals(BookIds.peek(at(copy)), idOf(copy))
+        assertEquals(ids[0], idOf(copy))
+    }
+
+    /** As [assertKeptFor], whichever separator the device this runs on has. */
+    private fun assertFollowed(id: BookId, path: String) {
+        assertTrue(path, library.isFavorite(id))
+        assertEquals(path, library.historyFor(id)?.path?.replace(File.separatorChar, '/'))
+        assertEquals(path, listOf(1), library.bookmarksFor(id).map { it.page })
+    }
+
+    @Test
+    fun booksWhoseOriginalsWentFollowThoughOthersCouldNotBeDeleted() {
+        val series = Transfer.child(folder("Library", true), "Series")
+        val ids = (1..2).map { keep(write(series, "0$it.cbz", it)) }
+        val near = folder("Near", false)
+        fake.step = { what, done -> if (what == "remove Library/Series/01.cbz" && !done) throw ChangeRefused(ChangeRefused.Why.IN_USE) }
+        val moved = paste(series, near, move = true)
+        fake.step = { _, _ -> }
+        assertTrue(moved.sourceLeft)
+        assertEquals(emptyList<String>(), moved.changed)
+        val copies = Transfer.child(near, "Series").replace(File.separatorChar, '/')
+        assertFollowed(ids[0], "$series/01.cbz")
+        assertFollowed(ids[1], "$copies/02.cbz")
+        delete(series)
+        for ((i, id) in ids.withIndex()) assertFollowed(id, "$copies/0${i + 1}.cbz")
+    }
+
+    /** Told whatever else the operation came to. */
+    @Test
+    fun aChangedOriginalIsToldThoughAnotherItemFailsOrTheMoveIsCanceled() {
+        val here = folder("Here", false)
+        val shelf = folder("Other", true)
+        for (cancel in listOf(false, true)) {
+            val book = write(here, "$cancel 1.cbz", 1)
+            val other = write(here, "$cancel 2.cbz", 2)
+            val heard = Heard()
+            // Once the copy is in place, only its original is left to go.
+            fake.step = { what, done ->
+                if (done && what.startsWith("rename") && what.endsWith("$cancel 1.cbz")) {
+                    at(book).writeBytes(bytes(900))
+                    if (cancel) heard.on = false else at(other).delete()
+                }
+            }
+            val items = listOf(book, other).map { FileClipboard.Item(it, false) }
+            val outcome = jobs.transfer(FileClipboard.Clip(items, move = true), shelf, items.map { FileJobs.Plan(it, it.name) }, heard)
+            fake.step = { _, _ -> }
+            assertEquals(1, if (cancel) (outcome as FileWork.Outcome.Canceled).done else (outcome as FileWork.Outcome.Failed).done)
+            assertEquals(listOf("$cancel 1.cbz"), outcome.changed)
+            assertFalse(outcome.sourceLeft)
+            assertArrayEquals(bytes(900), at(book).readBytes())
+        }
+        FileClipboard.clear()
     }
 
     @Test

@@ -121,6 +121,10 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 - Servers: Samba (`oldsamba` over SMB 2.0.2 alone), Apache mod_dav, nginx with its dav-ext module, and rclone.
 - `LiveServer` takes no address but 127.0.0.1. What the servers print about refusals is in the test report's standard output.
 
+### Test catalog
+
+`tools/test-catalog/opds_server.py` (Python 3, standard library) serves a folder of comics as an OPDS 1.2 catalog on 127.0.0.1, to check online catalogs on a device: `adb reverse tcp:4453 tcp:4453` lets the device reach it there. It can ask for a password, list a series page by page, answer slowly, send files whole and leave books out of its latest list. See its `--help`; its tests run with `py -m unittest discover tools/test-catalog`.
+
 ### Lint
 
 `./gradlew lintDebug` runs every check and fails on errors; the report is `app/build/reports/lint-results-debug.html`. CI runs it after the tests.
@@ -217,7 +221,7 @@ See its `--help`; its tests run with `py -m unittest discover tools/bench`.
 
 ### Upscale check
 
-`tools/bench/upscale_check.py` runs [Upscale](file-operations.md#upscale) on a device with a debug build and judges it by criteria written down before any run (`CRITERIA`): a new book beside the original, the same again against its estimate, a run canceled and asked for again, one the app was stopped in, and one in place. It works on a synthetic book of 10 pages (`make`, needs ImageMagick) and tells each page's model and encoder times.
+`tools/bench/upscale_check.py` runs [Upscale](file-operations.md#upscale) on a device with a debug build and judges it by criteria written down before any run (`CRITERIA`): a new book beside the original, the same again against its estimate, a run canceled and asked for again, one the app was stopped in, and one in place. It works on a synthetic book of 10 pages (`make`, needs ImageMagick) and tells each page's model and encoder times. `figures.json` sums up what the pages took: seconds per megapixel, size against the estimate, most memory held.
 
 - It drives `CompactCheckService` (debug and bench builds, shell only), whose `upscale` mode upscales any book or folder on the device with the models named: it logs the plan, each pause and the most memory held for each page, then checks the new book's page sizes, mark, AI setting and known seams. `upscaled` follows a run that went on by itself.
 - Each page made is logged in every build, with its times and bytes (`UpscaleWork`).

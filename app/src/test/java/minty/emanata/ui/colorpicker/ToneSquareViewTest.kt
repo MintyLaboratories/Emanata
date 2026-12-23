@@ -122,6 +122,7 @@ class ToneSquareViewTest {
         assertEquals(l, square.lightness)
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
         assertTrue(square.adjusting)
+        assertTrue(square.stateText(), square.stateText().endsWith("up and down keys change lightness"))
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
         assertEquals(l + ToneSquareView.KEY_STEP, square.lightness, 1e-5f)
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
@@ -136,6 +137,7 @@ class ToneSquareViewTest {
         assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
         assertFalse(square.adjusting)
+        assertTrue(square.stateText(), square.stateText().endsWith("chroma 0.00"))
         assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
     }
 

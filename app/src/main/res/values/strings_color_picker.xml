@@ -11,6 +11,9 @@
     <string name="color_picker_contrast_low">Contrast %1$s:1, low</string>
     <string name="color_picker_tone">Lightness and vividness</string>
     <string name="color_picker_tone_state">Lightness %1$d%%, chroma %2$s</string>
+    <!-- %1$s: color_picker_tone_state -->
+    <string name="color_picker_tone_adjusting">%1$s, up and down keys change lightness</string>
+    <string name="color_picker_tone_keys">Keys: left and right for vividness. Enter, then up and down, for lightness.</string>
     <string name="color_picker_lighter">Lighter</string>
     <string name="color_picker_darker">Darker</string>
     <string name="color_picker_more_vivid">More vivid</string>

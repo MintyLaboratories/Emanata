@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -80,6 +81,17 @@ class ColorPickerDialogTest {
         assertEquals(indigo, swatches().color)
         assertEquals(-1, swatches().selectedIndex)
         assertEquals("Accent", dialog().findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
+    }
+
+    @Test
+    fun aHardwareKeyboardBringsTheSquaresKeys() {
+        open()
+        assertEquals(View.GONE, dialog().findViewById<View>(R.id.color_picker_tone_keys)!!.visibility)
+        controller.pause().stop().destroy()
+        RuntimeEnvironment.setQualifiers("+qwerty")
+        controller = Robolectric.buildActivity(HostActivity::class.java).setup()
+        open()
+        assertEquals(View.VISIBLE, dialog().findViewById<View>(R.id.color_picker_tone_keys)!!.visibility)
     }
 
     @Test

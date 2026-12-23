@@ -58,6 +58,7 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
             if (field == value) return
             field = value
             invalidate()
+            sendStateChanged()
         }
 
     /** The point's color. */
@@ -116,12 +117,11 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
         sendStateChanged()
     }
 
-    /** "Lightness 52 %, chroma 0.12". */
-    fun stateText(): String = context.getString(
-        R.string.color_picker_tone_state,
-        (lightness * 100).roundToInt(),
-        String.format(Locale.getDefault(), "%.2f", chroma)
-    )
+    /** "Lightness 52%, chroma 0.12", and what the up and down keys do while [adjusting]. */
+    fun stateText(): String {
+        val state = context.getString(R.string.color_picker_tone_state, (lightness * 100).roundToInt(), String.format(Locale.getDefault(), "%.2f", chroma))
+        return if (adjusting) context.getString(R.string.color_picker_tone_adjusting, state) else state
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = resolveSize(dp(DEFAULT_DP).roundToInt(), widthMeasureSpec)

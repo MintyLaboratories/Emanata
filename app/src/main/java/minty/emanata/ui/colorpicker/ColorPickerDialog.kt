@@ -2,6 +2,7 @@ package minty.emanata.ui.colorpicker
 
 import android.app.Dialog
 import android.content.DialogInterface
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
@@ -66,6 +68,7 @@ class ColorPickerDialog : DialogFragment() {
         hex = form.findViewById(R.id.color_picker_hex)
         contrastText = form.findViewById(R.id.color_picker_contrast)
         tone = form.findViewById(R.id.color_picker_tone)
+        form.findViewById<View>(R.id.color_picker_tone_keys).isVisible = resources.configuration.keyboard == Configuration.KEYBOARD_QWERTY
         hueStrip = form.findViewById(R.id.color_picker_hue)
         arrange(form)
 

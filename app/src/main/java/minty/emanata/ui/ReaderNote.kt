@@ -15,8 +15,9 @@ import minty.emanata.R
 /**
  * The reader's one bar with buttons, over the page: [view] (viewer_note), which keeps its touches
  * from the page. It goes once a button is tapped or [SHOW_MS] pass (longer where the system's
- * accessibility settings ask for it); another shown meanwhile takes its place. [onGone] runs each
- * time it goes and leaves the place free. Main thread only.
+ * accessibility settings ask for it), a time that starts over once nothing covers the reader
+ * ([hold]); another shown meanwhile takes its place. [onGone] runs each time it goes and leaves the
+ * place free. Main thread only.
  */
 internal class ReaderNote(private val view: View, private val onGone: () -> Unit = {}) {
     /** A button named [label], doing [onTap]. */
@@ -31,6 +32,8 @@ internal class ReaderNote(private val view: View, private val onGone: () -> Unit
     var shown = false
         private set
 
+    private var held = false
+
     /** Shows [text] with [actions]' buttons in their order. */
     fun show(text: CharSequence, actions: List<Action>) {
         shown = true
@@ -41,8 +44,18 @@ internal class ReaderNote(private val view: View, private val onGone: () -> Unit
         view.visibility = View.VISIBLE
         // Once visible, so it is read out.
         message.text = text
+        startTime()
+    }
+
+    /** While [on] (a dialog or menu over the reader has the focus), the bar stays: its time starts over after. */
+    fun hold(on: Boolean) {
+        held = on
+        if (shown) startTime()
+    }
+
+    private fun startTime() {
         handler.removeCallbacks(timeout)
-        handler.postDelayed(timeout, showMs())
+        if (!held) handler.postDelayed(timeout, showMs())
     }
 
     /** Takes the bar away unanswered; nothing while none shows. */

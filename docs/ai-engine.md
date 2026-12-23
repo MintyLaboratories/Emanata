@@ -152,6 +152,16 @@ The item finished when the processed version of each page that needed a run show
 - The note is the reader's own bar (`ReaderNote`): one at a time, 8 s (longer where the system's accessibility settings ask for it), above the bottom bar or the preview strip. The end card and the hint move above it. Opening the sheet or another book, or rolling into the next chapter, takes it away.
 - Its **Turn off for this folder** stores None at every step as the folder's picks, or as the book's own when it has its own picks or no folder.
 
+### Suggested models
+
+`ViewerActivity.suggestAi` judges a book once its first page shows, and a chapter rolled into as it is reached (`AiSuggestion`).
+
+- `PageSource.pageHead` reads the first 64 KB of three pages from the middle on. On a share, zip, RAR and tar books fetch little more than that per page; a 7z's reads grow as any stream's.
+- `JpegTables` and `JpegQuality` estimate each page's quality from its luma table. More than half must be below 90. A page that is no JPEG, or whose tables lie past its first 64 KB, counts as fine. The limit of 90 is a choice, not a measured one.
+- The direction may still be found after the book opens; the suggestion waits for it, since it decides between the two cleanups.
+- A model used is stored as the folder's pick at artifact removal (`Library.folderAiPicks`). A folder row with no step picked does not count as models of its own. No and Undo set `Library.aiSuggestDeclined`.
+- The checks run again when the bar can show: it waits while the window has no focus or another bar is up.
+
 ### Time limits
 
 A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the AI thread. Every step shares this time, descreen included.

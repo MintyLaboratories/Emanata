@@ -19,15 +19,14 @@ object AiSuggestion {
     }
 
     /**
-     * The cleanup to suggest for a book of [kind] whose judged pages start with [heads]
-     * ([minty.emanata.reader.PageSource.pageHead]; null: not read); null when no more than half of
-     * them are JPEGs below [QUALITY]. A page that is no JPEG the cleanups take, or whose tables lie
-     * past its head, counts as fine.
+     * True when a book whose judged pages start with [heads]
+     * ([minty.emanata.reader.PageSource.pageHead]; null: not read) is worth cleaning up: more than
+     * half of them are JPEGs below [QUALITY]. A page that is no JPEG the cleanups take, or whose
+     * tables lie past its head, counts as fine.
      */
-    fun cleanup(heads: List<ByteArray?>, kind: ChainKind): BuiltInModel? {
-        val low = heads.count { head -> head?.let(JpegTables::parse)?.let { JpegQuality.of(it.luma) < QUALITY } == true }
-        return if (2 * low > heads.size) quick(kind) else null
-    }
+    fun worthCleaning(heads: List<ByteArray?>): Boolean =
+        2 * heads.count { head -> head?.let(JpegTables::parse)?.let { JpegQuality.of(it.luma) < QUALITY } == true } > heads.size
 
-    private fun quick(kind: ChainKind) = if (kind == ChainKind.MANGA) BuiltInModels.QUICK_MANGA else BuiltInModels.QUICK
+    /** The cleanup to suggest for a book of [kind]. */
+    fun cleanup(kind: ChainKind): BuiltInModel = if (kind == ChainKind.MANGA) BuiltInModels.QUICK_MANGA else BuiltInModels.QUICK
 }

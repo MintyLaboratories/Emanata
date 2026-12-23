@@ -97,6 +97,25 @@ class ReaderNoteTest {
     }
 
     @Test
+    fun heldItStaysAndItsTimeStartsOverAfter() {
+        note.show("First", listOf(action(R.string.close)))
+        pass(ReaderNote.SHOW_MS - 1_000)
+        note.hold(true)
+        pass(3 * ReaderNote.SHOW_MS)
+        assertTrue(note.shown)
+        note.hold(false)
+        pass(ReaderNote.SHOW_MS - 1)
+        assertTrue(note.shown)
+        pass(1)
+        assertFalse(note.shown)
+        // Shown while held, it waits as well.
+        note.hold(true)
+        note.show("Second", listOf(action(R.string.close)))
+        pass(3 * ReaderNote.SHOW_MS)
+        assertTrue(note.shown)
+    }
+
+    @Test
     fun dismissedWithNoneShownNothingHappens() {
         note.dismiss()
         assertTrue(log.isEmpty())

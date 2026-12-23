@@ -406,6 +406,15 @@ When pages are turned faster than AI finishes them, a bar shows at the bottom of
 - It comes at most once an hour, unless the models that run change. A note due while a sheet, dialog or menu is open is dropped.
 - Settings → AI processing → **Warn when AI can't keep up** turns it off. Details: [Settings](settings.md#warn-when-ai-cant-keep-up), [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
 
+### Suggested AI models
+
+With AI processing on, opening a book of low-quality JPEG pages that nothing cleans up yet shows a bar: "These JPEG pages may show artifacts. Clean up this folder's books with Emanata Quick?"
+
+- **Use** cleans up every book in the folder, **No** leaves the folder alone for good, **Always** also does the same in other folders from now on, without asking.
+- Used without asking, the bar offers **Undo** instead.
+- The bar waits while a dialog or the sheet is open, and leaves after 8 s.
+- Details and the setting: [Settings](settings.md#suggest-ai-models).
+
 ### Overflow menu
 
 The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸, Auto-scroll, Page ▸, Unhide pages…, Book info, Settings.

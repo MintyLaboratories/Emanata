@@ -70,6 +70,7 @@ import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.AiSuggestion
 import minty.emanata.ai.BookShape
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DownloadFailure
@@ -85,6 +86,7 @@ import minty.emanata.ai.PageEnhancer
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ReaderAi
 import minty.emanata.compact.OutputMarks
+import minty.emanata.data.AiSuggest
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -260,7 +262,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var btnNextChapter: ImageButton
     private lateinit var hint: TextView
 
-    /** The bar with buttons: AI can't keep up ([aiSampled]). */
+    /** The bar with buttons: AI can't keep up ([aiSampled]), a model suggested ([showSuggestion]). */
     internal lateinit var note: ReaderNote
         private set
     private lateinit var noteView: View
@@ -579,7 +581,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * later, and page decodes. Tests wait for it so no late result lands mid-run.
      */
     internal fun openSettled(): Boolean =
-        listOf(openJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob).none { it?.isActive == true } &&
+        listOf(openJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, suggestJob).none { it?.isActive == true } &&
             adapter?.decoding != true
 
     /** True while the open book's scans (sizes, seams, slices) or a page decode run; for benchmarks. */
@@ -591,6 +593,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * ([startScans]), so they never compete with the first page's read and decode.
      */
     private var scansReleased = false
+
+    /** [scansReleased], for tests. */
+    internal val scansStarted: Boolean get() = scansReleased
 
     /** Starts the open book's scans should no page show within [SCAN_HOLD_MS]. */
     private val releaseScans = Runnable { startScans() }
@@ -1015,7 +1020,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         endPrev = findViewById(R.id.end_prev)
         hint = findViewById(R.id.viewer_hint)
         noteView = findViewById(R.id.viewer_note)
-        note = ReaderNote(noteView)
+        note = ReaderNote(noteView, onGone = ::showSuggestion)
         seekScrim = findViewById(R.id.seek_scrim)
         seekPanel = findViewById(R.id.seek_panel)
         seekPanel.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
@@ -1208,9 +1213,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 sizesJob?.cancel()
                 seamsJob?.cancel()
                 seamsJob = null
+                suggestJob?.cancel()
             } else {
                 val src = source
-                if (src != null && book != null) scanSizes(book, src)
+                if (src != null && book != null) {
+                    scanSizes(book, src)
+                    if (scansReleased) suggestAi(book, src)
+                }
             }
             checkSeams()
         }
@@ -1878,6 +1887,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun closeSource(keepLock: Boolean = false) {
         // No page shows turned until the next book's: the screen goes back to the reader's own orientation.
         if (!keepLock) imageTurn.release(spreadRotation.user)?.let { requestedOrientation = it }
+        suggestJob?.cancel()
+        suggestJob = null
+        suggestFor = null
         // Its buttons act on the book closed here.
         note.dismiss()
         lateDetectionJob?.cancel()
@@ -2233,7 +2245,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]). */
+    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]), and judges it for a model to suggest. */
     private fun startScans() {
         if (scansReleased) return
         scansReleased = true
@@ -2242,6 +2254,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val book = file ?: return
         scanSizes(book, src)
         checkSeams()
+        suggestAi(book, src)
     }
 
     /** Runs [block] once the next frame is drawn, should [src] still be the book open. */
@@ -2928,6 +2941,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val boundary = finished.pageCount
 
         // Its buttons act on the chapter just read.
+        suggestFor = null
         note.dismiss()
         // The chapter just read is done: record it before moving on.
         currentIndex = (boundary - 1).coerceAtLeast(0)
@@ -2989,6 +3003,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seek.progress = pageToItem(currentIndex)
         onPageChanged()
         prepareStripAhead()
+        suggestAi(nextFile, next)
     }
 
     /**
@@ -3729,10 +3744,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun applyFullscreen(enabled: Boolean) = Immersive.apply(window, enabled)
 
-    /** Back from a dialog, sheet or menu, the bars hide again in fullscreen. */
+    /** Back from a dialog, sheet or menu, the bars hide again in fullscreen, and a suggestion that waited for it shows. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && prefs.fullscreen) applyFullscreen(true)
+        note.hold(!hasFocus)
+        if (hasFocus) showSuggestion()
     }
 
     private fun toggleBars() {
@@ -4117,8 +4134,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * scrolled to that section's heading, so the heading shows wherever it falls in the sheet.
      */
     private fun showReaderSheet(section: Int? = null) {
-        // The sheet covers it, and changes what its buttons act on.
-        note.dismiss()
         val view = layoutInflater.inflate(R.layout.sheet_reader, null)
         val dialog = BottomSheetDialog(this)
         dialog.setContentView(view)
@@ -4146,6 +4161,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         syncSheet()
         followDownloads.run()
         Immersive.follow(dialog).show()
+        // The sheet covers the bar, and changes what its buttons act on.
+        note.dismiss()
         if (section != null) {
             val heading = view.findViewById<View>(section)
             // Once laid out, where the heading's place is known.
@@ -4714,6 +4731,98 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             else -> null
         }
+    }
+
+    /** Judges the open book for a model to suggest ([suggestAi]). */
+    private var suggestJob: Job? = null
+
+    /** The open book's folder once its pages were found worth cleaning up, until the bar can say so ([showSuggestion]). */
+    private var suggestFor: String? = null
+
+    /** The folders this reader suggested a model for, answered or not: once each. */
+    private val suggestedFolders = HashSet<String>()
+
+    /**
+     * Judges [book] by the starts of a few of its pages ([AiSuggestion]) and suggests cleaning
+     * them up, once a late finding of its direction settled which chain, and so which cleanup, it runs.
+     * Nothing is read where nothing may be suggested ([suggestionFolder]).
+     */
+    private fun suggestAi(book: File, src: PageSource) {
+        suggestJob?.cancel()
+        suggestFor = null
+        if (suggestionFolder(book, src) == null) return
+        suggestJob = lifecycleScope.launch {
+            val heads = withContext(AppDispatchers.io) {
+                AiSuggestion.pages(src.pageCount).map { page ->
+                    ensureActive()
+                    src.pageHead(page)
+                }
+            }
+            // A detection may start another as it ends ([redetect]).
+            while (true) (lateDetectionJob?.takeIf { it.isActive } ?: break).join()
+            if (source !== src || file != book) return@launch
+            if (!AiSuggestion.worthCleaning(heads)) return@launch
+            suggestFor = suggestionFolder(book, src)
+            showSuggestion()
+        }
+    }
+
+    /**
+     * The folder a model may be suggested for as [book] is read; null while suggestions or AI
+     * processing are off, for a book or folder with models of its own, a folder suggestions were
+     * turned down for or that this reader asked about, a chain that removes artifacts already, and
+     * a book whose pages take no AI (PDF), or cost too much to read now: a solid archive, or while
+     * background reads are held back ([Thrift.pausedScans], [sharedHeld]).
+     */
+    private fun suggestionFolder(book: File, src: PageSource): String? {
+        if (prefs.aiSuggest == AiSuggest.OFF || !prefs.aiEnabled || src.isVector || !src.cheapSizes) return null
+        if (applied.thrift.pausedScans || sharedHeld(book)) return null
+        val folder = aiKindFolder() ?: return null
+        if (folder in suggestedFolders || library.aiSuggestDeclined(folder)) return null
+        if (aiOwn() != null || !aiOfFolder()?.ids.isNullOrEmpty()) return null
+        return folder.takeIf { aiShown().models.none { it.step == AiStep.ARTIFACTS } }
+    }
+
+    /**
+     * Suggests the cleanup for the folder found ([suggestFor]), if it still holds, in [note]'s bar:
+     * offered, or used at once with Undo ([Prefs.aiSuggest]). It waits while a dialog, the sheet or another bar is up. Use
+     * makes the model the folder's own at its step, the other steps still following the default
+     * chain; No and Undo keep the folder from being asked about again.
+     */
+    private fun showSuggestion() {
+        val folder = suggestFor ?: return
+        if (note.shown || !hasWindowFocus() || sheetDialog?.isShowing == true || isFinishing) return
+        suggestFor = null
+        val book = file ?: return
+        val src = source ?: return
+        if (suggestionFolder(book, src) != folder) return
+        suggestedFolders += folder
+        val model = AiSuggestion.cleanup(aiKind())
+        val was = library.folderAiPicks(folder)
+        fun use() {
+            library.setFolderAiPicks(folder, AiPicks().with(model.step, model.id))
+            aiChanged()
+        }
+        val name = ModelNames.short(model)
+        if (prefs.aiSuggest == AiSuggest.AUTO) {
+            use()
+            note.show(getString(R.string.ai_suggest_used, name), listOf(
+                ReaderNote.Action(R.string.ai_suggest_undo) {
+                    library.setFolderAiPicks(folder, was)
+                    library.setAiSuggestDeclined(folder, true)
+                    aiChanged()
+                }
+            ))
+            return
+        }
+        note.show(getString(R.string.ai_suggest_ask, name), listOf(
+            ReaderNote.Action(R.string.ai_suggest_use, ::use),
+            ReaderNote.Action(R.string.ai_suggest_no) { library.setAiSuggestDeclined(folder, true) },
+            ReaderNote.Action(R.string.ai_suggest_always) {
+                prefs.aiSuggest = AiSuggest.AUTO
+                use()
+            }
+        ))
     }
 
     /**

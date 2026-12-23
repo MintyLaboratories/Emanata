@@ -5,7 +5,7 @@ import android.graphics.Color
 import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.TestImages
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +24,7 @@ class AiSuggestionTest {
     private val fine = jpeg(90)
     private val png = TestImages.png(64, 96)
 
-    private fun of(vararg heads: ByteArray?, kind: ChainKind = ChainKind.OTHER) = AiSuggestion.cleanup(heads.toList(), kind)
+    private fun worth(vararg heads: ByteArray?) = AiSuggestion.worthCleaning(heads.toList())
 
     @Test
     fun threePagesInTheMiddleAreJudgedOrAllOfAShorterBook() {
@@ -42,28 +42,28 @@ class AiSuggestionTest {
     fun qualityBelowNinetyIsCleanedUp() {
         assertEquals(89, JpegQuality.of(JpegTables.parse(low)!!.luma))
         assertEquals(90, JpegQuality.of(JpegTables.parse(fine)!!.luma))
-        assertEquals(BuiltInModels.QUICK, of(low, low, low))
-        assertNull(of(fine, fine, fine))
+        assertTrue(worth(low, low, low))
+        assertFalse(worth(fine, fine, fine))
     }
 
     @Test
     fun aMangaBookGetsTheMangaCleanup() {
-        assertEquals(BuiltInModels.QUICK_MANGA, of(low, low, low, kind = ChainKind.MANGA))
-        assertNull(of(fine, fine, fine, kind = ChainKind.MANGA))
+        assertEquals(BuiltInModels.QUICK_MANGA, AiSuggestion.cleanup(ChainKind.MANGA))
+        assertEquals(BuiltInModels.QUICK, AiSuggestion.cleanup(ChainKind.OTHER))
     }
 
     @Test
     fun mostPagesJudgedDecide() {
-        assertEquals(BuiltInModels.QUICK, of(low, png, low))
-        assertEquals(BuiltInModels.QUICK, of(fine, low, low))
-        assertNull(of(low, fine, png))
-        assertNull(of(png, png, png))
-        assertNull(of(low, null, null))
+        assertTrue(worth(low, png, low))
+        assertTrue(worth(fine, low, low))
+        assertFalse(worth(low, fine, png))
+        assertFalse(worth(png, png, png))
+        assertFalse(worth(low, null, null))
         // Shorter books: more than half.
-        assertEquals(BuiltInModels.QUICK, of(low))
-        assertNull(of(low, fine))
-        assertEquals(BuiltInModels.QUICK, of(low, low))
-        assertNull(of())
+        assertTrue(worth(low))
+        assertFalse(worth(low, fine))
+        assertTrue(worth(low, low))
+        assertFalse(worth())
     }
 
     /** [jpeg] with [bytes] of application segments before its tables, as long metadata is stored. */
@@ -82,8 +82,8 @@ class AiSuggestionTest {
     fun tablesAreFoundPastMetadataWithinTheHeadOnly() {
         fun head(b: ByteArray) = b.copyOf(minOf(b.size, ImageHeaders.PREFIX_BYTES))
         val near = head(withMetadata(low, 48 * 1024))
-        assertEquals(BuiltInModels.QUICK, of(near, near, near))
+        assertTrue(worth(near, near, near))
         val far = head(withMetadata(low, 64 * 1024))
-        assertNull(of(far, far, far))
+        assertFalse(worth(far, far, far))
     }
 }

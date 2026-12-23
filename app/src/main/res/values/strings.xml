@@ -1317,6 +1317,16 @@
     <string name="ai_pace_action">AI settings</string>
     <string name="ai_off_folder">Turn off for this folder</string>
     <string name="ai_off_book">Turn off for this book</string>
+    <string name="pref_ai_suggest">Suggest AI models</string>
+    <string name="pref_ai_suggest_ask">Offers a quick cleanup for a folder when its JPEG pages are below quality 90 and nothing cleans them up yet</string>
+    <string name="pref_ai_suggest_auto">Uses a quick cleanup for a folder when its JPEG pages are below quality 90 and nothing cleans them up yet; the reader says so, with Undo</string>
+    <string name="pref_ai_suggest_off">No suggestions</string>
+    <string name="ai_suggest_ask">These JPEG pages may show artifacts. Clean up this folder\'s books with %1$s?</string>
+    <string name="ai_suggest_used">Cleaning up this folder\'s JPEG pages with %1$s.</string>
+    <string name="ai_suggest_use">Use</string>
+    <string name="ai_suggest_no">No</string>
+    <string name="ai_suggest_always">Always</string>
+    <string name="ai_suggest_undo">Undo</string>
     <string name="ai_sizes_upscale">Upscale pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup">Clean up pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup_always">Clean up pages at every size.</string>
@@ -1781,6 +1791,16 @@ Built into the app; nothing to download. %2$s</string>
         <item>block</item>
         <item>ask</item>
         <item>allow</item>
+    </string-array>
+    <string-array name="ai_suggest_entries">
+        <item>Ask</item>
+        <item>Automatic</item>
+        <item>Off</item>
+    </string-array>
+    <string-array name="ai_suggest_values" translatable="false">
+        <item>ask</item>
+        <item>auto</item>
+        <item>off</item>
     </string-array>
     <string-array name="model_ask_entries">
         <item>Ask before each download</item>

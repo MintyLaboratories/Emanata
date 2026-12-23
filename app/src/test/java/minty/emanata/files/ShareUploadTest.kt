@@ -395,25 +395,40 @@ class ShareUploadTest {
     /** What sets a book aside needs a longer name than the book has: tried first, for every longer book. */
     @Test
     fun aNameTooLongToSetTheBookAsideIsKnownBeforehand() {
-        fake.nameBytes = 255
+        fake.nameBytes = 200
         val upload = upload()
         val made = ArrayList<String>()
         fake.step = { what, done -> if (done && what.startsWith("create")) made += what }
-        assertTrue(upload.check(SHELF, "あ".repeat(76) + ".cbz", 7_000, replaces = true))
+        assertTrue(upload.check(SHELF, "あ".repeat(57) + ".cbz", 7_000, replaces = true))
         assertTrue(upload.check(SHELF, "Book.cbz", 7_000, replaces = true))
         assertEquals("a shorter name is not tried", 1, made.size)
-        assertThrows(java.io.IOException::class.java) { upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000, replaces = true) }
+        assertThrows(java.io.IOException::class.java) { upload.check(SHELF, "あ".repeat(58) + ".cbz", 7_000, replaces = true) }
         assertEquals(2, made.size)
         // Beside the book it fits.
-        assertTrue(upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000))
+        assertTrue(upload.check(SHELF, "あ".repeat(58) + ".cbz", 7_000))
         assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
         assertTrue(journal.entries().isEmpty())
         // As long as the name it is then set aside under.
-        val name = "あ".repeat(76) + ".cbz"
+        val name = "あ".repeat(57) + ".cbz"
         File(share, "Shelf/$name").writeBytes(old)
         val over = Remotes.stat("$SHELF/$name")!!.let { ShareUpload.Original(it.size, it.modified) }
         upload.stage(local, SHELF, name).commit(over)
         assertArrayEquals(new, bytes(name))
+    }
+
+    /** Cut short, the name it is set aside under fits. */
+    @Test
+    fun aBookNamedAlmostAsLongAsNamesMayBeIsReplaced() {
+        fake.nameBytes = 255
+        val name = "あ".repeat(83) + ".cbz"
+        File(share, "Shelf/$name").writeBytes(old)
+        val over = Remotes.stat("$SHELF/$name")!!.let { ShareUpload.Original(it.size, it.modified) }
+        val upload = upload()
+        assertTrue(upload.check(SHELF, name, 7_000, replaces = true))
+        upload.stage(local, SHELF, name).commit(over)
+        assertArrayEquals(new, bytes(name))
+        assertEquals(setOf("Book.cbz", "~Own.cbz", name), names().toSet())
+        assertTrue(journal.entries().isEmpty())
     }
 
     @Test

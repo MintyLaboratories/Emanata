@@ -19,6 +19,7 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.PageMoves
 import minty.emanata.reader.SpreadSeams
+import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
 import minty.emanata.util.LimitGate
 import minty.emanata.util.NaturalOrder
@@ -314,7 +315,7 @@ class Compactor(
             val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work, made)
             val written = info.order.map { names[it] }
             val writtenPieces = info.order.map { pieces[it] }
-            val out = File(dir, ".${book.name}.${System.nanoTime()}.part")
+            val out = partIn(dir, book.name)
             part = out
             val writing = System.nanoTime()
             pack(out, written, writtenPieces, time, progress, total, request.convertShare)
@@ -769,6 +770,9 @@ class Compactor(
 
         /** The new file of a book, written in its folder before it takes its place: `.<book>.<nanos>.part`. */
         private val PART = Regex("""^\..+\.\d+\.part$""")
+
+        /** Where in [dir] the new file of the book named [name] is written before it takes its place. */
+        fun partIn(dir: File, name: String) = File(dir, ".${FileUtils.aside(name)}.${System.nanoTime()}.part")
 
         /** Deletes from [dir] new files ([PART]) that runs ending early (the app stopped) left there [STALE_PART_MS] ago or more. */
         fun sweep(dir: File, now: Long = System.currentTimeMillis()) {

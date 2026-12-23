@@ -2,6 +2,7 @@ package minty.emanata.files
 
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.util.FileUtils
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -323,8 +324,8 @@ class Transfer(
         /** True when [name] may be a side name ([sweep]): cheap, for listings. */
         fun isSideName(name: String): Boolean = name.startsWith('.') && (name.endsWith(".$PART") || name.endsWith(".$OLD") || name.endsWith(".$KEPT"))
 
-        /** [name]'s side name of [kind], made at [stamp]. */
-        internal fun sideName(name: String, kind: String, stamp: String): String = ".$name.$stamp.$kind"
+        /** [name]'s side name of [kind], made at [stamp]; a long [name] is cut short in it ([FileUtils.aside]). */
+        internal fun sideName(name: String, kind: String, stamp: String): String = ".${FileUtils.aside(name)}.$stamp.$kind"
 
         /** A name for [name]'s copy under way or its setting aside in [dir], hidden, free in [space], and kept from [sweep] until [release]. */
         internal fun claimSideName(space: FileSpace, dir: String, name: String, kind: String, stamp: String): String {
@@ -347,7 +348,7 @@ class Transfer(
         /**
          * Puts right what transfers that never finished (the app was stopped) left in folder
          * [dir], listed as [names]: a copy under way is deleted; an item set aside goes back
-         * under its name when nothing took it, else is deleted, or, set aside by [ShareUpload],
+         * under its name (a long one as cut short) when nothing took it, else is deleted, or, set aside by [ShareUpload],
          * gets a free name once [SHARE_COPY_AGE_MS] old. Side names in use, or made in the last
          * [SWEEP_AGE_MS] ([SHARE_COPY_AGE_MS] for a copy under way on a share), stay. True when
          * anything changed. Blocking I/O.
@@ -366,7 +367,8 @@ class Transfer(
             }
             var changed = false
             for (side in left.filter { it.kind == PART }) changed = attempt { space.delete(side.path) } || changed
-            for ((name, set) in left.filter { it.kind != PART }.groupBy { it.name }) {
+            for ((aside, set) in left.filter { it.kind != PART }.groupBy { it.name }) {
+                val name = names.firstOrNull { FileUtils.aside(it) == aside } ?: aside
                 val target = child(dir, name)
                 // Unknown whether the name is free: all stay, for a later sweep.
                 val free = runCatching { space.stat(target) == null }.getOrNull() ?: continue
@@ -428,7 +430,7 @@ class Transfer(
             val base = numbered?.groupValues?.get(1) ?: stem
             var n = (numbered?.groupValues?.get(2)?.toIntOrNull() ?: 1) + 1
             while (true) {
-                val candidate = "$base ($n)$ext"
+                val candidate = FileUtils.named(base, " ($n)$ext", name)
                 if (!taken(candidate)) return candidate
                 n++
             }

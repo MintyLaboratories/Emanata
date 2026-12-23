@@ -1,6 +1,7 @@
 package minty.emanata.compact
 
 import minty.emanata.reader.ComicInfo
+import minty.emanata.util.FileUtils
 import minty.emanata.util.NaturalOrder
 import java.util.Locale
 
@@ -115,7 +116,7 @@ object FlatNames {
         val stem = stem(name)
         var n = 1
         while (true) {
-            val candidate = if (n == 1) "$stem ($suffix).cbz" else "$stem ($suffix $n).cbz"
+            val candidate = FileUtils.named(stem, if (n == 1) " ($suffix).cbz" else " ($suffix $n).cbz", name)
             if (!taken(candidate)) return candidate
             n++
         }

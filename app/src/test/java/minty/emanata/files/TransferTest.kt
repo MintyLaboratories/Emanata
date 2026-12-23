@@ -393,6 +393,46 @@ class TransferTest {
     }
 
     @Test
+    fun aLongNameIsCopiedMovedReplacedAndChangesCase() {
+        val name = "n".repeat(240) + ".cbz"
+        fake.nameBytes = 255
+        val bytes = write(File(device, name), 30)
+        write(File(shareDir, name), 20)
+        Transfer().run(p(name), "/net/s1", name, move = true, replace = true)
+        assertArrayEquals(bytes, File(shareDir, name).readBytes())
+        assertEquals(listOf(name), names(shareDir))
+        val upper = "N".repeat(240) + ".cbz"
+        val blind = Memory(ignoreCase = true).apply { add("/net/s1/$name") }
+        val made = ArrayList<String>()
+        val heard = object : FileSpace by blind {
+            override fun rename(from: String, to: String) = blind.rename(from, to).also { made += Transfer.nameOf(to) }
+        }
+        Transfer(spaceOf = { heard }).rename("/net/s1/$name", upper)
+        assertEquals(listOf("/net/s1/$upper"), blind.paths())
+        assertTrue("$made", made.all { it.toByteArray().size <= 255 })
+        // Keep both.
+        val both = Transfer.keepBothName("本".repeat(83) + ".cbz", isDir = false) { false }
+        assertTrue(both, both.endsWith(" (2).cbz") && both.toByteArray().size in 250..255)
+    }
+
+    @Test
+    fun sweepingTellsItemsOfLongNamesApart() {
+        val now = 10_000_000_000L
+        val old = (now - Transfer.SWEEP_AGE_MS).toString(36)
+        val (first, second) = (1..2).map { "n".repeat(240) + it + ".cbz" }
+        fun aside(name: String) = File(device, Transfer.sideName(name, "emanata-old", old))
+        write(aside(first), 10)
+        val lost = write(aside(second), 11)
+        val there = write(File(device, first), 12)
+        assertTrue(Transfer.sweep(DeviceSpace, device.path, names(device), now))
+        // The one whose place was taken went; the other is back, named as it was set aside.
+        assertArrayEquals(there, File(device, first).readBytes())
+        val back = names(device).single { it != first }
+        assertTrue(back, back.startsWith("nnn") && back.endsWith(".cbz"))
+        assertArrayEquals(lost, File(device, back).readBytes())
+    }
+
+    @Test
     fun neverPutsAFolderInsideItself() {
         File(device, "Series/Sub").mkdirs()
         for (into in listOf(p("Series"), p("Series/Sub"))) {

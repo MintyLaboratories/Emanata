@@ -270,6 +270,21 @@ class FileJobsRebuildTest {
     }
 
     @Test
+    fun aBookOfALongNameIsCompactedInPlaceAndBeside() {
+        val name = "n".repeat(240)
+        val book = sevenZip("$name.cb7", 2)
+        val beside = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        assertEquals("$name.cbz", beside.name)
+        // That name taken: cut short for what tells them apart.
+        val another = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        assertEquals(255, another.name.length)
+        assertTrue(another.name.endsWith("n (compacted).cbz"))
+        assertTrue(beside.delete())
+        assertEquals("$name.cbz", File((rebuild(book) as FileWork.Outcome.Done).path!!).name)
+        assertFalse(book.exists())
+    }
+
+    @Test
     fun withoutLibjxlNothingIsTouched() {
         val book = sevenZip("Book.cb7", 1)
         val none = FileJobs(context, library, prefs) { null }

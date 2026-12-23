@@ -856,7 +856,7 @@ internal class FileJobs(
 
         /** Throws where the new file for [name] could not be made in [dir], told now, not hours later: tried with one named as it is while written ([Compactor.sweep]). */
         private fun tryFile(dir: File, name: String) {
-            val probe = File(dir, ".$name.${System.nanoTime()}.part")
+            val probe = Compactor.partIn(dir, name)
             try {
                 probe.createNewFile()
             } catch (e: IOException) {

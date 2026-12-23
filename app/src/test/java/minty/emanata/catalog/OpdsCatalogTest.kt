@@ -179,6 +179,97 @@ class OpdsCatalogTest {
         assertEquals(emptyList<Any>(), web.asked)
     }
 
+    /** Serves the list `Series` of `All` as [pages], each of the books of these numbers ("Ch n"), and tells where to ask for it. */
+    private fun paged(vararg pages: List<Int>): String {
+        web.on("books.example", "/opds/series") { r ->
+            val p = r.requestUrl!!.queryParameter("page")?.toInt() ?: 1
+            val entries = pages[p - 1].joinToString("") { server.book("urn:$it", "Ch $it", server.file("/f/$it.cbz")) }
+            MockResponse().setBody(server.document("Series", entries, if (p < pages.size) """<link rel="next" type="application/atom+xml" href="?page=${p + 1}"/>""" else ""))
+        }
+        server.feed("", "Books", server.place("All", "/all"))
+        server.feed("/all", "All", server.place("Series", "/series"))
+        if (share == null) serve()
+        return refTo(page(refTo(page(first), "All")), "Series")
+    }
+
+    /** Lists the first [count] pages at [ref], as scrolling down it does. */
+    private fun scroll(ref: String, count: Int) = generateSequence(page(ref)) { p -> p.next?.let { page(ref, it) } }.take(count).toList()
+
+    /** The numbers of the books read on in the list at [ref], in order. */
+    private fun run(ref: String): List<Int> = share!!.store.get(catalog.keyOf(ref))!!.books.let { books ->
+        val key = catalog.keyOf(ref)
+        val all = Remotes.siblings(path(key, books[0].name))!!
+        assertEquals(books.map { path(key, it.name) }, all)
+        all.map { it.substringAfterLast("Ch ").removeSuffix(".cbz").toInt() }
+    }
+
+    @Test
+    fun aBookAddedToALongListTakesItsPlace() {
+        val ref = paged(listOf(1, 2, 3), listOf(4, 6))
+        scroll(ref, 2)
+        assertEquals(listOf(1, 2, 3, 4, 6), run(ref))
+        paged(listOf(1, 2, 3), listOf(4, 5, 6))
+        scroll(ref, 1)
+        assertEquals("the rest as before until listed again", listOf(1, 2, 3, 4, 6), run(ref))
+        scroll(ref, 2)
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), run(ref))
+        // On the first page, pushing the others on.
+        paged(listOf(0, 1, 2), listOf(3, 4, 5), listOf(6))
+        scroll(ref, 1)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6), run(ref))
+        scroll(ref, 3)
+        assertEquals(listOf(0, 1, 2, 3, 4, 5, 6), run(ref))
+        // Between two pages.
+        paged(listOf(0, 1, 2), listOf(20, 21, 3), listOf(4, 5, 6))
+        scroll(ref, 2)
+        assertEquals(listOf(0, 1, 2, 20, 21, 3, 4, 5, 6), run(ref))
+    }
+
+    @Test
+    fun aBookGoneFromALongListLeavesIt() {
+        val ref = paged(listOf(1, 2, 3), listOf(4, 5, 6))
+        scroll(ref, 2)
+        paged(listOf(1, 3, 4), listOf(5, 6))
+        scroll(ref, 1)
+        assertEquals(listOf(1, 3, 4, 5, 6), run(ref))
+        scroll(ref, 2)
+        assertEquals(listOf(1, 3, 4, 5, 6), run(ref))
+        assertEquals("it is known on", listOf("Ch 2.cbz"), share!!.store.get(catalog.keyOf(ref))!!.past.map { it.name })
+        // The first of a later page, the last of all, and all of the last page.
+        paged(listOf(1, 3, 4), listOf(6))
+        scroll(ref, 2)
+        assertEquals(listOf(1, 3, 4, 6), run(ref))
+        paged(listOf(1, 3), listOf(4))
+        scroll(ref, 2)
+        assertEquals(listOf(1, 3, 4), run(ref))
+        paged(listOf(1, 3), emptyList())
+        scroll(ref, 2)
+        assertEquals(listOf(1, 3), run(ref))
+        assertNull(share!!.store.get(catalog.keyOf(ref))!!.next)
+    }
+
+    @Test
+    fun aLaterPageFindsItsPlaceAfterTheAppStartedAnew() {
+        val ref = paged(listOf(1, 2), listOf(3, 4), listOf(5, 6))
+        val second = page(ref).next!!
+        page(ref, page(ref, second).next!!)
+        share!!.close()
+        serve(server.catalog())
+        paged(listOf(1, 2), listOf(3, 30, 4), listOf(5, 6))
+        page(ref, second)
+        assertEquals(listOf(1, 2, 3, 30, 4, 5, 6), run(ref))
+    }
+
+    @Test
+    fun aListNowLongerThanOnePageGoesOn() {
+        val ref = paged(listOf(1, 2, 3))
+        scroll(ref, 1)
+        paged(listOf(1, 2), listOf(3, 4))
+        scroll(ref, 1)
+        assertTrue(Remotes.listOn(path(catalog.keyOf(ref), "Ch 3.cbz")))
+        assertEquals(listOf(1, 2, 3, 4), run(ref))
+    }
+
     @Test
     fun aListThatFailsToGoOnLeavesTheBookReadable() {
         server.pages("/p/1")

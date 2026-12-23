@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
+import minty.emanata.files.FileWork
 
 /**
  * The app as Robolectric tests run it, found by its name. The screens a test left open are
@@ -18,6 +19,10 @@ class TestApp : App() {
             for (stage in OPEN) monitor.getActivitiesInStage(stage).toList().forEach { close(it, stage) }
         } finally {
             super.onTerminate()
+            // [App.onCreate] sets these for the process; tests without the app expect the defaults.
+            FileWork.onStart = {}
+            FileWork.inFront = { true }
+            FileWork.slowdown = { 1.0 }
         }
     }
 

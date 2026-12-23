@@ -84,6 +84,7 @@ To bring your library across:
 - "Keep it simple" hides the advanced ones.
 
 Each heading above links to its page of the reference manual in [docs/](docs).
+For translators: [Translating](docs/translating.md).
 For developers: [Development](docs/development.md) and [Rendering constants](docs/rendering.md).
 
 ## Privacy

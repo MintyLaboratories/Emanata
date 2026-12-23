@@ -55,7 +55,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
   - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance and the background image only.
 - **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
-- **Per-app language:** system or English (Simplified, en-US).
+- **Language:** the system's, or one of [those the app is translated into](translating.md): today, English (Simplified, en-US). From Android 13 the system's settings offer the same choice.
 - **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
 - **File-list options:** title display, status bar, breadcrumb, quick button.
@@ -439,6 +439,6 @@ About shows the version, source, upstream credit, the license, feedback buttons,
 |---|---|---|
 | **Report bug** | `bug/` | App version and build, Android version, device, screen size and density, app language; sections for steps, expected and actual results, workaround, suggested fix |
 | **Suggest feature** | `feat/` | App and Android versions; sections for the idea, why, an example |
-| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for the changes, and a link to the app's [string file](../app/src/main/res/values/strings.xml) |
+| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for the changes, and a link to the app's [string file](../app/src/main/res/values/strings.xml) ([how to translate](translating.md)) |
 
 Filing from the website offers the same three as issue templates.

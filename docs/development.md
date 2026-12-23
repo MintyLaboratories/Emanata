@@ -117,11 +117,10 @@ tools/live-shares/run.sh          # or the servers named: samba oldsamba apache 
 
 `./gradlew lintDebug` runs every check and fails on errors; the report is `app/build/reports/lint-results-debug.html`. CI runs it after the tests.
 
-- `NewApi` is fatal: `lintVitalRelease` and `lintVitalBench` run it, so `assembleRelease` and `assembleBench` fail on a call above `minSdk 26` outside a version check.
+- `NewApi` and the [translation checks](translating.md#what-is-checked) are fatal: `lintVitalRelease` and `lintVitalBench` run them, so `assembleRelease` and `assembleBench` fail on a call above `minSdk 26` outside a version check, or on an unfinished language.
 - Raised to errors, so `lintDebug` fails on them: `StaticFieldLeak`, `InlinedApi`, `UnclosedTrace`, `DataExtractionRules`, `InsecureBaseConfiguration`, `UnusedResources`.
 - Off in `app/lint.xml`, with the reason beside each: `UseKtx`, `Overdraw`, `NewerVersionAvailable`, `GradleDependency`, `AndroidGradlePluginVersion`.
 - Findings that are wrong or deliberate are suppressed where they occur (`@SuppressLint`, `tools:ignore`) with the reason beside them; `app/lint.xml` holds the rest. There is no baseline.
-- Strings are English only (`values/`), so translation checks report nothing.
 
 ### Continuous integration
 

@@ -1,9 +1,13 @@
 package minty.emanata.ui
 
 import android.app.Application
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import android.database.sqlite.SQLiteDatabase
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.Library
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
@@ -256,11 +260,11 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         FileClipboard.clear()
     }
 
-    /** Copies folder Series of three books, the first kept, to another folder of the device, [alive] asked with the copy's path once it is in place; the ID kept, and the copy. */
+    /** Copies folder Series of three books known to the index, the first kept, to another folder of the device, [alive] asked with the copy's path once it is in place; the ID kept, and the copy. */
     private fun copySeries(alive: (String) -> Boolean): Triple<BookId, String, String> {
         val series = Transfer.child(folder("Library", false), "Series")
         val id = keep(write(series, "01.cbz", 1))
-        for (n in 2..3) write(series, "0$n.cbz", n)
+        for (n in 2..3) idOf(write(series, "0$n.cbz", n))
         val card = folder("Card", false)
         val copy = Transfer.child(card, "Series")
         val heard = object : Heard() {
@@ -278,6 +282,30 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         assertEquals(listOf(id, null, null), (1..3).map { BookIds.last(Transfer.child(copy, "0$it.cbz")) })
         delete(series)
         assertFollowed(id, Transfer.child(copy, "01.cbz").replace(File.separatorChar, '/'))
+    }
+
+    /** However many books it copied. */
+    @Test
+    fun aCanceledCopyLooksUpWhatIsKeptOnce() {
+        var looks = 0
+        val counting = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                val stored = super.getSharedPreferences(name, mode)
+                return object : SharedPreferences by stored {
+                    override fun getString(key: String, default: String?): String? {
+                        // Read here only to tell what is kept for every book.
+                        if (key == "no_repack") looks++
+                        return stored.getString(key, default)
+                    }
+                }
+            }
+        }
+        library = Library(counting)
+        jobs = newJobs()
+        copySeries { false }
+        assertEquals(1, looks)
     }
 
     @Test

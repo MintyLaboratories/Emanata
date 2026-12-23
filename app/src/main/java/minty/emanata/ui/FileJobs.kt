@@ -355,12 +355,13 @@ internal class FileJobs(
      */
     private fun index(target: String, source: String?, copied: Map<String, Node>, p: FileWork.Progress, mayMatter: (Long) -> Boolean = { false }) {
         val space = FileSpaces.of(target)
+        val kept by lazy { library.kept().keys }
         fun visit(path: String, node: Node) {
             if (space.isLink(path, node)) return
             if (node.isDirectory) return space.list(path).forEach { visit(Transfer.child(path, it.name), it) }
             if (!Formats.isOpenable(node.name)) return
             val from = source?.let { it + path.removePrefix(target).replace(if (Remotes.isRemote(target)) '/' else File.separatorChar, if (Remotes.isRemote(it)) '/' else File.separatorChar) }
-            if (!p.alive && !mayMatter(node.size) && from?.let(BookIds::last)?.let(library::hasData) != true) return
+            if (!p.alive && !mayMatter(node.size) && from?.let(BookIds::last)?.let { it in kept } != true) return
             val file = Remotes.file(path)
             if (file !is RemoteFile) {
                 BookIds.find(file)

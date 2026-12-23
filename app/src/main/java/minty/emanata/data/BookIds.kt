@@ -3,6 +3,7 @@ package minty.emanata.data
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import minty.emanata.net.FileEnds
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteInput
 import minty.emanata.net.Remotes
@@ -27,7 +28,8 @@ import java.util.concurrent.FutureTask
  * On a share both ends are asked for at once, one round trip, and kept a moment
  * ([FileEnds]) so opening the book next starts from them. A share that sends files
  * only whole ([Remotes.seekable]) is never read for an ID: there it comes from the
- * book's local copy once fetched ([ofCopy]).
+ * book's local copy once fetched ([ofCopy]), or for a catalog book read page by page
+ * from what its catalog calls it ([Remotes.identity]).
  */
 object BookIds {
     /** The hash IDs are made with; JVM tests set a pure-JVM one. */
@@ -127,7 +129,10 @@ object BookIds {
         load()
         known(path, size, modified)?.let { return it }
         // Reading even its ends from such a share would stream the whole file, maybe twice.
-        if (file is RemoteFile && !Remotes.seekable(file.path)) throw NotInPlaceException(path)
+        if (file is RemoteFile && !inPlace(file)) {
+            val identity = Remotes.identity(file.path) ?: throw NotInPlaceException(path)
+            return kept(path, size, modified, ofIdentity(identity))
+        }
         val key = "$path|$size|$modified"
         val mine = FutureTask { hashNow(file, size, modified) }
         val task = hashing.putIfAbsent(key, mine) ?: mine
@@ -155,6 +160,22 @@ object BookIds {
     @Throws(IOException::class)
     fun peek(file: File): BookId = BookIdBytes.idOf(bytesOf(file, file.lastModified()), hash())
 
+    /**
+     * True when the ends of share file [file] can be read. A catalog may let its pages be read
+     * but not the file, which then stands by what the catalog calls it ([Remotes.identity]).
+     */
+    private fun inPlace(file: RemoteFile): Boolean = try {
+        Remotes.seekable(file.path)
+    } catch (e: RemoteException) {
+        if ((e.reason != RemoteException.Reason.DENIED && e.reason != RemoteException.Reason.MISSING) || Remotes.identity(file.path) == null) throw e
+        false
+    }
+
+    /** The ID standing for a catalog book whose file is not read, by what its catalog calls it. A copy of the file has another. */
+    private fun ofIdentity(identity: String): BookId = "$IDENTITY$identity".toByteArray(Charsets.UTF_8).let { BookId(hash().hash(it, it.size)) }
+
+    private const val IDENTITY = "catalog book\n"
+
     /** The cache key of [file]'s contents: its ID when it can be found, else its path, size and time. Blocking. */
     fun keyOf(file: File): String = find(file)?.let { "id:${it.hex}" } ?: "${file.absolutePath}|${file.length()}|${file.lastModified()}"
 
@@ -177,11 +198,16 @@ object BookIds {
     private fun remember(path: String, size: Long, modified: Long, layout: ByteArray): BookId {
         val id = BookIdBytes.idOf(layout, hash())
         // A file that changed while being read is not remembered under the stat taken before.
-        if (size < 0 || sizeOf(layout) == size) {
-            val index = index()
-            if (index != null) index.put(path, size, modified, id)
-            else synchronized(unindexed) { unindexed["$path|$size|$modified"] = id }
-        }
+        // A size the listing left out is known from now on, so the ID is by it.
+        if (size < 0 || sizeOf(layout) == size) kept(path, if (Remotes.cachedStat(path)?.size == sizeOf(layout)) sizeOf(layout) else size, modified, id)
+        return id
+    }
+
+    /** [id], remembered for the file at [path] of [size] bytes modified at [modified]. */
+    private fun kept(path: String, size: Long, modified: Long, id: BookId): BookId {
+        val index = index()
+        if (index != null) index.put(path, size, modified, id)
+        else synchronized(unindexed) { unindexed["$path|$size|$modified"] = id }
         return id
     }
 

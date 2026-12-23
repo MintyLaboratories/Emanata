@@ -38,8 +38,8 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
     private val barColor = @Suppress("DEPRECATION") activity.window.statusBarColor
     private val barContrast = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && activity.window.isNavigationBarContrastEnforced
 
-    /** The plain color around the pages, or under what shows there. */
-    private var color = Color.BLACK
+    /** The plain color around the pages, or under what shows there; set by [show]. */
+    private var color = Color.TRANSPARENT
 
     /** The theme's image, while it shows. */
     internal var image: BackgroundDrawable? = null

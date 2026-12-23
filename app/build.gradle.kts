@@ -299,7 +299,8 @@ abstract class TraceSectionCheck : DefaultTask() {
     }
 }
 
-// Reads a release APK: the languages in it must be those shipped. assembleRelease runs it.
+// Reads a release APK: the languages in it must be those shipped, and no native library may hold OpenMP's
+// source locations, which are paths on the build machine. assembleRelease runs it.
 abstract class ReleaseContentsCheck : DefaultTask() {
     @get:InputFiles
     abstract val apkDir: DirectoryProperty
@@ -320,7 +321,7 @@ abstract class ReleaseContentsCheck : DefaultTask() {
     fun verify() {
         val apks = loader.get().load(apkDir.get())?.elements?.map { File(it.outputFile) }.orEmpty()
         check(apks.isNotEmpty()) { "No APK in ${apkDir.get()}" }
-        val problems = apks.flatMap { apk -> languageProblems(apk).map { "${apk.name}: $it" } }
+        val problems = apks.flatMap { apk -> (languageProblems(apk) + locationProblems(apk)).map { "${apk.name}: $it" } }
         check(problems.isEmpty()) { problems.joinToString("\n") }
     }
 
@@ -341,6 +342,16 @@ abstract class ReleaseContentsCheck : DefaultTask() {
             extra.takeIf { it.isNotEmpty() }?.let { "languages not shipped: $it" },
             missing.takeIf { it.isNotEmpty() }?.let { "languages missing: $it" }
         )
+    }
+
+    /** OpenMP's source locations (";<file>;<function>;<line>;<column>;;"). */
+    private fun locationProblems(apk: File): List<String> = ZipFile(apk).use { zip ->
+        val location = Regex(""";[^;\u0000]{1,1024}\.(?:c|cc|cpp|cxx|h|hpp);[^;\u0000]*;\d+;\d+;;""")
+        zip.entries().asSequence().filter { it.name.endsWith(".so") }.mapNotNull { entry ->
+            val text = zip.getInputStream(entry).use { it.readBytes() }.toString(Charsets.ISO_8859_1)
+            val locations = location.findAll(text).count()
+            if (locations > 0) "${entry.name} holds $locations source locations" else null
+        }.toList()
     }
 }
 

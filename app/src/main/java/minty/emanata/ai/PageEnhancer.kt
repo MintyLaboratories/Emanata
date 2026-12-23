@@ -610,7 +610,9 @@ class ReaderAi internal constructor(
         val filterOnly = planned != null && planned.all { it.index in jpegOnly }
         var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
         val running = runningOf(chain, planned, header)
-        missing(chain + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
+        // Only what the page runs is waited for and opened; all of the chain while its plan is unknown.
+        val wanted = { i: Int -> planned == null || planned.any { it.index == i } }
+        missing(chain.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
         if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
         if (planned != null) {
             // A page its models would take too long for opens none of them: told from its size, as the chain tells it before it runs.
@@ -623,7 +625,7 @@ class ReaderAi internal constructor(
             // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
             onModels()
         }
-        val opened = openAll(chain, running, canceled, held, onModels) { return unopened(it) }
+        val opened = openAll(chain, running, wanted, canceled, held, onModels) { return unopened(it) }
         putOffAside = false
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
         // An auto-crop found here gives the input's source: the crop in the page's own pixels.
@@ -692,11 +694,11 @@ class ReaderAi internal constructor(
         }
     }
 
-    /** The sessions of [running], what runs for each model of [chain], opened where they are not ([session]); null for a built-in filter. The first that does not open goes to [failed]. */
+    /** The sessions of [running], what runs for each model of [chain], opened where they are not ([session]); null for a built-in filter and one [wanted] says no to. The first that does not open goes to [failed]. */
     private inline fun openAll(
-        chain: List<AiModel>, running: List<AiModel>, noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, failed: (AiModel) -> Nothing
+        chain: List<AiModel>, running: List<AiModel>, wanted: (Int) -> Boolean, noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, failed: (AiModel) -> Nothing
     ): List<Session?> = chain.mapIndexed { i, m ->
-        if (m is BuiltInModel) return@mapIndexed null
+        if (m is BuiltInModel || !wanted(i)) return@mapIndexed null
         val run = running[i]
         val files: (() -> ModelFiles?)? = if (m is JpegLevelModel && run is CatalogModel) ({ models.files(m, run) }) else null
         session(run, canceled, held, opening, files) ?: failed(run)
@@ -809,7 +811,7 @@ class ReaderAi internal constructor(
         val steps = if (tables != null) planned else planned.filterNot(::jpegOnly)
         // Memory may come free, unless the device has too little of it.
         fun unopened(m: AiModel) = if (m.id !in sessions && m.id !in neverFit) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
-        val opened = openAll(chain.models, running, canceled, held, {}) { return unopened(it) }
+        val opened = openAll(chain.models, running, { true }, canceled, held, {}) { return unopened(it) }
         val whole = Target()
         val decoding = clock()
         val page = try {

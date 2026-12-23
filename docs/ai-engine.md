@@ -177,6 +177,7 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 
 Heat or battery saver (`AiConditions`) or a model still downloading puts the queue off for 15 s, doubling to 2 min.
 
+- A page waits only for the models it runs: at a size its chain's upscaler skips, it is cleaned up without that upscaler.
 - A page wanted first meanwhile is tried at once.
 - A model download ending or failing wakes the queue.
 - A failed download is not retried until picked again.

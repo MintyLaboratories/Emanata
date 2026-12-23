@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -125,7 +126,9 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * A continuous column may hold more than one chapter ([append]), with
  * [dropTo]/[dropAfter] trimming chapters off either end; pages are addressed by
- * their absolute number in the strip, so the cache survives trims untouched.
+ * their absolute number in the strip, so the cache survives trims untouched. A page
+ * above those read that loads at another height than it was given grows upward, and
+ * a new width keeps the list as far down the page at its top as it was.
  */
 class PageAdapter(
     source: PageSource,
@@ -348,7 +351,20 @@ class PageAdapter(
         for (key in cache.snapshot().keys) {
             if (key.page !in shown && key != keyFor(key.part)) cache.remove(key)
         }
+        if (mode == Mode.CONTINUOUS) keepPlace()
         notifyItemRangeChanged(0, itemCount, RESIZE)
+    }
+
+    /** Keeps the list as far down the page at its top, as a share of it, through the item heights about to change. */
+    private fun keepPlace() {
+        val list = recycler?.takeIf { !it.hasPendingAdapterUpdates() } ?: return
+        val lm = list.layoutManager as? LinearLayoutManager ?: return
+        val position = lm.findFirstVisibleItemPosition()
+        val item = lm.findViewByPosition(position) ?: return
+        val page = strip.slots(position).first()
+        if (item.top >= 0 || item.height <= 0 || page == NO_PAGE) return
+        val height = longStripHeight(page)
+        if (height != item.height) lm.scrollToPositionWithOffset(position, (item.top.toLong() * height / item.height).toInt())
     }
 
     /** How long the last [resize] took to show, and to show exactly. */
@@ -701,10 +717,12 @@ class PageAdapter(
         recyclerView.context.getSystemService(ActivityManager::class.java)?.let { am ->
             detailBudget = DetailStore.budget(ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem)
         }
-        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, _, oldRight, _ ->
             val w = right - left
             val h = bottom - top
-            if (w > 0 && h > 0 && (w != sizedW || h != sizedH)) {
+            // Items of a column bound in this very layout are sized for it already, those kept are not.
+            val widened = mode == Mode.CONTINUOUS && oldRight > oldLeft && w != oldRight - oldLeft
+            if (w > 0 && h > 0 && (w != sizedW || h != sizedH || widened)) {
                 sizedW = w
                 sizedH = h
                 laidOut(w, h)
@@ -2267,7 +2285,22 @@ class PageAdapter(
     private fun updateLongStripAspect(holder: PageHolder, pageIndex: Int, bitmap: Bitmap) {
         if (mode != Mode.CONTINUOUS || bitmap.width <= 0) return
         if (pageIndex == 0) learnedAspect = bitmap.height.toFloat() / bitmap.width.toFloat()
-        applyHeight(holder.container, longStripHeight(pageIndex))
+        val height = longStripHeight(pageIndex)
+        keepEnd(holder, height)
+        applyHeight(holder.container, height)
+    }
+
+    /**
+     * Before [holder]'s item takes [height]: one that starts above the list and ends inside it keeps
+     * its end where it is, so the pages below it, being read, stay put.
+     */
+    private fun keepEnd(holder: PageHolder, height: Int) {
+        val list = recycler ?: return
+        val item = holder.itemView
+        val position = holder.bindingAdapterPosition
+        if (position == RecyclerView.NO_POSITION || !item.isAttachedToWindow || item.height == height) return
+        if (item.top >= 0 || item.bottom !in 1 until list.height) return
+        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom - height)
     }
 
     private fun applyHeight(container: View, height: Int) {

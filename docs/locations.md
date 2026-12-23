@@ -9,6 +9,7 @@ The location bar sits below the tabs and shows the current folder as tappable cr
 - Roots are named: `Device` (or the name you gave it), or the SD card's label.
 - The bar is at least 48 dp tall.
 - Back navigates up, never above a root.
+- On a phone, crumbs that do not fit are left out from the start behind a **…**; tap it to show and scroll the whole path.
 - Going up keeps the deeper folders as gray **forward crumbs**. Opening another folder drops them.
 
 ### Folders that no longer exist

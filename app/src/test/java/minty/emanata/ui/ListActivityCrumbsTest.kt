@@ -6,6 +6,7 @@ import android.os.Environment
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.children
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -54,7 +55,7 @@ class ListActivityCrumbsTest {
     /** Runs the main looper until the screen is quiet: the startup location is worked out, and folders listed, on the IO pool. */
     private fun ListActivity.settle() = idleUntil("the library screen quiet") { quiet() }
 
-    private fun CrumbBar.row(): LinearLayout = (getChildAt(1) as HorizontalScrollView).getChildAt(0) as LinearLayout
+    private fun CrumbBar.row(): LinearLayout = children.filterIsInstance<HorizontalScrollView>().single().getChildAt(0) as LinearLayout
 
     /** Taps the app icon crumb, then the location named [name] in the picker it opens. */
     private fun pickLocation(activity: ListActivity, name: String) {

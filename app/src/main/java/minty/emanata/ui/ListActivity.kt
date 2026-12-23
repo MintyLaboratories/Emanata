@@ -2723,9 +2723,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /** Why none of [items] can be replaced, which Embed metadata takes: each is on a share that cannot be written ([WriteBack.why]). */
+    /** Why none of [items] can be replaced, which Embed metadata takes: each is on a share that cannot be written ([WriteBack.whyAt]). */
     private fun embedWhy(items: List<BookEntry>): WriteBack.Why? {
-        val whys = items.map { item -> Remotes.idOf(item.path)?.let(Remotes::share)?.let(WriteBack::why) }
+        val whys = items.map { WriteBack.whyAt(it.path) }
         return whys.firstOrNull()?.takeIf { null !in whys }
     }
 

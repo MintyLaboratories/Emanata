@@ -601,7 +601,7 @@ What goes in, unreviewed:
 **Convert › Embed metadata** writes the same data into the book itself, with no new file:
 - It opens the Embed dialog for each CBZ or ZIP book. Only the books you confirm are written; Cancel skips the rest.
 - CBR, CB7 and CBT books can't take it as they are: a dialog lists them and offers **Repack as CBZ**, whose sheet has Embed metadata.
-- It is off, saying why, for books in folders from other apps, in online catalogs and on a share whose password must be entered again: there no book can be replaced.
+- It is off, saying why, for books in folders from other apps, in online catalogs and on a share whose password must be entered again: there no book can be replaced. Selected with others, such a book is not asked about; it stays as it was, and the message at the end says so.
 
 A reading direction changed in the reader leaves the file as it was. Back in the library, a note offers **Update…** when the file still says another confirmed direction; it opens the Embed dialog:
 - For CBZ and ZIP books on the device that can be written and have a direction of their own, with Per-folder layout on.

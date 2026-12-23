@@ -552,6 +552,25 @@ class FileActionsShareConvertTest {
         assertTrue(FileWork.operations.value.isEmpty())
     }
 
+    @Test
+    fun embedAsksOnlyAboutBooksThatCanBeReplaced() = withCatalog { listed, unlisted ->
+        actions.embed(listOf(listed, unlisted))
+        settle()
+        assertNull(shown())
+        assertEquals(context.getString(R.string.write_back_why_catalog), ShadowToast.getTextOfLatestToast())
+        actions.embed(listOf(listed, cbz(), "/net/d1/Book.cbz"))
+        val dialog = awaitEmbed()
+        assertEquals("Book.cbz", dialog.findViewById<TextView>(R.id.embed_book)!!.text.toString())
+        assertEquals(context.getString(R.string.embed_title), dialog.title())
+        dialog.go()
+        settle()
+        assertNull(shown())
+        assertTrue(embedded() != null)
+        val part = context.resources.getQuantityString(R.plurals.embedded_part, 3, 1, 3)
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_read_only)), ShadowToast.getTextOfLatestToast())
+        assertEquals(emptyList<String>(), copies())
+    }
+
     /** What tells how far reading books for the Embed dialog is, once that takes long. */
     private fun awaitReading(text: String): AlertDialog {
         val step = { shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS) }

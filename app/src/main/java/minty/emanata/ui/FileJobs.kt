@@ -1471,11 +1471,17 @@ internal class FileJobs(
      * ZIP book at its path ([InPlaceEmbed]): its pages untouched, its tail written
      * anew; for one on a share in a copy of it, which then takes its place there ([ShareEmbedder]).
      * Goes on past one that fails; one no longer what was [chosen] ([look]), open in the
-     * reader or served by another app is left alone. Everything kept for each book
+     * reader, or among those [fixed], which cannot be replaced where they are, is left alone. Everything kept for each book
      * follows its new Book ID, its own charset and the caches of every page too. A book whose
      * ComicInfo.xml cannot be read is left as it is and named ([FileWork.Summary.infoKept]).
      */
-    fun embedInPlace(paths: List<String>, reviewed: Map<String, BookMetadata>, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress): FileWork.Outcome {
+    fun embedInPlace(
+        paths: List<String>,
+        reviewed: Map<String, BookMetadata>,
+        chosen: Future<List<Result<Node?>>>,
+        p: FileWork.Progress,
+        fixed: Set<String> = emptySet()
+    ): FileWork.Outcome {
         recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
         val seen = settled(chosen)
         val embedder = InPlaceEmbed(File(app.filesDir, EMBED_JOURNALS), step = embedSteps)
@@ -1495,6 +1501,10 @@ internal class FileJobs(
                 if (down.blocks(path)) continue
                 val book = File(path)
                 if (paths.size > 1) p.item(book.name, i, paths.size)
+                if (path in fixed) {
+                    if (failure == null) failure = ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                    continue
+                }
                 changed(path, seen?.getOrNull(i))?.let {
                     if (failure == null) failure = it
                     continue

@@ -37,6 +37,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
+import minty.emanata.net.WriteBack
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
@@ -335,8 +336,9 @@ internal class FileActions(
      * dialog, and those confirmed are written in place ([FileJobs.embedInPlace]); the others
      * (CBR, CB7, CBT) are pointed to Repack as CBZ, whose sheet embeds. One on a share is fetched
      * and uploaded whole, over a metered connection as "Actions I start on metered connections"
-     * says, asked before the dialog reads any ([weighed]). [onConfirmed] runs as
-     * anything is queued or offered.
+     * says, asked before the dialog reads any ([weighed]). One where no book can be replaced
+     * ([WriteBack.whyAt]) is neither read nor asked about: the job refuses it, naming why.
+     * [onConfirmed] runs as anything is queued or offered.
      */
     fun embed(paths: List<String>, onConfirmed: () -> Unit = {}) {
         val (zips, others) = paths.partition { Formats.ext(File(it).name) in Formats.ZIP }
@@ -350,15 +352,21 @@ internal class FileActions(
                 .show()
         }
         if (zips.isEmpty()) return pointToRepack()
-        if (blocked(zips)) return
-        weighed(zips, zips.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) {
-            EmbedReview(activity, sources, rewrites = true).show(zips) { confirmed ->
+        val fixed = zips.filterTo(HashSet()) { WriteBack.whyAt(it) != null }
+        val open = zips - fixed
+        if (open.isEmpty()) {
+            WriteBack.whyAt(zips.first())?.let { toast(activity.getString(WriteBackRow.textOf(it))) }
+            return pointToRepack()
+        }
+        if (blocked(open)) return
+        weighed(open, open.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) {
+            EmbedReview(activity, sources, rewrites = true).show(open) { confirmed ->
                 if (confirmed.isNotEmpty()) {
                     onConfirmed()
                     val jobs = this.jobs
-                    val queued = zips.filter { it in confirmed }
+                    val queued = zips.filter { it in confirmed || it in fixed }
                     val chosen = jobs.look(queued)
-                    start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p) }
+                    start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p, fixed) }
                 }
                 pointToRepack()
             }

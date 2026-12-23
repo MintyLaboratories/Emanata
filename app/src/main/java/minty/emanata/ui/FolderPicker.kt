@@ -21,8 +21,7 @@ import java.io.File
  * Picks a folder: the favorite folders first (labeled as in the Favorites tab),
  * then the storage roots, then "Other folder…" to browse for one in one dialog
  * ([FolderBrowser]) from the phone storage root. Folders are read in [scope] off the
- * main thread. [showLibraries] lists the libraries' Locations first instead.
- * [forLocation] marks picking a library's Location ([FolderBrowser]).
+ * main thread. [forLocation] marks picking a library's location ([FolderBrowser]).
  */
 class FolderPicker(
     private val context: Context,

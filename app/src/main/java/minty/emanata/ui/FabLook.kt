@@ -10,7 +10,7 @@ import minty.emanata.files.FileWork
  */
 internal data class FabLook(val icon: Int, val label: Int, val background: Int, val foreground: Int) {
     companion object {
-        /** [fab] as it shows; the list/grid toggle names the view it switches to ([grid] now), Favorite what it does. */
+        /** [fab] as it shows; the grid/list button names the view it switches to ([grid] now), Favorite what it does. */
         fun of(fab: SelectionActions.Fab, grid: Boolean, unfavorite: Boolean): FabLook = when (fab) {
             SelectionActions.Fab.GRID_LIST -> FabLook(
                 if (grid) R.drawable.ic_view_list else R.drawable.ic_grid_view,

@@ -2284,7 +2284,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Shows what the floating button does now ([SelectionActions.fab]): the list/grid toggle
+     * Shows what the floating button does now ([SelectionActions.fab]): the grid/list button
      * with nothing selected, else what Settings picks for one or several, each in its own
      * colors ([FabLook]); hidden when it does nothing.
      */
@@ -2294,7 +2294,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val shows = SelectionActions.fab(selection.size, prefs.listQuickFab, prefs.fabOne, prefs.fabMany, bar)
         fabShows = shows
         if (shows != SelectionActions.Fab.GRID_LIST) viewRing.close()
-        // Only the grid/list toggle opens the view ring; TalkBack names what its long press does.
+        // Only the grid/list button opens the view ring; TalkBack names what its long press does.
         val ring = shows == SelectionActions.Fab.GRID_LIST
         fab.isLongClickable = ring
         if (ring) ViewCompat.replaceAccessibilityAction(fab, AccessibilityActionCompat.ACTION_LONG_CLICK, getString(R.string.view_ring_open), null)

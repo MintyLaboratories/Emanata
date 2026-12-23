@@ -68,13 +68,13 @@ What the floating button does depends on the selection:
 
 | Selection | Button | Color (theme role) |
 | --- | --- | --- |
-| Nothing | The list/grid toggle (if shown) | Primary container |
+| Nothing | The grid/list button (if shown) | Primary container |
 | One item | **Open** (continues a book, enters a folder) | Secondary container |
 | Several items | **Move** | Tertiary container |
 
 - Settings → **Button with one / several items selected** picks another action or none.
 - Each action has its own icon and color from the theme's roles. Besides those above: Copy is secondary, Delete is error container.
-- Settings → **Grid/list button tap** makes the toggle's tap any view ring action instead. The button then shows that action's icon, grayed at its end. Folders first and Sections toggle the layout outside their tab.
+- Settings → **Grid/list button tap** makes its tap any view ring action instead. The button then shows that action's icon, grayed at its end. Folders first and Sections toggle the layout outside their tab.
 - Without the button, its settings are grayed.
 
 ### Several items
@@ -90,7 +90,7 @@ File operations work on the device and on shares: SMB through smbj, WebDAV throu
 
 ## View ring
 
-A long press on the list/grid toggle fans round buttons on a quarter arc, from the button toward the screen's inside (mirrored when left-handed). Each is labeled with its setting and what a tap does, as "current→next", the current part muted.
+A long press on the grid/list button fans round buttons on a quarter arc, from the button toward the screen's inside (mirrored when left-handed). Each is labeled with its setting and what a tap does, as "current→next", the current part muted.
 
 ### Options
 

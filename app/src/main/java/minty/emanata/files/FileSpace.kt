@@ -91,11 +91,11 @@ object DeviceSpace : FileSpace {
 
     /**
      * Why a change to [paths] failed: the folder one of them is in takes no changes, as an
-     * SD card's before Android 11, else [otherwise].
+     * SD card's before Android 11, else [otherwise]. A side name is told as the item it stands for.
      */
     private fun failure(otherwise: IOException, vararg paths: String): IOException {
         val kept = paths.map(::File).firstOrNull { f -> f.parentFile?.let { it.isDirectory && !canWrite(it) } == true }
-        return if (kept == null) otherwise else FileProblem(FileProblem.Kind.READ_ONLY, kept.name)
+        return if (kept == null) otherwise else FileProblem(FileProblem.Kind.READ_ONLY, Transfer.itemName(kept.name))
     }
 
     override fun sameAs(other: FileSpace) = other === this

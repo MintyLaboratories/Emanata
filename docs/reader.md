@@ -147,7 +147,7 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 
 #### How seams are matched
 
-- The facing edges of two pages are decoded as thin strips.
+- The facing edges of two pages are decoded as thin strips, less reduced for small pages so their detail still tells.
 - They must agree in color and shape within a fixed limit, or about as well as each edge agrees with columns inside it. A few columns trimmed at the cut are allowed for.
 - Blank, flat or nearly empty edges say nothing.
 

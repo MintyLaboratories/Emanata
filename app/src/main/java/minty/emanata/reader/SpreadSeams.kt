@@ -120,6 +120,69 @@ object SpreadSeams {
         return Edge(bands)
     }
 
+    /** Below this height a page is small: its strips keep twice the rows, or its edges blur too much to tell. */
+    const val SMALL_HEIGHT = Seams.LENGTH * 8
+
+    /**
+     * The power-of-two sample the side strips of an [h]-tall page are read at: the largest that
+     * leaves [Seams.LENGTH] rows, twice that of a page under [SMALL_HEIGHT]; 1 for a shorter page.
+     */
+    fun sampleOf(h: Int): Int {
+        val rows = if (h < SMALL_HEIGHT) Seams.LENGTH * 2 else Seams.LENGTH
+        var sample = 1
+        while (h / (sample * 2) >= rows) sample *= 2
+        return sample
+    }
+
+    /**
+     * Both sides of a decoded [w] x [h] page as those of its file are read: the strips of
+     * [COLUMNS] outer columns, box-averaged down by [sampleOf] its height. [read] fills an array
+     * with the ARGB pixels of as many columns of the whole page as it is told, from column `x`
+     * on. Null for an empty page.
+     */
+    fun sidesOf(w: Int, h: Int, read: (x: Int, columns: Int, out: IntArray) -> Unit): Sides? {
+        if (w <= 0 || h <= 0) return null
+        val sample = sampleOf(h)
+        val columns = (COLUMNS * sample).coerceAtMost(w)
+        val strip = IntArray(columns * h)
+        fun side(right: Boolean): Edge? {
+            read(if (right) w - columns else 0, columns, strip)
+            return edge(boxDown(strip, columns, h, sample), (columns / sample).coerceAtLeast(1), (h / sample).coerceAtLeast(1), right)
+        }
+        return Sides(side(right = false) ?: return null, side(right = true) ?: return null)
+    }
+
+    /**
+     * [w] x [h] ARGB [pixels] shrunk by [sample] each way, each pixel the mean of its block
+     * (opaque), as a decoder's sampled output: (w / [sample]) x (h / [sample]), at least 1 x 1.
+     */
+    internal fun boxDown(pixels: IntArray, w: Int, h: Int, sample: Int): IntArray {
+        if (sample <= 1) return pixels
+        val ow = (w / sample).coerceAtLeast(1)
+        val oh = (h / sample).coerceAtLeast(1)
+        val out = IntArray(ow * oh)
+        for (oy in 0 until oh) {
+            val y0 = oy * sample
+            val y1 = minOf(h, y0 + sample)
+            for (ox in 0 until ow) {
+                val x0 = ox * sample
+                val x1 = minOf(w, x0 + sample)
+                var r = 0
+                var g = 0
+                var b = 0
+                for (y in y0 until y1) for (x in x0 until x1) {
+                    val p = pixels[y * w + x]
+                    r += (p shr 16) and 0xFF
+                    g += (p shr 8) and 0xFF
+                    b += p and 0xFF
+                }
+                val n = (y1 - y0) * (x1 - x0)
+                out[oy * ow + ox] = (0xFF shl 24) or ((r / n) shl 16) or ((g / n) shl 8) or (b / n)
+            }
+        }
+        return out
+    }
+
     /** Mean color of columns [from] until [to], counted in from the [right] or left side, at [Seams.LENGTH] points. */
     private fun line(pixels: IntArray, width: Int, height: Int, right: Boolean, from: Int, to: Int): FloatArray {
         val channels = Array(3) { DoubleArray(height) }

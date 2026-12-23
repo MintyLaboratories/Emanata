@@ -195,8 +195,8 @@ class PageSeams(val dir: File) {
     }
 
     companion object {
-        /** Of the file format and of [SpreadSeams.compare]: seams kept under another are checked again. */
-        private const val VERSION = 2
+        /** Of the file format, of [SpreadSeams.compare] and of how sides are read: seams kept under another are checked again. */
+        private const val VERSION = 3
 
         /** Of the pages-seen file format. */
         private const val SEEN_VERSION = 1

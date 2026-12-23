@@ -99,9 +99,7 @@ class DecodersEdgeTest {
     }
 
     /**
-     * Pages 1800 px tall, their side strips decoded alone, sampled by 8; seed 4 matches here.
-     * Side strips of pages 900 px tall (sampled by 4) often abstain (UNKNOWN) where a whole
-     * decode matches: an app limit (F586 Gap), not a fixture one.
+     * Pages 1800 px tall, their side strips decoded alone, sampled down.
      */
     private val pageWidth = 1200
     private val pages by lazy { spread(pageWidth, 1800) }
@@ -138,7 +136,7 @@ class DecodersEdgeTest {
     fun sidesComeFromRegionStrips() {
         val w = pageWidth / 2
         val h = 1800
-        val sample = Decoders.edgeSample(h)
+        val sample = SpreadSeams.sampleOf(h)
         val columns = SpreadSeams.COLUMNS * sample
         fun side(bytes: ByteArray, right: Boolean): SpreadSeams.Edge {
             val (pixels, sw) = region(bytes, if (right) Rect(w - columns, 0, w, h) else Rect(0, 0, columns, h), sample)
@@ -185,6 +183,23 @@ class DecodersEdgeTest {
         assertTrue(SpreadSeams.verdict(left, right, rtl = false).match)
         assertFalse(SpreadSeams.verdict(right, left, rtl = false).match)
         assertTrue(SpreadSeams.verdict(right, left, rtl = true).match)
+    }
+
+    @Test
+    fun theSidesOfSmallPagesTellSpreadsFromStrangers() {
+        val w = 664
+        val art = (1L..16L).map { SyntheticArt.art(w, 500, it) }
+        for (format in listOf(Bitmap.CompressFormat.PNG, Bitmap.CompressFormat.JPEG)) {
+            val halves = art.map { a -> listOf(0, w / 2).map { Decoders.sides(encode(SyntheticArt.columns(a, w, it, it + w / 2), w / 2, format, quality = 85))!! } }
+            for ((i, a) in halves.withIndex()) for ((j, b) in halves.withIndex()) {
+                assertEquals("$format $i $j", i == j, SpreadSeams.verdict(a[0], b[1], rtl = false).match)
+            }
+        }
+    }
+
+    @Test
+    fun sideStripsOfSmallPagesKeepTwiceTheRows() {
+        assertEquals(listOf(1, 1, 2, 2, 8, 8, 16), listOf(300, 767, 768, 1535, 1536, 3071, 3072).map(SpreadSeams::sampleOf))
     }
 
     @Test

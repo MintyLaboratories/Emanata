@@ -62,6 +62,12 @@ object ModelDownloads {
     private var scope = worker()
     private val jobs = HashMap<String, Job>()
 
+    /** The download at work, canceled or not, with its model's id; null between downloads. Guarded by [jobs]. */
+    private var running: Pair<String, Job>? = null
+
+    /** The last delete of each model, by id. Guarded by [jobs]. */
+    private val deletes = HashMap<String, Job>()
+
     private fun worker() = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
     /** The client downloads use unless given one; JVM tests stand in one that never reaches the network. */
@@ -82,43 +88,40 @@ object ModelDownloads {
      * Returns the download's job, the one on its way included; null when none runs.
      */
     fun start(store: ModelStore, model: FileSet, client: OkHttpClient = this.client(), optional: Boolean = false, confirmed: Boolean = false): Job? {
-        if (store.installed(model)) return null
         synchronized(jobs) {
+            // Being deleted, its files count as gone: the download waits for that.
+            val deleting = deletes[model.id]?.takeIf { it.isActive }
+            if (deleting == null && store.installed(model)) return null
+            val here = if (deleting == null) store.bytesHeld(model) else 0L
             jobs[model.id]?.takeIf { it.isActive }?.let { return it }
             // One the user's ask held stays held, so that asked for again it downloads.
             if (optional && _state.value.states[model.id].let { it is DownloadState.Failed && it.failure in ASKED } &&
-                NetPolicy.startNow(model.bytes - store.bytesHeld(model)) != NetPolicy.Start.RUN
+                NetPolicy.startNow(model.bytes - here) != NetPolicy.Start.RUN
             ) {
                 return null
             }
-            if (!confirmed && NetPolicy.rules.askModels && store.bytesHeld(model) == 0L) {
+            if (!confirmed && NetPolicy.rules.askModels && here == 0L) {
                 set(model.id, DownloadState.Failed(DownloadFailure.UNCONFIRMED))
                 return null
             }
-            if (optional && !NetPolicy.may(NetWork.DOWNLOAD)) {
-                set(model.id, DownloadState.Failed(DownloadFailure.METERED))
+            // Asked for again after it was held as large: the user knows.
+            val large = _state.value.states[model.id] == DownloadState.Failed(DownloadFailure.LARGE)
+            held(model.bytes - here, optional, large)?.let {
+                set(model.id, DownloadState.Failed(it))
                 return null
             }
-            if (!optional) {
-                val held = when (NetPolicy.startNow(model.bytes - store.bytesHeld(model))) {
-                    NetPolicy.Start.BLOCK -> DownloadFailure.BLOCKED
-                    NetPolicy.Start.ASK -> DownloadFailure.LARGE.takeIf { _state.value.states[model.id] != DownloadState.Failed(it) }
-                    NetPolicy.Start.RUN -> null
-                }
-                if (held != null) {
-                    set(model.id, DownloadState.Failed(held))
-                    return null
-                }
-            }
-            set(model.id, DownloadState.Running(store.bytesHeld(model), model.bytes))
+            set(model.id, DownloadState.Running(here, model.bytes))
             // The job's own entry is checked under the lock, which this block holds until it is stored.
             return scope.launch {
-                val job = coroutineContext[Job]
+                val job = coroutineContext[Job]!!
                 var last = 0L
                 // None on a metered connection stops it between chunks, its parts kept.
                 var blocked = false
                 try {
-                    ModelDownloader(store, client).download(model, canceled = { job?.isActive == false || NetPolicy.blocksAll().also { blocked = it } }) { done, total ->
+                    deleting?.join()
+                    // Canceled before its turn: it never starts.
+                    if (!synchronized(jobs) { (jobs[model.id] === job).also { if (it) running = model.id to job } }) return@launch
+                    ModelDownloader(store, client).download(model, canceled = { !job.isActive || NetPolicy.blocksAll().also { blocked = it } }) { done, total ->
                         val now = SystemClock.elapsedRealtime()
                         if (now - last >= PROGRESS_EVERY_MS || done == total) {
                             last = now
@@ -134,8 +137,23 @@ object ModelDownloads {
                 } catch (e: Exception) {
                     Log.w(TAG, "${model.id}: ${e.message}", e)
                     finish(model.id, job, DownloadState.Failed(DownloadFailure.NETWORK), changed = false)
+                } finally {
+                    synchronized(jobs) { if (running?.second === job) running = null }
                 }
             }.also { jobs[model.id] = it }
+        }
+    }
+
+    /**
+     * Why the metered choices hold back a download of [bytes] now, [optional] or asked for; null
+     * when it may run. [large]: asked for though larger than the large-book size.
+     */
+    private fun held(bytes: Long, optional: Boolean, large: Boolean): DownloadFailure? {
+        if (optional) return DownloadFailure.METERED.takeIf { !NetPolicy.may(NetWork.DOWNLOAD) }
+        return when (NetPolicy.startNow(bytes)) {
+            NetPolicy.Start.BLOCK -> DownloadFailure.BLOCKED
+            NetPolicy.Start.ASK -> DownloadFailure.LARGE.takeIf { !large }
+            NetPolicy.Start.RUN -> null
         }
     }
 
@@ -153,6 +171,8 @@ object ModelDownloads {
             scope.cancel()
             scope = worker()
             jobs.clear()
+            deletes.clear()
+            running = null
             _state.update { it.copy(states = emptyMap()) }
         }
     }
@@ -167,18 +187,22 @@ object ModelDownloads {
 
     /**
      * Stops [model]'s download at once (one still waiting never starts; one running stops at
-     * its next chunk) and deletes it from [store] once it has stopped.
+     * its next chunk) and deletes it from [store] once it has stopped, beside the downloads of others.
      */
     fun delete(store: ModelStore, model: FileSet) {
-        val job = synchronized(jobs) {
+        synchronized(jobs) {
             _state.update { it.copy(states = it.states - model.id) }
-            jobs.remove(model.id)?.also { it.cancel() }
-        }
-        scope.launch {
-            job?.join()
-            store.delete(model)
-            // A download asked for since then owns the state.
-            _state.update { it.copy(generation = it.generation + 1) }
+            jobs.remove(model.id)?.cancel()
+            // One canceled before it is waited for too: it may still write.
+            val stopping = running?.takeIf { it.first == model.id }?.second
+            val before = deletes[model.id]
+            deletes[model.id] = scope.launch(Dispatchers.IO) {
+                before?.join()
+                stopping?.join()
+                store.delete(model)
+                // A download asked for since then owns the state.
+                _state.update { it.copy(generation = it.generation + 1) }
+            }
         }
     }
 

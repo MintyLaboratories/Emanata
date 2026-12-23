@@ -230,8 +230,7 @@ class ViewerActivityAiChoicesTest {
 
     /**
      * Opens [viewer]'s upscale picker, lets the Anime4K B slider go at M, does [between], lets it go
-     * at VL ([picked] then), does [atVl] and closes it; returns once the downloads queued as it closed ran
-     * (deletes first, then VL's, which fails offline).
+     * at VL ([picked] then), does [atVl] and closes it; returns once VL's download, queued as it closed, failed offline.
      */
     private fun slideMThenVl(
         viewer: ViewerActivity = open(), picked: () -> String? = { Prefs(context).aiModel(AiStep.UPSCALE) }, between: () -> Unit = {}, atVl: () -> Unit = {}
@@ -325,7 +324,7 @@ class ViewerActivityAiChoicesTest {
     @Test
     fun aLevelPassedOverIsDeletedWhenItsPickDownloadedIt() {
         slideMThenVl(between = { install("anime4k-b-m") })
-        assertFalse(store.dir(level("anime4k-b-m")).exists())
+        idleUntil("the level deleted") { !store.dir(level("anime4k-b-m")).exists() }
     }
 
     @Test

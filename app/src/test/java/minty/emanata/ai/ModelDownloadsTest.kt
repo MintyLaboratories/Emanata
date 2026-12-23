@@ -328,7 +328,7 @@ class ModelDownloadsTest {
         first.countDown()
         afterQueued()
         assertTrue(store.installed(running))
-        assertFalse(store.dir(waiting).exists())
+        awaitUntil("the delete") { !store.dir(waiting).exists() }
         assertFalse(waiting.id in ModelDownloads.state.value.states)
         assertTrue("never asked: $paths", paths.none { it.contains(waiting.id) })
     }
@@ -345,7 +345,47 @@ class ModelDownloadsTest {
         first.countDown()
         afterQueued()
         assertFalse(m.id in ModelDownloads.state.value.states)
-        assertFalse(store.dir(m).exists())
+        awaitUntil("the delete") { !store.dir(m).exists() }
+    }
+
+    @Test
+    fun aDeleteDoesNotWaitForOtherDownloads() {
+        val installed = model("dl-gone")
+        assertInstalls(installed, ModelDownloads.start(store, installed))
+        val ahead = model("dl-slow")
+        val queued = model("dl-queued")
+        gate = CountDownLatch(1)
+        val slow = ModelDownloads.start(store, ahead)
+        waitForRequests(3)
+        ModelDownloads.start(store, queued)
+        store.dir(queued).mkdirs()
+        val generation = ModelDownloads.state.value.generation
+        ModelDownloads.delete(store, installed)
+        // One queued behind the download at work is gone at once too.
+        ModelDownloads.delete(store, queued)
+        awaitUntil("both deletes") { ModelDownloads.state.value.generation == generation + 2 }
+        assertFalse(store.dir(installed).exists() || store.dir(queued).exists())
+        gate.countDown()
+        assertInstalls(ahead, slow)
+    }
+
+    @Test
+    fun aModelPickedAgainWhileItsDeleteWaitsIsDownloadedAfterIt() {
+        val m = model("dl-again")
+        val first = CountDownLatch(1)
+        holds += first
+        ModelDownloads.start(store, m)
+        waitForRequests(1)
+        // In place already, as its files will seem until the delete, which waits for the download at work.
+        for (f in m.files) {
+            store.target(m, f).writeBytes(files["/${f.name}"]!!)
+            store.stamped(m, f)
+        }
+        ModelDownloads.delete(store, m)
+        val again = ModelDownloads.start(store, m)
+        assertTrue("its files are on their way out", again != null)
+        first.countDown()
+        assertInstalls(m, again)
     }
 
     /** Returns once everything queued so far ran: downloads run one at a time in the order asked. */

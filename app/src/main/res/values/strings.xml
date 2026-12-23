@@ -2407,7 +2407,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="background_adjust_book_msg">The image is adjusted over the library.</string>
     <string name="background_adjust_book_close">Close and adjust</string>
     <string name="background_adjust_hint">Drag, pinch or turn the image. Double-tap to reset.</string>
-    <string name="background_adjust_hint_keys">Drag, pinch or turn the image. Double-tap to reset.\nKeys: arrows, + and −, [ and ], 0 to reset.</string>
+    <string name="background_adjust_hint_keys">Drag, pinch or turn the image. Double-tap to reset.\nKeys: arrows to move, + and − to scale, [ and ] to turn, 0 to reset, Enter for the buttons.</string>
     <string name="background_adjust_left">Move left</string>
     <string name="background_adjust_right">Move right</string>
     <string name="background_adjust_up">Move up</string>

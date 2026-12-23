@@ -337,7 +337,7 @@ The wavelet named in the codestream's main header decides:
 - Reversible 5/3: lossless WebP of the decoded pixels, checked pixel for pixel; PNG instead before Android 11, for a side over 16,383 px, and where the WebP does not decode back the same.
 - Irreversible 9/7 (any component): very-high-quality WebP, as other lossy pages below.
 - Samples over 8 bits are cut to 8 by the decoder, so such a page is counted as re-encoded.
-- A color profile stays with the pixels of a 5/3 page, embedded in the WebP unless it is sRGB's; with a gray one the page becomes PNG. A 9/7 page is converted to sRGB.
+- A color profile stays with the pixels of a 5/3 page, embedded in the WebP unless it is sRGB's; with a gray one the page becomes PNG. A 9/7 page is converted to sRGB; where Android can't apply the profile, the page stays, and is counted and listed.
 - A page whose color profile can't be used (damaged, over 4 MB, or for other samples than the image's, such as CMYK) stays, and is counted and listed.
 - A page that does not decode whole (no decoder on the device, under 8 bits per sample, too large for memory) stays, and is counted and listed.
 

@@ -2,8 +2,11 @@ package minty.emanata.reader
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import minty.emanata.compact.AndroidImages
+import minty.emanata.compact.PageWork
+import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.IccProfiles
 import minty.emanata.testing.Jp2Streams
 import org.junit.After
@@ -13,6 +16,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,9 +65,9 @@ class Jp2ColorTest {
         return (0xFF shl 24) or (byte(v[0]) shl 16) or (byte(v[1]) shl 8) or byte(v[2])
     }
 
-    private fun assertNear(expected: Int, actual: Int) {
+    private fun assertNear(expected: Int, actual: Int, most: Int = 2) {
         val off = (0..24 step 8).maxOf { abs((expected ushr it and 0xFF) - (actual ushr it and 0xFF)) }
-        assertTrue("%08x, not %08x".format(actual, expected), off <= 2)
+        assertTrue("%08x, not %08x".format(actual, expected), off <= most)
     }
 
     @Test
@@ -118,6 +122,8 @@ class Jp2ColorTest {
     fun anSrgbProfileChangesNothing() {
         val profile = IccProfile.of(IccProfiles.srgb())!!
         assertTrue(profile.isSrgb)
+        assertTrue(IccProfile.of(IccProfiles.srgb(formula = true))!!.isSrgb)
+        assertTrue(IccProfile.of(IccProfiles.srgbGray())!!.isSrgb)
         assertFalse(IccProfile.of(IccProfiles.adobeRgb())!!.isSrgb)
         val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
         assertSame(bitmap, profile.toSrgb(bitmap))
@@ -148,6 +154,45 @@ class Jp2ColorTest {
             assertEquals(1, Decoders.decode(page(icc), Target.NATIVE).let { it.width / 30 })
         }
         assertEquals(sample, colorOf(Decoders.decode(page(IccProfiles.table("RGB ")), Target.NATIVE)))
+    }
+
+    @Test
+    fun compatiblePagesKeepTheirColorsThroughAndroidsCodecs() {
+        val work = PageWork(FakeJxl(), AndroidImages)
+        fun text(b: ByteArray) = String(b, Charsets.ISO_8859_1)
+        fun compatible(icc: ByteArray?, reversible: Boolean) = work.compatible(Jp2Streams.file(Jp2Streams.codestream(30, 20, reversible = reversible), icc))!!
+        fun shown(b: ByteArray) = colorOf(BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inPreferredColorSpace = ColorSpace.get(ColorSpace.Named.SRGB) }))
+        val adobe = IccProfiles.adobeRgb()
+        // Red as much as blue: the host's bitmaps hold the two swapped in memory, unlike a device's.
+        sample = 0xFFC83CC8.toInt()
+        // Reversible: the samples, in the profile alone, not the one the encoder writes.
+        val lossless = compatible(adobe, reversible = true)
+        assertEquals("webp", lossless.ext)
+        assertFalse(lossless.reencoded)
+        assertEquals(1, text(lossless.bytes).split("ICCP").size - 1)
+        assertTrue(text(lossless.bytes).contains(text(adobe)))
+        assertNear(fromAdobe(sample), shown(lossless.bytes))
+        // Irreversible: made sRGB.
+        val lossy = compatible(adobe, reversible = false)
+        assertTrue(lossy.reencoded)
+        val pixel = AndroidImages.decode(lossy.bytes)!!.data
+        assertNear(fromAdobe(sample), (0xFF shl 24) or (0..2).fold(0) { c, i -> (c shl 8) or (pixel[i].toInt() and 0xFF) }, most = 4)
+        // A sound profile Android cannot apply: shown as sRGB, but not written so.
+        val badIntent = adobe.copyOf().also { it.fill(0x7F, 64, 68) }
+        val unappliedSrgb = IccProfiles.srgb().also { it.fill(0x7F, 64, 68) }
+        for (icc in listOf(IccProfiles.unapplied(), IccProfiles.table("RGB "), badIntent, unappliedSrgb)) {
+            val profile = IccProfile.of(icc)!!
+            assertFalse(profile.isSrgb)
+            val bitmap = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888)
+            assertNull(profile.converted(bitmap))
+            assertFalse(bitmap.isRecycled)
+            assertSame(bitmap, profile.toSrgb(bitmap))
+            assertEquals(sample, colorOf(Decoders.decode(page(icc), Target.NATIVE)))
+            assertTrue(text(compatible(icc, reversible = true).bytes).contains(text(icc)))
+            assertThrows(PageWork.Unconverted::class.java) { compatible(icc, reversible = false) }
+        }
+        // An sRGB one still converts.
+        assertEquals("webp", compatible(IccProfiles.srgb(), reversible = false).ext)
     }
 
     @Test

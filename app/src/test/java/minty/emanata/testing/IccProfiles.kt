@@ -10,17 +10,29 @@ object IccProfiles {
         doubleArrayOf(0.60974, 0.31111, 0.01947), doubleArrayOf(0.20528, 0.62567, 0.06087), doubleArrayOf(0.14919, 0.06322, 0.74457), curve(563)
     )
 
-    /** sRGB: its primaries adapted to D50, its curve as a table. */
-    fun srgb(): ByteArray = matrix(
+    /** [adobeRgb] as ICC v4 of a length no multiple of 4, against that version: sound in structure, but Android does not apply it. */
+    fun unapplied(): ByteArray = adobeRgb().let { it.copyOf(it.size + 2) }.also { ByteBuffer.wrap(it).putInt(0, it.size).put(8, 4) }
+
+    /** sRGB: its primaries adapted to D50, its curve as a table, or as a [formula]. */
+    fun srgb(formula: Boolean = false): ByteArray = matrix(
         doubleArrayOf(0.43607, 0.22249, 0.01392), doubleArrayOf(0.38515, 0.71687, 0.09708), doubleArrayOf(0.14307, 0.06061, 0.71410),
-        curve(*IntArray(1024) { i ->
-            val v = i / 1023.0
-            ((if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)) * 65535).roundToInt()
-        })
+        if (formula) srgbFormula() else srgbTable()
     )
+
+    private fun srgbTable(): ByteArray = curve(*IntArray(1024) { i ->
+        val v = i / 1023.0
+        ((if (v <= 0.04045) v / 12.92 else Math.pow((v + 0.055) / 1.055, 2.4)) * 65535).roundToInt()
+    })
+
+    /** A `para` tag of kind 3: gamma, a, b, c and d. */
+    private fun srgbFormula(): ByteArray = ByteBuffer.allocate(32).put("para".toByteArray()).putInt(0).putShort(3).putShort(0)
+        .apply { doubleArrayOf(2.4, 1 / 1.055, 0.055 / 1.055, 1 / 12.92, 0.04045).forEach { putInt((it * 65536).roundToInt()) } }.array()
 
     /** Gray samples of gamma [gamma] / 256. */
     fun gray(gamma: Int): ByteArray = profile("GRAY", listOf("wtpt" to D50, "kTRC" to curve(gamma)))
+
+    /** Gray samples of sRGB's curve. */
+    fun srgbGray(): ByteArray = profile("GRAY", listOf("wtpt" to D50, "kTRC" to srgbTable()))
 
     /** A profile of [space] samples through a table (`A2B0`) no decoder here reads. */
     fun table(space: String): ByteArray = profile(space, listOf("wtpt" to D50, "A2B0" to ByteArray(64)))

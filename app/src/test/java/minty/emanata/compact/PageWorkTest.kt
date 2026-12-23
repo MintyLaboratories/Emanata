@@ -276,6 +276,8 @@ class PageWorkTest {
         val text = String(lossless.bytes, Charsets.ISO_8859_1)
         assertTrue(text.contains("ICCP") && text.contains(String(adobe, Charsets.ISO_8859_1)))
         assertEquals(PageForm.OTHER, PageProbe.formOf(lossless.bytes))
+        // The same where the encoder tags its WebPs as sRGB.
+        assertArrayEquals(lossless.bytes, PageWork(jxl, FakeImages().apply { tagsWebp = true }).compatible(page)!!.bytes)
         // As PNG: color channels, which an RGB profile takes, though every pixel is gray.
         val png = PageWork(jxl, FakeImages(losslessWebp = false)).compatible(page)!!
         assertEquals("png", png.ext)
@@ -306,6 +308,11 @@ class PageWorkTest {
             }
             assertNotNull(work.compatible(Jp2Streams.file(stream)))
         }
+        // Sound, but it does not convert: samples not kept as stored would lose their colors.
+        images.convertsProfiles = false
+        val adobe = IccProfiles.adobeRgb()
+        assertThrows(PageWork.Unconverted::class.java) { work.compatible(Jp2Streams.file(Jp2Streams.codestream(30, 20, reversible = false), adobe)) }
+        assertTrue(String(work.compatible(Jp2Streams.file(Jp2Streams.codestream(30, 20), adobe))!!.bytes, Charsets.ISO_8859_1).contains(String(adobe, Charsets.ISO_8859_1)))
     }
 
     @Test

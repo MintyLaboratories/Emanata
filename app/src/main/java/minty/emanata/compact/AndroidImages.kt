@@ -81,13 +81,15 @@ object AndroidImages : PlatformImages {
 
     override fun jp2Pixels(page: ByteArray, asStored: Boolean): Pixels? {
         val header = Jp2.header(page) ?: return null
-        val decoded = runCatching { Jp2.decode(page, Long.MAX_VALUE, asStored = asStored) }.getOrNull() ?: return null
+        val decoded = runCatching { Jp2.decode(page, Long.MAX_VALUE, asStored = true) }.getOrNull() ?: return null
         // Levels skipped for the heap budget: not the whole image.
         if (decoded.width != header.width || decoded.height != header.height) {
             decoded.recycle()
             return null
         }
-        return rgba(decoded)
+        val profile = header.profile
+        if (asStored || profile == null) return rgba(decoded)
+        return rgba(runCatching { profile.converted(decoded) }.getOrNull() ?: return null.also { decoded.recycle() })
     }
 
     /** [decoded], tagged sRGB, as RGBA of 8 bits, not premultiplied; recycles it. */

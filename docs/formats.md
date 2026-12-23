@@ -77,7 +77,7 @@ The platform decodes JPEG, PNG, WebP and HEIF pages on one thread each.
 - Each read builds a new decoder, which copies the file and reads its headers again (the library keeps no decoder between calls). On a busy host (one tile, one thread) that fixed cost was 2-7 % of a whole decode (two runs); in three runs a quarter of the page took 0.32-0.61 of a whole decode, half 0.53-0.96, nine tenths 0.86-1.66. Whole decodes alone varied up to 1.9-fold between runs.
 - RGB and gray images decode, with or without alpha; sYCC, e-sYCC and CMYK become RGB.
 - OpenJPEG leaves colors in the file's ICC profile, so pages, previews, covers and zoom detail are made sRGB after it (`IccProfile`): Android's PNG decoder converts them, handed strips of the pixels with the profile. A profile that is sRGB's within rounding costs only that check.
-- Colors are taken as sRGB where the profile can't be used: damaged, over 4 MB, or for other samples than the image's (a CMYK one, say).
+- Colors are shown as sRGB where the profile can't be used: damaged, over 4 MB, for other samples than the image's (a CMYK one, say), or not one Android can apply.
 - Samples deeper than 8 bits are cut to 8. An image with any component under 8 bits per sample (bilevel or 4-bit scans) does not open: the page shows an error before the library is called.
 - Lossy or not is read from the codestream's COD and COC markers: the 9/7 wavelet in any component is lossy. Make compatible turns these pages into WebP by it ([file operations](file-operations.md#jpeg-2000-pages)).
 

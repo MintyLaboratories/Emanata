@@ -32,11 +32,11 @@ interface PlatformImages {
     /**
      * A JPEG 2000 page decoded whole as RGBA of 8 bits, not premultiplied (samples over 8
      * bits cut to 8), in sRGB, or with [asStored] in its own color profile; null where it does
-     * not decode whole.
+     * not decode whole or its profile does not convert.
      */
     fun jp2Pixels(page: ByteArray, asStored: Boolean): Pixels?
 
-    /** Whether colors in [profile] are sRGB's, or cannot be told from them here ([IccProfile.isSrgb]). */
+    /** Whether colors in [profile] are known to be sRGB's ([IccProfile.isSrgb]). */
     fun isSrgb(profile: IccProfile): Boolean
 }
 
@@ -127,12 +127,12 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * reversible (5/3) one as lossless WebP, else PNG (a gray profile too), its samples as they
      * are and its profile embedded unless sRGB, [Made.reencoded] when a component has over 8
      * bits, which the decoder cuts to 8. Throws [Unconverted] for one whose color profile cannot
-     * be used ([Jp2.Header.profile]): its colors would be lost.
+     * be used ([Jp2.Header.profile]) or, of 9/7, does not convert: its colors would be lost.
      */
     private fun jp2Out(page: ByteArray): Made {
         val header = Jp2.header(page) ?: throw Unconverted("Unreadable JPEG 2000")
         if (header.icc != null && header.profile == null) throw Unconverted("JPEG 2000 color profile not usable")
-        val pixels = images.jp2Pixels(page, asStored = !header.lossy) ?: throw Unconverted("JPEG 2000 not decoded")
+        val pixels = images.jp2Pixels(page, asStored = !header.lossy) ?: throw Unconverted("JPEG 2000 not decoded or converted")
         if (header.lossy) return lossy(pixels, null) ?: throw Unconverted("JPEG 2000 not converted")
         val profile = header.profile?.takeUnless(images::isSrgb)
         val webp = if (profile?.gray == true) null else losslessWebp(pixels, profile?.bytes)

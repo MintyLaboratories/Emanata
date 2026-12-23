@@ -19,23 +19,37 @@ import kotlin.math.abs
 class IccProfile private constructor(val bytes: ByteArray, val gray: Boolean) {
 
     /**
-     * True when colors in this profile are sRGB's within rounding ([ROUNDING]), as most
-     * profiles stored say, or when Android cannot apply it.
+     * Whether colors in this profile are sRGB's within rounding ([ROUNDING]); null when Android
+     * does not apply it. It may pass over a profile without a word, colors unchanged: one that
+     * changes none counts as sRGB's only when it does with another curve ([otherCurve]).
      */
-    val isSrgb: Boolean by lazy {
+    private val srgb: Boolean? by lazy {
         val levels = if (gray) IntArray(256) { it * GRAY } else IntArray(216) { (it / 36 * 51 shl 16) or (it / 6 % 6 * 51 shl 8) or (it % 6 * 51) }
-        val shown = levels.copyOf()
-        !convert(shown, levels.size, 1) || levels.indices.all { i ->
-            (0..16 step 8).all { s -> abs((levels[i] shr s and 0xFF) - (shown[i] shr s and 0xFF)) <= ROUNDING }
+        fun changes(profile: IccProfile): Boolean? {
+            val shown = levels.copyOf()
+            if (!profile.convert(shown, levels.size, 1)) return null
+            return levels.indices.any { i -> (0..16 step 8).any { s -> abs((levels[i] shr s and 0xFF) - (shown[i] shr s and 0xFF)) > ROUNDING } }
+        }
+        when (changes(this)) {
+            null -> null
+            true -> false
+            false -> if (otherCurve()?.let(::changes) == true) true else null
         }
     }
 
+    /** True when colors in this profile are known to be sRGB's, as most profiles stored say; false too when Android cannot apply it. */
+    val isSrgb: Boolean get() = srgb == true
+
+    /** [bitmap] made sRGB for showing ([converted]), or as it is where that fails. */
+    fun toSrgb(bitmap: Bitmap): Bitmap = converted(bitmap) ?: bitmap
+
     /**
      * [bitmap], whose pixels hold samples in this profile, as sRGB in a new bitmap, [bitmap]
-     * recycled; [bitmap] itself when nothing changes ([isSrgb]) or a strip fails. Alpha stays.
+     * recycled; [bitmap] itself when nothing changes ([isSrgb]). Null, with [bitmap] left as it
+     * is, when Android cannot apply the profile or a strip fails. Alpha stays.
      */
-    fun toSrgb(bitmap: Bitmap): Bitmap {
-        if (isSrgb) return bitmap
+    fun converted(bitmap: Bitmap): Bitmap? {
+        if (srgb ?: return null) return bitmap
         val w = bitmap.width
         val rows = (STRIP_PIXELS / w).coerceIn(1, bitmap.height)
         val out = Bitmap.createBitmap(w, bitmap.height, Bitmap.Config.ARGB_8888, bitmap.hasAlpha())
@@ -45,7 +59,7 @@ class IccProfile private constructor(val bytes: ByteArray, val gray: Boolean) {
             for (y in 0 until bitmap.height step rows) {
                 val h = minOf(rows, bitmap.height - y)
                 bitmap.getPixels(strip, 0, w, 0, y, w, h)
-                if (!convert(strip, w, h)) return bitmap
+                if (!convert(strip, w, h)) return null
                 out.setPixels(strip, 0, w, 0, y, w, h)
             }
             done = true
@@ -80,6 +94,24 @@ class IccProfile private constructor(val bytes: ByteArray, val gray: Boolean) {
         }
         decoded.recycle()
         return true
+    }
+
+    /** This profile with the values of its gray or red curve changed and all else as it is, so that Android applies both or neither; null without a curve of a known kind. */
+    private fun otherCurve(): IccProfile? {
+        val name = if (gray) "kTRC" else "rTRC"
+        val tag = (0 until be32(bytes, HEADER).toInt()).map { HEADER + 4 + it * TAG_BYTES }.firstOrNull { text(bytes, it) == name } ?: return null
+        val start = be32(bytes, tag + 4).toInt()
+        val end = start + be32(bytes, tag + 8).toInt()
+        if (end - start < CURVE_HEADER + 4) return null
+        val changed = bytes.copyOf()
+        when (text(bytes, start)) {
+            // A table, all black.
+            "curv" -> changed.fill(0, start + CURVE_HEADER, end)
+            // A formula, its gamma 1.
+            "para" -> ByteBuffer.wrap(changed).putInt(start + CURVE_HEADER, 0x10000)
+            else -> return null
+        }
+        return IccProfile(changed, gray)
     }
 
     /** This profile as a PNG's `iCCP` data: its name, then the profile deflated. */
@@ -125,6 +157,9 @@ class IccProfile private constructor(val bytes: ByteArray, val gray: Boolean) {
         private const val HEADER = 128
         private const val TAG_BYTES = 12
         private const val MAX_TAGS = 1024
+
+        /** Bytes of a curve tag before its values. */
+        private const val CURVE_HEADER = 12
         private const val GRAY = 0x010101
         private const val OPAQUE = 0xFF shl 24
         private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte(), 13, 10, 26, 10)

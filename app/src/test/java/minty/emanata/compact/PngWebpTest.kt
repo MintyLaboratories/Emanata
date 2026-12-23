@@ -62,8 +62,9 @@ class PngWebpTest {
         assertEquals(199, (header[7].toInt() and 0xFF) or ((header[8].toInt() and 0xFF) shl 8))
         assertArrayEquals(icc, parts[1].second)
         assertArrayEquals(chunks(webp)[0].second, parts[2].second)
-        // Once is enough.
-        assertNull(WebpIcc.embed(out, icc))
+        // A profile already there, as Android's encoder writes, makes way.
+        val other = ByteArray(20) { 9 }
+        assertArrayEquals(out, WebpIcc.embed(WebpIcc.embed(webp, other)!!, icc))
     }
 
     @Test

@@ -2,12 +2,12 @@ package minty.emanata.compact
 
 import java.io.ByteArrayOutputStream
 
-/** Embeds an ICC profile in a WebP: Android's encoder writes none for pixels in another profile. */
+/** Embeds an ICC profile in a WebP: Android's encoder takes the samples it is given for sRGB, and may say so in a profile of its own. */
 object WebpIcc {
     /**
      * [webp] with [icc] embedded: an extended header (`VP8X`) marking it, the `ICCP` chunk
-     * after it, then the image's chunks as they were. Null for what is not a WebP, or one
-     * that already holds a profile.
+     * after it in place of any it holds, then the image's chunks as they were. Null for what
+     * is not a WebP.
      */
     fun embed(webp: ByteArray, icc: ByteArray): ByteArray? {
         if (webp.size < 20 || type(webp, 0) != "RIFF" || type(webp, 8) != "WEBP") return null
@@ -19,7 +19,7 @@ object WebpIcc {
             chunks += type(webp, at) to webp.copyOfRange(at + 8, at + 8 + length)
             at += 8 + length + (length and 1)
         }
-        if (chunks.isEmpty() || chunks.any { it.first == "ICCP" }) return null
+        if (chunks.isEmpty()) return null
         val first = chunks[0]
         val extended: ByteArray = when (first.first) {
             "VP8X" -> first.second.copyOf().also { it[0] = (it[0].toInt() or FLAG_ICC).toByte() }
@@ -46,7 +46,7 @@ object WebpIcc {
         val body = ByteArrayOutputStream()
         write(body, "VP8X", extended)
         write(body, "ICCP", icc)
-        for ((kind, data) in rest) write(body, kind, data)
+        for ((kind, data) in rest) if (kind != "ICCP") write(body, kind, data)
         out.write("RIFF".toByteArray(Charsets.ISO_8859_1))
         writeLe32(out, 4 + body.size())
         out.write("WEBP".toByteArray(Charsets.ISO_8859_1))

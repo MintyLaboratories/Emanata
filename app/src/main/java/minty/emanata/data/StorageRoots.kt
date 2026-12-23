@@ -13,7 +13,7 @@ import java.io.File
 /**
  * The mounted storage volumes as [StorageRoot]s, in the order every list shows
  * them ([ordered]): the device's shared storage, SD cards, USB drives (readable
- * with all-files access, Android 11+), then network shares. The one [OutputLocation] is on
+ * with all-files access, Android 11+), then network shares and online catalogs. The one [OutputLocation] is on
  * shows its folder by a translated name.
  */
 object StorageRoots {
@@ -46,7 +46,7 @@ object StorageRoots {
                 out.add(root(dir, sm?.getStorageVolume(File(dir))?.getDescription(context)))
             }
         }
-        for (share in Remotes.shares()) out.add(StorageRoot(share.root, share.name, StorageRoot.Kind.SHARE))
+        for (share in Remotes.shares()) out.add(StorageRoot(share.root, share.name, if (share.kind.isCatalog) StorageRoot.Kind.CATALOG else StorageRoot.Kind.SHARE))
         val output = OutputLocation.place(Prefs(context)).dir.path
         return withOutput(ordered(out.distinctBy { it.path }), output, context.getString(R.string.converted_folder))
     }

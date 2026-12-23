@@ -131,6 +131,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                 when (kind) {
                     ShareKind.WEBDAV -> R.drawable.ic_cloud
                     ShareKind.DOCUMENTS -> R.drawable.ic_apps
+                    ShareKind.ARCHIVE -> R.drawable.ic_archive_org
                     else -> iconOf(root.kind)
                 }
             )
@@ -368,6 +369,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             StorageRoot.Kind.REMOVABLE -> R.drawable.ic_sd_card
             StorageRoot.Kind.USB -> R.drawable.ic_usb
             StorageRoot.Kind.SHARE -> R.drawable.ic_dns
+            StorageRoot.Kind.CATALOG -> R.drawable.ic_public
         }
 
         /** How the share holding [path] is reached; null off shares. */
@@ -377,7 +379,8 @@ class LocationSheet : BottomSheetDialogFragment() {
         fun failureText(error: Throwable, kind: ShareKind? = null): Int {
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
-                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied else R.string.share_denied
+                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied else if (kind == ShareKind.ARCHIVE) R.string.catalog_closed else R.string.share_denied
+                RemoteException.Reason.BUSY -> R.string.catalog_busy
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing else R.string.share_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
@@ -389,7 +392,8 @@ class LocationSheet : BottomSheetDialogFragment() {
         fun failureTextNamed(error: Throwable, kind: ShareKind? = null): Int {
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
-                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied_named else R.string.share_denied_named
+                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied_named else if (kind == ShareKind.ARCHIVE) R.string.catalog_closed_named else R.string.share_denied_named
+                RemoteException.Reason.BUSY -> R.string.catalog_busy_named
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest_named
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing_named else R.string.share_missing_named
                 RemoteException.Reason.METERED -> R.string.share_metered_named

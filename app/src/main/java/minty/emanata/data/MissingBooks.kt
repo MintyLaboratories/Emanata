@@ -72,7 +72,8 @@ class MissingBooks(
         val kept = library.kept()
         if (kept.isEmpty()) return Result(emptyList(), emptyList(), 0)
         val seen = library.seenAt()
-        val wanted = kept.keys
+        // An online catalog is not walked: its books are left be, silently.
+        val wanted = kept.keys.filterNotTo(HashSet()) { id -> seen[id]?.let { Remotes.isCatalog(it.path) } == true }
         val foundAt = HashMap<BookId, String>()
         val unknown = ArrayList<Entry>()
         val reached = HashSet<String>()
@@ -263,7 +264,7 @@ class MissingBooks(
         /** How often a wait for a book being looked at checks whether the scan was canceled. */
         private const val POLL_MS = 100L
 
-        /** [roots], the storage mounted and the shares, as the locations to scan. */
-        fun locations(roots: List<StorageRoot>): List<Location> = roots.map { Location(BookLocation.of(it.path), it.name, it.path) }
+        /** [roots], the storage mounted and the shares (online catalogs left out), as the locations to scan. */
+        fun locations(roots: List<StorageRoot>): List<Location> = roots.filter { it.kind != StorageRoot.Kind.CATALOG }.map { Location(BookLocation.of(it.path), it.name, it.path) }
     }
 }

@@ -378,6 +378,8 @@ class FileActionsManyTest {
         val part = context.resources.getQuantityString(R.plurals.moved_part, 5, 3, 5)
         stays(FileWork.Outcome.Failed(denied, 3, 5, changed = listOf(name)), context.getString(R.string.file_failed_part, left(part), context.getString(R.string.file_denied)))
         stays(FileWork.Outcome.Done(null, changed = listOf(name)), left(context.getString(R.string.file_moved)))
+        val back = context.getString(R.string.file_canceled_back_part, part, context.resources.getQuantityString(R.plurals.move_back, 2, 2))
+        stays(FileWork.Outcome.Canceled(3, 5, givenBack = 2, sourceLeft = true), context.getString(R.string.file_originals_left, back))
         // One a toast has room for passes, the longer time.
         end(FileWork.Outcome.Failed(denied, 0, 1))
         assertEquals(context.getString(R.string.file_failed, context.getString(R.string.file_denied)), ShadowToast.getTextOfLatestToast())

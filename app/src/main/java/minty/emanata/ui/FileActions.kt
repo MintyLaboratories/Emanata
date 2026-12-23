@@ -780,7 +780,7 @@ internal class FileActions(
         if (status.kind == FileWork.Kind.UPSCALE && outcome is FileWork.Outcome.Failed) return tellStopped(full, outcome)
         val saved = summary?.onDevice?.files?.lastOrNull()
         if (saved != null && onSaved != null) onSaved(full, saved)
-        else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty()) tellWhole(full)
+        else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(full)
         else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         // Also when other books failed or the run was canceled: those books were rebuilt all the same.
         outcome.rebuilt?.let { tellPages(it, status.kind) }

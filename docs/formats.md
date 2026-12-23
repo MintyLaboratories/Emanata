@@ -40,6 +40,8 @@ These do not open ("Can't open this file"):
 
 A damaged header, or the end of a file cut short, ends the listing: the pages before it can be read, the reader [says so](#nested-archives), and [Convert](file-operations.md#checks) leaves the book alone.
 
+A page whose stored checksum doesn't match doesn't open.
+
 A RAR 5 file stored as a reference to an identical one ("Save identical files as references") or as a hard link reads as the file it refers to. In a solid archive that unpacks again from the start.
 
 ### TAR

@@ -1,7 +1,8 @@
-# Mends libarchive's RAR readers. Run from its source directory by FetchContent's patch
+# Mends two things in libarchive's RAR readers. Run from its source directory by FetchContent's patch
 # step (LibarchivePin.cmake), again whenever this file changes: each change is made once.
 # - The checksum of a stored entry (RAR 4 and 5) is checked once its last byte is read, as it is
 #   for a compressed one: a damaged one fails instead of ending cleanly.
+# - An entry of a solid RAR 5 is not refused for having only stored entries, folders or nothing before it.
 
 # Replaces old with new, once, in a source file.
 function(patch file old new)
@@ -40,3 +41,20 @@ patch("libarchive/archive_read_support_format_rar5.c" "${old}" "	/* Stored entri
 		return verify_global_checksums(a);
 
 ${old}")
+
+# Only unpacking makes the window, so without one nothing was unpacked yet; that does not make the
+# archive invalid. do_uncompress_file makes it when it is needed, and the checksums tell where
+# an entry lacks what it was packed with (a later volume of a set).
+patch("libarchive/archive_read_support_format_rar5.c" "	/* Archives which declare solid files without initializing the window
+	 * buffer first are invalid, unless previous data was encrypted, in
+	 * which case we may never have had the chance */
+
+	if(rar5->file.solid > 0 && rar5->cstate.data_encrypted == 0 &&
+	    rar5->cstate.window_buf == NULL) {
+		archive_set_error(&a->archive, ARCHIVE_ERRNO_FILE_FORMAT,
+				  \"Declared solid file, but no window buffer \"
+				  \"initialized yet\");
+		return ARCHIVE_FATAL;
+	}
+" "	/* A solid file may be the first one to be unpacked: it needs no window yet. */
+")

@@ -145,7 +145,7 @@ object Fixtures {
     /**
      * A RAR 5 archive with every entry stored (method 0), per the RAR 5.0 format notes.
      * [solid] marks the archive solid and each entry after the first as using those before it
-     * (compression flag 0x0040), as real solid archives are.
+     * (compression flag 0x0040), as real solid archives are; [solidFirst] the first one too.
      * [encrypted] gives every entry an encryption record; [headersEncrypted] puts an archive
      * encryption header before the main header, as an archive with encrypted names has;
      * [dictBits] declares entry i's dictionary as 128 KiB shifted left by dictBits(i).
@@ -158,6 +158,7 @@ object Fixtures {
     fun rar5Bytes(
         vararg entries: Pair<String, ByteArray>,
         solid: Boolean = false,
+        solidFirst: Boolean = false,
         encrypted: Boolean = false,
         headersEncrypted: Boolean = false,
         dictBits: (Int) -> Int = { 0 },
@@ -184,7 +185,7 @@ object Fixtures {
             } ?: encryption
             val data = if (to == null) content else ByteArray(0)
             val name = path.toByteArray(Charsets.UTF_8)
-            val linked = if (solid && i > 0) 0x0040L else 0L
+            val linked = if (solid && (i > 0 || solidFirst)) 0x0040L else 0L
             val split = if (restOf(i) != null) 0x0008 else 0
             val lead = if (record.isNotEmpty()) VarBytes().v(2).v(0x0003 or split).v(record.size.toLong()) else VarBytes().v(2).v(0x0002 or split)
             val head = lead.v(data.size.toLong()) // type, extra and data areas, data size

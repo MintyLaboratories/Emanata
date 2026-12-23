@@ -8,13 +8,17 @@
 
 - **Network shares you add:** the app signs in with the user and password you entered, and lists and reads folders and books there, in the background too (covers and page counts, for example). It writes there only for file operations you start, and to clean up after ones that were cut off.
 - **Internet Archive:** once you add it as a library, archive.org is asked for what you browse, search for and read there, and for covers of its books in your lists. It is told the app's name and version, which it requires of apps; nothing about your device or library. Books come from archive.org's own servers only.
-- **OPDS catalogs you add:** the server is asked for what you browse, search for and read there, with the user and password you entered, and for covers of its books in your lists. Other servers its links name are asked for the files there, without them. No reading progress is sent.
+- **OPDS catalogs you add:** the server is asked for what you browse, search for and read there, with the user and password you entered, and for covers of its books in your lists. What its links name on other servers is fetched there, without your sign-in. No reading progress is sent.
+- **Folders from other apps:** the app that serves one, such as a cloud drive, may go online when Emanata lists or reads it.
 - **AI models:** GitHub and Hugging Face are asked for the models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default nothing downloads without your OK (Settings → AI processing → AI model downloads).
-- **Search sites' icons:** when a list of search sites opens, the enabled sites are asked for their icons: the home page, `/favicon.ico` and the icon files the page names, which may be on another server. Never what you search for. `.onion` sites are never asked. With Site icons from DuckDuckGo on (off by default), DuckDuckGo is asked for the icons of public sites without one, and so learns those sites.
+- **Search sites' icons:** when a list of search sites opens, the sites turned on are asked for their icons. Six are on at first: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads. Turn them off in Settings → Library → [Search sites](docs/settings.md#search-sites).
+  - Asked for: the home page, `/favicon.ico` and the icon files the page names, which may be on another server. Never what you search for.
+  - `.onion` sites are never asked.
+  - Site icons from DuckDuckGo (off by default) asks DuckDuckGo for the icons of public sites without one, and so tells it those sites.
 - **Searching a site:** what you search for goes to that site, in your browser or over the app (Custom Tabs, run by your browser). The browser may tell the site that the search came from this app.
 - **Links and feedback:** links in the app open in your browser. About's feedback buttons open a GitHub issue there, prefilled with the app version and, depending on the button, the Android version, device, screen and app language. Nothing is submitted unless you do it.
 
-Metered connections have their own limits: Settings → Network. They do not cover your browser.
+Metered connections have their own limits: Settings → Network. They do not cover your browser, or the apps that serve folders.
 
 ### Encryption
 

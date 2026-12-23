@@ -45,6 +45,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -115,7 +116,7 @@ class UpscaleRunsTest {
             null
         }
         start()
-        reached.acquire()
+        assertTrue("page asked for", reached.tryAcquire(20, TimeUnit.SECONDS))
         val saved = File(tmp.root, "saved").apply { deleteRecursively() }
         runs.copyRecursively(saved)
         FileWork.reset()
@@ -143,7 +144,8 @@ class UpscaleRunsTest {
         val embed = FileJobs.Embed(mapOf(books[1].absolutePath to BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK))))
         // A is done, and two pages of B.
         stoppedAt(4) { start(*books.toTypedArray(), quality = 77, embed = embed) }
-        assertTrue(File(tmp.root, "A (upscaled).cbz").isFile)
+        // The user moved it already.
+        assertTrue(File(tmp.root, "A (upscaled).cbz").renameTo(File(tmp.root, "Moved.cbz")))
         val made = ai.made
         assertEquals("nothing queued by itself", emptyList<FileWork.Status>(), FileWork.operations.value)
         resume()
@@ -152,7 +154,7 @@ class UpscaleRunsTest {
         val done = outcome() as FileWork.Outcome.Done
         assertEquals("B (upscaled).cbz", File(done.path!!).name)
         assertTrue("only the pages left", ai.made - made <= 2)
-        assertFalse("A is not done twice", File(tmp.root, "A (upscaled 2).cbz").exists())
+        assertFalse("A is not done twice", File(tmp.root, "A (upscaled).cbz").exists())
         assertTrue("embedded as reviewed", ZipFile(File(done.path)).use { z -> String(z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes()) }.contains("YesAndRightToLeft"))
         assertTrue("over with", runs.list()!!.isEmpty())
         // Another start finds nothing.
@@ -216,7 +218,7 @@ class UpscaleRunsTest {
         }
         start(zip("A.cbz", 2))
         start(zip("B.cbz", 2))
-        reached.acquire()
+        assertTrue("page asked for", reached.tryAcquire(20, TimeUnit.SECONDS))
         awaitUntil("both kept") { runs.listFiles()!!.count { it.name.endsWith(".json") } == 2 }
         val (first, second) = FileWork.operations.value.map { it.id }
         FileWork.cancel(second)
@@ -280,6 +282,23 @@ class UpscaleRunsTest {
         awaitUntil("a second operation") { FileWork.operations.value.size == 2 }
         assertTrue(outcome() is FileWork.Outcome.Done)
         assertTrue(ai.made - made <= 2)
+    }
+
+    @Test
+    fun aRunStoppedInAWaitIsNotCountedAgainstItsPages() {
+        fun tries() = runs.listFiles().orEmpty().filter { it.name.endsWith(".tries") }.map { it.readText() }
+        val go = Semaphore(0)
+        ai.answer = { null.also { go.acquire() } }
+        ai.waits = { FileWork.Pause.READER }
+        start(zip("A.cbz", 1))
+        awaitUntil("the wait") { FileWork.current?.paused == FileWork.Pause.READER }
+        assertEquals(emptyList<String>(), tries())
+        ai.waits = { null }
+        awaitUntil("the page to begin") { ai.asked == 1 }
+        assertEquals(listOf("1"), tries())
+        go.release()
+        assertTrue(outcome() is FileWork.Outcome.Done)
+        assertEquals(emptyList<String>(), tries())
     }
 
     @Test

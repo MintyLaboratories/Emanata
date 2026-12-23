@@ -1236,6 +1236,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val instead = nearestFolder(missing)?.let { Remotes.file(it) } ?: Environment.getExternalStorageDirectory()
             if (instead.absolutePath != missing && instead.isDirectory) return loadDirectory(instead, noted = true)
         }
+        // Listed again, a folder keeps what was found below it until that is searched again.
+        val again = mode == TAB_BROWSE && currentDir?.absolutePath == dir.absolutePath
         switchingTo(TAB_BROWSE, dir)
         val entering = Remotes.idOf(dir.absolutePath)?.takeIf { it != currentDir?.absolutePath?.let(Remotes::idOf) }
         mode = TAB_BROWSE
@@ -1243,7 +1245,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         currentDir = dir
         trail = ForwardCrumbs.next(trail, dir.absolutePath)
         deepJob?.cancel()
-        deepResults = null
+        if (!again) deepResults = null
         prefs.lastPath = dir.absolutePath
         adapter.highlightPath = highlight
         selectTab(TAB_BROWSE)
@@ -1291,6 +1293,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 progress.visibility = View.GONE
                 listError = failure
                 setPrefix = null
+                deepResults = null
                 displayEntries(emptyList())
                 return@launchListing
             }

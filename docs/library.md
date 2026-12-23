@@ -19,7 +19,7 @@ Browse local storage by folder, in list and grid layouts.
 
 ### Recent row
 
-- A **Recent** row sits above the browsing list, empty folders included.
+- A **Recent** row sits above the browsing list, empty folders included. The recent folder itself shows none.
 - It opens the folder holding the last chapter you read.
 - It follows a book the moment it is opened, names a share's folder after the share, and redraws only when it changes.
 

@@ -1912,11 +1912,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Keeps a "Recent" row at the top of the browse list, pointing at the folder of
      * the last chapter that was read. Chapters are almost always just numbered, so
      * the folder name is what identifies the series — and tapping the row jumps
-     * straight back to it.
+     * straight back to it. That folder itself shows no row.
      */
     private fun updateRecentHeader() {
         val show = mode == TAB_BROWSE && query.isBlank()
-        val dir = if (show) RecentRow.folderOf(library.history()) else null
+        val dir = if (show) RecentRow.folderOf(library.history())?.takeIf { it != currentDir?.absolutePath } else null
+        // A row coming above a list at its top is scrolled into view with it.
+        val atTop = adapter.header == null && (recycler.findViewHolderForAdapterPosition(0)?.itemView?.top ?: -1) >= 0
         adapter.header = dir?.let {
             BookAdapter.Header(
                 title = getString(R.string.recent),
@@ -1925,6 +1927,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 onClick = { loadDirectory(Remotes.file(it)) }
             )
         }
+        if (atTop && dir != null) recycler.scrollToPosition(0)
         // Grid rows share the height the header and section headers leave.
         if (view.grid && view.rows > 0) updateCellSize()
     }

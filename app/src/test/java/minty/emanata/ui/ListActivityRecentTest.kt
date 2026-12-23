@@ -6,6 +6,7 @@ import android.app.Application
 import android.os.Environment
 import android.view.View
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -15,6 +16,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -25,7 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** The "Recent" row of Browse: always there with history, following the reader at once, redrawn only when it changes. */
+/** The "Recent" row of Browse: there with history except in its own folder, following the reader at once, redrawn only when it changes. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class ListActivityRecentTest {
@@ -80,9 +82,41 @@ class ListActivityRecentTest {
     }
 
     @Test
-    fun followsABookOpenedMeanwhileWithoutRedrawingTheList() {
+    fun theRecentFolderItselfHasNoRow() {
         read(book("Series", "01.cbz"))
         Prefs(context).lastPath = File(root, "Series").absolutePath
+        val activity = launch()
+        assertNull(activity.adapter().header)
+        assertEquals(1, activity.adapter().itemCount)
+        // A book read elsewhere brings it, in view above a list at its top.
+        read(book("Other", "01.cbz"))
+        activity.settle()
+        assertEquals("Other", activity.adapter().header?.subtitle)
+        assertEquals(0, activity.firstShown())
+        // Up in the parent it shows again, and going there takes it away.
+        read(book("Series", "01.cbz"))
+        activity.settle()
+        assertNull(activity.adapter().header)
+        activity.findViewById<CrumbBar>(R.id.pathbar).let { bar -> bar.onCrumbClick!!(bar.crumbs[bar.crumbs.size - 2]) }
+        activity.settle()
+        assertEquals("Series", activity.adapter().header?.subtitle)
+        activity.adapter().header!!.onClick()
+        activity.settle()
+        assertNull(activity.adapter().header)
+    }
+
+    /** The first row in view once the list is laid out. */
+    private fun ListActivity.firstShown(): Int {
+        val recycler = findViewById<RecyclerView>(R.id.recycler)
+        recycler.measure(View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+        recycler.layout(0, 0, 1000, 300)
+        return (recycler.layoutManager as LinearLayoutManager).findFirstVisibleItemPosition()
+    }
+
+    @Test
+    fun followsABookOpenedMeanwhileWithoutRedrawingTheList() {
+        read(book("Series", "01.cbz"))
+        Prefs(context).lastPath = File(root, "Elsewhere").apply { mkdirs() }.absolutePath
         val activity = launch()
         val adapter = activity.adapter()
         val events = ArrayList<String>()

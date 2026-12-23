@@ -2,7 +2,9 @@ package minty.emanata.catalog
 
 import minty.emanata.net.RemoteException
 import minty.emanata.net.WebClient
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.Closeable
+import java.io.IOException
 
 /** Why a book is listed but cannot be read here. */
 enum class Closed {
@@ -110,7 +112,7 @@ data class CatalogRoot(val ref: String, val kind: Kind) {
 
 /**
  * An online catalog: lists of places and books, asked over [web]. Places are named by refs only
- * the catalog reads. All calls but [roots], [search], [keyOf] and [refOf] block on the network,
+ * the catalog reads. All calls but [roots], [search], [keyOf], [refOf] and [linkOf] block on the network,
  * throwing what [WebClient] does, or an IOException for an answer that cannot be read.
  */
 interface Catalog : Closeable {
@@ -140,6 +142,12 @@ interface Catalog : Closeable {
             null
         }
     }
+
+    /** The bytes of the cover at [address]; null where the catalog has none. Blocks on the network. */
+    fun cover(address: String): ByteArray? = web.bytes(address.toHttpUrlOrNull() ?: throw IOException("Not a web address"), CatalogThumbs.MAX_BYTES)
+
+    /** A public address of [entry] to share or open in a browser; null when it has none. */
+    fun linkOf(entry: CatalogEntry): String? = null
 
     override fun close() = web.close()
 }

@@ -129,6 +129,19 @@ class ArchiveOrg(
         return FeedPage(item.title, books.map { CatalogEntry.Book(id, it) }, total = books.size.toLong(), folder = CatalogFolder(id, item.title, books, Follows.BY_NAME), alone = true)
     }
 
+    /** The Archive answers for an item without a cover with a picture saying so: none here. */
+    override fun cover(address: String): ByteArray? = web.read(address.toHttpUrl(), CatalogThumbs.MAX_BYTES) { body ->
+        if (body.url.encodedPath.endsWith("/notfound.png")) null else body.input.readBytes()
+    }
+
+    override fun linkOf(entry: CatalogEntry): String? {
+        val site = "https://$HOST/details".toHttpUrl().newBuilder()
+        return when (entry) {
+            is CatalogEntry.Place -> (keyOf(entry.ref) ?: entry.ref.removePrefix(IN).takeIf(::isItem))?.let { site.addPathSegment(it) }
+            is CatalogEntry.Book -> site.addPathSegment(entry.folder).addPathSegment(stemOf(entry.book, entry.folder))
+        }?.build()?.toString()
+    }
+
     private fun download(id: String): HttpUrl = base.newBuilder().addPathSegment("download").addPathSegment(id).build()
 
     /** The leaves of a scan, in order, as the Archive's scan data for book [stem] of item [id] tells: each one's number, and whether its web reader shows it. */

@@ -1,0 +1,260 @@
+package minty.emanata.ui
+
+import android.os.Parcelable
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import minty.emanata.catalog.Catalog
+import minty.emanata.catalog.CatalogBook
+import minty.emanata.catalog.CatalogEntry
+import minty.emanata.catalog.CatalogFolder
+import minty.emanata.catalog.CatalogRoot
+import minty.emanata.catalog.CatalogStore
+import minty.emanata.catalog.FeedPage
+import minty.emanata.net.Remotes
+import minty.emanata.util.AppDispatchers
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * What the catalog screen browses, outliving a rotation; after the process ended, the levels
+ * come back and are listed again. The levels lead from a top, a search or a folder opened from
+ * elsewhere down to the one shown ([top]). Lists are asked for off the main thread, a level's
+ * newest request alone counting; each change of what is shown counts up [changes].
+ */
+class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
+    /** The catalog's share. */
+    val share: String = state.get<String>(CatalogActivity.EXTRA_SHARE).orEmpty()
+
+    /**
+     * One list browsed: the one at [ref], or what is kept of folder [key]; called [title], null
+     * until known. [root] is the top it is or searches for [query], and -1 for any other list.
+     */
+    class Level(val ref: String?, val key: String?, title: String?, val root: Int, val query: String?) {
+        var title = title
+            internal set
+
+        /** What is listed so far; null before anything is. */
+        var entries: List<CatalogEntry>? = null
+            internal set
+        var total = -1L
+            internal set
+
+        /** There is more than the catalog lists. */
+        var cut = false
+            internal set
+
+        /** Set when the list is the books of one folder. */
+        var isFolder = false
+            internal set
+        var loading = false
+            internal set
+
+        /** Why the last request for it failed; null when it did not. */
+        var failure: Throwable? = null
+            internal set
+
+        /** What its books' names are filtered by, and where it is scrolled to. */
+        var filter = ""
+        var scroll: Parcelable? = null
+
+        internal var goesOn: String? = ref
+        internal var next: String? = null
+        internal var job: Job? = null
+
+        val hasMore: Boolean get() = next != null
+
+        /** The entries to show: those whose title holds [filter]. */
+        val shown: List<CatalogEntry> get() = entries.orEmpty().let { all -> if (filter.isBlank()) all else all.filter { it.title.contains(filter.trim(), ignoreCase = true) } }
+    }
+
+    private val levels = ArrayList<Level>()
+
+    /** The level shown. */
+    val top: Level get() = levels.last()
+
+    /** Counts changes of what is shown. */
+    val changes = MutableStateFlow(0L)
+
+    /** The book to open, at its path, until the screen took it: the only one of an item. */
+    val opening = MutableStateFlow<String?>(null)
+
+    /** The catalog's tops; none when it cannot be opened at all (its address to be entered again). */
+    val roots: List<CatalogRoot> = Remotes.keptIn(share) { it.catalog.roots }.orEmpty()
+
+    init {
+        val saved = state.get<String>(LEVELS)?.let { runCatching { JSONArray(it) }.getOrNull() }
+        if (saved != null) for (i in 0 until saved.length()) levels += read(saved.getJSONObject(i))
+        if (levels.isEmpty()) {
+            val folder = state.get<String>(CatalogActivity.EXTRA_FOLDER)
+            levels += if (folder != null) Level(catalog { it.refOf(folder) }, folder, null, -1, null) else home(0)
+        }
+        save()
+    }
+
+    private fun home(i: Int) = Level(roots.getOrNull(i)?.ref, null, null, i, null)
+
+    private fun <T> catalog(block: (Catalog) -> T?): T? = Remotes.keptIn(share) { block(it.catalog) }
+
+    /** Lists the level shown, unless it is listed, being listed, or failed. */
+    fun show() {
+        val level = top
+        if (level.entries == null && !level.loading && level.failure == null) load(level)
+    }
+
+    /** Asks the network again after a failure: for the rest of the list when part of it is there. */
+    fun retry() {
+        Remotes.retry(share)
+        load(top, more = top.entries != null && top.hasMore)
+    }
+
+    /** Lists the level shown from its start again. */
+    fun refresh() {
+        Remotes.retry(share)
+        load(top)
+    }
+
+    /** Asks for the next page of the level shown, when it has one and nothing is under way. */
+    fun more() {
+        val level = top
+        if (level.hasMore && !level.loading && level.failure == null) load(level, more = true)
+    }
+
+    /** Goes to [place]. */
+    fun open(place: CatalogEntry.Place) = push(Level(place.ref, null, place.title, -1, null))
+
+    private fun push(level: Level) {
+        top.job?.cancel()
+        top.loading = false
+        levels += level
+        save()
+        load(level)
+    }
+
+    /** Leaves the level shown for the one before; false when it is the last. */
+    fun back(): Boolean {
+        if (levels.size <= 1) return false
+        levels.removeAt(levels.lastIndex).job?.cancel()
+        save()
+        changed()
+        show()
+        return true
+    }
+
+    /** The top whose items a search looks through: that of the level shown, else the first. */
+    val searched: Int get() = levels.lastOrNull { it.root >= 0 }?.root ?: 0
+
+    /** Searches for [text] below top [root]; false when that finds nothing to search by. A search shown is replaced. */
+    fun search(text: String, root: Int = searched): Boolean {
+        val within = roots.getOrNull(root) ?: return false
+        val ref = catalog { it.search(within, text) } ?: return false
+        if (top.query != null) levels.removeAt(levels.lastIndex).job?.cancel()
+        push(Level(ref, null, text.trim(), root, text.trim()))
+        return true
+    }
+
+    /** Goes to top [root], or searches it for what is searched for now. */
+    fun pick(root: Int) {
+        if (top.root == root) return
+        val query = top.query
+        levels.forEach { it.job?.cancel() }
+        levels.clear()
+        levels += home(root)
+        save()
+        if (query == null || !search(query, root)) {
+            changed()
+            show()
+        }
+    }
+
+    /** The path of [entry] in the app. */
+    fun pathOf(entry: CatalogEntry.Book): String = pathOf(entry.folder, entry.book)
+
+    private fun pathOf(folder: String, book: CatalogBook) = "${Remotes.rootOf(share)}/$folder/${book.name}"
+
+    private fun load(level: Level, more: Boolean = false) {
+        level.job?.cancel()
+        level.loading = true
+        level.failure = null
+        changed()
+        level.job = viewModelScope.launch {
+            var opened = false
+            if (!more && level.entries == null) {
+                val kept = withContext(AppDispatchers.io) { Remotes.keptIn(share) { fs -> if (level.ref != null) fs.kept(level.ref) else level.key?.let(fs::keptFolder) } }
+                if (kept != null) {
+                    level.title = level.title ?: kept.title
+                    level.isFolder = true
+                    level.entries = entriesOf(kept)
+                    level.total = kept.books.size.toLong()
+                    opened = level.ref != null && level.key == null && openOnly(level, kept)
+                    changed()
+                }
+            }
+            val ref = level.goesOn
+            if (ref == null) {
+                // Its key does not tell where it is listed: what is kept is all there is.
+                level.loading = false
+                changed()
+                return@launch
+            }
+            val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(ref, if (more) level.next else null) } } }
+            level.loading = false
+            asked.onSuccess { page ->
+                add(level, page, more)
+                val folder = page.folder
+                if (!opened && page.alone && level.key == null && folder != null) openOnly(level, folder)
+            }.onFailure { level.failure = it }
+            changed()
+        }
+    }
+
+    private fun entriesOf(folder: CatalogFolder) = folder.books.map { CatalogEntry.Book(folder.key, it) }
+
+    /** Opens the only book of [folder], the item [level] was opened for, in its place; false when it has others, or that one is closed. */
+    private fun openOnly(level: Level, folder: CatalogFolder): Boolean {
+        val book = folder.books.singleOrNull()?.takeIf { it.closed == null } ?: return false
+        if (levels.size <= 1 || top !== level) return false
+        // Its list goes on being refreshed, for the next time.
+        levels.removeAt(levels.lastIndex)
+        save()
+        opening.value = pathOf(folder.key, book)
+        return true
+    }
+
+    private fun add(level: Level, page: FeedPage, more: Boolean) {
+        val before = if (more) level.entries.orEmpty() else emptyList()
+        val all = LinkedHashMap<Any, CatalogEntry>()
+        for (e in before + page.entries) all.putIfAbsent(if (e is CatalogEntry.Book) e.folder to e.book.name else e, e)
+        val entries = all.values.take(CatalogStore.MAX_BOOKS)
+        level.entries = entries
+        level.title = level.title ?: page.title
+        level.total = page.total
+        level.isFolder = page.folder != null
+        level.goesOn = page.ref ?: level.goesOn
+        // A list that names the same next page again, or adds nothing, would never end.
+        level.next = page.next?.takeIf { it != level.next || !more }?.takeIf { entries.size > before.size && entries.size < CatalogStore.MAX_BOOKS }
+        level.cut = page.cut || (page.next != null && entries.size >= CatalogStore.MAX_BOOKS)
+    }
+
+    private fun changed() = changes.update { it + 1 }
+
+    private fun save() {
+        state[LEVELS] = JSONArray(levels.map { l ->
+            JSONObject().putOpt("ref", l.ref).putOpt("key", l.key).putOpt("title", l.title).put("root", l.root).putOpt("query", l.query)
+        }).toString()
+    }
+
+    private fun read(o: JSONObject): Level {
+        fun text(name: String) = if (o.has(name)) o.getString(name) else null
+        return Level(text("ref"), text("key"), text("title"), o.getInt("root"), text("query"))
+    }
+
+    private companion object {
+        const val LEVELS = "levels"
+    }
+}

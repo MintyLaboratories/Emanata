@@ -917,8 +917,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             added = { library.favorites() },
             history = { library.history().map { it.path } },
             // A share's folder is taken as it is; browsing it says when it cannot be reached.
-            isDir = { Remotes.file(it, askNetwork = false).isDirectory },
-            reachable = { nearestFolder(it) != null }
+            isDir = { !Remotes.isCatalog(it) && Remotes.file(it, askNetwork = false).isDirectory },
+            reachable = { !Remotes.isCatalog(it) && nearestFolder(it) != null }
         )
         return path?.let { Remotes.file(it) } ?: deviceStart()
     }
@@ -1187,9 +1187,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Browses [dir], or when it no longer exists its nearest existing parent (the device's
      * storage when none is left), saying so (unless [noted] already) and dropping the
      * forward crumbs through it. A folder on a share is found gone only by listing it; one
-     * listed just before ([prelisted]) is not listed again.
+     * listed just before ([prelisted]) is not listed again. A folder of an online catalog opens
+     * on its own screen ([CatalogActivity]).
      */
     private fun loadDirectory(dir: File, highlight: String? = null, noted: Boolean = false, prelisted: List<File>? = null) {
+        // An online catalog has its own screen, over this one as it is.
+        if (Remotes.isCatalog(dir.absolutePath)) return CatalogActivity.open(this, dir.absolutePath, highlight)
         if (!dir.isDirectory) {
             val missing = dir.absolutePath
             if (!noted) toast(R.string.folder_gone)

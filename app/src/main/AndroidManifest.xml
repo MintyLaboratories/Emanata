@@ -105,6 +105,10 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
 
         <activity
+            android:name=".ui.CatalogActivity"
+            android:label="@string/catalog_whole" />
+
+        <activity
             android:name=".ui.CleanupActivity"
             android:label="@string/menu_dupes" />
 

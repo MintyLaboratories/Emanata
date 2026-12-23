@@ -131,6 +131,34 @@
     <string name="share_denied_named">%1$s turned the user name or password down</string>
     <string name="share_no_guest_named">%1$s lets no guests in: add a user name</string>
     <string name="share_missing_named">%1$s is not on its host</string>
+    <!-- The site's own name. -->
+    <string name="catalog_archive" translatable="false">Internet Archive</string>
+    <string name="catalog_remove_title">Remove online catalog?</string>
+    <!-- What to browse and search of the Internet Archive: its comics collection, or every text. -->
+    <string name="catalog_comics">Comics</string>
+    <string name="catalog_all_texts">All texts</string>
+    <string name="catalog_whole">Catalog</string>
+    <string name="catalog_search_hint">Search the catalog…</string>
+    <string name="catalog_filter_hint">Filter by title…</string>
+    <!-- Heads what a search found. %1$s: the text searched for. -->
+    <string name="catalog_found">“%1$s”</string>
+    <!-- %1$s: the number of items, written out. -->
+    <plurals name="catalog_items">
+        <item quantity="one">%1$s item</item>
+        <item quantity="other">%1$s items</item>
+    </plurals>
+    <string name="catalog_nothing">Nothing here can be read</string>
+    <string name="catalog_gone">This item is no longer there</string>
+    <string name="catalog_unreadable">%1$s gave an answer that cannot be read</string>
+    <!-- %1$s: how many. -->
+    <string name="catalog_cut">Only the first %1$s are listed: narrow the search</string>
+    <string name="catalog_more_failed">The rest could not be listed</string>
+    <string name="catalog_lent">Lent only</string>
+    <string name="catalog_private">Private</string>
+    <string name="catalog_lent_msg">This book is only lent, to signed-in members on the web. It cannot be read here.</string>
+    <string name="catalog_private_msg">The files of this book are not public.</string>
+    <string name="catalog_share_link">Share link</string>
+    <string name="catalog_open_browser">Open in browser</string>
     <string name="catalog_closed">Not free to read here</string>
     <!-- %1$s: the catalog, as "Internet Archive". -->
     <string name="catalog_closed_named">%1$s does not let this book be read here: it is lent to members or private</string>

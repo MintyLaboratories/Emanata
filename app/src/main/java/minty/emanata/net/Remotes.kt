@@ -479,6 +479,9 @@ object Remotes {
     fun <T> catalog(id: String, block: (CatalogFs) -> T): T =
         call(rootOf(id)) { fs -> block(fs as? CatalogFs ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)) }
 
+    /** What [block] knows of catalog share [id] without asking the network; null when it is none, or cannot be opened. */
+    fun <T> keptIn(id: String, block: (CatalogFs) -> T?): T? = quietly(rootOf(id)) { fs -> (fs as? CatalogFs)?.let(block) }
+
     /** True when the book at [path] has its pages apart from its file ([pages]). Asks nothing. */
     fun hasPages(path: String): Boolean = quietly(path) { it.hasPages(relOf(path)) } ?: false
 

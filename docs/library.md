@@ -259,7 +259,7 @@ The model:
 
 ### Opening a book
 
-Opening a book resumes at the last page unless it was already finished, however it is opened: from the library, or from another app by path or `content://`.
+Opening a book resumes at the last page unless it was finished and not left partway since, however it is opened: from the library, or from another app by path or `content://`.
 
 ### Files from other apps
 

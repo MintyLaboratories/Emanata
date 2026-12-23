@@ -2138,7 +2138,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked for (not -1), else as its history says. */
     private fun startOf(count: Int, id: BookId?, requested: Int = intent.getIntExtra(EXTRA_PAGE, -1)): ResumeMode.Start {
         val saved = id?.let { library.pageFor(it) } ?: 0
-        return prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isRead(id))
+        return prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
     }
 
     /**
@@ -3452,8 +3452,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun saveHistory() {
         val book = book() ?: return
         val count = source?.pageCount ?: return
+        // Left partway though marked read: it is being read again, and resumes there.
+        val again = currentIndex > 0 && !layout.isLastItem(shownItem(), count) && library.isRead(book.id)
         library.addHistory(
-            HistoryItem(book.path, keptName(book), currentIndex, count, System.currentTimeMillis(), book.id)
+            HistoryItem(book.path, keptName(book), currentIndex, count, System.currentTimeMillis(), book.id, again)
         )
     }
 

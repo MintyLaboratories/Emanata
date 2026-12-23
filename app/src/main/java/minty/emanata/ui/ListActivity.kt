@@ -884,7 +884,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val mode = prefs.startupResume
         if (mode == ResumeMode.NO) return
         val last = library.history().firstOrNull { it.path.isNotEmpty() } ?: return
-        if (library.isRead(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
+        if (library.isFinished(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
         val page = last.page.coerceAtLeast(0)

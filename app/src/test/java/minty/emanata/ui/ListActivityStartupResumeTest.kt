@@ -19,6 +19,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.After
@@ -124,6 +125,10 @@ class ListActivityStartupResumeTest {
         library.setRead(ref(book), true)
         start()
         assertNull(offered())
+        // Read again and left partway, it is.
+        library.addHistory(library.historyFor(bookId(book))!!.copy(again = true))
+        start()
+        assertNotNull(offered())
     }
 
     @Test

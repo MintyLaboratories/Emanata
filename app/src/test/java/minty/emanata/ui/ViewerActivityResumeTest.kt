@@ -151,4 +151,35 @@ class ViewerActivityResumeTest {
         assertEquals(0, viewer.page())
         assertEquals(ResumeMode.NO, prefs.resumeMode)
     }
+
+    /** Opens the book, turns it on to its last page and [back] pages back, then leaves it; the page it opened at. */
+    private fun readToTheEndAnd(back: Int): Int {
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        val opened = viewer.page()
+        while (viewer.page() < 7) viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        repeat(back) { viewer.findViewById<View>(R.id.btn_prev_page).performClick() }
+        idle()
+        controller.pause().stop().destroy()
+        return opened
+    }
+
+    @Test
+    fun aFinishedBookLeftPartwaySinceResumesThereAndStaysRead() {
+        prefs.resumeMode = ResumeMode.YES
+        assertEquals(0, readToTheEndAnd(back = 3))
+        assertEquals(true, library.isRead(bookId(book)))
+        assertEquals("resumed, then finished again", 4, readToTheEndAnd(back = 0))
+        assertEquals("finished", 0, readToTheEndAnd(back = 2))
+        assertEquals(true, library.isRead(bookId(book)))
+        // The backup holds it too.
+        val kept = library.exportAll()
+        library.clearHistory()
+        library.importAll(kept)
+        prefs.resumeMode = ResumeMode.ASK
+        launch()
+        assertNotNull(askDialog())
+    }
 }

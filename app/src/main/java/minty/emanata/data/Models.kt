@@ -58,14 +58,18 @@ data class BookEntry(
 /** A book as the library keeps it: its [id], seen at [path]. */
 data class BookRef(val id: BookId, val path: String)
 
-/** Book [id], last seen at [path] (as [name]), read up to [page] of [total] at [time]. */
+/**
+ * Book [id], last seen at [path] (as [name]), read up to [page] of [total] at [time]; [again] when it
+ * was marked read before and left partway since.
+ */
 data class HistoryItem(
     val path: String,
     val name: String,
     val page: Int,
     val total: Int,
     val time: Long,
-    val id: BookId
+    val id: BookId,
+    val again: Boolean = false
 ) {
     val ref: BookRef get() = BookRef(id, path)
 }

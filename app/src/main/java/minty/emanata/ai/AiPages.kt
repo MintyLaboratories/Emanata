@@ -160,16 +160,20 @@ class ChainRun(
 
 /**
  * A model of a chain that runs on a whole page at once, not in tiles ([AiPages.chain]): [apply]
- * gives [page] cleaned (kept gray when [gray]), or null to pass it on as it is ([DeJpeg]).
+ * gives [page] cleaned or enlarged (kept gray when [gray]), or null to pass it on as it is
+ * ([DeJpeg]); it throws [PageRefused] for a page the chain must not show made ([PixelArt]).
  */
 internal fun interface PageFilter {
     fun apply(page: Bitmap, gray: Boolean, canceled: () -> Boolean): Bitmap?
 }
 
+/** Thrown by a [PageFilter] that cannot take a page: its chain falls back, for [why]. */
+internal class PageRefused(val why: Fallback) : RuntimeException("Page refused: $why")
+
 /**
  * A model of a chain that runs on a page: [index] in the chain, on an input of [pixels], never
  * reduced. Where its output would pass the output cap ([PageLimits.maxOutputPixels]): [half],
- * its 2x choice ([ModelCatalog.twoX]) runs in its place; [fallback], the fallback 2x model
+ * its 2x choice ([Models.twoX]) runs in its place; [fallback], the fallback 2x model
  * ([Oversize.TwoX]); [shrunk], its output is reduced evenly to the cap as it is made
  * ([TileEngine.Shrink]).
  */
@@ -214,11 +218,11 @@ data class ChainModel(val step: AiStep, val scale: Int, val half: Boolean = fals
         get() = if (scale > 1) AiStep.UPSCALE else AiStep.ARTIFACTS
 
     companion object {
-        fun of(m: AiModel) = ChainModel(m.step, m.scale, ModelCatalog.twoX(m) != null)
+        fun of(m: AiModel) = ChainModel(m.step, m.scale, Models.twoX(m) != null)
 
         /** [m] with [over] in its oversize: its 2x choice where it has one that is not [blocked] ([ReaderAi]). */
         fun of(m: AiModel, over: Oversize, blocked: (AiModel) -> Boolean): ChainModel =
-            ChainModel(m.step, m.scale, ModelCatalog.twoX(m)?.let { !blocked(it) } == true, over)
+            ChainModel(m.step, m.scale, Models.twoX(m)?.let { !blocked(it) } == true, over)
     }
 }
 
@@ -342,7 +346,11 @@ internal object AiPages {
                     TileEngine.held(hold, canceled, clock)
                     val t0 = clock()
                     val g = gray ?: GrayPages.isGray(page).also { gray = it }
-                    val out = Cancellation.during(canceled) { filter.apply(page, g, canceled) }
+                    val out = try {
+                        Cancellation.during(canceled) { filter.apply(page, g, canceled) }
+                    } catch (e: PageRefused) {
+                        return ChainRun(null, e.why, ran, clock() - start)
+                    }
                     val ms = clock() - t0
                     spent += ms
                     if (out == null) continue
@@ -556,10 +564,10 @@ internal object AiPages {
 
     /**
      * What runs step [s] in place of its model of [chain] (seen as [models]): its 2x choice
-     * ([ModelCatalog.twoX]) or the fallback 2x model ([Oversize.TwoX]); null for the model itself.
+     * ([Models.twoX]) or the fallback 2x model ([Oversize.TwoX]); null for the model itself.
      */
     fun alternateOf(chain: List<AiModel>, models: List<ChainModel>, s: ChainStep): AiModel? = when {
-        s.half -> ModelCatalog.twoX(chain[s.index])
+        s.half -> Models.twoX(chain[s.index])
         s.fallback -> (models.getOrNull(s.index)?.over as? Oversize.TwoX)?.model
         else -> null
     }

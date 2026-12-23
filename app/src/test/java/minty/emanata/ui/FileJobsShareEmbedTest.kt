@@ -21,11 +21,13 @@ import minty.emanata.meta.BookMetadata
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.DavFs
 import minty.emanata.net.FakeDavServer
+import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.FakeRemoteFs.Change
 import minty.emanata.net.FakeSmbFiles
 import minty.emanata.net.FakeSmbServer
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
@@ -172,6 +174,31 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
         assertEquals(TIME, on("Book.cbz").lastModified())
         assertEquals("2.jpg", cover())
         assertNotEquals(first, idOf(path))
+    }
+
+    /** A share that keeps the time it is told, as SMB does, and another place showing its folder, as another device is. */
+    @Test
+    fun aBookEmbeddedAgainIsSeenAsChangedElsewhereWhateverItsSize() {
+        val shares = listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2"))
+        Remotes.serve(shares) {
+            object : RemoteFs by fake {
+                override fun setModified(path: String, time: Long) {
+                    File(share, path).setLastModified(time)
+                }
+            }
+        }
+        val path = book()
+        fun elsewhere() = Remotes.list("/net/s2/Shelf").single().let { it.length() to BookIds.of(it) }
+        val seen = ArrayList<Pair<Long, BookId>>()
+        // The last at the size of the second, two writes later.
+        for (cover in listOf("1.jpg", "2.jpg", null, "3.jpg")) {
+            assertTrue(embed(path, data = rtl.copy(cover = cover)) is FileWork.Outcome.Done)
+            seen += elsewhere()
+            assertEquals("$cover", BookIds.peek(on("Book.cbz")), seen.last().second)
+        }
+        assertEquals("of one size", 1, listOf(seen[0], seen[1], seen[3]).map { it.first }.toSet().size)
+        assertEquals("different books", 4, seen.map { it.second }.toSet().size)
+        assertEquals(TIME + 4 * 2_000, on("Book.cbz").lastModified())
     }
 
     @Test

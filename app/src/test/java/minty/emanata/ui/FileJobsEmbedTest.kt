@@ -141,7 +141,7 @@ class FileJobsEmbedTest {
         assertTrue(comicInfo(book).contains("<Title>Sample</Title>"))
         ZipFile(book).use { z -> for ((name, bytes) in pages) assertArrayEquals(bytes, z.getInputStream(z.getEntry(name)).readBytes()) }
         assertEquals(1, ZipInputStream(book.inputStream()).use { z -> generateSequence { z.nextEntry }.count { it.name == "ComicInfo.xml" } })
-        assertEquals(time, book.lastModified())
+        assertEquals(time + 2_000, book.lastModified())
         assertTrue(library.isFavorite(now))
         assertEquals(setOf(1), library.hiddenPages(now))
         assertEquals(2, library.historyFor(now)!!.page)

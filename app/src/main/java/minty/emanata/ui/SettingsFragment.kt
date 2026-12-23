@@ -118,14 +118,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
             val withPasswords = exportPasswords
             lifecycleScope.launch {
                 // Sealing share passwords takes a moment.
-                val ok = withContext(AppDispatchers.io) {
+                val failure = withContext(AppDispatchers.io) {
                     runCatching {
                         app.contentResolver.openOutputStream(uri, "wt")!!.use {
                             it.write(Backup.export(app, withPasswords).toByteArray(Charsets.UTF_8))
                         }
-                    }.isSuccess
+                    }.exceptionOrNull()
                 }
-                toast(if (ok) R.string.backup_done else R.string.op_failed)
+                if (failure == null) return@launch toast(R.string.backup_done)
+                Toast.makeText(requireContext(), FileProblemText.failed(requireContext(), getString(R.string.backup_failed), failure), Toast.LENGTH_LONG).show()
             }
         }
 

@@ -278,7 +278,7 @@ The **duplicate file finder** lists bit-identical copies, SHA-256 verified.
 
 - Each is shown as one cover with every place a copy is.
 - **Keep one of each** selects all copies but the first. It never selects images: folders of images that are chapters share blank and credits pages, and each needs its own.
-- What you ticked stays ticked when the screen turns.
+- What you ticked stays ticked when the screen turns. After a change of dark mode, font size or language the search runs again, and ticks it again as it finds it.
 - Spread two fingers on it to peek.
 
 ### Similar books

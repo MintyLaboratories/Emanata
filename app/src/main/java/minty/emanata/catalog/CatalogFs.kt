@@ -211,6 +211,8 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     override fun hasPages(path: String): Boolean = keptBook(path)?.pages != null
 
+    override fun hasFile(path: String): Boolean = keptBook(path)?.let { it.original == null } != true
+
     override fun pageCount(path: String): Int = keptBook(path)?.pages?.count ?: -1
 
     override fun identity(path: String): String? = keptBook(path)?.takeIf { it.pages != null }?.let { book ->

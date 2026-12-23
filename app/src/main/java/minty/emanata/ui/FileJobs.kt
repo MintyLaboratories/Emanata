@@ -390,7 +390,7 @@ internal class FileJobs(
         val dir = File(targetDir)
         val missing = generateSequence(dir) { it.parentFile }.takeWhile { !it.exists() }.toList()
         val near = missing.lastOrNull()?.parentFile ?: dir
-        if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw FileProblem(FileProblem.Kind.NOT_MADE, dir.name)
         val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p, largeOk)
         val copy = (outcome as? FileWork.Outcome.Done)?.path

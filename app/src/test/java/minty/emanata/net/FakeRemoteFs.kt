@@ -212,6 +212,31 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         }
     }
 
+    /** True to act as a server that copies files itself, [COPY_BYTES] at a time. */
+    @Volatile
+    var copies = false
+
+    override fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean {
+        if (!copies) return false
+        return stepped("copy $from $to") {
+            checkWrite(Change.CREATE)
+            RandomAccessFile(at(from), "r").use { input ->
+                at(to).outputStream().use { out ->
+                    val buffer = ByteArray(COPY_BYTES)
+                    var at = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        out.write(buffer, 0, n)
+                        at += n
+                        progress(at)
+                    }
+                }
+            }
+            true
+        }
+    }
+
     override fun rename(from: String, to: String) = stepped("rename $from $to") {
         checkWrite(Change.RENAME)
         checkLength(to)
@@ -238,6 +263,9 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     companion object {
         /** The bytes [create] writes at a time. */
         const val WRITE_BYTES = 64 * 1024
+
+        /** The bytes [copy] copies at a time. */
+        const val COPY_BYTES = 4 shl 20
 
         /**
          * False when [step]'s call [what] only reads: lost once made, it leaves the share, and the

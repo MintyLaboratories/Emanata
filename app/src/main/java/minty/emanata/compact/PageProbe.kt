@@ -161,11 +161,12 @@ object PageProbe {
     }
 
     /**
-     * Width and height of a page as it is shown, by its header: [sizeOf], an AVIF or HEIF turned
+     * Width and height of a page as it is shown, by its header: [sizeOf], an AVIF, HEIF or TIFF turned
      * as it says; null where its metadata may turn or crop it otherwise.
      */
     fun shownSize(bytes: ByteArray): IntArray? = when (ImageKind.sniff(bytes)) {
         ImageKind.AVIF, ImageKind.HEIF -> AvifPreview.shownSize(bytes)
+        ImageKind.TIFF -> Tiff.size(Tiff.ByteInput(bytes))
         ImageKind.PNG -> if (pngChunk(bytes, "eXIf") != null) null else sizeOf(bytes)
         ImageKind.WEBP -> if (type(bytes, 12) == "VP8X" && bytes.size > 20 && bytes[20].toInt() and VP8X_EXIF != 0) null else sizeOf(bytes)
         else -> sizeOf(bytes)

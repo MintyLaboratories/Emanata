@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import android.widget.SeekBar
 import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -323,5 +325,20 @@ class ViewerActivityRollOnTest {
         Prefs(context).resumeMode = ResumeMode.YES
         library.addHistory(HistoryItem(second.absolutePath, second.name, 2, 3, 1L, bookId(second)))
         rollOn()
+    }
+
+    @Test
+    fun aJumpAheadShowsATallPageFromItsTop() {
+        val viewer = launch(book(tmp.newFolder("alone"), "c.cbz", pages = 9, seed = 3))
+        val strip = viewer.strip()
+        val lm = strip.layoutManager as LinearLayoutManager
+        val seek = viewer.findViewById<SeekBar>(R.id.viewer_seek)
+        for (page in listOf(6, 2, 7)) {
+            shadowOf(seek).onSeekBarChangeListener.onProgressChanged(seek, page, true)
+            idle()
+            assertEquals("page $page", page to 0, lm.findFirstVisibleItemPosition() to lm.findViewByPosition(page)!!.top)
+            assertTrue(lm.findViewByPosition(page)!!.height > strip.height)
+            assertEquals(page, seek.progress)
+        }
     }
 }

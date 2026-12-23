@@ -7,6 +7,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.files.NoJpegXl
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
+import minty.emanata.reader.NestedArchives
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -31,9 +32,9 @@ class FileProblemTextTest {
     fun storageErrorsAreToldWhicheverCallThrowsThem() {
         val path = "/storage/0000/A b/book.cbz"
         // As streams, new files and moves tell them.
-        assertEquals("Not enough space there", text(IOException("write failed: ENOSPC (No space left on device)")))
-        assertEquals("Not enough space there", text(IOException("No space left on device")))
-        assertEquals("Not enough space there", text(FileSystemException(path, null, "No space left on device")))
+        assertEquals("Not enough free space", text(IOException("write failed: ENOSPC (No space left on device)")))
+        assertEquals("Not enough free space", text(IOException("No space left on device")))
+        assertEquals("Not enough free space", text(FileSystemException(path, null, "No space left on device")))
         assertEquals("Not allowed there", text(FileNotFoundException("$path: open failed: EACCES (Permission denied)")))
         assertEquals("Not allowed there", text(AccessDeniedException(path)))
         assertEquals("Not found", text(FileNotFoundException("$path: open failed: ENOENT (No such file or directory)")))
@@ -43,7 +44,7 @@ class FileProblemTextTest {
 
     @Test
     fun whatCausedAFailureIsTold() {
-        assertEquals("Not enough space there", text(IOException("copy", IOException("write failed: ENOSPC (No space left on device)"))))
+        assertEquals("Not enough free space", text(IOException("copy", IOException("write failed: ENOSPC (No space left on device)"))))
         assertEquals("Not enough memory", text(IOException("x", OutOfMemoryError("Failed to allocate"))))
         assertEquals("In use; try again later", text(IllegalStateException("x", ChangeRefused(ChangeRefused.Why.IN_USE))))
         // A cause that leads back to itself ends.
@@ -70,8 +71,26 @@ class FileProblemTextTest {
 
     @Test
     fun aNewFolderSaysWhyItCouldNotBeMade() {
-        assertEquals("Not enough space there", FolderBrowser.newFolderFailure(context, ChangeRefused(ChangeRefused.Why.FULL)))
+        assertEquals("Not enough free space there", FolderBrowser.newFolderFailure(context, ChangeRefused(ChangeRefused.Why.FULL)))
         assertEquals("New is in a read-only location", FolderBrowser.newFolderFailure(context, FileProblem(FileProblem.Kind.READ_ONLY, "New")))
         assertEquals("Couldn't make the folder", FolderBrowser.newFolderFailure(context, IOException("x")))
+    }
+
+    @Test
+    fun fullStorageIsToldInOneWayAndAsElsewhereOnlyOnAShare() {
+        assertEquals("Not enough free space", text(ChangeRefused(ChangeRefused.Why.DEVICE_FULL)))
+        assertEquals("Not enough free space there", text(ChangeRefused(ChangeRefused.Why.FULL)))
+        assertEquals("Not enough free space to open this book", text(NestedArchives.StorageException("x")))
+    }
+
+    @Test
+    fun whatFailedIsToldWithItsReasonWhereThereIsOne() {
+        assertEquals("Couldn't save the backup: Not enough free space", FileProblemText.failed(context, "Couldn't save the backup", IOException("No space left on device")))
+        assertEquals("Couldn't save the backup", FileProblemText.failed(context, "Couldn't save the backup", IOException("x")))
+        // One that only says again that it failed is none; what caused it may be.
+        val notDeleted = FileProblem(FileProblem.Kind.NOT_DELETED, "Book.cbz")
+        assertEquals("Couldn't delete 1 file", FileProblemText.failed(context, "Couldn't delete 1 file", notDeleted))
+        notDeleted.initCause(AccessDeniedException("/storage/0000/Book.cbz"))
+        assertEquals("Couldn't delete 1 file: Not allowed there", FileProblemText.failed(context, "Couldn't delete 1 file", notDeleted))
     }
 }

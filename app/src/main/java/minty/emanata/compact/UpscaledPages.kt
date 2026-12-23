@@ -46,7 +46,7 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
 
     private fun put(key: String, bytes: ByteArray, suffix: String): Page {
         dir.mkdirs()
-        if (free(dir) - bytes.size < Compactor.SPARE_BYTES) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (free(dir) - bytes.size < Compactor.SPARE_BYTES) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         val temp = File(dir, "$key$TEMP")
         try {
             FileOutputStream(temp).use { out ->

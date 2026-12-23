@@ -2,6 +2,9 @@ package minty.emanata.reader
 
 import android.app.Application
 import android.graphics.Bitmap
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import minty.emanata.compact.PageProbe
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -111,5 +114,38 @@ class DecodersTiffTest {
         bytes[entry + 9] = 4
         val e = org.junit.Assert.assertThrows(DecodeException::class.java) { Decoders.decode(bytes, Target.NATIVE) }
         assertEquals("TIFF compression CCITT G4 is not supported", e.message)
+    }
+
+    /** An uncompressed 2 x 3 gray TIFF of [pixels], with an Orientation tag of [orientation]. */
+    private fun gray(orientation: Int, pixels: ByteArray): ByteArray {
+        val tags = listOf(256 to 2, 257 to 3, 258 to 8, 259 to 1, 262 to 1, 273 to 8, 274 to orientation, 277 to 1, 278 to 3, 279 to 6)
+        val out = ByteBuffer.allocate(16 + 2 + tags.size * 12 + 4).order(ByteOrder.LITTLE_ENDIAN)
+        out.put("II".toByteArray()).putShort(42).putInt(16).put(pixels).position(16)
+        out.putShort(tags.size.toShort())
+        for ((tag, value) in tags) out.putShort(tag.toShort()).putShort(4).putInt(1).putInt(value)
+        return out.putInt(0).array()
+    }
+
+    @Test
+    fun aPageIsSizedAndShownTurnedAsItsOrientationTagSays() {
+        // Stored as the rows 0 1 / 2 3 / 4 5, told apart by their gray.
+        val pixels = ByteArray(6) { (it * 40).toByte() }
+        val shown = mapOf(
+            1 to listOf(listOf(0, 1), listOf(2, 3), listOf(4, 5)), 2 to listOf(listOf(1, 0), listOf(3, 2), listOf(5, 4)),
+            3 to listOf(listOf(5, 4), listOf(3, 2), listOf(1, 0)), 4 to listOf(listOf(4, 5), listOf(2, 3), listOf(0, 1)),
+            5 to listOf(listOf(0, 2, 4), listOf(1, 3, 5)), 6 to listOf(listOf(4, 2, 0), listOf(5, 3, 1)),
+            7 to listOf(listOf(5, 3, 1), listOf(4, 2, 0)), 8 to listOf(listOf(1, 3, 5), listOf(0, 2, 4)),
+            // Not one of them: as stored.
+            9 to listOf(listOf(0, 1), listOf(2, 3), listOf(4, 5))
+        )
+        for ((orientation, rows) in shown) {
+            val bytes = gray(orientation, pixels)
+            val file = temp.newFile("$orientation.tif").apply { writeBytes(bytes) }
+            val size = listOf(rows[0].size, rows.size)
+            for (told in listOf(Decoders.size(bytes), Decoders.size(file), PageProbe.shownSize(bytes))) assertEquals("$orientation", size, told!!.toList())
+            for (bitmap in listOf(Decoders.decode(bytes, Target.NATIVE), Decoders.decode(file, Target.NATIVE))) {
+                assertEquals("$orientation", rows, (0 until bitmap.height).map { y -> (0 until bitmap.width).map { x -> (bitmap.getPixel(x, y) and 0xFF) / 40 } })
+            }
+        }
     }
 }

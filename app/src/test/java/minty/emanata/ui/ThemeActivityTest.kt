@@ -22,6 +22,8 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import java.io.IOException
+import java.io.OutputStream
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.testing.idleUntil
@@ -613,5 +615,20 @@ class ThemeActivityTest {
             assertEquals(query, listOf("pref_theme"), SettingsSearch.find(index, query).map { it.key }.filter { it == "pref_theme" })
         }
         assertEquals(RuntimeEnvironment.getApplication().getString(R.string.pref_theme), SettingsSearch.find(index, "strawberry").first().title.toString())
+    }
+
+    @Test
+    fun anExportThatFailsSaysWhy() {
+        val activity = open().get()
+        activity.findViewById<View>(R.id.theme_export).performClick()
+        val asked = shadowOf(activity).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/Infinity.json")
+        shadowOf(activity.contentResolver).registerOutputStream(uri, object : OutputStream() {
+            override fun write(b: Int) = throw IOException("write failed: ENOSPC (No space left on device)")
+        })
+        ShadowToast.reset()
+        activity.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+        idleUntil("the outcome told") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals("Couldn't export the theme: Not enough free space", ShadowToast.getTextOfLatestToast())
     }
 }

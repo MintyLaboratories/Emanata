@@ -14,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -38,6 +40,7 @@ import minty.emanata.data.StorageRoots
 import minty.emanata.data.Thrift
 import minty.emanata.data.Thumbs
 import minty.emanata.data.withDetectedDirection
+import minty.emanata.files.DeviceSpace
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
 import minty.emanata.net.RemoteFile
@@ -71,6 +74,8 @@ import java.util.concurrent.atomic.AtomicReference
  * and a way to stop, and none of them is ever selected for you. In a share folder
  * ([Prefs.similarShares]) everything is read only and nothing can be deleted. The search and
  * what is ticked go on through a rotation and a resized window, which the manifest leaves to this screen.
+ * Made again for anything else (dark mode, font size, language), it searches again and ticks what was
+ * ticked as it is listed ([CleanupTicks]).
  */
 class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
@@ -108,6 +113,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     private var mode = MODE_DUPES
     private val rows = ArrayList<Row>()
     private val selected = LinkedHashSet<String>()
+    private lateinit var ticks: CleanupTicks
     private lateinit var adapter: CleanAdapter
 
     /** True while files are read for either section: the bar shows progress. */
@@ -160,6 +166,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         super.onCreate(savedInstanceState)
         library = Library(this)
         prefs = Prefs(this)
+        ticks = ViewModelProvider(this)[CleanupTicks::class.java]
         setContentView(R.layout.activity_cleanup)
 
         mode = if (intent.getStringExtra(EXTRA_MODE) == MODE_LARGE) MODE_LARGE else MODE_DUPES
@@ -226,6 +233,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     override fun onDestroy() {
         super.onDestroy()
         stopped = true
+        ticks.waiting += selected
         pinch.overlay.hide()
         if (isFinishing) SimilarStore.of(applicationContext.cacheDir).release()
     }
@@ -296,6 +304,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     private fun show(found: List<Row>) {
         rows.clear()
         rows.addAll(found)
+        tickAgain()
         progress.visibility = View.GONE
         empty.setText(R.string.cleanup_nothing)
         updateEmpty()
@@ -476,6 +485,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         rows.removeAll { it is Row.Similar || (it is Row.Section && it.similar) }
         rows.addAll(found)
         forget(deleted)
+        tickAgain()
         val why = skipWhy.get()
         val skipped = if (why != null) result.unreadShares + unknown.get() else 0
         similarMetered = why == NetPolicy.Why.METERED && skipped > 0
@@ -559,11 +569,21 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
      */
     private fun selectExtras() {
         selected.clear()
+        ticks.waiting.clear()
         if (readOnly) return
         val (images, books) = rows.filterIsInstance<Row.Group>().partition { g -> g.files.any { Formats.typeOf(it.name) == EntryType.IMAGE } }
         for (group in books) group.files.drop(1).forEach { selected.add(it.absolutePath) }
         if (images.isNotEmpty()) Toast.makeText(this, R.string.dupes_images_left, Toast.LENGTH_LONG).show()
         adapter.notifyDataSetChanged()
+        updateDeleteButton()
+    }
+
+    /** Ticks the files listed now that were ticked before the screen was made again; never one not listed. */
+    private fun tickAgain() {
+        if (ticks.waiting.isEmpty()) return
+        val back = sizes().keys.filter { it in ticks.waiting }
+        selected += back
+        ticks.waiting -= back.toSet()
         updateDeleteButton()
     }
 
@@ -611,11 +631,14 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     private fun deletePaths(paths: List<String>) {
         lifecycleScope.launch {
             val app = applicationContext
+            val failures = LinkedHashMap<String, Throwable>()
             val deleted = withContext(AppDispatchers.io) {
-                paths.filter { File(it).delete() }.toSet().onEach { BookCaches.deleted(app, library, it) }
+                for (path in paths) runCatching { DeviceSpace.remove(path) }.onFailure { failures[path] = it }
+                (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
             }
-            if (deleted.size < paths.size) {
-                Toast.makeText(this@CleanupActivity, R.string.op_failed, Toast.LENGTH_SHORT).show()
+            if (failures.isNotEmpty()) {
+                val what = resources.getQuantityString(R.plurals.delete_selected_failed, failures.size, failures.size)
+                Toast.makeText(this@CleanupActivity, FileProblemText.failed(this@CleanupActivity, what, failures.values.first()), Toast.LENGTH_LONG).show()
             }
             selected.removeAll(deleted)
             this@CleanupActivity.deleted.addAll(deleted)
@@ -823,4 +846,9 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         private const val MAX_DEPTH = 12
         private const val LARGEST_COUNT = 100
     }
+}
+
+/** The files ticked on a [CleanupActivity] made again since, until its new search lists them. */
+class CleanupTicks : ViewModel() {
+    val waiting = LinkedHashSet<String>()
 }

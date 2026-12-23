@@ -34,6 +34,9 @@ interface RemoteFs : Closeable {
     /** True when [path] is a book whose pages come apart from its file ([pages]); asks nothing. */
     fun hasPages(path: String): Boolean = false
 
+    /** False when [path] is a book known to come as pages only, with no file to copy, send or convert; asks nothing. */
+    fun hasFile(path: String): Boolean = true
+
     /** The pages of book [path] where the share serves them apart from its file; null where it does not. */
     fun pages(path: String): RemotePages? = null
 
@@ -122,8 +125,11 @@ class ChangeRefused(val why: Why, message: String? = null, val name: String? = n
         /** The share takes no changes. */
         READ_ONLY,
 
-        /** No room left. */
+        /** No room left on the share. */
         FULL,
+
+        /** No room left on the device's own storage, which the change passes through or ends on. */
+        DEVICE_FULL,
 
         /** The server takes no file this large. */
         TOO_LARGE,

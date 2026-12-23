@@ -13,7 +13,8 @@ import java.nio.charset.Charset
  * Reads a tar/cbt archive (via Apache Commons Compress). [TarFile] indexes the
  * headers once and then seeks straight to an entry's data, so pages open in any order.
  * Read [latin1] (for [NameCharset.AUTO]), names are read again in the charset found in them.
- * A hard link reads as the file it names, as tar stores a file's further names.
+ * A hard link reads as the file it names, as tar stores a file's further names; so does a
+ * symbolic link to a file in the archive. One that leads elsewhere reads as empty.
  */
 class TarReader(
     private val tar: TarFile,
@@ -31,7 +32,7 @@ class TarReader(
         channel as? RemoteChannel
     )
 
-    /** Whose data each entry has: its own, or that of the file it is a hard link to. */
+    /** Whose data each entry has: its own, or that of the file it is a link to. */
     private val native: List<TarArchiveEntry>
 
     override val entries: List<ArchiveEntry>
@@ -43,10 +44,12 @@ class TarReader(
             val files = tar.entries.filter { it.isFile }
             val byName = HashMap<String, TarArchiveEntry>()
             // A link names a file stored before it.
-            native = files.map { e ->
-                val held = if (e.isLink && e.size == 0L) byName[memberName(e.linkName)] ?: e else e
-                held.also { byName[memberName(e.name)] = it }
+            val held = files.map { e ->
+                val file = if (e.isLink && e.size == 0L) byName[memberName(e.linkName)] ?: e else e
+                file.also { byName[memberName(e.name)] = it }
             }
+            // A symbolic link may name a file stored after it, or another link.
+            native = held.map { e -> generateSequence(e) { if (it.isSymbolicLink) byName[pointedTo(it)] else null }.take(MAX_LINKS).last() }
             val names = files.map { it.name }
             val (read, found) = if (latin1) NameCharset.fromLatin1(names) else names to charset
             nameCharset = found
@@ -78,6 +81,21 @@ class TarReader(
     }
 
     private companion object {
+        /** Symbolic links followed from one to the next at most: they may lead in a circle. */
+        const val MAX_LINKS = 8
+
+        /** The member name symbolic link [e] points to, from its own folder; one no member has when it leads out of the archive. */
+        fun pointedTo(e: TarArchiveEntry): String {
+            if (e.linkName.startsWith("/")) return ""
+            val path = ArrayList(memberName(e.name).split('/').dropLast(1))
+            for (part in e.linkName.split('/')) when (part) {
+                "", "." -> Unit
+                ".." -> if (path.removeLastOrNull() == null) return ""
+                else -> path += part
+            }
+            return path.joinToString("/")
+        }
+
         fun memberName(name: String): String = name.removePrefix("./")
 
         fun tarFile(file: File, encoding: String): TarFile = try {

@@ -472,7 +472,7 @@ class ModelsActivity : ThemedActivity() {
         try {
             pick.launch(arrayOf("*/*"))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.op_failed, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.no_file_picker, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -798,7 +798,7 @@ class ModelsActivity : ThemedActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.op_failed, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
         }
     }
 

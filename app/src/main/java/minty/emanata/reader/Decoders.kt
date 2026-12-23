@@ -1038,7 +1038,7 @@ object Decoders {
 
     // ------------------------------------------------------------------ TIFF
 
-    /** The first page, point-sampled under [capPixels]; JPEG strips and tiles go to the platform decoder. */
+    /** The first page, point-sampled under [capPixels] and turned as its Orientation tag says; JPEG strips and tiles go to the platform decoder. */
     private fun decodeTiff(input: Tiff.Input, capPixels: Long): Bitmap {
         val page = Tiff.page(input)
         val sample = capSample(page.width, page.height, capPixels)
@@ -1052,7 +1052,7 @@ object Decoders {
             throw t
         }
         bitmap.setHasAlpha(page.hasAlpha)
-        return bitmap
+        return OrientedRegions.turned(bitmap, Tiff.orientation(input))
     }
 
     /** One JPEG strip or tile, reduced by [sample] inside libjpeg-turbo as the cap asks. */

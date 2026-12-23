@@ -242,6 +242,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   1. It copies.
   2. It checks each file's size and reads it back to compare its CRC-32. A file that changed at its source while it was read fails the move; the original stays.
   3. It deletes what it copied from the source, each file only while its size and time are as they were. One changed since stays, with the folder it is in, and the message names it.
+- A plain copy checks each file's size, and fails when the file changed while it was copied: always for one on the device, from 8 MB on for one on a share, also when the server copies it itself. An online book is not looked at again.
 - A file written to an SMB share counts as copied once the server was asked to store it on its disk, so a power cut there does not lose what a move then deletes. WebDAV has no such request.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
@@ -884,3 +885,5 @@ Books found nowhere are listed for review before anything is forgotten.
 
 - Books last seen in a location not reachable now (a share offline, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
 - Also unticked: a book whose path holds another file now, and one whose place is not known.
+- Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
+- Each unticked book says why.

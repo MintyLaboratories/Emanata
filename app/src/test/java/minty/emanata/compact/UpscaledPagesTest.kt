@@ -91,7 +91,7 @@ class UpscaledPagesTest {
         pages.put(first, ByteArray(100))
         free = Compactor.SPARE_BYTES + 99
         val refused = assertThrows(ChangeRefused::class.java) { pages.put(keyOf(page, "b"), ByteArray(100)) }
-        assertEquals(ChangeRefused.Why.FULL, refused.why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, refused.why)
         assertNotNull(pages.get(first))
         assertEquals(100L, pages.bytes(setOf(first)))
         assertEquals("another book's", 0L, pages.bytes(setOf(keyOf(page, "b"))))

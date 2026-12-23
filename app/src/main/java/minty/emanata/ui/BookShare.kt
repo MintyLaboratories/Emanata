@@ -29,6 +29,7 @@ import minty.emanata.data.ShareChoice
 import minty.emanata.data.Thumbs
 import minty.emanata.files.BookUris
 import minty.emanata.files.SharingService
+import minty.emanata.net.Remotes
 import minty.emanata.reader.Fit
 import minty.emanata.reader.Target
 import minty.emanata.util.AppDispatchers
@@ -70,9 +71,9 @@ internal class BookShare(
         val coverImage = view.findViewById<ImageView>(R.id.share_cover_image)
         val coverProgress = view.findViewById<View>(R.id.share_cover_progress)
         val coverNote = view.findViewById<TextView>(R.id.share_cover_none)
-        // A folder has no file to send: its title and cover only.
-        val folder = entry.isDir
-        if (folder) view.findViewById<View>(R.id.share_file_row).visibility = View.GONE
+        // A folder, or an online book of pages only, has no file to send: its title and cover only.
+        val noFile = !hasFile(entry)
+        if (noFile) view.findViewById<View>(R.id.share_file_row).visibility = View.GONE
         view.findViewById<TextView>(R.id.share_title_text).text = title
         view.findViewById<ImageView>(R.id.share_file_icon).apply {
             setImageResource(EntryIcons.iconFor(entry))
@@ -82,7 +83,7 @@ internal class BookShare(
             if (entry.size > 0) "${entry.name}\n${FileUtils.formatSize(activity, entry.size)}" else entry.name
         titleCheck.isChecked = last.title
         coverCheck.isChecked = last.cover
-        fileCheck.isChecked = last.file && !folder
+        fileCheck.isChecked = last.file && !noFile
         for ((row, check) in listOf(R.id.share_title_row to titleCheck, R.id.share_cover_row to coverCheck, R.id.share_file_row to fileCheck)) {
             view.findViewById<View>(row).setOnClickListener { if (check.isEnabled) check.toggle() }
         }
@@ -168,7 +169,7 @@ internal class BookShare(
             val choice = picked()
             if (!choice.any) return@setOnClickListener
             // A missing cover leaves the choice as it was for books that have one; a folder, the file's.
-            prefs.shareChoice = choice.copy(cover = if (coverFound) choice.cover else last.cover, file = if (folder) last.file else choice.file)
+            prefs.shareChoice = choice.copy(cover = if (coverFound) choice.cover else last.cover, file = if (noFile) last.file else choice.file)
             send.isEnabled = false
             val coverMade = if (choice.cover) cover() else null
             sending = activity.lifecycleScope.launch {
@@ -179,9 +180,8 @@ internal class BookShare(
                 sent = true
                 onSent()
                 dialog.dismiss()
-                val fileUri = if (choice.file) withContext(AppDispatchers.io) { runCatching { BookUris.of(app, entry.path) }.getOrNull() } else null
-                if (choice.file && fileUri == null) {
-                    Toast.makeText(activity, R.string.op_failed, Toast.LENGTH_SHORT).show()
+                val fileUri = if (!choice.file) null else withContext(AppDispatchers.io) { runCatching { BookUris.of(app, entry.path) } }.getOrElse { error ->
+                    notSent(1, error)
                     return@launch
                 }
                 if (choice.cover && coverUri == null) {
@@ -208,7 +208,7 @@ internal class BookShare(
         val view = activity.layoutInflater.inflate(R.layout.dialog_share_book, null)
         val res = activity.resources
         val titles = entries.map { titleOf(it) }
-        val books = entries.filter { !it.isDir }
+        val books = entries.filter(::hasFile)
         val last = prefs.shareChoice
         val titleCheck = view.findViewById<CompoundButton>(R.id.share_title_check)
         val coverCheck = view.findViewById<CompoundButton>(R.id.share_cover_check)
@@ -292,10 +292,9 @@ internal class BookShare(
                 onSent()
                 dialog.dismiss()
                 val files = if (!choice.file) emptyList() else withContext(AppDispatchers.io) {
-                    runCatching { BookUris.all(app, books.map { it.path }) }.getOrNull()
-                }
-                if (files == null) {
-                    Toast.makeText(activity, R.string.op_failed, Toast.LENGTH_SHORT).show()
+                    runCatching { BookUris.all(app, books.map { it.path }) }
+                }.getOrElse { error ->
+                    notSent(books.size, error)
                     return@launch
                 }
                 if (choice.cover && covers.size < entries.size) {
@@ -311,6 +310,15 @@ internal class BookShare(
                 runCatching { activity.startActivity(Intent.createChooser(intent, null)) }
             }
         }
+    }
+
+    /** True when [entry] is a book with a file: no folder, nor an online book of pages only. */
+    private fun hasFile(entry: BookEntry): Boolean = !entry.isDir && Remotes.hasFile(entry.path)
+
+    /** Says that the files of [count] books could not be shared, and why where [error] tells. */
+    private fun notSent(count: Int, error: Throwable) {
+        val what = activity.resources.getQuantityString(R.plurals.share_files_failed, count)
+        Toast.makeText(activity, FileProblemText.failed(activity, what, error), Toast.LENGTH_LONG).show()
     }
 
     /**

@@ -263,4 +263,17 @@ class ReaderAiUpscaleTest {
         assertFalse(chain.enlarges(3000, 4200))
         assertTrue(chain.copy(over = Oversize.Main).enlarges(3000, 4200))
     }
+
+    @Test
+    fun aPageItsTwoXStandInRunsNeedsAndOpensNotTheMainUpscaler() {
+        val half = ModelCatalog.twoX(four)!!
+        install(half)
+        ai.close()
+        ai = reader(limits = PageLimits(maxOutputPixels = 30_000))
+        val made = upscale(png(60, 90), UpscaleChain(listOf(four))) as Upscaled.Made
+        assertEquals(120, made.bitmap.width)
+        assertEquals(listOf(half.bin.name), opens)
+        // A page the upscaler itself runs still needs it.
+        assertEquals(listOf(four.id), (upscale(png(30, 45), UpscaleChain(listOf(four))) as Upscaled.Missing).models.map { it.id })
+    }
 }

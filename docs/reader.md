@@ -288,6 +288,8 @@ Volume keys turn pages too.
 - **Page thumbnails:** a grid picker to jump straight to any page.
 - **Go-to-page**, from the overflow menu.
 
+In a continuous strip a jump shows the page from its top.
+
 ### Seek bar previews
 
 Hold the seek bar still for 0.4 s and a strip of numbered page previews opens above it.

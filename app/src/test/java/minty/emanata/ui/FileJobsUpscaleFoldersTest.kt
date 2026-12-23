@@ -239,7 +239,7 @@ class FileJobsUpscaleFoldersTest {
         // The folder's own volume has room all along.
         free = { if (it.startsWith(context.cacheDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
         val failed = upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Failed
-        assertEquals(ChangeRefused.Why.FULL, (failed.error as ChangeRefused).why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, (failed.error as ChangeRefused).why)
         assertEquals("no image after it", 3, ai.asked)
         assertEquals(before, contents(dir))
         assertEquals("no book of it", listOf("Card"), tmp.root.list()!!.toList())

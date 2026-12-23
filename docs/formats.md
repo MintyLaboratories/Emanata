@@ -23,6 +23,7 @@ Books that need a password do not open, whatever their format.
 
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.
 - Every image, in an archive or not, decodes through `Decoders`, which picks the decoder from the magic bytes (`ImageKind`).
+- A TIFF is shown turned as its Orientation tag says.
 - PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
 
 ### ZIP
@@ -42,7 +43,7 @@ A RAR 5 file stored as a reference to an identical one ("Save identical files as
 
 ### TAR
 
-A hard link (how tar stores a file's second name) reads as the file it names.
+A hard link (how tar stores a file's second name) reads as the file it names, as does a symbolic link to a file in the archive.
 
 ### File names
 

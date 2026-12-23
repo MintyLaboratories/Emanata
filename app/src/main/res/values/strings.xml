@@ -260,6 +260,7 @@
     <string name="docs_add">From another app…</string>
     <string name="docs_add_failed">That folder couldn\'t be added</string>
     <string name="docs_no_picker">No app here can pick a folder</string>
+    <string name="no_file_picker">No app here can pick files</string>
     <string name="docs_edit_title">Edit folder from another app</string>
     <string name="docs_remove_title">Remove folder from another app?</string>
     <string name="docs_denied">No access: add it again</string>
@@ -460,6 +461,8 @@
     <string name="missing_skipped">Not reached: %1$s. Books last seen there are kept.</string>
     <string name="missing_maybe_moved">Not ticked: it may have moved to a location not reached</string>
     <string name="missing_changed">Not ticked: another file is at this path now, maybe this book edited</string>
+    <!-- The location (a network share or memory card) could be listed, but holds no book at all; a server lists a drive it has not mounted as empty. -->
+    <string name="missing_bare">Not ticked: no books at its location now, maybe a drive is missing</string>
     <!-- %1$s: a code that tells the book apart. -->
     <string name="missing_unknown_title">Unknown book %1$s</string>
     <string name="missing_unknown_place">Not ticked: where it was isn\'t known</string>
@@ -498,6 +501,11 @@
     <plurals name="delete_selected_msg">
         <item quantity="one">Permanently delete %1$d file?</item>
         <item quantity="other">Permanently delete %1$d files?</item>
+    </plurals>
+    <!-- Alone, or followed by why: "Couldn't delete 2 files: Not allowed there". -->
+    <plurals name="delete_selected_failed">
+        <item quantity="one">Couldn\'t delete %1$d file</item>
+        <item quantity="other">Couldn\'t delete %1$d files</item>
     </plurals>
     <!-- %2$s: the size of one copy. -->
     <plurals name="dupe_group">
@@ -554,7 +562,6 @@
     <string name="similar_size_pt">%1$d × %2$d pt</string>
     <string name="cleanup_nothing">Nothing found</string>
     <string name="invalid_name">That name isn\'t allowed</string>
-    <string name="op_failed">Operation failed</string>
 
     <string name="empty_folder">Empty folder</string>
     <string name="peek_folder_empty">Nothing to show in this folder</string>
@@ -568,7 +575,7 @@
     <string name="error_open">Can\'t open this file</string>
     <!-- Shown as the book opens, and in its details below the number of pages. -->
     <string name="book_incomplete">Part of this book couldn\'t be read, so pages may be missing</string>
-    <string name="error_open_storage">Not enough free storage to open this book</string>
+    <string name="error_open_storage">Not enough free space to open this book</string>
     <string name="grant_access">Grant access</string>
     <string name="no_file_access">No access to files</string>
     <string name="all_files_access">Emanata needs access to all files to open comic folders anywhere on your device</string>
@@ -725,6 +732,11 @@
     <string name="share_cover">Cover</string>
     <string name="share_cover_failed">The cover couldn\'t be made</string>
     <string name="share_cover_left_out">The cover couldn\'t be made, so it\'s left out</string>
+    <!-- Sending books' files to another app failed. Alone, or followed by why: "Couldn't share the file: Not enough free space". -->
+    <plurals name="share_files_failed">
+        <item quantity="one">Couldn\'t share the file</item>
+        <item quantity="other">Couldn\'t share the files</item>
+    </plurals>
     <!-- After a list of titles: how many more there are. -->
     <plurals name="share_more_titles">
         <item quantity="one">and %1$d more</item>
@@ -784,7 +796,7 @@
     <!-- %1$s: what was done, as "Moved 3 of 5 items". -->
     <string name="file_originals_left">%1$s; couldn\'t delete every original</string>
     <string name="file_canceled">Canceled; nothing was left half-written</string>
-    <!-- %1$s: why, as "Not enough space there". -->
+    <!-- %1$s: why, as "Not enough free space there". -->
     <string name="file_failed">Couldn\'t finish: %1$s</string>
     <!-- %1$s: what was done, as "Moved 3 of 5 items". -->
     <string name="file_canceled_part">%1$s, then canceled; nothing was left half-written</string>
@@ -819,7 +831,8 @@
     <string name="file_large">Large transfer on a metered connection, stopped at %1$s; start it again to confirm</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
-    <string name="file_full">Not enough space there</string>
+    <!-- On a share; "Not enough free space" says it of the device's own storage. -->
+    <string name="file_full">Not enough free space there</string>
     <string name="file_too_large">The share takes no files this large</string>
     <string name="file_bad_name">The share can\'t hold the name %1$s</string>
     <string name="file_bad_name_any">The share can\'t hold that name</string>
@@ -2258,6 +2271,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_restore">Restore backup</string>
     <string name="pref_restore_desc">Replaces the current library with the contents of a backup file</string>
     <string name="backup_done">Backup saved</string>
+    <!-- Alone, or followed by why: "Couldn't save the backup: Not enough free space". -->
+    <string name="backup_failed">Couldn\'t save the backup</string>
     <string name="backup_passwords_msg">Share passwords are sealed for this device: restored here they work at once; restored on another device, each share asks for its password when opened</string>
     <string name="backup_without_passwords">Without passwords</string>
     <string name="backup_passwords_unsealable">This device gives no ID to seal share passwords with, so the backup leaves them out: each share asks for its password when opened after a restore</string>
@@ -2869,6 +2884,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_import_failed">That file isn\'t an Emanata theme</string>
     <string name="theme_apply_failed">Couldn\'t apply this theme; Infinity is shown</string>
     <string name="theme_exported">Theme exported</string>
+    <!-- Alone, or followed by why: "Couldn't export the theme: Not enough free space". -->
+    <string name="theme_export_failed">Couldn\'t export the theme</string>
     <string name="theme_chosen">Chosen</string>
     <!-- Said by accessibility services. %1$s: a key color's name; %2$s: the color, as "dark blue, #2F3A8C". -->
     <string name="theme_light_color">%1$s, light: %2$s</string>

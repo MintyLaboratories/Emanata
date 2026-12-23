@@ -506,6 +506,9 @@ object Remotes {
     /** True when the book at [path] has its pages apart from its file ([pages]). Asks nothing. */
     fun hasPages(path: String): Boolean = quietly(path) { it.hasPages(relOf(path)) } ?: false
 
+    /** False when [path] is a catalog's book of pages only, with no file to copy, send or convert ([RemoteFs.hasFile]). Asks nothing. */
+    fun hasFile(path: String): Boolean = quietly(path) { it.hasFile(relOf(path)) } ?: true
+
     /** How many pages the book at [path] is listed with; -1 when not told. Asks nothing. */
     fun pageCount(path: String): Int = quietly(path) { it.pageCount(relOf(path)) } ?: -1
 

@@ -128,7 +128,7 @@ class AboutActivity : ThemedActivity() {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.op_failed, Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
         }
     }
 

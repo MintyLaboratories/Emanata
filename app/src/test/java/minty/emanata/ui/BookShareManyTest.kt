@@ -37,6 +37,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.util.concurrent.Semaphore
+import org.robolectric.shadows.ShadowToast
 
 /** Several items shared in one action: one dialog, one intent. */
 @RunWith(RobolectricTestRunner::class)
@@ -228,5 +229,22 @@ class BookShareManyTest {
         assertTrue(scroll.canScrollVertically(1))
         scroll.scrollBy(0, content.height)
         assertTrue(row.bottom - scroll.scrollY <= scroll.height)
+    }
+
+    @Test
+    fun filesThatCannotBeSentAreTold() {
+        // What keeps the links to them cannot be written.
+        File(context.filesDir, "shared-books/x").mkdirs()
+        Prefs(context).shareChoice = ShareChoice(title = false, cover = false, file = true)
+        val a = book("first.cbz", 100)
+        for ((entries, said) in listOf(listOf(a) to "Couldn't share the file", listOf(a, book("second.cbr", 50)) to "Couldn't share the files")) {
+            ShadowToast.reset()
+            share.show(entries)
+            idle()
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+            assertTrue(ShadowToast.getTextOfLatestToast(), ShadowToast.getTextOfLatestToast().startsWith(said))
+            assertNull(shadowOf(context).nextStartedActivity)
+        }
     }
 }

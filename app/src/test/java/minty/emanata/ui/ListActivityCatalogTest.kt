@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Looper
 import android.view.View
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +21,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
+import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
@@ -43,6 +45,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 
 /** A book of an online catalog in History: what it offers, and what is found out about it. */
 @RunWith(RobolectricTestRunner::class)
@@ -113,5 +116,38 @@ class ListActivityCatalogTest {
         assertTrue(facts.isLoaded)
         assertNull(facts.get(id))
         assertEquals(7, facts.listed(id)!!.pages)
+    }
+
+    @Test
+    fun aBookOfPagesOnlyIsNotCopiedNorConvertedAndSharesNoFile() {
+        val pagesOnly = CatalogShare.path("f", "b.cbz")
+        val each = BookPages.Each(web.https("books.example", "/p/").toString() + "{pageNumber}", "png", 7)
+        share.store.put(CatalogFolder("f", "F", share.store.get("f")!!.books + CatalogBook("b.cbz", "B", "b", pages = each), Follows.NOTHING))
+        Library(context).addHistory(HistoryItem(pagesOnly, "b.cbz", 0, 0, 2L, BookId(0xb)))
+        val activity = launch()
+        fun select(path: String) {
+            activity.recycler().findViewHolderForAdapterPosition((activity.recycler().adapter as BookAdapter).positionOf(path))!!.itemView.performLongClick()
+            activity.settle()
+        }
+        fun converts(): Boolean {
+            activity.findViewById<View>(R.id.selection_more).performClick()
+            activity.settle()
+            val menu = activity.moreMenu!!
+            return (0 until menu.childCount).any { i -> menu.getChildAt(i).tag.let { it == ListActivity.MORE_CONVERT_TAG || it in MoreAction.REBUILDS } }
+        }
+        select(path)
+        assertTrue("one with a file", activity.findViewById<View>(R.id.selection_copy).isEnabled && converts())
+        // Let go again.
+        select(path)
+        select(pagesOnly)
+        assertFalse(activity.findViewById<View>(R.id.selection_copy).isEnabled)
+        assertFalse(converts())
+        val send = activity.findViewById<View>(R.id.selection_share)
+        assertTrue(send.isEnabled)
+        send.performClick()
+        activity.settle()
+        val dialog = ShadowDialog.getShownDialogs().filterIsInstance<AlertDialog>().last { it.isShowing }
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.share_file_row)!!.visibility)
+        dialog.dismiss()
     }
 }

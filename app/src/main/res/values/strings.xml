@@ -164,6 +164,13 @@
     <string name="catalog_closed_named">%1$s does not let this book be read here: it is lent to members or private</string>
     <string name="catalog_busy">The server asked for a pause: try again later</string>
     <string name="catalog_busy_named">%1$s asked for a pause: try again later</string>
+    <!-- The app in the list of apps to share text with. -->
+    <string name="archive_link_label">Open Internet Archive link</string>
+    <string name="archive_link_none">Not an Internet Archive link</string>
+    <string name="archive_link_blocked">Link not opened: blocked on a metered connection. See Settings › Network</string>
+    <string name="archive_link_title">Open from the Internet Archive?</string>
+    <string name="archive_link_msg">This adds the Internet Archive to your libraries, then asks archive.org for what the link names.</string>
+    <string name="catalog_following">Opening the link…</string>
     <string name="share_metered">Blocked on a metered connection</string>
     <string name="share_metered_named">%1$s: blocked on a metered connection</string>
     <string name="docs_add">From another app…</string>

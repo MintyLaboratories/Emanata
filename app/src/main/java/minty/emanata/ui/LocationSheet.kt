@@ -29,6 +29,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.catalog.Catalogs
 import minty.emanata.data.Library
 import minty.emanata.data.LocationSpace
 import minty.emanata.data.Prefs
@@ -38,9 +39,7 @@ import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
-import minty.emanata.net.Share
 import minty.emanata.net.ShareKind
-import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
 
@@ -236,7 +235,7 @@ class LocationSheet : BottomSheetDialogFragment() {
     /** Adds the Internet Archive, off the main thread, then tells the [Host]. Nothing is asked of it until it is opened. */
     private fun addArchive() {
         val owner = activity ?: return
-        val share = Share(ArchiveAddress.ID, getString(R.string.catalog_archive), ArchiveAddress, "", "", speed = ShareSpeed.FAST)
+        val share = Catalogs.archive(owner)
         val app = owner.applicationContext
         owner.lifecycleScope.launch {
             withContext(NonCancellable + AppDispatchers.io) { ShareStore(app).put(share) }

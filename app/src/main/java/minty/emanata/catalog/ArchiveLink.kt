@@ -36,6 +36,9 @@ data class ArchiveLink(val item: String, val rest: String = "", val fragment: St
         return null to (pageOf(rest) ?: pageOf(fragment))
     }
 
+    /** What [unpacked] takes back. */
+    fun packed(): Array<String> = arrayOf(item, rest, fragment)
+
     private fun pageOf(text: String): Page? {
         val (kind, number, label) = PAGE.find(text)?.destructured ?: return null
         return when {
@@ -54,8 +57,12 @@ data class ArchiveLink(val item: String, val rest: String = "", val fragment: St
         fun of(text: String): ArchiveLink? = ADDRESS.findAll(text).firstNotNullOfOrNull { m ->
             // Not the end of another name or path, as in "notarchive.org" or "x.example/archive.org/…".
             val before = text.getOrNull(m.range.first - 1)
-             if (before != null && (before.isLetterOrDigit() || before in "./@-_:%")) null else parse(m.value.trimEnd('.', ',', ';', ')', ']', '\'', '!'))
+            if (before != null && (before.isLetterOrDigit() || before in "./@-_:%")) null else parse(m.value.trimEnd('.', ',', ';', ')', ']', '\'', '!'))
         }
+
+        /** The link [packed] put into [parts]; null for anything else. */
+        fun unpacked(parts: Array<String>): ArchiveLink? =
+            if (parts.size == 3 && ArchiveOrg.isItem(parts[0])) ArchiveLink(parts[0], parts[1], parts[2]) else null
 
         private fun parse(address: String): ArchiveLink? {
             if (address.length > MAX_LENGTH) return null

@@ -78,6 +78,9 @@ class FakeWeb(realAddresses: Boolean = false) : Closeable {
         pages[host + path] = answer
     }
 
+    /** What answers [host]'s [path] now, for a test to put something before it. */
+    fun answerOf(host: String, path: String): (RecordedRequest) -> MockResponse = pages.getValue(host + path)
+
     fun text(host: String, path: String, body: String, type: String = "text/plain") =
         on(host, path) { MockResponse().setHeader("Content-Type", type).setBody(body) }
 

@@ -9,8 +9,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import minty.emanata.catalog.ArchiveLink
+import minty.emanata.catalog.ArchiveOrg
 import minty.emanata.catalog.Catalog
-import minty.emanata.catalog.CatalogBook
 import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogRoot
@@ -25,7 +26,8 @@ import org.json.JSONObject
  * What the catalog screen browses, outliving a rotation; after the process ended, the levels
  * come back and are listed again. The levels lead from a top, a search or a folder opened from
  * elsewhere down to the one shown ([top]). Lists are asked for off the main thread, a level's
- * newest request alone counting; each change of what is shown counts up [changes].
+ * newest request alone counting; each change of what is shown counts up [changes]. A shared
+ * link ([ArchiveLink]) is followed to its item, whose list then tells the book to open.
  */
 class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** The catalog's share. */
@@ -67,6 +69,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         internal var next: String? = null
         internal var job: Job? = null
 
+        /** The shared link that led here, until the book it names is found. */
+        internal var link: ArchiveLink? = null
+
         val hasMore: Boolean get() = next != null
 
         /** The entries to show: those whose title holds [filter]. */
@@ -81,8 +86,14 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** Counts changes of what is shown. */
     val changes = MutableStateFlow(0L)
 
-    /** The book to open, at its path, until the screen took it: the only one of an item. */
-    val opening = MutableStateFlow<String?>(null)
+    /** A book to open: [entry], at page [page] (-1: where it was left). */
+    class Opening(val entry: CatalogEntry.Book, val page: Int = -1)
+
+    /** The book to open, until the screen took it: the only one of an item, or the one a shared link names. */
+    val opening = MutableStateFlow<Opening?>(null)
+
+    /** True while the book of a shared link is looked for ([follow]). */
+    val following: Boolean get() = top.link != null && top.failure == null
 
     /** The catalog's tops; none when it cannot be opened at all (its address to be entered again). */
     val roots: List<CatalogRoot> = Remotes.keptIn(share) { it.catalog.roots }.orEmpty()
@@ -92,12 +103,31 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         if (saved != null) for (i in 0 until saved.length()) levels += read(saved.getJSONObject(i))
         if (levels.isEmpty()) {
             val folder = state.get<String>(CatalogActivity.EXTRA_FOLDER)
-            levels += if (folder != null) Level(catalog { it.refOf(folder) }, folder, null, -1, null) else home(0)
+            val link = state.get<Array<String>>(CatalogActivity.EXTRA_LINK)?.let(ArchiveLink::unpacked)
+            levels += if (link != null) linked(link) else if (folder != null) Level(catalog { it.refOf(folder) }, folder, null, -1, null) else home(0)
         }
         save()
     }
 
     private fun home(i: Int) = Level(roots.getOrNull(i)?.ref, null, null, i, null)
+
+    private fun linked(link: ArchiveLink) = Level(catalog { it.refOf(link.item) }, null, null, -1, null).also { it.link = link }
+
+    /** Goes to the item [link] names, in place of all that is browsed, and opens the book and page it names once found. */
+    fun follow(link: ArchiveLink) {
+        levels.forEach { it.job?.cancel() }
+        levels.clear()
+        levels += linked(link)
+        save()
+        load(top)
+    }
+
+    /** Stops looking for the book of a shared link: its item stays listed. */
+    fun stopFollowing() {
+        top.link = null
+        save()
+        changed()
+    }
 
     private fun <T> catalog(block: (Catalog) -> T?): T? = Remotes.keptIn(share) { block(it.catalog) }
 
@@ -173,9 +203,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     }
 
     /** The path of [entry] in the app. */
-    fun pathOf(entry: CatalogEntry.Book): String = pathOf(entry.folder, entry.book)
-
-    private fun pathOf(folder: String, book: CatalogBook) = "${Remotes.rootOf(share)}/$folder/${book.name}"
+    fun pathOf(entry: CatalogEntry.Book): String = "${Remotes.rootOf(share)}/${entry.folder}/${entry.book.name}"
 
     private fun load(level: Level, more: Boolean = false) {
         level.job?.cancel()
@@ -193,6 +221,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
                     level.total = kept.books.size.toLong()
                     opened = level.ref != null && level.key == null && openOnly(level, kept)
                     changed()
+                    findLinked(level, kept, sure = false)
                 }
             }
             val ref = level.goesOn
@@ -210,7 +239,26 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
                 if (!opened && page.alone && level.key == null && folder != null) openOnly(level, folder)
             }.onFailure { level.failure = it }
             changed()
+            asked.getOrNull()?.let { page -> findLinked(level, page.folder, sure = true) }
         }
+    }
+
+    /**
+     * Opens the book the link [level] was opened for names among those of [folder], its item as
+     * listed now when [sure], else as kept. Not found for sure, or a collection (no folder), the
+     * list is all there is to show.
+     */
+    private suspend fun findLinked(level: Level, folder: CatalogFolder?, sure: Boolean) {
+        val link = level.link ?: return
+        val found = folder?.let { f -> withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { (it.catalog as? ArchiveOrg)?.find(link, f) } }.getOrNull() } }
+        // Given up, or another link followed, meanwhile.
+        if (level.link !== link || level !in levels) return
+        val book = found?.book
+        if (book == null && !sure) return
+        level.link = null
+        save()
+        if (book != null) opening.value = Opening(CatalogEntry.Book(folder.key, book), found.page ?: -1)
+        changed()
     }
 
     private fun entriesOf(folder: CatalogFolder) = folder.books.map { CatalogEntry.Book(folder.key, it) }
@@ -222,7 +270,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         // Its list goes on being refreshed, for the next time.
         levels.removeAt(levels.lastIndex)
         save()
-        opening.value = pathOf(folder.key, book)
+        opening.value = Opening(CatalogEntry.Book(folder.key, book))
         return true
     }
 
@@ -246,12 +294,15 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     private fun save() {
         state[LEVELS] = JSONArray(levels.map { l ->
             JSONObject().putOpt("ref", l.ref).putOpt("key", l.key).putOpt("title", l.title).put("root", l.root).putOpt("query", l.query)
+                .putOpt("link", l.link?.let { JSONArray(it.packed()) })
         }).toString()
     }
 
     private fun read(o: JSONObject): Level {
         fun text(name: String) = if (o.has(name)) o.getString(name) else null
-        return Level(text("ref"), text("key"), text("title"), o.getInt("root"), text("query"))
+        return Level(text("ref"), text("key"), text("title"), o.getInt("root"), text("query")).also { level ->
+            level.link = o.optJSONArray("link")?.let { link -> ArchiveLink.unpacked(Array(link.length()) { link.getString(it) }) }
+        }
     }
 
     private companion object {

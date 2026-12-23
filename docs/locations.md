@@ -204,6 +204,17 @@ An online catalog is browsed on its own screen, and its books open in the reader
 - Long-press an item or a book to open it, share its link, or open its page in the browser.
 - Show in folder and the **Recent** row open a catalog's folder on this screen too. Back returns to where you were.
 
+### Opening a shared link
+
+Share an archive.org link from a browser or any other app to **Open Internet Archive link** (Emanata's entry in the share sheet).
+
+- The book the link names opens at the link's page, or where you left it when the link has no page.
+- An item with several books, or a collection, is listed when the link names no book of it.
+- The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them.
+- While the Internet Archive is not a library yet, the app asks before it adds it and contacts archive.org.
+- On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
+- Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.
+
 ### Reading
 
 | Book | How it is read |

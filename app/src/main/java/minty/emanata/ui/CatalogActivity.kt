@@ -28,12 +28,17 @@ import com.google.android.material.chip.ChipGroup
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.launch
 import minty.emanata.R
+import minty.emanata.catalog.ArchiveLink
 import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogThumbs
 import minty.emanata.catalog.Closed
+import minty.emanata.data.BookIds
+import minty.emanata.data.Library
+import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.reader.HiddenPages
 
 /**
  * Browses an online catalog ([Remotes.isCatalog]): a grid of covers, its tops to switch
@@ -81,6 +86,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         empty = findViewById(R.id.catalog_empty)
         grid = findViewById(R.id.catalog_grid)
         findViewById<View>(R.id.catalog_retry).setOnClickListener { model.retry() }
+        findViewById<View>(R.id.catalog_pending_cancel).setOnClickListener { model.stopFollowing() }
         highlight = intent.getStringExtra(EXTRA_HIGHLIGHT).takeIf { savedInstanceState == null }
         setUpGrid()
         setUpTops()
@@ -90,10 +96,17 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.changes.collect { render() } }
-                launch { model.opening.collect { path -> if (path != null) openOnly(path) } }
+                launch { model.opening.collect { found -> if (found != null) openFound(found) } }
             }
         }
         model.show()
+    }
+
+    /** Another shared link while this screen is on top: followed in place of what it shows. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val link = intent.getStringArrayExtra(EXTRA_LINK)?.let(ArchiveLink::unpacked)
+        if (link != null && intent.getStringExtra(EXTRA_SHARE) == model.share) model.follow(link) else startActivity(Intent(intent).setFlags(0))
     }
 
     override fun onStart() {
@@ -185,6 +198,8 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
             grid.post(::goOn)
         }
         progress.isVisible = level.loading && level.entries == null
+        findViewById<View>(R.id.catalog_pending).isVisible = model.following
+        findViewById<TextView>(R.id.catalog_pending_text).setText(R.string.catalog_following)
         renderEmpty(level, entries)
         renderNote(level)
     }
@@ -237,20 +252,27 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
                 keepScroll()
                 model.open(entry)
             }
-            is CatalogEntry.Book -> when (val why = entry.book.closed) {
-                null -> read(model.pathOf(entry))
-                else -> sayClosed(entry, why)
-            }
+            is CatalogEntry.Book -> open(entry, -1)
         }
     }
 
-    /** Opens the only book of an item in the item's place. */
-    private fun openOnly(path: String) {
-        model.opening.value = null
-        read(path)
+    /** Opens the book [entry] at page [page] of all its pages (-1: where it was left), or says why it cannot be read. */
+    private fun open(entry: CatalogEntry.Book, page: Int) {
+        val why = entry.book.closed
+        if (why == null) read(model.pathOf(entry), page) else sayClosed(entry, why)
     }
 
-    private fun read(path: String) = LargeBookWarning.check(this, Remotes.file(path), -1)
+    /** Opens the only book of an item in the item's place, or the one a shared link names. */
+    private fun openFound(found: CatalogModel.Opening) {
+        model.opening.value = null
+        open(found.entry, found.page)
+    }
+
+    private fun read(path: String, page: Int) {
+        // The reader counts the pages shown: those hidden before it are left out.
+        val shown = if (page <= 0) page else HiddenPages.toShown(page, BookIds.last(path)?.let { Library(this).hiddenPages(it) }.orEmpty())
+        LargeBookWarning.check(this, Remotes.file(path), shown)
+    }
 
     override fun openConfirmed(path: String, page: Int) =
         startActivity(Intent(this, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, path).putExtra(ViewerActivity.EXTRA_PAGE, page))
@@ -367,11 +389,18 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         const val EXTRA_FOLDER = "folder"
         const val EXTRA_HIGHLIGHT = "highlight"
 
+        /** A shared link to follow, as [ArchiveLink.packed] gives it. */
+        const val EXTRA_LINK = "link"
+
         /** The narrowest a column may be. */
         private const val COLUMN_DP = 150
 
         /** Opens the catalog of [path], a folder in it or its top, showing the book at [highlight]. */
         fun open(context: Context, path: String, highlight: String? = null) = context.startActivity(intentOf(context, path, highlight))
+
+        /** What follows [link] in the Internet Archive, added as a library. */
+        fun intentOf(context: Context, link: ArchiveLink): Intent =
+            Intent(context, CatalogActivity::class.java).putExtra(EXTRA_SHARE, ArchiveAddress.ID).putExtra(EXTRA_LINK, link.packed())
 
         /** What [open] starts. */
         fun intentOf(context: Context, path: String, highlight: String? = null): Intent {

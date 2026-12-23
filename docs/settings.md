@@ -343,6 +343,7 @@ A spread prints at the height of the book's pages.
 - A 4× upscaler reaches 32 MP from pages of about 2.1 MP; any upscaler, its 2× version included, from about 8.4 MP.
 - A 2× version whose download failed counts as none.
 - Changing it makes the pages it applies to again.
+- With Keep it simple on, a choice other than None shows in the AI processing switch's summary.
 
 ### AI indicator
 

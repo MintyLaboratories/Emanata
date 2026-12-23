@@ -725,6 +725,27 @@ class SettingsAiTest {
     }
 
     @Test
+    fun theAiSummaryShowsTheFallbackUpscalersKeepItSimpleHides() {
+        val prefs = Prefs(context)
+        prefs.aiEnabled = true
+        prefs.setAiFallback(Prefs.AI_FALLBACK_MAIN, ChainKind.MANGA)
+        prefs.setAiFallback("opencomic-ai-upscale-2x-compact-v2", ChainKind.OTHER)
+        assertTrue(prefs.keepSimple)
+        var fragment = settings()
+        fun chain() = ModelText.chains(context, ChainKind.entries.associateWith { AiChain.chosen(prefs, it) })
+        val manga = "Manga, large pages: Run main upscaler anyway (slow!)"
+        awaitSummary(fragment.findPreference(Prefs.KEY_AI)!!, chain() + "\n" + manga + "\nEverything else, large pages: OpenComic 2×")
+        // With advanced settings shown, their own rows say it.
+        fragment.findPreference<TwoStatePreference>("pref_keep_simple")!!.performClick()
+        awaitSummary(fragment.findPreference(Prefs.KEY_AI)!!, chain())
+        // A chain without an upscaler has nothing to fall back from.
+        prefs.keepSimple = true
+        prefs.setAiModel(AiStep.UPSCALE, null, ChainKind.OTHER)
+        fragment = settings()
+        awaitSummary(fragment.findPreference(Prefs.KEY_AI)!!, chain() + "\n" + manga)
+    }
+
+    @Test
     fun batterySaverPausesAiUnlessTheBatterySettingSaysNot() {
         val prefs = Prefs(context)
         assertTrue(Thrift.of(true, prefs).pausedAi)

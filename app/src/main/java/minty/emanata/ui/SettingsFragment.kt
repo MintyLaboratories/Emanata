@@ -984,10 +984,11 @@ class SettingsFragment : PreferenceFragmentCompat() {
             }
             if (!isAdded) return
             for ((kind, ms) in loads) findPreference<AiLoadPreference>(loadKey(kind))?.pageMs = ms
-            // Keep it simple hides the size slider: sizes set away from the defaults show here instead.
-            val sizes = if (prefs.keepSimple) AiSizeText.changed(context, prefs.aiThresholds) else null
             val chains = ChainKind.entries.associateWith { AiChain.chosen(prefs, it) }
-            ai?.summary = if (prefs.aiEnabled) listOfNotNull(ModelText.chains(context, chains, loads, prefs.saverAi), sizes).joinToString("\n")
+            // Keep it simple hides the size slider and the fallback upscalers: those set away from the defaults show here instead.
+            val sizes = if (prefs.keepSimple) AiSizeText.changed(context, prefs.aiThresholds) else null
+            val fallbacks = if (prefs.keepSimple) ModelText.fallbacksSet(context, prefs, chains) else null
+            ai?.summary = if (prefs.aiEnabled) listOfNotNull(ModelText.chains(context, chains, loads, prefs.saverAi), fallbacks, sizes).joinToString("\n")
             else getString(R.string.pref_ai_desc)
             val downloaded = installed.count { it !is BuiltInModel }
             manager?.summary = resources.getQuantityString(R.plurals.ai_models_summary, downloaded, downloaded, ModelText.size(context, used))

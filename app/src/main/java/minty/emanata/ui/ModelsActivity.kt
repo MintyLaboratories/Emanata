@@ -55,6 +55,7 @@ import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelSource
 import minty.emanata.ai.ModelStore
+import minty.emanata.ai.Oversize
 import minty.emanata.ai.PreviewPicture
 import minty.emanata.ai.Models
 import minty.emanata.ai.PageTimes
@@ -190,6 +191,17 @@ object ModelText {
         val fixed = listOf<CharSequence>(context.getString(R.string.ai_fallback_none), context.getString(R.string.ai_fallback_main))
         return (fixed + models.map { ModelNames.short(it) }) to (listOf(Prefs.AI_NONE, Prefs.AI_FALLBACK_MAIN) + models.map { it.id })
     }
+
+    /** The fallback upscaler of each of [chains] that upscales and has one set in [prefs], a line each; null for none. */
+    fun fallbacksSet(context: Context, prefs: Prefs, chains: Map<ChainKind, List<AiModel>>): String? =
+        chains.filterValues { chain -> chain.any { it.scale > 1 } }.keys.mapNotNull { kind ->
+            val name = when (val over = Oversize.of(prefs, kind)) {
+                Oversize.Skip -> return@mapNotNull null
+                Oversize.Main -> context.getString(R.string.ai_fallback_main)
+                is Oversize.TwoX -> ModelNames.short(over.model)
+            }
+            context.getString(R.string.ai_fallback_of, kind(context, kind), name)
+        }.joinToString("\n").ifEmpty { null }
 
     fun failure(context: Context, f: DownloadFailure): String = context.getString(
         when (f) {

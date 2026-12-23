@@ -30,6 +30,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content" />
 
+            <TextView
+                android:id="@+id/color_picker_tone_keys"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/color_picker_tone_keys"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant"
+                android:visibility="gone" />
+
             <minty.emanata.ui.colorpicker.HueStripView
                 android:id="@+id/color_picker_hue"
                 android:layout_width="match_parent"

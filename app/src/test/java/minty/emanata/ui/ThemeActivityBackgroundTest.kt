@@ -34,6 +34,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -48,6 +49,10 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FilterInputStream
+import java.io.InputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -94,11 +99,14 @@ class ThemeActivityBackgroundTest {
     }
 
     /** Answers the file picker the screen has open with a file holding [bytes]. */
-    private fun ThemeActivity.answer(bytes: ByteArray) {
+    private fun ThemeActivity.answer(bytes: ByteArray) = answer(bytes.inputStream())
+
+    private fun ThemeActivity.answer(file: InputStream) {
         val asked = shadowOf(this).nextStartedActivityForResult
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, asked.intent.action)
         val uri = Uri.parse("content://test.files/picked")
-        shadowOf(contentResolver).registerInputStream(uri, bytes.inputStream())
+        // A theme file is read by the screen, a picture by the app, which outlives it.
+        for (reader in listOf(contentResolver, context.contentResolver)) shadowOf(reader).registerInputStream(uri, file)
         activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
     }
 
@@ -185,6 +193,47 @@ class ThemeActivityBackgroundTest {
         val button = screen.findViewById<MaterialButton>(R.id.theme_background_image)
         assertTrue(button.isEnabled)
         assertEquals("Your picture", button.text.toString())
+    }
+
+    /** [bytes], read only after [release]. */
+    private class Slow(bytes: ByteArray) : FilterInputStream(bytes.inputStream()) {
+        val release = CountDownLatch(1)
+
+        override fun read(): Int = waiting { super.read() }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = waiting { super.read(b, off, len) }
+
+        private fun waiting(read: () -> Int): Int {
+            release.await(60, TimeUnit.SECONDS)
+            return read()
+        }
+    }
+
+    @Test
+    fun aPictureBeingAddedOutlivesATurnOfTheDevice() {
+        val controller = Robolectric.buildActivity(ThemeActivity::class.java).setup()
+        idle()
+        fun button() = controller.get().findViewById<MaterialButton>(R.id.theme_background_image)
+        for ((bytes, shown) in listOf(png() to "Your picture", "not a picture".toByteArray() to "Infinity")) {
+            store.setBackground(ThemePresets.INFINITY, ThemePresets.background(ThemePresets.INFINITY))
+            controller.get().show()
+            val file = Slow(bytes)
+            controller.get().pick(R.id.theme_background_image, "Add a picture…")
+            controller.get().answer(file)
+            val before = controller.get()
+            controller.recreate()
+            idle()
+            assertNotSame(before, controller.get())
+            // The new screen waits for it too.
+            assertFalse(button().isEnabled)
+            assertEquals(context.getString(R.string.theme_background_adding), button().text.toString())
+            file.release.countDown()
+            idleUntil("the picture added or refused") { controller.get().background.adding == null }
+            idle()
+            assertTrue(button().isEnabled)
+            assertEquals(shown, button().text.toString())
+        }
+        assertEquals(context.getString(R.string.theme_background_failed), ShadowToast.getTextOfLatestToast())
     }
 
     @Test

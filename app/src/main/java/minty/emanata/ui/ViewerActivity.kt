@@ -9,6 +9,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -47,7 +48,11 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
+import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
@@ -165,6 +170,8 @@ import minty.emanata.reader.StoredPages
 import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
 import minty.emanata.reader.Target
+import minty.emanata.theme.BackgroundRenderer
+import minty.emanata.theme.ThemeStore
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Collect
 import minty.emanata.util.FileUtils
@@ -245,6 +252,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** [progress]'s own tint, on a dark surround. */
     private var spinnerTint: ColorStateList? = null
+
+    /** The plain color around the pages, or under what shows there ([applySurround]). */
+    private var surroundColor = 0
+
+    /** What fills the system bars' strips with "Page colors"; null for another surround. */
+    private var strips: PageStrips? = null
 
     /** How much of a book on a share is fetched, below [progress]. */
     private lateinit var fetched: TextView
@@ -712,6 +725,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
             }
 
+            override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) = followStrips()
+
             override fun onPageSelected(position: Int) {
                 if (mode != MODE_PAGED) return
                 adapter?.turnedTo(position, back = position < currentItem)
@@ -1061,6 +1076,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             placeEndCard(root.height)
             placeHint(root.height)
             placeAiDot()
+            followStrips()
         }
     }
 
@@ -2872,6 +2888,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         a.filter = filter
         a.adjustments = adjustments
         a.pageColors = applied.surround == Surround.PAGE
+        a.onAround = ::followStrips
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
         a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
@@ -3775,6 +3792,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun applyNight() {
         nightOverlay.visibility = if (nightFilter) View.VISIBLE else View.GONE
+        applyStrips()
     }
 
     private fun setNight(enabled: Boolean) {
@@ -3822,17 +3840,42 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             Surround.THEME -> com.google.android.material.R.attr.colorSurface
         }
         val color = MaterialColors.getColor(progress, role)
-        findViewById<View>(R.id.viewer_root).setBackgroundColor(color)
-        adapter?.pageColors = applied.surround == Surround.PAGE
-        // The window fits the system bars: their strips show its own background.
-        window.setBackgroundDrawable(ColorDrawable(color))
-        val light = MaterialColors.isColorLight(color)
-        progress.indeterminateTintList =
-            if (light) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
-        WindowCompat.getInsetsController(window, window.decorView).run {
-            isAppearanceLightStatusBars = light
-            isAppearanceLightNavigationBars = light
+        surroundColor = color
+        val root = findViewById<View>(R.id.viewer_root)
+        root.background = if (applied.surround != Surround.THEME) ColorDrawable(color) else {
+            // The theme's image too, as behind the library; the strips keep the plain color under their icons.
+            BackgroundDrawable(color, LibraryBackground.isDark(this), BackgroundRenderer(this), lifecycleScope).also { it.background = ThemeStore(this).background() }
         }
+        strips = if (applied.surround == Surround.PAGE) PageStrips(color, root, pager) else null
+        adapter?.pageColors = applied.surround == Surround.PAGE
+        applyStrips()
+        progress.indeterminateTintList =
+            if (MaterialColors.isColorLight(color)) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
+    }
+
+    /** Fills the system bars' strips, which show the window's own background as it fits the bars, like the area around the pages, dimmed with them. */
+    private fun applyStrips() {
+        val dim = if (nightFilter) MaterialColors.getColor(progress, R.attr.colorReaderNightOverlay) else Color.TRANSPARENT
+        val pages = strips
+        pages?.dim = dim
+        val plain = ColorUtils.compositeColors(dim, surroundColor)
+        window.setBackgroundDrawable(pages ?: ColorDrawable(plain))
+        if (pages != null) followStrips() else PageStrips.darkIconsOn(listOf(plain)).let { darkBarIcons(it, it) }
+    }
+
+    /** Draws [strips] again after the pages moved or changed their colors. */
+    private fun followStrips() {
+        val pages = strips ?: return
+        pages.invalidateSelf()
+        val navigation = ViewCompat.getRootWindowInsets(pager)?.getInsets(WindowInsetsCompat.Type.navigationBars()) ?: Insets.NONE
+        darkBarIcons(pages.statusLight(), pages.navigationLight(navigation))
+    }
+
+    /** Sets which of the system bars has dark icons, for a light strip. */
+    private fun darkBarIcons(status: Boolean, navigation: Boolean) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        if (bars.isAppearanceLightStatusBars != status) bars.isAppearanceLightStatusBars = status
+        if (bars.isAppearanceLightNavigationBars != navigation) bars.isAppearanceLightNavigationBars = navigation
     }
 
     private fun toggleBars() {

@@ -1,12 +1,11 @@
 package minty.emanata.ui
 
 import android.content.res.ColorStateList
-import android.net.Uri
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
 import androidx.appcompat.app.AlertDialog
 import androidx.core.graphics.ColorUtils
 import androidx.core.view.isVisible
@@ -17,7 +16,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.slider.Slider
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.theme.BackgroundAdjust
 import minty.emanata.theme.BackgroundAnchor
@@ -29,7 +27,6 @@ import minty.emanata.theme.BackgroundRenderer
 import minty.emanata.theme.ThemeBackground
 import minty.emanata.theme.ThemePresets
 import minty.emanata.theme.ThemeStore
-import minty.emanata.util.AppDispatchers
 
 /**
  * The Theme screen's Background image part: which image lies behind the library, how opaque and where, for
@@ -45,11 +42,17 @@ class BackgroundSection(private val activity: ThemeActivity) {
 
     private val panes = ArrayList<Pane>()
 
-    /** The picture being added; tests wait for it. */
-    internal var adding: Job? = null
-        private set
+    private val adds: BackgroundAdding by activity.viewModels()
 
-    private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(::add) }
+    /** The picture being added; tests wait for it. */
+    internal val adding: Job? get() = adds.job
+
+    /** The picture picked goes behind the theme chosen when it was. */
+    private val picker = activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@registerForActivityResult
+        adds.add(activity, uri, store.currentId)
+        followAdding()
+    }
 
     /** The chosen theme's background as stored. */
     private val stored: ThemeBackground? get() = store.background()
@@ -58,8 +61,8 @@ class BackgroundSection(private val activity: ThemeActivity) {
     fun show() {
         val now = stored
         val image = view<MaterialButton>(R.id.theme_background_image)
-        image.text = ThemeText.background(activity, now?.image)
-        image.isEnabled = adding?.isActive != true
+        image.text = if (adding == null) ThemeText.background(activity, now?.image) else activity.getString(R.string.theme_background_adding)
+        image.isEnabled = adding == null
         image.setOnClickListener { chooseImage() }
         listOf(R.id.theme_background_opacity_label, R.id.theme_background_opacity, R.id.theme_background_fit_label, R.id.theme_background_fit, R.id.theme_background_anchor_label, R.id.theme_background_anchor)
             .forEach { view<View>(it).isVisible = now != null }
@@ -89,6 +92,16 @@ class BackgroundSection(private val activity: ThemeActivity) {
                     change(stored?.copy(anchor = anchor, adjust = BackgroundAdjust.NONE))
                 }
             }
+        }
+    }
+
+    /** Shows that a picture is being added, if one is, also one picked before this screen was made again; then what came of it. */
+    fun followAdding() {
+        val job = adding ?: return
+        show()
+        activity.lifecycleScope.launch {
+            job.join()
+            activity.show()
         }
     }
 
@@ -164,32 +177,7 @@ class BackgroundSection(private val activity: ThemeActivity) {
     /** [image] as the theme it was drawn for shows it, a picture over the whole screen; at the opacity set now. */
     private fun of(image: BackgroundImage): ThemeBackground {
         val made = ThemePresets.ORDER.mapNotNull(ThemePresets::background).firstOrNull { it.image == image } ?: ThemeBackground(image)
-        return made.copy(opacity = opacity(stored) ?: made.opacity)
-    }
-
-    /** The opacity a new image takes over; null where it would not show. */
-    private fun opacity(background: ThemeBackground?): Int? = background?.opacity?.takeIf { it > 0 }
-
-    /** Keeps a copy of the picture at [uri] and shows it behind the theme chosen when it was picked. */
-    private fun add(uri: Uri) {
-        val id = store.currentId
-        adding = activity.lifecycleScope.launch {
-            val name = withContext(AppDispatchers.io) {
-                runCatching { activity.contentResolver.openInputStream(uri)?.use(BackgroundImages(activity)::keep) }.getOrNull()
-            }
-            adding = null
-            if (name == null) {
-                Toast.makeText(activity, R.string.theme_background_failed, Toast.LENGTH_LONG).show()
-            } else {
-                val image = BackgroundImage.File(name)
-                store.setBackground(id, ThemeBackground(image, opacity(store.background(id)) ?: ThemeBackground.DEFAULT_OPACITY))
-            }
-            activity.show()
-        }
-        view<MaterialButton>(R.id.theme_background_image).apply {
-            isEnabled = false
-            setText(R.string.theme_background_adding)
-        }
+        return made.copy(opacity = ThemeBackground.shownOpacity(stored) ?: made.opacity)
     }
 
     private fun change(next: ThemeBackground?) {

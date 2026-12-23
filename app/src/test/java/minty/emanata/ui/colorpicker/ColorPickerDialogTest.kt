@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
@@ -82,6 +84,17 @@ class ColorPickerDialogTest {
     }
 
     @Test
+    fun aHardwareKeyboardBringsTheSquaresKeys() {
+        open()
+        assertEquals(View.GONE, dialog().findViewById<View>(R.id.color_picker_tone_keys)!!.visibility)
+        controller.pause().stop().destroy()
+        RuntimeEnvironment.setQualifiers("+qwerty")
+        controller = Robolectric.buildActivity(HostActivity::class.java).setup()
+        open()
+        assertEquals(View.VISIBLE, dialog().findViewById<View>(R.id.color_picker_tone_keys)!!.visibility)
+    }
+
+    @Test
     fun aSwatchPickedFillsTheFieldAndOkSendsIt() {
         open()
         val s = swatches()
@@ -108,7 +121,7 @@ class ColorPickerDialogTest {
     fun aBadCharacterIsFlaggedAndOkKeepsTheDialogOpen() {
         open()
         hex().text = "#12G"
-        assertEquals("Use 6 hex digits (0–9, A–F), like #4F46E5", hexLayout().error)
+        assertEquals("Use 6 or 3 hex digits (0–9, A–F), like #4F46E5 or #F0A", hexLayout().error)
         assertEquals(indigo, swatches().color)
         ok()
         assertNotNull(shown())
@@ -256,6 +269,34 @@ class ColorPickerDialogTest {
         // #777777 on white is 4.48:1: shown rounded down, and low.
         hex().text = "#777777"
         assertEquals("Contrast 4.4:1, low", badge.text.toString())
+        assertTrue("the badge itself reads", PickerColors.contrast(badge.currentTextColor, swatches().backdrop) >= PickerColors.AA_TEXT)
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun theLowBadgeReadsInTheDark() {
+        open(initial = PickerColors.pack(0x40, 0x40, 0x40), contrastWith = PickerColors.pack(0, 0, 0))
+        val badge = dialog().findViewById<TextView>(R.id.color_picker_contrast)!!
+        assertTrue(badge.text.toString(), badge.text.endsWith("low"))
+        assertTrue(PickerColors.contrast(badge.currentTextColor, swatches().backdrop) >= PickerColors.AA_TEXT)
+    }
+
+    @Test
+    fun aPickerReplacedByAnotherSendsACancelOnce() {
+        open()
+        open(initial = PickerColors.pack(0, 0, 0))
+        assertEquals(listOf("canceled"), HostActivity.results)
+        assertEquals("#000000", hex().text.toString())
+        ok()
+        assertEquals(listOf("canceled", "#000000"), HostActivity.results)
+    }
+
+    @Test
+    fun onceTheStateIsSavedNothingOpens() {
+        controller.pause().stop().saveInstanceState(Bundle())
+        assertFalse(ColorPickerDialog.show(activity.supportFragmentManager, HostActivity.KEY, indigo, "Accent"))
+        idle()
+        assertNull(shown())
     }
 
     @Test

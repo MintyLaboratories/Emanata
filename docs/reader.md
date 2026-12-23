@@ -195,10 +195,12 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 |---|---|
 | **Black** (default) | Black |
 | **White** | White |
-| **Theme** | The theme's background color |
+| **Theme** | The theme's background color and [image](settings.md#theme-language-and-file-list) |
 | **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
 
 - A change shows at once.
+- With fullscreen off, the system bars' strips are filled alike: Page colors go on into them, Theme's keep the plain color. Their icons are dark or white, whichever reads better on the strip; over a gradient from light to dark, on most of it.
+- Theme's image stays still as pages turn. Changed on the Theme screen, it shows when the book is opened again, as the theme's colors do.
 - The night filter dims it with the page. The page filter and the color adjustments change Page colors only.
 - Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
 - The crop screen stays black.

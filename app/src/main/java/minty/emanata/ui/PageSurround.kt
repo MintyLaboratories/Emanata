@@ -12,6 +12,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import androidx.core.graphics.ColorUtils
 import minty.emanata.reader.Look
 import minty.emanata.reader.Oklab
 
@@ -105,11 +106,10 @@ class PageSurround(private val container: ViewGroup, private val images: List<Zo
         return (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) look else look.filterAlone()).apply(color)
     }
 
-    override fun draw(canvas: Canvas) {
-        val parts = parts()
-        if (parts.isEmpty()) return
+    /** The gradient over the whole item, its ends' colors held past it; null without any color. */
+    private fun gradient(): Paint? {
         val across = across()
-        val (from, to) = ends(across) ?: return
+        val (from, to) = ends(across) ?: return null
         val key = listOf(from, to, across, container.width, container.height)
         if (shaded != key) {
             shaded = key
@@ -117,7 +117,30 @@ class PageSurround(private val container: ViewGroup, private val images: List<Zo
             val y = if (across) 0f else container.height.toFloat()
             paint.shader = LinearGradient(0f, 0f, x, y, from, to, Shader.TileMode.CLAMP)
         }
+        return paint
+    }
+
+    override fun draw(canvas: Canvas) {
+        val parts = parts()
+        if (parts.isEmpty()) return
+        val paint = gradient() ?: return
         for (part in parts) canvas.drawRect(part, paint)
+    }
+
+    /** True once the colors of every page shown are known. */
+    private fun complete(): Boolean = cells().all { cell -> cell.edges.none { it == null } }
+
+    /** Fills [canvas]'s clip with the gradient going on past the item, whether or not the pages leave room in it ([PageStrips]). */
+    internal fun drawBeyond(canvas: Canvas) {
+        if (complete()) gradient()?.let(canvas::drawPaint)
+    }
+
+    /** The color [drawBeyond] has at ([x], [y]) of the item, past its edges too; null while it draws nothing. */
+    internal fun colorAt(x: Float, y: Float): Int? {
+        if (!complete()) return null
+        val across = across()
+        val (from, to) = ends(across) ?: return null
+        return ColorUtils.blendARGB(from, to, (if (across) x / container.width else y / container.height).coerceIn(0f, 1f))
     }
 
     override fun setAlpha(alpha: Int) = Unit

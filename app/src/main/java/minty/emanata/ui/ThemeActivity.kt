@@ -127,6 +127,7 @@ class ThemeActivity : ThemedActivity() {
         }
         setUpMode()
         show()
+        background.followAdding()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -299,17 +300,18 @@ class ThemeActivity : ThemedActivity() {
         val palette = current.palette(dark)
         val name = ThemeText.key(this, key)
         val title = getString(if (dark) R.string.theme_dark_color else R.string.theme_light_color, name, ThemeJson.hex(palette[key]))
-        // The mode's key colors as the picker's theme row; the contrast badge measures against the mode's background.
-        val offered = ThemeKey.entries.map { palette[it] }.distinct().toIntArray()
+        // The colors picked last and the mode's key colors as the picker's row; the contrast badge measures against the mode's background.
+        val offered = (prefs.recentColors + ThemeKey.entries.map { palette[it] }).distinct().toIntArray()
         val background = if (key == ThemeKey.NEUTRAL) null else ThemeDerivation.derive(current).of(dark).getValue(ThemeRole.BACKGROUND)
-        editing = Editing(current.id, key, dark)
-        ColorPickerDialog.show(supportFragmentManager, PICK_KEY, palette[key], title, offered, background)
+        // Set after: a picker this one replaces answers first.
+        if (ColorPickerDialog.show(supportFragmentManager, PICK_KEY, palette[key], title, offered, background)) editing = Editing(current.id, key, dark)
     }
 
     /** Stores [color] for [target]'s key and applies it. */
     private fun picked(target: Editing, color: Int) {
         val preset = store.find(target.presetId)?.takeUnless { it.builtIn } ?: return
         if (preset.palette(target.dark)[target.key] == color) return
+        prefs.recentColors = listOf(color) + prefs.recentColors
         store.update(preset.with(target.dark, target.key, color))
         applyOrShow()
     }

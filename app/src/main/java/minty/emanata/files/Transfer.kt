@@ -15,8 +15,9 @@ import java.util.concurrent.CancellationException
  * side name in the target folder ([sideName]) and renamed into place once complete,
  * and a failed or canceled one is deleted. Every file copied is checked for its size;
  * a move that copies (between spaces, or between the device's drives) also reads each
- * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied, so whatever came into a
- * folder meanwhile stays, and the folder with it. A move within one space is a rename.
+ * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied and is still as it was, so
+ * whatever came into a folder or changed meanwhile stays, and the folder with it; a file that changed while it was read fails the
+ * move. A move within one space is a rename.
  * Two spaces may show one place (a share, and a share of a folder in it): an item that goes
  * as what it would replace is set aside is that item, and both stay as they were.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
@@ -39,8 +40,8 @@ class Transfer(
     private var done = 0L
     private var total = 0L
 
-    /** The source's files and folders copied so far, folders before what they hold. */
-    private val copied = ArrayList<String>()
+    /** The source's files and folders copied so far, each as it was then, by path, folders before what they hold. */
+    private val copied = LinkedHashMap<String, Node>()
 
     /** The first file copied; null when there was none. */
     private var firstFile: String? = null
@@ -136,18 +137,25 @@ class Transfer(
         return target
     }
 
-    /** Deletes what was copied from the source, deepest first, each folder once emptied; false when anything is left. */
+    /** Deletes what was copied from the source, deepest first, each file only while it is as it was, each folder once emptied; false when anything is left. */
     private fun removeCopied(space: FileSpace): Boolean {
         var all = true
-        for (path in copied.asReversed()) {
+        for ((path, was) in copied.entries.reversed()) {
             try {
-                space.remove(path)
+                if (was.isDirectory || isStill(space.stat(path) ?: continue, was)) space.remove(path) else all = false
             } catch (e: IOException) {
                 all = false
             }
         }
         return all
     }
+
+    /** True when [now] is the file [was] by its size and time; false also when neither is told, as nothing tells it from another file. */
+    private fun isStill(now: Node, was: Node): Boolean = !differs(now, was) && (now.size >= 0 || now.modified > 0)
+
+    /** True when what [now] tells is not of the file [was], whose size is known; a size not told tells nothing. */
+    private fun differs(now: Node, was: Node): Boolean =
+        now.isDirectory || now.isLink || now.size >= 0 && now.size != was.size || now.modified != was.modified
 
     /** Moves by renaming, setting aside what it replaces until it is in place; null when the space cannot. */
     private fun renamed(space: FileSpace, source: String, targetDir: String, name: String, replace: Boolean): Result? {
@@ -232,17 +240,17 @@ class Transfer(
         checkAlive()
         if (from.isLink(source, node)) return
         if (!node.isDirectory) {
-            copyFile(from, source, node, to, target, verify)
-            copied += source
+            copied[source] = copyFile(from, source, node, to, target, verify)
             if (firstFile == null) firstFile = source
             return
         }
         to.mkdir(target)
-        copied += source
+        copied[source] = node
         for (c in from.list(source).sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
     }
 
-    private fun copyFile(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean) {
+    /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */
+    private fun copyFile(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean): Node {
         val base = done
         // A copy a move deletes the source for is read back, so never made by a server unseen.
         if (!verify && from.sameAs(to)) {
@@ -255,7 +263,7 @@ class Transfer(
             if (copied) {
                 done = base + node.size.coerceAtLeast(0)
                 checkSize(to, target, node.size, source)
-                return
+                return node
             }
         }
         val read = checked(from.open(source))
@@ -263,11 +271,16 @@ class Transfer(
         checkAlive()
         if (node.size >= 0 && read.count != node.size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
+        val was = node.copy(size = read.count)
         if (verify) {
+            // Written over while it was read, the copy may be part old, part new.
+            val now = from.stat(source)
+            if (now == null || differs(now, was)) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
             val back = checked(to.open(target))
             back.use { it.drain() }
             if (back.crc != read.crc) throw FileProblem(FileProblem.Kind.DIFFERS, nameOf(source))
         }
+        return was
     }
 
     /** Fails unless the copy at [path] holds [size] bytes, as [source] does. */

@@ -8,6 +8,7 @@ import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Transfer
 import minty.emanata.net.Remotes
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -103,6 +104,21 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         // The last copy gone, its lists go.
         delete(Transfer.child(card, "Series"))
         assertForgotten(id)
+    }
+
+    @Test
+    fun aBookReplacedOnTheDeviceDuringItsMoveIsNotTakenForItsCopy() {
+        val series = Transfer.child(folder("Library", false), "Series")
+        val first = write(series, "01.cbz", 1)
+        write(series, "02.cbz", 2)
+        val shelf = folder("Other", true)
+        fake.step = { what, done -> if (done && what.startsWith("create") && what.endsWith("02.cbz")) at(first).writeBytes(bytes(900)) }
+        assertTrue(paste(series, shelf, move = true).sourceLeft)
+        fake.step = { _, _ -> }
+        assertArrayEquals(bytes(900), at(first).readBytes())
+        val copy = "$shelf/Series/01.cbz"
+        assertArrayEquals(bytes(1), at(copy).readBytes())
+        assertEquals(BookIds.peek(at(copy)), idOf(copy))
     }
 
     @Test

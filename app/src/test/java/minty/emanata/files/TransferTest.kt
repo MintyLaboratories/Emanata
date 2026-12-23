@@ -22,6 +22,7 @@ import java.io.FileNotFoundException
 import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 
@@ -500,6 +501,40 @@ class TransferTest {
         assertTrue(result.sourceLeft)
         assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
         assertEquals(listOf("002.cbz"), names(File(device, "Series")))
+    }
+
+    /** Another device puts a new version of a book in place once this one copied it. */
+    @Test
+    fun aMoveKeepsABookReplacedAtItsSourceOnceCopied() {
+        write(File(shareDir, "Series/001.cbz"), 50_000)
+        write(File(shareDir, "Series/002.cbz"), 60_000)
+        var new = ByteArray(0)
+        fake.step = { what, done -> if (what == "open Series/002.cbz" && !done && new.isEmpty()) new = write(File(shareDir, "Series/001.cbz"), 70_000) }
+        assertTrue(Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false).sourceLeft)
+        assertEquals(listOf("001.cbz"), names(File(shareDir, "Series")))
+        assertArrayEquals(new, File(shareDir, "Series/001.cbz").readBytes())
+        assertEquals(listOf("001.cbz", "002.cbz"), names(File(device, "Series")))
+    }
+
+    /** Written over in place, by one of the same size too: what was read is part old, part new. */
+    @Test
+    fun aBookWrittenOverWhileAMoveReadsItFailsTheMove() {
+        for (size in listOf(3_000_000, 3_500_000)) {
+            val book = File(shareDir, "big.cbz")
+            write(book, 3_000_000)
+            book.setLastModified(1_600_000_000_000L)
+            val new = Random(9).nextBytes(size)
+            var written = false
+            // Never shorter meanwhile.
+            fun writeOver() = RandomAccessFile(book, "rw").use { it.write(new) }.also { written = true }
+            val e = assertThrows("$size", FileProblem::class.java) {
+                Transfer(progress = { done, _ -> if (done > 0 && !written) writeOver() })
+                    .run("/net/s1/big.cbz", device.path, "big.cbz", move = true, replace = false)
+            }
+            assertEquals(FileProblem.Kind.CHANGED to "big.cbz", e.kind to e.name)
+            assertArrayEquals(new, book.readBytes())
+            assertEquals(emptyList<String>(), names(device))
+        }
     }
 
     @Test

@@ -156,7 +156,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        // It gives lists not stored under their own key the values they had before the screen was made again; what they read since stays.
+        val read = lists(preferenceScreen).filterNot { it.isPersistent }.associateWith { it.value }
         super.onViewCreated(view, savedInstanceState)
+        for ((pref, value) in read) pref.value = value
         listView.addItemDecoration(flash)
         resultsView = view.findViewById(R.id.settings_results)
         resultsEmpty = view.findViewById(R.id.settings_results_empty)
@@ -166,6 +169,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         // Kept while the screen is left: making the toolbar again would close and reopen the search.
         requireActivity().addMenuProvider(menu, viewLifecycleOwner, Lifecycle.State.CREATED)
+    }
+
+    /** The list settings in [group], those of its sections included. */
+    private fun lists(group: PreferenceGroup): List<ListPreference> = (0 until group.preferenceCount).map(group::getPreference).flatMap {
+        when (it) {
+            is ListPreference -> listOf(it)
+            is PreferenceGroup -> lists(it)
+            else -> emptyList()
+        }
     }
 
     override fun onDestroyView() {

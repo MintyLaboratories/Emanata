@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.app.LocaleManager
 import android.content.res.Configuration
+import android.os.LocaleList
 import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
@@ -12,6 +13,8 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.net.MeteredUse
+import minty.emanata.util.Locales
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -75,6 +78,39 @@ class SettingsLanguageTest {
         assertEquals(listOf("10 s", "20 s", "30 s", "45 s", "60 s", "90 s", "2 min"), settings.list("pref_network_timeout").choices())
         assertEquals(listOf("Off", "1 page", "2 pages", "4 pages", "6 pages"), settings.list("pref_preload").choices())
         assertEquals("2 pages", settings.list("pref_preload").summary.toString())
+    }
+
+    /** The settings that are not stored themselves, after [change] and the screen made again. */
+    private fun remadeAfter(change: () -> Unit): PreferenceFragmentCompat {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        shadowOf(Looper.getMainLooper()).idle()
+        change()
+        controller.recreate()
+        shadowOf(Looper.getMainLooper()).idle()
+        return controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+    }
+
+    @Test
+    fun aLanguageChosenInTheSystemShowsOnceTheScreenIsMadeAgain() {
+        val pref = remadeAfter { context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags("en-US") }.list("pref_locale")
+        assertEquals("en-US", pref.value)
+        assertEquals("English (Simplified)\u00A0\u00A0\u00A0en-US", pref.summary.toString())
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun aRestoredLanguageShowsOnceTheScreenIsMadeAgain() {
+        val pref = remadeAfter {
+            Prefs(context).localeTag = "en-US"
+            Locales.apply(context, "en-US")
+        }.list("pref_locale")
+        assertEquals("en-US", pref.value)
+    }
+
+    @Test
+    fun restoredNetworkChoicesShowOnceTheScreenIsMadeAgain() {
+        val pref = remadeAfter { Prefs(context).meteredUse = MeteredUse.FULL }.list(Prefs.KEY_METERED_USE)
+        assertEquals(MeteredUse.FULL.key, pref.value)
     }
 
     /** The device stays in English: the system's label for the screen is too. */

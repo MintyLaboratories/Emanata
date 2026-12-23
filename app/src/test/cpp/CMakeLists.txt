@@ -70,7 +70,7 @@ FetchContent_Declare(
     libarchive
     URL "${LIBARCHIVE_URL}"
     URL_HASH SHA256=${LIBARCHIVE_SHA256}
-    PATCH_COMMAND ${CMAKE_COMMAND} -P "${MAIN}/PatchLibarchive.cmake"
+    PATCH_COMMAND ${LIBARCHIVE_PATCH_COMMAND}
 )
 FetchContent_MakeAvailable(libarchive)
 find_package(ZLIB REQUIRED)

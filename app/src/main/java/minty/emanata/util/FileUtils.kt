@@ -2,14 +2,12 @@ package minty.emanata.util
 
 import android.content.Context
 import android.text.format.Formatter
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import java.io.File
 import java.nio.file.Files
 
 object FileUtils {
     fun formatSize(context: Context, bytes: Long): String =
-        if (bytes <= 0) "0 B" else Formatter.formatShortFileSize(context, bytes)
+        Formatter.formatShortFileSize(context, bytes.coerceAtLeast(0))
 
     /**
      * True when [name] is a plain file or folder name: not empty, not "." or "..", and
@@ -50,17 +48,5 @@ object FileUtils {
             file.listFiles()?.forEach { ok = deleteTree(it) && ok }
         }
         return file.delete() && ok
-    }
-}
-
-object Locales {
-    /** Apply an app-wide locale using AppCompat's per-app language support. */
-    fun apply(tag: String) {
-        val locales = if (tag.isBlank() || tag == "system") {
-            LocaleListCompat.getEmptyLocaleList()
-        } else {
-            LocaleListCompat.forLanguageTags(tag)
-        }
-        AppCompatDelegate.setApplicationLocales(locales)
     }
 }

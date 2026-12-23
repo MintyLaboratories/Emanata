@@ -59,7 +59,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
   - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.
   - A change applies at once. A book already open takes it when opened again.
-- **Language:** the system's (default) or English (Simplified, en-US).
+- **Language:** the system's, or one of [those the app is translated into](translating.md): today, English (Simplified, en-US). From Android 13 the system's settings offer the same choice.
 - **[Keep it simple](#keep-it-simple)** (on).
 - **Archive filename charset** (advanced): Auto (default), UTF-8, CP437, Windows-1252, Windows-1251, CP949, Shift_JIS, GBK or Big5. An open book stays on its page when the new names reorder its pages.
 
@@ -507,6 +507,6 @@ About shows the version, source, upstream credit, the license, feedback buttons,
 |---|---|---|
 | **Report bug** | `bug/` | App version and build, Android version, device, screen size and density, app language; sections for steps, expected and actual results, workaround, suggested fix |
 | **Suggest feature** | `feat/` | App and Android versions; sections for the idea, why, an example |
-| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for the changes, and a link to the app's [string file](../app/src/main/res/values/strings.xml) |
+| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for the changes, and a link to the app's [string file](../app/src/main/res/values/strings.xml) ([how to translate](translating.md)) |
 
 Filing from the website offers the same three as issue templates.

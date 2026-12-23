@@ -174,6 +174,7 @@ import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Traces
+import minty.emanata.util.listed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -3829,7 +3830,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun adjustLabel(name: Int, value: Int): String =
-        getString(name) + " · " + if (value > 0) "+$value" else "$value"
+        getString(name) + DetailText.SEPARATOR + BrightnessPill.valueText(value)
 
     private fun applyNight() {
         nightOverlay.visibility = if (nightFilter) View.VISIBLE else View.GONE
@@ -4401,7 +4402,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         view.findViewById<Slider>(R.id.sheet_auto_speed).apply {
             valueTo = (AutoScroll.SPEEDS.size - 1).toFloat()
-            setLabelFormatter { AutoScroll.format(speedAt(it)) }
+            setLabelFormatter { AutoScrollText.speed(resources, speedAt(it)) }
             addOnChangeListener { _, value, fromUser ->
                 if (!fromUser) return@addOnChangeListener
                 prefs.autoSpeed = speedAt(value)
@@ -4598,7 +4599,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun aiFolderHints(kind: ChainKind): List<String> {
         val picks = aiOfFolder()?.ids.orEmpty()
         if (picks.isEmpty()) return listOf(getString(R.string.ai_scope_folder_empty_hint, ModelText.kind(this, kind)))
-        val named = AiStep.entries.filter { it in picks }.joinToString(", ") { step ->
+        val named = AiStep.entries.filter { it in picks }.listed(this) { step ->
             val m = Models.byId(picks[step])?.takeIf { it.step == step }
             getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let(ModelNames::short) ?: getString(R.string.ai_none))
         }
@@ -5123,10 +5124,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun spacingLabel(): String =
-        getString(R.string.menu_page_spacing) + " · $spacingDp dp"
+        getString(R.string.menu_page_spacing) + DetailText.SEPARATOR + getString(R.string.size_dp, spacingDp)
 
     private fun autoSpeedLabel(): String =
-        getString(R.string.pref_auto_speed) + " · " + AutoScrollText.of(resources, prefs.autoSpeed)
+        getString(R.string.pref_auto_speed) + DetailText.SEPARATOR + AutoScrollText.of(resources, prefs.autoSpeed)
 
     /** The speed at a position of the sheet's slider, which steps through [AutoScroll.SPEEDS]. */
     private fun speedAt(position: Float): Float = AutoScroll.SPEEDS[position.toInt().coerceIn(0, AutoScroll.SPEEDS.size - 1)]
@@ -5452,7 +5453,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val book = favoriteFile()?.absolutePath
             if (read != null && book != null) row(R.string.info_name_charset, NameCharsetDialog.describe(this@ViewerActivity, library, bookId, prefs.charset, read))
             val fields = info?.fields.orEmpty()
-            if (fields.isNotEmpty()) row(R.string.info_comic_info, fields.joinToString("\n") { (k, v) -> "$k: $v" })
+            if (fields.isNotEmpty()) row(R.string.info_comic_info, fields.joinToString("\n") { (k, v) -> getString(R.string.embed_field, k, v) })
             val dialog = AlertDialog.Builder(this@ViewerActivity)
                 .setTitle(chapterLabel(f))
                 .setMessage(text)
@@ -5655,7 +5656,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val held = if (enhances) heldFor(src) else emptyList()
             val ai = listOfNotNull(
                 (if (enhances) readerAi.note(src, page) else null)?.let { PageInfoText.ai(this@ViewerActivity, it) },
-                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.joinToString(", ") { (it as? AiModel)?.let(ModelNames::short) ?: it.id }) }
+                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.listed(this@ViewerActivity) { (it as? AiModel)?.let(ModelNames::short) ?: it.id }) }
             )
             if (ai.isNotEmpty()) row(R.string.page_info_ai, ai.joinToString("\n"))
             AlertDialog.Builder(this@ViewerActivity)

@@ -33,7 +33,7 @@
                 android:text="@string/theme_appearance" />
 
             <!-- Not saved: the choice comes from settings each time, never from a restored state. -->
-            <com.google.android.material.button.MaterialButtonToggleGroup
+            <minty.emanata.ui.SegmentGroup
                 android:id="@+id/theme_mode"
                 style="@style/Widget.Emanata.SheetSegments"
                 android:saveEnabled="false">
@@ -52,7 +52,7 @@
                     android:id="@+id/theme_mode_dark"
                     style="@style/Widget.Emanata.SheetSegment"
                     android:saveEnabled="false" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
+            </minty.emanata.ui.SegmentGroup>
 
             <TextView
                 style="@style/Widget.Emanata.SheetSection"

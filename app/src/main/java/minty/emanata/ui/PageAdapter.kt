@@ -603,11 +603,11 @@ class PageAdapter(
     }
 
     /**
-     * Why a page could not be shown at [target]; [name] is null when its source has no
+     * What kept a page from showing at [target]; [name] is null when its source has no
      * page names. Only a [permanent] failure is shown again without another decode, and
      * only at the size it failed at.
      */
-    private class Failure(val index: Int, val name: String?, val reason: String, val permanent: Boolean, val target: Target)
+    private class Failure(val index: Int, val name: String?, val error: Throwable, val permanent: Boolean, val target: Target)
 
     private val failures = ConcurrentHashMap<Int, Failure>()
 
@@ -1575,7 +1575,7 @@ class PageAdapter(
         image.detailSource = null
         val res = image.resources
         val name = failure.name ?: res.getString(R.string.page_number, failure.index + 1)
-        image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, failure.reason))
+        image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, PageFailureText.of(image.context, failure.error)))
         image.setFitMode(fitOf(pageOf[image] ?: NO_PAGE))
         holder.shown[slot] = NO_PAGE
         holder.rough[slot] = false
@@ -1615,7 +1615,7 @@ class PageAdapter(
     } catch (t: Throwable) {
         Log.w(TAG, "Failed to load page $index", t)
         val name = runCatching { source.pageName(index) }.getOrNull()
-        failures[pageIndex] = Failure(index, name, t.message ?: t.javaClass.simpleName, isPermanent(t), target)
+        failures[pageIndex] = Failure(index, name, t, isPermanent(t), target)
         null
     }
 

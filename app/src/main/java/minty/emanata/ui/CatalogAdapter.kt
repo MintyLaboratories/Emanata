@@ -18,7 +18,7 @@ import minty.emanata.R
 import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogThumbs
 import minty.emanata.catalog.Closed
-import java.text.NumberFormat
+import minty.emanata.util.Locales
 
 /**
  * The cells of the catalog screen: each entry's cover from [thumbs], its title, and what it
@@ -177,7 +177,7 @@ class CatalogAdapter(
         holder.text.isVisible = foot != Foot.LOADING
         holder.retry.isVisible = foot == Foot.FAILED
         holder.retry.setOnClickListener { onRetry() }
-        val count = NumberFormat.getIntegerInstance().format(itemCount - 1)
+        val count = Locales.count(holder.itemView.resources, itemCount - 1L)
         if (foot == Foot.CUT) holder.text.text = holder.itemView.context.getString(R.string.catalog_cut, count) else holder.text.setText(R.string.catalog_more_failed)
     }
 
@@ -193,7 +193,7 @@ class CatalogAdapter(
 
         /** "12 items", the number written as the language writes it. */
         fun countOf(view: View, count: Long): String =
-            view.resources.getQuantityString(R.plurals.catalog_items, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), NumberFormat.getIntegerInstance().format(count))
+            view.resources.getQuantityString(R.plurals.catalog_items, count.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), Locales.count(view.resources, count))
 
         private val SAME = object : DiffUtil.ItemCallback<Row>() {
             override fun areItemsTheSame(a: Row, b: Row): Boolean = keyOf(a) == keyOf(b)

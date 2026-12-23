@@ -18,7 +18,7 @@
         android:paddingHorizontal="@dimen/space_6"
         android:paddingTop="@dimen/space_3">
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/share_kind"
             style="@style/Widget.Emanata.SheetSegments"
             android:layout_marginTop="0dp"
@@ -34,7 +34,7 @@
                 android:id="@+id/share_kind_webdav"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/share_kind_webdav" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/share_name_layout"
@@ -136,7 +136,7 @@
             android:text="@string/share_speed"
             android:textAppearance="?attr/textAppearanceTitleSmall" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/share_speed"
             style="@style/Widget.Emanata.SheetSegments"
             app:checkedButton="@+id/share_speed_auto">
@@ -155,7 +155,7 @@
                 android:id="@+id/share_speed_slow"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/share_speed_slow" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <TextView
             android:id="@+id/share_speed_measured"

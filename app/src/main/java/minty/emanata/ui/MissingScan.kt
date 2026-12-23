@@ -15,6 +15,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
 import minty.emanata.data.MissingBooks
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.Locales
 
 /**
  * The "Forget missing books" scan and its review ([MissingBooksActivity]), kept across a
@@ -57,7 +58,7 @@ class MissingScan : ViewModel() {
         val app = context.applicationContext
         viewModelScope.launch {
             withContext(AppDispatchers.io) { LibraryData.forget(app, Library(app), ids) }
-            Toast.makeText(app, app.resources.getQuantityString(R.plurals.missing_forgotten, ids.size, ids.size), Toast.LENGTH_SHORT).show()
+            Toast.makeText(app, Locales.localized(app).resources.getQuantityString(R.plurals.missing_forgotten, ids.size, ids.size), Toast.LENGTH_SHORT).show()
             selected -= ids
             _result.value = _result.value?.let { r -> r.copy(missing = r.missing.filterNot { it.id in ids }) }
         }

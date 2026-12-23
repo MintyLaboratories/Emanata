@@ -118,7 +118,8 @@ class PageAdapterFailureTest {
     private fun assertRetriedAfter(error: Throwable) {
         val source = FlakySource(error)
         val adapter = PageAdapter(source = source, mode = PageAdapter.Mode.PAGED, onTap = { _, _ -> }, doubleTapZoom = false, preload = 0)
-        assertTrue(bindAndWait(adapter, 0).images[0].drawable is ErrorPageDrawable)
+        val card = bindAndWait(adapter, 0).images[0].drawable as ErrorPageDrawable
+        assertEquals(PageFailureText.of(context, error), card.reason)
         assertTrue(bindAndWait(adapter, 0).images[0].drawable is BitmapDrawable)
         assertEquals(2, source.loads.get())
         adapter.release()

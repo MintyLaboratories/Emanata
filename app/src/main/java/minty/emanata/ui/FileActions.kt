@@ -41,6 +41,7 @@ import minty.emanata.net.WriteBack
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.listed
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.Future
@@ -153,7 +154,7 @@ internal class FileActions(
     fun delete(selected: List<FileClipboard.Item>, onConfirmed: () -> Unit = {}) {
         val items = FileClipboard.outermost(selected)
         val first = items.firstOrNull() ?: return
-        val place = items.map { placeOf(it.path) }.distinct().joinToString(", ")
+        val place = items.map { placeOf(it.path) }.distinct().listed(activity)
         val res = activity.resources
         val (title, message) = if (items.size == 1) {
             activity.getString(R.string.delete_item_title, first.name) to
@@ -446,7 +447,7 @@ internal class FileActions(
         if (unusual.values.all { it.isEmpty() }) return then(unusual, false)
         val list = withContext(AppDispatchers.io) {
             unusual.filterValues { it.isNotEmpty() }.entries.joinToString("\n") { (dir, files) ->
-                val names = files.joinToString(", ") { unusualLabel(it) }
+                val names = files.listed(activity) { unusualLabel(it) }
                 if (folders.size > 1) activity.getString(R.string.pack_why_named, dir.name, names) else names
             }
         }
@@ -863,14 +864,14 @@ internal class FileActions(
         val saved = outcome.summary?.saved ?: 0L
         if (saved > 0) text = activity.getString(R.string.rebuild_saved, text, FileUtils.formatSize(activity, saved))
         val kept = outcome.summary?.keptBoth.orEmpty()
-        if (kept.isNotEmpty()) text = activity.resources.getQuantityString(R.plurals.pack_kept_both, kept.size, text, kept.size, kept.joinToString(", "))
+        if (kept.isNotEmpty()) text = activity.resources.getQuantityString(R.plurals.pack_kept_both, kept.size, text, kept.size, kept.listed(activity))
         return withInfoKept(text, outcome.summary)
     }
 
     /** [text] naming the new files whose ComicInfo.xml [summary] says could not be read and was kept as it was, if any. */
     private fun withInfoKept(text: String, summary: FileWork.Summary?): String {
         val kept = summary?.infoKept.orEmpty()
-        return if (kept.isEmpty()) text else activity.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.joinToString(", "))
+        return if (kept.isEmpty()) text else activity.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.listed(activity))
     }
 
     /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
@@ -878,7 +879,7 @@ internal class FileActions(
         val res = activity.resources
         val kept = summary.originalsKept
         val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
-        var out = if (kept.isEmpty()) text else res.getQuantityString(left, kept.size, text, kept.size, kept.joinToString(", "))
+        var out = if (kept.isEmpty()) text else res.getQuantityString(left, kept.size, text, kept.size, kept.listed(activity))
         val device = summary.onDevice ?: return out
         val folder = FolderPicker.describe(activity, device.folder)
         val saved = device.files.size - device.instead
@@ -902,7 +903,7 @@ internal class FileActions(
     /** What [tellPages] lists; for Upscale those the AI models or the encoder failed on apart from those left out by rule. Null for none. */
     private fun pagesText(summary: FileWork.Summary, kind: FileWork.Kind): String? {
         fun list(message: Int, pages: Map<String, List<String>>): String? = if (pages.isEmpty()) null else
-            activity.getString(message) + "\n\n" + pages.entries.joinToString("\n") { (book, names) -> activity.getString(R.string.reencoded_book, book, names.joinToString(", ")) }
+            activity.getString(message) + "\n\n" + pages.entries.joinToString("\n") { (book, names) -> activity.getString(R.string.reencoded_book, book, names.listed(activity)) }
         if (kind != FileWork.Kind.UPSCALE) return list(R.string.unconverted_compact, summary.failed)
         val ruled = summary.failed.mapValues { (book, names) -> names - summary.broken[book].orEmpty().toSet() }.filterValues { it.isNotEmpty() }
         return listOfNotNull(list(R.string.unenlarged_message, ruled), list(R.string.unenlarged_broken, summary.broken)).ifEmpty { return null }.joinToString("\n\n")

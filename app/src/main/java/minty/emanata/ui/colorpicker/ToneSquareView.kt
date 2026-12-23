@@ -17,7 +17,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
-import java.util.Locale
+import minty.emanata.util.Locales
 import kotlin.math.roundToInt
 
 /**
@@ -119,7 +119,7 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     /** "Lightness 52%, chroma 0.12", and what the up and down keys do while [adjusting]. */
     fun stateText(): String {
-        val state = context.getString(R.string.color_picker_tone_state, (lightness * 100).roundToInt(), String.format(Locale.getDefault(), "%.2f", chroma))
+        val state = context.getString(R.string.color_picker_tone_state, (lightness * 100).roundToInt(), Locales.decimal(resources, chroma.toDouble(), 2, fixed = true))
         return if (adjusting) context.getString(R.string.color_picker_tone_adjusting, state) else state
     }
 

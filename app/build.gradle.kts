@@ -58,6 +58,12 @@ val signingProblem: String? = when {
     else -> null
 }
 
+// The languages shipped: English (res/values) and one per res/values-<language> folder holding strings.xml.
+// The folder alone adds its language to the Language setting (util/Languages.kt); docs/translating.md has the rest.
+val languageFolders = file("src/main/res").list().orEmpty()
+    .filter { it.startsWith("values-") && file("src/main/res/$it/strings.xml").exists() }.map { it.removePrefix("values-") }.sorted()
+val languageTags = listOf("en-US") + languageFolders.map { if (it.startsWith("b+")) it.drop(2).replace('+', '-') else it.replace("-r", "-") }
+
 android {
     namespace = "minty.emanata"
     compileSdk = 37
@@ -74,9 +80,14 @@ android {
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         // Trace sections (util/Traces.kt) for profiling; off in release builds, where R8 then drops them.
         buildConfigField("boolean", "TRACES", "true")
+        buildConfigField("String", "LANGUAGES", "\"${languageTags.joinToString(",")}\"")
     }
 
     buildFeatures { buildConfig = true }
+
+    // Libraries' texts in languages the app lacks stay out: a screen is never in two languages, and Android
+    // picks the first of the device's languages the app has. en-XA and ar-XB exist in debug builds only.
+    androidResources { localeFilters += listOf("en", "en-rXA", "ar-rXB") + languageFolders }
 
     signingConfigs {
         if (releaseSigned) {
@@ -107,6 +118,8 @@ android {
         debug {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            // Every text accented and a third longer (en-XA), and mirrored (ar-XB): PseudoLocaleTest lays screens out in both.
+            isPseudoLocalesEnabled = true
         }
         // Release code with the debug build's checks and benchmarks, debug-signed: installs over
         // the debug build, keeping its data, to time what a release build does (not debuggable).
@@ -164,6 +177,9 @@ android {
         }
     }
 
+    // A language chosen in the app must be in it: a bundle would leave out all but the device's own.
+    bundle { language { enableSplit = false } }
+
     packaging {
         resources.excludes += setOf(
             "META-INF/DEPENDENCIES",
@@ -179,7 +195,10 @@ android {
     // lintVitalBench, so assembleRelease and assembleBench fail on them. lintDebug (CI)
     // fails on any error, these warnings raised to errors included.
     lint {
-        fatal += "NewApi"
+        fatal += setOf(
+            "NewApi", "MissingTranslation", "ExtraTranslation", "MissingQuantity",
+            "StringFormatCount", "StringFormatInvalid", "StringFormatMatches"
+        )
         error += setOf(
             "StaticFieldLeak", "InlinedApi", "UnclosedTrace",
             "DataExtractionRules", "InsecureBaseConfiguration", "UnusedResources"

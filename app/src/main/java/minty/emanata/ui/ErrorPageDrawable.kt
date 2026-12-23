@@ -22,9 +22,9 @@ import minty.emanata.theme.UiFont
  */
 class ErrorPageDrawable(
     context: Context,
-    private val title: String,
-    private val name: String,
-    private val reason: String
+    title: String,
+    name: String,
+    internal val reason: String
 ) : Drawable() {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = role(context, R.attr.colorReaderSurface) }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -48,7 +48,7 @@ class ErrorPageDrawable(
         typeface = UiFont.typeface(context)
     }
     private val textWidth = (WIDTH * 0.8f).toInt()
-    private val layouts = listOf(
+    internal val layouts = listOf(
         layout(title, titlePaint, 2, TextUtils.TruncateAt.END),
         // One line, so the middle of a long path gives way and the file name stays.
         layout(name, namePaint, 1, TextUtils.TruncateAt.MIDDLE),

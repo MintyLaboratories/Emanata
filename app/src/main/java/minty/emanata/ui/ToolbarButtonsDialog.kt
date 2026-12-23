@@ -5,6 +5,7 @@ import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.ToolbarButton
+import minty.emanata.util.listed
 
 /**
  * The "Toolbar buttons" setting: a checkbox per button to show it, and a handle
@@ -23,7 +24,7 @@ object ToolbarButtonsDialog {
 
     /** The buttons shown, in order, e.g. "Sort, Filter, Search"; "None" without any. */
     fun summary(context: Context, prefs: Prefs): String =
-        prefs.toolbarButtons.visible.joinToString(", ") { label(context, it) }
+        prefs.toolbarButtons.visible.listed(context) { label(context, it) }
             .ifEmpty { context.getString(R.string.toolbar_buttons_none) }
 
     /** Shows the setting; [onDismiss] runs when it closes. */

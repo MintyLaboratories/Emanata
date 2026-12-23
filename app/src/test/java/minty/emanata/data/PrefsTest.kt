@@ -122,20 +122,6 @@ class PrefsTest {
     }
 
     @Test
-    fun languageSettingOffersEveryKnownLocale() {
-        assertEquals(Prefs.LOCALES, context.resources.getStringArray(R.array.locale_values).toList())
-    }
-
-    @Test
-    fun languageEntryShowsItsCodeSmallerOnTheSameLine() {
-        val entry = context.resources.getTextArray(R.array.locale_entries)[Prefs.LOCALES.indexOf("en-US")]
-        assertEquals("English (Simplified)   en-US", entry.toString())
-        val spanned = entry as android.text.Spanned
-        val small = spanned.getSpans(0, entry.length, android.text.style.RelativeSizeSpan::class.java).single()
-        assertEquals("en-US", entry.subSequence(spanned.getSpanStart(small), spanned.getSpanEnd(small)).toString())
-    }
-
-    @Test
     fun autoScrollSpeedDefaultsToThreeScreensAMinuteAndSnapsToASpeedOffered() {
         val prefs = Prefs(context)
         assertEquals(3f, prefs.autoSpeed, 0f)

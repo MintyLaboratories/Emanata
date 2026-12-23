@@ -1,0 +1,84 @@
+package minty.emanata.util
+
+import android.app.LocaleManager
+import android.content.Context
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.icu.text.MeasureFormat
+import android.icu.util.Measure
+import android.icu.util.MeasureUnit
+import android.os.Build
+import android.os.LocaleList
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import minty.emanata.R
+import minty.emanata.data.Prefs
+import java.math.RoundingMode
+import java.text.NumberFormat
+import java.util.Locale
+
+/**
+ * The app's language, and numbers and lists as it writes them. From Android 13 the system keeps the
+ * language and offers it in its own settings too; before, [Prefs.localeTag] does and AppCompat applies it.
+ */
+object Locales {
+
+    /** The Language setting's value now: [Languages.SYSTEM] or a shipped language's tag. A choice made in the system's settings is stored in [prefs], for backups. */
+    fun chosen(context: Context, prefs: Prefs = Prefs(context)): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return known(prefs.localeTag)
+        val list = context.getSystemService(LocaleManager::class.java).applicationLocales
+        val tag = if (list.isEmpty) Languages.SYSTEM else Languages.matching(list[0])?.tag ?: Languages.SYSTEM
+        if (prefs.localeTag != tag) prefs.localeTag = tag
+        return tag
+    }
+
+    /** Puts the app in the language of [tag] ([chosen]). */
+    fun apply(context: Context, tag: String) {
+        val tags = known(tag).takeIf { it != Languages.SYSTEM }.orEmpty()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tags)
+        } else {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(tags))
+        }
+    }
+
+    /** At the app's start: applies the stored language where the system does not keep it, else takes over the system's. */
+    fun start(context: Context, prefs: Prefs) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) chosen(context, prefs) else apply(context, prefs.localeTag)
+    }
+
+    private fun known(tag: String) = Languages.shipped.firstOrNull { it.tag == tag }?.tag ?: Languages.SYSTEM
+
+    /** [context] in the app's language: before Android 13 only activities are, not services or the application. */
+    fun localized(context: Context): Context {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return context
+        val locales = AppCompatDelegate.getApplicationLocales()
+        if (locales.isEmpty || of(context.resources) == locales[0]) return context
+        val config = Configuration(context.resources.configuration)
+        config.setLocales(LocaleList.forLanguageTags(locales.toLanguageTags()))
+        return context.createConfigurationContext(config)
+    }
+
+    /** The locale texts, numbers and plurals are in: not [Locale.getDefault], which before Android 13 stays the device's. */
+    fun of(res: Resources): Locale = res.configuration.locales[0]
+
+    /** [value] with at most [digits] decimals, all of them shown when [fixed]: "1.5", "0,75". */
+    fun decimal(res: Resources, value: Double, digits: Int, fixed: Boolean = false): String = NumberFormat.getInstance(of(res)).apply {
+        maximumFractionDigits = digits
+        if (fixed) minimumFractionDigits = digits
+        roundingMode = RoundingMode.HALF_UP
+    }.format(value)
+
+    /** [value] with its thousands grouped: "12,345". */
+    fun count(res: Resources, value: Long): String = NumberFormat.getIntegerInstance(of(res)).format(value)
+
+    /** A size setting of [mb] megabytes: "512 MB", "2 GB", "512 Mo". */
+    fun megabytes(res: Resources, mb: Int): String {
+        val measure = if (mb < 1000) Measure(mb, MeasureUnit.MEGABYTE) else Measure(mb / 1000, MeasureUnit.GIGABYTE)
+        return MeasureFormat.getInstance(of(res), MeasureFormat.FormatWidth.SHORT).formatMeasures(measure)
+    }
+}
+
+/** These as one text in the app's language: "Sort, Filter, Search". */
+fun <T> Iterable<T>.listed(context: Context, text: (T) -> CharSequence = { it.toString() }): String =
+    joinToString(context.getString(R.string.list_separator), transform = text)

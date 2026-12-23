@@ -38,7 +38,7 @@
                 style="@style/Widget.Emanata.SheetLabel"
                 android:text="@string/sheet_apply_to" />
 
-            <com.google.android.material.button.MaterialButtonToggleGroup
+            <minty.emanata.ui.SegmentGroup
                 android:id="@+id/sheet_scope"
                 style="@style/Widget.Emanata.SheetSegments">
 
@@ -51,7 +51,7 @@
                     android:id="@+id/btn_scope_all"
                     style="@style/Widget.Emanata.SheetSegment"
                     android:text="@string/scope_all" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
+            </minty.emanata.ui.SegmentGroup>
 
             <TextView
                 android:id="@+id/sheet_scope_hint"
@@ -71,7 +71,7 @@
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_page_mode" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_page_mode"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -84,13 +84,13 @@
                 android:id="@+id/btn_mode_continuous"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/page_mode_continuous" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <TextView
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_reading_dir" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_dir"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -113,7 +113,7 @@
                 android:id="@+id/btn_dir_auto"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/reading_auto" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <TextView
             android:id="@+id/sheet_dir_hint"
@@ -127,7 +127,7 @@
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_fit" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_fit"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -150,13 +150,13 @@
                 android:id="@+id/btn_fit_stretch"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/menu_fit_stretch" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <TextView
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_two_page" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_two_page"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -174,7 +174,7 @@
                 android:id="@+id/btn_two_landscape"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/two_page_landscape" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/sheet_first_alone"
@@ -187,7 +187,7 @@
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_spreads" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_spreads"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -200,7 +200,7 @@
                 android:id="@+id/btn_spreads_merge"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/spreads_merge" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <com.google.android.material.materialswitch.MaterialSwitch
             android:id="@+id/sheet_join_spreads"
@@ -315,7 +315,7 @@
             style="@style/Widget.Emanata.SheetSection"
             android:text="@string/sheet_ai" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_ai_scope"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -333,7 +333,7 @@
                 android:id="@+id/btn_ai_default"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/ai_scope_default" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <LinearLayout
             android:id="@+id/sheet_ai_kind_row"
@@ -345,7 +345,7 @@
                 style="@style/Widget.Emanata.SheetLabel"
                 android:text="@string/ai_kind_label" />
 
-            <com.google.android.material.button.MaterialButtonToggleGroup
+            <minty.emanata.ui.SegmentGroup
                 android:id="@+id/sheet_ai_kind"
                 style="@style/Widget.Emanata.SheetSegments">
 
@@ -358,7 +358,7 @@
                     android:id="@+id/btn_ai_other"
                     style="@style/Widget.Emanata.SheetSegment"
                     android:text="@string/ai_chain_other" />
-            </com.google.android.material.button.MaterialButtonToggleGroup>
+            </minty.emanata.ui.SegmentGroup>
 
             <com.google.android.material.materialswitch.MaterialSwitch
                 android:id="@+id/sheet_ai_kind_folder"
@@ -449,7 +449,7 @@
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/menu_orientation" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_orientation"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -467,13 +467,13 @@
                 android:id="@+id/btn_orient_landscape"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/orientation_landscape" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <TextView
             style="@style/Widget.Emanata.SheetLabel"
             android:text="@string/pref_wide_pages" />
 
-        <com.google.android.material.button.MaterialButtonToggleGroup
+        <minty.emanata.ui.SegmentGroup
             android:id="@+id/sheet_wide_pages"
             style="@style/Widget.Emanata.SheetSegments">
 
@@ -491,7 +491,7 @@
                 android:id="@+id/btn_wide_image"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/wide_pages_image" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
+        </minty.emanata.ui.SegmentGroup>
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/sheet_more_settings"

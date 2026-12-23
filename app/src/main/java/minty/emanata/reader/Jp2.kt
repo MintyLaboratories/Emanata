@@ -88,7 +88,7 @@ object Jp2 {
         val reduce = maxOf(capped, coverLevels(header.width, header.height, coverW, coverH)).coerceAtMost(header.levels)
         val w = reduced(header.width, reduce)
         val h = reduced(header.height, reduce)
-        if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        if (w.toLong() * h > heap) throw tooLarge(header)
         if (reduce > capped && previewLevel(header, Previews.sizeOf(header.width, header.height)) != null) coverSkips()
         val decoded = whole(bytes, reduce)
         return if (asStored) decoded else shown(decoded, header)
@@ -112,7 +112,7 @@ object Jp2 {
         var reduce = previewLevel(header, size) ?: return null
         val heap = heapPixels()
         while (reduce < header.levels && header.pixelsAt(reduce) > heap) reduce++
-        if (header.pixelsAt(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        if (header.pixelsAt(reduce) > heap) throw tooLarge(header)
         val level = shown(whole(bytes, reduce), header)
         if (level.width == header.width && level.height == header.height && size[0] == header.width && size[1] == header.height) return level
         try {
@@ -144,10 +144,15 @@ object Jp2 {
 
     /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read or has a component under 8 bits. */
     private fun decodable(bytes: ByteArray): Header {
-        val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image")
-        if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported")
+        val header = header(bytes) ?: throw DecodeException("Not a valid JP2 image", why = DecodeException.Why.NOT_VALID)
+        if (header.depth < 8) throw DecodeException("JP2 images under 8 bits per sample are not supported", why = DecodeException.Why.UNSUPPORTED)
         return header
     }
+
+    private fun tooLarge(header: Header) = DecodeException(
+        "JP2 image is too large (${header.width} x ${header.height})",
+        why = DecodeException.Why.TOO_LARGE, facts = listOf(header.width, header.height)
+    )
 
     /** [bytes] decoded whole with [reduce] levels skipped, within the decode [gate]. */
     private fun whole(bytes: ByteArray, reduce: Int): Bitmap {
@@ -225,7 +230,7 @@ object Jp2 {
             val heap = heapPixels()
             fun pixels(r: Int) = reduced(w, r).toLong() * reduced(h, r)
             while (reduce < most && pixels(reduce) > heap) reduce++
-            if (pixels(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+            if (pixels(reduce) > heap) throw tooLarge(header)
             gate.acquireUninterruptibly()
             val part = try {
                 openJpeg(bytes, reduce, intArrayOf(left, top, right, bottom)) ?: throw DecodeException("Could not decode part of this JP2 image")

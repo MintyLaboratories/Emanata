@@ -57,7 +57,7 @@ internal object LibraryBookInfo {
             if (entry.size > 0) row(R.string.info_size, FileUtils.formatSize(activity, entry.size))
             pages?.let { row(R.string.info_pages, it.toString()) }
             val fields = info?.fields.orEmpty()
-            if (fields.isNotEmpty()) row(R.string.info_comic_info, fields.joinToString("\n") { (k, v) -> "$k: $v" })
+            if (fields.isNotEmpty()) row(R.string.info_comic_info, fields.joinToString("\n") { (k, v) -> activity.getString(R.string.embed_field, k, v) })
             val dialog = AlertDialog.Builder(activity)
                 .setTitle(entry.name)
                 .setMessage(text)

@@ -11,6 +11,7 @@ import minty.emanata.ai.ModelDownloads
 import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelStore
 import minty.emanata.data.Prefs
+import minty.emanata.util.listed
 
 /**
  * Starts downloads of models the user picked, asking first while "AI model downloads" asks
@@ -44,7 +45,7 @@ object DownloadAsk {
         show(
             AlertDialog.Builder(context)
                 .setTitle(context.resources.getQuantityString(R.plurals.ai_download_ask_title, ask.size, ask.size))
-                .setMessage(context.getString(R.string.ai_download_ask_msg, ask.joinToString(", ") { (it as? AiModel)?.let(ModelNames::short) ?: it.id }, ModelText.size(context, ask.sumOf { it.bytes })))
+                .setMessage(context.getString(R.string.ai_download_ask_msg, ask.listed(context) { (it as? AiModel)?.let(ModelNames::short) ?: it.id }, ModelText.size(context, ask.sumOf { it.bytes })))
                 .setPositiveButton(R.string.ai_download) { _, _ ->
                     ok = true
                     for (m in ask) ModelDownloads.start(store, m, confirmed = true)

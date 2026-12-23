@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:locale="en">
     <!-- Color picker (ColorPickerDialog) -->
     <string name="color_picker_swatches">Color swatches</string>
     <string name="color_picker_offered">Recent and theme colors</string>
@@ -7,9 +7,11 @@
     <string name="color_picker_hex_helper">Like #4F46E5 or #F0A</string>
     <string name="color_picker_hex_error">Use 6 or 3 hex digits (0–9, A–F), like #4F46E5 or #F0A</string>
     <string name="color_picker_selected">Selected</string>
+    <!-- %1$s: the ratio, as "4.5". -->
     <string name="color_picker_contrast">Contrast %1$s:1</string>
     <string name="color_picker_contrast_low">Contrast %1$s:1, low</string>
     <string name="color_picker_tone">Lightness and vividness</string>
+    <!-- Chroma: how vivid the color is; %2$s: as "0.12". -->
     <string name="color_picker_tone_state">Lightness %1$d%%, chroma %2$s</string>
     <!-- %1$s: color_picker_tone_state -->
     <string name="color_picker_tone_adjusting">%1$s, up and down keys change lightness</string>
@@ -19,10 +21,12 @@
     <string name="color_picker_more_vivid">More vivid</string>
     <string name="color_picker_less_vivid">Less vivid</string>
     <string name="color_picker_hue">Hue</string>
+    <!-- %1$s: the color's name; %2$d°: its place on the color wheel. -->
     <string name="color_picker_hue_state">%1$s, %2$d°</string>
 
     <!-- Color names read by accessibility services: "dark blue, #2F3A8C" -->
     <string name="color_described">%1$s, %2$s</string>
+    <!-- %1$s: a color below, or color_muted, as "light grayish blue". -->
     <string name="color_light">light %1$s</string>
     <string name="color_dark">dark %1$s</string>
     <string name="color_muted">grayish %1$s</string>

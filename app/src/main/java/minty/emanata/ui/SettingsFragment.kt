@@ -19,6 +19,7 @@ import androidx.appcompat.widget.SearchView
 import androidx.core.view.MenuProvider
 import android.text.TextUtils
 import android.text.format.Formatter
+import android.widget.TextView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
@@ -72,13 +73,13 @@ import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.UiFont
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
+import minty.emanata.util.Languages
 import minty.emanata.util.Locales
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
 import kotlin.concurrent.thread
 
 class SettingsFragment : PreferenceFragmentCompat() {
@@ -157,7 +158,10 @@ class SettingsFragment : PreferenceFragmentCompat() {
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        // It gives lists not stored under their own key the values they had before the screen was made again; what they read since stays.
+        val read = lists(preferenceScreen).filterNot { it.isPersistent }.associateWith { it.value }
         super.onViewCreated(view, savedInstanceState)
+        for ((pref, value) in read) pref.value = value
         listView.addItemDecoration(flash)
         resultsView = view.findViewById(R.id.settings_results)
         resultsEmpty = view.findViewById(R.id.settings_results_empty)
@@ -167,6 +171,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         // Kept while the screen is left: making the toolbar again would close and reopen the search.
         requireActivity().addMenuProvider(menu, viewLifecycleOwner, Lifecycle.State.CREATED)
+    }
+
+    /** The list settings in [group], those of its sections included. */
+    private fun lists(group: PreferenceGroup): List<ListPreference> = (0 until group.preferenceCount).map(group::getPreference).flatMap {
+        when (it) {
+            is ListPreference -> listOf(it)
+            is PreferenceGroup -> lists(it)
+            else -> emptyList()
+        }
     }
 
     override fun onDestroyView() {
@@ -357,7 +370,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 val restored = Prefs(app)
                 LiveTheme.reload(app, remakeShown = false)
                 AppCompatDelegate.setDefaultNightMode(restored.nightMode)
-                Locales.apply(restored.localeTag)
+                Locales.apply(app, restored.localeTag)
                 toast(R.string.restore_done)
                 activity?.recreate()
             }
@@ -388,6 +401,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         fitRows(preferenceScreen)
         val prefs = Prefs(requireContext())
         val library = Library(requireContext())
+        nameChoices()
         setUpSections(prefs)
         setUpBattery()
         setUpNetwork(prefs)
@@ -405,11 +419,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             true
         }
 
-        findPreference<Preference>("pref_locale")?.setOnPreferenceChangeListener { _, value ->
-            Locales.apply(value as String)
-            activity?.recreate()
-            true
-        }
+        findPreference<ListPreference>("pref_locale")?.let { setUpLanguage(it, prefs) }
 
         // An unknown stored anchor shows as the one it reads as.
         findPreference<ListPreference>("pref_crop_anchor")?.apply {
@@ -631,12 +641,25 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 RemoteCache.limitBytes = prefs.networkCacheBytes
                 Remotes.answerMs = prefs.networkTimeoutMs
                 AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-                Locales.apply("system")
+                Locales.apply(requireContext(), Languages.SYSTEM)
                 toast(R.string.pref_reset_done)
                 activity?.recreate()
             }
             true
         }
+    }
+
+    override fun onCreateRecyclerView(inflater: LayoutInflater, parent: ViewGroup, savedInstanceState: Bundle?): RecyclerView =
+        super.onCreateRecyclerView(inflater, parent, savedInstanceState).apply {
+            addOnChildAttachStateChangeListener(object : RecyclerView.OnChildAttachStateChangeListener {
+                override fun onChildViewAttachedToWindow(view: View) = showWhole(view)
+                override fun onChildViewDetachedFromWindow(view: View) = Unit
+            })
+        }
+
+    /** Lets a [row]'s summary run past the 10 lines a preference shows: a list of choices may, in a long language. */
+    internal fun showWhole(row: View) {
+        row.findViewById<TextView>(android.R.id.summary)?.maxLines = Int.MAX_VALUE
     }
 
     /** Keeps no room for an icon beside [pref] and every setting under it, and lets their titles wrap. */
@@ -687,7 +710,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
     private suspend fun cacheUsed(): String {
         val app = requireContext().applicationContext
         val bytes = withContext(AppDispatchers.io) { BookCaches.bytes(app) }
-        return Formatter.formatShortFileSize(app, bytes)
+        return Formatter.formatShortFileSize(context ?: app, bytes)
     }
 
     /** Shows on [pref] the space the cache takes. */
@@ -804,7 +827,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
             false
         }
         size?.summaryProvider = Preference.SummaryProvider<ListPreference> {
-            getString(R.string.pref_metered_warn_mb_desc, it.entry ?: "${prefs.meteredWarnMb} MB")
+            getString(R.string.pref_metered_warn_mb_desc, it.entry ?: Locales.megabytes(resources, prefs.meteredWarnMb))
         }
         skip?.setOnPreferenceClickListener {
             NetSkipDialog.show(requireContext(), NetSkipDialog.Kind.METERED, prefs.meteredSkip) { skips ->
@@ -988,8 +1011,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         val summary = Preference.SummaryProvider<SeekBarPreference> { p ->
             getString(
                 R.string.pref_tall_threshold_summary,
-                String.format(Locale.getDefault(), "%.2f", p.value / 100.0),
-                String.format(Locale.getDefault(), "%.2f", TallPages.minAspect(p.value, aspect))
+                Locales.decimal(resources, p.value / 100.0, 2, fixed = true),
+                Locales.decimal(resources, TallPages.minAspect(p.value, aspect), 2, fixed = true)
             )
         }
         pref.summaryProvider = summary
@@ -1034,6 +1057,34 @@ class SettingsFragment : PreferenceFragmentCompat() {
         findPreference<Preference>(Prefs.KEY_DOUBLE_TAP_ANYWHERE)?.setOnPreferenceChangeListener { _, value ->
             anywhere = value == true
             showTapZoneState()
+            true
+        }
+    }
+
+    /** Names the choices that are sizes, times and page counts, as the language writes them. */
+    private fun nameChoices() {
+        fun name(key: String, text: (Int) -> String) {
+            findPreference<ListPreference>(key)?.apply { entries = entryValues.map { text(it.toString().toInt()) }.toTypedArray() }
+        }
+        name(Prefs.KEY_NETWORK_CACHE) { Locales.megabytes(resources, it) }
+        name(Prefs.KEY_METERED_WARN_MB) { Locales.megabytes(resources, it) }
+        name(Prefs.KEY_NETWORK_TIMEOUT) { if (it < 120) getString(R.string.duration_seconds, Locales.count(resources, it.toLong())) else getString(R.string.duration_minutes, it / 60) }
+        name("pref_preload") { if (it == 0) getString(R.string.preload_off) else resources.getQuantityString(R.plurals.pages_count, it, it) }
+    }
+
+    /** Lists the languages shipped, each by its own name; a note says what a machine translation's asterisk means. */
+    private fun setUpLanguage(pref: ListPreference, prefs: Prefs) {
+        pref.title = Languages.title()
+        pref.dialogTitle = pref.title
+        pref.entries = (listOf<CharSequence>(getString(R.string.language_system)) + Languages.shipped.map(Languages::label)).toTypedArray()
+        pref.entryValues = (listOf(Languages.SYSTEM) + Languages.shipped.map { it.tag }).toTypedArray()
+        pref.value = Locales.chosen(requireContext(), prefs)
+        val note = if (Languages.shipped.any { it.machine }) "\n" + getString(R.string.language_machine_note) else ""
+        pref.summaryProvider = Preference.SummaryProvider<ListPreference> { p -> android.text.TextUtils.concat(p.entry ?: "", note) }
+        pref.setOnPreferenceChangeListener { _, value ->
+            prefs.localeTag = value as String
+            Locales.apply(requireContext(), value)
+            activity?.recreate()
             true
         }
     }

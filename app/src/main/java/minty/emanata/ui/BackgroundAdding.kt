@@ -14,6 +14,7 @@ import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.ThemeBackground
 import minty.emanata.theme.ThemeStore
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.Locales
 
 /** Adds a picture to a theme as its background, going on while the Theme screen is made again, as by turning the device. */
 class BackgroundAdding : ViewModel() {
@@ -30,7 +31,7 @@ class BackgroundAdding : ViewModel() {
                 runCatching { app.contentResolver.openInputStream(uri)?.use(BackgroundImages(app)::keep) }.getOrNull()
             }
             if (name == null) {
-                Toast.makeText(app, R.string.theme_background_failed, Toast.LENGTH_LONG).show()
+                Toast.makeText(app, Locales.localized(app).getText(R.string.theme_background_failed), Toast.LENGTH_LONG).show()
                 return@launch
             }
             val store = ThemeStore(app)

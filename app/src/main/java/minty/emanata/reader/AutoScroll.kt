@@ -33,7 +33,7 @@ object AutoScroll {
     /** How far a strip [screenPx] tall scrolls per ms at [speed]. */
     fun pxPerMs(speed: Float, screenPx: Int): Float = screenPx * speed / 60_000f
 
-    /** [speed] as stored and shown: "0.25", "1.5", "3". */
+    /** [speed] as stored: "0.25", "1.5", "3". */
     fun format(speed: Float): String = if (speed == speed.toLong().toFloat()) speed.toLong().toString() else speed.toString()
 
     /** A stored [value] as an offered speed; [DEFAULT] when it is no number. */

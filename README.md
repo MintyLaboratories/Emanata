@@ -121,7 +121,7 @@ Needs a JDK 17 or newer and the Android SDK:
 ./gradlew assembleDebug
 ```
 
-Details, tests and release signing: [Development](docs/development.md). The numbers behind rendering choices: [Rendering constants](docs/rendering.md).
+Details, tests and release signing: [Development](docs/development.md). The numbers behind rendering choices: [Rendering constants](docs/rendering.md). Adding a language: [Translating](docs/translating.md).
 
 ## License
 

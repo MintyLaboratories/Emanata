@@ -310,7 +310,7 @@ class ThemeActivity : ThemedActivity() {
     /** Applies the preset chosen now; when its colors are the ones shown, only the screen is filled again. */
     private fun applyOrShow() {
         if (!LiveTheme.reload(this)) show()
-        if (LiveTheme.failed(this)) Toast.makeText(applicationContext, R.string.theme_apply_failed, Toast.LENGTH_LONG).show()
+        if (LiveTheme.failed(this)) Toast.makeText(applicationContext, getText(R.string.theme_apply_failed), Toast.LENGTH_LONG).show()
     }
 
     private fun edit(current: ThemePreset, key: ThemeKey, dark: Boolean) {

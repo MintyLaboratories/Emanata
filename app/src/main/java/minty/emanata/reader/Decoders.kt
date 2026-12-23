@@ -18,6 +18,7 @@ import com.awxkee.jxlcoder.ScaleMode
 import minty.emanata.compact.LibJxl
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
+import minty.emanata.reader.DecodeException.Why
 import minty.emanata.util.Formats
 import minty.emanata.util.Traces
 import java.io.File
@@ -29,14 +30,56 @@ import java.util.concurrent.CancellationException
 import java.util.concurrent.Semaphore
 
 /**
- * An image that could not be decoded; [message] says why, for the page placeholder.
+ * An image that could not be decoded: [why], with its [facts], is for the page placeholder,
+ * which says it in the app's language; [message] is for the log.
  * A [transient] failure, such as running out of memory, may pass on a later try.
  */
 class DecodeException(
     message: String,
     cause: Throwable? = null,
-    val transient: Boolean = false
-) : IOException(message, cause)
+    val transient: Boolean = false,
+    val why: Why = Why.DAMAGED,
+    val facts: List<Any> = emptyList()
+) : IOException(message, cause) {
+    /** The image's format as [ImageKind] names it; null when not known. */
+    var format: String? = null
+        internal set
+
+    enum class Why {
+        /** Its bytes do not decode. */
+        DAMAGED,
+
+        /** Not an image of its format after all. */
+        NOT_VALID,
+
+        /** It ends early. */
+        INCOMPLETE,
+
+        /** Its format is read, but not stored this way. */
+        UNSUPPORTED,
+
+        /** A TIFF compressed in a way not read; the fact: that way's name. */
+        COMPRESSION,
+
+        /** More pixels than are decoded; the facts: its width and height. */
+        TOO_LARGE,
+
+        /** More bytes than are read. */
+        FILE_TOO_LARGE,
+
+        /** This Android version does not read its format. */
+        ANDROID,
+
+        /** The library that reads its format is missing. */
+        NO_DECODER,
+
+        /** Too little memory for it now. */
+        NO_MEMORY,
+
+        /** Its bytes could not be read. */
+        NOT_READ
+    }
+}
 
 /**
  * The one place encoded images become bitmaps: page sources, cover thumbnails, the
@@ -395,20 +438,23 @@ object Decoders {
         return try {
             decode()
         } catch (e: DecodeException) {
-            throw e
+            throw e.of(kind)
         } catch (e: CancellationException) {
             throw e
         } catch (e: LinkageError) {
-            throw DecodeException("No $label decoder on this device", e)
+            throw DecodeException("No $label decoder on this device", e, why = Why.NO_DECODER).of(kind)
         } catch (e: OutOfMemoryError) {
-            throw DecodeException("Not enough memory for this $label image", e, transient = true)
+            throw DecodeException("Not enough memory for this $label image", e, transient = true, why = Why.NO_MEMORY).of(kind)
         } catch (e: IOException) {
-            if (isReadError(e)) throw DecodeException("Could not read this $label image", e, transient = true)
-            throw DecodeException("Could not decode this $label image", e)
+            if (isReadError(e)) throw DecodeException("Could not read this $label image", e, transient = true, why = Why.NOT_READ).of(kind)
+            throw DecodeException("Could not decode this $label image", e).of(kind)
         } catch (e: Exception) {
-            throw DecodeException("Could not decode this $label image", e)
+            throw DecodeException("Could not decode this $label image", e).of(kind)
         }
     }
+
+    /** This failure, of a [kind] image. */
+    private fun DecodeException.of(kind: ImageKind?): DecodeException = apply { format = kind?.name }
 
     /** A failure to read the source, which may pass, rather than bytes that do not decode. */
     private fun isReadError(e: IOException): Boolean =
@@ -830,7 +876,7 @@ object Decoders {
 
     private fun quickLegacy(bytes: ByteArray): Bitmap {
         val bounds = legacyBounds { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
-            ?: throw DecodeException("Unsupported image format on this Android version")
+            ?: throw DecodeException("Unsupported image format on this Android version", why = Why.ANDROID)
         val size = Previews.sizeOf(bounds[0], bounds[1])
         val opts = BitmapFactory.Options().apply {
             inSampleSize = Previews.sampleFor(bounds[0], bounds[1], size[0], size[1])
@@ -925,9 +971,9 @@ object Decoders {
      * so the whole image is never held.
      */
     private fun decodeJxl(bytes: ByteArray, capPixels: Long, standIn: Boolean = false): Bitmap {
-        val size = jxlSize(bytes) ?: throw DecodeException("Not a valid JXL image")
+        val size = jxlSize(bytes) ?: throw DecodeException("Not a valid JXL image", why = Why.NOT_VALID)
         if (size[0].toLong() * size[1] > MAX_JXL_PIXELS) {
-            throw DecodeException("JXL image is too large (${size[0]} x ${size[1]})")
+            throw DecodeException("JXL image is too large (${size[0]} x ${size[1]})", why = Why.TOO_LARGE, facts = listOf(size[0], size[1]))
         }
         val sample = capSample(size[0], size[1], capPixels)
         if (sample > 1 && (standIn || (jxlMeasuredByRegions && capPixels <= MEASURE_CAP_PIXELS))) {
@@ -1056,7 +1102,7 @@ object Decoders {
 
     private fun decodeLegacy(bytes: ByteArray, capPixels: Long): Bitmap {
         val bounds = legacyBounds { BitmapFactory.decodeByteArray(bytes, 0, bytes.size, it) }
-            ?: throw DecodeException("Unsupported image format on this Android version")
+            ?: throw DecodeException("Unsupported image format on this Android version", why = Why.ANDROID)
         val opts = BitmapFactory.Options().apply {
             inSampleSize = capSample(bounds[0], bounds[1], capPixels)
             inPreferredConfig = Bitmap.Config.ARGB_8888

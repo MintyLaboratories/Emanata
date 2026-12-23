@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
 import minty.emanata.net.NetSkip
+import minty.emanata.util.listed
 
 /**
  * "Skip on metered connections" and "On slow shares, skip": a multiple choice of optional network
@@ -32,7 +33,7 @@ object NetSkipDialog {
      */
     fun summary(context: Context, kind: Kind, chosen: Set<NetSkip>): String {
         val shown = if (NetSkip.ANY in chosen) listOf(NetSkip.ANY) else kind.offered.filter { it in chosen }
-        val list = shown.joinToString(", ") { label(context, kind, it) }
+        val list = shown.listed(context) { label(context, kind, it) }
         return when {
             kind == Kind.METERED -> list.ifEmpty { context.getString(R.string.net_skip_nothing) }
             shown.isEmpty() -> context.getString(R.string.net_skip_none)

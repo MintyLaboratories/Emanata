@@ -33,21 +33,17 @@ object AiSizeText {
             upscale(context, t).takeIf { t.upscalePct != d.upscalePct },
             cleanup(context, t).takeIf { t.cleanupPct != d.cleanupPct }
         )
-        return if (clauses.isEmpty()) null else context.getString(R.string.ai_sizes_changed, clauses.joinToString(" "))
+        return if (clauses.isEmpty()) null else context.getString(R.string.ai_sizes_changed, clauses.reduce { a, b -> context.getString(R.string.two_sentences, a, b) })
     }
 
     /** The sentence under the slider: upscale, cleanup and descreen, the first two in their handles' colors. */
     fun sentence(context: Context, t: AiThresholds, upscaleColor: Int, cleanupColor: Int): CharSequence {
-        val out = SpannableStringBuilder()
-        fun add(text: String, color: Int?) {
-            if (out.isNotEmpty()) out.append(' ')
-            val start = out.length
-            out.append(text)
-            if (color != null) out.setSpan(ForegroundColorSpan(color), start, out.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        val parts = listOf(upscale(context, t) to upscaleColor, cleanup(context, t) to cleanupColor, context.getString(R.string.ai_sizes_descreen) to null)
+        val out = SpannableStringBuilder(parts.map { it.first }.reduce { a, b -> context.getString(R.string.two_sentences, a, b) })
+        for ((text, color) in parts) {
+            val start = out.indexOf(text)
+            if (color != null) out.setSpan(ForegroundColorSpan(color), start, start + text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        add(upscale(context, t), upscaleColor)
-        add(cleanup(context, t), cleanupColor)
-        add(context.getString(R.string.ai_sizes_descreen), null)
         return out
     }
 }

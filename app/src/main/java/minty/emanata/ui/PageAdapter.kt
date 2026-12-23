@@ -505,6 +505,9 @@ class PageAdapter(
     /** Where [gate]'s decoders are taken, one at a time: decodes get them in the order they are asked for. */
     private val inOrder = AppDispatchers.io.limitedParallelism(1)
 
+    /** Where a page's decode takes its decoder ([inOrder]); tests swap it. */
+    internal var decodeQueue: CoroutineDispatcher = inOrder
+
     /** Where an auto-crop [measure] takes its decoder ([inOrder]); tests swap it. */
     internal var measureQueue: CoroutineDispatcher = inOrder
 
@@ -1282,8 +1285,7 @@ class PageAdapter(
         // A quick preview read from the book races the page's own read and decode: worth it on
         // opening, or while the decode waits for a decoder; never beside a decode under way.
         val quick = !shownOnce || pending[key]?.let { !it.started } ?: (gate.availablePermits == 0)
-        val entry = request(key)
-        entry.waiters++
+        val entry = request(key, shown = true)
         holder.decodes[slot] = entry
         holder.waiters[slot] = scope.launch {
             // Its small preview, read beside the decodes and cut as the page shows, stands in until anything better does.
@@ -1610,11 +1612,17 @@ class PageAdapter(
         else -> true
     }
 
-    /** Starts (or joins) the background decode for [key]. Main thread only. */
-    private fun request(key: PageKey): Pending {
+    /**
+     * Starts (or joins) the background decode for [key]; for a page [shown], the slot waiting
+     * is counted before the decode starts. Main thread only.
+     */
+    private fun request(key: PageKey, shown: Boolean): Pending {
         // Joins a decode still running, or one whose bitmap landed after the caller missed it
         // in the cache; a failed or canceled decode runs again.
-        pending[key]?.takeIf { it.deferred.isActive || (it.decoded && !it.deferred.isCancelled) }?.let { return it }
+        pending[key]?.takeIf { it.deferred.isActive || (it.decoded && !it.deferred.isCancelled) }?.let {
+            if (shown) it.waiters++
+            return it
+        }
         val pageIndex = key.page
         val chapter = strip.chapterOf(pageIndex)
         val seg = chapter.value
@@ -1622,10 +1630,11 @@ class PageAdapter(
         // rolls on past it in the meantime.
         seg.loads.incrementAndGet()
         val entry = Pending(key, CompletableDeferred())
+        if (shown) entry.waiters++
         val standIn = entry.standIn
         val queued = Traces.queued { "page $pageIndex queued" }
         // Decoders are taken in the order pages are asked for; each decode then runs on the IO pool.
-        val deferred = scope.async(inOrder) {
+        val deferred = scope.async(decodeQueue) {
             gate.withPermit {
                 withContext(AppDispatchers.io) {
                     entry.started = true
@@ -1769,7 +1778,7 @@ class PageAdapter(
     /** Decodes [key] into the cache unless it is there, on its way, or known to fail. */
     private fun prefetch(key: PageKey) {
         if (cache.get(key) != null || pending[key] != null || permanentFailure(key) != null) return
-        request(key).prefetch = true
+        request(key, shown = false).prefetch = true
     }
 
     // ------------------------------------------------------------------ AI processing

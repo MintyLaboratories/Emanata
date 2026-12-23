@@ -120,7 +120,8 @@ data class ThemePreset(
 
     /**
      * [key] of mode [dark] set to [color]. The roles fixed from [key] go in both modes, as they may refer to
-     * each other; the neutral makes no role of the other mode, which keeps all of its own.
+     * each other. The neutral's go in the edited mode alone; the other keeps all of its own but the reader accent,
+     * which both take from dark mode ([ThemeDerivation.derive]).
      */
     fun with(dark: Boolean, key: ThemeKey, color: Int): ThemePreset {
         val full = complete()

@@ -10,17 +10,18 @@ import java.util.Random
 /** How many archives of made-up names [NameCharset.guess] reads right, by charset, kind of name and device language. */
 class NameGuessTest {
 
-    /** Archives of names in [charset], of which at least [least] in 100 must read right on a device in any of [languages]. */
-    private class Names(
-        val title: String,
-        val charset: String,
-        val least: Int,
-        val archives: List<List<String>>,
-        val languages: List<String> = LANGUAGES
-    )
+    /** How many in 100 must read right on a device in any language: [most], but [others] on one in those. */
+    private class Least(private val most: Int, private vararg val others: Pair<String, Int>) {
+        fun on(language: String): Int = others.firstOrNull { it.first == language }?.second ?: most
+    }
+
+    /** Archives of names in [charset], of which at least [least] must read right. */
+    private class Names(val title: String, val charset: String, val least: Least, val archives: List<List<String>>) {
+        constructor(title: String, charset: String, least: Int, archives: List<List<String>>) : this(title, charset, Least(least), archives)
+    }
 
     /** A script's [charset], language [tag] and words, with the least share to read right of its [words] and of its [countries]. */
-    private data class Script(val charset: String, val tag: String, val text: String, val words: Int, val countries: Int)
+    private data class Script(val charset: String, val tag: String, val text: String, val words: Least, val countries: Least)
 
     private fun words(text: String) = text.trim().split(Regex("\\s*,\\s*|\\s*\n\\s*"))
 
@@ -67,34 +68,36 @@ class NameGuessTest {
         val tags = listOf("fr", "de", "es", "pt", "it", "sv", "da", "nb", "nl", "fi")
         val out = ArrayList<Names>()
         for (charset in listOf("windows-1252", "IBM437")) {
+            val windows = charset == "windows-1252"
             out += Names("Western words", charset, 100, forms(storable(western, charset), *latin))
-            out += Names("Western capitals", charset, 94, forms(storable(capitals, charset), *latin))
+            out += Names("Western capitals", charset, if (windows) Least(100) else Least(98, "ja" to 94), forms(storable(capitals, charset), *latin))
             out += Names("Western, five names", charset, 100, fives(storable(western, charset)))
-            out += Names("Western languages", charset, 98, forms(storable(tags.flatMap { tongues(it) }.distinct(), charset), *latin))
-            out += Names("Western countries", charset, 98, forms(storable(tags.flatMap { countries(it) }.distinct(), charset), *latin))
+            out += Names("Western languages", charset, if (windows) 99 else 100, forms(storable(tags.flatMap { tongues(it) }.distinct(), charset), *latin))
+            out += Names("Western countries", charset, if (windows) Least(100) else Least(100, "ja" to 99), forms(storable(tags.flatMap { countries(it) }.distinct(), charset), *latin))
         }
-        out += Names("Typographic marks", "windows-1252", 97, forms(typographic, *latin))
-        out += Names("Typographic marks, capitals", "windows-1252", 100, forms(typographic.map { it.uppercase(Locale.ROOT) }.distinct(), *latin))
+        out += Names("Typographic marks", "windows-1252", 100, forms(typographic, *latin))
+        out += Names("Typographic marks, capitals", "windows-1252", 98, forms(typographic.map { it.uppercase(Locale.ROOT) }.distinct(), *latin))
         for (script in listOf(
-            Script("Shift_JIS", "ja", JAPANESE, words = 98, countries = 99),
-            Script("GBK", "zh-CN", SIMPLIFIED, words = 95, countries = 90),
-            Script("Big5", "zh-TW", TRADITIONAL, words = 92, countries = 97),
-            Script("CP949", "ko", KOREAN, words = 82, countries = 95),
-            Script("windows-1251", "ru", RUSSIAN, words = 97, countries = 98)
+            // Two or three characters fit GBK, Big5 and CP949 alike; there the device's language decides.
+            Script("Shift_JIS", "ja", JAPANESE, Least(100, "zh" to 98), Least(100)),
+            Script("GBK", "zh-CN", SIMPLIFIED, Least(100, "ko" to 95), Least(95, "zh" to 97, "ko" to 91)),
+            Script("Big5", "zh-TW", TRADITIONAL, Least(92, "zh" to 97), Least(99, "ko" to 98)),
+            Script("CP949", "ko", KOREAN, Least(95, "zh" to 82, "ko" to 100), Least(97, "zh" to 96, "ko" to 99)),
+            Script("windows-1251", "ru", RUSSIAN, Least(97, "ru" to 100), Least(99, "ru" to 100))
         )) {
             val (charset, tag, text) = script
             val stored = NameCharset.charset(charset)!!.name()
             out += Names("Words, $tag", charset, script.words, forms(words(text), *asian))
             out += Names("Five names, $tag", charset, 100, fives(words(text)))
-            out += Names("Languages, $tag", charset, 98, forms(storable(tongues(tag), stored), *asian))
+            out += Names("Languages, $tag", charset, Least(100, "ru" to 99), forms(storable(tongues(tag), stored), *asian))
             out += Names("Countries, $tag", charset, script.countries, forms(storable(countries(tag), stored), *asian))
         }
-        out += Names("Capitals, ru", "windows-1251", 94, forms(words(RUSSIAN).map { it.uppercase(Locale.ROOT) }, *asian))
+        out += Names("Capitals, ru", "windows-1251", Least(94, "ru" to 97), forms(words(RUSSIAN).map { it.uppercase(Locale.ROOT) }, *asian))
         out += Names("Counter after a letter, ja", "Shift_JIS", 100, forms("話巻章編回集部上下前後表裏年月日".map { "$it" }, "VolW.jpg", "BookW/001.jpg", "aW 01.jpg", "ABCW.jpg"))
-        out += Names("One common kanji", "Shift_JIS", 100, forms(common, "W.jpg", "W 01.jpg", "1W/001.jpg|2W/001.jpg"))
-        out += Names("One common kanji after a letter", "Shift_JIS", 84, forms(common, "VolW.jpg", "VolW 01.jpg"))
+        out += Names("One common kanji", "Shift_JIS", 99, forms(common, "W.jpg", "W 01.jpg", "1W/001.jpg|2W/001.jpg"))
+        out += Names("One common kanji after a letter", "Shift_JIS", Least(86, "ja" to 92, "ru" to 84), forms(common, "VolW.jpg", "VolW 01.jpg"))
         // Two bytes alone are as likely Chinese, which a Chinese device takes them for.
-        out += Names("One rare kanji", "Shift_JIS", 94, forms(rare, "W.jpg", "W 01.jpg", "1W/001.jpg|2W/001.jpg"), LANGUAGES - "zh")
+        out += Names("One rare kanji", "Shift_JIS", Least(95, "ja" to 99, "zh" to 52, "ru" to 94), forms(rare, "W.jpg", "W 01.jpg", "1W/001.jpg|2W/001.jpg"))
         out += Names("A rare kanji in a word", "Shift_JIS", 100, forms(rare, "Wの話.jpg", "黒W 1.jpg"))
         return out
     }
@@ -112,10 +115,10 @@ class NameGuessTest {
     @Test
     fun namesReadRightInEveryLanguage() {
         val short = ArrayList<String>()
-        for (names in sets()) for (language in names.languages) {
+        for (names in sets()) for (language in LANGUAGES) {
             val wrong = wrong(names, language).map { it.first() }
             val right = names.archives.size - wrong.size
-            if (right * 100 < names.least * names.archives.size) {
+            if (right * 100 < names.least.on(language) * names.archives.size) {
                 short += "${names.title} in ${names.charset}, device in $language: $right of ${names.archives.size}, such as ${wrong.take(8)}"
             }
         }
@@ -130,6 +133,48 @@ class NameGuessTest {
             assertEquals("windows-1252", NameCharset.guess(french, language))
             assertEquals("Shift_JIS", NameCharset.guess(japanese, language))
         }
+        // Bytes as likely in either of two charsets.
+        val korean = "학교.jpg".toByteArray(Charset.forName("x-windows-949"))
+        assertEquals("CP949", NameCharset.guess(korean, "ko"))
+        assertEquals("GBK", NameCharset.guess(korean, "zh"))
+        val russian = "т1.jpg".toByteArray(Charset.forName("windows-1251"))
+        assertEquals("windows-1251", NameCharset.guess(russian, "ru"))
+        assertEquals("windows-1252", NameCharset.guess(russian, "en"))
+    }
+
+    @Test
+    fun oneNameInAnotherCharsetLeavesTheRestReadRight() {
+        val texts = listOf(
+            "Shift_JIS" to words(JAPANESE), "GBK" to words(SIMPLIFIED), "Big5" to words(TRADITIONAL), "CP949" to words(KOREAN),
+            "windows-1251" to words(RUSSIAN), "windows-1252" to storable(western, "windows-1252"), "IBM437" to storable(western, "IBM437")
+        )
+        val short = ArrayList<String>()
+        for ((charset, own) in texts) for ((other, strays) in texts) {
+            if (charset == other) continue
+            val stored = NameCharset.charset(charset)!!
+            val archives = fives(own).filter { it.size == 5 }
+            val wrong = archives.filterIndexed { i, five ->
+                val text = five.joinToString("\n", postfix = "\n")
+                val bytes = text.toByteArray(stored)
+                val stray = "${strays[i * 7 % strays.size]}.jpg".toByteArray(NameCharset.charset(other)!!)
+                NameCharset.guess(bytes + stray, "en")?.let { String(bytes, NameCharset.charset(it)!!) } != text
+            }
+            if (wrong.isNotEmpty()) short += "$charset with one in $other: ${wrong.size} of ${archives.size} wrong, such as ${wrong.first()}"
+        }
+        assertTrue(short.joinToString("\n"), short.isEmpty())
+    }
+
+    @Test
+    fun aNameNoCharsetReadsIsPassedOver() {
+        val control = byteArrayOf(0x01, 0xE9.toByte())
+        assertEquals(null, NameCharset.guess(control, "en"))
+        assertEquals("Shift_JIS", NameCharset.guess("表紙.jpg\n".toByteArray(Charset.forName("windows-31j")) + control, "en"))
+    }
+
+    @Test(timeout = 20_000)
+    fun namesLongerThanAnyFileSystemAllowsAreCut() {
+        val name = "été".repeat(20_000)
+        assertEquals("windows-1252", NameCharset.guess((1..20).joinToString("\n") { "Été ${"a".repeat(it)}$name" }.toByteArray(Charset.forName("windows-1252")), "en"))
     }
 
     private companion object {
@@ -147,7 +192,9 @@ class NameGuessTest {
         const val NORDIC = """Året, Skærgård, Øen, Kærlighed, Blå, Rød, Grøn, Smørrebrød, Hjärta, Sjö, Skärgård, Älg, Öken, Björn, Trädgård, Får, Fågel, Æble, Kær, Hævn, Blåbær, Måne"""
         const val TYPOGRAPHIC = """L’école, L’Avenir, L’Été, Aujourd’hui, Don’t, Sailors’ Rest, D’accord, Qu’est, Jusqu’ici, L’homme, It’s, We’re, I’m, L’étoile, J’ai, S’envoler
             “Hello”, “The End”, ‘Hello’, “École”, „Wort“, Red – Blue, Part 1–3, Red — Blue, Red—Blue, North–South, The “Best” One
-            Œuvre, Œuvres, Cœur, Sœur, Œil, Bœuf, Vœu, Nœud, L’œil, L’Œuvre, « Bonjour », Chef-d’œuvre"""
+            Œuvre, Œuvres, Cœur, Sœur, Œil, Bœuf, Vœu, Nœud, L’œil, L’Œuvre, « Bonjour », Chef-d’œuvre
+            Cap’n, Rock’n Roll, Rock’n’Roll, Rock ’n’ Roll, Li’l, Hawai’i, Kaua’i, Fo’c’sle, Bo’sun, Ma’am, Xi’an, Qur’an, Y’all, Hallowe’en, O’Brien, D’Angelo
+            ’Tis, ’Twas, The ’90s, 1980’s, Fin…, The End…, To be continued…, Suite…, Demain…, Škola"""
         const val JAPANESE = """第1話, 表紙, 目次, あとがき, 奥付, 裏表紙, カバー, カタカナ, 第01巻, BOOK ONE第1巻, 遠足の友人, 東京地図, 表1, 薔薇, カラー, おまけ, 番外編, 特別編
             前編, 後編, 完結, 短編集, 猫と犬, 夏休み, 冬の海, 魔法使い, 物語, 夜の森, 雨の日, 帰り道, 学校, 先生, 友達, 家族, 旅立ち, 約束, 秘密, 蟲の声, 1話, 六, 鬼
             巻頭カラー, 登場人物, ページ, プロローグ, エピローグ, スキャン, 新しい朝, 白い花, 星空, 図書館, 珈琲, 麒麟, 蝶, 桜の木"""

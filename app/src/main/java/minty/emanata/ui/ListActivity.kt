@@ -666,13 +666,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (left) return
         if (!hasStorageAccess()) return
         calibration.update()
+        // Also on the first resume: a rotation in the reader makes this screen anew.
+        offerDirectionUpdate()
         if (!resumedOnce) {
             // Right after onCreate's listing, or after access was granted to start up with.
             resumedOnce = true
             if (!started) startUp()
             return
         }
-        offerDirectionUpdate()
         // Refresh so files added/removed outside the app (or from the viewer)
         // appear immediately.
         if (mode == TAB_BROWSE) currentDir?.let { loadDirectory(it) }
@@ -2946,12 +2947,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         Snackbar.make(recycler, text, Snackbar.LENGTH_LONG).setTextMaxLines(SAVED_LINES).setAction(R.string.saved_show) { openLocation(File(path)) }.show()
     }
 
-    /** Offers to embed the new direction of books changed in the reader whose files still say another ([DirectionOffers]); once per change. */
+    /** Offers to embed the new direction of books changed in the reader whose files still say another ([DirectionOffers]); once per change, used up only as this screen shows it. */
     private fun offerDirectionUpdate() {
-        val changed = DirectionOffers.take()
+        offerJob?.cancel()
+        val changed = DirectionOffers.pending()
         if (changed.isEmpty()) return
         offerJob = lifecycleScope.launch {
             val due = withContext(AppDispatchers.io) { changed.mapNotNull { b -> DirectionOffers.due(b, library, prefs)?.let { b.path to it } } }
+            withResumed { DirectionOffers.take() }
             val (path, embedded) = due.firstOrNull() ?: return@launch
             val text = if (due.size > 1) resources.getQuantityString(R.plurals.direction_outdated_count, due.size, due.size) else {
                 val name = when (embedded) {

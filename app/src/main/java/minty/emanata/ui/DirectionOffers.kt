@@ -21,8 +21,11 @@ internal object DirectionOffers {
     /** Notes that [book]'s own direction was just chosen. */
     fun changed(book: BookRef) = synchronized(changed) { changed[book.id] = book.path }
 
-    /** The books changed since last asked. */
-    fun take(): List<BookRef> = synchronized(changed) { changed.map { (id, path) -> BookRef(id, path) }.also { changed.clear() } }
+    /** The books changed and not taken yet. */
+    fun pending(): List<BookRef> = synchronized(changed) { changed.map { (id, path) -> BookRef(id, path) } }
+
+    /** The [pending] books, forgotten here: their offer is made. */
+    fun take(): List<BookRef> = synchronized(changed) { pending().also { changed.clear() } }
 
     /**
      * The confirmed direction embedded in [book]'s file when it differs from the book's own one and

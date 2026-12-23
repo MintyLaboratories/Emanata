@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.app.Application
+import android.os.Bundle
 import android.os.Environment
 import android.view.View
 import android.widget.TextView
@@ -21,6 +22,7 @@ import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -82,6 +84,14 @@ class DirectionOffersTest {
         idleUntil("the library shown again") { controller.get().let { it.listJob?.isCompleted == true && it.offerJob?.isActive != true } }
     }
 
+    /** [back], the library made anew on the way, as after a rotation in the reader. */
+    private fun backRecreated() {
+        val state = Bundle()
+        controller.pause().stop().saveInstanceState(state).destroy()
+        controller = Robolectric.buildActivity(ListActivity::class.java).setup(state)
+        idleUntil("the library shown again") { controller.get().let { it.listJob?.isCompleted == true && it.offerJob?.isActive != true } }
+    }
+
     private fun ListActivity.note(): String? =
         window.decorView.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.takeIf { it.isShown }?.text?.toString()
 
@@ -119,6 +129,32 @@ class DirectionOffersTest {
         DirectionOffers.changed(book)
         back()
         assertTrue(list.note() != null)
+    }
+
+    @Test
+    fun aLibraryMadeAnewOffersToo() {
+        val book = book("Book.cbz")
+        val first = launch()
+        DirectionOffers.changed(book)
+        backRecreated()
+        val list = controller.get()
+        assertNotSame(first, list)
+        assertEquals("The file “Book.cbz” still says “Left-to-right”", list.note())
+        assertTrue(DirectionOffers.pending().isEmpty())
+    }
+
+    @Test
+    fun anOfferNotShownYetWaitsForTheNextReturn() {
+        val book = book("Book.cbz")
+        launch()
+        DirectionOffers.changed(book)
+        controller.pause().stop().start().resume().pause().stop()
+        // Time for the look to end behind the reader.
+        repeat(30) { shadowOf(android.os.Looper.getMainLooper()).idle(); Thread.sleep(10) }
+        assertEquals(listOf(book), DirectionOffers.pending())
+        controller.start().resume()
+        idleUntil("the offer looked for") { controller.get().offerJob?.isActive != true }
+        assertTrue(controller.get().note() != null)
     }
 
     @Test

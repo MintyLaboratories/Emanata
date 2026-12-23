@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Rect
@@ -136,10 +137,11 @@ internal class OperationStack(
         }
     }
 
-    /** Puts the button and the stack on the left side for [left], else on the right. */
+    /** Puts the button and the stack on the left side for [left], else on the right, whichever way the layout runs. */
+    @SuppressLint("RtlHardcoded")
     fun setLeftHanded(left: Boolean) {
         this.left = left
-        val side = if (left) Gravity.START else Gravity.END
+        val side = if (left) Gravity.LEFT else Gravity.RIGHT
         for (v in listOf(fab, column)) {
             val lp = v.layoutParams as CoordinatorLayout.LayoutParams
             lp.gravity = Gravity.BOTTOM or side

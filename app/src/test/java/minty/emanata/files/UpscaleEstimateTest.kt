@@ -2,6 +2,7 @@ package minty.emanata.files
 
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.Oversize
 import minty.emanata.ai.ReaderAi
@@ -56,6 +57,22 @@ class UpscaleEstimateTest {
         assertNotEquals("reduced ones take their own time", UpscaleChain(listOf(four)).runOf(1000, 1500)!!.key, main.key)
         assertNull("a size nothing tells", chain.runOf(0, 0))
         assertEquals(setOf(half.id, two.id), UpscaleChain(listOf(clean, four), Oversize.TwoX(two)).alternates.map { it.id }.toSet())
+    }
+
+    @Test
+    fun xbrzFollowsTheOutputCapAndIsFoundAgainByItsId() {
+        val chain = UpscaleChain(listOf(BuiltInModels.XBRZ_4X))
+        assertEquals(24_000_000L, chain.runOf(1000, 1500)!!.output)
+        val stepped = chain.runOf(2000, 3000)!!
+        assertEquals("its own 2x", listOf(BuiltInModels.XBRZ_2X.id), stepped.steps.map { it.first.id })
+        assertEquals(24_000_000L, stepped.output)
+        assertNull(chain.runOf(3000, 4000))
+        assertEquals(listOf(BuiltInModels.XBRZ_2X), chain.alternates)
+        assertEquals("4x", 4_000_000L, estimate(chain).of(page(1000, 1500)).bytes)
+        val fallback = UpscaleChain(listOf(four), Oversize.TwoX(BuiltInModels.XBRZ_2X))
+        assertEquals(BuiltInModels.XBRZ_2X.id, fallback.runOf(3000, 4000)!!.steps.single().first.id)
+        for (c in listOf(chain, fallback)) assertEquals(c, UpscaleChain.of(c.ids, c.overId))
+        assertNotEquals(chain.signature, UpscaleChain(listOf(BuiltInModels.XBRZ_2X)).signature)
     }
 
     @Test

@@ -113,7 +113,7 @@ class UserModelsTest {
         val clean = import("user-2", "Cleaner", AiStep.ARTIFACTS)
         assertEquals(up, Models.byId("user-1"))
         assertEquals(ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE), Models.byId(ModelCatalog.DEFAULT_UPSCALE))
-        assertEquals(ModelCatalog.forStep(AiStep.UPSCALE) + ShaderCatalog.forStep(AiStep.UPSCALE) + up, Models.forStep(AiStep.UPSCALE))
+        assertEquals(BuiltInModels.forStep(AiStep.UPSCALE) + ModelCatalog.forStep(AiStep.UPSCALE) + ShaderCatalog.forStep(AiStep.UPSCALE) + up, Models.forStep(AiStep.UPSCALE))
         assertEquals(
             BuiltInModels.forStep(AiStep.ARTIFACTS) + ModelCatalog.jpegLevels + ModelCatalog.forStep(AiStep.ARTIFACTS) + ShaderCatalog.forStep(AiStep.ARTIFACTS) + clean,
             Models.forStep(AiStep.ARTIFACTS)

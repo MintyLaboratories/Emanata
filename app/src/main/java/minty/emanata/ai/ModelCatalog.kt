@@ -87,6 +87,7 @@ enum class ModelBlurb {
     JPEG_QUICK_MANGA,
     JPEG_QUICK_SMOOTH,
     QUICK_DESCREEN,
+    PIXEL_ART,
     WAIFU2X_ART,
     WAIFU2X_ART_AUTO,
     LSDIR,
@@ -498,8 +499,7 @@ object ModelCatalog {
     )
 
     /**
-     * [m]'s 2x choice: the same network at 2x, run in its place on a page whose output at its
-     * own scale would pass the output cap ([AiPages.steps]); null for a model without one.
+     * Catalog model [m]'s 2x choice ([Models.twoX]): the same network at 2x; null for a model without one.
      */
     fun twoX(m: AiModel): CatalogModel? = TWO_X[m.id]?.let(::byId)
 

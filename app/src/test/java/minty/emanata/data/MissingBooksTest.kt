@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.net.ArchiveAddress
+import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
 import minty.emanata.testing.bookId
@@ -224,5 +225,27 @@ class MissingBooksTest {
         assertEquals(listOf("Device"), result.skipped)
         assertTrue(result.missing.isEmpty())
         assertTrue(library.hasData(gone.id))
+    }
+
+    /** A server lists the folder of a drive it has not mounted as an empty one. */
+    @Test
+    fun booksOfAShareThatHoldsNoneAnyMoreAreLeftUnticked() {
+        val dir = tmp.newFolder("nas")
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(dir) }
+        try {
+            library.setRead(BookRef(BookId(0xbeef), "/net/s1/Series/a.cbz"), true)
+            val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+            File(gone.path).delete()
+            val locations = listOf(device, MissingBooks.Location(BookLocation.of("/net/s1"), "Share", "/net/s1"))
+            fun ticked() = MissingBooks(library, locations).run()!!.let { r -> r.missing.associate { it.id to r.ticked(it) } }
+            assertEquals(mapOf(gone.id to true, BookId(0xbeef) to false), ticked())
+            // Another book there: the share is as it was, and the first one gone.
+            File(dir, "Series").mkdirs()
+            File(dir, "Series/b.cbz").writeBytes(ByteArray(900) { 3 })
+            Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(dir) }
+            assertEquals(mapOf(gone.id to true, BookId(0xbeef) to true), ticked())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 }

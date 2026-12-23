@@ -51,12 +51,13 @@ class MissingBooks(
     /**
      * What a scan found: [missing] books, of which those [ticked] are ticked for forgetting
      * by default: books gone from where they were seen, and only when every location was
-     * reached ([complete]); the names of the locations [skipped].
+     * reached ([complete]); the names of the locations [skipped]. Those last seen in one of the
+     * [bare] locations are not: a share or card with no book left may be a drive not mounted at its server.
      */
-    data class Result(val missing: List<Missing>, val skipped: List<String>, val found: Int) {
+    data class Result(val missing: List<Missing>, val skipped: List<String>, val found: Int, val bare: Set<String> = emptySet()) {
         val complete: Boolean get() = skipped.isEmpty()
 
-        fun ticked(book: Missing): Boolean = complete && book.why == Why.GONE
+        fun ticked(book: Missing): Boolean = complete && book.why == Why.GONE && book.seen?.location !in bare
     }
 
     /** A file found by the walk. */
@@ -77,6 +78,7 @@ class MissingBooks(
         val foundAt = HashMap<BookId, String>()
         val unknown = ArrayList<Entry>()
         val reached = HashSet<String>()
+        val bare = HashSet<String>()
         val failed = ArrayList<Location>()
         BookIds.load()
 
@@ -88,6 +90,7 @@ class MissingBooks(
                 null
             } ?: continue
             reached += location.key
+            if (files.isEmpty() && location.key != BookLocation.DEVICE) bare += location.key
             for (f in files) {
                 val id = BookIds.known(f.path, f.size, f.modified)
                 when {
@@ -167,7 +170,7 @@ class MissingBooks(
             missing += Missing(id, s, kept.getValue(id), if (id in changed) Why.CHANGED else Why.GONE)
         }
         missing.sortWith(compareBy({ it.seen == null }, { it.seen?.path?.lowercase() }))
-        return Result(missing, skippedNames.toList(), foundAt.size)
+        return Result(missing, skippedNames.toList(), foundAt.size, bare)
     }
 
     /**

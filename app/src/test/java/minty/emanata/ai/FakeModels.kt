@@ -85,31 +85,64 @@ internal class FakeModel(
             if (dst == null) return Dims(outW, outH)
             val c = crop!!
             val tile = read(src, input)
-            val row = IntArray(c.width)
+            // An output pixel depends on the input pixel it maps to alone: each is computed once, then repeated [scale] times each way.
+            val out = IntArray(c.width * c.height)
             for (y in 0 until c.height) {
+                val at = y * c.width
+                val py = (c.y + y + trim) / scale
+                if (y > 0 && (c.y + y - 1 + trim) / scale == py) {
+                    out.copyInto(out, at, at - c.width, at)
+                    continue
+                }
+                var last = -1
+                var v = 0
                 for (x in 0 until c.width) {
                     val px = (c.x + x + trim) / scale
-                    var v = pixel(tile, n, m, px, (c.y + y + trim) / scale)
-                    if (phaseNoise && px % 4 == 0) v = brighter(v, 3)
-                    if (edgeNoise && (n - 1 - px) % 5 == 0) v = brighter(v, 3)
-                    val py = (c.y + y + trim) / scale
-                    if (n > borderNoiseAbove && minOf(px, py, n - 1 - px, m - 1 - py) < borderNoise) v = brighter(v, 3)
-                    if (n > breaksAbove) v = v xor 0xFFFFFF
-                    if (wrong) v = 0xFF808080.toInt()
-                    if (tint != 0) v = redder(v, tint)
-                    row[x] = v
+                    if (px != last) {
+                        last = px
+                        v = shown(tile, n, m, px, py)
+                    }
+                    out[at + x] = v
                 }
-                dst.setPixels(row, 0, c.width, dx, dy + y, c.width, 1)
             }
+            dst.setPixels(out, 0, c.width, dx, dy, c.width, c.height)
             return Dims(outW, outH)
         } finally {
             inside.decrementAndGet()
         }
     }
 
-    /** The output pixel for tile input pixel ([px], [py]): the mean of it and its four taps, black past the tile. */
-    private fun pixel(tile: IntArray, n: Int, m: Int, px: Int, py: Int): Int =
-        mean(taps) { x, y -> if (x + px in 0 until n && y + py in 0 until m) tile[(y + py) * n + x + px] else 0 }
+    /** The output pixel for tile input pixel ([px], [py]), its noise and faults included. */
+    private fun shown(tile: IntArray, n: Int, m: Int, px: Int, py: Int): Int {
+        var v = pixel(tile, n, m, px, py)
+        if (phaseNoise && px % 4 == 0) v = brighter(v, 3)
+        if (edgeNoise && (n - 1 - px) % 5 == 0) v = brighter(v, 3)
+        if (n > borderNoiseAbove && minOf(px, py, n - 1 - px, m - 1 - py) < borderNoise) v = brighter(v, 3)
+        if (n > breaksAbove) v = v xor 0xFFFFFF
+        if (wrong) v = 0xFF808080.toInt()
+        if (tint != 0) v = redder(v, tint)
+        return v
+    }
+
+    /** [mean] of tile input pixel ([px], [py]) and its taps, black past the tile: the three channels summed side by side in one long. */
+    private fun pixel(tile: IntArray, n: Int, m: Int, px: Int, py: Int): Int {
+        val at = py * n + px
+        var sum = apart(tile[at])
+        for (d in taps) {
+            if (px >= d) sum += apart(tile[at - d])
+            if (px + d < n) sum += apart(tile[at + d])
+            if (py >= d) sum += apart(tile[at - d * n])
+            if (py + d < m) sum += apart(tile[at + d * n])
+        }
+        val count = 1 + 4 * taps.size
+        val r = (sum shr 32).toInt() / count
+        val g = ((sum shr 16) and 0xFFFF).toInt() / count
+        val b = (sum and 0xFFFF).toInt() / count
+        return (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+    }
+
+    /** The red, green and blue of [v], 16 bits each. */
+    private fun apart(v: Int): Long = ((v and 0xFF0000).toLong() shl 16) or ((v and 0xFF00).toLong() shl 8) or (v and 0xFF).toLong()
 
     private fun redder(v: Int, by: Int): Int = (v and 0xFF00FFFF.toInt()) or (minOf(255, ((v shr 16) and 0xFF) + by) shl 16)
 
@@ -139,12 +172,17 @@ internal class FakeModel(
     companion object {
         /** [input] of [src], pixels past its edge repeating the nearest edge pixel. */
         fun read(src: Bitmap, input: Box): IntArray {
-            val px = IntArray(src.width * src.height)
-            src.getPixels(px, 0, src.width, 0, 0, src.width, src.height)
+            val left = input.x.coerceIn(0, src.width - 1)
+            val top = input.y.coerceIn(0, src.height - 1)
+            val w = (input.x + input.width - 1).coerceIn(0, src.width - 1) - left + 1
+            val h = (input.y + input.height - 1).coerceIn(0, src.height - 1) - top + 1
+            val px = IntArray(w * h)
+            src.getPixels(px, 0, w, left, top, w, h)
+            if (w == input.width && h == input.height) return px
             return IntArray(input.width * input.height) { k ->
-                val x = (input.x + k % input.width).coerceIn(0, src.width - 1)
-                val y = (input.y + k / input.width).coerceIn(0, src.height - 1)
-                px[y * src.width + x]
+                val x = (input.x + k % input.width).coerceIn(0, src.width - 1) - left
+                val y = (input.y + k / input.width).coerceIn(0, src.height - 1) - top
+                px[y * w + x]
             }
         }
 

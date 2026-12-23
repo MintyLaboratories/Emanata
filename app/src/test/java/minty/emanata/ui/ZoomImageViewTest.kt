@@ -4,6 +4,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
@@ -38,6 +39,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import kotlin.random.Random
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -637,11 +639,20 @@ class ZoomImageViewTest {
         assertTrue(v.detailShown === shown)
     }
 
-    /** Draws [v] as the screen would, through the shaders, which the host runs in its own AGSL dialect. */
+    /**
+     * Draws [v] as the screen would, through the shaders, which the host runs in its own AGSL
+     * dialect; only [DRAWN] x [DRAWN] pixels of it, at its middle, where page and detail show: the
+     * host runs a shader's filter pixel by pixel on the CPU, and what is asked here is which it runs.
+     */
     private fun draw(v: ZoomImageView) {
-        val canvas = Canvas(Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888))
+        val canvas = Canvas(Bitmap.createBitmap(DRAWN, DRAWN, Bitmap.Config.ARGB_8888))
         Canvas::class.java.getMethod("setHwFeaturesInSwModeEnabled", Boolean::class.javaPrimitiveType).invoke(canvas, true)
+        canvas.translate(-(v.width - DRAWN) / 2f, -(v.height - DRAWN) / 2f)
         v.draw(canvas)
+    }
+
+    private companion object {
+        const val DRAWN = 8
     }
 
     @Test
@@ -744,13 +755,15 @@ class ZoomImageViewTest {
     fun pagesKeptUnsharpenedAreSharpenedAtOneToOneAndAsTheyEnlarge() {
         ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
         try {
-            val w = 300
-            val h = 360
-            val pixels = IntArray(w * h) { (0xFF shl 24) or ((it * 7919) and 0xFFFFFF) }
+            val w = 150
+            val h = 180
+            // Noise away from black and white, where sharpening does the most: a fifth less of it shows.
+            val random = Random(5)
+            val pixels = IntArray(w * h) { Color.rgb(random.nextInt(64, 192), random.nextInt(64, 192), random.nextInt(64, 192)) }
             val page = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
             val v = ZoomImageView(ApplicationProvider.getApplicationContext<Application>()).apply {
-                measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
-                layout(0, 0, 300, 400)
+                measure(View.MeasureSpec.makeMeasureSpec(150, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY))
+                layout(0, 0, 150, 200)
                 // The view's own strength differs from the page's: the page's counts.
                 zoomScaling = Scaling(sharpen = 30)
                 setImageBitmap(page)
@@ -760,18 +773,18 @@ class ZoomImageViewTest {
             assertTrue(v.drawsOneToOne)
             assertNull(v.shadedBitmap)
             BitmapUtils.sharpenAtDraw(page, 60)
-            val out = Bitmap.createBitmap(300, 400, Bitmap.Config.ARGB_8888)
+            val out = Bitmap.createBitmap(150, 200, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             Canvas::class.java.getMethod("setHwFeaturesInSwModeEnabled", Boolean::class.javaPrimitiveType).invoke(canvas, true)
             v.draw(canvas)
             assertSame(page, v.shadedBitmap)
             assertTrue(v.shadedPointSharp)
-            // As the CPU would have sharpened it at the page's strength, 20 px down where the page sits.
+            // As the CPU would have sharpened it at the page's strength, 10 px down where the page sits.
             val at = { x: Int, y: Int -> pixels[y.coerceIn(0, h - 1) * w + x.coerceIn(0, w - 1)] }
             var worst = 0
             for (y in 0 until h) for (x in 0 until w) {
                 val want = Rcas.pixel(at(x, y - 1), at(x - 1, y), at(x, y), at(x + 1, y), at(x, y + 1), Rcas.amount(60))
-                val got = out.getPixel(x, y + 20)
+                val got = out.getPixel(x, y + 10)
                 for (shift in 0..16 step 8) worst = maxOf(worst, kotlin.math.abs(((want shr shift) and 0xFF) - ((got shr shift) and 0xFF)))
             }
             assertTrue("differs by $worst", worst <= 1)
@@ -784,7 +797,7 @@ class ZoomImageViewTest {
             v.sharpensPage = true
             v.sharpCopier = { _, _ -> null }
             v.copyRunner = { it.run() }
-            v.zoomTo(2f, 150f, 200f)
+            v.zoomTo(2f, 75f, 100f)
             draw(v)
             shadowOf(Looper.getMainLooper()).idle()
             draw(v)

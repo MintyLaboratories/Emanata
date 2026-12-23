@@ -97,7 +97,9 @@ class ViewerActivityCollectTest {
         c.pause().stop()
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue(asked.isEmpty())
-        c.start().resume()
+        // Left open, the reader would ask as the test ends, into the next one's count.
+        c.destroy()
+        awaitUntil("a collection asked for") { asked.isNotEmpty() }
     }
 
     @Test

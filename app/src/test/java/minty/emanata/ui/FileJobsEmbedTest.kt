@@ -15,6 +15,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReadingDirection
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.EmanataData
@@ -197,7 +198,7 @@ class FileJobsEmbedTest {
         assertTrue(book.setWritable(false))
         try {
             val outcome = embed(book) as FileWork.Outcome.Failed
-            assertEquals(minty.emanata.net.ChangeRefused.Why.READ_ONLY, (outcome.error as minty.emanata.net.ChangeRefused).why)
+            assertEquals(FileProblem.Kind.READ_ONLY, (outcome.error as FileProblem).kind)
             assertArrayEquals(before, book.readBytes())
         } finally {
             book.setWritable(true)

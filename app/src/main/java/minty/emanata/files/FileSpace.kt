@@ -1,5 +1,6 @@
 package minty.emanata.files
 
+import androidx.annotation.VisibleForTesting
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareKind
 import minty.emanata.util.FileUtils
@@ -84,6 +85,19 @@ interface FileSpace {
 
 /** The device's storage, through [File]. */
 object DeviceSpace : FileSpace {
+    /** Whether a folder can be written; tests stand in read-only ones. */
+    @VisibleForTesting
+    internal var canWrite: (File) -> Boolean = { it.canWrite() }
+
+    /**
+     * Why a change to [paths] failed: the folder one of them is in takes no changes, as an
+     * SD card's before Android 11, else [otherwise].
+     */
+    private fun failure(otherwise: IOException, vararg paths: String): IOException {
+        val kept = paths.map(::File).firstOrNull { f -> f.parentFile?.let { it.isDirectory && !canWrite(it) } == true }
+        return if (kept == null) otherwise else FileProblem(FileProblem.Kind.READ_ONLY, kept.name)
+    }
+
     override fun sameAs(other: FileSpace) = other === this
 
     override fun stat(path: String): Node? {
@@ -100,7 +114,7 @@ object DeviceSpace : FileSpace {
     }
 
     override fun mkdir(path: String) {
-        if (!File(path).mkdir()) throw IOException("Could not make $path")
+        if (!File(path).mkdir()) throw failure(IOException("Could not make $path"), path)
     }
 
     override fun open(path: String): InputStream = File(path).inputStream()
@@ -108,7 +122,12 @@ object DeviceSpace : FileSpace {
     /** Synced to storage before returning, so a move may then delete its source. */
     override fun create(path: String, input: InputStream, length: Long, modified: Long) {
         val file = File(path)
-        if (!file.createNewFile()) throw IOException("Already there: $path")
+        val made = try {
+            file.createNewFile()
+        } catch (e: IOException) {
+            throw failure(e, path)
+        }
+        if (!made) throw IOException("Already there: $path")
         FileOutputStream(file).use { out ->
             input.copyTo(out, BUFFER)
             out.fd.sync()
@@ -127,17 +146,17 @@ object DeviceSpace : FileSpace {
         if (File(from).renameTo(target)) return true
         // Across drives renameTo fails: copied instead. Elsewhere a failure is one.
         if (File(from).exists() && !target.exists() && driveOf(from) != driveOf(to)) return false
-        throw IOException("Could not rename $from")
+        throw failure(IOException("Could not rename $from"), from, to)
     }
 
     override fun delete(path: String) {
         val file = File(path)
-        if (!FileUtils.deleteTree(file) && file.exists()) throw IOException("Could not delete $path")
+        if (!FileUtils.deleteTree(file) && file.exists()) throw failure(IOException("Could not delete $path"), path)
     }
 
     override fun remove(path: String) {
         val file = File(path)
-        if (!file.delete() && (file.exists() || Files.isSymbolicLink(file.toPath()))) throw IOException("Could not delete $path")
+        if (!file.delete() && (file.exists() || Files.isSymbolicLink(file.toPath()))) throw failure(IOException("Could not delete $path"), path)
     }
 
     /** The mount [path] is on, as far as paths tell: `/storage/<volume>`, else its first two names. */

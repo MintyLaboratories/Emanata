@@ -860,7 +860,7 @@ internal class FileJobs(
             try {
                 probe.createNewFile()
             } catch (e: IOException) {
-                throw if (dir.canWrite()) e else ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                throw if (dir.canWrite()) e else FileProblem(FileProblem.Kind.READ_ONLY, name)
             } finally {
                 probe.delete()
             }
@@ -1594,7 +1594,7 @@ internal class FileJobs(
 
     /** Embeds into [book] on the device what [reviewed] says for it, its data following its new Book ID. */
     private fun embedHere(embedder: InPlaceEmbed, book: File, reviewed: Map<String, BookMetadata>) {
-        if (!book.canWrite()) throw ChangeRefused(ChangeRefused.Why.READ_ONLY)
+        if (!book.canWrite()) throw FileProblem(FileProblem.Kind.READ_ONLY, book.name)
         val path = book.absolutePath
         val id = BookIds.find(book)
         val (plan, embedded) = embedPlan(embedder, book, path, id, reviewed)

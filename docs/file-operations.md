@@ -227,6 +227,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 - An item that fails leaves the others going, and the message says how many were done.
 - A share found unreachable stops the items left on it, with one message.
+- Android 8 to 10 let apps only read SD cards: a change there fails, and the message says the location is read-only. Copying from a card works.
 - A queued Delete or Rename acts only on what was chosen. An item gone, changed or replaced by its turn is left alone, and the message says so.
 
 ### How items are moved and copied

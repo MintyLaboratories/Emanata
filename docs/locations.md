@@ -232,7 +232,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 
 OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
 
-- An address with a personal key in it (Kavita's) is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. An edit names only the server; a blank address keeps the saved one.
+- An address with a personal key in it (Kavita's) is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. An edit names only the server; a blank address keeps the saved one. An address on another host, or another port and path, is another catalog: what is remembered of its lists goes.
 - HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
 - Long-press the catalog in the Locations sheet to edit or remove it.
 - A refused sign-in opens the form once, and is not tried again until you retry or change it.
@@ -252,8 +252,9 @@ Browsing goes by the catalog's own lists.
 - Tested with Komga, in both versions. Komga sends files only whole, so its CBZ books are read page by page too. Other servers are untested.
 - Pages are asked for at full size. A Kavita server is told not to take pages read ahead as read.
 - Your place, bookmarks and the rest are kept by the app: nothing is sent to the server, and a place kept there is not taken over.
-- The next chapter is the next book as listed, in a list that is a series or a folder; where the list goes on, the catalog is asked for more of it. In the catalog's first lists (the latest, those being read), its groups and search results, nothing follows a book.
+- The next chapter is the next book as listed, in a list that is a series or a folder; where the list goes on, the catalog is asked for more of it once the book shows. In the catalog's first lists (the latest, those being read), its groups and search results, nothing follows a book.
 - A user who may read but not download sees the pages all the same.
+- Everything is read-only: in History and Favorites its books can be copied and converted to the device, not moved, renamed or deleted.
 - A book its list no longer names (the latest, those being read) stays in History, Favorites and Bookmarks and opens as before, while the server has it. The app remembers the last 1,000 such books of each list.
 - After a restore on another device, the address and password are asked for. A book in History shows as not reachable until its list was browsed, then opens again. Its place is kept.
 
@@ -271,7 +272,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 ### Network use
 
 - At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
-- Covers follow **Skip on metered connections**, and opening or downloading a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
+- Covers follow **Skip on metered connections**, and opening, downloading, copying or converting a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
 - The covers take at most 64 MB of the cache.
 - Backups remember the catalogs you added; OPDS addresses are sealed in them as passwords are. "Forget missing books" leaves books of online catalogs alone.
 

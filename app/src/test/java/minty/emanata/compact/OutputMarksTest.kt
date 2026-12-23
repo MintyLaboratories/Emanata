@@ -206,6 +206,25 @@ class OutputMarksTest {
     }
 
     @Test
+    fun anUpscaleOfAnyToolCountsWhateverCameAfterIt() {
+        fun done(chain: String) = OutputMarks.done(entries(chain))
+        assertEquals("Emanata:upscale:v1", Operation.UPSCALE.entry.toString())
+        assertTrue(done("Emanata:upscale:v1").upscaled)
+        val compacted = done("Emanata:upscale:v1, Emanata:compact:v1")
+        assertTrue("its pages stay large", compacted.upscaled)
+        assertEquals("Emanata", compacted.compactedBy)
+        assertTrue(done("Other:Upscale-anime:v7, Emanata:repack:v1").upscaled)
+        assertFalse(done("Emanata:compact:v1, Other:upscaler:v1").upscaled)
+        assertNull("its pages changed since", done("Emanata:compact:v1, Emanata:upscale:v1").compactedBy)
+        // A chain that no longer matches the file says nothing.
+        val f = zip(*pages)
+        assertTrue(write(f, "", Operation.UPSCALE))
+        assertTrue(OutputMarks.verified(f, Xxh3Port).upscaled)
+        setComment(f, "[i: Emanata:upscale:v1 | 0123456789abcdef]".toByteArray())
+        assertFalse(OutputMarks.verified(f, Xxh3Port).upscaled)
+    }
+
+    @Test
     fun anyToolsCompactOrCompactVariantCountsAsCompacted() {
         val f = zip(*pages)
         setComment(f, "[i: SomeTool:compact-max:v9 | ${hex(f)}]".toByteArray())

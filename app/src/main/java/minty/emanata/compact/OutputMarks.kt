@@ -32,6 +32,9 @@ object OutputMarks {
     /** Any tool's compacting: this verb, or it with a variant after a hyphen. */
     private const val COMPACT_VERB = "compact"
 
+    /** Any tool's upscaling, likewise. */
+    private const val UPSCALE_VERB = "upscale"
+
     /**
      * What Emanata did, and the version of its output: bumped when that operation's output
      * would improve, so an older version's outputs may be offered it again.
@@ -48,7 +51,10 @@ object OutputMarks {
         PACK("pack", 1),
 
         /** Metadata embedded in place ([InPlaceEmbed]): the pages as they were. */
-        EMBED("embed", 1);
+        EMBED("embed", 1),
+
+        /** Pages enlarged by AI, stored lossily ([UpscaleWork]). */
+        UPSCALE("upscale", 1);
 
         /** Emanata's entry for this operation. */
         val entry: Entry get() = Entry(TOOL, verb, version)
@@ -142,8 +148,8 @@ object OutputMarks {
         return text.toByteArray(Charsets.ISO_8859_1)
     }
 
-    /** What a verified chain says: compacted (by which tool, as shown), made compatible, repacked. */
-    data class Done(val compactedBy: String?, val compatible: Boolean, val repacked: Boolean) {
+    /** What a verified chain says: compacted (by which tool, as shown), made compatible, repacked, upscaled. */
+    data class Done(val compactedBy: String?, val compatible: Boolean, val repacked: Boolean, val upscaled: Boolean = false) {
         companion object {
             val NOTHING = Done(null, compatible = false, repacked = false)
         }
@@ -155,7 +161,9 @@ object OutputMarks {
     /**
      * What [chain] says is done: an operation whose entry is there with no entry changing
      * pages after it. Emanata's count at the operation's current version or a later one;
-     * any tool's `compact` or `compact-*` counts as compacted, at any version.
+     * any tool's `compact` or `compact-*` counts as compacted, at any version. Upscaled differs:
+     * any tool's `upscale` or `upscale-*` counts wherever it stands and at any version, as what
+     * came after it (Compact, say) made the pages no smaller, and none is upscaled twice.
      */
     fun done(chain: List<Entry>): Done {
         fun last(test: (Entry) -> Boolean): Entry? {
@@ -168,7 +176,8 @@ object OutputMarks {
         fun current(e: Entry) = !e.ours || e.version >= (Operation.entries.firstOrNull { it.verb.equals(e.action, true) }?.version ?: 0)
         fun ours(op: Operation) = last { it.ours && it.action.equals(op.verb, true) && it.version >= op.version } != null
         val compacted = last { e -> (e.action.equals(COMPACT_VERB, true) || e.action.startsWith("$COMPACT_VERB-", true)) && current(e) }
-        return Done(compacted?.let(::shown), ours(Operation.COMPATIBLE), ours(Operation.REPACK))
+        val upscaled = chain.any { it.action.equals(UPSCALE_VERB, true) || it.action.startsWith("$UPSCALE_VERB-", true) }
+        return Done(compacted?.let(::shown), ours(Operation.COMPATIBLE), ours(Operation.REPACK), upscaled)
     }
 
     /** The longest tool name shown; a longer one is cut to it, ending in an ellipsis. */

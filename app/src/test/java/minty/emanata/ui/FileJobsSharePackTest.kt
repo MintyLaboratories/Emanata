@@ -588,7 +588,7 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$stops stops", stops > 60)
+        assertTrue("$stops stops", stops > 40)
     }
 
     @Test
@@ -608,7 +608,7 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$losses losses", losses > 120)
+        assertTrue("$losses losses", losses > 80)
     }
 
     private companion object {

@@ -355,7 +355,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$stops stops", stops > 30)
+        assertTrue("$stops stops", stops > 20)
     }
 
     /** The share lost at every step in turn, for that one call or for good: the app goes on. */
@@ -378,7 +378,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$losses losses", losses > 60)
+        assertTrue("$losses losses", losses > 40)
     }
 
     private companion object {

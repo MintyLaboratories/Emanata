@@ -81,7 +81,7 @@ The fallback upscaler, one for the manga chain and one for everything else (Sett
 
 - A fallback whose own output passes 32 MP has it reduced as it is made: each tile's output is resampled into a 32 MP page before the next tile runs (`TileEngine.Shrink`), so no full-size output is ever held. Tiles keep wider margins so the resampler never reads past what a tile computed; the result matches resampling the whole output at once.
 - A 4x model passes 32 MP on pages over about 2.1 MP, a 3x one over about 3.7 MP, a 2x one over about 8.4 MP.
-- The page waits while a 2x model downloads, as for any model of its chain. The upscaler it replaces is not waited for, nor opened for that page.
+- The page waits while a 2x model downloads, as for any model of its chain. The upscaler it replaces is not waited for, nor opened for that page. Upscaling whole books goes by the same rule.
 - Processed pages are kept by the models that ran: a fallback run is kept apart from the upscaler's own and from other fallbacks', so changing the setting makes those pages again.
 - Page info names the models run at 2x, left out, replaced by the fallback, or with their output reduced (`AiNote`).
 

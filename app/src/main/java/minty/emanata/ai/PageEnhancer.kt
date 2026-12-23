@@ -808,7 +808,9 @@ class ReaderAi internal constructor(
         val seen = chain.models.map { ChainModel.of(it, chain.over) { false } }
         val planned = AiPages.wholeSteps(seen, size[0], size[1], limits.maxOutputPixels) ?: return Upscaled.Kept(Fallback.TOO_LARGE)
         if (gate() != null) return Upscaled.Paused
-        val absent = (chain.models + alternatesOf(chain.models, seen, planned)).filter { !models.installed(it) }
+        // Only what the page runs is needed and opened: a 2x stand-in without the model it stands in for.
+        val wanted = { i: Int -> planned.none { it.index == i && AiPages.alternateOf(chain.models, seen, it) != null } }
+        val absent = (chain.models.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain.models, seen, planned)).filter { !models.installed(it) }
         if (absent.isNotEmpty()) return Upscaled.Missing(absent)
         val header = lazy { tablesOf(source, 0) }
         val running = runningOf(chain.models, planned, header)
@@ -817,7 +819,7 @@ class ReaderAi internal constructor(
         val steps = if (tables != null) planned else planned.filterNot(::jpegOnly)
         // Memory may come free, unless the device has too little of it.
         fun unopened(m: AiModel) = if (m.id !in sessions && m.id !in neverFit) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
-        val opened = openAll(chain.models, running, { true }, canceled, held, {}) { return unopened(it) }
+        val opened = openAll(chain.models, running, wanted, canceled, held, {}) { return unopened(it) }
         val whole = Target()
         val decoding = clock()
         val page = try {

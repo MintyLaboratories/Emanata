@@ -51,11 +51,11 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 
 | Action | Applies to | Shown off, saying why |
 | --- | --- | --- |
-| **Pack**, **Pack compacted** | Folders on the device | Unless each folder holds images only; also when books are selected too |
+| **Pack**, **Pack compacted** | Folders on the device and [on shares](#folders-on-shares) | Unless each folder holds images only; also when books are selected too |
 | **Losslessly compact**, **Make compatible** | Books on the device and [on shares](#books-on-shares) | Where nothing selected on the device can be written, or where each book's mark says it had that done already |
 | **[Upscale](#upscale)** | Books and folders on the device | Where nothing selected can be written, or where each book's mark says it was upscaled already |
 | **Repack as CBZ** | CBR, CB7 and CBT books, likewise | Where nothing selected on the device can be written |
-| **Embed metadata** | Books on the device | Where nothing selected can be written |
+| **Embed metadata** | Books on the device and [on shares](#embed-metadata-in-place) | Where nothing selected can be written |
 
 - For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
 - A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
@@ -550,7 +550,7 @@ Losslessly compact, Make compatible and Repack as CBZ fetch a book from its shar
 | Off | The [Output location](locations.md#output-location)'s **Converted** folder on the device. Nothing on the share changes, and In place is off |
 | On | Beside the book on the share, or with In place in its place, as on the device |
 
-- The checkbox is off, saying why, for folders from other apps and for a share whose password must be entered again.
+- The checkbox is off, saying why, for folders from other apps, for online catalogs and for a share whose password must be entered again.
 - Before a book is fetched, an empty file is made, renamed and deleted in its folder, once per folder. A share that takes no changes or has no room for the book says so then. One that lets files be added but not deleted takes new files; In place is refused; the empty file stays there, hidden, and is used again.
 - In place gives the empty file a name as long as the one the old book is set aside under, and tries again for each longer name. A name too long for the share is known before the fetch.
 - The network cache's copy of a book is used when there is one, but not for In place: what replaces a book is made from the book as it is now.
@@ -600,7 +600,7 @@ What goes in, unreviewed:
 **Convert › Embed metadata** writes the same data into the book itself, with no new file:
 - It opens the Embed dialog for each CBZ or ZIP book. Only the books you confirm are written; Cancel skips the rest.
 - CBR, CB7 and CBT books can't take it as they are: a dialog lists them and offers **Repack as CBZ**, whose sheet has Embed metadata.
-- It is off, saying why, for books in folders from other apps and on a share whose password must be entered again: there no book can be replaced.
+- It is off, saying why, for books in folders from other apps, in online catalogs and on a share whose password must be entered again: there no book can be replaced.
 
 A reading direction changed in the reader leaves the file as it was. Back in the library, a note offers **Update…** when the file still says another confirmed direction; it opens the Embed dialog:
 - For CBZ and ZIP books on the device that can be written and have a direction of their own, with Per-folder layout on.

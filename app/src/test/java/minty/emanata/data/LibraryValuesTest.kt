@@ -223,4 +223,13 @@ class LibraryValuesTest {
         assertEquals(5L, frozen.of(book.copy(id = BookId(1), accessed = 7), SortKey.ACCESSED))
         assertEquals("another bookmark in the same book", 9L, frozen.of(other.copy(id = BookId(1)), SortKey.ACCESSED))
     }
+
+    @Test
+    fun frozenValuesKeepVersionsAtOnePathApart() {
+        val new = entry("a.cbz").copy(id = BookId(2), accessed = 9)
+        val old = new.copy(id = BookId(1), accessed = 5)
+        val frozen = EntryValues().frozen(listOf(new, old), setOf(SortKey.ACCESSED))
+        assertEquals(9L, frozen.of(new.copy(presence = Presence.UNREACHABLE), SortKey.ACCESSED))
+        assertEquals(5L, frozen.of(old, SortKey.ACCESSED))
+    }
 }

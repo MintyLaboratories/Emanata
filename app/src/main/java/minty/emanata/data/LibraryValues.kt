@@ -152,13 +152,14 @@ class EntryValues(
 
     /**
      * These values frozen for [entries] and [keys], so later findings do not reorder a list already
-     * shown: an entry is known by its path and bookmark, as finding its ID or presence makes it anew.
+     * shown: an entry is known by its path, bookmark and ID, as finding its presence makes it anew, or by
+     * the first two where it had no ID yet. Versions of a book last seen at one path stay apart.
      */
     fun frozen(entries: Collection<BookEntry>, keys: Set<SortKey>): SortValues {
-        fun row(e: BookEntry) = e.path to e.bookmarkPage
-        val table = HashMap<Pair<String, Int>, Map<SortKey, Long?>>(entries.size * 2)
-        for (e in entries) table[row(e)] = keys.associateWith { of(e, it) }
-        return SortValues { e, key -> if (key in keys) table[row(e)]?.get(key) else of(e, key) }
+        val table = HashMap<Triple<String, Int, BookId?>, Map<SortKey, Long?>>(entries.size * 2)
+        for (e in entries) table[Triple(e.path, e.bookmarkPage, e.id)] = keys.associateWith { of(e, it) }
+        fun row(e: BookEntry) = table[Triple(e.path, e.bookmarkPage, e.id)] ?: table[Triple(e.path, e.bookmarkPage, null)]
+        return SortValues { e, key -> if (key in keys) row(e)?.get(key) else of(e, key) }
     }
 }
 

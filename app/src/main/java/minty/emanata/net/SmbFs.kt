@@ -256,12 +256,37 @@ class SmbFs(private val share: Share) : RemoteFs {
         d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes) }
     }.map { if (it.isDirectory && !it.isLink) entryAt(it.path) else it }
 
-    /** Deletes one file, link or empty folder, opened as itself: a link never reaches what it points to. */
+    /**
+     * Deletes one file, link or empty folder, opened as itself: a link never reaches what it
+     * points to. One marked read-only loses the mark first, as it could be renamed but not deleted.
+     */
     private fun removeEntry(e: Entry) = change({ d -> !exists(d, e.path) }) { d ->
         d.open(
             e.path, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
             SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
-        ).use { it.deleteOnClose() }
+        ).use {
+            try {
+                it.deleteOnClose()
+            } catch (refused: SMBApiException) {
+                if (refused.status != NtStatus.STATUS_CANNOT_DELETE || !unmark(d, e.path)) throw refused
+                it.deleteOnClose()
+            }
+        }
+    }
+
+    /** Takes the read-only mark off what is at [p]; false when it has none. */
+    private fun unmark(d: DiskShare, p: String): Boolean = d.open(
+        p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_WRITE_ATTRIBUTES), null, SMB2ShareAccess.ALL,
+        SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
+    ).use {
+        val readOnly = FileAttributes.FILE_ATTRIBUTE_READONLY.value
+        val attributes = it.getFileInformation(FileBasicInformation::class.java).fileAttributes
+        if (attributes and readOnly == 0L) return false
+        val keep = FileBasicInformation.DONT_SET
+        // All bits off would leave them as they are.
+        val left = (attributes and readOnly.inv()).takeIf { a -> a != 0L } ?: FileAttributes.FILE_ATTRIBUTE_NORMAL.value
+        it.setFileInformation(FileBasicInformation(keep, keep, keep, keep, left))
+        true
     }
 
     /**
@@ -904,7 +929,9 @@ class SmbFs(private val share: Share) : RemoteFs {
                 NtStatus.STATUS_NETWORK_NAME_DELETED, NtStatus.STATUS_USER_SESSION_DELETED,
                 NtStatus.STATUS_NETWORK_SESSION_EXPIRED, NtStatus.STATUS_FILE_CLOSED -> Dropped(e)
                 NtStatus.STATUS_DISK_FULL -> Known(ChangeRefused(ChangeRefused.Why.FULL, e.message))
-                NtStatus.STATUS_SHARING_VIOLATION -> Known(ChangeRefused(ChangeRefused.Why.IN_USE, e.message))
+                NtStatus.STATUS_CANNOT_DELETE -> Known(ChangeRefused(ChangeRefused.Why.NO_DELETE, e.message))
+                // Being deleted counts as in use: gone once whoever has it open lets go.
+                NtStatus.STATUS_SHARING_VIOLATION, NtStatus.STATUS_DELETE_PENDING -> Known(ChangeRefused(ChangeRefused.Why.IN_USE, e.message))
                 // A folder where a new file was to go counts as a taken name too.
                 NtStatus.STATUS_OBJECT_NAME_COLLISION, NtStatus.STATUS_FILE_IS_A_DIRECTORY -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
                 NtStatus.STATUS_OBJECT_NAME_INVALID, NtStatus.STATUS_NAME_TOO_LONG -> Known(ChangeRefused(ChangeRefused.Why.BAD_NAME, e.message))

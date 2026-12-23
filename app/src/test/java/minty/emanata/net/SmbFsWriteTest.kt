@@ -131,6 +131,18 @@ class SmbFsWriteTest {
         assertEquals(listOf("Link.cbz", "Named.cbz"), dir.list()!!.sorted())
     }
 
+    @Test
+    fun aFileMarkedReadOnlyIsDeletedAllTheSame() {
+        for (name in listOf("a.cbz", "b.cbz")) create(name, ByteArray(4))
+        files.marked += listOf("a.cbz", "b.cbz")
+        fs.remove("a.cbz")
+        assertEquals(listOf("b.cbz"), dir.list()!!.toList())
+        // The mark is not taken off, or is not why.
+        files.refuse = { if (it.startsWith("mark")) FakeSmbFiles.CANNOT_DELETE else null }
+        assertEquals(ChangeRefused.Why.NO_DELETE, assertThrows(ChangeRefused::class.java) { fs.remove("b.cbz") }.why)
+        assertEquals(listOf("b.cbz"), dir.list()!!.toList())
+    }
+
     /** On a server with streams, `a.cbz: 1` would be written into `a.cbz`, listed nowhere. */
     @Test
     fun namesTheShareCannotHoldAreNeverSent() {

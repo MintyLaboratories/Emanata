@@ -30,6 +30,9 @@ internal class FakeSmbFiles(private val dir: File) {
      */
     val links = ConcurrentHashMap.newKeySet<String>()
 
+    /** Files marked read-only, by their paths: renamed, but not deleted. */
+    val marked = ConcurrentHashMap.newKeySet<String>()
+
     /** Free and total bytes the share tells. */
     @Volatile
     var space = 3_000_000_000L to 8_000_000_000L
@@ -141,8 +144,12 @@ internal class FakeSmbFiles(private val dir: File) {
                 if (!o.file.renameTo(target)) return Reply(ACCESS_DENIED)
                 o.file = target
             }
-            DISPOSITION -> o.deleteOnClose = r.get(at).toInt() != 0
-            BASIC -> r.getLong(at + 16).takeIf { it > 0 }?.let { o.file.setLastModified(it / 10_000 - EPOCH_MS) }
+            DISPOSITION -> if (rel(o.file) in marked) return Reply(CANNOT_DELETE) else o.deleteOnClose = r.get(at).toInt() != 0
+            BASIC -> {
+                r.getLong(at + 16).takeIf { it > 0 }?.let { o.file.setLastModified(it / 10_000 - EPOCH_MS) }
+                val attributes = r.getInt(at + 32)
+                if (attributes != 0 && attributes and READ_ONLY == 0) marked -= rel(o.file)
+            }
             else -> return Reply(NOT_SUPPORTED)
         }
         return Reply(0, body(2) { putShort(2) })
@@ -153,7 +160,7 @@ internal class FakeSmbFiles(private val dir: File) {
         val f = o.file
         val basic: ByteBuffer.() -> Unit = {
             repeat(4) { putLong(time(f)) }
-            putInt(if (o.asLink) LINK else attributes(f)).putInt(0)
+            putInt(if (o.asLink) LINK else attributes(f) or if (rel(f) in marked) READ_ONLY else 0).putInt(0)
         }
         val standard: ByteBuffer.() -> Unit = {
             putLong(size(f)).putLong(size(f)).putInt(1).put(0).put(if (f.isDirectory) 1 else 0).putShort(0)
@@ -240,6 +247,7 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val DELETE_ON_CLOSE = 0x1000
         private const val OPEN_REPARSE_POINT = 0x200000
         private const val LINK = 0x400
+        private const val READ_ONLY = 0x1
 
         private const val FILE_SYSTEM = 2
         private const val BASIC = 4
@@ -250,6 +258,7 @@ internal class FakeSmbFiles(private val dir: File) {
 
         const val ACCESS_DENIED = 0xC0000022L
         const val DISK_FULL = 0xC000007FL
+        const val CANNOT_DELETE = 0xC0000121L
         const val NAME_INVALID = 0xC0000033L
         const val IS_A_DIRECTORY = 0xC00000BAL
         private const val NOT_FOUND = 0xC0000034L

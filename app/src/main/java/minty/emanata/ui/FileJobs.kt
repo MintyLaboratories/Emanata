@@ -608,7 +608,7 @@ internal class FileJobs(
         private var work: UpscaleWork? = null
         private var was: Node? = null
 
-        /** How many times larger than the book its new pages may come out: as many times more pixels each way, at about as many times fewer bytes each as one side grows. */
+        /** How many times larger than the book its new pages may come out: the models' scale, as pixels grow by its square and take about that much less each (assumed). */
         var growth = Compactor.GROWTH
             private set
 

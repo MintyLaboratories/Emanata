@@ -550,6 +550,16 @@
             app:key="pref_startup_resume"
             app:title="@string/pref_startup_resume"
             app:useSimpleSummaryProvider="true" />
+        <ListPreference
+            app:entries="@array/output_location_entries"
+            app:entryValues="@array/output_location_values"
+            app:key="pref_output_location"
+            app:persistent="false"
+            app:title="@string/pref_output_location">
+            <extra
+                android:name="advanced"
+                android:value="true" />
+        </ListPreference>
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_show_hidden"

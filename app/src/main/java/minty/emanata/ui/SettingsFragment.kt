@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.os.Bundle
+import android.os.Environment
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.MenuInflater
@@ -49,6 +50,7 @@ import minty.emanata.data.CropAnchor
 import minty.emanata.data.Library
 import minty.emanata.data.LibraryData
 import minty.emanata.data.FabAction
+import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.data.SettingsRepository
 import minty.emanata.data.Thrift
@@ -69,6 +71,7 @@ import minty.emanata.util.Locales
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import kotlin.concurrent.thread
 
@@ -401,6 +404,7 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
+        findPreference<ListPreference>(Prefs.KEY_OUTPUT_LOCATION)?.let { setUpOutputLocation(it, prefs) }
         findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)?.let { setUpTallThreshold(it) }
         findPreference<ListPreference>("pref_wide_pages")?.let { setUpWidePages(it) }
         setUpTapZones(prefs)
@@ -1043,6 +1047,40 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
+    /** Shows the folder in the summary, and where books go while it cannot take them; a folder chosen is asked for first. */
+    private fun setUpOutputLocation(pref: ListPreference, prefs: Prefs) {
+        fun show() {
+            val device = Environment.getExternalStorageDirectory()
+            val chosen = prefs.outputLocation
+            pref.value = if (chosen == null) OUTPUT_DEFAULT else OUTPUT_CUSTOM
+            val place = OutputLocation.place(prefs)
+            val now = FolderPicker.describe(requireContext(), place.dir.parent ?: device.path)
+            val folder = if (place.fellBack) {
+                TextUtils.expandTemplate(getText(R.string.output_location_away), FolderPicker.describe(requireContext(), chosen!!), now)
+            } else {
+                now
+            }
+            pref.summary = TextUtils.expandTemplate(getText(R.string.output_location_summary), folder)
+        }
+        show()
+        pref.setOnPreferenceChangeListener { _, value ->
+            if (value == OUTPUT_DEFAULT) {
+                prefs.outputLocation = null
+                show()
+            } else {
+                FolderPicker(requireContext(), lifecycleScope, title = R.string.pref_output_location, deviceOnly = true) { path ->
+                    if (OutputLocation.takesFiles(File(path))) {
+                        prefs.outputLocation = path
+                        show()
+                    } else {
+                        toast(R.string.rebuild_why_read_only)
+                    }
+                }.show()
+            }
+            false
+        }
+    }
+
     private fun toast(res: Int) {
         val context = context ?: return
         Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
@@ -1052,6 +1090,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
         const val BACKUP_NAME = "emanata-backup.json"
         const val STATE_PASSWORDS = "export_passwords"
         const val STATE_QUERY = "search_query"
+        const val OUTPUT_DEFAULT = "default"
+        const val OUTPUT_CUSTOM = "custom"
 
         /** The tint's opacity over a setting a search result opened. */
         const val FLASH_ALPHA = 0x3D

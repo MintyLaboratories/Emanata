@@ -35,9 +35,18 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 
 Long-press the device or a share in the Locations sheet to pick the folder it opens at. The default is its top. Picking that location then opens there.
 
+### Output location
+
+**Output location** (Settings → Library, advanced) is the folder for converted books that can't go beside their original. The default is the device's start folder.
+
+- It is on the device, an SD card or a USB drive; shares are not offered. A read-only folder is turned down.
+- Books go into its `!Converted` folder, made with the first one. The app shows that folder as **Converted**, in the place `!Converted` sorts to. A folder of that name anywhere else keeps its name.
+- While the folder chosen is gone or can't be written to, the default is used; the setting says so.
+- It follows its folder when that is moved or renamed in the app.
+
 ### Folder picker
 
-Picking a folder (a start folder, or Startup location's "Other folder…") opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a start folder starts at the folder set now.
+Picking a folder (a start folder, or "Other folder…" of Startup location and Output location) opens one dialog that changes in place as you move. "Other folder…" starts at `Storage`; a start folder starts at the folder set now.
 
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.

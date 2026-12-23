@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Context
 import android.content.DialogInterface
 import android.os.Looper
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.files.FileWorkService
 import minty.emanata.net.FakeRemoteFs
@@ -31,6 +33,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
@@ -350,6 +353,65 @@ class FileActionsManyTest {
         val denied = RemoteException(RemoteException.Reason.DENIED)
         assertEquals(context.getString(R.string.file_failed_part, changed(part, "1.cbz"), context.getString(R.string.file_denied)), said(FileWork.Outcome.Failed(denied, 1, 2, changed = one)))
         assertEquals(changed(context.getString(R.string.file_canceled_part, part), "1.cbz"), said(FileWork.Outcome.Canceled(1, 2, changed = one)))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aFailureTooLongForAToastStaysInADialog() {
+        fun end(outcome: FileWork.Outcome) {
+            ShadowToast.reset()
+            ShadowDialog.reset()
+            FileWork.start(FileWork.Kind.MOVE, "Series", 5) { outcome }
+            settle()
+        }
+        fun stays(outcome: FileWork.Outcome, text: String) {
+            end(outcome)
+            assertEquals(text, (ShadowDialog.getLatestDialog() as AlertDialog).text(android.R.id.message))
+            assertNull(ShadowToast.getLatestToast())
+        }
+        val name = "Book 012 (2019).cbz"
+        for ((kind, why) in listOf(
+            FileProblem.Kind.LARGE to R.string.file_large, FileProblem.Kind.DAMAGED to R.string.file_damaged, FileProblem.Kind.UNRESTORED to R.string.file_unrestored
+        )) stays(FileWork.Outcome.Failed(FileProblem(kind, name), 0, 5), context.getString(R.string.file_failed, context.getString(why, name)))
+        fun left(done: String) = context.resources.getQuantityString(R.plurals.file_sources_changed, 1, done, 1, name)
+        val denied = RemoteException(RemoteException.Reason.DENIED)
+        val part = context.resources.getQuantityString(R.plurals.moved_part, 5, 3, 5)
+        stays(FileWork.Outcome.Failed(denied, 3, 5, changed = listOf(name)), context.getString(R.string.file_failed_part, left(part), context.getString(R.string.file_denied)))
+        stays(FileWork.Outcome.Done(null, changed = listOf(name)), left(context.getString(R.string.file_moved)))
+        val back = context.getString(R.string.file_canceled_back_part, part, context.resources.getQuantityString(R.plurals.move_back, 2, 2))
+        stays(FileWork.Outcome.Canceled(3, 5, givenBack = 2, sourceLeft = true), context.getString(R.string.file_originals_left, back))
+        // One a toast has room for passes, the longer time.
+        end(FileWork.Outcome.Failed(denied, 0, 1))
+        assertEquals(context.getString(R.string.file_failed, context.getString(R.string.file_denied)), ShadowToast.getTextOfLatestToast())
+        assertEquals(Toast.LENGTH_LONG, ShadowToast.getLatestToast().duration)
+        assertNull(ShadowDialog.getLatestDialog())
+    }
+
+    @Test
+    fun aFailureInADialogStaysWhenTheDeviceIsTurned() {
+        fun shown() = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing }
+        fun turn() {
+            ShadowDialog.reset()
+            controller.recreate()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val why = RemoteException(RemoteException.Reason.DENIED)
+        FileWork.start(FileWork.Kind.UPSCALE, "Series", 1) { FileWork.Outcome.Failed(why, 0, 1) }
+        settle()
+        val text = shown()!!.text(android.R.id.message)
+        turn()
+        assertEquals(context.getString(R.string.upscale_stopped_title), shown()!!.text(androidx.appcompat.R.id.alertTitle))
+        assertEquals(text, shown()!!.text(android.R.id.message))
+        shown()!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        turn()
+        assertNull(shown())
+    }
+
+    @Test
+    fun anEndlessOutcomeIsCutToWhatAScreenCanKeep() {
+        OutcomeDialog.show(controller.get(), null, "x".repeat(OutcomeDialog.TEXT_MAX + 1))
+        assertEquals("x".repeat(OutcomeDialog.TEXT_MAX) + "…", (ShadowDialog.getLatestDialog() as AlertDialog).text(android.R.id.message))
     }
 
     @Test

@@ -642,6 +642,8 @@
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>
     </plurals>
+    <!-- Below "3 selected", in place of their size, while a search is still finding some of them again. One short line. -->
+    <string name="selection_waiting">Looking for the rest…</string>
     <string name="selection_leave">Leave selection</string>
     <!-- The view ring: a long press on the grid/list button. -->
     <string name="view_ring_open">View options</string>

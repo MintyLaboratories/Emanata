@@ -1,7 +1,10 @@
 package minty.emanata.ui
 
 import android.text.InputType
+import android.text.StaticLayout
+import android.text.TextPaint
 import android.text.format.Formatter
+import android.util.TypedValue
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -573,7 +576,7 @@ internal class FileActions(
             }
         }
         val (there, names, bytes) = found.getOrElse {
-            toast(activity.getString(R.string.file_failed, describe(it)))
+            tellWhole(activity.getString(R.string.file_failed, describe(it)))
             return
         }
         if (there.isEmpty()) {
@@ -777,7 +780,8 @@ internal class FileActions(
         if (status.kind == FileWork.Kind.UPSCALE && outcome is FileWork.Outcome.Failed) return tellStopped(full, outcome)
         val saved = summary?.onDevice?.files?.lastOrNull()
         if (saved != null && onSaved != null) onSaved(full, saved)
-        else toast(full, long = full != text || outcome.changed.isNotEmpty() || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
+        else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(full)
+        else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         // Also when other books failed or the run was canceled: those books were rebuilt all the same.
         outcome.rebuilt?.let { tellPages(it, status.kind) }
     }
@@ -918,9 +922,15 @@ internal class FileActions(
         tellIn(R.string.upscale_stopped_title, (why + listOfNotNull(pages)).joinToString("\n\n"))
     }
 
-    private fun tellIn(title: Int, text: String) {
-        AlertDialog.Builder(activity).setTitle(title).setMessage(text).setPositiveButton(android.R.string.ok, null).show()
+    /** Tells [text] in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */
+    private fun tellWhole(text: String) {
+        val metrics = activity.resources.displayMetrics
+        val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
+        val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount
+        if (lines <= TOAST_LINES) toast(text, long = true) else tellIn(null, text)
     }
+
+    private fun tellIn(title: Int?, text: String) = OutcomeDialog.show(activity, title?.let(activity::getString), text)
 
     /**
      * How many of [count] items an operation of [kind] did: "Deleted 3 of 5 items"; for
@@ -957,6 +967,11 @@ internal class FileActions(
     private fun toast(text: String, long: Boolean = false) = Toast.makeText(activity, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 
     companion object {
+        /** The room a toast has for its text, the system's own icon and margins taken off. */
+        private const val TOAST_LINES = 2
+        private const val TOAST_WIDTH_DP = 240
+        private const val TOAST_TEXT_SP = 14f
+
         /**
          * The options of a Convert sheet: when [inPlace] In place, as last chosen; when
          * [skipHidden] Skip hidden pages (off each time); each with its note; and the Embed

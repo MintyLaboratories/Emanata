@@ -32,6 +32,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
@@ -220,6 +221,33 @@ class ViewerActivityAutoScrollTest {
             controller.pause().stop().destroy()
         } finally {
             metered(false)
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    @Test
+    fun leavingWhileTheNextBookOpensStopsItForGood() {
+        val shelf = book.parentFile!!
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shelf) }
+        val hold = CountDownLatch(1)
+        try {
+            val controller = scrolling(shared = true)
+            val viewer = controller.get()
+            // The share holds the next book at opening.
+            Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shelf).apply { slow = hold } }
+            controller.newIntent(shadowOf(viewer).nextStartedActivity).pause().stop()
+            assertEquals("still opening", View.VISIBLE, viewer.findViewById<View>(R.id.viewer_progress).visibility)
+            hold.countDown()
+            awaitOpen(viewer)
+            pass(3 * AutoScroll.pageMs(45f))
+            assertEquals(0, page(viewer))
+            controller.start().resume()
+            pass(3 * AutoScroll.pageMs(45f))
+            assertEquals(0, page(viewer))
+            assertFalse(flagged(viewer))
+            controller.pause().stop().destroy()
+        } finally {
+            hold.countDown()
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }
     }

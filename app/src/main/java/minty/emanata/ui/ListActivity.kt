@@ -657,7 +657,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
         trail?.let { outState.putString(STATE_TRAIL, it) }
         if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
-        if (selection.active) outState.putStringArrayList(STATE_SELECTED, ArrayList(selection.keys))
+        selection.keys.takeIf { it.isNotEmpty() }?.let { outState.putStringArrayList(STATE_SELECTED, ArrayList(it)) }
         if (searching) {
             outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
             searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
@@ -898,7 +898,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * As the app starts, reopens the book read last where it was left, asking first unless
+     * As the app starts, reopens the book read last where it was left ([HistoryItem.place]), asking first unless
      * the setting says always: Yes / No, with "Don't ask again" making the answer the
      * setting ([ResumeMode.afterAnswer]). Nothing is offered for a finished or dropped book,
      * nor for one that is gone.
@@ -910,7 +910,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (library.isFinished(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
-        val page = last.page.coerceAtLeast(0)
+        val page = last.place.coerceAtLeast(0)
         if (mode == ResumeMode.YES) {
             openViewer(file, page)
             return
@@ -1886,7 +1886,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
         // What is still listed stays selected, as listed now.
         val selecting = selection.active
-        selection.retain(shown)
+        if (listing > 0) selection.retain(shown, more = moreToList())
         filterChip.visibility = if (filter.isActive) View.VISIBLE else View.GONE
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
@@ -2257,7 +2257,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         SelectionActions.Bar.MORE -> R.id.selection_more
     }
 
-    /** The bar as it applies to the selection in this tab. */
+    /** The bar as it applies to the selection in this tab; all off until everything selected is listed. */
     private fun barState(): SelectionActions.BarState = SelectionActions.bar(
         bookmarks = mode == TAB_BOOKMARKS,
         entries = selection.entries,
@@ -2265,7 +2265,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         copyable = ::canCopy,
         shareable = ::canShare,
         more = moreItems()
-    )
+    ).let { if (selection.waiting) it.copy(enabled = emptySet()) else it }
 
     /** The ⋮ menu's items for the selection, in the order Settings gives. */
     private fun moreItems(): List<MoreAction> = SelectionActions.more(
@@ -2287,7 +2287,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (active) {
             val n = selection.size
             selectionBar.title = resources.getQuantityString(R.plurals.selected_count, n, n)
-            selectionBar.subtitle = selection.totalSize { folderSizes[it.path] }?.let { FileUtils.formatSize(this, it) }
+            selectionBar.subtitle =
+                if (selection.waiting) getString(R.string.selection_waiting)
+                else selection.totalSize { folderSizes[it.path] }?.let { FileUtils.formatSize(this, it) }
             labelBar(state!!.unfavorite)
             for ((bar, view) in barViews) {
                 view.visibility = if (bar in state.shown) View.VISIBLE else View.GONE
@@ -2307,7 +2309,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun updateFab(state: SelectionActions.BarState? = null) {
         val bar = state ?: SelectionActions.BarState(emptySet(), emptySet(), false)
         // Shown in an empty folder too: the button never comes and goes with the list.
-        val shows = SelectionActions.fab(selection.size, prefs.listQuickFab, prefs.fabOne, prefs.fabMany, bar)
+        val shows = if (selection.waiting) null else SelectionActions.fab(selection.size, prefs.listQuickFab, prefs.fabOne, prefs.fabMany, bar)
         fabShows = shows
         if (shows != SelectionActions.Fab.GRID_LIST) viewRing.close()
         // Only the grid/list button opens the view ring; TalkBack names what its long press does.
@@ -2451,11 +2453,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Runs bar button [bar] on the selection. Move and Copy pick it all up at once, Delete
      * asks once for all (in Bookmarks it removes the bookmarks), Share is one share action;
-     * the selection ends as each goes ahead.
+     * the selection ends as each goes ahead. Nothing runs on a part of it ([Selection.waiting]).
      */
     private fun onBarAction(bar: SelectionActions.Bar) {
         val entries = selection.entries
-        if (entries.isEmpty()) return
+        if (entries.isEmpty() || selection.waiting) return
         when (bar) {
             SelectionActions.Bar.MOVE, SelectionActions.Bar.COPY -> {
                 endSelection()
@@ -3629,14 +3631,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun reopenSearch(menu: Menu) {
         val text = searchToReopen ?: return
         val site = siteToReopen?.let { prefs.searchSites.enabled(it) }
-        searchToReopen = null
         siteToReopen = null
-        val item = menu.findItem(R.id.menu_search) ?: return
         // Expanding takes the folder shown now, not yet the one searched before a recreate.
         val place = searchedAt
-        item.expandActionView()
+        menu.findItem(R.id.menu_search)?.expandActionView()
         if (place != null) searchedAt = place
         searchIn(site)
+        // Until here the field was empty: rows selected below the folder wait for its text ([moreToList]).
+        searchToReopen = null
         searchView?.setQuery(text, false)
         if (!typingToReopen) searchView?.clearFocus()
     }
@@ -3837,15 +3839,24 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return true
     }
 
+    /** True when the search takes in subfolders: "search subfolders" is on, in Browse, with a text long enough. */
+    private fun searchesSubfolders(): Boolean = prefs.deepSearch && mode == TAB_BROWSE && query.trim().length >= 2
+
+    /** True until the search open, or about to open again, has looked through the subfolders. */
+    private fun moreToList(): Boolean = deepResults == null && (searchToReopen != null || searchesSubfolders())
+
+    /** Finds the matches for a text below a folder (blocking); tests stand in a held one. */
+    internal var searchBelow: (root: File, text: String, alive: () -> Boolean) -> List<BookEntry> = ::deepSearch
+
     /** With "search subfolders" on, looks below the current folder once typing pauses. */
     private fun scheduleDeepSearch() {
-        val dir = currentDir
+        val dir = currentDir ?: return
         val text = query.trim()
-        if (!prefs.deepSearch || mode != TAB_BROWSE || dir == null || text.length < 2) return
+        if (!searchesSubfolders()) return
         deepJob?.cancel()
         deepJob = lifecycleScope.launch {
             delay(DEEP_SEARCH_DELAY_MS)
-            val found = withContext(AppDispatchers.io) { deepSearch(dir, text) { isActive } }
+            val found = withContext(AppDispatchers.io) { searchBelow(dir, text) { isActive } }
             deepResults = found
             applyFilterAndSort()
         }

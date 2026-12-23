@@ -307,6 +307,7 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - In paged mode a tall page scrolls to its bottom first, most of a screen each time.
 - At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
 - Touching the screen takes over.
+- Leaving the reader stops it, also while the next book opens.
 
 ### Bookmarks and favorites
 
@@ -320,10 +321,10 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 
 - Ask offers *Resume page* or *First page*, with the page number and percentage.
 - Ticking *Don't ask again* turns the answer into Yes or No.
-- Only a book with a saved position asks. A finished book opens at the first page.
+- Only a book with a saved position asks. A finished book opens at the first page, as does one left on its last page and marked unread to read again.
 - A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.
 - Chapters opened explicitly (history's Continue reading, bookmark, chapter drawer, next-chapter) never ask.
-- A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No. One left on its last page, as one marked unread to read again, starts over.
+- A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No.
 
 Per-book reading position is stored in history.
 

@@ -182,4 +182,18 @@ class ViewerActivityResumeTest {
         launch()
         assertNotNull(askDialog())
     }
+
+    @Test
+    fun aFinishedBookMarkedUnreadStartsOverUnaskedAndStaysUnread() {
+        savePosition(7)
+        library.setRead(ref(book), true)
+        library.setRead(ref(book), false)
+        for (mode in listOf(ResumeMode.YES, ResumeMode.ASK)) {
+            savePosition(7)
+            prefs.resumeMode = mode
+            assertEquals("$mode", 0, launch().page())
+            assertNull("$mode", askDialog())
+            assertFalse("$mode", library.isRead(bookId(book)))
+        }
+    }
 }

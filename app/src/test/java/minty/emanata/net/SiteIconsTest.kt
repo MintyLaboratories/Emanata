@@ -28,8 +28,10 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 
@@ -441,7 +443,23 @@ class SiteIconsTest {
     }
 
     @Test
-    fun throughAProxyTheProxyIsReachedAndNothingIsFiltered() {
+    fun throughAProxyTheProxyIsReachedAndNothingIsFiltered() = throughAProxy { port ->
+        proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.lan", port)))
+    }
+
+    @Test
+    fun aLinkedHostsOwnProxyIsReachedToo() = throughAProxy { port ->
+        // As a proxy script may pick them: one proxy for the site, another for the host of its icon.
+        proxySelector(object : ProxySelector() {
+            override fun select(uri: URI) =
+                listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(if (uri.host == HOST) "proxy.lan" else "Proxy2.lan", port)))
+
+            override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = Unit
+        })
+    }
+
+    /** Fetches an icon on another host than its site's through a proxy on this machine, at the port [set] gets. */
+    private fun throughAProxy(set: OkHttpClient.Builder.(port: Int) -> OkHttpClient.Builder) {
         // The proxy is in the user's network (loopback); the app connects to it, never to the sites.
         WebGuard.ownAddress = ownAddress
         val proxy = MockWebServer()
@@ -455,7 +473,7 @@ class SiteIconsTest {
         proxy.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), true)
         proxy.start()
         try {
-            SiteIcons.client = { testClient().proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.lan", proxy.port))).build() }
+            SiteIcons.client = { testClient().set(proxy.port).build() }
             pages["/"] = "<link rel=icon href=https://cdn.example/c.png>".toByteArray()
             pages["/c.png"] = image("cdn")
             // The linked icon, on another name, came through the proxy. (Under load the test server's

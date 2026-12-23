@@ -10,8 +10,12 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where requests to servers nobody vouches for may go: search sites ([SiteIcons]) and online
@@ -28,12 +32,16 @@ object WebGuard {
      * a request whose connection got there anyway is not sent ([PublicRoute]). With [ownName] the
      * site's own name is exempt: the user entered it, and it may resolve into their network.
      * Through a system proxy neither check applies: the app connects to the proxy, which reaches the site.
+     * Any proxy picked, for a redirect's or a link's host too, may be in the user's network.
      */
     fun guarded(client: OkHttpClient, site: HttpUrl, ownName: Boolean = true): OkHttpClient =
         client.newBuilder().followRedirects(false).followSslRedirects(false).apply {
             if (!ownNetwork(site.host)) {
                 val own = setOfNotNull(site.host.takeIf { ownName })
-                dns(PublicOnly(client.dns, own + proxyHosts(client, site)))
+                val proxies = ProxyNames(client.proxySelector)
+                client.proxy?.let(proxies::add)
+                proxySelector(proxies)
+                dns(PublicOnly(client.dns, own, proxies))
                 addNetworkInterceptor(PublicRoute(own))
             }
         }.build()
@@ -160,17 +168,17 @@ object WebGuard {
     private class OwnNetworkRoute(host: String) : IOException("$host connected into the user's own network"), IntoOwnNetwork
 
     /**
-     * Name lookups for a public site's fetch through [inner]: any host but [exempt] (the site's own
-     * name, which the user chose, and the proxies the app connects to) loses the addresses in the
+     * Name lookups for a public site's fetch through [inner]: any host but those in [own] (the site's
+     * name, which the user chose) and the [proxies] the app connects to loses the addresses in the
      * user's network ([ownAddress]), so a public name that resolves there (DNS rebinding) is never
      * asked. IP addresses are not looked up: [PublicRoute] checks them.
      */
-    private class PublicOnly(private val inner: Dns, exempt: Set<String>) : Dns {
-        private val exempt = exempt.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
+    private class PublicOnly(private val inner: Dns, own: Set<String>, private val proxies: ProxyNames) : Dns {
+        private val own = own.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
 
         override fun lookup(hostname: String): List<InetAddress> {
             val all = inner.lookup(hostname)
-            if (hostname.lowercase(Locale.ROOT) in exempt) return all
+            if (hostname.lowercase(Locale.ROOT) in own || hostname in proxies) return all
             return all.filterNot(ownAddress).ifEmpty { throw OwnNetworkName(hostname) }
         }
     }
@@ -194,8 +202,18 @@ object WebGuard {
         }
     }
 
-    /** The hosts of the proxies [client] uses for [url]. */
-    private fun proxyHosts(client: OkHttpClient, url: HttpUrl): List<String> =
-        (client.proxy?.let(::listOf) ?: runCatching { client.proxySelector.select(url.toUri()) }.getOrNull().orEmpty())
-            .mapNotNull { (it.address() as? InetSocketAddress)?.hostString }
+    /** Picks proxies as [inner] does, noting each one's host before the app looks it up. */
+    private class ProxyNames(private val inner: ProxySelector) : ProxySelector() {
+        private val hosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        fun add(proxy: Proxy) {
+            (proxy.address() as? InetSocketAddress)?.let { hosts += it.hostString.lowercase(Locale.ROOT) }
+        }
+
+        operator fun contains(host: String): Boolean = host.lowercase(Locale.ROOT) in hosts
+
+        override fun select(uri: URI?): List<Proxy>? = inner.select(uri)?.onEach(::add)
+
+        override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = inner.connectFailed(uri, address, error)
+    }
 }

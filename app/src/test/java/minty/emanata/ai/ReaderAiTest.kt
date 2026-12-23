@@ -404,6 +404,22 @@ class ReaderAiTest {
     }
 
     @Test
+    fun modelsMissingAreListedTogetherOnlyOnceEachDownloadWasAskedFor() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id)
+        val listed = ArrayList<Set<String>>()
+        lateinit var reader: ReaderAi
+        reader = ReaderAi(prefs, { own[it] }, models, store, runtime, { stop }, { listed += reader.started.value }, threads = 2)
+        try {
+            assertTrue(reader.enhance(bookOf(), 0, target, 40, 60) { false } is AiOutcome.Later)
+            assertEquals("none listed while downloads are still being asked for", listOf(emptySet<String>(), emptySet()), listed)
+            assertEquals(setOf(cleanup.id, upscale.id), reader.started.value)
+        } finally {
+            reader.close()
+        }
+    }
+
+    @Test
     fun aPagePutOffForADownloadOrBatterySaverIsHeldBackButNotOneForHeat() {
         val b = bookOf()
         assertFalse(ai.heldBack())

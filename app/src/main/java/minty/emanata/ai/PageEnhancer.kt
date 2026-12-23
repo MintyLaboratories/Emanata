@@ -357,7 +357,11 @@ class ReaderAi internal constructor(
 
     private val _started = MutableStateFlow<Set<String>>(emptySet())
 
-    /** The ids of the models this reader started downloading itself for its pages: the reader asks the user's OK for those held for it. */
+    /**
+     * The ids of the models this reader started downloading itself for its pages: the reader asks
+     * the user's OK for those held for it. All those a page misses are listed at once, after
+     * [download] was asked for each, so one dialog asks for them all.
+     */
     val started: StateFlow<Set<String>> = _started
 
     /** The time of a page that runs the models its chain ran on its last page made: pages shown alike run alike. */
@@ -742,11 +746,11 @@ class ReaderAi internal constructor(
         else -> null
     }
 
-    /** The page put off while a model of [needed] is not downloaded, the downloads of all those missing started ([download], listed in [started]); null when all are. */
+    /** The page put off while a model of [needed] is not downloaded, the downloads of all those missing started ([download], then listed in [started]); null when all are. */
     private fun missing(needed: List<AiModel>): AiOutcome? {
         val absent = needed.filter { !models.installed(it) }.ifEmpty { return null }
-        _started.update { s -> s + absent.map { it.id } }
         absent.forEach(download)
+        _started.update { s -> s + absent.map { it.id } }
         putOffAside = true
         return AiOutcome.Later
     }

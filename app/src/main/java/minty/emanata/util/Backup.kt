@@ -10,14 +10,18 @@ import minty.emanata.data.ReaderLayout
 import minty.emanata.data.UpstreamBackup
 import minty.emanata.net.ShareBackup
 import minty.emanata.net.ShareStore
+import minty.emanata.theme.BackgroundImages
+import minty.emanata.theme.ThemeStore
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Base64
 
 /**
  * Exports favorites, history, bookmarks, read markers, per-series settings,
  * statistics, preferences, network shares ([ShareBackup]) and the likeness of each
  * book with data kept ([LikenessStore], so a re-encoded copy can still take its data
- * over) to a single JSON document, and restores them.
+ * over) to a single JSON document, and restores them. Pictures added as theme backgrounds
+ * ([BackgroundImages]) go along, up to [MAX_PICTURE_BYTES] of them.
  *
  * A backup is only ever read or written through a file the user picked, and a
  * restore accepts nothing but the known keys, with the expected JSON types.
@@ -29,8 +33,11 @@ object Backup {
     private val APPS = setOf(APP, UpstreamBackup.APP)
     private const val VERSION = 1
 
-    /** Largest backup file that will be read. Real backups are a few hundred KB. */
-    const val MAX_BYTES = 8L * 1024 * 1024
+    /** The most pictures a backup carries, in bytes: eight of the largest. */
+    private const val MAX_PICTURE_BYTES = 8 * BackgroundImages.MAX_BYTES
+
+    /** Largest backup file that will be read: its pictures in Base64, and the rest, a few hundred KB for real. */
+    const val MAX_BYTES = 8L * 1024 * 1024 + MAX_PICTURE_BYTES / 3 * 4
 
     /**
      * The backup of [context]'s app; share passwords sealed for [deviceId] unless not
@@ -48,6 +55,8 @@ object Backup {
         val p = JSONObject()
         for ((k, v) in Prefs(context).exportAll()) p.put(k, v)
         root.put("prefs", p)
+        val pictures = exportPictures(BackgroundImages(context), ThemeStore(context).pictures())
+        if (pictures.length() > 0) root.put("backgrounds", pictures)
         val shares = ShareStore(context).all()
         if (shares.isNotEmpty()) root.put("shares", ShareBackup.export(shares, deviceId, withPasswords))
         return root.toString(2)
@@ -78,6 +87,7 @@ object Backup {
         }
         // Upstream's folder layouts are judged against the defaults just restored.
         Library(context).importAll(if (upstream) UpstreamBackup.library(lib, ReaderLayout.of(prefs)) else lib)
+        root.optJSONArray("backgrounds")?.let { importPictures(BackgroundImages(context), it) }
         root.optJSONArray("likeness")?.let { importLikeness(LikenessStore(context), it) }
         root.optJSONObject("shares")?.let { s ->
             val store = ShareStore(context)
@@ -86,6 +96,27 @@ object Backup {
             for (share in ShareBackup.import(s, deviceId)) runCatching { store.put(ShareBackup.merged(share, here[share.id])) }
         }
         return true
+    }
+
+    /** The pictures called [names], in Base64, as many as fit [MAX_PICTURE_BYTES]. */
+    private fun exportPictures(images: BackgroundImages, names: Set<String>): JSONArray {
+        val out = JSONArray()
+        var total = 0
+        for (name in names.sorted()) {
+            val bytes = images.bytes(name) ?: continue
+            if (total + bytes.size > MAX_PICTURE_BYTES) continue
+            total += bytes.size
+            out.put(Base64.getEncoder().encodeToString(bytes))
+        }
+        return out
+    }
+
+    /** Keeps each readable picture in [rows]; its name follows from its content, so the themes find it. */
+    private fun importPictures(images: BackgroundImages, rows: JSONArray) {
+        for (i in 0 until rows.length()) {
+            val bytes = (rows.opt(i) as? String)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } ?: continue
+            images.keep(bytes)
+        }
     }
 
     private fun exportLikeness(rows: List<LikenessStore.Row>): JSONArray {

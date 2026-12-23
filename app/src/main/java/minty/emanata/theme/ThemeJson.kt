@@ -2,15 +2,18 @@ package minty.emanata.theme
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Base64
 
 /**
  * Themes as JSON, for the user's own presets in settings and for export / import:
- * `{"format":"emanata-theme","version":1,"name":…,"light":{"keys":{"primary":"#RRGGBB",…},"fixed":{"md_primary":"#RRGGBB",…}},"dark":{…}}`.
- * A file may hold one mode only; the other is then made from it.
+ * `{"format":"emanata-theme","version":1,"name":…,"light":{"keys":{"primary":"#RRGGBB",…},"fixed":{"md_primary":"#RRGGBB",…}},"dark":{…},"background":{…}}`.
+ * A file may hold one mode only; the other is then made from it. A background that is a picture the user
+ * added ([BackgroundImage.File]) travels in the file's `image_data`, in Base64.
  */
 object ThemeJson {
     const val FORMAT = "emanata-theme"
     const val VERSION = 1
+    private const val IMAGE_DATA = "image_data"
 
     /** "#RRGGBB" of [color], its alpha dropped. */
     fun hex(color: Int): String = "#%06X".format(color and 0xFFFFFF)
@@ -35,6 +38,7 @@ object ThemeJson {
         put("name", preset.name)
         preset.light?.let { put("light", palette(it)) }
         preset.dark?.let { put("dark", palette(it)) }
+        preset.background?.let { put("background", it.toJson()) }
     }
 
     private fun palette(p: ThemePalette) = JSONObject().apply {
@@ -48,7 +52,7 @@ object ThemeJson {
         val light = json.optJSONObject("light")?.let { palette(it) ?: return null }
         val dark = json.optJSONObject("dark")?.let { palette(it) ?: return null }
         if (light == null && dark == null) return null
-        ThemePreset(id, json.optString("name").trim(), light, dark)
+        ThemePreset(id, json.optString("name").trim(), light, dark, background = ThemeBackground.of(json.optJSONObject("background")))
     }.getOrNull()
 
     private fun palette(json: JSONObject): ThemePalette? {
@@ -59,8 +63,14 @@ object ThemeJson {
         return ThemePalette(colors, fixed)
     }
 
-    /** One theme as a file's text. */
-    fun export(preset: ThemePreset): String = write(preset).toString(2)
+    /** One theme as a file's text, with the [picture] its background shows, if any. */
+    fun export(preset: ThemePreset, picture: ByteArray? = null): String = write(preset).apply {
+        if (picture != null) put(IMAGE_DATA, Base64.getEncoder().encodeToString(picture))
+    }.toString(2)
+
+    /** The picture a theme file's [text] carries, as it is there; null for none. */
+    fun picture(text: String): ByteArray? =
+        runCatching { JSONObject(text).optString(IMAGE_DATA).takeIf { it.isNotEmpty() }?.let(Base64.getDecoder()::decode) }.getOrNull()
 
     /** The theme in a file's [text], or null. */
     fun import(text: String, id: String): ThemePreset? = runCatching { read(JSONObject(text), id) }.getOrNull()

@@ -104,6 +104,8 @@ data class ThemePreset(
     val light: ThemePalette?,
     val dark: ThemePalette?,
     val builtIn: Boolean = false,
+    /** The image behind the library, the same in both modes; null for none. */
+    val background: ThemeBackground? = null,
 ) {
     init {
         require(light != null || dark != null) { "a theme needs a mode" }

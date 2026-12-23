@@ -2,11 +2,13 @@ package minty.emanata.theme
 
 import android.content.Context
 import minty.emanata.data.Prefs
+import org.json.JSONObject
 import java.util.UUID
 
 /**
  * The theme presets: the built-ins ([ThemePresets]) and the user's own (stored as JSON), and which one
- * is chosen ([Prefs.themePreset]). An unknown choice reads as Infinity.
+ * is chosen ([Prefs.themePreset]). An unknown choice reads as Infinity. A built-in's background can be
+ * changed without a copy: the change is stored apart ([Prefs.themeBackgrounds]).
  */
 class ThemeStore(context: Context) {
     private val context = context.applicationContext
@@ -16,15 +18,49 @@ class ThemeStore(context: Context) {
 
     fun customs(): List<ThemePreset> = ThemeJson.readAll(prefs.themeCustoms)
 
-    fun all(): List<ThemePreset> = ThemePresets.all(context) + customs()
+    fun all(): List<ThemePreset> = ThemePresets.all(context).map(::withBackground) + customs()
 
     fun find(id: String): ThemePreset? = when (id) {
         ThemePresets.INFINITY -> ThemePresets.infinity(context)
         ThemePresets.SYSTEM -> ThemePresets.system(context)
-        else -> ThemePresets.handmade().firstOrNull { it.id == id } ?: customs().firstOrNull { it.id == id }
+        else -> ThemePresets.handmade().firstOrNull { it.id == id }
+    }?.let(::withBackground) ?: customs().firstOrNull { it.id == id }
+
+    fun current(): ThemePreset = find(currentId) ?: withBackground(ThemePresets.infinity(context))
+
+    private fun withBackground(builtIn: ThemePreset): ThemePreset = builtIn.copy(background = builtInBackground(builtIn.id))
+
+    /** Built-in [id]'s background as the user left it, else as it comes. */
+    private fun builtInBackground(id: String): ThemeBackground? {
+        val changed = changedBackgrounds()
+        return if (changed.has(id)) ThemeBackground.of(changed.optJSONObject(id)) else ThemePresets.background(id)
     }
 
-    fun current(): ThemePreset = find(currentId) ?: ThemePresets.infinity(context)
+    /** Built-ins' changed backgrounds by theme id, null for one taken away. */
+    private fun changedBackgrounds(): JSONObject = runCatching { JSONObject(prefs.themeBackgrounds) }.getOrDefault(JSONObject())
+
+    /** The background of theme [id], the chosen one by default; Infinity's for an unknown one, as its colors are. */
+    fun background(id: String = currentId): ThemeBackground? {
+        if (id in ThemePresets.ORDER) return builtInBackground(id)
+        val own = customs().firstOrNull { it.id == id } ?: return builtInBackground(ThemePresets.INFINITY)
+        return own.background
+    }
+
+    /** Gives theme [id] [background], or none; a built-in keeps the change apart from what it comes with. */
+    fun setBackground(id: String, background: ThemeBackground?) {
+        if (id in ThemePresets.ORDER) {
+            val changed = changedBackgrounds()
+            if (background == ThemePresets.background(id)) changed.remove(id) else changed.put(id, background?.toJson() ?: JSONObject.NULL)
+            prefs.themeBackgrounds = changed.toString()
+        } else {
+            find(id)?.let { update(it.copy(background = background)) }
+        }
+    }
+
+    /** The names of the pictures ([BackgroundImages]) any theme shows. */
+    fun pictures(): Set<String> =
+        (ThemePresets.ORDER.map(::builtInBackground) + customs().map { it.background })
+            .mapNotNullTo(HashSet()) { (it?.image as? BackgroundImage.File)?.name }
 
     /** The colors to lay over the app's: null for Infinity (or an unknown choice), which are the app's own. */
     fun colors(): ThemeColors? {

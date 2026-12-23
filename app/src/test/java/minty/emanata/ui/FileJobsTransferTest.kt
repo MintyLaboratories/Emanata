@@ -4,9 +4,13 @@ import android.app.Application
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Transfer
+import minty.emanata.net.Metered
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -104,6 +108,54 @@ internal class FileJobsTransferTest : ShareJobsCase() {
         // The last copy gone, its lists go.
         delete(Transfer.child(card, "Series"))
         assertForgotten(id)
+    }
+
+    private fun metered(on: Boolean) {
+        Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on) }
+        Metered.forget()
+    }
+
+    /** Moves the books [names] of the share's folder Far to the device as one queued operation. */
+    private fun moveHere(names: List<String>, largeOk: Boolean = false): FileWork.Outcome {
+        val items = names.map { FileClipboard.Item("/net/s1/Far/$it", false) }
+        return jobs.transfer(FileClipboard.Clip(items, move = true), folder("Near", false), items.map { FileJobs.Plan(it, it.name) }, Heard(), largeOk)
+    }
+
+    /** The connection turned metered while they waited, or between two. */
+    @Test
+    fun aQueuedMoveFollowsTheMeteredChoiceAtEachItem() {
+        val names = listOf("1.cbz", "2.cbz", "3.cbz")
+        val far = folder("Far", true)
+        prefs.meteredWarnMb = 1
+        try {
+            for (n in names) File(at(far), n).writeBytes(ByteArray(450_000) { n[0].code.toByte() })
+            metered(true)
+            prefs.meteredStart = MeteredStart.BLOCK
+            val blocked = moveHere(names) as FileWork.Outcome.Failed
+            assertEquals(RemoteException.Reason.METERED, (blocked.error as RemoteException).reason)
+            prefs.meteredStart = MeteredStart.ASK
+            // All three weigh more than may go unasked, though none does alone.
+            val held = moveHere(names) as FileWork.Outcome.Failed
+            assertEquals(FileProblem.Kind.LARGE to "1.cbz", (held.error as FileProblem).let { it.kind to it.name })
+            assertEquals(0, held.done)
+            assertEquals(names, at(far).list()!!.sorted())
+            assertEquals("back as a Paste", names.map { "$far/$it" }, FileClipboard.clips.value.last().items.map { it.path })
+            // What is left by then may.
+            metered(false)
+            fake.step = { what, done -> if (done && what == "remove Far/1.cbz") metered(true) }
+            assertEquals(3, (moveHere(names) as FileWork.Outcome.Done).count)
+            for (n in names) File(at(far), n).writeBytes(ByteArray(900_000))
+            File(tmp.root, "device/Near").deleteRecursively()
+            metered(false)
+            val part = moveHere(names) as FileWork.Outcome.Failed
+            assertEquals(1, part.done)
+            assertEquals(listOf("2.cbz", "3.cbz"), at(far).list()!!.sorted())
+            // Asked at the tap, and agreed to.
+            assertEquals(2, (moveHere(names.drop(1), largeOk = true) as FileWork.Outcome.Done).count)
+        } finally {
+            metered(false)
+            FileClipboard.clear()
+        }
     }
 
     @Test

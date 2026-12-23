@@ -798,6 +798,8 @@
     <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <!-- %1$s: the file or folder that could not be changed or made. -->
     <string name="file_in_read_only">%1$s is in a read-only location</string>
+    <!-- After "Could not finish: ". %1$s: the file or folder an operation of many megabytes stopped before. -->
+    <string name="file_large">Large transfer on a metered connection, stopped at %1$s; start it again to confirm</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>

@@ -33,7 +33,10 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         DAMAGED,
 
         /** The folder it is in, or was to go to, takes no changes. */
-        READ_ONLY
+        READ_ONLY,
+
+        /** The connection turned metered before its turn, and its operation moves more than may go unasked. */
+        LARGE
     }
 
     companion object {

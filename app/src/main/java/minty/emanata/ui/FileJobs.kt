@@ -266,9 +266,10 @@ internal class FileJobs(
 
     /**
      * Pastes [plans] of [clip] into [targetDir] one at a time, going on past one that fails;
-     * what a move failed at or never reached is picked up again ([giveBack]).
+     * what a move failed at or never reached is picked up again ([giveBack]). An item that may
+     * not go over the connection as it is by then fails ([MeteredTurn], told [largeOk]).
      */
-    fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress): FileWork.Outcome {
+    fun transfer(clip: FileClipboard.Clip, targetDir: String, plans: List<Plan>, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val move = clip.move
         val taken = lazy { FileSpaces.of(targetDir).list(targetDir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) } }
         var first: String? = null
@@ -276,6 +277,7 @@ internal class FileJobs(
         val gone = ArrayList<String>()
         // Sources not pasted (yet).
         val unsettled = plans.map { it.item.path }.toHashSet()
+        val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.pasting(plans.drop(first).map { it.item.path }, targetDir) }
         val down = Down()
         var done = 0
         var failure: Exception? = null
@@ -290,6 +292,7 @@ internal class FileJobs(
                 p.item(planned.item.name, i, plans.size)
             }
             val plan = try {
+                turn.check(i, planned.item.name, planned.item.path, targetDir)
                 settle(planned, targetDir, taken)
             } catch (e: Exception) {
                 if (failure == null) failure = e
@@ -365,16 +368,16 @@ internal class FileJobs(
     /**
      * Downloads the catalog book [plan] names into folder [targetDir] of the device, made when it
      * is not there, as [transfer] copies a book. The copy and the book read online are one book
-     * from then on ([sameBook]).
+     * from then on ([sameBook]). [largeOk] as in [transfer].
      */
-    fun download(plan: Plan, targetDir: String, p: FileWork.Progress): FileWork.Outcome {
+    fun download(plan: Plan, targetDir: String, p: FileWork.Progress, largeOk: Boolean = false): FileWork.Outcome {
         val book = Remotes.file(plan.item.path) as RemoteFile
         val dir = File(targetDir)
         val missing = generateSequence(dir) { it.parentFile }.takeWhile { !it.exists() }.toList()
         val near = missing.lastOrNull()?.parentFile ?: dir
         if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.FULL)
         if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("Could not make ${dir.name}")
-        val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p)
+        val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p, largeOk)
         val copy = (outcome as? FileWork.Outcome.Done)?.path
         if (copy == null) {
             // Only the folders made for it, and only while nothing else is in them.
@@ -626,7 +629,8 @@ internal class FileJobs(
      * is expected to take as [forecast] says (worked out now without one), and learns this
      * device's speeds from each book it works through ([ConvertRates]). A share that stops
      * answering ends its books' turn. A new file that cannot be written back is kept in the
-     * Output location, the book's data staying with the book.
+     * Output location, the book's data staying with the book. A book on a share that may not go over
+     * the connection as it is by its turn fails ([MeteredTurn], told [largeOk]).
      */
     fun rebuild(
         paths: List<String>,
@@ -637,8 +641,9 @@ internal class FileJobs(
         p: FileWork.Progress,
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
-        writeBack: Set<String> = emptySet()
-    ): FileWork.Outcome = rebuildAll(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, null)
+        writeBack: Set<String> = emptySet(),
+        largeOk: Boolean = false
+    ): FileWork.Outcome = rebuildAll(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, null, largeOk)
 
     /** [rebuild]; Upscale runs with [upscaling], which told its plan. */
     private fun rebuildAll(
@@ -651,7 +656,8 @@ internal class FileJobs(
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
-        upscaling: Upscaling? = null
+        upscaling: Upscaling? = null,
+        largeOk: Boolean = false
     ): FileWork.Outcome {
         require((how == Rebuild.UPSCALE) == (upscaling != null)) { "Upscale runs with its models" }
         // Repacking copies every file as it is: no page is made anew.
@@ -664,6 +670,7 @@ internal class FileJobs(
         // One operation at a time: whatever is there was left by one that ended early.
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
         val rebuilder = Rebuilder(how, inPlace, skipHidden, embed, writeBack, p, pages, rates, scratch, upscaling)
+        val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.converting(paths.drop(first), writeBack) }
         val down = Down()
         var done = 0
         var unchanged = 0
@@ -707,6 +714,7 @@ internal class FileJobs(
                     continue
                 }
                 try {
+                    turn.check(i, name, path)
                     val made = if (Remotes.isRemote(path)) rebuilder.onShare(path, planned?.getOrNull(i)) else rebuilder.onDevice(path)
                     when (val result = made?.result) {
                         null -> {
@@ -1196,11 +1204,12 @@ internal class FileJobs(
      * folder goes. Goes on past one that fails; one no longer what was [chosen] ([look]), or
      * holding more than images now, is left alone. One on a share is fetched first; where
      * its share's id is not in [writeBack], its file goes to the device's Output location and
-     * the folder stays ([SharePacker]).
+     * the folder stays ([SharePacker]). [largeOk] as in [rebuild].
      */
     fun pack(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null, writeBack: Set<String> = emptySet()
-    ): FileWork.Outcome = packAll(plans, compacted, chosen, p, embed, writeBack, null)
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null, writeBack: Set<String> = emptySet(),
+        largeOk: Boolean = false
+    ): FileWork.Outcome = packAll(plans, compacted, chosen, p, embed, writeBack, null, largeOk)
 
     /**
      * [pack]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
@@ -1208,7 +1217,8 @@ internal class FileJobs(
      * is, and one open in the reader is waited for.
      */
     private fun packAll(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?,
+        largeOk: Boolean = false
     ): FileWork.Outcome {
         val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, plans.size) else null
         val rates = ConvertRates.get(app)
@@ -1247,6 +1257,7 @@ internal class FileJobs(
             )
             compactor.run(request, { files }, told) as? Compactor.Result.Rebuilt ?: throw IOException("Not packed: ${File(plan.folder).name}")
         }
+        val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.converting(plans.drop(first).map { it.folder }, writeBack) }
         val down = Down()
         val onDevice = ArrayList<String>()
         var instead = 0
@@ -1276,6 +1287,7 @@ internal class FileJobs(
                     continue
                 }
                 try {
+                    turn.check(i, dir.name, plan.folder)
                     if (Remotes.isRemote(plan.folder)) {
                         val packed = shares.pack(plan, planned?.getOrNull(i))
                         val name = File(packed.path).name
@@ -1562,13 +1574,15 @@ internal class FileJobs(
      * reader, or among those [fixed], which cannot be replaced where they are, is left alone. Everything kept for each book
      * follows its new Book ID, its own charset and the caches of every page too. A book whose
      * ComicInfo.xml cannot be read is left as it is and named ([FileWork.Summary.infoKept]).
+     * [largeOk] as in [rebuild].
      */
     fun embedInPlace(
         paths: List<String>,
         reviewed: Map<String, BookMetadata>,
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
-        fixed: Set<String> = emptySet()
+        fixed: Set<String> = emptySet(),
+        largeOk: Boolean = false
     ): FileWork.Outcome {
         recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
         val seen = settled(chosen)
@@ -1576,6 +1590,7 @@ internal class FileJobs(
         val scratch = File(app.cacheDir, SCRATCH)
         val shares = if (paths.any(Remotes::isRemote)) ShareEmbedder(reviewed, p, scratch.apply { deleteRecursively(); mkdirs() }) else null
         shares?.plan(paths)
+        val turn = MeteredTurn(prefs, largeOk) { first -> (paths.drop(first) - fixed).let { left -> MeteredTurn.converting(left, left.mapNotNullTo(HashSet()) { Remotes.idOf(it) }) } }
         val down = Down()
         var done = 0
         var unchanged = 0
@@ -1602,6 +1617,7 @@ internal class FileJobs(
                     continue
                 }
                 try {
+                    turn.check(i, book.name, path)
                     if (Remotes.isRemote(path)) shares!!.embed(path) else embedHere(embedder, book, reviewed)
                     done++
                     last = path

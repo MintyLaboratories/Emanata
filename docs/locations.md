@@ -321,6 +321,8 @@ What opening a book on a share, a paste to or from a share, downloading a book o
 - **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste, a book's download or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
 
+An operation that waited its turn in the queue is judged again as it comes, and before each of its items ([Move and Copy](file-operations.md#metered-connections)).
+
 Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.
 
 **Large book size** (100 MB by default) sits next to it; only Ask uses it.

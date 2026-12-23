@@ -215,6 +215,8 @@ A paste to or from a share on a metered connection follows **Actions I start on 
 - **Ask**: when what crosses the connection weighs more than **Large book size**, it asks first (**Paste anyway** / Cancel; Cancel keeps the pick). A move or copy within one share counts nothing.
 - **Allow**: it pastes.
 
+The same is asked of the connection again at each item's turn, for downloads and Convert too. Where it turned metered since the tap, items to or from a share stop: under Block, or under Ask when what is left weighs more than **Large book size** and you were not asked before. The message says so; what a move did not reach comes back as a Paste.
+
 Folders from other apps are left to their app.
 
 ### Pasting once

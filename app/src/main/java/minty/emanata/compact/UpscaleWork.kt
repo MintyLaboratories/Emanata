@@ -112,6 +112,7 @@ class UpscaleWork(
                         val encoding = clock()
                         val file = Calibrator.working { encoder.encode(out.bitmap, out.gray, quality, effort) }
                         if (file != null) {
+                            Log.i(TAG, "page made: ${out.bitmap.width}x${out.bitmap.height}, models ${out.ms} ms, encoder ${clock() - encoding} ms, ${page.size} to ${file.size} bytes")
                             made(page, file, (out.ms + clock() - encoding) / 1000.0)
                             return file
                         }

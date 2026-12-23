@@ -96,14 +96,16 @@ class ArchiveLinkActivityTest {
     }
 
     private fun followed(): Intent? {
-        idleUntil("the link followed") { screen.model.let { !it.top.loading && !it.following } }
+        idleUntil("the link followed") { screen.model.let { !it.top.loading && !it.following } && grid.settled }
         shadowOf(Looper.getMainLooper()).idle()
         return shadowOf(screen).nextStartedActivity
     }
 
     private val screen: CatalogActivity get() = catalog!!.get()
 
-    private fun titles() = (screen.findViewById<RecyclerView>(R.id.catalog_grid).adapter as CatalogAdapter).currentList.mapNotNull { it.entry?.title }
+    private val grid get() = screen.findViewById<RecyclerView>(R.id.catalog_grid).adapter as CatalogAdapter
+
+    private fun titles() = grid.currentList.mapNotNull { it.entry?.title }
 
     private fun Intent.book() = getStringExtra(ViewerActivity.EXTRA_PATH) to getIntExtra(ViewerActivity.EXTRA_PAGE, -9)
 

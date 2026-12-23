@@ -96,7 +96,7 @@ class CatalogActivityTest {
 
     /** Runs the main looper until the list shown is in, and the grid shows it. */
     private fun settle() {
-        idleUntil("the catalog listed") { !screen.model.top.loading && adapter.shown }
+        idleUntil("the catalog listed") { !screen.model.top.loading && adapter.settled }
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -163,6 +163,7 @@ class CatalogActivityTest {
         repeat(3) { grid.scrollToPosition(49); grid.scrollBy(0, 1) }
         idleUntil("the second page") { titles().size == 100 }
         settle()
+        assertEquals("the end is far again", 2, archive.queries.count { "mediatype:texts" in it.first })
         grid.scrollToPosition(99)
         idleUntil("the last page") { titles().size == 120 }
         settle()

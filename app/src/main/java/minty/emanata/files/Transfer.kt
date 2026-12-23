@@ -54,6 +54,9 @@ class Transfer(
      */
     fun run(source: String, targetDir: String, name: String, move: Boolean, replace: Boolean): Result = try {
         transfer(source, targetDir, name, move, replace)
+    } catch (e: FileProblem) {
+        // Told by a side name, which holds a long name cut short.
+        throw if (e.name != name && e.name == FileUtils.aside(name)) FileProblem(e.kind, name).apply { initCause(e) } else e
     } finally {
         release()
     }

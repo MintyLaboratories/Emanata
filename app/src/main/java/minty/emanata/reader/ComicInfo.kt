@@ -2,6 +2,7 @@ package minty.emanata.reader
 
 import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmanataData
+import minty.emanata.util.Formats
 import minty.emanata.util.Sax
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
@@ -135,19 +136,34 @@ data class ComicInfo(
         /**
          * The ComicInfo.xml nearest the top of [reader], its fields with no value filled from the
          * ComicBook.xml nearest the top ([standardOnly]; ComicRack CE's own rule), its `<Pages>`
-         * too when it has none; either alone when the other is missing or cannot be read. Only
-         * files stored before entry index [before] are read; null when none is.
+         * too when it has none; either alone when the other is missing or cannot be read. The
+         * ComicBook.xml's page count and pages count only where they fit the archive's
+         * ([pagesFitting]). Only files stored before entry index [before] are read; null when none is.
          */
         fun read(reader: ArchiveReader, before: Int = Int.MAX_VALUE): ComicInfo? {
             fun parsed(entry: ArchiveEntry?): ComicInfo? = entry?.takeIf { it.index < before }
                 ?.let { e -> runCatching { reader.read(e) { parse(readUpTo(it, MAX_BYTES)) } }.getOrNull() }
             val info = parsed(infoOf(reader))
-            val book = parsed(bookOf(reader))?.standardOnly()
+            val book = parsed(bookOf(reader))?.standardOnly()?.pagesFitting(reader.entries)
             return when {
                 book == null -> info
                 info == null -> book
                 else -> info.filledFrom(book)
             }
+        }
+
+        /**
+         * This ComicBook.xml without its `PageCount` and `<Pages>` when they are of other pages
+         * than the images among [entries]: another count, or a page past the last. ComicRack CE
+         * counts pages anew itself, and a copy with pages left out keeps the file as it was.
+         * Whole when inner archives hold pages too, as their count is not known here.
+         */
+        private fun ComicInfo.pagesFitting(entries: List<ArchiveEntry>): ComicInfo {
+            val held = entries.filter { !ArchiveJunk.isJunk(it.path, it.size) }
+            if (held.any { Formats.isArchiveName(it.path) }) return this
+            val count = held.count { Formats.isImageName(it.path) }
+            if ((pageCount == 0 || pageCount == count) && pages.all { it.image in 0 until count }) return this
+            return of(fields.filterNot { it.first.equals("PageCount", ignoreCase = true) }, emptyList(), emanata)
         }
 
         /** The entries [read] reads: the ComicInfo.xml and the ComicBook.xml nearest the top, those there are; with [ownOnly] the ComicInfo.xml alone. */

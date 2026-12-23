@@ -8,6 +8,8 @@ import minty.emanata.compact.PageWork
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.PlatformImages
 import minty.emanata.compact.Png
+import minty.emanata.compact.WebpIcc
+import minty.emanata.reader.IccProfile
 import minty.emanata.reader.Jp2
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -250,17 +252,29 @@ class FakeImages(var losslessWebp: Boolean = true) : PlatformImages {
     var decodesIso = true
     var isoAlpha = false
 
-    /** JPEG 2000 pages it decodes: of their header's size, every sample [jp2Sample], opaque; others are taken as not decoding. */
+    /** JPEG 2000 pages it decodes: of their header's size, opaque, every sample [jp2Sample], or [jp2Srgb] when made sRGB from a profile of their own; others are taken as not decoding. */
     var decodesJp2 = true
     var jp2Sample = 0x40
+    var jp2Srgb = 0x50
+
+    /** Color profiles are sRGB's; or do not convert. */
+    var srgbProfiles = false
+    var convertsProfiles = true
+
+    /** WebPs say they are sRGB in a profile of their own ([ENCODER_ICC]), as Android's do. */
+    var tagsWebp = false
 
     /** JPEG qualities asked for, in order. */
     val jpegQualities = ArrayList<Int>()
 
-    override fun jp2Pixels(page: ByteArray): Pixels? {
+    override fun isSrgb(profile: IccProfile): Boolean = srgbProfiles
+
+    override fun jp2Pixels(page: ByteArray, asStored: Boolean): Pixels? {
         if (!decodesJp2) return null
         val header = Jp2.header(page) ?: return null
-        val data = ByteArray(header.width * header.height * 4) { if (it % 4 == 3) (-1).toByte() else jp2Sample.toByte() }
+        if (!asStored && !convertsProfiles && header.profile != null) return null
+        val sample = if (asStored || srgbProfiles || header.profile == null) jp2Sample else jp2Srgb
+        val data = ByteArray(header.width * header.height * 4) { if (it % 4 == 3) (-1).toByte() else sample.toByte() }
         return Pixels(header.width, header.height, 4, 8, data)
     }
 
@@ -279,6 +293,7 @@ class FakeImages(var losslessWebp: Boolean = true) : PlatformImages {
     }
 
     override fun decode(bytes: ByteArray): Pixels? {
+        if (tagsWebp && bytes.size > TAGGED && String(bytes, 12, 4) == "VP8X") return decode(bytes.copyOf(12) + bytes.copyOfRange(TAGGED, bytes.size))
         Png.decode(bytes)?.let { png ->
             if (png.bits != 8) return null
             return Pixels(png.width, png.height, 4, 8, FakeJxl.convert(png.data, png.channels, 4, 8) ?: return null)
@@ -323,6 +338,13 @@ class FakeImages(var losslessWebp: Boolean = true) : PlatformImages {
         out.write(ByteBuffer.allocate(4).order(ByteOrder.LITTLE_ENDIAN).putInt(data.size).array())
         out.write(data)
         if (data.size and 1 != 0) out.write(0)
-        return out.toByteArray()
+        return out.toByteArray().let { if (tagsWebp) WebpIcc.embed(it, ENCODER_ICC)!! else it }
+    }
+
+    companion object {
+        val ENCODER_ICC = "the encoder's sRGB".toByteArray()
+
+        /** Where the image's chunk starts in a tagged WebP: after the file's header, `VP8X` and `ICCP`. */
+        private val TAGGED = 12 + 18 + 8 + ENCODER_ICC.size
     }
 }

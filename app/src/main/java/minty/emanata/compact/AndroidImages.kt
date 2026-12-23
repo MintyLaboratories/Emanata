@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.graphics.ColorSpace
 import android.os.Build
 import minty.emanata.reader.Avif
+import minty.emanata.reader.IccProfile
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
 import java.io.ByteArrayOutputStream
@@ -76,24 +77,28 @@ object AndroidImages : PlatformImages {
         return rgba(decoded)
     }
 
-    override fun jp2Pixels(page: ByteArray): Pixels? {
+    override fun isSrgb(profile: IccProfile): Boolean = profile.isSrgb
+
+    override fun jp2Pixels(page: ByteArray, asStored: Boolean): Pixels? {
         val header = Jp2.header(page) ?: return null
-        val decoded = runCatching { Jp2.decode(page, Long.MAX_VALUE) }.getOrNull() ?: return null
+        val decoded = runCatching { Jp2.decode(page, Long.MAX_VALUE, asStored = true) }.getOrNull() ?: return null
         // Levels skipped for the heap budget: not the whole image.
         if (decoded.width != header.width || decoded.height != header.height) {
             decoded.recycle()
             return null
         }
-        return rgba(decoded)
+        val profile = header.profile
+        if (asStored || profile == null) return rgba(decoded)
+        return rgba(runCatching { profile.converted(decoded) }.getOrNull() ?: return null.also { decoded.recycle() })
     }
 
-    /** [decoded] as RGBA of 8 bits in sRGB, not premultiplied; recycles it. */
+    /** [decoded], tagged sRGB, as RGBA of 8 bits, not premultiplied; recycles it. */
     private fun rgba(decoded: Bitmap): Pixels? {
         val bitmap = if (decoded.config == Bitmap.Config.ARGB_8888) decoded else decoded.copy(Bitmap.Config.ARGB_8888, false).also { decoded.recycle() } ?: return null
         try {
             val w = bitmap.width
             val out = ByteArray(w * bitmap.height * 4)
-            // Row by row, as sRGB colors not premultiplied.
+            // Row by row, not premultiplied.
             val row = IntArray(w)
             var o = 0
             for (y in 0 until bitmap.height) {

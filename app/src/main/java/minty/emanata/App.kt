@@ -41,6 +41,7 @@ import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.PureBlack
+import minty.emanata.ui.UpscaleRuns
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Locales
 import minty.emanata.util.Timing
@@ -76,12 +77,14 @@ class App : Application() {
             // A rebuild the app stopped midway hands its book's data over now.
             runCatching { FileJobs(this, Library(this), prefs).recover() }
         }
+        // A run of hours the app was stopped in goes on.
+        UpscaleRuns.atFirstScreen(this) { background("upscale-resume") { runCatching { UpscaleRuns.resume(this, FileJobs(this, Library(this), prefs)) } } }
         // Off the main thread: making the cover detectors reads settings and storage, once, before list binds ask them.
         background("cover-detector") { runCatching { Thumbs.detector(this).id } }
         cleanCaches()
     }
 
-    /** The threads of the work [onCreate] started in the background. */
+    /** The threads of the work started in the background, by [onCreate] and with the first screen. */
     private val startWork = ArrayList<Thread>()
 
     /** Runs [block] on a daemon thread named [name], as start work, after [startGate]. */

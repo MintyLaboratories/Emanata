@@ -50,6 +50,7 @@ import minty.emanata.files.PagePlan
 import minty.emanata.files.ShareUpload
 import minty.emanata.files.Transfer
 import minty.emanata.files.UpscaleEstimate
+import minty.emanata.files.UpscaleJournal
 import minty.emanata.files.WorkRates
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.EmanataData
@@ -361,16 +362,16 @@ internal class FileJobs(
      * the same, and waited for before the new file takes its place. The new book starts without AI.
      * Then the folders of loose images [folders] names, [chosenFolders] being what was at each,
      * become new books the same way ([packAll]): `<name> (upscaled).cbz` beside a folder kept
-     * ([PackPlan.keepFolder]), else the plan's name, the folder removed.
+     * ([PackPlan.keepFolder]), else the plan's name, the folder removed. [kept] hears how far it is.
      */
     fun upscale(
         paths: List<String>, upscale: Upscale, inPlace: Boolean, skipHidden: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null,
-        folders: List<PackPlan> = emptyList(), chosenFolders: Future<List<Result<Node?>>> = look(folders.map { it.folder })
+        folders: List<PackPlan> = emptyList(), chosenFolders: Future<List<Result<Node?>>> = look(folders.map { it.folder }), kept: UpscaleJournal.Job? = null
     ): FileWork.Outcome = UpscaledPages.using {
         val dirs = folders.map { it.folder }
         val count = paths.size + dirs.size
         val codec = jxl() ?: return@using FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, count)
-        Upscaling(upscale, codec, inPlace, skipHidden, p).use { upscaling ->
+        Upscaling(upscale, codec, inPlace, skipHidden, p, kept).use { upscaling ->
             try {
                 upscaling.plan(paths, dirs)
             } catch (e: CancellationException) {
@@ -657,12 +658,14 @@ internal class FileJobs(
      * book takes hours, what may have happened to it and its folder by the time it does.
      */
     private inner class Upscaling(
-        private val upscale: Upscale, private val codec: JxlCodec, private val inPlace: Boolean, private val skipHidden: Boolean, private val p: FileWork.Progress
+        private val upscale: Upscale, private val codec: JxlCodec, private val inPlace: Boolean, private val skipHidden: Boolean, private val p: FileWork.Progress,
+        private val kept: UpscaleJournal.Job?
     ) : AutoCloseable {
         private val ai = upscaler(app)
         private val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir))
 
-        /** The work on the current book: its pages, and the book as it was when they began. */
+        /** The work on the current book: its path, its pages, and the book as it was when they began. */
+        private var path = ""
         private var work: UpscaleWork? = null
         private var was: Node? = null
 
@@ -706,7 +709,9 @@ internal class FileJobs(
 
         /** Starts on the book, or the folder of loose images, at [path], its new file going into [dir]: what makes its pages. */
         fun begin(path: String, dir: File): (ByteArray) -> PageWork.Made? {
-            val chain = upscale.chains[path]?.takeIf(UpscaleChain::enlarges) ?: throw UpscaleStopped(UpscaleStopped.Why.NO_UPSCALER)
+            val chain = upscale.chains[path] ?: throw UpscaleStopped(UpscaleStopped.Why.MODEL_MISSING)
+            if (!chain.enlarges) throw UpscaleStopped(UpscaleStopped.Why.NO_UPSCALER)
+            this.path = path
             tryFile(dir, File(path).name)
             was = DeviceSpace.stat(path)
             growth = chain.scale
@@ -714,11 +719,24 @@ internal class FileJobs(
             val seconds = books[path]?.let { upscales.read(it) { p.alive } }?.pages.orEmpty().associate { it.path to estimate.of(it).seconds }
             weigh = { entry -> seconds[entry.path] ?: UpscaleEstimate.GLANCE }
             val work = UpscaleWork(
-                ai, codec, finished, chain, upscale.quality, upscale.effort, { p.alive }, p::paused, downloading = { ModelDownloads.job(it) != null },
-                made = { page, file, took -> runCatching { Decoders.size(page) }.getOrNull()?.let { estimate.learn(it[0], it[1], page.size.toLong(), file.size.toLong(), took) } }
+                ai, codec, finished, chain, upscale.quality, upscale.effort, { p.alive }, ::paused, downloading = { ModelDownloads.job(it) != null },
+                made = { page, file, took ->
+                    kept?.pageMade()
+                    runCatching { Decoders.size(page) }.getOrNull()?.let { estimate.learn(it[0], it[1], page.size.toLong(), file.size.toLong(), took) }
+                }
             )
             this.work = work
             return work::make
+        }
+
+        private fun paused(why: FileWork.Pause?) {
+            kept?.waits(why != null)
+            p.paused(why)
+        }
+
+        /** The current book's new file, book [id], is about to be put at [target]. */
+        fun placing(target: String, id: BookId) {
+            kept?.placing(path, target, id)
         }
 
         /** Keeps the sides of [page], a page of the current book as read, for the seams of the new one ([Compactor.Request.sides]). */
@@ -736,6 +754,7 @@ internal class FileJobs(
 
         /** The new file of the current book took its place, or it needs none: its pages are kept no longer. */
         fun placed() {
+            kept?.done(path)
             work?.let { finished.forget(it.keys) }
             ConvertRates.save(app)
         }
@@ -776,13 +795,13 @@ internal class FileJobs(
             // The models are done with: a wait for the reader holds none.
             ai.letGo()
             while (true) {
-                if (isOpen()) p.paused(FileWork.Pause.BOOK_OPEN)
+                if (isOpen()) paused(FileWork.Pause.BOOK_OPEN)
                 // Asked outside the lock that closing the book takes.
                 while (isOpen()) {
                     if (!p.alive) throw CancellationException("Canceled")
                     Thread.sleep(UpscaleWork.POLL_MS)
                 }
-                p.paused(null)
+                paused(null)
                 var began = false
                 try {
                     return claim {
@@ -867,6 +886,7 @@ internal class FileJobs(
                     if (upscaling != null && id != null) runCatching {
                         BookCaches.carryPictures(app, id, pageNames(listed), newId, result.pages.names, result.moves, facts = embed == null)
                     }
+                    upscaling?.placing(target, newId)
                     swap()
                     follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
                     if (upscaling != null) {
@@ -1126,6 +1146,7 @@ internal class FileJobs(
                                 val newId = BookIds.peek(part)
                                 // Over only the file the user chose to replace; never over one put there since.
                                 if (replace) DeviceSpace.stat(target.absolutePath)?.let { if (!same(plan.over, it)) throw FileProblem(FileProblem.Kind.ALTERED, target.name) }
+                                upscaling?.placing(result.file.absolutePath, newId)
                                 try {
                                     swap()
                                 } catch (e: FileAlreadyExistsException) {
@@ -1412,6 +1433,18 @@ internal class FileJobs(
             if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
         }
         handovers.remove(e)
+    }
+
+    /**
+     * True when the new file of [item] is in place, the app having stopped before the run was told
+     * so; it is then read without AI, as the run would have seen to. Its data follows by [recover].
+     */
+    fun upscaledAt(item: UpscaleJournal.Item): Boolean {
+        val placed = item.placed ?: return false
+        val file = File(placed.target)
+        if (!file.isFile || runCatching { BookIds.peek(file) }.getOrNull() != placed.id) return false
+        if (library.aiPicks(placed.id) == null) library.setAiPicks(BookRef(placed.id, placed.target), AiPicks.NONE)
+        return true
     }
 
     /** Whether anything is at [path]; null when its share does not tell. */

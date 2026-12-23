@@ -25,6 +25,7 @@ import minty.emanata.files.ConvertEstimate
 import minty.emanata.files.ConvertOp
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.PagePlan
+import minty.emanata.files.UpscaleJournal
 import minty.emanata.files.UpscaleEstimate
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.NameCharset
@@ -70,6 +71,9 @@ internal class UpscaleBooks(context: Context, private val library: Library, priv
     private val app = context.applicationContext
     private val sources = EmbedSources(app, library, prefs)
     private val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir))
+
+    /** The runs queued or under way ([UpscaleRuns]). */
+    val journal = UpscaleJournal(File(app.filesDir, "upscale-runs"))
     private val codec by lazy { runCatching(jxl).getOrNull() }
 
     /** What is known of the books at [paths], then of the folders of loose images at [folders], before their pages are read. */

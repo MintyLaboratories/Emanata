@@ -613,7 +613,7 @@ internal class FileActions(
         unrun: () -> Int = { 0 },
         work: (FileWork.Progress) -> FileWork.Outcome
     ) {
-        FileWork.start(kind, name, count, into, unrun, work)
+        FileWork.start(kind, name, count, into, unrun, work = work)
         // Asked once, as the first operation starts: operations show their progress there while the app is away.
         notificationAsk.once()
     }
@@ -845,6 +845,7 @@ internal class FileActions(
                 UpscaleStopped.Why.MODEL_MISSING -> R.string.upscale_model_missing
                 UpscaleStopped.Why.NO_UPSCALER -> R.string.upscale_no_model
                 UpscaleStopped.Why.NOT_ENCODED -> R.string.upscale_not_encoded
+                UpscaleStopped.Why.APP_STOPPED -> R.string.upscale_app_stopped
             }
         )
         error is ChangeRefused -> activity.getString(
@@ -915,17 +916,10 @@ internal class FileActions(
             FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack) }
         }
 
-        /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]). */
+        /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */
         fun startUpscale(
             jobs: FileJobs, paths: List<String>, upscale: FileJobs.Upscale, inPlace: Boolean, skipHidden: Boolean = false, embed: FileJobs.Embed? = null,
             folders: List<FileJobs.PackPlan> = emptyList()
-        ) {
-            val first = paths.firstOrNull() ?: folders.firstOrNull()?.folder ?: return
-            val chosen = jobs.look(paths)
-            val chosenFolders = jobs.look(folders.map { it.folder })
-            FileWork.start(FileWork.Kind.UPSCALE, File(first).name, paths.size + folders.size) { p ->
-                jobs.upscale(paths, upscale, inPlace, skipHidden, chosen, p, embed, folders, chosenFolders)
-            }
-        }
+) = UpscaleRuns.start(jobs, paths, upscale, inPlace, skipHidden, embed, folders)
     }
 }

@@ -243,7 +243,7 @@ object FileWork {
         fun paused(why: Pause?) {}
     }
 
-    private class Op(val id: Long, val count: Int, val unrun: () -> Int, val work: (Progress) -> Outcome) {
+    private class Op(val id: Long, val count: Int, val unrun: () -> Int, val canceled: () -> Unit, val work: (Progress) -> Outcome) {
         var job: Job? = null
     }
 
@@ -291,7 +291,8 @@ object FileWork {
      * so named if anywhere, as the newest; it starts once those before it have ended. Work
      * that throws ends [Outcome.Canceled] or [Outcome.Failed] with nothing counted; [unrun]
      * runs in its place when it is canceled before it began, telling how many items it gave
-     * back ([Outcome.Canceled.givenBack]). Returns the operation's id.
+     * back ([Outcome.Canceled.givenBack]); [canceled] runs as the work under way is told to stop,
+     * which may take it a while. Returns the operation's id.
      */
     @Synchronized
     fun start(
@@ -300,11 +301,12 @@ object FileWork {
         count: Int = 1,
         into: String? = null,
         unrun: () -> Int = { 0 },
+        canceled: () -> Unit = {},
         work: (Progress) -> Outcome
     ): Long {
         val id = nextOrder()
         state.update { it + Status(kind, name, null, count = count, id = id, into = into) }
-        waiting.addLast(Op(id, count, unrun, work))
+        waiting.addLast(Op(id, count, unrun, canceled, work))
         pump()
         onStart()
         return id
@@ -403,13 +405,18 @@ object FileWork {
             edit(state, id) { it.copy(outcome = Outcome.Canceled(0, queued.count, givenBack = back)) }
             return
         }
-        running?.takeIf { it.id == id }?.job?.cancel()
+        running?.takeIf { it.id == id }?.let(::stop)
+    }
+
+    private fun stop(op: Op) {
+        op.canceled()
+        op.job?.cancel()
     }
 
     /** Cancels the operation under way; those waiting go on after it. */
     @Synchronized
     fun cancel() {
-        running?.job?.cancel()
+        running?.let(::stop)
     }
 
     /** Forgets operation [id] once its outcome was shown; one not finished stays. */

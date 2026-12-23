@@ -51,7 +51,26 @@ data class UpscaleChain(val models: List<AiModel>, val over: Oversize = Oversize
 
     private fun seen() = models.map { ChainModel.of(it, over) { false } }
 
+    /** The ids of [models], and of what [over] runs, for [of] to find it again. */
+    val ids: List<String> get() = models.map { it.id }
+    val overId: String
+        get() = when (over) {
+            Oversize.Skip -> Prefs.AI_NONE
+            Oversize.Main -> Prefs.AI_FALLBACK_MAIN
+            is Oversize.TwoX -> over.model.id
+        }
+
     companion object {
+        /** The chain of [ids] and [overId]; null when one of its models is no longer known. */
+        fun of(ids: List<String>, overId: String): UpscaleChain? {
+            val over = when (overId) {
+                Prefs.AI_NONE -> Oversize.Skip
+                Prefs.AI_FALLBACK_MAIN -> Oversize.Main
+                else -> Oversize.TwoX(Models.byId(overId) ?: return null)
+            }
+            return UpscaleChain(ids.map { Models.byId(it) ?: return null }, over)
+        }
+
         /** [picks]' models, with the fallback set for books of [kind] ([Oversize.of]). */
         fun of(prefs: Prefs, picks: AiPicks, kind: ChainKind): UpscaleChain = UpscaleChain(picks.models, Oversize.of(prefs, kind))
     }

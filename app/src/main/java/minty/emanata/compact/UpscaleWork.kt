@@ -28,7 +28,10 @@ class UpscaleStopped(val why: Why) : Exception("Upscale stopped: $why") {
         NO_UPSCALER,
 
         /** The encoder made nothing of a page. */
-        NOT_ENCODED
+        NOT_ENCODED,
+
+        /** The app was stopped time after time before it finished a page. */
+        APP_STOPPED
     }
 }
 

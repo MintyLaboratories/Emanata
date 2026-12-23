@@ -90,6 +90,21 @@ class ToneSquareViewTest {
     }
 
     @Test
+    fun theChromaSetComesBackAcrossAHueThatHoldsLess() {
+        square.show(PickerColors.pack(0x30, 0x60, 0xE0))
+        val (hue, before) = square.hue to square.chroma
+        square.hue = 110f
+        square.hue = hue
+        assertEquals(before, square.chroma, 1e-4f)
+        // One set on the square at the narrow hue is the one to keep.
+        square.hue = 110f
+        square.step(0f, -0.02f)
+        val set = square.chroma
+        square.hue = hue
+        assertEquals(set, square.chroma, 1e-6f)
+    }
+
+    @Test
     fun aGrayKeepsTheSquaresHue() {
         square.show(PickerColors.pack(0x80, 0x80, 0x80))
         assertEquals(264f, square.hue)
@@ -99,9 +114,14 @@ class ToneSquareViewTest {
     }
 
     @Test
-    fun keysStepLightnessAndChromaAndPassOnAtTheEdge() {
+    fun keysStepChromaAndLightnessOnceEnteredAndPassOnAtTheEdge() {
         square.show(PickerColors.pack(0x80, 0x80, 0x80))
         val l = square.lightness
+        // Up and down leave the square, until Enter.
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN)) assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key)))
+        assertEquals(l, square.lightness)
+        assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)))
+        assertTrue(square.adjusting)
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
         assertEquals(l + ToneSquareView.KEY_STEP, square.lightness, 1e-5f)
         assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)))
@@ -111,6 +131,12 @@ class ToneSquareViewTest {
         assertEquals(0f, square.chroma)
         assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT)))
         assertTrue(moves.size >= 3)
+        // Black is the bottom edge.
+        square.show(PickerColors.pack(0, 0, 0))
+        assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertTrue(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)))
+        assertFalse(square.adjusting)
+        assertFalse(square.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)))
     }
 
     @Test

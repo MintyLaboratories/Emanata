@@ -37,27 +37,24 @@ object NameCharset {
     val guesser = Detector { text -> guess(text) }
 
     /**
-     * The charset, of those the setting offers, that reads [text] cleanly and most like
-     * names in a script: kana for Japanese, Hangul for Korean, ideographs for Chinese,
-     * words of Cyrillic letters, accented Latin letters among plain ones. Where scripts tie
-     * (Korean and Chinese bytes decode as both), the one of the device's [language] wins,
-     * else the earlier of [GUESSES].
+     * The charset, of those the setting offers, in which the names of [text] together are likeliest
+     * ([NameModel]), or null when none reads them. Each folder or file name counts once, whatever its
+     * numbers. The one of the device's [language] starts ahead, by less than a few characters tell.
      */
     fun guess(text: ByteArray, language: String = Locale.getDefault().language): String? {
+        // Byte for byte: '/' and digits are never part of a two-byte character here.
+        val names = String(text, Charsets.ISO_8859_1).split('\n', '/')
+            .filter { n -> n.any { it.code >= 0x80 } }
+            .mapTo(LinkedHashSet()) { it.replace(DIGITS, "0") }
+        if (names.isEmpty()) return null
+        val bytes = names.joinToString("\n").toByteArray(Charsets.ISO_8859_1)
         var best: String? = null
-        var bestScore = 0.0
+        var bestScore = Double.NEGATIVE_INFINITY
         for (name in GUESSES) {
             val charset = charset(name) ?: continue
-            val decoded = decode(text, charset) ?: continue
-            var sum = 0
-            var count = 0
-            for (i in decoded.indices) {
-                if (decoded[i].code < 0x80) continue
-                count++
-                sum += scoreAt(decoded, i, name, charset)
-            }
-            if (count == 0) continue
-            val score = sum.toDouble() / count + if (LANGUAGES[name] == language) TIE_BREAK else 0.0
+            val decoded = decode(bytes, charset) ?: continue
+            val model = NameModel.of(name, charset)
+            val score = decoded.splitToSequence('\n').take(SCORED).sumOf { model.score(it) } + if (language in LANGUAGES[name].orEmpty()) PRIOR else 0.0
             if (score > bestScore) {
                 best = name
                 bestScore = score
@@ -66,97 +63,22 @@ object NameCharset {
         return best
     }
 
-    /**
-     * How much the character at [i] of [s], read in the [charset] of [name], looks like part of a
-     * file name: kana most; common ideographs and Hangul, and Cyrillic letters next to another; then
-     * an accented Latin letter, less so in a run of them (as other scripts read wrongly make);
-     * symbols and odd forms below 0, but an apostrophe or a dash in its place ([inPlace]) as an accent.
-     * One or two characters of another script among plain letters, or a rare one, count less than an
-     * accent: an accented letter and the plain one after it read so.
-     */
-    private fun scoreAt(s: String, i: Int, name: String, charset: Charset): Int {
-        fun near(range: IntRange) = (i > 0 && s[i - 1].code in range) || (i < s.lastIndex && s[i + 1].code in range)
-        val code = s[i].code
-        if (inPlace(s, i)) return 2
-        val score = when (code) {
-            in 0x3040..0x30FF -> 4
-            in 0xAC00..0xD7A3, in 0x4E00..0x9FFF -> 3
-            in 0x0400..0x04FF -> if (near(0x0400..0x04FF)) 3 else 0
-            in 0x00C0..0x00FF -> if (near(0x0080..0x00FF)) 1 else 2
-            in 0x3000..0x303F, in 0xFF01..0xFF5E -> 1
-            in 0xFF61..0xFF9F, in 0x2500..0x259F, in 0xE000..0xF8FF -> -3
-            in 0x0080..0x00BF, in 0x2000..0x24FF -> -1
-            else -> 0
-        }
-        if (score <= 0 || code < 0x0400) return score
-        // The run of characters beyond ASCII it stands in, and the plain letters touching it.
-        var first = i
-        while (first > 0 && s[first - 1].code >= 0x80) first--
-        var last = i
-        while (last < s.lastIndex && s[last + 1].code >= 0x80) last++
-        if (last - first < 2) {
-            val letters = listOf(first - 1, last + 1).count { s.getOrNull(it)?.let { c -> c in 'a'..'z' || c in 'A'..'Z' } == true }
-            if (letters == 2 || (letters == 1 && code < 0x3000)) return 0
-            if (letters == 1 && first == last) return 1
-        }
-        // Big5's kana are an extension: one alone is an accented capital and the letter after it.
-        if (name == "Big5" && first == last && code in 0x3040..0x30FF) return 1
-        return if (code in 0x4E00..0xD7A3) minOf(score, commonness(s[i], name, charset)) else score
-    }
-
-    /**
-     * True for a typographic apostrophe within or ending a word that has a small letter (in
-     * capitals only, its byte is as likely the Æ of IBM437), and for a dash between spaces or digits.
-     */
-    private fun inPlace(s: String, i: Int): Boolean {
-        val before = s.getOrElse(i - 1) { '\n' }
-        val after = s.getOrElse(i + 1) { '\n' }
-        fun apart(c: Char) = c == ' ' || c in '0'..'9'
-        return when (s[i]) {
-            '\u2013', '\u2014' -> apart(before) && apart(after)
-            '\u2019' -> {
-                // Below '@' is no second byte of an ideograph; an accent alone after it may be one.
-                val joins = when {
-                    after < '@' -> before.code < 0x80
-                    after.code < 0x80 -> after.isLetter()
-                    else -> after.isLetter() && s.getOrNull(i + 2)?.isLetter() == true
-                }
-                if (!before.isLetter() || !joins) return false
-                var first = i
-                while (first > 0 && s[first - 1].isLetter()) first--
-                var last = i
-                while (last < s.lastIndex && s[last + 1].isLetter()) last++
-                (first..last).any { s[it].isLowerCase() }
-            }
-            else -> false
-        }
-    }
-
-    /**
-     * The most an ideograph or Hangul syllable scores in the [charset] of [name], by its bytes: 3
-     * for one of the national standard's common ones, less for those of its second level or its extensions.
-     */
-    private fun commonness(c: Char, name: String, charset: Charset): Int {
-        val bytes = c.toString().toByteArray(charset)
-        if (bytes.size != 2) return 3
-        val lead = bytes[0].toInt() and 0xFF
-        val trail = bytes[1].toInt() and 0xFF
-        return when (name) {
-            // The first level ends at 0x9872; names use the second now and then.
-            "Shift_JIS" -> if (lead < 0x98 || (lead == 0x98 && trail <= 0x72)) 3 else 2
-            "Big5" -> if (lead < 0xC9) 3 else 1
-            else -> if (lead >= 0xA1 && trail >= 0xA1) 3 else 1
-        }
-    }
-
     /** The charsets [guess] tries; the earlier wins a tie. */
     private val GUESSES = listOf("windows-1252", "IBM437", "Shift_JIS", "GBK", "CP949", "Big5", "windows-1251")
 
-    /** The language each charset of [GUESSES] that shares bytes with another is written in. */
-    private val LANGUAGES = mapOf("Shift_JIS" to "ja", "GBK" to "zh", "CP949" to "ko", "Big5" to "zh")
+    /** The languages each charset of [GUESSES] is written in, but for those in Latin letters. */
+    private val LANGUAGES = mapOf(
+        "Shift_JIS" to setOf("ja"), "GBK" to setOf("zh"), "CP949" to setOf("ko"), "Big5" to setOf("zh"),
+        "windows-1251" to setOf("ru", "uk", "be", "bg", "mk")
+    )
 
-    /** What the device's language adds to a charset's score: less than any script tells apart. */
-    private const val TIE_BREAK = 0.25
+    /** What the device's language adds to the logarithm of a charset's probability: 7 to 1. */
+    private const val PRIOR = 2.0
+
+    /** How many names are scored: far more than tell the charset. */
+    private const val SCORED = 500
+
+    private val DIGITS = Regex("[0-9]+")
 
     /** [text] in [charset], or null when it does not decode cleanly. */
     private fun decode(text: ByteArray, charset: Charset): String? {

@@ -82,7 +82,7 @@ object ModelDownloads {
      * ([DownloadFailure.METERED]) instead. One asked for follows [NetPolicy.start] there: blocked
      * ([DownloadFailure.BLOCKED]), or held when larger than the large-book size
      * ([DownloadFailure.LARGE]) until asked for again; the app does not start one held so while
-     * it would still be held. While "AI model downloads" asks ([NetRules.askModels]), one not
+     * it would still be held. One that waited its turn is judged again as it comes. While "AI model downloads" asks ([NetRules.askModels]), one not
      * [confirmed] by the user (or by that choice) is held for the user's OK
      * ([DownloadFailure.UNCONFIRMED]), unless its parts are already here: begun, it goes on.
      * Returns the download's job, the one on its way included; null when none runs.
@@ -121,6 +121,10 @@ object ModelDownloads {
                     deleting?.join()
                     // Canceled before its turn: it never starts.
                     if (!synchronized(jobs) { (jobs[model.id] === job).also { if (it) running = model.id to job } }) return@launch
+                    held(model.bytes - store.bytesHeld(model), optional, large)?.let {
+                        finish(model.id, job, DownloadState.Failed(it), changed = false)
+                        return@launch
+                    }
                     ModelDownloader(store, client).download(model, canceled = { !job.isActive || NetPolicy.blocksAll().also { blocked = it } }) { done, total ->
                         val now = SystemClock.elapsedRealtime()
                         if (now - last >= PROGRESS_EVERY_MS || done == total) {

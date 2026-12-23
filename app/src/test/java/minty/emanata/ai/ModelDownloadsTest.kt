@@ -388,6 +388,44 @@ class ModelDownloadsTest {
         assertInstalls(m, again)
     }
 
+    /** Queues [m] ([optional] or asked for) behind a download at work, turns the connection metered, and waits for [m]'s turn to end. */
+    private fun turnsMeteredWhileWaiting(m: CatalogModel, optional: Boolean) {
+        metered(false)
+        val hold = CountDownLatch(1)
+        gate = hold
+        val before = requests.get()
+        val ahead = ModelDownloads.start(store, model("${m.id}-ahead"))!!
+        waitForRequests(before + 1)
+        val job = ModelDownloads.start(store, m, optional = optional)!!
+        metered(true)
+        hold.countDown()
+        awaitJob("the download ahead", ahead)
+        awaitJob("${m.id}'s turn", job)
+    }
+
+    @Test
+    fun aDownloadWhoseTurnComesOnAMeteredConnectionFollowsTheMeteredChoices() {
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.BLOCK)
+        val asked = model("dl-turn-asked")
+        turnsMeteredWhileWaiting(asked, optional = false)
+        assertEquals(DownloadFailure.BLOCKED, failure(asked))
+        val own = model("dl-turn-own")
+        turnsMeteredWhileWaiting(own, optional = true)
+        assertEquals(DownloadFailure.METERED, failure(own))
+        assertTrue("neither asked: $paths", paths.none { it == "/${asked.id}.param" || it == "/${own.id}.param" })
+        // Larger than the large-book size: held once, then downloaded when asked for again.
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ASK, largeMb = 0)
+        val large = model("dl-turn-large")
+        turnsMeteredWhileWaiting(large, optional = false)
+        assertEquals(DownloadFailure.LARGE, failure(large))
+        assertInstalls(large, ModelDownloads.start(store, large))
+        // Allowed: it goes on.
+        NetPolicy.rules = NetRules(askModels = false, started = MeteredStart.ALLOW)
+        val allowed = model("dl-turn-allowed")
+        turnsMeteredWhileWaiting(allowed, optional = false)
+        assertTrue(store.installed(allowed))
+    }
+
     /** Returns once everything queued so far ran: downloads run one at a time in the order asked. */
     private fun afterQueued() {
         val last = model("dl-last-${System.nanoTime()}")

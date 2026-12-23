@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 
 /**
  * Books' data waiting to follow their rebuilt files, kept in [dir] from just before a new
@@ -54,17 +55,20 @@ class Handovers(private val dir: File) {
                     .put("newNames", JSONArray(same.newNames))
             )
         }
-        val name = "${System.nanoTime()}$SUFFIX"
-        val temp = File(dir, "$name.tmp")
-        FileOutputStream(temp).use { out ->
-            out.write(json.toString().toByteArray())
-            out.fd.sync()
-        }
-        val file = File(dir, name)
+        val file = File(dir, "${System.nanoTime()}$SUFFIX")
+        val temp = File(dir, file.name + TEMP)
+        // Before its temporary file is there: [entries] leaves that alone.
         synchronized(working) { working += file.path }
-        if (!temp.renameTo(file)) {
+        try {
+            FileOutputStream(temp).use { out ->
+                out.write(json.toString().toByteArray())
+                out.fd.sync()
+            }
+            beforeKept()
+            if (!temp.renameTo(file)) throw IOException("Cannot keep ${file.name}")
+        } catch (e: Throwable) {
             synchronized(working) { working -= file.path }
-            throw java.io.IOException("Cannot keep ${file.name}")
+            throw e
         }
         return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, file)
     }
@@ -85,10 +89,10 @@ class Handovers(private val dir: File) {
     /** Whether any entry is kept: cheap, for every listing. */
     fun any(): Boolean = dir.list()?.any { it.endsWith(SUFFIX) } == true
 
-    /** The entries kept, oldest first; unreadable ones are dropped. */
+    /** The entries kept, oldest first; unreadable ones are dropped, as is what [add] left half-written when the app stopped. */
     fun entries(): List<Entry> {
         val files = dir.listFiles { f -> f.name.endsWith(SUFFIX) }.orEmpty().sortedBy { it.name.removeSuffix(SUFFIX).toLongOrNull() ?: 0L }
-        dir.listFiles { f -> f.name.endsWith(".tmp") }?.forEach { it.delete() }
+        dir.listFiles { f -> f.name.endsWith(TEMP) && synchronized(working) { f.path.removeSuffix(TEMP) !in working } }?.forEach { it.delete() }
         return files.mapNotNull { file ->
             val entry = runCatching {
                 val o = JSONObject(file.readText())
@@ -106,6 +110,14 @@ class Handovers(private val dir: File) {
 
     companion object {
         private const val SUFFIX = ".json"
+
+        /** Ends the name of an entry being written. */
+        private const val TEMP = ".tmp"
+
+        /** Runs in [add] once an entry is written, before it has its name; tests list the entries there. */
+        @Volatile
+        @set:VisibleForTesting
+        internal var beforeKept: () -> Unit = {}
 
         /** Paths of the entries whose work goes on. */
         private val working = HashSet<String>()

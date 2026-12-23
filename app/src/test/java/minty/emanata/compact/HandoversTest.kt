@@ -59,6 +59,23 @@ class HandoversTest {
         assertFalse(kept.any())
     }
 
+    /** A share's folder listed while a conversion keeps its own entry, an older one still waiting. */
+    @Test
+    fun anEntryBeingWrittenIsLeftAloneByAListing() {
+        val dir = File(tmp.root, "handovers")
+        val kept = Handovers(dir)
+        kept.release(kept.add(Handovers.Entry(BookId(1), BookId(2), "/b/A.cbz", "/b/A.cbz", false, intArrayOf(0), 1)))
+        val stale = File(dir, "7.json.tmp").apply { writeText("{") }
+        Handovers.beforeKept = { assertEquals(listOf(BookId(1)), Handovers(dir).entries().map { it.old }) }
+        try {
+            kept.add(Handovers.Entry(BookId(3), BookId(4), "/b/B.cbz", "/b/B.cbz", false, intArrayOf(0), 1))
+        } finally {
+            Handovers.beforeKept = {}
+        }
+        assertFalse(stale.exists())
+        assertEquals(listOf(BookId(1), BookId(3)), kept.entries().map { it.old })
+    }
+
     @Test
     fun anUnreadableEntryIsDropped() {
         val dir = File(tmp.root, "handovers").apply { mkdirs() }

@@ -180,6 +180,12 @@
             app:showSeekBarValue="true"
             app:title="@string/pref_page_spacing" />
         <ListPreference
+            app:defaultValue="black"
+            app:entries="@array/surround_entries"
+            app:entryValues="@array/surround_values"
+            app:key="pref_surround"
+            app:title="@string/pref_surround" />
+        <ListPreference
             app:defaultValue="off"
             app:entries="@array/two_page_entries"
             app:entryValues="@array/two_page_values"

@@ -187,6 +187,20 @@ The fit modes are fit screen, fit width, fit height and stretch.
 
 The **Page gap** slider sets a margin around each paged page, or the gap between the pages of a column.
 
+### Around the page
+
+**Settings → Reader → Around the page** picks what fills the screen around the pages, page gaps included:
+
+| Choice | Fills with |
+|---|---|
+| **Black** (default) | Black |
+| **White** | White |
+| **Theme** | The theme's background color |
+
+- A change shows at once.
+- The night filter dims it with the page. The page filter and the color adjustments leave Black, White and Theme as they are.
+- The crop screen stays black.
+
 ## Color
 
 ### Page filter

@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.ArrayRes
 import androidx.appcompat.app.AlertDialog
 import android.widget.CheckBox
 import android.widget.Toast
@@ -405,7 +406,8 @@ class SettingsFragment : PreferenceFragmentCompat() {
 
         findPreference<ListPreference>("pref_startup_location")?.let { setUpStartupLocation(it, prefs) }
         findPreference<SeekBarPreference>(Prefs.KEY_TALL_THRESHOLD)?.let { setUpTallThreshold(it) }
-        findPreference<ListPreference>("pref_wide_pages")?.let { setUpWidePages(it) }
+        findPreference<ListPreference>("pref_wide_pages")?.let { describeChoice(it, R.array.wide_pages_descs) }
+        findPreference<ListPreference>("pref_surround")?.let { describeChoice(it, R.array.surround_descs) }
         setUpTapZones(prefs)
 
         findPreference<Preference>(Prefs.KEY_NETWORK_CACHE)?.setOnPreferenceChangeListener { _, value ->
@@ -1014,12 +1016,12 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Shows the choice and what it does. */
-    private fun setUpWidePages(pref: ListPreference) {
-        val descs = resources.getStringArray(R.array.wide_pages_descs)
+    /** Shows the choice and what it does: its line of [lines], if it has one. */
+    private fun describeChoice(pref: ListPreference, @ArrayRes lines: Int) {
+        val descs = resources.getStringArray(lines)
         pref.summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
             val desc = descs.getOrNull(p.findIndexOfValue(p.value))
-            if (desc == null) p.entry else "${p.entry}\n$desc"
+            if (desc.isNullOrEmpty()) p.entry else "${p.entry}\n$desc"
         }
     }
 

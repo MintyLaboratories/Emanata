@@ -17,7 +17,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
-/** A fresh settings screen shows spreads merged and the screen turning for them. */
+/** A fresh settings screen shows spreads merged, the screen turning for them and black around the pages. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SettingsSpreadDefaultsTest {
@@ -31,7 +31,7 @@ class SettingsSpreadDefaultsTest {
     }
 
     @Test
-    fun spreadsShowMergeAndWidePagesRotateTheImage() {
+    fun spreadsShowMergeWidePagesRotateTheImageAndTheSurroundIsBlack() {
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         shadowOf(Looper.getMainLooper()).idle()
         val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
@@ -44,5 +44,11 @@ class SettingsSpreadDefaultsTest {
             context.getString(R.string.wide_pages_image) + "\n" + context.getString(R.string.wide_pages_image_desc),
             wide.summary.toString()
         )
+        val surround = fragment.findPreference<ListPreference>("pref_surround")!!
+        assertEquals("Black", surround.summary.toString())
+        surround.value = "theme"
+        assertEquals("Theme\nThe theme's background color", surround.summary.toString())
+        assertEquals("every choice has its values", surround.entries.size, surround.entryValues.size)
+        assertEquals(surround.entries.size, context.resources.getStringArray(R.array.surround_descs).size)
     }
 }

@@ -10,6 +10,7 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -46,6 +47,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
@@ -116,6 +118,7 @@ import minty.emanata.data.SpreadDisplay
 import minty.emanata.data.SpreadOverrides
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.data.Surround
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbeddedSeed
 import minty.emanata.net.NetPolicy
@@ -237,6 +240,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** True from when a book starts to open until its pages are known, with [progress] shown. */
     private var opening = false
+
+    /** [progress]'s own tint, on a dark surround. */
+    private var spinnerTint: ColorStateList? = null
 
     /** How much of a book on a share is fetched, below [progress]. */
     private lateinit var fetched: TextView
@@ -655,6 +661,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         setContentView(R.layout.activity_viewer)
         bindViews()
         applied = settings.readerNow()
+        applySurround()
         loadPrefs()
         // A recreated reader (theme or language change, process death) continues at the book
         // page it showed, wherever the hidden pages and name charset stored now put it, turned as it was.
@@ -1001,6 +1008,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         autoProgress = findViewById(R.id.auto_progress)
         aiDot = AiDot(findViewById(R.id.ai_dot), resources.getDimensionPixelSize(R.dimen.ai_dot_margin))
         progress = findViewById(R.id.viewer_progress)
+        spinnerTint = progress.indeterminateTintList
         fetched = findViewById(R.id.viewer_fetched)
         shareWait = findViewById(R.id.viewer_share_wait)
         shareWaitSpinner = findViewById(R.id.viewer_share_wait_spinner)
@@ -1148,6 +1156,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             applyWidePages()
             shown = true
         }
+        if (s.surround != old.surround) applySurround()
         if (s.joinSpreads != old.joinSpreads) {
             applyJoinSpreads()
             shown = true
@@ -3709,6 +3718,26 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && prefs.fullscreen) applyFullscreen(true)
+    }
+
+    /** Fills the area around the pages as chosen ([Surround]), the system bars' strips included; what shows over a light one turns dark. */
+    private fun applySurround() {
+        val role = when (applied.surround) {
+            Surround.BLACK -> R.attr.colorReaderBackground
+            Surround.WHITE -> R.attr.colorReaderBackgroundWhite
+            Surround.THEME -> com.google.android.material.R.attr.colorSurface
+        }
+        val color = MaterialColors.getColor(progress, role)
+        findViewById<View>(R.id.viewer_root).setBackgroundColor(color)
+        // The window fits the system bars: their strips show its own background.
+        window.setBackgroundDrawable(ColorDrawable(color))
+        val light = MaterialColors.isColorLight(color)
+        progress.indeterminateTintList =
+            if (light) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
+        WindowCompat.getInsetsController(window, window.decorView).run {
+            isAppearanceLightStatusBars = light
+            isAppearanceLightNavigationBars = light
+        }
     }
 
     private fun toggleBars() {

@@ -70,7 +70,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 ## Reading defaults
 
-- Default reading direction, layout, fit, filter and page gap.
+- Default reading direction, layout, fit, filter and page gap, and what shows [around the page](reader.md#around-the-page).
 - Default adjustments (brightness, contrast, saturation) for every book.
 
 ### Linear-light scaling

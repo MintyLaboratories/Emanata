@@ -1503,6 +1503,12 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_model_info_imported_learned">%1$s\n\nImported by you; no source or license is known. About %2$d s per page on this device.</string>
     <string name="ai_model_delete_imported">Delete %1$s? To use it again, import its files again.</string>
     <string name="pref_page_spacing">Page gap</string>
+    <!-- What fills the reader around the pages. -->
+    <string name="pref_surround">Around the page</string>
+    <string name="surround_black">Black</string>
+    <string name="surround_white">White</string>
+    <string name="surround_theme">Theme</string>
+    <string name="surround_theme_desc">The theme\'s background color</string>
     <string name="pref_auto_next">Auto next chapter</string>
     <string name="pref_auto_next_desc">Open the next chapter automatically when a chapter ends, without the end-of-chapter prompt</string>
     <string name="pref_resume">Resume where I left off</string>
@@ -1985,6 +1991,21 @@ Built into the app; nothing to download. %2$s</string>
         <item>off</item>
         <item>on</item>
         <item>landscape</item>
+    </string-array>
+    <string-array name="surround_entries">
+        <item>@string/surround_black</item>
+        <item>@string/surround_white</item>
+        <item>@string/surround_theme</item>
+    </string-array>
+    <string-array name="surround_values" translatable="false">
+        <item>black</item>
+        <item>white</item>
+        <item>theme</item>
+    </string-array>
+    <string-array name="surround_descs">
+        <item />
+        <item />
+        <item>@string/surround_theme_desc</item>
     </string-array>
     <string-array name="wide_pages_entries">
         <item>@string/wide_pages_nothing</item>

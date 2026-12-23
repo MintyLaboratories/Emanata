@@ -326,6 +326,9 @@
         android:layout_height="wrap_content"
         android:layout_gravity="center"
         android:layout_marginTop="64dp"
+        android:background="@drawable/bg_reader_bottom"
+        android:paddingHorizontal="@dimen/space_4"
+        android:paddingVertical="@dimen/space_2"
         android:textColor="?attr/colorOnReader"
         android:visibility="gone" />
 

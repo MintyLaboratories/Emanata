@@ -33,6 +33,19 @@ class PrefsDefaultsTest {
     }
 
     @Test
+    fun theReaderIsBlackAroundThePages() {
+        val prefs = Prefs(context)
+        assertEquals(Surround.BLACK, prefs.surround)
+        PreferenceManager.setDefaultValues(context, R.xml.settings, true)
+        assertEquals(Surround.BLACK, prefs.surround)
+        for (s in Surround.entries) {
+            prefs.surround = s
+            assertEquals(s, prefs.surround)
+        }
+        assertEquals(Surround.BLACK, Surround.of("plaid"))
+    }
+
+    @Test
     fun tapZonesAreFifteenPercentWideAndDoubleTapAnywhereIsOff() {
         val prefs = Prefs(context)
         assertEquals(15, prefs.tapZoneWidth)

@@ -204,12 +204,18 @@ internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
         prepared.drop()
         trim()
         programs.clear()
-        EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-        if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
-        val gone = EGL14.eglDestroyContext(display, context)
+        // Each error is asked for at once: the next call replaces it.
+        val errors = ArrayList<String>()
+        fun tell(call: String, ok: Boolean) {
+            if (!ok) errors += "$call 0x${EGL14.eglGetError().toString(16)}"
+        }
+        // A context left current is destroyed only once it no longer is, though its destroy succeeds.
+        tell("eglMakeCurrent", EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT))
+        if (surface != EGL14.EGL_NO_SURFACE) tell("eglDestroySurface", EGL14.eglDestroySurface(display, surface))
+        tell("eglDestroyContext", EGL14.eglDestroyContext(display, context))
         surface = null
         context = null
-        Log.i(TAG, if (gone) "let go of" else "not let go of: EGL error ${EGL14.eglGetError()}")
+        if (errors.isEmpty()) Log.i(TAG, "let go of") else Log.w(TAG, "not let go of: ${errors.joinToString()}")
     }
 
     /** Makes the context when there is none; why it could not, else null. The first one not made sets [off], a later one counts as a failed page. GL thread. */

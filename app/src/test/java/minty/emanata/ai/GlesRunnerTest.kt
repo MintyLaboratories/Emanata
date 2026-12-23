@@ -8,6 +8,7 @@ import android.opengl.EGLDisplay
 import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLES30
+import android.util.Log
 import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import org.junit.After
@@ -24,6 +25,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowGLES20
+import org.robolectric.shadows.ShadowLog
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
 import java.nio.Buffer
@@ -49,6 +51,8 @@ class GlesRunnerTest {
         destroyed.set(0)
         refused.set(0)
         gate = null
+        stuck = false
+        ShadowLog.clear()
     }
 
     /** Lets every context go, so none is counted in the next test. */
@@ -177,7 +181,25 @@ class GlesRunnerTest {
         assertTrue(page(gpu))
     }
 
-    /** EGL that gives what is asked, counting contexts, but refuses the next [refused]; it answers once [gate] opens. */
+    private fun logged(level: Int) = ShadowLog.getLogsForTag("GlesDescreen").filter { it.type == level }.map { it.msg }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun theLogTellsAContextGoneFromOneStillCurrent() {
+        val gpu = runner(idleReleaseMs = NEVER)
+        assertTrue(page(gpu))
+        gpu.release()
+        awaitUntil("the context to go") { "let go of" in logged(Log.INFO) }
+        assertTrue(page(gpu))
+        // The driver takes the destroy of a context still current, but frees it only later.
+        stuck = true
+        ShadowLog.clear()
+        gpu.release()
+        awaitUntil("the failure to be told") { logged(Log.WARN).isNotEmpty() }
+        assertEquals(listOf("not let go of: eglMakeCurrent 0x3006"), logged(Log.WARN))
+        assertFalse("let go of" in logged(Log.INFO))
+    }
+
+    /** EGL that gives what is asked, counting contexts, but refuses the next [refused]; it answers once [gate] opens, and leaves a context current while [stuck]. */
     @Implements(EGL14::class)
     class Egl {
         companion object {
@@ -213,7 +235,12 @@ class GlesRunnerTest {
 
             @JvmStatic
             @Implementation
-            fun eglMakeCurrent(display: EGLDisplay?, draw: EGLSurface?, read: EGLSurface?, context: EGLContext?): Boolean = true
+            fun eglMakeCurrent(display: EGLDisplay?, draw: EGLSurface?, read: EGLSurface?, context: EGLContext?): Boolean =
+                !(stuck && context == EGL14.EGL_NO_CONTEXT)
+
+            @JvmStatic
+            @Implementation
+            fun eglGetError(): Int = if (stuck) EGL14.EGL_BAD_CONTEXT else EGL14.EGL_SUCCESS
 
             @JvmStatic
             @Implementation
@@ -267,5 +294,8 @@ class GlesRunnerTest {
 
         @Volatile
         var gate: CountDownLatch? = null
+
+        @Volatile
+        var stuck = false
     }
 }

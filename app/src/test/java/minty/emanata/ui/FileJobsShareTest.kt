@@ -124,7 +124,7 @@ class FileJobsShareTest {
         for (dir in journals()) dir.deleteRecursively()
         library = Library(context)
         prefs = Prefs(context)
-        prefs.outputLocation = output.path
+        if (prefs.outputLocation != output.path) prefs.outputLocation = output.path
         File(output, OutputLocation.FOLDER).deleteRecursively()
         share = tmp.newFolder()
         File(share, "Shelf").mkdirs()
@@ -176,7 +176,7 @@ class FileJobsShareTest {
     private fun book(name: String): String {
         val file = on(name)
         if (name.endsWith(".cb7")) sevenZip(file, 3) else file.writeBytes(zipBytes((1..3).map { "$it.jpg" to jpeg(it) }))
-        file.setLastModified(1_600_000_000_000L)
+        file.setLastModified(BOOK_TIME)
         return "$SHELF/$name"
     }
 
@@ -201,6 +201,33 @@ class FileJobsShareTest {
         library.addHistory(HistoryItem(path, "Book", 1, 3, 5, ref.id))
         library.addBookmark(Bookmark(path, "Book", 1, "note", 5, ref.id))
         return ref.id
+    }
+
+    /** What [keep] left in the library for each book, by its ID. */
+    private val alike = HashMap<BookId, Map<String, *>>()
+
+    /** As [keep] in a library just emptied, written at once for a book it was called with before. */
+    private fun keepAlike(path: String): BookId {
+        val id = idOf(path)
+        val kept = alike[id] ?: return keep(path).also { alike[id] = HashMap(prefsOfLibrary().all) }
+        put(kept)
+        library = Library(context)
+        jobs = newJobs()
+        return id
+    }
+
+    /** Leaves the library holding [kept] alone. */
+    private fun put(kept: Map<String, *>) {
+        val edit = prefsOfLibrary().edit().clear()
+        for ((k, v) in kept) when (v) {
+            is String -> edit.putString(k, v)
+            is Int -> edit.putInt(k, v)
+            is Long -> edit.putLong(k, v)
+            is Boolean -> edit.putBoolean(k, v)
+            is Float -> edit.putFloat(k, v)
+            is Set<*> -> edit.putStringSet(k, v.filterIsInstance<String>().toSet())
+        }
+        edit.commit()
     }
 
     private fun assertKeptFor(id: BookId, path: String) {
@@ -754,28 +781,19 @@ class FileJobsShareTest {
                 dir.deleteRecursively()
                 copy.copyRecursively(dir, overwrite = true)
             }
-            val edit = prefsOfLibrary().edit().clear()
-            for ((k, v) in kept) when (v) {
-                is String -> edit.putString(k, v)
-                is Int -> edit.putInt(k, v)
-                is Long -> edit.putLong(k, v)
-                is Boolean -> edit.putBoolean(k, v)
-                is Float -> edit.putFloat(k, v)
-                is Set<*> -> edit.putStringSet(k, v.filterIsInstance<String>().toSet())
-            }
-            edit.commit()
+            put(kept)
         }
     }
 
     private fun prefsOfLibrary(): SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
 
-    /** Runs [block], the app stopping at step [at] of the share, before it or once it was made ([done]); false when [block] ended first. */
+    /** Runs [block], the app stopping at step [at] of the share, before it or, for those that change it, once it was made ([done]); false when [block] ended first. */
     private fun stoppedAt(at: Int, done: Boolean, block: () -> Unit): Boolean {
         var n = 0
         var saved: Saved? = null
-        fake.step = { _, after ->
+        fake.step = { what, after ->
             if (saved != null) throw Stopped()
-            if (after == done && n++ == at) {
+            if (after == done && (!done || FakeRemoteFs.changes(what)) && n++ == at) {
                 saved = Saved()
                 throw Stopped()
             }
@@ -822,58 +840,83 @@ class FileJobsShareTest {
         assertEquals("$where: history", 1, library.historyFor(holder)?.page)
     }
 
+    /** All a stop leaves for [listed]: the shelf's files, the journals and the library, less what differs by the clock or at random alone. */
+    private fun left(): List<String> {
+        val shelf = File(share, "Shelf").listFiles()!!.map { f -> "${f.name} ${CRC32().apply { update(f.readBytes()) }.value} ${f.lastModified() == BOOK_TIME}" }
+        val journaled = journals().flatMap { dir -> dir.listFiles().orEmpty().map { "${dir.name} ${it.readText()}" } }
+        val kept = prefsOfLibrary().all.map { (k, v) -> "$k $v" }
+        return (shelf.sorted() + journaled.sorted() + kept.sorted()).map { it.replace(MADE_AT, "").replace(ASIDE_STAMP, ".") }
+    }
+
+    /**
+     * Each stop is put right; what losing the share while putting it right does is tried once for
+     * each different state left, as it depends on nothing else: steps that only read leave the
+     * state of the one before.
+     */
     @Test
     fun theAppStoppingAtAnyStepLosesNeitherBookNorData() {
         var stops = 0
         var recoveries = 0
-        for ((name, inPlace) in listOf("Book.cb7" to false, "Book.cbz" to true, "Book.cb7" to true)) for (done in listOf(false, true)) {
-            var at = 0
-            while (true) {
-                fresh()
-                val path = book(name)
-                val old = on(name).readBytes()
-                val id = keep(path)
-                val where = "$name, in place $inPlace, step $at, done $done"
-                if (!stoppedAt(at, done) { run(path, inPlace = inPlace) }) break
-                stops++
-                // Whole before anything is put right, under some name.
-                assertTrue(where, File(share, "Shelf").listFiles()!!.any { f -> f.readBytes().contentEquals(old) || runCatching { pagesOf(f).size == 3 }.getOrDefault(false) })
-                // At app start nothing is asked of the share, and nothing given up.
-                val asked = fake.tries
-                jobs.recover()
-                assertEquals(where, asked, fake.tries)
-                // Put right with the share lost at each step of that in turn, before the call or once it was made, then once more.
-                val shelf = tmp.newFolder().also { File(share, "Shelf").copyRecursively(it, overwrite = true) }
-                val saved = Saved()
-                for (after in listOf(false, true)) {
-                    var step = 0
-                    while (true) {
-                        File(share, "Shelf").apply { listFiles()!!.forEach { it.delete() } }.also { shelf.copyRecursively(it, overwrite = true) }
-                        for (f in shelf.listFiles()!!) on(f.name).setLastModified(f.lastModified())
-                        saved.restore()
-                        restarted()
-                        val lost = losing(step, after) { listed() }
-                        clock += Remotes.QUIET_MS
+        var states = 0
+        for ((name, inPlace) in listOf("Book.cb7" to false, "Book.cbz" to true, "Book.cb7" to true)) {
+            val seen = HashSet<List<String>>()
+            for (done in listOf(false, true)) {
+                var at = 0
+                while (true) {
+                    fresh()
+                    val path = book(name)
+                    val old = on(name).readBytes()
+                    val id = keepAlike(path)
+                    val where = "$name, in place $inPlace, step $at, done $done"
+                    if (!stoppedAt(at, done) { run(path, inPlace = inPlace) }) break
+                    stops++
+                    // Whole before anything is put right, under some name.
+                    assertTrue(where, File(share, "Shelf").listFiles()!!.any { f -> f.readBytes().contentEquals(old) || runCatching { pagesOf(f).size == 3 }.getOrDefault(false) })
+                    // At app start nothing is asked of the share, and nothing given up.
+                    val asked = fake.tries
+                    jobs.recover()
+                    assertEquals(where, asked, fake.tries)
+                    if (!seen.add(left())) {
                         listed()
-                        assertWhole("$where, then lost at $step, after $after", name, old, id, inPlace)
+                        assertWhole(where, name, old, id, inPlace)
                         assertTrue(jobs.handovers.entries().isEmpty())
-                        recoveries++
-                        if (!lost) break
-                        step++
+                        at++
+                        continue
                     }
+                    // Put right with the share lost at each step of that in turn, before the call or once it was made, then once more.
+                    val shelf = tmp.newFolder().also { File(share, "Shelf").copyRecursively(it, overwrite = true) }
+                    val saved = Saved()
+                    for (after in listOf(false, true)) {
+                        var step = 0
+                        while (true) {
+                            File(share, "Shelf").apply { listFiles()!!.forEach { it.delete() } }.also { shelf.copyRecursively(it, overwrite = true) }
+                            for (f in shelf.listFiles()!!) on(f.name).setLastModified(f.lastModified())
+                            saved.restore()
+                            restarted()
+                            val lost = losing(step, after) { listed() }
+                            clock += Remotes.QUIET_MS
+                            listed()
+                            assertWhole("$where, then lost at $step, after $after", name, old, id, inPlace)
+                            assertTrue(jobs.handovers.entries().isEmpty())
+                            recoveries++
+                            if (!lost) break
+                            step++
+                        }
+                    }
+                    at++
                 }
-                at++
             }
+            states += seen.size
         }
-        assertTrue("$stops stops, $recoveries recoveries", stops > 100 && recoveries > 5 * stops)
+        assertTrue("$stops stops, $states states, $recoveries recoveries", stops > 70 && states >= 30 && recoveries > 5 * states)
     }
 
-    /** Runs [block] with the share lost at its call [at], before it or once it was made ([after]); false when [block] made fewer. */
+    /** Runs [block] with the share lost at its call [at], before it or, for those that change it, once it was made ([after]); false when [block] made fewer. */
     private fun losing(at: Int, after: Boolean, block: () -> Unit): Boolean {
         var n = 0
         var lost = false
-        fake.step = { _, done ->
-            if (done == after && n++ == at) {
+        fake.step = { what, done ->
+            if (done == after && (!after || FakeRemoteFs.changes(what)) && n++ == at) {
                 lost = true
                 throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
             }
@@ -1015,12 +1058,12 @@ class FileJobsShareTest {
                 fresh()
                 val path = book(name)
                 val old = on(name).readBytes()
-                val id = keep(path)
+                val id = keepAlike(path)
                 val where = "$name, in place $inPlace, step $at, for good $forGood, done $done"
                 var n = 0
                 var lost = false
-                fake.step = { _, after ->
-                    if (after == done && n++ == at) {
+                fake.step = { what, after ->
+                    if (after == done && (!done || FakeRemoteFs.changes(what)) && n++ == at) {
                         lost = true
                         fake.offline = forGood
                         throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")
@@ -1038,11 +1081,16 @@ class FileJobsShareTest {
                 at++
             }
         }
-        assertTrue("$losses losses", losses > 200)
+        assertTrue("$losses losses", losses > 140)
     }
 
     private companion object {
         const val SHELF = "/net/s1/Shelf"
+        const val BOOK_TIME = 1_600_000_000_000L
+
+        /** When an upload was journaled, and the stamp in the name a book is set aside under. */
+        val MADE_AT = Regex("\"made\":\\d+,?")
+        val ASIDE_STAMP = Regex("\\.[0-9a-z]{6,13}(?:-\\d+)?\\.(?=emanata-kept)")
         val WRITES = listOf("mkdir", "create", "write", "rename", "delete", "remove")
     }
 }

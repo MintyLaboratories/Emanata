@@ -550,6 +550,8 @@ class ListActivitySearchTest {
         File(folder, "Zorp Tales 19.cbz").writeBytes(ByteArray(0))
         activity.holdSearch()
         controller.start().resume()
+        // The screen may start listing again a moment later.
+        idleUntil("the deleted result gone") { activity.listed().size == 3 }
         activity.settle()
         assertEquals(3, activity.listed().size)
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })

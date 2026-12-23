@@ -43,7 +43,7 @@ A RAR 5 file stored as a reference to an identical one ("Save identical files as
 
 ### TAR
 
-A hard link (how tar stores a file's second name) reads as the file it names.
+A hard link (how tar stores a file's second name) reads as the file it names, as does a symbolic link to a file in the archive.
 
 ### File names
 

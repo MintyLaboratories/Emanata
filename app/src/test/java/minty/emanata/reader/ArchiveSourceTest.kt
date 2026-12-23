@@ -377,6 +377,31 @@ class ArchiveSourceTest {
         }
     }
 
+    @Test
+    fun aSymbolicLinkInATarReadsAsTheFileItLeadsTo() {
+        val f = File(tmp.root, "symbolic.cbt")
+        TarArchiveOutputStream(f.outputStream()).use { tar ->
+            fun link(name: String, to: String) {
+                tar.putArchiveEntry(TarArchiveEntry(name, TarConstants.LF_SYMLINK).apply { linkName = to })
+                tar.closeArchiveEntry()
+            }
+            // To a file stored later, through another link, and nowhere: out of the archive and in a circle.
+            link("./b/001.jpg", "../a/002.jpg")
+            link("./b/002.jpg", "001.jpg")
+            link("./b/003.jpg", "../../a/002.jpg")
+            link("./b/004.jpg", "004.jpg")
+            tar.putArchiveEntry(TarArchiveEntry("./a/002.jpg").apply { size = 6 })
+            tar.write("page 2".toByteArray())
+            tar.closeArchiveEntry()
+        }
+        for (charset in listOf("UTF-8", NameCharset.AUTO)) {
+            ArchiveReader.open(f, charset)!!.use { reader ->
+                val texts = reader.entries.associate { e -> e.path.takeLast(9) to reader.read(e) { String(it.readBytes()) } }
+                assertEquals(mapOf("b/001.jpg" to "page 2", "b/002.jpg" to "page 2", "b/003.jpg" to "", "b/004.jpg" to "", "a/002.jpg" to "page 2"), texts)
+            }
+        }
+    }
+
     private companion object {
         const val BZIP2 = 12
     }

@@ -22,15 +22,19 @@ class Selection {
     /** True while anything is selected. */
     val active: Boolean get() = items.isNotEmpty()
 
-    /** The rows selected, to [restore] later. */
-    val keys: List<String> get() = items.keys.toList()
+    /** The rows selected, those not listed yet too, to [restore] later. */
+    val keys: List<String> get() = (items.keys + pending).toList()
 
     operator fun contains(entry: BookEntry): Boolean = RowChanges.keyOf(entry) in items
 
     /** Selects [entry], or lets it go when it was; true when it is selected now. */
     fun toggle(entry: BookEntry): Boolean {
         val key = RowChanges.keyOf(entry)
-        if (items.remove(key) != null) return false
+        if (items.remove(key) != null) {
+            // The last one let go ends the selection, rows not listed yet included.
+            if (items.isEmpty()) pending = emptySet()
+            return false
+        }
         items[key] = entry
         return true
     }
@@ -52,14 +56,15 @@ class Selection {
 
     /**
      * Keeps selected only what is [listed], as it is listed now (a favorite star or a read
-     * mark changed), and selects rows waiting to be ([restore]).
+     * mark changed), and selects rows waiting to be ([restore]); those not listed wait on
+     * while [more] rows are still to come.
      */
-    fun retain(listed: List<BookEntry>) {
+    fun retain(listed: List<BookEntry>, more: Boolean = false) {
         val now = listed.associateBy { RowChanges.keyOf(it) }
         val kept = LinkedHashMap<String, BookEntry>()
         for (key in items.keys) now[key]?.let { kept[key] = it }
         for (key in pending) now[key]?.let { kept.getOrPut(key) { it } }
-        pending = emptySet()
+        pending = if (more) pending - kept.keys else emptySet()
         items.clear()
         items.putAll(kept)
     }

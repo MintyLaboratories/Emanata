@@ -657,7 +657,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         currentDir?.let { outState.putString(STATE_DIR, it.absolutePath) }
         trail?.let { outState.putString(STATE_TRAIL, it) }
         if (resumeOffer?.isShowing == true) outState.putBoolean(STATE_OFFER, true)
-        if (selection.active) outState.putStringArrayList(STATE_SELECTED, ArrayList(selection.keys))
+        selection.keys.takeIf { it.isNotEmpty() }?.let { outState.putStringArrayList(STATE_SELECTED, ArrayList(it)) }
         if (searching) {
             outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
             searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
@@ -1886,7 +1886,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
         // What is still listed stays selected, as listed now.
         val selecting = selection.active
-        selection.retain(shown)
+        selection.retain(shown, more = moreToList())
         filterChip.visibility = if (filter.isActive) View.VISIBLE else View.GONE
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
@@ -3628,14 +3628,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun reopenSearch(menu: Menu) {
         val text = searchToReopen ?: return
         val site = siteToReopen?.let { prefs.searchSites.enabled(it) }
-        searchToReopen = null
         siteToReopen = null
-        val item = menu.findItem(R.id.menu_search) ?: return
         // Expanding takes the folder shown now, not yet the one searched before a recreate.
         val place = searchedAt
-        item.expandActionView()
+        menu.findItem(R.id.menu_search)?.expandActionView()
         if (place != null) searchedAt = place
         searchIn(site)
+        // Until here the field was empty: rows selected below the folder wait for its text ([moreToList]).
+        searchToReopen = null
         searchView?.setQuery(text, false)
         if (!typingToReopen) searchView?.clearFocus()
     }
@@ -3836,11 +3836,17 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return true
     }
 
+    /** True when the search takes in subfolders: "search subfolders" is on, in Browse, with a text long enough. */
+    private fun searchesSubfolders(): Boolean = prefs.deepSearch && mode == TAB_BROWSE && query.trim().length >= 2
+
+    /** True before the first listing, and until the search open, or about to open again, has looked through the subfolders. */
+    private fun moreToList(): Boolean = listing == 0 || deepResults == null && (searchToReopen != null || searchesSubfolders())
+
     /** With "search subfolders" on, looks below the current folder once typing pauses. */
     private fun scheduleDeepSearch() {
-        val dir = currentDir
+        val dir = currentDir ?: return
         val text = query.trim()
-        if (!prefs.deepSearch || mode != TAB_BROWSE || dir == null || text.length < 2) return
+        if (!searchesSubfolders()) return
         deepJob?.cancel()
         deepJob = lifecycleScope.launch {
             delay(DEEP_SEARCH_DELAY_MS)

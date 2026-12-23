@@ -541,6 +541,37 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun aRecreateKeepsWhatWasSelectedInSubfolders() {
+        val inner = List(3) { File(folder, "Zorp Tales 1$it.cbz").apply { writeBytes(ByteArray(0)) } }
+        prefs.deepSearch = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        fun searched() = idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }) {
+            controller.get().listed().containsAll(inner.map { it.name })
+        }
+        controller.get().apply {
+            settle()
+            openSearch()
+            searchView!!.setQuery("zorp tales", false)
+            searched()
+            val recycler = findViewById<RecyclerView>(R.id.recycler)
+            for (file in listOf(book, inner[1], inner[2])) {
+                val at = (recycler.adapter as BookAdapter).positionOf(file.absolutePath)
+                idleUntil("the row laid out") { recycler.findViewHolderForAdapterPosition(at) != null }
+                recycler.findViewHolderForAdapterPosition(at)!!.itemView.performLongClick()
+            }
+        }
+        val picked = setOf(book.name, inner[1].name, inner[2].name)
+        fun selected() = controller.get().selection.entries.map { it.name }.toSet()
+        assertEquals(picked, selected())
+        controller.recreate()
+        // Turned again before its subfolders are searched.
+        controller.recreate()
+        controller.get().settle()
+        searched()
+        assertEquals(picked, selected())
+    }
+
+    @Test
     fun searchingSubfoldersKeepsTheBestMatchesNotTheFirstFound() {
         // More weak matches than are kept, in a folder walked before the literal one.
         val weak = File(dir, "a weak").apply { mkdirs() }

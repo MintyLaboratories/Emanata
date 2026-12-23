@@ -65,6 +65,31 @@ class SelectionTest {
     }
 
     @Test
+    fun restoredRowsNotListedWaitWhileMoreAreToCome() {
+        val s = Selection()
+        s.restore(listOf(book("a.cbz"), book("b.cbz"), book("c.cbz")).map(RowChanges::keyOf))
+        s.retain(listOf(book("a.cbz")), more = true)
+        assertEquals(listOf("a.cbz"), s.entries.map { it.name })
+        // Made anew once more meanwhile, all three are kept.
+        assertEquals(3, s.keys.size)
+        s.retain(listOf(book("a.cbz"), book("b.cbz")))
+        assertEquals(listOf("a.cbz", "b.cbz"), s.entries.map { it.name })
+        // All listed: what is missing is gone.
+        s.retain(listOf(book("a.cbz"), book("b.cbz"), book("c.cbz")))
+        assertEquals(listOf("a.cbz", "b.cbz"), s.entries.map { it.name })
+    }
+
+    @Test
+    fun lettingTheLastRowGoEndsTheWaitForOthers() {
+        val s = Selection()
+        s.restore(listOf(book("a.cbz"), book("b.cbz")).map(RowChanges::keyOf))
+        s.retain(listOf(book("a.cbz")), more = true)
+        s.toggle(book("a.cbz"))
+        s.retain(listOf(book("a.cbz"), book("b.cbz")))
+        assertFalse(s.active)
+    }
+
+    @Test
     fun totalSizeIsKnownOnlyWhenEverySizeIs() {
         val s = Selection()
         s.selectAll(listOf(book("a.cbz", 100), book("b.cbz", 50)))

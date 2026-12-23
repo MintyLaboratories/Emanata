@@ -452,6 +452,17 @@ A selected folder holding images only becomes one book.
 - Unusual files stay out of the new book of a folder that is kept.
 - Books and folders selected together run as one operation, the books first.
 
+### Spreads, joined pages and direction
+
+The new pages show the same pictures as the old ones, only larger, so what the reader found out about them still holds.
+
+- Whether neighboring pages are one picture cut in two (their seams) is worked out from the old pages, for pages not enlarged too: from the decode made for the models, before any runs, else from the file. Pairs with a wide page are skipped, as in the reader.
+- With hidden pages kept, the seams across them are worked out too. With *Skip hidden pages*, so are those between pages that meet once they are gone.
+- The new book opens with its page sizes and seams known. Nothing is scanned again but pages over 64 MB.
+- Pages seen follow, and so do the reading direction detected and the book's other facts, unless hidden pages are left out. With Embed metadata the file tells its direction itself, so its facts are read from it.
+- Embed metadata writes the seams into the new file. Without it, seams the book already held stay.
+- `ComicInfo.xml` has the new page sizes either way.
+
 ### Pages not enlarged
 
 These stay byte for byte, and are counted and listed at the end:
@@ -607,6 +618,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - Its file name charset is dropped, the new file naming its pages in UTF-8.
 - Page sizes, seams, pages seen and previews follow each page that came out byte for byte the same: same size and CRC-32 in a zip book; in a RAR, 7z or TAR book, copied as it was read.
 - The book's facts (reading direction detected, slices, cover) follow only when every page did, in the same order.
+- After [Upscale](#spreads-joined-pages-and-direction), seams, pages seen and facts follow the enlarged pages too.
 - The rest is read again.
 - A book whose file stays, or that has a copy elsewhere, keeps its own.
 

@@ -500,11 +500,12 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 | The device is hot | It has cooled: 15 s at least, doubling to 2 min while no page finishes in between |
 | Battery saver pauses AI | Battery saver is off |
 | The reader's AI works | It has needed no model for 15 s, or longer where it keeps cutting pages short ([Whole books](ai-engine.md#whole-books)) |
+| This device is measured (calibration) | The measuring ends. The page under way is dropped, so it can |
 | The book is open in the reader | It is closed. Only the last step waits: the pages are made while it is read |
 | A model is downloading | It is here |
 | Too little memory is free | A model opens: tried after 15 s, doubling to 2 min. One that needs more than the device ever gives a model fails instead |
 
-- The device stays awake for heat, the reader's AI, a download and memory. It may sleep for battery saver and an open book.
+- The device stays awake for heat, the reader's AI, a calibration, a download and memory. It may sleep for battery saver and an open book.
 - Other operations wait behind it meanwhile. Cancel works in every pause.
 - In place, a book that changed since its pages were read is left as it is. One moved or deleted meanwhile gets no new file.
 

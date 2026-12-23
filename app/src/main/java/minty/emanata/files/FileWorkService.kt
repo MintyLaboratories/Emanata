@@ -239,6 +239,7 @@ class FileWorkService : Service() {
             FileWork.Pause.BOOK_OPEN -> R.string.op_paused_book
             FileWork.Pause.MODEL -> R.string.op_paused_model
             FileWork.Pause.MEMORY -> R.string.op_paused_memory
+            FileWork.Pause.CALIBRATION -> R.string.op_paused_calibration
         }
 
         /** Starts the service for the operation just queued; ignored where Android refuses it. */

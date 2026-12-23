@@ -1075,6 +1075,7 @@
     <string name="op_paused_heat">Paused until the device cools down</string>
     <string name="op_paused_saver">Paused while battery saver is on</string>
     <string name="op_paused_reader">Paused while the reader\'s AI works</string>
+    <string name="op_paused_calibration">Paused while this device is measured</string>
     <string name="op_paused_book">Waiting for the book to close</string>
     <string name="op_paused_model">Waiting for an AI model to download</string>
     <string name="op_paused_memory">Paused until more memory is free</string>

@@ -55,6 +55,7 @@ class JobAiTest {
     private val turns = AiTurns(clock = now::get)
     private var stop: Fallback? = null
     private var saving = false
+    private var measuring = false
 
     /** The memory a model of the job's may take now, and the most it ever may. */
     private var memory = Long.MAX_VALUE
@@ -114,7 +115,7 @@ class JobAiTest {
         reader = ReaderAi(prefs, { null }, models, store(), runtime("reader"), { readerStop }, {}, threads = 2, turns = turns)
         val thread = OneThread("test-job")
         val ai = ReaderAi(prefs, { null }, models, store(), runtime("job"), { stop }, {}, threads = 2, thread = { thread.later(it) }, memory = { memory }, mostMemory = { most })
-        job = JobAi(ai, thread, turns, { stop }, { saving })
+        job = JobAi(ai, thread, turns, { stop }, { saving }) { measuring }
     }
 
     @After
@@ -287,6 +288,21 @@ class JobAiTest {
         job.close()
         assertTrue(read() is AiOutcome.Later)
         assertFalse(reader.heldBack())
+    }
+
+    @Test
+    fun aCalibrationStopsThePageAndIsWaitedOut() {
+        onTile = { _, tile -> if (tile == 1) measuring = true }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+        assertEquals("nothing of it left to skew timings", "job closes", log.last())
+        assertEquals(FileWork.Pause.CALIBRATION, job.waitsFor())
+        log.clear()
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+        assertTrue(log.isEmpty())
+        measuring = false
+        assertNull(job.waitsFor())
+        onTile = { _, _ -> }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Made)
     }
 
     @Test

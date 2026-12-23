@@ -42,7 +42,10 @@ object FileWork {
         MODEL(true),
 
         /** Too little memory is free. */
-        MEMORY(true)
+        MEMORY(true),
+
+        /** A calibration times this device, which AI models at work would skew. */
+        CALIBRATION(true)
     }
 
     /**

@@ -15,7 +15,7 @@ import android.text.TextPaint
 import android.text.TextUtils
 import android.util.AttributeSet
 import android.view.View
-import androidx.appcompat.widget.AppCompatTextView
+import android.widget.TextView
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.TitleDisplay
@@ -127,7 +127,7 @@ class TitleView @JvmOverloads constructor(
 
     /** A paint set up as a text view with [appearance] would draw. */
     private fun paintFrom(appearance: Int): TextPaint {
-        val probe = AppCompatTextView(context)
+        val probe = TextView(context)
         probe.setTextAppearance(appearance)
         return TextPaint(probe.paint).apply {
             isAntiAlias = true

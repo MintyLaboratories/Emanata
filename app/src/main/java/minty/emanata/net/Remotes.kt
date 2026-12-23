@@ -604,7 +604,7 @@ object Remotes {
         } catch (e: RemoteException) {
             synchronized(this) {
                 if (e.lasting) refused[id] = e
-                else if (e.reason == RemoteException.Reason.UNREACHABLE) failedAt[id] = clock()
+                else if (e.reason == RemoteException.Reason.UNREACHABLE && !e.oneFile) failedAt[id] = clock()
             }
             throw e
         }

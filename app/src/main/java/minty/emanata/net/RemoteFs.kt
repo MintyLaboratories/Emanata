@@ -151,13 +151,15 @@ interface RemoteInput : Closeable {
 /**
  * A network failure, by what the user can do about it. A [lasting] one (a sign-in or
  * share the host turned down) holds until the share is edited or the user retries:
- * trying again unasked could lock the account.
+ * trying again unasked could lock the account. One of [oneFile] alone leaves the share
+ * reachable: a catalog's books may lie on servers of their own.
  */
 class RemoteException(
     val reason: Reason,
     message: String? = null,
     cause: Throwable? = null,
-    val lasting: Boolean = false
+    val lasting: Boolean = false,
+    val oneFile: Boolean = false
 ) : IOException(message ?: reason.name, cause) {
     enum class Reason {
         /** The host could not be reached: offline, wrong address, or it is off. */
@@ -177,6 +179,9 @@ class RemoteException(
 
         /** The share was removed from the app. */
         UNKNOWN_SHARE,
+
+        /** The server asked for a pause before the next request. */
+        BUSY,
 
         /** Background network use on metered connections is None, and the connection is metered ([NetPolicy.blocksAll]). */
         METERED

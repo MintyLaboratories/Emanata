@@ -12,6 +12,8 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
+import androidx.core.graphics.ColorUtils
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -20,7 +22,11 @@ import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.BackgroundAdjust
+import minty.emanata.theme.BackgroundVeil
 import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.Oklab
+import minty.emanata.theme.ThemeDerivation
+import minty.emanata.theme.ThemeJson
 import minty.emanata.theme.ThemePresets
 import minty.emanata.theme.ThemeStore
 import org.junit.After
@@ -195,6 +201,53 @@ class ListActivityBackgroundTest {
         val card = list.cards().first()
         assertEquals(0, Color.alpha(out.getPixel(card.left + 10, card.top + 10)))
     }
+
+    private fun View.texts(): List<TextView> = when (this) {
+        is TextView -> listOf(this)
+        is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).texts() }
+        else -> emptyList()
+    }
+
+    /** Checks the texts [views] show on [surface] over any image at [opacity] percent: 4.5:1, or what the theme gives them. */
+    private fun ListActivity.assertReadable(name: String, views: List<View>, surface: Int, opacity: Int) {
+        val texts = views.flatMap { it.texts() }.filter { it.visibility == View.VISIBLE && it.background == null }
+        assertTrue(name, texts.isNotEmpty())
+        val opaque = ColorUtils.setAlphaComponent(surface, 255)
+        for (pixel in listOf(Color.BLACK, Color.WHITE, Color.GRAY, Color.RED, Color.GREEN, Color.BLUE, Color.YELLOW)) {
+            val under = BackgroundVeil.over(pixel, backdrop.drawable.base, BackgroundVeil.imageAlpha(opacity))
+            val shown = BackgroundVeil.over(opaque, under, Color.alpha(surface))
+            for (text in texts) {
+                val color = text.currentTextColor
+                val contrast = Oklab.contrast(color, shown)
+                val wanted = minOf(ThemeDerivation.TEXT, Oklab.contrast(color, opaque))
+                assertTrue("$name '${text.text}' ${ThemeJson.hex(color)} at $opacity %: $contrast over ${ThemeJson.hex(pixel)}", contrast >= wanted)
+            }
+        }
+    }
+
+    /** The library's own views and the colors they lie on, as laid out: cards on theirs, section headers and the empty note on the veil. */
+    private fun textsStayReadable() {
+        for (opacity in listOf(40, 100)) {
+            store.setBackground(ThemePresets.INK, store.background()!!.copy(opacity = opacity))
+            val list = launch()
+            val card = list.cards().map { it.cardBackgroundColor.defaultColor }.distinct().single()
+            assertTrue(Color.alpha(card) < 255)
+            list.assertReadable("card", list.cards(), card, opacity)
+            val veil = ColorUtils.setAlphaComponent(list.backdrop.drawable.base, list.backdrop.veil)
+            val section = list.layoutInflater.inflate(R.layout.item_section, list.recycler(), false)
+            list.assertReadable("section", listOf(section), veil, opacity)
+            val empty = list.findViewById<ViewGroup>(R.id.empty_view)
+            list.assertReadable("empty note", listOf(empty.findViewById(R.id.empty_text)), (empty.background as GradientDrawable).color!!.defaultColor, opacity)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun textsStayReadableInTheLight() = textsStayReadable()
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun textsStayReadableInTheDark() = textsStayReadable()
 
     @Test
     fun draggingMovesTheImageAndDoneStoresIt() {

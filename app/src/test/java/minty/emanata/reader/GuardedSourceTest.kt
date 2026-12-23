@@ -2,6 +2,7 @@ package minty.emanata.reader
 
 import android.graphics.Bitmap
 import minty.emanata.testing.Waits
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -24,6 +25,8 @@ class GuardedSourceTest {
         override val pageCount = 3
         override fun loadPage(index: Int, target: Target): Bitmap =
             throw UnsupportedOperationException()
+
+        override fun pageHead(index: Int): ByteArray = byteArrayOf(index.toByte())
 
         override fun pageSize(index: Int): IntArray {
             reads++
@@ -68,9 +71,11 @@ class GuardedSourceTest {
     fun readsAfterCloseFail() {
         val inner = FakeSource()
         val guarded = GuardedSource(inner)
+        assertArrayEquals(byteArrayOf(7), guarded.pageHead(7))
         guarded.close()
         assertNull(guarded.pageSize(0))
         assertEquals(0, inner.reads)
+        assertNull(guarded.pageHead(7))
     }
 
     /** A source whose detail renders wait for [proceed]; renders throw instead of making bitmaps. */

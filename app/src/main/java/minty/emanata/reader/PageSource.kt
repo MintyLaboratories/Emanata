@@ -86,6 +86,12 @@ interface PageSource : Closeable {
     /** The bytes of page [index] as its file stores them; null where pages are no files of their own (PDF). Blocking. */
     fun pageBytes(index: Int): ByteArray? = null
 
+    /**
+     * The first [ImageHeaders.PREFIX_BYTES] of [pageBytes], or all of a shorter page, reading
+     * little more than them; null where pages are no files of their own or it cannot be read. Blocking.
+     */
+    fun pageHead(index: Int): ByteArray? = null
+
     /** Name of page [index] as stored (an archive entry's path), for messages; null when it has none. */
     fun pageName(index: Int): String? = null
 

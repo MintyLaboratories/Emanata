@@ -409,6 +409,7 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 - The folder's favorite, or an image's.
 - The folder's layout, kept as the book's own: "This folder" in the reader then keeps it for the book.
 - The folder's answer to reading tall pages as a strip.
+- The folder's AI choices: its default chain and its own models.
 - Read state: it is read when every image was, and resumes at the image read last.
 - The images' bookmarks and hidden images, on their pages.
 - The color adjustments of the image read last.

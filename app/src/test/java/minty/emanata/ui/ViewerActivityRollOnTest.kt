@@ -9,6 +9,8 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.ai.AiModel
+import minty.emanata.ai.AiPicks
 import minty.emanata.ai.ChainKind
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -144,6 +146,18 @@ class ViewerActivityRollOnTest {
         shadowOf(viewer).clickMenuItem(R.id.menu_bookmark)
         assertTrue(library.bookmarksFor(a).isEmpty())
         assertEquals(listOf(second.absolutePath), library.bookmarksFor(b).map { it.path })
+    }
+
+    @Test
+    fun theNextChapterRunsItsFoldersModels() {
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.aiEnabled = true
+        library.setFolderAiPicks(second.parent!!, AiPicks.NONE)
+        library.setAiPicks(ref(first), AiPicks.of(prefs))
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+        assertEquals("its own", AiPicks.of(prefs).models, viewer.aiChainRun())
+        assertEquals("the folder's: none", emptyList<AiModel>(), viewer.aiChainRun(ahead = true))
     }
 
     @Test

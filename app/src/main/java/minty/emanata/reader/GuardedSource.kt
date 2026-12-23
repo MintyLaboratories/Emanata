@@ -131,6 +131,15 @@ class GuardedSource(private val inner: PageSource) : PageSource {
         }
     }
 
+    override fun pageHead(index: Int): ByteArray? {
+        if (!enter()) return null
+        try {
+            return inner.pageHead(index)
+        } finally {
+            exit()
+        }
+    }
+
     override fun comicInfo(cheapOnly: Boolean): ComicInfo? {
         if (!enter()) return null
         try {

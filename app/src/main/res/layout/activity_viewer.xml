@@ -313,6 +313,42 @@
         android:textSize="15sp"
         android:visibility="gone" />
 
+    <!-- The bar with buttons (ReaderNote), placed above the bottom bar and the preview strip; clickable, so no tap on it reaches the page. -->
+    <minty.emanata.ui.ButtonRow
+        android:id="@+id/viewer_note"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginHorizontal="@dimen/reader_hint_gap"
+        android:background="@drawable/bg_reader_bottom"
+        android:baselineAligned="false"
+        android:clickable="true"
+        android:focusable="false"
+        android:paddingStart="@dimen/space_4"
+        android:paddingEnd="@dimen/space_2"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/viewer_note_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|start"
+            android:accessibilityLiveRegion="polite"
+            android:paddingVertical="@dimen/space_3"
+            android:paddingEnd="@dimen/space_2"
+            android:textColor="?attr/colorOnReader"
+            android:textSize="15sp"
+            tools:ignore="RtlSymmetry"
+            tools:text="AI can’t keep up with your reading pace (4 of the last 10 pages)." />
+
+        <minty.emanata.ui.ButtonRow
+            android:id="@+id/viewer_note_buttons"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical|end"
+            android:gravity="end" />
+    </minty.emanata.ui.ButtonRow>
+
     <ProgressBar
         android:id="@+id/viewer_progress"
         android:layout_width="wrap_content"

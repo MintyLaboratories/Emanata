@@ -125,6 +125,37 @@ class ViewerActivityAiAskTest {
         assertNotEquals("Download starts it", held, state())
     }
 
+    /** The dialogs [viewer] showed asking before any model's download. */
+    private fun allAsks(viewer: ViewerActivity): List<AlertDialog> {
+        val end = context.getString(R.string.ai_download_ask_msg, "", "").substringAfterLast(" from ")
+        return ShadowDialog.getShownDialogs().filter { it.shownBy(viewer) && message(it)?.endsWith(end) == true }.map { it as AlertDialog }
+    }
+
+    @Test
+    fun twoModelsMissingAreAskedForInOneDialogOncePerReader() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        val prefs = Prefs(context)
+        for (kind in ChainKind.entries) prefs.setAiModel(AiStep.ARTIFACTS, cleanup.id, kind)
+        val both = context.getString(
+            R.string.ai_download_ask_msg, "${ModelNames.short(cleanup)}, ${ModelNames.short(upscale)}", ModelText.size(context, cleanup.bytes + upscale.bytes)
+        )
+        repeat(2) {
+            val c = open()
+            val viewer = c.get()
+            idleUntil("the reader asks for the models its pages need") { allAsks(viewer).isNotEmpty() }
+            assertEquals(listOf(both), allAsks(viewer).map(::message))
+            allAsks(viewer).single().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            idle()
+            val tried = putOff(1)
+            viewer.findViewById<ViewPager2>(R.id.viewer_pager).setCurrentItem(1, false)
+            idleUntil("page 2 put off for the held models") { putOff(1) > tried }
+            idle()
+            assertEquals("not asked again in this reader", 1, allAsks(viewer).size)
+            c.pause().stop().destroy()
+            idle()
+        }
+    }
+
     @Test
     fun pageInfoOffersAllowForAHeldModel() {
         val viewer = open().get()

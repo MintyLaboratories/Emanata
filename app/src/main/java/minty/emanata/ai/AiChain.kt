@@ -3,19 +3,28 @@ package minty.emanata.ai
 import minty.emanata.data.Prefs
 
 /**
- * A model per step by id ([Models]), a step missing or null running none: a global default
- * chain ([of]) or a book's own ([minty.emanata.data.Library.aiPicks]).
+ * A model per step by id ([Models]), null running none: a global default chain ([of]), a book's
+ * own ([minty.emanata.data.Library.aiPicks]) or a folder's
+ * ([minty.emanata.data.Library.folderAiPicks]). A step missing is not picked: it follows the
+ * default chain these are laid [over]. A default chain and picks made for a book hold every step.
  */
-data class AiPicks(val ids: Map<AiStep, String?> = emptyMap()) {
-    /** [step]'s model id; null for none. */
+data class AiPicks(
+    val ids: Map<AiStep, String?> = emptyMap(),
+    /** True for a book's picks that run only while AI processing is on, as a folder's do: those it took over from the folder it was packed from. */
+    val pauses: Boolean = false
+) {
+    /** [step]'s model id; null for none, and for a step not picked. */
     fun id(step: AiStep): String? = ids[step]
+
+    /** These picks with the steps not picked here as [base] has them. */
+    fun over(base: AiPicks): AiPicks = AiPicks(base.ids + ids)
 
     /** The models picked, in step order; an id no model has (a model dropped or deleted), or of another step, runs none. */
     val models: List<AiModel>
         get() = AiStep.entries.mapNotNull { step -> Models.byId(ids[step])?.takeIf { it.step == step } }
 
     /** These picks with [step] running [id] (null: none). */
-    fun with(step: AiStep, id: String?): AiPicks = AiPicks(ids + (step to id))
+    fun with(step: AiStep, id: String?): AiPicks = copy(ids = ids + (step to id))
 
     companion object {
         /** No model at any step: a book read without AI. */
@@ -27,8 +36,8 @@ data class AiPicks(val ids: Map<AiStep, String?> = emptyMap()) {
 }
 
 /**
- * The models pages go through, in [AiStep] order: those chosen in Settings for the book's
- * [ChainKind] while AI processing is on, or a book's own.
+ * The models pages go through, in [AiStep] order: a book's own, or, while AI processing is on,
+ * its folder's laid over those chosen in Settings for the book's [ChainKind].
  */
 object AiChain {
     /**
@@ -41,15 +50,29 @@ object AiChain {
     fun chosen(prefs: Prefs, kind: ChainKind = ChainKind.OTHER): List<AiModel> =
         if (!prefs.aiEnabled) emptyList() else AiPicks.of(prefs, kind).models
 
-    /** The models a book's pages go through: its [own] picks when it has them, which win, else [kind]'s [chosen]. */
-    fun forBook(prefs: Prefs, own: AiPicks?, kind: ChainKind = ChainKind.OTHER): List<AiModel> = own?.models ?: chosen(prefs, kind)
+    /**
+     * The picks a book of [kind] goes by, whether AI processing is on or not ([runs]): its [own]
+     * when it has them, else its [folder]'s, over [kind]'s default chain.
+     */
+    fun picks(prefs: Prefs, own: AiPicks?, kind: ChainKind = ChainKind.OTHER, folder: AiPicks? = null): AiPicks {
+        val default = AiPicks.of(prefs, kind)
+        return (own ?: folder)?.over(default) ?: default
+    }
 
-    /** The picks a book of [kind] starts from when given its own: that default chain while AI processing is on, else none. */
-    fun startingPicks(prefs: Prefs, kind: ChainKind = ChainKind.OTHER): AiPicks =
-        if (prefs.aiEnabled) AiPicks.of(prefs, kind) else AiPicks.NONE
+    /** True when a book with these [own] picks (null: none) runs its chain now: only picks made for the book run while AI processing is off. */
+    fun runs(prefs: Prefs, own: AiPicks?): Boolean = prefs.aiEnabled || own?.pauses == false
 
-    /** True when no default chain picks a model, so AI processing has nothing to run without a book's own. */
-    fun noneChosen(prefs: Prefs): Boolean = ChainKind.entries.all { AiPicks.of(prefs, it).models.isEmpty() }
+    /** The models a book's pages go through: its [picks] while it [runs] them. */
+    fun forBook(prefs: Prefs, own: AiPicks?, kind: ChainKind = ChainKind.OTHER, folder: AiPicks? = null): List<AiModel> =
+        if (runs(prefs, own)) picks(prefs, own, kind, folder).models else emptyList()
+
+    /** The picks a book of [kind] in a folder with [folder]'s starts from when given its own: those it runs now, none while AI processing is off. */
+    fun startingPicks(prefs: Prefs, kind: ChainKind = ChainKind.OTHER, folder: AiPicks? = null): AiPicks =
+        if (prefs.aiEnabled) picks(prefs, null, kind, folder) else AiPicks.NONE
+
+    /** True when neither a default chain nor any of [others], which run only while AI processing is on too, picks a model: it has nothing to run. */
+    fun noneChosen(prefs: Prefs, others: List<AiPicks> = emptyList()): Boolean =
+        (ChainKind.entries.map { AiPicks.of(prefs, it) } + others).all { it.models.isEmpty() }
 
     /**
      * What identifies [models]' output: the [ENGINE], then each model's id and its files'

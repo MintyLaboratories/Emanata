@@ -171,6 +171,18 @@ class ArchiveSource(
         }
     }
 
+    override fun pageHead(index: Int): ByteArray? {
+        val page = pages.getOrNull(index) ?: return null
+        return runCatching {
+            val reader = acquire(page.slot)
+            try {
+                reader.readHead(page.entry, ImageHeaders.PREFIX_BYTES)
+            } finally {
+                release(page.slot)
+            }
+        }.getOrNull()
+    }
+
     override fun loadPage(index: Int, target: Target): Bitmap {
         if (pages.isEmpty()) throw IOException("Archive contains no images")
         val page = pages[index]

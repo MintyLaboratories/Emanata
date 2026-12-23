@@ -229,7 +229,7 @@ A chosen model downloads at once, after asking first while **AI model downloads*
   - Choosing a model in Settings or the reader, or turning AI processing on, shows one dialog naming the models and their size: **Download** or **Not now**.
   - **Not now** keeps the choice. The model shows as waiting for your OK until you choose it again or tap Download in Models.
   - Downloads the app would start by itself wait the same way: chosen models as Settings open, the cover text detector when a cover needs it.
-  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: the same dialog, once per model each time you open the reader. After **Not now**, those pages show without AI until the next time.
+  - Models the reader's pages need (your chains, the 2× fallback) are asked for in the reader: one dialog naming all that a page misses, once per model each time you open the reader. After **Not now**, those pages show without AI until the next time.
   - **Page info** of such a page names the models waiting for your OK; **Allow** downloads them.
   - After your OK, metered connection settings still apply.
   - Download in Models is your OK: it never asks.
@@ -284,8 +284,13 @@ A page shows at once, then its processed version takes its place at the same siz
 A book read right to left runs the Manga chain, others Everything else.
 
 - Reader settings → AI processing → **Default chain** can pick one for the book's whole folder (**Same for the whole folder**, on by default) or for the book alone. Both are kept with the library's data.
-- Each book can also run its own models (**This book**), kept with its other data.
+- **This book** gives the book its own models, kept with its other data. They run even while AI processing is off.
+- **This folder** gives models to every book in the folder without its own, kept with the library's data.
+  - Only the steps picked there are the folder's (**None** included). The others follow the default chain, later changes to it too.
+  - They wait while AI processing is off. Picking one turns it on. Removing the last one turns it off when no default chain or other folder has a model.
 - **Default** follows Settings, and a change there changes that default chain.
+  - From **This book** it goes back to the folder's models, when it has some.
+  - From **This folder** it removes the folder's models, for every book in it.
 
 The reader's sheet shows the load estimate of the chain the book runs under its pickers, with the same note when it is red.
 
@@ -357,9 +362,31 @@ A spread prints at the height of the book's pages.
 
 **Warn when AI can't keep up** (Settings → AI processing; on by default) lets the reader say when pages are turned before AI has finished them. Off, it never does.
 
-- The note is a bar at the bottom of the reader for 8 s: "AI can't keep up with your reading pace (4 of the last 10 pages)." Its **AI settings** button opens the reader settings sheet at full height, scrolled to AI processing.
+- The note is a bar at the bottom of the reader for 8 s: "AI can't keep up with your reading pace (4 of the last 10 pages)." It has two buttons:
+  - **Turn off for this folder** leaves every book in the folder without AI, except books with their own models. It picks **None** at every step for the folder, so **This folder** in the reader sheet shows it and changes it back. For a book with its own models, or one opened from another app, it reads **Turn off for this book** and does the same for that book alone. AI processing itself stays on.
+  - **AI settings** opens the reader settings sheet at full height, scrolled to AI processing.
 - It comes when fewer than 7 of the last 10 pages read were finished. Which pages count: [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
 - At most once an hour, across books and app restarts. A change of the models that run (other models picked, or a book opened whose models differ: its own or its folder's, Manga or Everything else) starts the count and the hour over.
+
+### Suggest AI models
+
+**Suggest AI models** (Settings → AI processing; needs AI processing on) covers books of JPEG pages below quality 90 that nothing cleans up yet. The reader suggests **Emanata Quick Manga** for a book on the Manga chain and **Emanata Quick** for any other. Both are built in, so nothing downloads.
+
+- **Ask** (default): a bar at the bottom of the reader offers the model with three buttons.
+  - **Use** picks it for the book's folder at Artifact removal. The other steps still follow the default chain.
+  - **No** leaves the folder as it is and never asks about it again.
+  - **Always** is Use, and sets this setting to Automatic.
+- **Automatic**: the model is picked for the folder as a book there opens. The bar says so; **Undo** takes it back, and the folder is left alone from then on.
+- **Off**: nothing is suggested.
+
+Good to know:
+
+- The answer holds for every book in the folder without its own models. **This folder** in the reader sheet shows and changes it.
+- Three pages from the middle of the book are judged by their first 64 KB, once its first page shows. At least two must be JPEGs below quality 90 (in a book of one or two pages, all of them).
+- Nothing is suggested when the book or its folder has models of its own, or for PDFs, solid archives and documents opened from another app.
+- Nothing is read for it while battery saver pauses scans, or from a share whose background reads are held back ([Metered connections and slow shares](locations.md#metered-connections-and-slow-shares)).
+- The bar leaves after 8 s. A folder left unanswered is asked about again the next time you open the reader.
+- **No**, **Undo**, and **Default** tapped in the reader sheet while the folder has models all mark the folder as not to be asked about. The mark goes with the folder's other data in backups, moves and Clear library data; no other setting shows or removes it. You can still pick models for the folder yourself.
 
 ## Optimizing for this device
 

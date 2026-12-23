@@ -30,6 +30,7 @@ import minty.emanata.ai.ModelStore
 import minty.emanata.ai.Models
 import minty.emanata.ai.OfflineDownloads
 import minty.emanata.ai.PageTimes
+import minty.emanata.data.AiSuggest
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.Thrift
@@ -119,6 +120,7 @@ class SettingsAiTest {
         assertTrue(prefs.saverAi)
         assertFalse(prefs.aiDot)
         assertTrue(prefs.aiPaceWarn)
+        assertEquals(AiSuggest.ASK, prefs.aiSuggest)
         // The settings screen writes the same defaults.
         PreferenceManager.setDefaultValues(context, R.xml.settings, true)
         val written = Prefs(context)
@@ -129,6 +131,7 @@ class SettingsAiTest {
         assertTrue(written.saverAi)
         assertFalse(written.aiDot)
         assertTrue(written.aiPaceWarn)
+        assertEquals(AiSuggest.ASK, written.aiSuggest)
     }
 
     @Test
@@ -430,6 +433,27 @@ class SettingsAiTest {
         assertTrue(Prefs(context).modelAsk)
         Prefs(context).importAll(saved)
         assertFalse(Prefs(context).modelAsk)
+    }
+
+    @Test
+    fun theSuggestionsChoiceSaysWhatItDoesIsFoundAndBackedUp() {
+        val fragment = settings()
+        val pref = fragment.findPreference<ListPreference>(Prefs.KEY_AI_SUGGEST)!!
+        assertEquals(Prefs.KEY_AI, pref.dependency)
+        assertTrue("shown under Keep it simple", pref.isVisible)
+        assertEquals(AiSuggest.entries.map { it.key }, pref.entryValues.map { it.toString() })
+        val summaries = listOf(R.string.pref_ai_suggest_ask, R.string.pref_ai_suggest_auto, R.string.pref_ai_suggest_off)
+        for ((choice, summary) in AiSuggest.entries.zip(summaries)) {
+            pref.value = choice.key
+            assertEquals(choice, Prefs(context).aiSuggest)
+            assertEquals(context.getString(summary), pref.summary.toString())
+        }
+        assertEquals(Prefs.KEY_AI_SUGGEST, SettingsSearch.find(SettingsSearch.index(fragment.preferenceScreen), "suggest AI").first().key)
+        val saved = Prefs(context).exportAll()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        assertEquals(AiSuggest.ASK, Prefs(context).aiSuggest)
+        Prefs(context).importAll(saved)
+        assertEquals(AiSuggest.OFF, Prefs(context).aiSuggest)
     }
 
     /** Opens a book of three pages and waits until everything its open started is done. */

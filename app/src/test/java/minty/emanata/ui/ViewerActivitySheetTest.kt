@@ -66,13 +66,24 @@ class ViewerActivitySheetTest {
         return viewer
     }
 
-    private val groups = listOf(R.id.sheet_scope, R.id.sheet_page_mode, R.id.sheet_dir, R.id.sheet_fit, R.id.sheet_two_page, R.id.sheet_orientation, R.id.sheet_wide_pages)
+    private val groups = listOf(R.id.sheet_scope, R.id.sheet_page_mode, R.id.sheet_dir, R.id.sheet_fit, R.id.sheet_two_page, R.id.sheet_orientation, R.id.sheet_wide_pages, R.id.sheet_ai_scope)
 
     @Test
     fun everySingleChoiceShowsOneSelection() {
         val sheet = ReaderSheet(launch())
         for (id in groups) assertNotEquals(View.NO_ID, sheet.view<MaterialButtonToggleGroup>(id).checkedButtonId)
         assertEquals(R.id.chip_filter_none, sheet.view<ChipGroup>(R.id.sheet_filter).checkedChipId)
+    }
+
+    @Test
+    fun aiProcessingShowsWhoseModelsRun() {
+        val sheet = ReaderSheet(launch())
+        val scope = sheet.view<MaterialButtonToggleGroup>(R.id.sheet_ai_scope)
+        assertEquals(R.id.btn_ai_default, scope.checkedButtonId)
+        for (id in listOf(R.id.btn_ai_folder, R.id.btn_ai_book, R.id.btn_ai_folder, R.id.btn_ai_default)) {
+            sheet.tap(id)
+            assertEquals(listOf(id), scope.checkedButtonIds)
+        }
     }
 
     @Test

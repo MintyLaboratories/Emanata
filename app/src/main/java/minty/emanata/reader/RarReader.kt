@@ -143,14 +143,21 @@ class RarReader private constructor(
         }
     }
 
-    override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = try {
+    override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = read(entry, LibArchive.BLOCK_BYTES, Long.MAX_VALUE, block)
+
+    /** In small reads, so none goes far past the head: its header and the read holding its last byte take [HEAD_SLACK_BYTES] at most. */
+    override fun readHead(entry: ArchiveEntry, max: Int): ByteArray =
+        read(entry, HEADER_READ_BYTES, max.toLong() + HEAD_SLACK_BYTES) { BitmapUtils.readHead(it, max) }
+
+    /** Runs [block] on [entry], its data read [chunk] bytes at a time; [block] needs at most [most] bytes of the archive from its header on. */
+    private fun <T> read(entry: ArchiveEntry, chunk: Int, most: Long, block: (InputStream) -> T): T = try {
         lock.withLock {
             if (closed) throw IOException("Closed")
             val ordinal = ordinals[entry.index]
-            // On a share: its header and packed data, about to be read whole.
-            remote?.expect(starts[ordinal], starts[ordinal + 1] - starts[ordinal])
+            // On a share: its header and packed data, about to be read.
+            remote?.expect(starts[ordinal], minOf(starts[ordinal + 1] - starts[ordinal], most))
             moveTo(ordinal, entry.path)
-            source?.chunk = LibArchive.BLOCK_BYTES
+            source?.chunk = chunk
             try {
                 block(EntryStream(handle, generation))
             } finally {
@@ -287,6 +294,9 @@ class RarReader private constructor(
     companion object {
         /** How much libarchive reads at once while walking headers: a few, never a page's worth. */
         private const val HEADER_READ_BYTES = 8 * 1024
+
+        /** What [readHead] may read of the archive past the bytes it returns. */
+        private const val HEAD_SLACK_BYTES = 2 * HEADER_READ_BYTES
 
         /** The longest main header put before an entry's ([Spliced]); one longer is walked past instead. */
         private const val MAX_PREFIX_BYTES = 64L * 1024

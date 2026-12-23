@@ -647,6 +647,11 @@ class Prefs(context: Context) {
         get() = bool(KEY_AI_PACE_WARN, true)
         set(v) = put(KEY_AI_PACE_WARN, v)
 
+    /** "Suggest AI models": whether the reader offers a model for books that would gain from one, uses it, or does neither. */
+    var aiSuggest: AiSuggest
+        get() = AiSuggest.of(sp.getString(KEY_AI_SUGGEST, null))
+        set(v) = put(KEY_AI_SUGGEST, v.key)
+
     /**
      * The reader's last alert that AI could not keep up ([minty.emanata.ui.AiKeepUp]): the chain it
      * was for ([minty.emanata.ai.AiChain.signature]) and when, in ms of the wall clock; null for none.
@@ -951,6 +956,7 @@ class Prefs(context: Context) {
         const val MODEL_NEVER = "never"
         private const val KEY_AI_DOT = "pref_ai_dot"
         private const val KEY_AI_PACE_WARN = "pref_ai_pace_warn"
+        const val KEY_AI_SUGGEST = "pref_ai_suggest"
         private const val KEY_PACE_ALERT_CHAIN = "ai_pace_alert_chain"
         private const val KEY_PACE_ALERT_AT = "ai_pace_alert_at"
         const val KEY_AI_UPSCALE_ABOVE = "pref_ai_upscale_above"
@@ -980,7 +986,7 @@ class Prefs(context: Context) {
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
             KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
-            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
+            KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN, KEY_AI_SUGGEST,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
             KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } + fallbackKey(kind) } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }

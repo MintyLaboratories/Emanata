@@ -42,6 +42,10 @@ class ImageSource(private val file: File) : PageSource {
     override fun pageBytes(index: Int): ByteArray =
         if (file is RemoteFile) Remotes.readBytes(file.path) else file.inputStream().use { BitmapUtils.readCapped(it) }
 
+    override fun pageHead(index: Int): ByteArray? = runCatching {
+        (if (file is RemoteFile) Remotes.inputStream(file.path) else file.inputStream()).use { BitmapUtils.readHead(it, ImageHeaders.PREFIX_BYTES) }
+    }.getOrNull()
+
     override fun close() {
         // Intentionally empty: pages are decoded on demand and no file handle is kept open.
     }

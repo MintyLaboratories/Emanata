@@ -4,24 +4,31 @@ import android.app.Application
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.Button
+import android.widget.TextView
 import androidx.core.widget.NestedScrollView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
-import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import minty.emanata.R
 import minty.emanata.ai.AiOutcome
+import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.OfflineDownloads
 import minty.emanata.ai.PageEnhancer
 import minty.emanata.ai.ReaderAi
+import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.TwoPage
@@ -32,6 +39,7 @@ import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -140,7 +148,21 @@ class ViewerActivityAiPaceTest {
     }
 
     /** The bar showing now, if any. */
-    private fun shownNote(viewer: ViewerActivity) = viewer.aiPaceNote?.takeIf { it.isShownOrQueued }
+    private fun shownNote(viewer: ViewerActivity): View? = viewer.findViewById<View>(R.id.viewer_note).takeIf { viewer.note.shown }
+
+    /** The buttons of the bar showing now, in order. */
+    private fun buttons(viewer: ViewerActivity): List<Button> =
+        shownNote(viewer)!!.findViewById<ViewGroup>(R.id.viewer_note_buttons).let { row -> (0 until row.childCount).map { row.getChildAt(it) as Button } }
+
+    private fun tap(viewer: ViewerActivity, label: Int) {
+        buttons(viewer).single { it.text.toString() == context.getString(label) }.performClick()
+        idle()
+    }
+
+    /** The labels of the bar's buttons, in order. */
+    private fun labels(viewer: ViewerActivity) = buttons(viewer).map { it.text.toString() }
+
+    private fun strings(vararg ids: Int) = ids.map(context::getString)
 
     @Test
     fun aChainThatCannotKeepUpIsToldAfterTenDweltPagesAndTheActionOpensTheSheetAtAi() {
@@ -151,10 +173,10 @@ class ViewerActivityAiPaceTest {
         read(viewer, 11..11, ms = 0)
         assertNotNull(shownNote(viewer))
         val note = shownNote(viewer)!!
-        assertEquals(viewer.resources.getQuantityString(R.plurals.ai_pace_note, 10, 10, 10), note.view.findViewById<android.widget.TextView>(com.google.android.material.R.id.snackbar_text).text.toString())
-        assertEquals(ViewerActivity.AI_PACE_NOTE_MS, note.duration)
+        assertEquals(viewer.resources.getQuantityString(R.plurals.ai_pace_note, 10, 10, 10), note.findViewById<TextView>(R.id.viewer_note_text).text.toString())
+        assertEquals(strings(R.string.ai_off_folder, R.string.ai_pace_action), labels(viewer))
 
-        val sheet = openSheetFrom(viewer, note)
+        val sheet = openSheetFrom(viewer)
         val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
         val scroll = heading.parent.parent as NestedScrollView
         assertEquals(heading.top, scroll.scrollY)
@@ -167,15 +189,15 @@ class ViewerActivityAiPaceTest {
         // At half height the sheet would end its scroll with the heading below the half shown.
         val viewer = open(book("Sample v01.cbz")).get()
         read(viewer, 0..11)
-        val sheet = openSheetFrom(viewer, shownNote(viewer)!!)
+        val sheet = openSheetFrom(viewer)
         assertEquals(BottomSheetBehavior.STATE_EXPANDED, sheet.behavior.state)
         assertHeadingShown(sheet)
     }
 
-    /** Taps [note]'s action: the reader settings sheet it opens, laid out and scrolled. */
-    private fun openSheetFrom(viewer: ViewerActivity, note: Snackbar): BottomSheetDialog {
-        note.view.findViewById<Button>(com.google.android.material.R.id.snackbar_action).performClick()
-        idle()
+    /** Taps the bar's AI settings: the reader settings sheet it opens, laid out and scrolled. */
+    private fun openSheetFrom(viewer: ViewerActivity): BottomSheetDialog {
+        tap(viewer, R.string.ai_pace_action)
+        assertNull("the sheet takes the bar's place", shownNote(viewer))
         val sheet = ShadowDialog.getShownDialogs().filterIsInstance<BottomSheetDialog>().last { it.shownBy(viewer) }
         assertTrue(sheet.isShowing)
         val heading = sheet.findViewById<View>(R.id.sheet_ai_section)!!
@@ -215,7 +237,7 @@ class ViewerActivityAiPaceTest {
         val first = open(book("Sample v01.cbz"))
         read(first.get(), 0..11)
         assertNotNull(shownNote(first.get()))
-        first.get().aiPaceNote!!.dismiss()
+        first.get().note.dismiss()
         idle()
         // Ten more pages of the same chain: quiet.
         read(first.get(), 12..22)
@@ -308,7 +330,7 @@ class ViewerActivityAiPaceTest {
         val viewer = open(book("Sample v01.cbz")).get()
         read(viewer, 0..11)
         assertNotNull(shownNote(viewer))
-        viewer.aiPaceNote!!.dismiss()
+        viewer.note.dismiss()
         idle()
         val other = ModelCatalog.forStep(AiStep.UPSCALE).first { it.id != ModelCatalog.DEFAULT_UPSCALE }
         prefs.setAiModel(AiStep.UPSCALE, other.id)
@@ -392,5 +414,122 @@ class ViewerActivityAiPaceTest {
         assertNull(shownNote(c.get()))
         read(c.get(), 22..22, ms = 0)
         assertNotNull(shownNote(c.get()))
+    }
+
+    /** Reads until the bar shows, then changes settings by [change] with the reader out of focus. */
+    private fun toldThen(name: String, change: () -> Unit): ViewerActivity {
+        ViewerActivity.forgetKeepUp()
+        now += AiKeepUp.QUIET_MS
+        val c = open(book(name))
+        read(c.get(), 0..11)
+        assertNotNull(name, shownNote(c.get()))
+        c.windowFocusChanged(false)
+        change()
+        idle()
+        c.windowFocusChanged(true)
+        idle()
+        return c.get()
+    }
+
+    @Test
+    fun theBarGoesOnceSettingsSwitchedItOffOrChangedTheModels() {
+        assertNull("the warning off", shownNote(toldThen("Sample v01.cbz") { prefs.aiPaceWarn = false }))
+        prefs.aiPaceWarn = true
+        assertNull("other models", shownNote(toldThen("Sample v02.cbz") { prefs.setAiModel(AiStep.UPSCALE, null) }))
+        prefs.setAiModel(AiStep.UPSCALE, ModelCatalog.DEFAULT_UPSCALE)
+        assertNotNull("another setting", shownNote(toldThen("Sample v03.cbz") { prefs.aiDot = true }))
+    }
+
+    /** A book in [folder], beside others there. */
+    private fun bookIn(folder: File, name: String, pages: Int = 24): File = File(folder, name).also { book(name, pages).copyTo(it) }
+
+    private fun runs(viewer: ViewerActivity) = viewer.aiChainRun()!!.isNotEmpty()
+
+    @Test
+    fun turnOffForThisFolderStopsAiForItsBooksOnly() {
+        val folder = tmp.newFolder("series")
+        val viewer = open(bookIn(folder, "Sample v01.cbz")).get()
+        assertTrue(runs(viewer))
+        read(viewer, 0..11)
+        tap(viewer, R.string.ai_off_folder)
+        assertNull(shownNote(viewer))
+        assertEquals(AiPicks.NONE, Library(context).folderAiPicks(folder.path))
+        assertFalse(runs(viewer))
+        assertTrue("AI processing stays on", Prefs(context).aiEnabled)
+        assertFalse("another book of the folder", runs(open(bookIn(folder, "Sample v02.cbz", pages = 12)).get()))
+        assertTrue("a book elsewhere", runs(open(book("Other v01.cbz")).get()))
+    }
+
+    @Test
+    fun aBookWithItsOwnModelsIsTurnedOffAlone() {
+        val folder = tmp.newFolder("series")
+        val file = bookIn(folder, "Sample v01.cbz")
+        val library = Library(context)
+        val id = BookIds.find(file)!!
+        val other = ModelCatalog.forStep(AiStep.UPSCALE).first { it.id != ModelCatalog.DEFAULT_UPSCALE }
+        library.setAiPicks(BookRef(id, file.path), AiPicks.NONE.with(AiStep.UPSCALE, other.id))
+        val viewer = open(file).get()
+        read(viewer, 0..11)
+        assertEquals(strings(R.string.ai_off_book, R.string.ai_pace_action), labels(viewer))
+        tap(viewer, R.string.ai_off_book)
+        assertEquals(AiPicks.NONE, library.aiPicks(id))
+        assertNull("its folder stays as it was", library.folderAiPicks(folder.path))
+        assertFalse(runs(viewer))
+        // Of other pages: a book like this one is this book.
+        assertTrue(runs(open(bookIn(folder, "Sample v02.cbz", pages = 12)).get()))
+    }
+
+    @Test
+    fun aDocumentOfAnotherAppIsTurnedOffAlone() {
+        // Handed over: kept in the cache, in no folder of the user's.
+        val dir = File(context.cacheDir, "handed").apply { mkdirs() }
+        val file = File(dir, "Sample v01.cbz").also { book("Sample v01.cbz").copyTo(it, overwrite = true) }
+        val viewer = open(file).get()
+        read(viewer, 0..11)
+        assertEquals(strings(R.string.ai_off_book, R.string.ai_pace_action), labels(viewer))
+        tap(viewer, R.string.ai_off_book)
+        assertFalse(runs(viewer))
+        assertNull(Library(context).folderAiPicks(dir.path))
+    }
+
+    @Test
+    fun theBarSitsAboveTheBottomBarAndKeepsItsTaps() {
+        val viewer = open(book("Sample v01.cbz")).get()
+        read(viewer, 0..11)
+        val note = shownNote(viewer)!!
+        val bottom = viewer.findViewById<View>(R.id.viewer_bottom)
+        val root = viewer.findViewById<View>(R.id.viewer_root)
+        assertEquals(View.VISIBLE, bottom.visibility)
+        assertTrue("laid out", note.height > 0)
+        assertTrue("${note.y + note.height} over ${bottom.top}", note.y + note.height <= bottom.top)
+        // Its text, away from the buttons: neither a page turned nor the bars hidden.
+        val text = note.findViewById<View>(R.id.viewer_note_text)
+        val at = IntArray(2).also(text::getLocationInWindow)
+        val origin = IntArray(2).also(root::getLocationInWindow)
+        val x = (at[0] - origin[0] + text.width / 2).toFloat()
+        val y = (at[1] - origin[1] + text.height / 2).toFloat()
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(now, now, action, x, y, 0)
+            assertTrue(root.dispatchTouchEvent(e))
+            e.recycle()
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_000))
+        assertEquals(11, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        assertEquals(View.VISIBLE, bottom.visibility)
+        assertNotNull("still shown", shownNote(viewer))
+        // Unanswered, it goes.
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ReaderNote.SHOW_MS))
+        assertNull(shownNote(viewer))
+        assertEquals(View.GONE, note.visibility)
+    }
+
+    @Test
+    fun anotherBookOpenedTakesTheBarAway() {
+        val c = open(book("Sample v01.cbz"))
+        read(c.get(), 0..11)
+        assertNotNull(shownNote(c.get()))
+        c.newIntent(Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book("Sample v02.cbz").absolutePath))
+        assertNull(shownNote(c.get()))
     }
 }

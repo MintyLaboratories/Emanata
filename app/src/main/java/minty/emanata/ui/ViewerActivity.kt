@@ -64,13 +64,13 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.sidesheet.SideSheetDialog
 import com.google.android.material.slider.Slider
-import com.google.android.material.snackbar.Snackbar
 import minty.emanata.R
 import minty.emanata.ai.AiChain
 import minty.emanata.ai.AiLoad
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.AiSuggestion
 import minty.emanata.ai.BookShape
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.DownloadFailure
@@ -86,6 +86,7 @@ import minty.emanata.ai.PageEnhancer
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.ReaderAi
 import minty.emanata.compact.OutputMarks
+import minty.emanata.data.AiSuggest
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -260,6 +261,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var btnPrevChapter: ImageButton
     private lateinit var btnNextChapter: ImageButton
     private lateinit var hint: TextView
+
+    /** The bar with buttons: AI can't keep up ([aiSampled]), a model suggested ([showSuggestion]). */
+    internal lateinit var note: ReaderNote
+        private set
+    private lateinit var noteView: View
     private lateinit var seekScrim: View
     private lateinit var seekPanel: RecyclerView
     private lateinit var brightnessPill: View
@@ -483,6 +489,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The direction the open book's contents suggest, when "Detect reading direction" looked. */
     private var detection: DirectionDetection.Detected? = null
 
+    /** The direction found for the open book too late to turn it ([detectAfterOpen]): its next open reads in it. */
+    private var detectionNext: DirectionDetection.Detected? = null
+
     /** True while [readingDir] is [detection]'s rather than a setting's. */
     private var detectedActive = false
 
@@ -575,7 +584,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * later, and page decodes. Tests wait for it so no late result lands mid-run.
      */
     internal fun openSettled(): Boolean =
-        listOf(openJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob).none { it?.isActive == true } &&
+        listOf(openJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, suggestJob).none { it?.isActive == true } &&
             adapter?.decoding != true
 
     /** True while the open book's scans (sizes, seams, slices) or a page decode run; for benchmarks. */
@@ -587,6 +596,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * ([startScans]), so they never compete with the first page's read and decode.
      */
     private var scansReleased = false
+
+    /** [scansReleased], for tests. */
+    internal val scansStarted: Boolean get() = scansReleased
 
     /** Starts the open book's scans should no page show within [SCAN_HOLD_MS]. */
     private val releaseScans = Runnable { startScans() }
@@ -966,6 +978,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         stopAutoScroll()
         openJob?.cancel()
         closeSource(keepLock = true)
+        note.release()
         deleteCropSource()
         readerAi.close()
         file = null
@@ -1009,6 +1022,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         endNext = findViewById(R.id.end_next)
         endPrev = findViewById(R.id.end_prev)
         hint = findViewById(R.id.viewer_hint)
+        noteView = findViewById(R.id.viewer_note)
+        note = ReaderNote(noteView, onGone = ::showSuggestion)
         seekScrim = findViewById(R.id.seek_scrim)
         seekPanel = findViewById(R.id.seek_panel)
         seekPanel.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
@@ -1027,11 +1042,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         brightnessText = findViewById(R.id.brightness_text)
         brightnessBar = findViewById(R.id.brightness_bar)
         vertical.layoutManager = LinearLayoutManager(this)
-        // Any relayout (rotation, the card's buttons, the bars) places the card and the hint again.
+        // Any relayout (rotation, the card's buttons, the bars) places what floats over the page again, from the bottom up.
         findViewById<View>(R.id.viewer_root).addOnLayoutChangeListener { root, _, _, _, _, _, _, _, _ ->
+            placeSeekPanel()
+            placeNote(root.height)
             placeEndCard(root.height)
             placeHint(root.height)
-            placeSeekPanel()
             placeAiDot()
         }
     }
@@ -1085,20 +1101,37 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seekPanel.translationY = (limit - gap - seekPanel.bottom).toFloat()
     }
 
-    /** Puts the end card at [EndCard.top] in a root [rootHeight] tall, above the bottom bar while it shows. */
+    /** Puts [note]'s bar just above the preview strip or the bottom bar while one shows, else above the bottom of a root [rootHeight] tall. */
+    private fun placeNote(rootHeight: Int) {
+        if (noteView.visibility != View.VISIBLE) return
+        val gap = resources.getDimensionPixelSize(R.dimen.reader_hint_gap)
+        val limit = when {
+            seekPanel.visibility == View.VISIBLE -> seekPanel.top + seekPanel.translationY.toInt()
+            bottomBar.visibility == View.VISIBLE -> bottomBar.top
+            else -> rootHeight
+        }
+        noteView.translationY = (limit - gap - noteView.bottom).toFloat()
+    }
+
+    /** Where the end card and the hint must end in a root [rootHeight] tall: above [note]'s bar, which stays put under a finger, else the bottom bar, while it shows. */
+    private fun floorOver(rootHeight: Int): Int = when {
+        noteView.visibility == View.VISIBLE -> noteView.top + noteView.translationY.toInt()
+        bottomBar.visibility == View.VISIBLE -> bottomBar.top
+        else -> rootHeight
+    }
+
+    /** Puts the end card at [EndCard.top] in a root [rootHeight] tall, above what shows at the bottom ([floorOver]). */
     private fun placeEndCard(rootHeight: Int) {
         if (endCard.visibility != View.VISIBLE) return
         val margin = resources.getDimensionPixelSize(R.dimen.end_card_margin)
-        val limit = if (bottomBar.visibility == View.VISIBLE) bottomBar.top else rootHeight
-        endCard.translationY = (EndCard.top(rootHeight, endCard.height, margin, limit) - endCard.top).toFloat()
+        endCard.translationY = (EndCard.top(rootHeight, endCard.height, margin, floorOver(rootHeight)) - endCard.top).toFloat()
     }
 
-    /** Puts the hint just above the bottom bar while it shows, else above the bottom of a root [rootHeight] tall. */
+    /** Puts the hint just above what shows at the bottom of a root [rootHeight] tall ([floorOver]). */
     private fun placeHint(rootHeight: Int) {
         if (hint.visibility != View.VISIBLE) return
         val gap = resources.getDimensionPixelSize(R.dimen.reader_hint_gap)
-        val limit = if (bottomBar.visibility == View.VISIBLE) bottomBar.top else rootHeight
-        hint.translationY = (limit - gap - hint.bottom).toFloat()
+        hint.translationY = (floorOver(rootHeight) - gap - hint.bottom).toFloat()
     }
 
     private fun loadPrefs() {
@@ -1183,9 +1216,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 sizesJob?.cancel()
                 seamsJob?.cancel()
                 seamsJob = null
+                suggestJob?.cancel()
             } else {
                 val src = source
-                if (src != null && book != null) scanSizes(book, src)
+                if (src != null && book != null) {
+                    scanSizes(book, src)
+                    if (scansReleased) suggestAi(book, src)
+                }
             }
             checkSeams()
         }
@@ -1433,6 +1470,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         hideHintNow()
         backPage = -1
         detection = null
+        detectionNext = null
         slices = null
         slicesChecked = false
         layoutPicked = false
@@ -1811,7 +1849,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * read first (read with the library's facts, through its own file handle, and kept for
      * them), then a wraparound cover's front half its barcode and text agree on. The book turns to the direction found
      * while the reader is still where it opened and has not chosen one; otherwise the
-     * finding waits for the next open.
+     * finding waits for the next open ([detectionNext]).
      */
     private fun detectAfterOpen(book: File, src: PageSource, before: BookDirection.Contents) {
         val openedAt = currentIndex
@@ -1841,8 +1879,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 ensureActive()
                 DirectionDetection.withCover(contents, front)
             }
-            if (source !== src || file != book || choices != directionChoices || currentIndex != openedAt) return@launch
+            if (source !== src || file != book || choices != directionChoices) return@launch
             if (!prefs.detectDirection || folderDirection() || found == detection) return@launch
+            if (currentIndex != openedAt) {
+                detectionNext = found
+                return@launch
+            }
             detection = found
             showDetection()
             noteDetection()
@@ -1853,6 +1895,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun closeSource(keepLock: Boolean = false) {
         // No page shows turned until the next book's: the screen goes back to the reader's own orientation.
         if (!keepLock) imageTurn.release(spreadRotation.user)?.let { requestedOrientation = it }
+        suggestJob?.cancel()
+        suggestJob = null
+        suggestFor = null
+        // Its buttons act on the book closed here.
+        note.dismiss()
         lateDetectionJob?.cancel()
         lateDetectionJob = null
         repackJob?.cancel()
@@ -2206,7 +2253,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]). */
+    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]), and judges it for a model to suggest. */
     private fun startScans() {
         if (scansReleased) return
         scansReleased = true
@@ -2215,6 +2262,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val book = file ?: return
         scanSizes(book, src)
         checkSeams()
+        suggestAi(book, src)
     }
 
     /** Runs [block] once the next frame is drawn, should [src] still be the book open. */
@@ -2900,6 +2948,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val nextFile = stripAheadFile ?: return
         val boundary = finished.pageCount
 
+        // Its buttons act on the chapter just read.
+        suggestFor = null
+        detectionNext = null
+        note.dismiss()
         // The chapter just read is done: record it before moving on.
         currentIndex = (boundary - 1).coerceAtLeast(0)
         onPageChanged()
@@ -2960,6 +3012,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seek.progress = pageToItem(currentIndex)
         onPageChanged()
         prepareStripAhead()
+        suggestAi(nextFile, next)
     }
 
     /**
@@ -3700,10 +3753,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun applyFullscreen(enabled: Boolean) = Immersive.apply(window, enabled)
 
-    /** Back from a dialog, sheet or menu, the bars hide again in fullscreen. */
+    /** Back from a dialog, sheet or menu, the bars hide again in fullscreen, and a suggestion that waited for it shows. */
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && prefs.fullscreen) applyFullscreen(true)
+        note.hold(!hasFocus)
+        if (hasFocus) showSuggestion()
     }
 
     private fun toggleBars() {
@@ -4115,6 +4170,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         syncSheet()
         followDownloads.run()
         Immersive.follow(dialog).show()
+        // The sheet covers the bar, and changes what its buttons act on.
+        note.dismiss()
         if (section != null) {
             val heading = view.findViewById<View>(section)
             // Once laid out, where the heading's place is known.
@@ -4175,7 +4232,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 listOf(R.id.btn_wide_nothing to WidePages.NOTHING, R.id.btn_wide_orientation to WidePages.ORIENTATION, R.id.btn_wide_image to WidePages.IMAGE),
                 { prefs.widePages }
             ) { setWidePages(it) },
-            Segments(R.id.sheet_ai_scope, listOf(R.id.btn_ai_book to true, R.id.btn_ai_default to false), { aiOwn() != null }) { setAiOwn(it) },
+            Segments(
+                R.id.sheet_ai_scope,
+                listOf(R.id.btn_ai_book to AiScope.BOOK, R.id.btn_ai_folder to AiScope.FOLDER, R.id.btn_ai_default to AiScope.DEFAULT),
+                { aiScope() }
+            ) { setAiScope(it) },
             Segments(R.id.sheet_ai_kind, listOf(R.id.btn_ai_manga to ChainKind.MANGA, R.id.btn_ai_other to ChainKind.OTHER), { aiKind() }) { setAiKind(it) }
         )
     }
@@ -4321,15 +4382,36 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** This book's own AI picks; null when it follows a default chain. */
+    /** Whose AI picks the open book goes by: its own, its folder's or a default chain's. */
+    private enum class AiScope { BOOK, FOLDER, DEFAULT }
+
+    private fun aiScope(): AiScope = when {
+        aiOwn() != null -> AiScope.BOOK
+        aiOfFolder() != null -> AiScope.FOLDER
+        else -> AiScope.DEFAULT
+    }
+
+    /** This book's own AI picks; null when it follows its folder's or a default chain. */
     private fun aiOwn(): AiPicks? = bookId?.let { library.aiPicks(it) }
 
-    /** The folder whose books a default chain picked in the sheet applies to; none for another app's document. */
+    /** The AI picks of the book's folder; null when it has none of its own. */
+    private fun aiOfFolder(): AiPicks? = aiKindFolder()?.let(library::folderAiPicks)
+
+    /** The folder whose books the models or a default chain picked in the sheet apply to; none for another app's document. */
     private fun aiKindFolder(): String? = favoriteFile()?.parent
 
     /** The default chain the open book runs without picks of its own: its own kind, its folder's, else by its direction on screen. */
-    private fun aiKind(): ChainKind =
-        ChainKind.resolve(bookId?.let(library::chainKind), aiKindFolder()?.let(library::folderChainKind), readingDir == "rtl")
+    private fun aiKind(): ChainKind = aiKindIn(readingDir)
+
+    /** [aiKind] with the book read in [dir]. */
+    private fun aiKindIn(dir: String): ChainKind =
+        ChainKind.resolve(bookId?.let(library::chainKind), aiKindFolder()?.let(library::folderChainKind), dir == "rtl")
+
+    /** [aiKind] as the book's next open has it: in the direction found too late to turn this one ([detectionNext]), if any. */
+    private fun aiKindNext(): ChainKind {
+        val found = detectionNext?.takeIf { prefs.detectDirection && !folderDirection() && slices == null && !tallStripOn() }
+        return aiKindIn(found?.direction?.key ?: readingDir)
+    }
 
     /** [aiKind] of the next chapter laid in behind this one, which reads in this one's direction. */
     private fun stripAheadKind(): ChainKind =
@@ -4338,17 +4420,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True while a default chain picked in the sheet is kept for the book's folder: it has one, and the book has no kind of its own. */
     private fun aiKindForFolder(): Boolean = aiKindFolder() != null && bookId?.let(library::chainKind) == null
 
-    /** The picks the sheet shows: this book's own, else its default chain's from Settings, which run while AI processing is on. */
-    private fun aiShown(): AiPicks = aiOwn() ?: AiPicks.of(prefs, aiKind())
+    /** The picks the sheet shows: those this book goes by ([AiChain.picks]), whether they run now or not. */
+    private fun aiShown(): AiPicks = AiChain.picks(prefs, aiOwn(), aiKind(), aiOfFolder())
 
     /**
      * Shows the AI picks this book runs, each model's download state, whose picks they are, their
-     * load estimate under them and a heavy chain's note ([ModelText.slowNote]); following a
-     * default chain, which one and whether the book or its folder picked it. With Keep it simple
-     * on, the chain's advanced step ([AdvancedSettings.aiStep]) shows only when a model is picked there, as in Settings' summary.
+     * load estimate under them and a heavy chain's note ([ModelText.slowNote]); for its folder's,
+     * the steps picked and the default chain the rest follow ([aiFolderHints]); for a default
+     * chain, which one and whether the book or its folder picked it. With Keep it simple on, the chain's advanced step ([AdvancedSettings.aiStep]) shows only when a model is picked there, as in Settings' summary.
      */
     private fun syncAi(view: View) {
-        val own = aiOwn()
+        val scope = aiScope()
+        val running = AiChain.runs(prefs, aiOwn())
         val picks = aiShown()
         val kind = aiKind()
         val states = ModelDownloads.state.value.states
@@ -4364,28 +4447,42 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         view.findViewById<AiLoadBar>(R.id.ai_load_bar).apply {
             pageMs = load
             // Dimmed while the chain shown does not run, as in Settings.
-            isEnabled = own != null || prefs.aiEnabled
+            isEnabled = running
         }
         view.findViewById<View>(R.id.btn_ai_book).isEnabled = book() != null
-        view.findViewById<View>(R.id.sheet_ai_kind_row).visibility = if (own == null) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.btn_ai_folder).isEnabled = aiKindFolder() != null
+        view.findViewById<View>(R.id.sheet_ai_kind_row).visibility = if (scope == AiScope.DEFAULT) View.VISIBLE else View.GONE
         setGroupEnabled(view.findViewById(R.id.sheet_ai_kind), book() != null || aiKindFolder() != null)
         view.findViewById<MaterialSwitch>(R.id.sheet_ai_kind_folder).apply {
             isChecked = aiKindForFolder()
             isEnabled = book() != null && aiKindFolder() != null
         }
-        val hint = when {
-            own != null -> getString(R.string.ai_scope_book_hint)
-            prefs.aiEnabled -> getString(R.string.ai_scope_default_hint, ModelText.kind(this, kind))
-            else -> getString(R.string.ai_scope_default_off_hint)
+        val hints = when (scope) {
+            AiScope.BOOK -> listOf(getString(if (aiOfFolder()?.ids.isNullOrEmpty()) R.string.ai_scope_book_hint else R.string.ai_scope_book_in_folder_hint))
+            AiScope.FOLDER -> aiFolderHints(kind)
+            AiScope.DEFAULT -> listOfNotNull(getString(R.string.ai_scope_default_hint, ModelText.kind(this, kind)).takeIf { running })
         }
-        val auto = own == null && bookId?.let(library::chainKind) == null && aiKindFolder()?.let(library::folderChainKind) == null
-        val running = own != null || prefs.aiEnabled
-        val notes = listOfNotNull(
-            hint,
+        val auto = scope == AiScope.DEFAULT && bookId?.let(library::chainKind) == null && aiKindFolder()?.let(library::folderChainKind) == null
+        val notes = hints + listOfNotNull(
+            getString(R.string.ai_scope_default_off_hint).takeIf { !running },
             getString(R.string.ai_kind_auto_hint).takeIf { auto },
             ModelText.slowNote(this, prefs.saverAi).takeIf { running && AiChain.slow(load) }
         ) + if (running) refused(picks.models) else emptyList()
         view.findViewById<TextView>(R.id.sheet_ai_hint).text = notes.joinToString("\n")
+    }
+
+    /** What the sheet says of the folder's picks: each step picked with its model, and that the others follow [kind]'s default chain. */
+    private fun aiFolderHints(kind: ChainKind): List<String> {
+        val picks = aiOfFolder()?.ids.orEmpty()
+        if (picks.isEmpty()) return listOf(getString(R.string.ai_scope_folder_empty_hint, ModelText.kind(this, kind)))
+        val named = AiStep.entries.filter { it in picks }.joinToString(", ") { step ->
+            val m = Models.byId(picks[step])?.takeIf { it.step == step }
+            getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let(ModelNames::short) ?: getString(R.string.ai_none))
+        }
+        return listOfNotNull(
+            getString(R.string.ai_scope_folder_hint, named),
+            getString(R.string.ai_scope_folder_rest_hint, ModelText.kind(this, kind)).takeIf { picks.size < AiStep.entries.size }
+        )
     }
 
     /** A line for each of [models] the reader's AI could not open, saying why. */
@@ -4395,11 +4492,33 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The label above each step's picker that can be hidden. */
     private val aiLabels = mapOf(AiStep.ARTIFACTS to R.id.sheet_ai_artifacts_label, AiStep.DESCREEN to R.id.sheet_ai_descreen_label)
 
-    /** Gives this book its own AI picks, starting from its default chain's, or hands it back to the default. */
-    private fun setAiOwn(own: Boolean) {
-        val book = book() ?: return
-        if (own == (aiOwn() != null)) return
-        library.setAiPicks(book, if (own) AiChain.startingPicks(prefs, aiKind()) else null)
+    /**
+     * Makes the open book go by [scope]'s AI picks. This book: its own, starting from what it
+     * runs now. This folder: its own are dropped, and a folder without picks gets a row with
+     * none picked, which changes nothing it runs. Default: its own are dropped, which leaves it
+     * its folder's; the folder's go, for every book in it, once the book has none of its own or
+     * the folder picked none. A folder's picks removed so also turn suggested models down for it.
+     * Picks dropped that ran the only models turn AI processing off ([aiOffIfIdle]).
+     */
+    private fun setAiScope(scope: AiScope) {
+        if (scope == aiScope()) return
+        val book = book()
+        val own = aiOwn()
+        val folder = aiKindFolder()
+        val ofFolder = aiOfFolder()
+        if (scope == AiScope.BOOK) {
+            library.setAiPicks(book ?: return, AiChain.startingPicks(prefs, aiKind(), ofFolder))
+        } else {
+            if (scope == AiScope.FOLDER && folder == null) return
+            if (own != null) library.setAiPicks(book ?: return, null)
+            if (folder != null && scope == AiScope.FOLDER && ofFolder == null) library.setFolderAiPicks(folder, AiPicks())
+            if (folder != null && scope == AiScope.DEFAULT && ofFolder != null) {
+                val picked = ofFolder.ids.isNotEmpty()
+                if (own == null || !picked) library.setFolderAiPicks(folder, null)
+                if (own == null && picked) library.setAiSuggestDeclined(folder, true)
+            }
+            if (own?.pauses == true || (own == null && !ofFolder?.ids.isNullOrEmpty())) aiOffIfIdle()
+        }
         aiChanged()
     }
 
@@ -4474,39 +4593,53 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .showKeepingFullscreen()
     }
 
-    /** The ids of the models both default chains, this book's own picks and [target]'s book's run. */
+    /** The ids of the models both default chains, this book's own picks and its folder's, and [target]'s run. */
     private fun aiChosenIds(target: AiTarget): Set<String> =
-        (ChainKind.entries.map { AiPicks.of(prefs, it) } + listOfNotNull(aiOwn(), target.own?.let { library.aiPicks(it.id) }))
+        (ChainKind.entries.map { AiPicks.of(prefs, it) } +
+            listOfNotNull(aiOwn(), aiOfFolder(), target.own?.let { library.aiPicks(it.id) }, target.folder?.let(library::folderAiPicks)))
             .flatMap { it.ids.values }.filterNotNull().toSet()
 
-    /** Where picks go: book [own]'s own picks, else [kind]'s default chain. */
-    private data class AiTarget(val own: BookRef?, val kind: ChainKind)
+    /** Where picks go: book [own]'s own picks, else [folder]'s, else [kind]'s default chain. */
+    private data class AiTarget(val own: BookRef?, val folder: String?, val kind: ChainKind)
 
-    /** Where picks made now go: this book's own picks while it has them, else the default chain it runs. */
-    private fun aiTarget(): AiTarget = AiTarget(book()?.takeIf { aiOwn() != null }, aiKind())
+    /** Where picks made now go: the picks this book goes by ([aiScope]). */
+    private fun aiTarget(): AiTarget = aiScope().let { scope ->
+        AiTarget(book()?.takeIf { scope == AiScope.BOOK }, aiKindFolder()?.takeIf { scope == AiScope.FOLDER }, aiKind())
+    }
 
     /**
-     * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its default
-     * chain. Picking a model while AI processing is off turns it on for both default chains,
-     * the other steps' picks kept; leaving no model in either default chain turns it off. With
-     * [download], a model not downloaded starts downloading.
+     * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its
+     * folder's, else its default chain; the other steps' picks are kept. Picking a model for a
+     * chain that waits while AI processing is off turns that on, for both default chains and
+     * every folder's picks; None there turns it off once nothing is left to run ([aiOffIfIdle]).
+     * With [download], a model not downloaded starts downloading.
      */
     private fun pickAi(step: AiStep, id: String?, target: AiTarget, download: Boolean) {
         val book = target.own
         val own = book?.let { library.aiPicks(it.id) }
         if (book != null && own != null) {
             library.setAiPicks(book, own.with(step, id))
+            if (own.pauses) switchAi(id)
+        } else if (target.folder != null) {
+            library.setFolderAiPicks(target.folder, (library.folderAiPicks(target.folder) ?: AiPicks()).with(step, id))
+            switchAi(id)
         } else {
             prefs.setAiModel(step, id, target.kind)
-            if (id != null) {
-                prefs.aiEnabled = true
-            } else if (prefs.aiEnabled && AiChain.noneChosen(prefs)) {
-                prefs.aiEnabled = false
-            }
+            switchAi(id)
         }
         if (download) (Models.byId(id) as? FileSet)?.let(::downloadPicked)
         aiChanged()
         followDownloads.run()
+    }
+
+    /** Turns AI processing on for model [id] just picked, or off for None ([aiOffIfIdle]). */
+    private fun switchAi(id: String?) {
+        if (id != null) prefs.aiEnabled = true else aiOffIfIdle()
+    }
+
+    /** Turns AI processing off when no default chain, folder or book it runs for picks a model ([AiChain.noneChosen]). */
+    private fun aiOffIfIdle() {
+        if (prefs.aiEnabled && AiChain.noneChosen(prefs, library.pausingAiPicks())) prefs.aiEnabled = false
     }
 
     /** Downloads picked model [m] unless in place, asking first while "AI model downloads" asks ([DownloadAsk]). */
@@ -4583,15 +4716,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         syncSheet()
     }
 
-    /** The bar saying AI can't keep up with the reading pace ([aiSampled]), while it may show; for tests. */
-    internal var aiPaceNote: Snackbar? = null
-        private set
-
     /**
      * Takes an item read as a sample of whether AI keeps up with [chain] ([AiKeepUp]); with an
-     * alert due, says so in a bar whose action opens the sheet at AI processing. Nothing while the
+     * alert due, says so in [note]'s bar, whose buttons turn AI off where the chain is picked
+     * ([aiOffAction]) and open the sheet at AI processing. Nothing while the
      * switch is off ([Prefs.aiPaceWarn]). An alert due while a sheet, dialog or menu is open is
-     * dropped: the window starts over, the hour is not spent.
+     * dropped: the window starts over, the hour is not spent. The bar goes once Settings turned the
+     * switch off or changed the models.
      */
     private fun aiSampled(chain: String, finished: Boolean) {
         val keepUp = keepUpOf(this)
@@ -4602,11 +4733,136 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val done = keepUp.sample(chain, finished) ?: return
         if (sheetDialog != null || !hasWindowFocus() || isFinishing) return
         keepUp.shown(chain)
-        val note = Snackbar.make(findViewById(R.id.viewer_root), resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
-            .setAction(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }
-        if (bottomBar.visibility == View.VISIBLE) note.anchorView = bottomBar
-        aiPaceNote = note
-        note.show()
+        val models = aiChainRun()
+        note.show(
+            resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW),
+            listOfNotNull(aiOffAction(), ReaderNote.Action(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }),
+            holds = { prefs.aiPaceWarn && aiChainRun() == models }
+        )
+    }
+
+    /**
+     * The button leaving pages without AI: every book's of the folder without models of its own, or
+     * this book's alone when it has its own or no folder. The picks are kept as None at every step,
+     * AI processing left as it is. Null where neither can be kept.
+     */
+    private fun aiOffAction(): ReaderNote.Action? {
+        val book = book()
+        val folder = aiKindFolder()
+        return when {
+            folder != null && aiOwn() == null -> ReaderNote.Action(R.string.ai_off_folder) {
+                library.setFolderAiPicks(folder, AiPicks.NONE)
+                aiChanged()
+            }
+            book != null -> ReaderNote.Action(R.string.ai_off_book) {
+                library.setAiPicks(book, AiPicks.NONE)
+                aiChanged()
+            }
+            else -> null
+        }
+    }
+
+    /** Judges the open book for a model to suggest ([suggestAi]). */
+    private var suggestJob: Job? = null
+
+    /** The open book's folder once its pages were found worth cleaning up, until the bar can say so ([showSuggestion]). */
+    private var suggestFor: String? = null
+
+    /** The folders this reader suggested a model for, answered or not: once each. */
+    private val suggestedFolders = HashSet<String>()
+
+    /**
+     * Once a late finding of [book]'s direction settled which default chain it runs, judges it by
+     * the starts of a few of its pages ([AiSuggestion]) and suggests cleaning them up. Nothing is
+     * read where nothing may be suggested ([suggestionFolder]).
+     */
+    private fun suggestAi(book: File, src: PageSource) {
+        suggestJob?.cancel()
+        suggestFor = null
+        suggestJob = lifecycleScope.launch {
+            directionSettled()
+            if (source !== src || file != book || suggestionFolder(book, src) == null) return@launch
+            val heads = withContext(AppDispatchers.io) {
+                AiSuggestion.pages(src.pageCount).map { page ->
+                    ensureActive()
+                    src.pageHead(page)
+                }
+            }
+            // Detected again meanwhile ([redetect]).
+            directionSettled()
+            if (source !== src || file != book) return@launch
+            if (!AiSuggestion.worthCleaning(heads)) return@launch
+            suggestFor = suggestionFolder(book, src)
+            showSuggestion()
+        }
+    }
+
+    /** Waits until no detection of the open book's direction runs: one may start another as it ends ([redetect]). */
+    private suspend fun directionSettled() {
+        while (true) (lateDetectionJob?.takeIf { it.isActive } ?: return).join()
+    }
+
+    /**
+     * The folder a model may be suggested for as [book] is read ([suggestible]); null for one this
+     * reader asked about, and for a book whose pages take no AI (PDF), or cost too much to read
+     * now: a solid archive, or while background reads are held back ([Thrift.pausedScans], [sharedHeld]).
+     */
+    private fun suggestionFolder(book: File, src: PageSource): String? {
+        if (src.isVector || !src.cheapSizes || applied.thrift.pausedScans || sharedHeld(book)) return null
+        return aiKindFolder()?.takeIf { it !in suggestedFolders && suggestible(it) }
+    }
+
+    /**
+     * True while the settings and picks leave a cleanup to suggest for [folder], the open book's:
+     * suggestions and AI processing on, suggestions not turned down for it, no models of the
+     * folder's or the book's own, and no artifact removal in the default chain it runs ([aiKindNext]).
+     */
+    private fun suggestible(folder: String): Boolean =
+        prefs.aiSuggest != AiSuggest.OFF && prefs.aiEnabled && !library.aiSuggestDeclined(folder) &&
+            aiOwn() == null && aiOfFolder()?.ids.isNullOrEmpty() &&
+            AiPicks.of(prefs, aiKindNext()).models.none { it.step == AiStep.ARTIFACTS }
+
+    /**
+     * Suggests the cleanup for the folder found ([suggestFor]), if it still holds, in [note]'s bar:
+     * offered, or used at once with Undo ([Prefs.aiSuggest]). It waits while a dialog, the sheet or another bar is up. Use
+     * makes the model the folder's own at its step, the other steps still following the default
+     * chain; No and Undo keep the folder from being asked about again. An offer goes once Settings
+     * leaves nothing to suggest, or another cleanup.
+     */
+    private fun showSuggestion() {
+        val folder = suggestFor ?: return
+        if (note.shown || !hasWindowFocus() || sheetDialog?.isShowing == true || isFinishing) return
+        suggestFor = null
+        val book = file ?: return
+        val src = source ?: return
+        if (suggestionFolder(book, src) != folder) return
+        suggestedFolders += folder
+        val model = AiSuggestion.cleanup(aiKindNext())
+        val was = library.folderAiPicks(folder)
+        fun use() {
+            library.setFolderAiPicks(folder, AiPicks().with(model.step, model.id))
+            aiChanged()
+        }
+        val name = ModelNames.short(model)
+        if (prefs.aiSuggest == AiSuggest.AUTO) {
+            use()
+            note.show(getString(R.string.ai_suggest_used, name), listOf(
+                ReaderNote.Action(R.string.ai_suggest_undo) {
+                    library.setFolderAiPicks(folder, was)
+                    library.setAiSuggestDeclined(folder, true)
+                    aiChanged()
+                }
+            ))
+            return
+        }
+        note.show(getString(R.string.ai_suggest_ask, name), listOf(
+            ReaderNote.Action(R.string.ai_suggest_use, ::use),
+            ReaderNote.Action(R.string.ai_suggest_no) { library.setAiSuggestDeclined(folder, true) },
+            ReaderNote.Action(R.string.ai_suggest_always) {
+                prefs.aiSuggest = AiSuggest.AUTO
+                use()
+            }
+        ), holds = { suggestible(folder) && AiSuggestion.cleanup(aiKindNext()) == model })
     }
 
     /**
@@ -4660,10 +4916,19 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The default chain the reader's AI runs for the open book, or with [ahead] the chapter laid in behind it; null without one. */
     internal fun aiKindRun(ahead: Boolean = false): ChainKind? = (if (ahead) stripAhead else source)?.let { readerAi.kindOf(it.bookKey) }
 
-    /** Tells the reader's AI the default chain each open book runs without picks of its own. */
+    /** The models the reader's AI runs for the open book, or with [ahead] the chapter laid in behind it; null without one. */
+    internal fun aiChainRun(ahead: Boolean = false): List<AiModel>? = (if (ahead) stripAhead else source)?.let { readerAi.chainFor(it.bookKey) }
+
+    /** Tells the reader's AI the default chain each open book runs without picks of its own, and the folder whose picks go over it. */
     private fun aiKinds() {
-        source?.let { readerAi.kind(it.bookKey, aiKind()) }
-        stripAhead?.let { readerAi.kind(it.bookKey, stripAheadKind()) }
+        source?.let {
+            readerAi.kind(it.bookKey, aiKind())
+            readerAi.folder(it.bookKey, aiKindFolder())
+        }
+        stripAhead?.let {
+            readerAi.kind(it.bookKey, stripAheadKind())
+            readerAi.folder(it.bookKey, stripAheadFile?.parent)
+        }
     }
 
     /**
@@ -5551,9 +5816,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** What processes the reader's pages, given its AI: that AI; tests put work they control in its place. */
         @VisibleForTesting
         internal var enhancerOf: (ReaderAi) -> PageEnhancer = { it }
-
-        /** How long the bar saying AI can't keep up shows ([aiSampled]). */
-        const val AI_PACE_NOTE_MS = 8_000
 
         /** Whether AI keeps up with the books read ([aiSampled]): one window for every reader of the application object; tests start a fresh one per case. */
         @Volatile

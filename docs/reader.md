@@ -385,12 +385,13 @@ A hidden page is left out of reading, page counts, the seek strip, page grids an
 
 ### Reader settings sheet
 
-The **reader settings** sheet holds every reading option in three groups:
+The **reader settings** sheet holds every reading option in four groups:
 
 | Group | Options |
 | --- | --- |
 | Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, auto-crop, page gap |
 | Color | filter, brightness, contrast, saturation, night filter |
+| AI processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.
@@ -400,9 +401,19 @@ The **reader settings** sheet holds every reading option in three groups:
 
 When pages are turned faster than AI finishes them, a bar shows at the bottom of the reader for 8 s, over the page without moving it: "AI can't keep up with your reading pace (4 of the last 10 pages)."
 
-- Its **AI settings** button opens the reader settings sheet at full height, scrolled to AI processing, where a lighter chain can be picked for the book or its folder.
+- **Turn off for this folder** shows the folder's books without AI, except books with their own models. In a book with its own models, or one opened from another app, it is **Turn off for this book**.
+- **AI settings** opens the reader settings sheet at full height, scrolled to AI processing, where a lighter chain can be picked for the book or its folder.
 - It comes at most once an hour, unless the models that run change. A note due while a sheet, dialog or menu is open is dropped.
 - Settings → AI processing → **Warn when AI can't keep up** turns it off. Details: [Settings](settings.md#warn-when-ai-cant-keep-up), [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
+
+### Suggested AI models
+
+With AI processing on, opening a book of low-quality JPEG pages that nothing cleans up yet shows a bar: "These JPEG pages may show artifacts. Clean up this folder's books with Emanata Quick?"
+
+- **Use** cleans up every book in the folder, **No** leaves the folder alone for good, **Always** also does the same in other folders from now on, without asking.
+- Used without asking, the bar offers **Undo** instead.
+- The bar waits while a dialog or the sheet is open, and leaves after 8 s.
+- Details and the setting: [Settings](settings.md#suggest-ai-models).
 
 ### Overflow menu
 

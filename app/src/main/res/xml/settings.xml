@@ -451,6 +451,13 @@
             app:key="pref_ai_pace_warn"
             app:summary="@string/pref_ai_pace_warn_desc"
             app:title="@string/pref_ai_pace_warn" />
+        <ListPreference
+            app:defaultValue="ask"
+            app:dependency="pref_ai"
+            app:entries="@array/ai_suggest_entries"
+            app:entryValues="@array/ai_suggest_values"
+            app:key="pref_ai_suggest"
+            app:title="@string/pref_ai_suggest" />
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:key="pref_ai_dot"

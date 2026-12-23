@@ -44,6 +44,7 @@ import minty.emanata.ai.Models
 import minty.emanata.ai.PageLimits
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.UserModels
+import minty.emanata.data.AiSuggest
 import minty.emanata.data.BookCaches
 import minty.emanata.data.CropAnchor
 import minty.emanata.data.Library
@@ -901,6 +902,15 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
         findPreference<ListPreference>(Prefs.KEY_MODEL_ASK)?.summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
             getString(if (p.value == Prefs.MODEL_NEVER) R.string.model_ask_never else R.string.model_ask_ask)
+        }
+        findPreference<ListPreference>(Prefs.KEY_AI_SUGGEST)?.summaryProvider = Preference.SummaryProvider<ListPreference> { p ->
+            getString(
+                when (AiSuggest.of(p.value)) {
+                    AiSuggest.ASK -> R.string.pref_ai_suggest_ask
+                    AiSuggest.AUTO -> R.string.pref_ai_suggest_auto
+                    AiSuggest.OFF -> R.string.pref_ai_suggest_off
+                }
+            )
         }
         val manager = findPreference<Preference>("ai_models")
         manager?.setOnPreferenceClickListener {

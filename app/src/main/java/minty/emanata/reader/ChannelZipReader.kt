@@ -88,6 +88,13 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
         }
     }
 
+    override fun readHead(entry: ArchiveEntry, max: Int): ByteArray {
+        val e = native[entry.index]
+        if (remote == null || !atPlace(e)) return super.readHead(entry, max)
+        // Deflated data that does not compress is a little longer than what it holds.
+        return openAtPlace(remote, e, entry.path, most = max.toLong() + DEFLATE_SLACK_BYTES).use { BitmapUtils.readHead(it, max) }
+    }
+
     /** True when [e] is read at its place ([openAtPlace]): stored or deflated, not encrypted, where the directory says. */
     private fun atPlace(e: ZipArchiveEntry): Boolean =
         (e.method == ZipEntry.STORED || e.method == ZipEntry.DEFLATED) && !e.generalPurposeBit.usesEncryption() &&
@@ -96,14 +103,16 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
     /**
      * [e]'s data read at its place on the share ([RemoteChannel.streamAt]), its local header
      * with it: no shared position or buffer, so entries opened at once neither wait on nor
-     * spoil each other. Deflated data is inflated as it streams.
+     * spoil each other. Deflated data is inflated as it streams. Only the first [most] bytes of
+     * the data, as stored, are fetched and read.
      */
-    private fun openAtPlace(remote: RemoteChannel, e: ZipArchiveEntry, path: String): InputStream {
+    private fun openAtPlace(remote: RemoteChannel, e: ZipArchiveEntry, path: String, most: Long = Long.MAX_VALUE): InputStream {
         val at = e.localHeaderOffset
+        val length = minOf(e.compressedSize, most)
         // The local name and extra field are as long as the directory's, or a little longer (Info-ZIP's
         // timestamps): header and data in one fetch, the stream reaching LOCAL_SLACK_BYTES past the guess.
         val guess = LOCAL_BYTES + (e.rawName?.size ?: 0) + e.centralDirectoryExtra.size
-        val first = remote.streamAt(at, guess + LOCAL_SLACK_BYTES + e.compressedSize)
+        val first = remote.streamAt(at, guess + LOCAL_SLACK_BYTES + length)
         val data = try {
             val head = ByteArray(LOCAL_BYTES)
             readFully(first, head, path)
@@ -112,10 +121,10 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
             val skip = (b.getShort(26).toInt() and 0xFFFF) + (b.getShort(28).toInt() and 0xFFFF)
             if (skip <= guess + LOCAL_SLACK_BYTES - LOCAL_BYTES) {
                 readFully(first, ByteArray(skip), path)
-                Bounded(first, e.compressedSize)
+                Bounded(first, length)
             } else {
                 first.close()
-                remote.streamAt(at + LOCAL_BYTES + skip, e.compressedSize)
+                remote.streamAt(at + LOCAL_BYTES + skip, length)
             }
         } catch (t: Throwable) {
             first.close()
@@ -187,5 +196,8 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
         /** How much longer than the directory's a local name and extra field may be and still come in the first fetch. */
         const val LOCAL_SLACK_BYTES = 1024
         const val INFLATE_BUFFER_BYTES = 64 * 1024
+
+        /** How much longer than what it holds [readHead] takes deflated data to be at most. */
+        const val DEFLATE_SLACK_BYTES = 1024
     }
 }

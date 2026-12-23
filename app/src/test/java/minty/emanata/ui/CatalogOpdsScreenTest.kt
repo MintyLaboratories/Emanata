@@ -282,6 +282,8 @@ class CatalogOpdsScreenTest {
 
     private fun comic(i: Int) = server.book("urn:$i", "Book $i", server.stream("/p/{pageNumber}"))
 
+    private fun novel(i: Int) = server.book("urn:$i", "Novel $i", server.file("/f/$i", "application/epub+zip"))
+
     /** Serves a list at [path], a page after another, each of the entries [pages] gives it. */
     private fun pages(path: String, vararg pages: String) = web.on("books.example", "/opds$path") { r ->
         val p = r.requestUrl!!.queryParameter("p")?.toInt() ?: 0
@@ -290,6 +292,53 @@ class CatalogOpdsScreenTest {
     }
 
     private fun foot() = (grid.adapter as CatalogAdapter).currentList.lastOrNull()?.foot
+
+    private fun emptyText() = screen.findViewById<TextView>(R.id.catalog_empty_text).takeIf { screen.findViewById<View>(R.id.catalog_empty).isShown }?.text?.toString()
+
+    private fun asked(path: String) = web.paths("books.example").count { it.startsWith(path) }
+
+    @Test
+    fun pagesWithoutAComicArePassedOver() {
+        pages("/first", novel(1) + novel(2), comic(3) + comic(4))
+        pages("/middle", comic(1), novel(2), comic(3))
+        server.feed("", "Books", server.place("First", "/first"), server.place("Middle", "/middle"))
+        add()
+        launch()
+        tap("First")
+        assertEquals(listOf("Book 3", "Book 4"), titles())
+        assertNull(emptyText())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        tap("Middle")
+        idleUntil("the last page") { titles() == listOf("Book 1", "Book 3") }
+        settle()
+        assertNull(foot())
+    }
+
+    @Test
+    fun aListOfOtherBooksIsGoneThroughAFewPagesAtATime() {
+        pages("/novels", *Array(7) { novel(it) }, comic(7), *Array(6) { novel(it + 8) }, comic(14))
+        server.feed("", "Books", server.place("Novels", "/novels"))
+        add()
+        launch()
+        tap("Novels")
+        assertEquals("Nothing to read so far", emptyText())
+        assertEquals(5, asked("/opds/novels"))
+        val on = screen.findViewById<TextView>(R.id.catalog_retry)
+        assertTrue(on.isShown)
+        assertEquals("Keep looking", on.text)
+        on.performClick()
+        idleUntil("the comic behind them") { titles() == listOf("Book 7") }
+        idleUntil("the pages after it") { foot() == CatalogAdapter.Foot.HELD }
+        assertEquals(13, asked("/opds/novels"))
+        val cell = grid.findViewHolderForAdapterPosition(1)!!.itemView
+        assertEquals("Nothing more to read so far", cell.findViewById<TextView>(R.id.catalog_more_text).text)
+        cell.findViewById<View>(R.id.catalog_more_retry).performClick()
+        idleUntil("the last comic") { titles() == listOf("Book 7", "Book 14") }
+        settle()
+        assertNull(foot())
+        assertEquals("each page once", 15, asked("/opds/novels"))
+    }
 
     @Test
     fun aRefreshThatFailsSaysSoInAListThatGoesOn() {

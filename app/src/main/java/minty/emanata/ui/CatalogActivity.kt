@@ -9,6 +9,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
@@ -248,6 +249,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             level.entries.isNullOrEmpty() || level.filter.isNotBlank() -> null
             level.loading && level.hasMore -> CatalogAdapter.Foot.LOADING
             level.failure != null && level.hasMore -> CatalogAdapter.Foot.FAILED
+            level.held -> CatalogAdapter.Foot.HELD
             level.cut -> CatalogAdapter.Foot.CUT
             else -> null
         }
@@ -257,7 +259,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             showHighlight(entries)
             grid.post(::goOn)
         }
-        progress.isVisible = level.loading && level.entries == null
+        progress.isVisible = level.loading && level.entries.isNullOrEmpty()
         findViewById<View>(R.id.catalog_pending).isVisible = model.following || model.isLooking
         findViewById<TextView>(R.id.catalog_pending_text).setText(if (model.isLooking) R.string.catalog_looking_up else R.string.catalog_following)
         if (level.entries !== copiesOf) {
@@ -300,13 +302,17 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     /** Says why nothing is listed. */
     private fun renderEmpty(level: CatalogModel.Level, entries: List<CatalogEntry>) {
         val failure = level.failure
-        empty.isVisible = entries.isEmpty() && !(level.loading && level.entries == null)
+        empty.isVisible = entries.isEmpty() && !(level.loading && level.entries.isNullOrEmpty())
         if (!empty.isVisible) return
-        findViewById<View>(R.id.catalog_retry).isVisible = failure != null
+        findViewById<Button>(R.id.catalog_retry).apply {
+            isVisible = failure != null || level.held
+            setText(if (level.held) R.string.catalog_look_on else R.string.retry)
+        }
         findViewById<View>(R.id.catalog_edit).isVisible = Remotes.share(model.share)?.kind == ShareKind.OPDS && (needsForm(failure) || failure is NotOpds)
         findViewById<ImageView>(R.id.catalog_empty_icon).setImageResource(if (failure != null) R.drawable.ic_cloud_off else R.drawable.ic_search)
         findViewById<TextView>(R.id.catalog_empty_text).text = when {
             failure != null -> textOf(failure)
+            level.held -> getString(R.string.catalog_held_empty)
             level.filter.isNotBlank() || level.query != null -> getString(R.string.empty_search)
             else -> getString(R.string.catalog_nothing)
         }

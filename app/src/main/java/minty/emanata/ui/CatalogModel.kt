@@ -67,6 +67,10 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var failure: Throwable? = null
             internal set
 
+        /** True when the last [MAX_BARREN] pages had nothing the app can read: the list goes on only as asked ([retry]). */
+        var held = false
+            internal set
+
         /** True when the next [retry] is for the rest of the list, not for all of it. */
         internal var forRest = false
 
@@ -202,7 +206,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         if (level.entries == null && !level.loading && level.failure == null) load(level)
     }
 
-    /** Asks the network again for what failed, all of the list or its rest. */
+    /** Asks the network again for what failed, all of the list or its rest; for more of a list [Level.held]. */
     fun retry() {
         Remotes.retry(share)
         load(top, more = top.forRest && top.hasMore)
@@ -217,7 +221,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** Asks for the next page of the level shown, when it has one and nothing is under way. */
     fun more() {
         val level = top
-        if (level.hasMore && !level.loading && level.failure == null) load(level, more = true)
+        if (level.hasMore && !level.loading && !level.held && level.failure == null) load(level, more = true)
     }
 
     /** Goes to [place]. */
@@ -286,6 +290,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         level.job?.cancel()
         level.loading = true
         level.failure = null
+        level.held = false
         level.forRest = more
         changed()
         level.job = viewModelScope.launch {
@@ -303,23 +308,39 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
                     findLinked(level, kept, sure = false)
                 }
             }
-            val ref = level.goesOn
-            if (ref == null) {
+            if (level.goesOn == null) {
                 // Its key does not tell where it is listed: what is kept is all there is.
                 level.loading = false
                 changed()
                 return@launch
             }
-            val from = if (more) level.next else null
-            val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(ref, from) } } }
+            val asked = ask(level)
             asked.onSuccess { page ->
-                add(level, page, more)
                 val folder = page.folder
                 if (!opened && level.key == null && folder != null) openOnly(level, folder)
             }.onFailure { level.failure = it }
             level.loading = false
             changed()
             asked.getOrNull()?.let { page -> findLinked(level, page.folder, sure = true) }
+        }
+    }
+
+    /**
+     * Adds the next page of [level], or its first unless [Level.forRest]; and while a page has
+     * only what the app can't read, the one after it, up to [MAX_BARREN]. The last one asked for.
+     */
+    private suspend fun ask(level: Level): Result<FeedPage> {
+        var barren = 0
+        while (true) {
+            val ref = level.goesOn!!
+            val from = if (level.forRest) level.next else null
+            val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(ref, from) } } }
+            val page = asked.getOrNull() ?: return asked
+            if (add(level, page, more = level.forRest) || !level.hasMore) return asked
+            level.forRest = true
+            level.held = ++barren == MAX_BARREN
+            if (level.held) return asked
+            changed()
         }
     }
 
@@ -359,7 +380,8 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
     private suspend fun opened(entry: CatalogEntry.Book, page: Int) = Opening(entry, page, withContext(AppDispatchers.io) { copyOf(pathOf(entry)) })
 
-    private fun add(level: Level, page: FeedPage, more: Boolean) {
+    /** Puts [page] in place of what [level] lists, or with [more] after it; false when that adds nothing. */
+    private fun add(level: Level, page: FeedPage, more: Boolean): Boolean {
         val before = if (more) level.entries.orEmpty() else emptyList()
         val all = LinkedHashMap<Any, CatalogEntry>()
         for (e in before + page.entries) all.putIfAbsent(if (e is CatalogEntry.Book) e.folder to e.book.name else e, e)
@@ -370,9 +392,12 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         if (!more) level.isFolder = level.query == null && page.folder?.whole == true
         if (!more) level.facets = page.facets
         level.goesOn = page.ref ?: level.goesOn
-        // A list that names the same next page again, or adds nothing, would never end.
-        level.next = page.next?.takeIf { it != level.next || !more }?.takeIf { entries.size > before.size && entries.size < CatalogStore.MAX_BOOKS }
+        val adds = entries.size > before.size
+        // A list that names the same next page again, or the same entries, would never end.
+        level.next = page.next?.takeIf { it != level.next || !more }
+            ?.takeIf { (adds || page.leftOut && page.entries.isEmpty()) && entries.size < CatalogStore.MAX_BOOKS }
         level.cut = page.cut || (page.next != null && entries.size >= CatalogStore.MAX_BOOKS)
+        return adds
     }
 
     private fun changed() = changes.update { it + 1 }
@@ -393,5 +418,8 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
     private companion object {
         const val LEVELS = "levels"
+
+        /** The most pages in a row without anything the app can read that are asked for by themselves. */
+        const val MAX_BARREN = 5
     }
 }

@@ -136,7 +136,7 @@ data class Facet(val group: String, val title: String, val ref: String, val acti
  * One page of a list: [next] tells where it goes on, null at its end; [total] how many items
  * it has in all, -1 when not told. With [cut] there are more than the catalog lists. [folder]
  * holds its books, when it has any. [ref] is where the list goes on when that is not the ref
- * asked for. [facets] are its other orders and parts.
+ * asked for. [facets] are its other orders and parts. With [leftOut] the page has items the app can't read, not among [entries].
  */
 data class FeedPage(
     val title: String?,
@@ -146,7 +146,8 @@ data class FeedPage(
     val cut: Boolean = false,
     val folder: CatalogFolder? = null,
     val ref: String? = null,
-    val facets: List<Facet> = emptyList()
+    val facets: List<Facet> = emptyList(),
+    val leftOut: Boolean = false
 )
 
 /** A top of a catalog: where browsing and searching start, at [ref]. */

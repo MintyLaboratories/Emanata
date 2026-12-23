@@ -36,7 +36,7 @@ The numbers that decide which engine, size or quality a page gets.
 | `Jp2.MAX_PREVIEW_RATIO`, `QUICK_LEVELS` | 16, 3 | A JPEG 2000 page whose coarsest usable level holds more than this many times its preview's pixels, with fewer than this many levels skipped, has no quick preview | 3 levels leave 1/64 of the page's pixels. No recorded measurement |
 | `QuickPreviews.JP2_SPARE` | 3 | How many more JPEG 2000 pages of a book may lack a quick preview than have one before no more are read for theirs | No recorded measurement |
 | `IccProfile.MAX_BYTES` | 4 MB | Larger color profiles are not used | No recorded measurement |
-| `Avif.MAX_PIXELS`, `Decoders.MAX_JXL_PIXELS` | 40 MP | Larger AVIF and JPEG XL images are refused, so the 50 MP cap never applies to them | Memory: their decoders hold the whole image. No recorded measurement |
+| `Avif.MAX_PIXELS`, `Decoders.MAX_JXL_PIXELS` | 40 MP | Larger AVIF and JPEG XL images are refused, so the 50 MP cap never applies to them. Compact leaves larger pages in their own format | Memory: their decoders hold the whole image. No recorded measurement |
 | `Target.MAX_OUTPUT_PIXELS`, `MAX_OUTPUT_SIDE` | 26.2 MP, 16,384 px | The largest page drawn as one bitmap; larger ones are drawn in bands where the layout allows, else reduced | Platform limits: 100 MiB per drawn bitmap; largest texture side |
 | `Target.BASE_PIXELS`, `BASE_DECODE_PIXELS` | 4 MP, 16 MP | Size of the stand-in under a page drawn in bands, and the largest source it is decoded from; larger ones are sampled down | Memory: 16 MB as ARGB. No recorded measurement |
 | `Decoders.REGION_DETAIL_PIXELS` | 16 MP | Above this a page's zoom detail is read a rectangle at a time where the format allows, not decoded whole | No recorded measurement |

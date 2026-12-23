@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.reader.Decoders
 import minty.emanata.reader.IccProfile
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
@@ -114,9 +115,14 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         return this
     }
 
-    /** [page] made smaller without changing a pixel; null to keep it. */
+    /**
+     * [page] made smaller without changing a pixel; null to keep it, as one over the most
+     * pixels the reader shows of a JPEG XL ([Decoders.MAX_JXL_PIXELS]), which it shows as it is.
+     */
     fun compact(page: ByteArray): Made? {
         seen.remove()
+        val size = PageProbe.sizeOf(page)
+        if (size != null && size[0].toLong() * size[1] > Decoders.MAX_JXL_PIXELS) return null
         val made = when (PageProbe.formOf(page)) {
             PageForm.JPEG -> transcode(page, EFFORT_TRANSCODE)
             PageForm.LOSSLESS -> losslessIn(page)

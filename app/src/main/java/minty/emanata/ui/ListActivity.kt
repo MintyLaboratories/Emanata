@@ -2927,7 +2927,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun books(entries: List<BookEntry>, keep: (String) -> Boolean = { true }, loose: Boolean = false, then: (List<String>, List<File>) -> Unit) {
         if (rebuildWalk?.isActive == true) return
         rebuildWalk = lifecycleScope.launch {
-            val books = entries.filter { !it.isDir }.map { it.file }
+            // Versions of a book have a row each and one file.
+            val books = entries.filter { !it.isDir }.map { it.file }.distinct()
             val folders = entries.filter { it.isDir }.map { it.file }
             val unread = ArrayList<String>()
             var images = emptyList<File>()

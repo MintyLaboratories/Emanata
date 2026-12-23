@@ -664,7 +664,9 @@ object Thumbs {
 
     private fun findCover(dir: File, depth: Int): File? {
         val files = dir.listFiles()?.filterNot(HiddenNames::isHidden) ?: return null
-        files.firstOrNull { it.isFile && Formats.typeOf(it.name) == EntryType.IMAGE }?.let { return it }
+        files.filter { it.isFile && Formats.typeOf(it.name) == EntryType.IMAGE }
+            .minWithOrNull(compareBy(NaturalOrder) { it.name })
+            ?.let { return it }
         files.filter { it.isFile && Formats.isOpenable(it.name) }
             .minWithOrNull(compareBy(NaturalOrder) { it.name })
             ?.let { return it }

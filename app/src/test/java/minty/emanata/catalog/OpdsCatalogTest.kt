@@ -6,6 +6,7 @@ import minty.emanata.catalog.FakeOpds.Companion.image
 import minty.emanata.catalog.FakeOpds.Companion.zip
 import minty.emanata.data.BookIds
 import minty.emanata.net.FakeWeb
+import minty.emanata.net.NetPolicy
 import minty.emanata.net.OpdsAddress
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
@@ -133,6 +134,43 @@ class OpdsCatalogTest {
         // Listed again from its start, the rest is still known.
         page(ref)
         assertEquals(kept.books.map { it.name }, share.store.get(key)!!.books.map { it.name })
+    }
+
+    @Test
+    fun theNextChapterIsFoundWhereTheListGoesOn() {
+        server.feed("", "Books", server.place("All", "/all"))
+        server.feed("/all", "All", server.place("Series", "/series"))
+        web.on("books.example", "/opds/series") { r ->
+            val p = r.requestUrl!!.queryParameter("page")?.toInt() ?: 1
+            // The third page names no book the app can read.
+            val entries = (p * 2 - 1..minOf(p * 2, 7)).joinToString("") { server.book("urn:$it", "Ch $it", server.file("/f/$it", if (p == 3) "application/epub+zip" else "application/zip")) }
+            MockResponse().setBody(server.document("Series", entries, if (p < 4) """<link rel="next" type="application/atom+xml" href="?page=${p + 1}"/>""" else ""))
+        }
+        val share = serve()
+        val ref = refTo(page(refTo(page(first), "All")), "Series")
+        val key = page(ref).folder!!.key
+        fun after(n: Int) = Remotes.siblings(path(key, "Ch $n.cbz"))!!.map { it.substringAfterLast('/').removeSuffix(".cbz") }
+        web.asked.clear()
+        assertEquals("one with a next is not asked about", listOf("Ch 1", "Ch 2"), after(1))
+        assertEquals(emptyList<Any>(), web.asked)
+        // Under None it has to do with what is known.
+        NetPolicy.rules = NetPolicy.rules.copy(meteredNone = true)
+        CatalogShare.metered(true)
+        assertEquals(listOf("Ch 1", "Ch 2"), after(2))
+        assertEquals(emptyList<Any>(), web.asked)
+        CatalogShare.metered(false)
+        assertEquals(listOf("Ch 1", "Ch 2", "Ch 3", "Ch 4"), after(2))
+        assertEquals(listOf("/opds/series?page=2"), web.paths("books.example"))
+        assertEquals("the book open is known on", "Ch 2.cbz", Remotes.cachedStat(path(key, "Ch 2.cbz"))?.name)
+        // Listed again from its start, it goes on after the last one known.
+        page(ref)
+        web.asked.clear()
+        assertEquals(listOf("Ch 1", "Ch 2", "Ch 3", "Ch 4", "Ch 7"), after(4))
+        assertEquals(listOf("/opds/series?page=3", "/opds/series?page=4"), web.paths("books.example"))
+        assertNull(share.store.get(key)!!.next)
+        web.asked.clear()
+        assertEquals("the last one", "Ch 7", after(7).last())
+        assertEquals(emptyList<Any>(), web.asked)
     }
 
     @Test

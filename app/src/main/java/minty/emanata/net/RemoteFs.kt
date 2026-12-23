@@ -48,6 +48,9 @@ interface RemoteFs : Closeable {
     /** Notes that the file of book [path] has Book ID [id], as a copy of it told ([identity]). */
     fun copied(path: String, id: BookId) {}
 
+    /** Finds out what follows book [path] where that is not known yet: the last one known of a list that goes on ([siblings]). */
+    fun listOn(path: String) {}
+
     /** The books read on from one to the next around book [path], in order; null when they are its folder's by name. Asks nothing. */
     fun siblings(path: String): List<String>? = null
 

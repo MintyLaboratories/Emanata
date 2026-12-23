@@ -54,8 +54,11 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
      */
     fun page(ref: String, next: String? = null): FeedPage {
         val page = catalog.page(ref, next)
-        val folder = page.folder ?: return page
-        val books = synchronized(store) { keep(folder, first = next == null) }
+        val folder = page.folder ?: return page.also {
+            // A later page without books: the list goes on after it all the same.
+            if (next != null) synchronized(store) { kept(ref)?.takeIf { it.next == next }?.let { store.put(it.copy(next = page.next)) } }
+        }
+        val books = synchronized(store) { keep(folder, page.next, first = next == null) }
         val byIdentity = books.associateBy { it.identity }
         return page.copy(
             folder = folder.copy(books = books),
@@ -63,8 +66,8 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         )
     }
 
-    /** Keeps [folder], one page of its list, the [first] or a later one, with what is kept of the others. Its books under their names. */
-    private fun keep(folder: CatalogFolder, first: Boolean): List<CatalogBook> {
+    /** Keeps [folder], one page of its list, the [first] or a later one, with what is kept of the others; [goesOn] is where the list goes on after it. Its books under their names. */
+    private fun keep(folder: CatalogFolder, goesOn: String?, first: Boolean): List<CatalogBook> {
         val kept = store.get(folder.key)
         val listed = kept?.books.orEmpty()
         val known = listed + kept?.past.orEmpty()
@@ -77,8 +80,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
             first -> books + listed.filter { it.identity !in now }
             else -> listed.mapTo(HashSet()) { it.identity }.let { before -> listed.map { now[it.identity] ?: it } + books.filter { it.identity !in before } }
         }
+        val next = if (kept == null || kept.whole || all.lastOrNull()?.identity in now) goesOn else kept.next
         val past = if (catalog.refOf(folder.key) != null) emptyList() else all.mapTo(HashSet()) { it.identity }.let { still -> known.filter { it.identity !in still } }
-        store.put(folder.copy(books = all, past = past, forgot = kept?.forgot == true))
+        store.put(folder.copy(books = all, next = next, past = past, forgot = kept?.forgot == true))
         relisted++
         return books
     }
@@ -196,6 +200,17 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     override fun copied(path: String, id: BookId) = store.copied(path.substringBefore('/'), path.substringAfter('/'), id)
 
+    override fun listOn(path: String) {
+        val (key, name) = path.split('/').takeIf { it.size == 2 } ?: return
+        repeat(MAX_LISTED_ON) {
+            val folder = store.get(key) ?: return
+            if (folder.follows != Follows.AS_LISTED || folder.books.lastOrNull { it.closed == null }?.name != name) return
+            val next = folder.next ?: return
+            page(folder.ref ?: return, next)
+            if (store.get(key)?.next == next) return
+        }
+    }
+
     override fun siblings(path: String): List<String>? {
         val key = path.substringBefore('/')
         val folder = store.get(key) ?: return null
@@ -244,6 +259,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     companion object {
         private const val MAX_LANDED = 256
         private const val APART_CHARS = 8
+
+        /** The most pages of a list asked for at once to find what follows a book ([listOn]). */
+        private const val MAX_LISTED_ON = 5
 
         /** How long a book's file refused counts as refused: 1 min. */
         private const val REFUSED_NS = 60_000_000_000L

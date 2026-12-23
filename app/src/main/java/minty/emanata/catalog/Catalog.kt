@@ -83,7 +83,8 @@ enum class Follows {
  * Books listed together, shown as folder [key] (a name for paths) of the catalog, called [title].
  * Unless [whole], its list goes on: these are some of its books. With [alone] a single one is the
  * place itself. [ref] is where it is listed, for a catalog whose keys do not tell
- * ([Catalog.refOf]); it holds no key of the catalog's address ([Veil]). [past] are books listed
+ * ([Catalog.refOf]), and [next] where its list goes on after the last of [books], null when that
+ * is not known; neither holds a key of the catalog's address ([Veil]). [past] are books listed
  * there before, those gone last first: they keep their names, and may still be read. With [forgot]
  * there were more than are kept.
  */
@@ -95,6 +96,7 @@ data class CatalogFolder(
     val whole: Boolean = true,
     val alone: Boolean = false,
     val ref: String? = null,
+    val next: String? = null,
     val past: List<CatalogBook> = emptyList(),
     val forgot: Boolean = false
 )

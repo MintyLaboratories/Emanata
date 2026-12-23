@@ -91,7 +91,7 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
     private fun unveiled(text: String) = veil.off(text)
 
     private fun json(folder: CatalogFolder) = JSONObject()
-        .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name).put("whole", folder.whole).put("alone", folder.alone).putOpt("ref", folder.ref)
+        .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name).put("whole", folder.whole).put("alone", folder.alone).putOpt("ref", folder.ref).putOpt("next", folder.next)
         .put("books", json(folder.books)).put("past", json(folder.past)).put("forgot", folder.forgot)
 
     private fun json(books: List<CatalogBook>) = JSONArray().also { out -> books.forEach { out.put(json(it)) } }
@@ -113,7 +113,7 @@ class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), p
         fun ref(name: String) = if (o.has(name)) o.getString(name) else null
         return CatalogFolder(
             o.getString("key"), unveiled(o.getString("title")), books("books"), Follows.valueOf(o.getString("follows")),
-            o.getBoolean("whole"), o.getBoolean("alone"), ref("ref"), books("past"), o.getBoolean("forgot")
+            o.getBoolean("whole"), o.getBoolean("alone"), ref("ref"), ref("next"), books("past"), o.getBoolean("forgot")
         )
     }
 

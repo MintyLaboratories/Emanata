@@ -28,7 +28,7 @@ class CatalogStoreTest {
             CatalogBook("b.cbz", "B", "id-b", null, -1, 8, 0, BookPages.Each("https://b.example/p/{pageNumber}", "jpg", 4), null, Closed.PRIVATE),
             CatalogBook("c.cbz", "C", "id-c")
         ),
-        Follows.AS_LISTED, whole = false, ref = "run:https://b.example/f",
+        Follows.AS_LISTED, whole = false, ref = "run:https://b.example/f", next = "https://b.example/f?page=2",
         past = listOf(CatalogBook("d.cbz", "D", "id-d", "https://b.example/d.cbz", fileId = "00000000000000ab"))
     )
 

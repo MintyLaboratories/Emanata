@@ -511,8 +511,21 @@ object Remotes {
         quietly(path) { it.copied(relOf(path), id) }
     }
 
-    /** The books read on from one to the next around the one at [path] ([RemoteFs.siblings]). Asks nothing. */
-    fun siblings(path: String): List<String>? = quietly(path) { fs -> fs.siblings(relOf(path)) }?.map { rootOf(idOf(path)!!) + "/" + it }
+    /**
+     * The books read on from one to the next around the one at [path] ([RemoteFs.siblings]). For the
+     * last one known of a list that goes on, its catalog is asked for more first ([RemoteFs.listOn]);
+     * what is known has to do when that fails.
+     */
+    fun siblings(path: String): List<String>? {
+        if (!isCatalog(path)) return null
+        val id = idOf(path)!!
+        runCatching {
+            catalog(id) { fs -> asked { fs.listOn(relOf(path)) } }
+            // The book open now stays known by all that opening it told.
+            if (cachedStat(path) == null) stat(path)
+        }
+        return quietly(path) { fs -> fs.siblings(relOf(path)) }?.map { rootOf(id) + "/" + it }
+    }
 
     /** What [block] knows of the catalog book at [path] without asking; null off catalogs, or while its catalog cannot be opened. */
     private fun <T> quietly(path: String, block: (RemoteFs) -> T?): T? {

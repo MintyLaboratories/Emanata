@@ -433,6 +433,24 @@ class ViewerActivityKeepsPlaceTest {
     }
 
     @Test
+    fun aSwipeOnATallLastPageThatDriftsAtFirstOpensTheNextBook() {
+        prefs.fit = "width"
+        val next = book("b.cbz", List(3) { 140 })
+        val viewer = launch(book("a.cbz", listOf(140, 1000)), page = 1)
+        viewer.awaitImage()
+        val list = viewer.pager().getChildAt(0)
+        val t = SystemClock.uptimeMillis()
+        fun send(at: Long, action: Int, x: Float, y: Float) = list.dispatchTouchEvent(MotionEvent.obtain(t, t + at, action, x, y, 0))
+        send(0, MotionEvent.ACTION_DOWN, 260f, 235f)
+        send(16, MotionEvent.ACTION_MOVE, 259f, 230f)
+        for (i in 1..20) send(16L + 16L * i, MotionEvent.ACTION_MOVE, 259f - 10 * i, 230f)
+        assertTrue("panned by the drift", viewer.image().panned)
+        send(352, MotionEvent.ACTION_UP, 59f, 230f)
+        pass(500)
+        assertEquals(next.absolutePath, viewer.opened())
+    }
+
+    @Test
     fun panningAZoomedLastPageToItsEdgeDoesNotOpenTheNextBook() {
         val next = book("b.cbz", List(3) { 140 })
         val viewer = launch(book("a.cbz", List(3) { 140 }), page = 2)

@@ -5354,7 +5354,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * nothing to act on; swiping there now just rolls into the next chapter. Strips
      * read downward, so their version of the gesture is a flick upward — and it only
      * has to catch the gap before the next chapter's pages have been laid in. Either way a swipe
-     * counts only from where the chapter ended (or started) already, and none that panned the page.
+     * counts only from where the chapter ended (or started) already, and none that panned the page its way.
      */
     private val overSwipeListener = object : RecyclerView.OnItemTouchListener {
         private var startX = 0f
@@ -5383,14 +5383,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     val along = if (upright) -dy else if (readingDir == "rtl") dx else -dx
                     val across = if (upright) abs(dx) else abs(dy)
                     if (tracking && along > across * 2 && along > swipeMinPx() &&
-                        autoAdvance() && fromEnd && atChapterEnd() && !pannedAt(rv, startX, startY)
+                        autoAdvance() && fromEnd && atChapterEnd() && !pannedAt(rv, startX, startY, upright)
                     ) {
                         openNextChapter()
                     }
                     // Backward: rightward in a paged book (leftward in RTL), a flick down top to bottom.
                     // A zoomed page panned on past its edge hands the drag back, pan included.
                     if (tracking && e.actionMasked == MotionEvent.ACTION_UP && -along > across * 2 &&
-                        -along > swipeMinPx() && fromStart && atChapterStart() && !pannedAt(rv, startX, startY)
+                        -along > swipeMinPx() && fromStart && atChapterStart() && !pannedAt(rv, startX, startY, upright)
                     ) {
                         backAtStart()
                     }
@@ -5406,13 +5406,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         override fun onRequestDisallowInterceptTouchEvent(disallow: Boolean) = Unit
     }
 
-    /** True when the page under ([x], [y]) in [rv] was panned during the current gesture. */
-    private fun pannedAt(rv: RecyclerView, x: Float, y: Float): Boolean =
-        rv.findChildViewUnder(x, y)?.let { anyPanned(it) } == true
+    /** True when the current gesture panned the page under ([x], [y]) in [rv] up or down ([upright]), or sideways ([ZoomImageView.pannedAlong]). */
+    private fun pannedAt(rv: RecyclerView, x: Float, y: Float, upright: Boolean): Boolean =
+        rv.findChildViewUnder(x, y)?.let { anyPanned(it, upright) } == true
 
-    private fun anyPanned(v: View): Boolean = when (v) {
-        is ZoomImageView -> v.panned
-        is ViewGroup -> (0 until v.childCount).any { anyPanned(v.getChildAt(it)) }
+    private fun anyPanned(v: View, upright: Boolean): Boolean = when (v) {
+        is ZoomImageView -> v.pannedAlong(upright)
+        is ViewGroup -> (0 until v.childCount).any { anyPanned(v.getChildAt(it), upright) }
         else -> false
     }
 

@@ -156,12 +156,21 @@ class ZoomImageView @JvmOverloads constructor(
     /** A pan flung by the finger glides on, with inertia, until it stops or meets an edge. */
     var flingEnabled = false
 
-    /**
-     * True once this gesture panned the page itself: only such a drag flings, and a swipe
-     * that began as one is no swipe toward another page or chapter.
-     */
+    /** True once this gesture panned the page itself: only such a drag flings. */
     var panned = false
         private set
+
+    /** How far this gesture panned the page, back and forth added up, in the view's own axes. */
+    private var pannedX = 0f
+    private var pannedY = 0f
+
+    /**
+     * True once this gesture panned the page by more than the touch slop up or down the screen
+     * ([upright]), or sideways: it is then no swipe that way toward another page or chapter.
+     */
+    fun pannedAlong(upright: Boolean): Boolean =
+        abs(if (upright) TurnFrame.deviceY(turn, pannedX, pannedY) else TurnFrame.deviceX(turn, pannedX, pannedY)) > touchSlop
+
     private val scroller = OverScroller(context)
 
     /** When the glide [scrollPage] started ends, in animation time; 0 while none runs. */
@@ -1648,6 +1657,8 @@ class ZoomImageView @JvmOverloads constructor(
                 stopFling()
                 startPlace = null
                 panned = false
+                pannedX = 0f
+                pannedY = 0f
                 activePointer = event.getPointerId(0)
                 lastX = event.x
                 lastY = event.y
@@ -1706,7 +1717,13 @@ class ZoomImageView @JvmOverloads constructor(
                 if (room) {
                     panned = true
                     matrix.postTranslate(if (roomX(dx)) dx else 0f, if (roomY(dy)) dy else 0f)
+                    // Still as they were before the move.
+                    val fromX = values[Matrix.MTRANS_X]
+                    val fromY = values[Matrix.MTRANS_Y]
                     clamp()
+                    matrix.getValues(values)
+                    pannedX += abs(values[Matrix.MTRANS_X] - fromX)
+                    pannedY += abs(values[Matrix.MTRANS_Y] - fromY)
                     applyMatrix()
                 }
             } else if (dragsHere && verticalDrag != null && axis == AxisLock.NONE && !pinched) {

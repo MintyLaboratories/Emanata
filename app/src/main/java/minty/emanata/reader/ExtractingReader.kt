@@ -13,7 +13,8 @@ import kotlin.concurrent.withLock
  * front to back: an entry asked for unpacks every entry from where the last read stopped
  * up to it, and each is kept as a file under [dir], so it is read from there afterwards.
  * An entry the pass went by without keeping (its file since deleted) is unpacked anew
- * from the archive. Entries kept by an earlier reader of the same [dir] count as read.
+ * from the archive. One entry on the way that cannot be read is gone by too. Entries kept by
+ * an earlier reader of the same [dir] count as read.
  * Closing closes [inner], then tells [onClosed]; the kept files stay, for the cache to trim.
  */
 class ExtractingReader(
@@ -51,10 +52,17 @@ class ExtractingReader(
             kept(entry)?.let { return it.inputStream().use(block) }
             val at = stored.indexOfFirst { it.index == entry.index }
             if (at < next) return inner.read(entry, block)
+            var failed = false
             while (next <= at) {
                 val e = stored[next]
-                // Kept already by an earlier reader: the pass goes by without writing it again.
-                if (kept(e) == null) keep(e) else inner.read(e) { }
+                try {
+                    // Kept already by an earlier reader: the pass goes by without writing it again.
+                    if (kept(e) == null) keep(e) else inner.read(e) { }
+                } catch (x: IOException) {
+                    // A second one in the same read: the archive itself may be out of reach.
+                    if (next == at || failed) throw x
+                    failed = true
+                }
                 next++
             }
         }

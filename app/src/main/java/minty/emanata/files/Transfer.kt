@@ -2,6 +2,7 @@ package minty.emanata.files
 
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.util.FileUtils
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -16,6 +17,8 @@ import java.util.concurrent.CancellationException
  * a move that copies (between spaces, or between the device's drives) also reads each
  * copy back and compares its CRC-32 with the source's before the source is deleted: only what was copied, so whatever came into a
  * folder meanwhile stays, and the folder with it. A move within one space is a rename.
+ * Two spaces may show one place (a share, and a share of a folder in it): an item that goes
+ * as what it would replace is set aside is that item, and both stay as they were.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
  * even around the folder itself. [progress] hears bytes done of the total, reading back
  * included; [alive] going false cancels at the next piece.
@@ -38,6 +41,9 @@ class Transfer(
 
     /** The source's files and folders copied so far, folders before what they hold. */
     private val copied = ArrayList<String>()
+
+    /** The first file copied; null when there was none. */
+    private var firstFile: String? = null
 
     /** The side names this transfer made, kept from [sweep] until it ends. */
     private val sides = ArrayList<String>()
@@ -87,7 +93,7 @@ class Transfer(
             discard(to, part)
             throw e
         }
-        commit(to, part, targetDir, name, existing != null)
+        commit(to, part, targetDir, name, existing != null) { if (mayBeOne(source, targetDir, move)) checkApart(from, source, name) }
         if (!move) return Result(target)
         return Result(target, sourceLeft = !removeCopied(from))
     }
@@ -160,13 +166,32 @@ class Transfer(
         return Result(target)
     }
 
-    /** Renames the complete copy [part] to [name], setting aside what it replaces until then. */
-    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean) {
+    /**
+     * Whether [source] may be in [targetDir] too, reached another way. Taken not to be, so that a
+     * finished copy never hangs on asking for it again: an online catalog's book, and what is
+     * copied from a share to the device, which deletes no source.
+     */
+    private fun mayBeOne(source: String, targetDir: String, move: Boolean): Boolean =
+        !Remotes.isCatalog(source) && (move || !Remotes.isRemote(source) || Remotes.isRemote(targetDir))
+
+    /**
+     * Fails when [source] went from [space] as the item [name] was set aside: they are one, or
+     * that item holds it, reached another way.
+     */
+    private fun checkApart(space: FileSpace, source: String, name: String) {
+        if (space.stat(source) == null) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
+        // A server may go on listing what went past it; opening it tells.
+        firstFile?.let { path -> space.open(path).use { it.read() } }
+    }
+
+    /** Renames the complete copy [part] to [name], setting aside what it replaces until then; [whileAside] throws to have that back. */
+    private fun commit(space: FileSpace, part: String, targetDir: String, name: String, replace: Boolean, whileAside: () -> Unit) {
         val target = child(targetDir, name)
         val old = if (replace) sideName(space, targetDir, name, OLD) else null
         try {
             if (old != null) check(space.rename(target, old)) { "Could not set $target aside" }
             try {
+                if (old != null) whileAside()
                 check(space.rename(part, target)) { "Could not rename $part" }
             } catch (e: Throwable) {
                 if (old != null) runCatching { space.rename(old, target) }
@@ -206,6 +231,7 @@ class Transfer(
         if (!node.isDirectory) {
             copyFile(from, source, node, to, target, verify)
             copied += source
+            if (firstFile == null) firstFile = source
             return
         }
         to.mkdir(target)
@@ -306,8 +332,8 @@ class Transfer(
         /** True when [name] may be a side name ([sweep]): cheap, for listings. */
         fun isSideName(name: String): Boolean = name.startsWith('.') && (name.endsWith(".$PART") || name.endsWith(".$OLD") || name.endsWith(".$KEPT"))
 
-        /** [name]'s side name of [kind], made at [stamp]. */
-        internal fun sideName(name: String, kind: String, stamp: String): String = ".$name.$stamp.$kind"
+        /** [name]'s side name of [kind], made at [stamp]; a long [name] is cut short in it ([FileUtils.aside]). */
+        internal fun sideName(name: String, kind: String, stamp: String): String = ".${FileUtils.aside(name)}.$stamp.$kind"
 
         /** A name for [name]'s copy under way or its setting aside in [dir], hidden, free in [space], and kept from [sweep] until [release]. */
         internal fun claimSideName(space: FileSpace, dir: String, name: String, kind: String, stamp: String): String {
@@ -330,7 +356,7 @@ class Transfer(
         /**
          * Puts right what transfers that never finished (the app was stopped) left in folder
          * [dir], listed as [names]: a copy under way is deleted; an item set aside goes back
-         * under its name when nothing took it, else is deleted, or, set aside by [ShareUpload],
+         * under its name (a long one as cut short) when nothing took it, else is deleted, or, set aside by [ShareUpload],
          * gets a free name once [SHARE_COPY_AGE_MS] old. Side names in use, or made in the last
          * [SWEEP_AGE_MS] ([SHARE_COPY_AGE_MS] for a copy under way on a share), stay. True when
          * anything changed. Blocking I/O.
@@ -349,7 +375,8 @@ class Transfer(
             }
             var changed = false
             for (side in left.filter { it.kind == PART }) changed = attempt { space.delete(side.path) } || changed
-            for ((name, set) in left.filter { it.kind != PART }.groupBy { it.name }) {
+            for ((aside, set) in left.filter { it.kind != PART }.groupBy { it.name }) {
+                val name = names.firstOrNull { FileUtils.aside(it) == aside } ?: aside
                 val target = child(dir, name)
                 // Unknown whether the name is free: all stay, for a later sweep.
                 val free = runCatching { space.stat(target) == null }.getOrNull() ?: continue
@@ -411,7 +438,7 @@ class Transfer(
             val base = numbered?.groupValues?.get(1) ?: stem
             var n = (numbered?.groupValues?.get(2)?.toIntOrNull() ?: 1) + 1
             while (true) {
-                val candidate = "$base ($n)$ext"
+                val candidate = FileUtils.named(base, " ($n)$ext", name)
                 if (!taken(candidate)) return candidate
                 n++
             }

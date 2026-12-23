@@ -666,9 +666,15 @@ class Library(context: Context) {
      * Forgets the favorites, history and bookmarks under [root]: folders there, and books last
      * seen there. A book with a copy elsewhere ([BookIds.elsewhere]) keeps them, seen at the copy.
      */
-    fun removeListsUnder(root: String) {
-        val there = seenAt().filterValues { under(it.path, root) }.keys
-        val copies = BookIds.elsewhere(there, root)
+    fun removeListsUnder(root: String) = removeListsUnder(root) { emptyMap() }
+
+    /** The books anything is kept for that were last seen at [root], a file or folder, or below it. */
+    fun seenUnder(root: String): Set<BookId> = seenAt().filterValues { under(it.path, root) }.keys
+
+    /** [removeListsUnder], but for the books [again] tells the paths of, there still or anew. */
+    private fun removeListsUnder(root: String, again: (Set<BookId>) -> Map<BookId, String>) {
+        val there = seenUnder(root)
+        val copies = BookIds.elsewhere(there, root) + again(there)
         synchronized(LOCK) {
             if (copies.isNotEmpty()) {
                 val books = readObject(KEY_BOOKS)
@@ -685,12 +691,28 @@ class Library(context: Context) {
     }
 
     /**
-     * After a file or folder was deleted (or replaced) by the app: forgets what is kept for
+     * After a file or folder was deleted by the app: forgets what is kept for
      * folders there, and the favorites, history and bookmarks of books last seen there. What
      * else books keep (read marks, hidden pages, their own settings) stays with their IDs,
      * for copies elsewhere.
      */
     fun removePathsUnder(root: String) {
+        removeFoldersUnder(root)
+        removeListsUnder(root)
+        BookIds.removed(root)
+    }
+
+    /**
+     * After the app put another item in place of the one at [root], a file or folder: as
+     * [removePathsUnder], but the books the Book ID index finds there now keep their lists.
+     */
+    fun replacedUnder(root: String) {
+        removeFoldersUnder(root)
+        removeListsUnder(root) { BookIds.within(it, root) }
+    }
+
+    /** Forgets what is kept for the folders at [root] and below it. */
+    private fun removeFoldersUnder(root: String) {
         synchronized(LOCK) {
             for (key in FOLDER_KEYS) {
                 val old = readObject(key)
@@ -699,8 +721,6 @@ class Library(context: Context) {
                 sp.edit().putString(key, kept.toString()).apply()
             }
         }
-        removeListsUnder(root)
-        BookIds.removed(root)
     }
 
     // ---------------- per-folder reader layouts ----------------

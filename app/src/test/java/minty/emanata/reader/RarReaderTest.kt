@@ -320,6 +320,55 @@ class RarReaderTest {
             RarReader(file(bytes)).use { r ->
                 assertEquals(big.take(3).map { it.first }, r.entries.map { it.path })
                 assertArrayEquals(big[2].second, r.bytes(2))
+                assertTrue(r.incomplete)
+            }
+        }
+        for (bytes in listOf(Fixtures.rar4Bytes(*big), Fixtures.rar5Bytes(*big), Fixtures.rar5Bytes(*big, solid = true))) {
+            RarReader(file(bytes)).use { assertFalse(it.incomplete) }
+        }
+    }
+
+    /** libarchive takes such a header for the archive's end. */
+    @Test
+    fun aHeaderWhoseDamagedSizeReachesPastTheEndIsNoEndOfTheArchive() {
+        val plain = Fixtures.rar5Bytes(*big)
+        val starts = FileChannel.open(file(plain).toPath(), StandardOpenOption.READ).use { Rar5Headers.list(it) }.map { it.start.toInt() }
+        // 1,500,000 as a variable-length integer.
+        fun damaged(at: Int) = plain.copyOf().also { byteArrayOf(0xE0.toByte(), 0xC6.toByte(), 0x5B).copyInto(it, at + 4) }
+        assertTrue(plain.size < 1_500_000)
+        for (i in 1 until big.size) {
+            RarReader(file(damaged(starts[i]))).use { r ->
+                assertEquals(big.take(i).map { it.first }, r.entries.map { it.path })
+                assertArrayEquals(big[i - 1].second, r.bytes(i - 1))
+                assertTrue("entry $i", r.incomplete)
+            }
+        }
+        assertThrows(IOException::class.java) { RarReader(file(damaged(starts[0]))) }
+        // Without its end block, ending with its last entry, it is whole.
+        RarReader(file(plain.copyOf(plain.size - 8))).use { r ->
+            assertEquals(big.size, r.entries.size)
+            assertFalse(r.incomplete)
+        }
+    }
+
+    @Test
+    fun aFileStoredAsAReferenceReadsAsTheOneItRefersTo() {
+        val blank = big[1].second
+        val entries = arrayOf(big[0], "a/1.jpg" to blank, big[2], "3.jpg" to blank, "4.jpg" to blank, big[5], "link.jpg" to blank)
+        // A copy, a hard link to that copy, and a symbolic link, which is left out.
+        val redirect = { i: Int -> mapOf(3 to (5 to "a/1.jpg"), 4 to (4 to "3.jpg"), 6 to (1 to "a/1.jpg"))[i] }
+        val expected = entries.take(6)
+        for (solid in listOf(true, false)) {
+            RarReader(file(Fixtures.rar5Bytes(*entries, solid = solid, redirect = redirect))).use { r ->
+                assertEquals(expected.map { it.first to it.second.size.toLong() }, r.entries.map { it.path to it.size })
+                assertFalse(r.incomplete)
+                for (i in listOf(0, 1, 2, 3, 4, 5, 3, 1)) assertArrayEquals("solid $solid entry $i", expected[i].second, r.bytes(i))
+                assertEquals(if (solid) 0 else 7, r.spliced)
+            }
+            // What it refers to is not there: not all of the archive is listed.
+            RarReader(file(Fixtures.rar5Bytes(*entries, solid = solid, redirect = { if (it == 3) 5 to "gone.jpg" else null }))).use { r ->
+                assertFalse("3.jpg" in r.entries.map { it.path })
+                assertTrue(r.incomplete)
             }
         }
     }
@@ -358,6 +407,7 @@ class RarReaderTest {
             assertEquals(big.take(4).map { it.first }, r.entries.map { it.path })
             assertArrayEquals(big[2].second, r.bytes(2))
             assertThrows(IOException::class.java) { r.bytes(3) }
+            assertTrue(r.incomplete)
         }
     }
 

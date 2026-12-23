@@ -312,8 +312,9 @@ internal class FileJobs(
             }
             done++
             unsettled -= source
-            // What was kept for a replaced item goes with it.
-            if (plan.replace) library.removePathsUnder(target)
+            val left = source.takeIf { !move || result.sourceLeft }
+            // Where this fails, all that is kept stays.
+            attempt { if (plan.replace) replaced(target, left) else if (left != null) index(target, left) }
             if (move) {
                 if (result.sourceLeft) {
                     sourceLeft = true
@@ -324,6 +325,41 @@ internal class FileJobs(
             }
         }
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, sourceLeft, gone, done))
+    }
+
+    /**
+     * Forgets what was kept for the item that was at [target], where another is now, copied from
+     * [source] or moved there (null); books that are there again keep theirs.
+     */
+    private fun replaced(target: String, source: String?) {
+        val noted = library.sizes()
+        val sizes = library.seenUnder(target).map { noted[it] }
+        BookIds.removed(target)
+        index(target, source) { size -> sizes.any { it == null || size < 0 || it == size } }
+        library.replacedUnder(target)
+    }
+
+    /**
+     * Has the Book ID index know the books at [target], just put there, so that what is kept for a
+     * book stays when another copy of it goes: by their [source], the item they are copies of,
+     * else read; on a share only those of a size that [mayMatter]. Blocking.
+     */
+    private fun index(target: String, source: String?, mayMatter: (Long) -> Boolean = { false }) {
+        val space = FileSpaces.of(target)
+        fun visit(path: String, node: Node) {
+            if (space.isLink(path, node)) return
+            if (node.isDirectory) return space.list(path).forEach { visit(Transfer.child(path, it.name), it) }
+            if (!Formats.isOpenable(node.name)) return
+            val file = Remotes.file(path)
+            if (file !is RemoteFile) {
+                BookIds.find(file)
+                return
+            }
+            val from = source?.let { it + path.removePrefix(target).replace('/', if (Remotes.isRemote(it)) '/' else File.separatorChar) }
+            val known = from != null && BookIds.copied(Remotes.file(from), path, node.size, node.modified)
+            if (!known && mayMatter(node.size)) BookIds.of(file)
+        }
+        space.stat(target)?.let { visit(target, it) }
     }
 
     /**
@@ -856,7 +892,7 @@ internal class FileJobs(
 
         /** Throws where the new file for [name] could not be made in [dir], told now, not hours later: tried with one named as it is while written ([Compactor.sweep]). */
         private fun tryFile(dir: File, name: String) {
-            val probe = File(dir, ".$name.${System.nanoTime()}.part")
+            val probe = Compactor.partIn(dir, name)
             try {
                 probe.createNewFile()
             } catch (e: IOException) {
@@ -1088,6 +1124,7 @@ internal class FileJobs(
                 target = if (inPlace) null else upscaling?.beside(book),
                 always = how == Rebuild.REPACK, madeOnly = upscaling != null, mustConvert = { upscaling != null || how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
                 meter = meter ?: upscaling!!.meter(container),
+                name = File(path).name,
                 embed = embed?.let { e ->
                     embedding(Remotes.file(path)) { names -> (e.reviewed[path] ?: sources.book(path, id, names)).also { metadata = it } }
                 },
@@ -1271,7 +1308,7 @@ internal class FileJobs(
                     val ids = files.map { if (it in images) BookIds.find(it) else null }
                     val parent = dir.parentFile ?: throw IOException("No folder")
                     // `<name> (upscaled).cbz` where the folder stays; null for the name planned.
-                    val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, "${dir.name}.cbz")) }) else null
+                    val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, FlatNames.packed(dir.name))) }) else null
                     val (target, replace) = beside?.let { it() to false } ?: packTarget(plan, parent)
                     var removed = false
                     // Also one with broken images: it stays for another try.
@@ -1771,20 +1808,23 @@ internal class FileJobs(
         }
     }
 
-    /** [recover] for the new file at [path] on a share alone, before the reader opens it; asks the share nothing when no data waits for it. Blocking. */
+    /** [recover] for the new file at [path] alone, before the reader opens it, its share or drive there again; asks a share nothing when no data waits for it. Blocking. */
     fun recoverAt(path: String) {
         fun waits(e: Handovers.Entry) = e.target == path && !handovers.busy(e)
-        if (!Remotes.isRemote(path) || !handovers.any() || handovers.entries().none(::waits)) return
-        synchronized(RECOVERY) { handovers.entries().filter(::waits).forEach(::handOver) }
+        if (!handovers.any() || handovers.entries().none(::waits)) return
+        synchronized(RECOVERY) {
+            // As in [recover].
+            if (!Remotes.isRemote(path) && path in InPlaceEmbed.recover(File(app.filesDir, EMBED_JOURNALS))) return
+            handovers.entries().filter(::waits).forEach(::handOver)
+        }
     }
 
     /**
      * Hands the data [e] tells of to its new file when that is in place, joined to what is kept
-     * for that by now, then forgets [e]; keeps [e] while its share does not tell.
+     * for that by now, then forgets [e]; keeps [e] while its share does not tell, or its drive is away.
      */
     private fun handOver(e: Handovers.Entry) {
-        val placed = if (Remotes.isRemote(e.target)) placedOnShare(e) ?: return
-        else File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
+        val placed = (if (Remotes.isRemote(e.target)) placedOnShare(e) else placedOnDevice(e)) ?: return
         if (placed) {
             // On a share the book goes last: the app may have stopped before it did.
             val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
@@ -1812,6 +1852,17 @@ internal class FileJobs(
         FileSpaces.of(path).stat(path) != null
     } catch (e: IOException) {
         null
+    }
+
+    /** Whether the new file [e] tells of is in place on the device; null while its folder is not there, as on a drive taken out, or the file cannot be read. */
+    private fun placedOnDevice(e: Handovers.Entry): Boolean? {
+        val file = File(e.target)
+        if (!file.isFile) return if (file.parentFile?.isDirectory == true) false else null
+        return try {
+            BookIds.peek(file) == e.new
+        } catch (x: IOException) {
+            null
+        }
     }
 
     /** Whether the new file [e] tells of is in place on its share, what its upload left there put right first; null when the share does not tell. */

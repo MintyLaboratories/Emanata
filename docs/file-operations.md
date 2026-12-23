@@ -202,6 +202,7 @@ Names already in the target folder are asked about once for all: **Replace / Kee
 - Skip pastes the others.
 - Two items of one name keep both.
 - A folder is replaced whole, never merged, and the dialog says so.
+- An item that is what it would replace, or is inside it, reached through another location (a share, and a share of one of its folders), is left alone, and the message says so.
 
 Names are checked again as each item's turn comes. A name taken since, or a Replace that would now replace another item than the one chosen, keeps both.
 
@@ -240,6 +241,8 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting. A WebDAV server deletes a folder by itself: whether it follows links inside is up to it.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
 - A name the share cannot hold, the item's or of anything in a folder, is refused before anything is made there: on SMB one with `\ / : * ? " < > |`, or a dot or space at the end.
+- The name of a new `.cbz`, or of an item kept as well (Keep both), is cut short before its ending where it would be too long for storage.
+- A name too long for the side name to fit is cut short in it. Should the app stop while such an item is set aside for another, it comes back under the cut name.
 - What a copy cut off part way (the app closed) left behind is put right when its folder is next listed. On a share, another device may still be writing the copy, so it is deleted only once a day old.
 - Within one share the server copies itself (SMB server-side copy, WebDAV COPY) where it can.
 
@@ -254,8 +257,9 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 ### What follows an item
 
 - Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
-- A deleted item's favorites, history and bookmarks go with it.
-- So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless an identical copy elsewhere keeps them.
+- A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed.
+- So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.
+- A replaced item's go the same way, but books that are in the new one too keep theirs.
 
 ## Compact
 
@@ -675,6 +679,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 - Each file read is checked against the CRC-32 its archive stores (zip; RAR and 7z check their own).
 - Every entry of the new file is read back and checked against its CRC-32 before it takes its place.
+- A RAR whose listing ends at a damaged header is left alone, in place or not, and the message says so: the pages past it would be missing.
 - The new file keeps the book's modification time.
 
 ### Messages
@@ -696,7 +701,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 ### Open books and interruptions
 
 - A book open in the reader is left out (in use) before anything is fetched; Upscale [waits for it](#pauses) instead. One opened while its new file takes its place opens once that is done.
-- Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again.
+- Should the app stop between the new file taking the book's place and the book's data following it, the data follows when the app starts again. With the book's drive taken out by then, it follows once the drive is back: at the next start or Convert, or as the book is opened.
 - A new file left half-written in the book's folder (`.Book.cbz.<n>.part`) is removed by a later run.
 
 ### JPEG XL library

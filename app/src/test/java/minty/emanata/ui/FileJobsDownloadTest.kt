@@ -213,6 +213,30 @@ class FileJobsDownloadTest {
     }
 
     @Test
+    fun replacingAsksForTheBookNoMoreOnceItIsWhole() {
+        val zip = Fixtures.zipBytes(entry("1.jpg", image(1)))
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"))), Follows.BY_NAME)
+        serve(catalog)
+        dir.mkdirs()
+        val there = File(dir, "a.cbz")
+        fun asked(replace: Boolean): Int {
+            val before = web.asked.count { it.path == "/a.cbz" }
+            val over = if (replace) Node("a.cbz", false, there.length(), there.lastModified()) else null
+            assertTrue(download(CatalogShare.path("f", "a.cbz"), replace = replace, over = over) is FileWork.Outcome.Done)
+            return web.asked.count { it.path == "/a.cbz" } - before
+        }
+        web.on("books.example", "/a.cbz") { MockResponse().setChunkedBody(Buffer().write(zip), 9000) }
+        asked(replace = false)
+        // What is known of the book by now, both ask for alike.
+        val beside = asked(replace = false)
+        there.writeText("old")
+        assertEquals(beside, asked(replace = true))
+        assertArrayEquals(zip, there.readBytes())
+        assertEquals(setOf("a.cbz", "a (2).cbz"), dir.list()!!.toSet())
+    }
+
+    @Test
     fun canceledItLeavesNothing() {
         val archive = FakeArchive(web)
         archive.item("item-a", "Item A", archive.pdf("One.pdf"))

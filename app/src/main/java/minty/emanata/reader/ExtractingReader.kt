@@ -28,6 +28,8 @@ class ExtractingReader(
 
     override val solid: Boolean? get() = inner.solid
 
+    override val incomplete: Boolean get() = inner.incomplete
+
     override val nameCharset: Charset? get() = inner.nameCharset
 
     /** Entries in the order the archive stores them. */

@@ -48,6 +48,10 @@ class BookIndex(context: Context) {
         return out
     }
 
+    /** For each of [ids], a path at or below [root] it was last found at. IDs without one are left out. */
+    fun within(ids: Set<BookId>, root: String): Map<BookId, String> =
+        loaded().entries.filter { BookId(it.value.id) in ids && under(it.key, root) }.associate { BookId(it.value.id) to it.key }
+
     /** The size [path] had when [id] was found for it; null when the index holds another ID there, or is not loaded yet. Never blocks. */
     fun sizeAt(path: String, id: BookId): Long? = store.loaded?.get(path)?.takeIf { it.id == id.value }?.size
 
@@ -58,13 +62,8 @@ class BookIndex(context: Context) {
         return out
     }
 
-    /** Forgets every row. Blocking. */
-    fun clear() {
-        synchronized(store) {
-            store.helper.writableDatabase.delete(TABLE, null, null)
-            store.loaded = ConcurrentHashMap()
-        }
-    }
+    /** Forgets every row but those of [keep]. Blocking. */
+    fun clear(keep: Set<BookId> = emptySet()) = removeWhere { _, row -> BookId(row.id) !in keep }
 
     /** Remembers [id] for [path] at [size] and [modified]. Blocking. */
     fun put(path: String, size: Long, modified: Long, id: BookId) {
@@ -112,9 +111,11 @@ class BookIndex(context: Context) {
     }
 
     /** Forgets the rows of [root], a file or folder deleted or replaced, and of everything below it. Blocking. */
-    fun remove(root: String) {
+    fun remove(root: String) = removeWhere { path, _ -> under(path, root) }
+
+    private fun removeWhere(goes: (path: String, row: Row) -> Boolean) {
         val map = loaded()
-        val gone = map.keys.filter { under(it, root) }
+        val gone = map.entries.filter { goes(it.key, it.value) }.map { it.key }
         if (gone.isEmpty()) return
         val db = store.helper.writableDatabase
         db.beginTransaction()

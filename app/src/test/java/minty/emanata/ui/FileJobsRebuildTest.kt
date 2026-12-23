@@ -9,6 +9,7 @@ import minty.emanata.compact.PageWork
 import minty.emanata.compact.Pixels
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
 import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
@@ -267,6 +268,48 @@ class FileJobsRebuildTest {
         assertTrue(library.isFavorite(new))
         assertFalse(library.isFavorite(old.id))
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    @Test
+    fun dataWaitsWhileTheNewFilesDriveIsAway() {
+        val drive = tmp.newFolder("Drive")
+        val book = sevenZip("Drive/Away.cb7", 2)
+        val old = ref(book)
+        library.setFavorite(old, true)
+        val cbz = File(drive, "Away.cbz").apply { writeBytes(ByteArray(300) { it.toByte() }) }
+        val new = BookIds.peek(cbz)
+        book.delete()
+        val away = File(tmp.root, "Unplugged")
+        // Back at the next start, then only as the book is opened.
+        for (back in listOf<(FileJobs) -> Unit>({ it.recover() }, { it.recoverAt(cbz.absolutePath) })) {
+            library.setFavorite(old, true)
+            library.setFavorite(BookRef(new, cbz.absolutePath), false)
+            jobs.handovers.add(Handovers.Entry(old.id, new, book.absolutePath, cbz.absolutePath, true, intArrayOf(0, 1), 2))
+            Handovers.stopped()
+            assertTrue(drive.renameTo(away))
+            jobs.recover()
+            assertEquals(1, jobs.handovers.entries().size)
+            assertFalse(library.isFavorite(new))
+            assertTrue(away.renameTo(drive))
+            back(jobs)
+            assertTrue(library.isFavorite(new))
+            assertTrue(jobs.handovers.entries().isEmpty())
+        }
+    }
+
+    @Test
+    fun aBookOfALongNameIsCompactedInPlaceAndBeside() {
+        val name = "n".repeat(240)
+        val book = sevenZip("$name.cb7", 2)
+        val beside = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        assertEquals("$name.cbz", beside.name)
+        // That name taken: cut short for what tells them apart.
+        val another = File((rebuild(book, inPlace = false) as FileWork.Outcome.Done).path!!)
+        assertEquals(255, another.name.length)
+        assertTrue(another.name.endsWith("n (compacted).cbz"))
+        assertTrue(beside.delete())
+        assertEquals("$name.cbz", File((rebuild(book) as FileWork.Outcome.Done).path!!).name)
+        assertFalse(book.exists())
     }
 
     @Test

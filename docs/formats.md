@@ -32,6 +32,10 @@ These do not open ("Cannot open this file"):
 - RAR 5 with any entry's dictionary over 64 MiB. This is libarchive's limit; WinRAR's default is 32 MB.
 - Encrypted RAR (entries or headers).
 
+A damaged header ends the listing: the pages before it can be read, and [Convert](file-operations.md#checks) leaves the book alone.
+
+A RAR 5 file stored as a reference to an identical one ("Save identical files as references") or as a hard link reads as the file it refers to. In a solid archive that unpacks again from the start.
+
 ## Page order
 
 Pages sort naturally per path component (`NaturalOrder`):

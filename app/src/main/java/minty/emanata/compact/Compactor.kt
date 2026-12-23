@@ -3,6 +3,7 @@ package minty.emanata.compact
 import minty.emanata.data.BookIds
 import minty.emanata.data.FreeSpace
 import minty.emanata.data.Xxh3
+import minty.emanata.files.FileProblem
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
@@ -18,6 +19,7 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.PageMoves
 import minty.emanata.reader.SpreadSeams
+import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
 import minty.emanata.util.LimitGate
 import minty.emanata.util.NaturalOrder
@@ -127,7 +129,9 @@ class Compactor(
          * they are not known), without holding them: a long book's would fill the heap. The seams between the new pages are told from them
          * ([NewPages.seams]) and embedded with [embed].
          */
-        val sides: ((ByteArray) -> () -> SpreadSeams.Sides?)? = null
+        val sides: ((ByteArray) -> () -> SpreadSeams.Sides?)? = null,
+        /** The book's name for the user, where [book] is a copy of it. */
+        val name: String = book.name
     )
 
     /** Thrown by [Request.convert] to end the book's work for [why], which would keep every page from being made anew; the book stays as it is. */
@@ -242,7 +246,8 @@ class Compactor(
 
     /**
      * Rebuilds [request]'s book, read through the reader [open] gives, closed before the new
-     * file takes its place; throws [CancellationException] once canceled, cleaning up.
+     * file takes its place; throws [CancellationException] once canceled, cleaning up, and
+     * [FileProblem] for a book not all of whose files can be listed ([ArchiveReader.incomplete]).
      */
     fun run(request: Request, open: () -> ArchiveReader, progress: Progress): Result {
         var reader: ArchiveReader? = open()
@@ -255,6 +260,8 @@ class Compactor(
 
     private fun run(request: Request, reader: ArchiveReader, progress: Progress, closeReader: () -> Unit): Result {
         val book = request.book
+        // The new file would lack what cannot be listed, unseen.
+        if (reader.incomplete) throw FileProblem(FileProblem.Kind.DAMAGED, request.name)
         val all = reader.entries
         // Taken now: in place, the book goes or is replaced. A folder's is its newest file's.
         val time = if (book.isDirectory) all.maxOfOrNull { e -> reader.looseFile(e)?.lastModified() ?: 0L } ?: 0L else book.lastModified()
@@ -308,7 +315,7 @@ class Compactor(
             val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work, made)
             val written = info.order.map { names[it] }
             val writtenPieces = info.order.map { pieces[it] }
-            val out = File(dir, ".${book.name}.${System.nanoTime()}.part")
+            val out = partIn(dir, book.name)
             part = out
             val writing = System.nanoTime()
             pack(out, written, writtenPieces, time, progress, total, request.convertShare)
@@ -763,6 +770,9 @@ class Compactor(
 
         /** The new file of a book, written in its folder before it takes its place: `.<book>.<nanos>.part`. */
         private val PART = Regex("""^\..+\.\d+\.part$""")
+
+        /** Where in [dir] the new file of the book named [name] is written before it takes its place. */
+        fun partIn(dir: File, name: String) = File(dir, ".${FileUtils.aside(name)}.${System.nanoTime()}.part")
 
         /** Deletes from [dir] new files ([PART]) that runs ending early (the app stopped) left there [STALE_PART_MS] ago or more. */
         fun sweep(dir: File, now: Long = System.currentTimeMillis()) {

@@ -787,13 +787,14 @@
     <string name="file_denied">Not allowed there</string>
     <string name="file_missing">Not found</string>
     <!-- Here and in the file errors below, %1$s: a file or folder. -->
-    <string name="file_holds_source">%1$s holds the item itself</string>
+    <string name="file_holds_source">%1$s is the item itself, or holds it</string>
     <string name="file_link">%1$s is a link; links are not copied</string>
     <string name="file_changed">%1$s changed while it was copied; the original was kept</string>
     <string name="file_differs">The copy of %1$s differs from it; the original was kept</string>
     <string name="file_incomplete">The copy of %1$s came out incomplete; the original was kept</string>
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
+    <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>

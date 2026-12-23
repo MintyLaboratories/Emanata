@@ -9,6 +9,7 @@ import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
+import minty.emanata.compact.FlatNames
 import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PageWork
@@ -47,6 +48,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.attribute.AclEntry
+import java.nio.file.attribute.AclEntryPermission
+import java.nio.file.attribute.AclEntryType
+import java.nio.file.attribute.AclFileAttributeView
 import java.util.Collections
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -126,7 +132,7 @@ class FileJobsUpscaleFoldersTest {
         }
     }
 
-    private fun plan(dir: File, inPlace: Boolean) = FileJobs.PackPlan(dir.absolutePath, "${dir.name}.cbz", keepFolder = !inPlace)
+    private fun plan(dir: File, inPlace: Boolean) = FileJobs.PackPlan(dir.absolutePath, FlatNames.packed(dir.name), keepFolder = !inPlace)
 
     private fun upscale(books: List<File> = emptyList(), folders: List<File> = emptyList(), inPlace: Boolean = false, p: Running = Running(), effort: Int = LossyJxl.EFFORT): FileWork.Outcome {
         val paths = books.map { it.absolutePath }
@@ -394,12 +400,56 @@ class FileJobsUpscaleFoldersTest {
         noneLeftBehind()
     }
 
+    /** Runs [block] while folder [dir] takes no new files. */
+    private fun closed(dir: File, block: () -> Unit) {
+        val view = Files.getFileAttributeView(dir.toPath(), AclFileAttributeView::class.java)
+        if (view == null) {
+            dir.setWritable(false)
+            try {
+                block()
+            } finally {
+                dir.setWritable(true)
+            }
+            return
+        }
+        // Windows: a folder's read-only mark keeps nothing out.
+        val before = view.acl
+        val me = dir.toPath().fileSystem.userPrincipalLookupService.lookupPrincipalByName(System.getProperty("user.name"))
+        view.acl = listOf(AclEntry.newBuilder().setType(AclEntryType.DENY).setPrincipal(me).setPermissions(AclEntryPermission.ADD_FILE).build()) + before
+        try {
+            block()
+        } finally {
+            view.acl = before
+        }
+    }
+
     @Test
     fun aBookWhoseNewFileCannotBeMadeIsRefusedBeforeAnyPage() {
-        // The new file's name while it is written is longer than a file's may be.
-        val book = zip("L".repeat(240) + ".cbz", 1)
-        assertTrue(upscale(listOf(book)) is FileWork.Outcome.Failed)
+        val book = zip("Book.cbz", 1)
+        closed(tmp.root) { assertTrue(upscale(listOf(book)) is FileWork.Outcome.Failed) }
         assertEquals(0, ai.asked)
+        noneLeftBehind()
+    }
+
+    @Test
+    fun aBookOfALongNameIsUpscaledBesideItsNameCutShort() {
+        val name = "L".repeat(250)
+        val made = File((upscale(listOf(zip("$name.cbz", 1))) as FileWork.Outcome.Done).path!!).name
+        assertEquals(255, made.length)
+        assertTrue(made.endsWith("L (upscaled).cbz"))
+        noneLeftBehind()
+    }
+
+    @Test
+    fun aFolderOfTheLongestNameIsUpscaledBesideAndInPlaceItsNameCutShort() {
+        val dir = folder("L".repeat(255), 1)
+        val beside = File((upscale(folders = listOf(dir)) as FileWork.Outcome.Done).path!!)
+        assertEquals("L".repeat(240) + " (upscaled).cbz", beside.name)
+        assertTrue(dir.isDirectory)
+        val made = File((upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Done).path!!)
+        assertEquals("L".repeat(251) + ".cbz", made.name)
+        assertEquals(listOf("1.jxl"), names(made))
+        assertFalse(dir.exists())
         noneLeftBehind()
     }
 

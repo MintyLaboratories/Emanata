@@ -23,7 +23,8 @@ import java.io.File
  * What the app keeps that it can make again ("Clear cache"): covers, page previews, pages
  * processed by AI, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share
  * listings, online catalogs' covers, copies of nested archives, finished pages of books being upscaled and what the similar-books search read of books. Library data (favorites, read marks, history,
- * bookmarks, hidden pages, books' own settings) is never part of it.
+ * bookmarks, hidden pages, books' own settings) is never part of it, nor is where the index
+ * found the books it is kept for: deleting one copy of such a book asks for the others.
  */
 object BookCaches {
     /** Databases of what can be read again from the books, each with its journal. */
@@ -65,7 +66,7 @@ object BookCaches {
         PageSeams.dirIn(cacheDir).deleteRecursively()
         BookFactsCache(app).clear()
         BookIds.init(app)
-        BookIds.clear()
+        BookIds.clear(keep = Library(app).seenAt().keys)
         FileEnds.clear()
         RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
         Remotes.clearListings()

@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.catalog.CatalogDownloads
 import minty.emanata.R
+import minty.emanata.compact.FlatNames
 import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.UpscaleStopped
@@ -511,7 +512,7 @@ internal class FileActions(
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */
-    private fun packName(dir: File) = "${dir.name}.cbz"
+    private fun packName(dir: File) = FlatNames.packed(dir.name)
 
     // ------------------------------------------------------------------ move / copy
 
@@ -962,6 +963,7 @@ internal class FileActions(
                 FileProblem.Kind.INCOMPLETE -> R.string.file_incomplete
                 FileProblem.Kind.GONE -> R.string.file_gone
                 FileProblem.Kind.ALTERED -> R.string.file_altered
+                FileProblem.Kind.DAMAGED -> R.string.file_damaged
             },
             error.name
         )

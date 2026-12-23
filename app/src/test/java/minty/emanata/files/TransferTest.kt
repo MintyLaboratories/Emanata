@@ -343,6 +343,111 @@ class TransferTest {
         assertArrayEquals(inner, File(device, "Box/Box/inner.cbz").readBytes())
     }
 
+    /** A share, and another of its folder `Shelf`: one place reached two ways. */
+    private fun serveTwice() = Remotes.serve(listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2"))) { share ->
+        if (share.id == "s1") fake else FakeRemoteFs(File(shareDir, "Shelf"))
+    }
+
+    @Test
+    fun neverReplacesTheItemItselfReachedThroughAnotherShare() {
+        serveTwice()
+        val book = write(File(shareDir, "Shelf/a.cbz"), 40)
+        val one = write(File(shareDir, "Shelf/Series/001.cbz"), 50)
+        val inner = write(File(shareDir, "Shelf/Series/Series/002.cbz"), 60)
+        for (move in listOf(true, false)) {
+            for ((source, dir, name) in listOf(
+                Triple("/net/s1/Shelf/a.cbz", "/net/s2", "a.cbz"),
+                Triple("/net/s2/a.cbz", "/net/s1/Shelf", "a.cbz"),
+                Triple("/net/s1/Shelf/Series", "/net/s2", "Series"),
+                // Inside what it would replace.
+                Triple("/net/s1/Shelf/Series/Series", "/net/s2", "Series")
+            )) {
+                val e = assertThrows("$move $source", FileProblem::class.java) { Transfer(pause = {}).run(source, dir, name, move, replace = true) }
+                assertEquals(FileProblem.Kind.HOLDS_SOURCE, e.kind)
+                assertEquals(listOf("Series", "a.cbz"), names(File(shareDir, "Shelf")))
+                assertArrayEquals(book, File(shareDir, "Shelf/a.cbz").readBytes())
+                assertArrayEquals(one, File(shareDir, "Shelf/Series/001.cbz").readBytes())
+                assertArrayEquals(inner, File(shareDir, "Shelf/Series/Series/002.cbz").readBytes())
+            }
+        }
+        // Another item of that name is replaced as ever.
+        val other = write(File(shareDir, "a.cbz"), 70)
+        assertFalse(Transfer(pause = {}).run("/net/s1/a.cbz", "/net/s2", "a.cbz", move = true, replace = true).sourceLeft)
+        assertArrayEquals(other, File(shareDir, "Shelf/a.cbz").readBytes())
+        assertFalse(File(shareDir, "a.cbz").exists())
+    }
+
+    @Test
+    fun aCopyFromAShareToTheDeviceIsNotUndoneByAShareGoneSince() {
+        val bytes = write(File(shareDir, "a.cbz"), 40)
+        write(File(device, "a.cbz"), 20)
+        var opened = 0
+        val once = object : FileSpace by ShareSpace("s1") {
+            override fun stat(path: String): Node? = if (opened > 0) throw IOException("Gone") else ShareSpace("s1").stat(path)
+
+            override fun open(path: String): InputStream = if (opened++ > 0) throw IOException("Gone") else ShareSpace("s1").open(path)
+        }
+        Transfer(spaceOf = { if (it.startsWith("/net/")) once else DeviceSpace }, pause = {}).run("/net/s1/a.cbz", device.path, "a.cbz", move = false, replace = true)
+        assertEquals(1, opened)
+        assertArrayEquals(bytes, File(device, "a.cbz").readBytes())
+        assertEquals(listOf("a.cbz"), names(device))
+    }
+
+    /** As a server listing its folders from a database does. */
+    @Test
+    fun anItemItsServerStillListsThoughItWentIsNotReplacedByItself() {
+        val book = write(File(shareDir, "Shelf/a.cbz"), 40)
+        serveTwice()
+        val stale = object : FileSpace by ShareSpace("s1") {
+            override fun stat(path: String) = Node("a.cbz", false, 40)
+        }
+        assertThrows(Exception::class.java) {
+            Transfer(spaceOf = { if (it.startsWith("/net/s1")) stale else ShareSpace("s2") }, pause = {}).run("/net/s1/Shelf/a.cbz", "/net/s2", "a.cbz", move = true, replace = true)
+        }
+        assertEquals(listOf("a.cbz"), names(File(shareDir, "Shelf")))
+        assertArrayEquals(book, File(shareDir, "Shelf/a.cbz").readBytes())
+    }
+
+    @Test
+    fun aLongNameIsCopiedMovedReplacedAndChangesCase() {
+        val name = "n".repeat(240) + ".cbz"
+        fake.nameBytes = 255
+        val bytes = write(File(device, name), 30)
+        write(File(shareDir, name), 20)
+        Transfer().run(p(name), "/net/s1", name, move = true, replace = true)
+        assertArrayEquals(bytes, File(shareDir, name).readBytes())
+        assertEquals(listOf(name), names(shareDir))
+        val upper = "N".repeat(240) + ".cbz"
+        val blind = Memory(ignoreCase = true).apply { add("/net/s1/$name") }
+        val made = ArrayList<String>()
+        val heard = object : FileSpace by blind {
+            override fun rename(from: String, to: String) = blind.rename(from, to).also { made += Transfer.nameOf(to) }
+        }
+        Transfer(spaceOf = { heard }).rename("/net/s1/$name", upper)
+        assertEquals(listOf("/net/s1/$upper"), blind.paths())
+        assertTrue("$made", made.all { it.toByteArray().size <= 255 })
+        // Keep both.
+        val both = Transfer.keepBothName("本".repeat(83) + ".cbz", isDir = false) { false }
+        assertTrue(both, both.endsWith(" (2).cbz") && both.toByteArray().size in 250..255)
+    }
+
+    @Test
+    fun sweepingTellsItemsOfLongNamesApart() {
+        val now = 10_000_000_000L
+        val old = (now - Transfer.SWEEP_AGE_MS).toString(36)
+        val (first, second) = (1..2).map { "n".repeat(240) + it + ".cbz" }
+        fun aside(name: String) = File(device, Transfer.sideName(name, "emanata-old", old))
+        write(aside(first), 10)
+        val lost = write(aside(second), 11)
+        val there = write(File(device, first), 12)
+        assertTrue(Transfer.sweep(DeviceSpace, device.path, names(device), now))
+        // The one whose place was taken went; the other is back, named as it was set aside.
+        assertArrayEquals(there, File(device, first).readBytes())
+        val back = names(device).single { it != first }
+        assertTrue(back, back.startsWith("nnn") && back.endsWith(".cbz"))
+        assertArrayEquals(lost, File(device, back).readBytes())
+    }
+
     @Test
     fun neverPutsAFolderInsideItself() {
         File(device, "Series/Sub").mkdirs()

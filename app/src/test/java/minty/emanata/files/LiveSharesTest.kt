@@ -205,7 +205,7 @@ internal class LiveSharesTest(private val server: LiveServer) {
         })
     }
 
-    /** The longest names: a book by one stays as the name it would be set aside under is too long, and longer ones are refused. */
+    /** The longest names: a book by one stays as the name its new file is uploaded under is too long, and longer ones are refused; moved over, it is replaced. */
     @Test
     fun namesTooLongAreRefusedLosingNothing() {
         for (name in listOf("x".repeat(251) + ".cbz", "あ".repeat(83) + "xx.cbz")) {
@@ -218,7 +218,6 @@ internal class LiveSharesTest(private val server: LiveServer) {
             val changes = mapOf(
                 "check" to { upload().check(shelf, name, 1, replaces = true); Unit },
                 "replace" to { upload().stage(local, shelf, name).commit(original("$shelf/$name")); Unit },
-                "move over" to { Transfer(pause = {}).run(local.path, shelf, name, move = true, replace = true); Unit },
                 "create" to { put("$shelf/$longer", new) },
                 "rename" to { Remotes.rename("$shelf/$name", "$shelf/$longer") },
                 "mkdir" to { Remotes.mkdir("$shelf/$longer") }
@@ -235,6 +234,10 @@ internal class LiveSharesTest(private val server: LiveServer) {
                     if (server.isSmb) assertEquals("$e", ChangeRefused.Why.BAD_NAME, (e as? ChangeRefused)?.why)
                 }
             })
+            Transfer(pause = {}).run(local.path, shelf, name, move = true, replace = true)
+            assertEquals(listOf(name), names())
+            assertArrayEquals(new, bytes("$shelf/$name"))
+            local.writeBytes(new)
             Remotes.remove("$shelf/$name")
         }
     }

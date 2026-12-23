@@ -489,7 +489,7 @@ Every Clear or Reset asks first, Clear reading statistics included.
 
 | Action | What it clears | Notes |
 |---|---|---|
-| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives and the finished pages of an upscale that was stopped | Shows the space the cache takes. All are made again as needed. |
+| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives and the finished pages of an upscale that was stopped | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
 | **Clear reading history** | History, with the page each book was left on | |

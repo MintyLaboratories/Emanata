@@ -30,8 +30,12 @@ internal class RefusedRar(message: String) : IOException(message)
  *   reads solid RAR 4, LibarchivePin.cmake). libarchive cannot read RAR 5
  *   with a dictionary over 64 MiB: such an archive does not open.
  * - Paths use "/" whatever made the archive (RAR 4 stores "\"), as the other formats' do.
- * - A header that cannot be read ends the listing, keeping the entries before it. An archive
- *   without any, or with an encrypted entry, does not open (IOException).
+ * - A RAR 5 file stored as a reference to an identical one reads as that one. libarchive lists it
+ *   without a size and gives it no contents, so such an archive too is listed by its headers.
+ * - A header that cannot be read ends the listing, keeping the entries before it ([incomplete]).
+ *   libarchive takes a RAR 5 header reaching past the file's end for the archive's end, so what
+ *   follows the last entry it lists is walked by its headers too.
+ *   An archive without any, or with an encrypted entry, does not open (IOException).
  * - Reads are serialized, first come, first served: a libarchive handle is used by one thread
  *   at a time. Closing never waits: it closes the channel, so a read under way fails, and that
  *   read frees its handle when it ends.
@@ -55,8 +59,13 @@ class RarReader private constructor(
 
     override val entries: List<ArchiveEntry>
 
-    /** Each entry's place among the headers libarchive walks (folders and links too). */
+    override val incomplete: Boolean
+
+    /** The place of the header each entry's data follows among those libarchive walks (folders and links too): its own, or that of the entry it is a copy of. */
     private val ordinals: IntArray
+
+    /** The path at each of [ordinals]. */
+    private val stored: List<String>
 
     /** Where each of those headers starts, then the archive's size. */
     private val starts: LongArray
@@ -104,15 +113,40 @@ class RarReader private constructor(
                 if (m.end <= head.size) head.copyOf(m.end.toInt()) else readAt(0, m.end.toInt()).takeIf { it.size.toLong() == m.end }
             }
             val headers = ArrayList<Rar5Headers.Header>()
-            try {
-                if (main?.version == 5 && main.solid) Rar5Headers.list(channel, headers) else list(headers)
+            // Runs one of the listings; false when it ended at a header that cannot be read.
+            fun toTheEnd(listing: () -> Unit): Boolean = try {
+                listing()
+                true
             } catch (e: IOException) {
-                if (e is RefusedRar) throw e
-                if (headers.none { it.file }) throw e
+                if (e is RefusedRar || headers.none { it.file }) throw e
+                false
             }
-            val files = headers.withIndex().filter { it.value.file }
-            entries = files.mapIndexed { i, h -> ArchiveEntry(pathOf(h.value.name), h.value.size, i) }
-            ordinals = IntArray(files.size) { files[it].index }
+            var whole = toTheEnd { if (main?.version == 5 && main.solid) Rar5Headers.list(channel, headers) else list(headers, main?.version == 5) }
+            // Without a size it may be a copy of another entry, which only its header tells.
+            if (main?.version == 5 && !main.solid && headers.any { it.file && it.size < 0 }) {
+                headers.clear()
+                whole = toTheEnd { Rar5Headers.list(channel, headers) }
+            }
+            val files = ArrayList<ArchiveEntry>()
+            // By path, the place of the header whose data each file has.
+            val dataOf = HashMap<String, Int>()
+            val places = ArrayList<Int>()
+            for ((i, h) in headers.withIndex()) {
+                if (!h.file) continue
+                val path = pathOf(h.name)
+                val at = if (h.copyOf == null) i else dataOf[pathOf(h.copyOf)]
+                if (at == null) {
+                    whole = false
+                    continue
+                }
+                dataOf[path] = at
+                files += ArchiveEntry(path, headers[at].size, files.size)
+                places += at
+            }
+            entries = files
+            incomplete = !whole
+            ordinals = places.toIntArray()
+            stored = places.map { pathOf(headers[it].name) }
             starts = LongArray(headers.size + 1) { if (it < headers.size) headers[it].start else channel.size() }
             remote?.seekBlock = RemoteChannel.MIN_BLOCK_BYTES
         } catch (t: Throwable) {
@@ -121,8 +155,8 @@ class RarReader private constructor(
         }
     }
 
-    /** Every header libarchive walks, into [into], unpacking nothing; throws for one it cannot read, [into] holding those before it. */
-    private fun list(into: MutableList<Rar5Headers.Header>) {
+    /** Every header libarchive walks, into [into], unpacking nothing; throws for one it cannot read, [into] holding those before it. [rar5]: also for one it takes for the archive's end. */
+    private fun list(into: MutableList<Rar5Headers.Header>, rar5: Boolean) {
         channel.position(0)
         val h = engine.open(LibArchive.ChannelSource(channel, HEADER_READ_BYTES), listing = true)
         try {
@@ -141,6 +175,7 @@ class RarReader private constructor(
         } finally {
             engine.close(h)
         }
+        if (rar5) Rar5Headers.list(channel, from = into.lastOrNull()?.start ?: 0)
     }
 
     override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = read(entry, LibArchive.BLOCK_BYTES, Long.MAX_VALUE, block)
@@ -156,7 +191,7 @@ class RarReader private constructor(
             val ordinal = ordinals[entry.index]
             // On a share: its header and packed data, about to be read.
             remote?.expect(starts[ordinal], minOf(starts[ordinal + 1] - starts[ordinal], most))
-            moveTo(ordinal, entry.path)
+            moveTo(ordinal, stored[entry.index])
             source?.chunk = chunk
             try {
                 block(EntryStream(handle, generation))

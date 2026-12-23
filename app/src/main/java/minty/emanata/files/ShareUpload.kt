@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.VisibleForTesting
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
+import minty.emanata.util.FileUtils
 import minty.emanata.util.HiddenNames
 import java.io.File
 import java.io.IOException
@@ -72,8 +73,9 @@ class ShareUpload(
         return deletable
     }
 
-    /** [name] made as long, with [HiddenNames.UPLOAD], as the name [Staged.commit] sets it aside under. */
+    /** [name] made as long, with [HiddenNames.UPLOAD], as the name [Staged.commit] sets it aside under; a long one, cut short there, as it is. */
     private fun asLongAsAside(name: String): String {
+        if (FileUtils.aside(name) != name) return name
         val more = Transfer.sideName(name, Transfer.KEPT, now().toString(36)).length - HiddenNames.UPLOAD.length - name.length
         val stem = name.substringBeforeLast('.')
         return stem + "-".repeat(more) + name.removePrefix(stem)

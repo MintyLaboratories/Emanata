@@ -1,6 +1,7 @@
 package minty.emanata.compact
 
 import minty.emanata.reader.ComicInfo
+import minty.emanata.util.FileUtils
 import minty.emanata.util.NaturalOrder
 import java.util.Locale
 
@@ -103,19 +104,22 @@ object FlatNames {
 
     /**
      * The name of a book [name] rebuilt as a `.cbz` beside it: `name.cbz` unless [taken],
-     * else `name (suffix).cbz`, `name (suffix 2).cbz`...
+     * else `name (suffix).cbz`, `name (suffix 2).cbz`...; a long [name] is cut short to fit.
      */
     fun output(name: String, suffix: String, taken: (String) -> Boolean): String {
-        val plain = "${stem(name)}.cbz"
+        val plain = FileUtils.named(stem(name), ".cbz", name)
         return if (!taken(plain)) plain else suffixed(name, suffix, taken)
     }
+
+    /** The name of the `.cbz` the folder named [folder] is packed into: a long one is cut short to fit. */
+    fun packed(folder: String): String = FileUtils.named(folder, ".cbz", folder)
 
     /** The name of a new book beside [name] that always says what it is: `name (suffix).cbz` unless [taken], else `name (suffix 2).cbz`... */
     fun suffixed(name: String, suffix: String, taken: (String) -> Boolean): String {
         val stem = stem(name)
         var n = 1
         while (true) {
-            val candidate = if (n == 1) "$stem ($suffix).cbz" else "$stem ($suffix $n).cbz"
+            val candidate = FileUtils.named(stem, if (n == 1) " ($suffix).cbz" else " ($suffix $n).cbz", name)
             if (!taken(candidate)) return candidate
             n++
         }

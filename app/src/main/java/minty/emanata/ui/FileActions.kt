@@ -257,14 +257,16 @@ internal class FileActions(
      * Runs [go], which converts the books at [paths], those on the shares [back] names written
      * back, asking first when what that moves over a metered connection weighs more than
      * [NetRules.largeBytes] (Convert anyway / Cancel, which runs [canceled]): each book, or
-     * folder to pack, there once, and one written back twice more, uploaded and read back.
+     * folder to pack, there once, and one written back twice more, uploaded and read back;
+     * with [filled] once more where the Embed dialog has to fetch it whole to fill itself in.
      */
-    private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, go: () -> Unit) {
+    private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, filled: Boolean = false, go: () -> Unit) {
         val rules = prefs.netRules
         val shared = paths.filter(Remotes::overNetwork)
         if (shared.isEmpty() || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go()
         launchPlan {
-            val bytes = withContext(AppDispatchers.io) { shared.sumOf { bytesOf(Remotes.file(it)) * if (Remotes.idOf(it) in back) WRITTEN_BACK_TRIPS else 1 } }
+            fun trips(path: String) = (if (Remotes.idOf(path) in back) WRITTEN_BACK_TRIPS else 1) + if (filled && sentWhole(path)) 1 else 0
+            val bytes = withContext(AppDispatchers.io) { shared.sumOf { bytesOf(Remotes.file(it)) * trips(it) } }
             if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go()
             AlertDialog.Builder(activity)
                 .setTitle(R.string.convert_large_title)
@@ -278,6 +280,9 @@ internal class FileActions(
 
     /** The bytes of [item]: a book's, or those of the files right in a folder. */
     private fun bytesOf(item: File): Long = if (item.isDirectory) item.listFiles()?.sumOf { it.length() } ?: 0 else item.length()
+
+    /** True when the server of the book at [path] sends files only whole; false when it does not answer. Blocking. */
+    private fun sentWhole(path: String): Boolean = runCatching { !Remotes.seekable(path) }.getOrDefault(false)
 
     /** True when nothing converted from [paths] may be fetched on this connection; said then. */
     private fun blocked(paths: List<String>): Boolean {
@@ -312,7 +317,7 @@ internal class FileActions(
         }
         if (zips.isEmpty()) return pointToRepack()
         if (blocked(zips)) return
-        weighed(zips, zips.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}) {
+        weighed(zips, zips.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) {
             EmbedReview(activity, sources, rewrites = true).show(zips, folders = false) { confirmed ->
                 if (confirmed.isNotEmpty()) {
                     onConfirmed()

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An import under way: what it is doing, and a bar that runs until it is done. -->
+<!-- An import, or books being read for the Embed dialog: what is under way, and a bar. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"

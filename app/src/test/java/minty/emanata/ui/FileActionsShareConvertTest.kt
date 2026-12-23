@@ -24,11 +24,13 @@ import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
+import minty.emanata.net.RemoteCache
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -48,6 +50,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 import kotlin.random.Random
 
@@ -370,8 +374,8 @@ class FileActionsShareConvertTest {
     // ------------------------------------------------------------------ embed
 
     /** A CBZ of three pages on the share, with ComicBookInfo in its comment. */
-    private fun cbz(): String {
-        java.util.zip.ZipOutputStream(File(shared, "Book.cbz").outputStream()).use { zip ->
+    private fun cbz(name: String = "Book.cbz"): String {
+        java.util.zip.ZipOutputStream(File(shared, name).outputStream()).use { zip ->
             repeat(3) {
                 zip.putNextEntry(java.util.zip.ZipEntry("0${it + 1}.jpg"))
                 zip.write(Random(it).nextBytes(400_000))
@@ -379,7 +383,7 @@ class FileActionsShareConvertTest {
             }
             zip.setComment("""{"ComicBookInfo/1.0": {"series": "From CBI"}}""")
         }
-        return "/net/s1/Book.cbz"
+        return "/net/s1/$name"
     }
 
     private fun awaitEmbed(): AlertDialog {
@@ -387,7 +391,7 @@ class FileActionsShareConvertTest {
         return shown()!!
     }
 
-    private fun embedded() = java.util.zip.ZipFile(File(shared, "Book.cbz")).use { z -> z.getEntry("ComicInfo.xml")?.let { ComicInfo.parse(z.getInputStream(it).readBytes()) } }
+    private fun embedded(name: String = "Book.cbz") = java.util.zip.ZipFile(File(shared, name)).use { z -> z.getEntry("ComicInfo.xml")?.let { ComicInfo.parse(z.getInputStream(it).readBytes()) } }
 
     /** Read in place where its server lets it be, else fetched whole: its pages and fields are offered either way. */
     @Test
@@ -445,6 +449,98 @@ class FileActionsShareConvertTest {
         assertNull(shown())
         assertEquals(context.getString(R.string.convert_blocked), ShadowToast.getTextOfLatestToast())
     }
+
+    /** A server without ranges sends the book for the dialog too. */
+    @Test
+    fun embedWeighsWhatFillsTheDialogInWhereBooksComeOnlyWhole() {
+        fake.seekable = false
+        val path = cbz()
+        metered(true)
+        prefs.meteredWarnMb = 1
+        actions.embed(listOf(path))
+        idleUntil("asked") { shown() != null }
+        val size = Formatter.formatShortFileSize(context, File(shared, "Book.cbz").length() * 4)
+        assertEquals(context.getString(R.string.convert_large_msg, size), shown()!!.message())
+        shown()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+    }
+
+    /** What tells how far reading books for the Embed dialog is, once that takes long. */
+    private fun awaitReading(text: String): AlertDialog {
+        val step = { shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS) }
+        idleUntil("reading told: $text", step) { shown()?.findViewById<TextView>(R.id.import_progress_text)?.text?.startsWith(text) == true }
+        return shown()!!
+    }
+
+    private fun AlertDialog.cancel(button: Boolean) {
+        if (button) getButton(AlertDialog.BUTTON_NEGATIVE).performClick() else cancel()
+        idle()
+    }
+
+    @Test
+    fun readingABookWholeShowsHowFarItIsAndCancels() {
+        fake.seekable = false
+        val path = cbz()
+        val copies = RemoteCache.dirIn(context.cacheDir)
+        for (button in listOf(true, false)) {
+            val held = CountDownLatch(1)
+            // Its last bytes: what comes before them is told.
+            fake.slowReads = 1_150_000L..2_000_000L
+            fake.slow = held
+            actions.embed(listOf(path))
+            val reading = awaitReading("Reading Book.cbz…\n")
+            reading.cancel(button)
+            assertNull(shown())
+            held.countDown()
+            settle()
+            assertNull(shown())
+            assertTrue(FileWork.operations.value.isEmpty())
+            awaitUntil("nothing half read is kept") { copies.list().orEmpty().none { it.endsWith(".part") } }
+            copies.deleteRecursively()
+        }
+        // Read to its end, it gives way to the Embed dialog.
+        val held = CountDownLatch(1)
+        fake.slow = held
+        actions.embed(listOf(path))
+        val reading = awaitReading("Reading Book.cbz…\n")
+        held.countDown()
+        awaitEmbed().getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertFalse(reading.isShowing)
+    }
+
+    @Test
+    fun canceledWhileTheRestAreReadOnlyTheBooksConfirmedAreWritten() {
+        fake.seekable = false
+        val paths = listOf(cbz(), cbz("Next.cbz"), cbz("Then.cbz"))
+        actions.embed(paths)
+        val dialog = awaitEmbed()
+        dialog.findViewById<MaterialCheckBox>(R.id.embed_rest)!!.isChecked = true
+        val held = CountDownLatch(1)
+        fake.step = { what, _ -> if (what == "open Then.cbz") held.await() }
+        dialog.go()
+        val reading = awaitReading("Reading Then.cbz…")
+        assertEquals(context.getString(R.string.embed_title_of, 3, 3), reading.title())
+        reading.cancel(button = true)
+        fake.step = { _, _ -> }
+        held.countDown()
+        settle()
+        assertEquals("Embedded metadata in 1 book", ShadowToast.getTextOfLatestToast())
+        assertTrue(embedded() != null)
+        assertNull(embedded("Next.cbz"))
+        assertNull(embedded("Then.cbz"))
+        // Let them be read, and the rest are written too.
+        actions.embed(paths)
+        awaitEmbed().run {
+            findViewById<MaterialCheckBox>(R.id.embed_rest)!!.isChecked = true
+            go()
+        }
+        idleUntil("queued") { FileWork.operations.value.isNotEmpty() || embedded("Then.cbz") != null }
+        settle()
+        assertEquals("Embedded metadata in 3 books", ShadowToast.getTextOfLatestToast())
+    }
+
+    private fun AlertDialog.title() = findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString()
 
     /** Tells the [outcome] of work of [kind]. */
     private fun told(outcome: FileWork.Outcome, kind: FileWork.Kind = FileWork.Kind.REPACK): String {

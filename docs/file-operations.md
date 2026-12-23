@@ -469,7 +469,7 @@ Losslessly compact, Make compatible and Repack as CBZ fetch a book from its shar
 - Embed metadata applies to the new file.
 - Pack has its own rules for [folders on shares](#folders-on-shares), as has **Convert › Embed metadata** for [books there](#embed-metadata-in-place).
 
-On a metered connection these, Pack and **Convert › Embed metadata** follow **Actions I start on metered connections**. A book or folder counts once for its fetch, and twice more when written back: the upload and its check. Convert › Embed metadata asks before its dialog, as a server that sends files only whole sends the book to fill that in.
+On a metered connection these, Pack and **Convert › Embed metadata** follow **Actions I start on metered connections**. A book or folder counts once for its fetch, and twice more when written back: the upload and its check. Convert › Embed metadata asks before its dialog, and counts a book once more where the server sends files only whole: the dialog fetches it to fill itself in.
 
 ### Embed metadata
 
@@ -499,6 +499,7 @@ What goes in, unreviewed:
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
 - **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).
 - **Cancel** keeps the books confirmed before it.
+- Reading that takes longer than 1.5 s, as from a server that sends files only whole, shows the book, how far its fetch is, and Cancel. Canceled while the rest are read, only the books you confirmed yourself count.
 
 ### Embed metadata in place
 

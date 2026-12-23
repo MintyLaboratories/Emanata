@@ -199,6 +199,7 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 | **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
 
 - A change shows at once.
+- With fullscreen off, the system bars' strips are filled alike: Page colors go on into them. Their icons turn dark over a light strip.
 - The night filter dims it with the page. The page filter and the color adjustments change Page colors only.
 - Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
 - The crop screen stays black.

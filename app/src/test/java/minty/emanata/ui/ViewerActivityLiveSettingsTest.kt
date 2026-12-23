@@ -94,11 +94,11 @@ class ViewerActivityLiveSettingsTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** A book of three pages; [real] ones decode (with native graphics), others are a byte each. */
-    private fun book(real: Boolean = false): File {
+    /** A book of three pages; [real] ones decode (with native graphics), plain ones of [color] when given, others are a byte each. */
+    private fun book(real: Boolean = false, color: Int? = null): File {
         val pages = (0 until 3).map { i ->
             val bytes = if (!real) byteArrayOf(0) else {
-                val bitmap = Bitmap.createBitmap(IntArray(300 * 450) { (0xFF shl 24) or (i * 40 shl 8) or (it % 300) }, 300, 450, Bitmap.Config.ARGB_8888)
+                val bitmap = Bitmap.createBitmap(IntArray(300 * 450) { color ?: (0xFF shl 24) or (i * 40 shl 8) or (it % 300) }, 300, 450, Bitmap.Config.ARGB_8888)
                 ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
             }
             Fixtures.entry("p%02d.png".format(i), bytes)
@@ -154,6 +154,39 @@ class ViewerActivityLiveSettingsTest {
         prefs.surround = Surround.BLACK
         idle()
         check(Color.BLACK)
+    }
+
+    @Test
+    fun theNightFilterDimsTheSystemBarsStrips() {
+        prefs.surround = Surround.WHITE
+        val viewer = launch().get()
+        fun strip() = (viewer.window.decorView.background as ColorDrawable).color
+        assertEquals(Color.WHITE, strip())
+        prefs.nightFilter = true
+        idle()
+        // 40 % black, as over the pages.
+        assertEquals(Color.rgb(153, 153, 153), strip())
+        assertEquals("the pages have the filter over them", Color.WHITE, (viewer.findViewById<View>(R.id.viewer_root).background as ColorDrawable).color)
+        prefs.nightFilter = false
+        idle()
+        assertEquals(Color.WHITE, strip())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun pageColorsFillTheSystemBarsStrips() {
+        prefs.surround = Surround.PAGE
+        val viewer = launch(book(real = true, color = Color.WHITE)).get()
+        val bars = WindowCompat.getInsetsController(viewer.window, viewer.window.decorView)
+        assertTrue(viewer.window.decorView.background is PageStrips)
+        idleUntil("dark icons over the white page's strips") { bars.isAppearanceLightStatusBars && bars.isAppearanceLightNavigationBars }
+        prefs.surround = Surround.BLACK
+        idle()
+        assertEquals(Color.BLACK, (viewer.window.decorView.background as ColorDrawable).color)
+        assertFalse(bars.isAppearanceLightStatusBars || bars.isAppearanceLightNavigationBars)
+        // Back, the colors found again.
+        prefs.surround = Surround.PAGE
+        idleUntil("dark icons again") { bars.isAppearanceLightStatusBars && bars.isAppearanceLightNavigationBars }
     }
 
     @Test

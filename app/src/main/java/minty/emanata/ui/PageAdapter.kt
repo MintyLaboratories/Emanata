@@ -471,7 +471,11 @@ class PageAdapter(
         surround.show(holder.images.indices.map { slot ->
             if (!pageColors || holder.shown[slot] == NO_PAGE) null else (holder.images[slot].detailSource as? SlotDetail)?.let { edges[detailKey(it.key)] }
         }, look)
+        onAround?.invoke()
     }
+
+    /** Told whenever the colors around a page may have changed. */
+    var onAround: (() -> Unit)? = null
 
     internal class Pending(val key: PageKey, val standIn: CompletableDeferred<Bitmap?>) {
         lateinit var deferred: Deferred<Bitmap?>

@@ -411,6 +411,8 @@
         <item quantity="one">%1$d item · %2$d read</item>
         <item quantity="other">%1$d items · %2$d read</item>
     </plurals>
+    <!-- %1$d pages where the whole word does not fit. -->
+    <string name="pages_count_short">%1$d p.</string>
     <plurals name="pages_count">
         <item quantity="one">%1$d page</item>
         <item quantity="other">%1$d pages</item>

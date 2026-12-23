@@ -130,6 +130,8 @@ Dense examples:
 - Comics: `192 · 87 MB`, `40/192 · 87 MB`.
 - Bookmarks: their page.
 
+Where the size and the pages do not both fit a phone's grid cell, the pages shorten to `192 p.`, then the size gives way.
+
 ### List density
 
 - **List density** is set per tab. It sets the list thumbnail size on a six-step slider: Tiny, Compact, Normal (default), Large, Extra large or Huge.

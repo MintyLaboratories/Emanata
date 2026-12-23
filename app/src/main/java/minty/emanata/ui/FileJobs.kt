@@ -180,6 +180,12 @@ internal class FileJobs(
     private fun same(was: Node?, now: Node?): Boolean =
         was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
 
+    /** Throws where the item at [path] on the device is no longer as it [was]. */
+    private fun checkSame(path: String, was: Node?) {
+        val now = DeviceSpace.stat(path)
+        if (!same(was, now)) throw FileProblem(if (now == null) FileProblem.Kind.GONE else FileProblem.Kind.ALTERED, File(path).name)
+    }
+
     /**
      * [plan] as things are now in [targetDir], whose names [taken] (lowercase) holds once
      * listed: a name taken since it was planned keeps both, as does a Replace when what it
@@ -931,8 +937,7 @@ internal class FileJobs(
          */
         fun place(book: File, result: Compactor.Result.Rebuilt, place: () -> Unit) =
             whenClosed({ OpenBooks.isOpen(book.path) }, { OpenBooks.unlessOpen(book.path, it) }) {
-                val now = DeviceSpace.stat(book.path)
-                if (inPlace && !same(was, now)) throw FileProblem(if (now == null) FileProblem.Kind.GONE else FileProblem.Kind.ALTERED, book.name)
+                if (inPlace) checkSame(book.path, was)
                 if (inPlace && result.broken.isNotEmpty()) {
                     result.removed = null
                     result.file = beside(book)
@@ -1029,6 +1034,8 @@ internal class FileJobs(
         /** Rebuilds the book at [path] on the device; null when it had this done already. */
         fun onDevice(path: String): Made? {
             val book = File(path)
+            // The book as it is before any of it is read.
+            val was = DeviceSpace.stat(path)
             val id = BookIds.find(book)
             if (done(book, id)) return null
             // Not opened meanwhile: the reader waits while the new file takes the book's place and its data follows.
@@ -1051,7 +1058,12 @@ internal class FileJobs(
                     if (remade) keepPages(newId, result)
                     handover?.let(handovers::remove)
                 }
-                if (upscaling != null) upscaling.place(book, result, ::put) else OpenBooks.unlessOpen(path, ::put)
+                if (upscaling != null) upscaling.place(book, result, ::put)
+                else OpenBooks.unlessOpen(path) {
+                    // In place it never goes over a book that changed since its pages were read, nor where one went.
+                    if (inPlace) checkSame(path, was)
+                    put()
+                }
             }
             val result = run(book, path, id, placer = placer, report = p::report)
             upscaling?.placed((result as? Compactor.Result.Rebuilt)?.broken.orEmpty())

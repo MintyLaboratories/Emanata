@@ -265,6 +265,7 @@ class Compactor(
         val all = reader.entries
         // Taken now: in place, the book goes or is replaced. A folder's is its newest file's.
         val time = if (book.isDirectory) all.maxOfOrNull { e -> reader.looseFile(e)?.lastModified() ?: 0L } ?: 0L else book.lastModified()
+        val before = if (book.isDirectory) all.sumOf { it.size.coerceAtLeast(0) } else book.length()
         if (all.any { Formats.isArchiveName(it.path) && !FlatNames.isJunk(it.path) }) return Result.Unchanged(Why.NESTED)
         val kept = all.filter { !FlatNames.isJunk(it.path) || (request.dotFolders && FlatNames.inDotFolder(it.path)) }
         val pages = pagesOf(kept.map { it.path to it.size }).map { kept[it] }
@@ -326,7 +327,6 @@ class Compactor(
             }
             verify(out, written, writtenPieces)
             request.meter.written(out.length(), seconds(writing))
-            val before = if (book.isDirectory) all.sumOf { it.size.coerceAtLeast(0) } else book.length()
             val after = out.length()
             if (request.smallerOnly && after >= before) return Result.Unchanged(Why.NOT_SMALLER, failedAt.map { FlatNames.baseName(files[it].path) })
             check(progress)

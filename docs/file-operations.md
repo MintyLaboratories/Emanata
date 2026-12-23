@@ -562,6 +562,8 @@ Compact, Make compatible, Repack as CBZ and Upscale write their new file the sam
 | Off | Beside the book: `Book.cbz`, or `Book (compacted).cbz` / `Book (compatible).cbz` / `Book (repacked).cbz` when taken |
 | On | It replaces the book once fully written and checked. A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`, its old file removed |
 
+With In place, a book changed, moved or deleted by another app meanwhile is left as it is, and the message says so.
+
 ### Books on shares
 
 Losslessly compact, Make compatible and Repack as CBZ fetch a book from its share whole, convert it on the device, and put the new file where **Write back to share** says. The checkbox is remembered per share, off for a new one. Books from several shares have one checkbox, ticked when it was for each.

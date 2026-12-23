@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PageWork
 import minty.emanata.data.BookIds
@@ -35,6 +36,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 import java.nio.channels.FileChannel
+import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -78,8 +80,57 @@ class FileJobsRepackTest {
     private val info = entry("ComicInfo.xml", "<ComicInfo><Title>Sample</Title></ComicInfo>".toByteArray())
     private val files = arrayOf(entry("01.jpg", jpeg(1)), entry("02.jpg", jpeg(2)), entry("10.jpg", jpeg(3)), info, entry("Thumbs.db", ByteArray(40) { 9 }))
 
-    private fun run(book: File, how: FileJobs.Rebuild, inPlace: Boolean, skipHidden: Boolean = false): FileWork.Outcome =
-        jobs.rebuild(listOf(book.absolutePath), how, inPlace, skipHidden, jobs.look(listOf(book.absolutePath)), Going)
+    private fun run(book: File, how: FileJobs.Rebuild, inPlace: Boolean, skipHidden: Boolean = false, p: FileWork.Progress = Going): FileWork.Outcome =
+        jobs.rebuild(listOf(book.absolutePath), how, inPlace, skipHidden, jobs.look(listOf(book.absolutePath)), p)
+
+    /** Runs [then] once, as the new file is written: the book's pages were read and its file closed. */
+    private fun onWriting(then: () -> Unit) = object : FileWork.Progress by Going {
+        private var ran = false
+
+        override fun report(done: Long, total: Long) {
+            if (ran || done <= total * Compactor.CONVERT_SHARE / 100) return
+            ran = true
+            then()
+        }
+    }
+
+    /** Another app writes the book anew, or deletes it, after its pages were read. */
+    @Test
+    fun aBookReplacedOrDeletedWhileItIsRebuiltInPlaceStaysSo() {
+        val newer = Fixtures.rar5Bytes(*(1..6).map { entry("$it.jpg", jpeg(it)) }.toTypedArray())
+        fun stored(file: File) = ZipOutputStream(file.outputStream()).use { zip ->
+            for (i in 1..3) {
+                val data = jpeg(i)
+                zip.putNextEntry(
+                    ZipEntry("$i.jpg").apply {
+                        method = ZipEntry.STORED
+                        size = data.size.toLong()
+                        crc = CRC32().apply { update(data) }.value
+                    }
+                )
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        for ((name, how) in listOf("Book.cbz" to FileJobs.Rebuild.COMPACT, "Book.cbr" to FileJobs.Rebuild.COMPACT, "Book.cbr" to FileJobs.Rebuild.REPACK)) {
+            for (deleted in listOf(false, true)) {
+                val case = "$name $how deleted=$deleted"
+                val dir = tmp.newFolder()
+                val book = File(dir, name).apply { if (name.endsWith("z")) stored(this) else writeBytes(Fixtures.rar5Bytes(*files, solid = true)) }
+                val old = ref(book)
+                library.setFavorite(old, true)
+                val outcome = run(book, how, inPlace = true, p = onWriting { if (deleted) assertTrue(book.delete()) else book.writeBytes(newer) })
+                assertTrue("$case: $outcome", outcome is FileWork.Outcome.Failed)
+                val error = (outcome as FileWork.Outcome.Failed).error as FileProblem
+                assertEquals(case, if (deleted) FileProblem.Kind.GONE else FileProblem.Kind.ALTERED, error.kind)
+                assertTrue(case, outcome.gone.isEmpty())
+                assertEquals(case, if (deleted) emptyList() else listOf(name), dir.list()!!.toList())
+                if (!deleted) assertArrayEquals(case, newer, book.readBytes())
+                assertTrue(case, library.isFavorite(old.id))
+                assertTrue(case, jobs.handovers.entries().isEmpty())
+            }
+        }
+    }
 
     private fun entries(zip: File): List<Pair<String, ByteArray>> = ZipFile(zip).use { z ->
         z.entries().toList().map { e ->

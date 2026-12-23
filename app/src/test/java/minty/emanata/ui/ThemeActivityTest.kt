@@ -353,6 +353,21 @@ class ThemeActivityTest {
     }
 
     @Test
+    fun aPickerReplacedByAnotherKeysEditsTheSecondKey() {
+        val store = ThemeStore(context)
+        val copy = store.saveAs(store.find(ThemePresets.PUMPKIN)!!, "Mine")
+        val activity = open().get()
+        openPicker(activity, ThemeKey.ERROR, dark = false)
+        val second = openPicker(activity, ThemeKey.FOLDER, dark = true)
+        pickerHex(second).text = "#123456"
+        second.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val now = store.current()
+        assertEquals(copy.palette(false), now.palette(false))
+        assertEquals(0xFF123456.toInt(), now.palette(true)[ThemeKey.FOLDER])
+    }
+
+    @Test
     fun cancelingThePickerChangesNothing() {
         val store = ThemeStore(context)
         val copy = store.saveAs(store.find(ThemePresets.INK)!!, "Mine")

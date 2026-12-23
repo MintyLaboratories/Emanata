@@ -11,6 +11,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -266,6 +267,24 @@ class ColorPickerDialogTest {
         val badge = dialog().findViewById<TextView>(R.id.color_picker_contrast)!!
         assertTrue(badge.text.toString(), badge.text.endsWith("low"))
         assertTrue(PickerColors.contrast(badge.currentTextColor, swatches().backdrop) >= PickerColors.AA_TEXT)
+    }
+
+    @Test
+    fun aPickerReplacedByAnotherSendsACancelOnce() {
+        open()
+        open(initial = PickerColors.pack(0, 0, 0))
+        assertEquals(listOf("canceled"), HostActivity.results)
+        assertEquals("#000000", hex().text.toString())
+        ok()
+        assertEquals(listOf("canceled", "#000000"), HostActivity.results)
+    }
+
+    @Test
+    fun onceTheStateIsSavedNothingOpens() {
+        controller.pause().stop().saveInstanceState(Bundle())
+        assertFalse(ColorPickerDialog.show(activity.supportFragmentManager, HostActivity.KEY, indigo, "Accent"))
+        idle()
+        assertNull(shown())
     }
 
     @Test

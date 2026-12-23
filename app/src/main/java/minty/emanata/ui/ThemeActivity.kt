@@ -302,8 +302,8 @@ class ThemeActivity : ThemedActivity() {
         // The mode's key colors as the picker's theme row; the contrast badge measures against the mode's background.
         val offered = ThemeKey.entries.map { palette[it] }.distinct().toIntArray()
         val background = if (key == ThemeKey.NEUTRAL) null else ThemeDerivation.derive(current).of(dark).getValue(ThemeRole.BACKGROUND)
-        editing = Editing(current.id, key, dark)
-        ColorPickerDialog.show(supportFragmentManager, PICK_KEY, palette[key], title, offered, background)
+        // Set after: a picker this one replaces answers first.
+        if (ColorPickerDialog.show(supportFragmentManager, PICK_KEY, palette[key], title, offered, background)) editing = Editing(current.id, key, dark)
     }
 
     /** Stores [color] for [target]'s key and applies it. */

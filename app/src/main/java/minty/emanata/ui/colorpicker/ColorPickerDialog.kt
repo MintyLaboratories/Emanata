@@ -270,8 +270,8 @@ class ColorPickerDialog : DialogFragment() {
          * [fragmentManager]'s listener for [requestKey]: read it with [picked]. [offered] are
          * recent and theme colors shown in a row of their own (none: no row); [contrastWith],
          * when given, is the color the picked one goes with, and a badge shows their contrast,
-         * amber and marked "low" below 4.5:1. An open picker is replaced. Nothing happens once
-         * [fragmentManager] has saved its state.
+         * amber and marked "low" below 4.5:1. An open picker is replaced, sending a cancel first.
+         * False, with nothing opened, once [fragmentManager] has saved its state.
          */
         @JvmStatic
         @JvmOverloads
@@ -282,9 +282,12 @@ class ColorPickerDialog : DialogFragment() {
             title: CharSequence,
             offered: IntArray = IntArray(0),
             contrastWith: Int? = null
-        ) {
-            if (fragmentManager.isStateSaved) return
-            (fragmentManager.findFragmentByTag(TAG) as? DialogFragment)?.dismiss()
+        ): Boolean {
+            if (fragmentManager.isStateSaved) return false
+            (fragmentManager.findFragmentByTag(TAG) as? ColorPickerDialog)?.run {
+                send(null)
+                dismiss()
+            }
             ColorPickerDialog().apply {
                 arguments = bundleOf(
                     ARG_KEY to requestKey,
@@ -293,6 +296,7 @@ class ColorPickerDialog : DialogFragment() {
                     ARG_OFFERED to offered
                 ).also { b -> contrastWith?.let { b.putInt(ARG_CONTRAST, PickerColors.opaque(it)) } }
             }.show(fragmentManager, TAG)
+            return true
         }
 
         /** The opaque color a picker's [result] carries, or null when it was canceled. */

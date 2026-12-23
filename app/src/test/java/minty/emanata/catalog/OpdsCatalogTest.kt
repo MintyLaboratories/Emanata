@@ -305,6 +305,20 @@ class OpdsCatalogTest {
     }
 
     @Test
+    fun anotherServersFeedDoesNotTakeTheSearchOver() {
+        val other = FakeOpds(web, host = "other.example")
+        server.feed("", "Books", server.place("Friends", "", href = web.https("other.example", "/opds").toString()))
+        server.search()
+        server.feed("/find", "Found")
+        other.feed("", "Other")
+        serve()
+        page(refTo(page(first), "Friends"))
+        find("private")
+        assertTrue(web.paths("other.example").toString(), web.paths("other.example") == listOf("/opds"))
+        assertEquals("/opds/find?q=private", web.paths("books.example").last())
+    }
+
+    @Test
     fun aCatalogWithoutASearchSaysSo() {
         server.feed("", "Books", search = false)
         serve()

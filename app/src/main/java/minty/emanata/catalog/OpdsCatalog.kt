@@ -75,7 +75,8 @@ class OpdsCatalog(
     private fun read(address: HttpUrl): Pair<OpdsFeed, HttpUrl> {
         val (feed, at) = web.read(address, Opds.MAX_FEED_BYTES, ACCEPT) { body -> parse(body.input) to body.url }
         val base = feed.base?.let(at::resolve) ?: at
-        feed.links.firstOrNull { it.isRel("search") }?.let { link ->
+        // Another server its links led to does not get to say where this catalog is searched.
+        if (web.isHome(web.atHome(at))) feed.links.firstOrNull { it.isRel("search") }?.let { link ->
             // Kept as an address of its own: later feeds may be elsewhere.
             UriTemplate.resolve(base, link.href)?.let { if (searchAt?.href != it) { searchAt = link.copy(href = it); searchTemplate = null } }
         }

@@ -6,11 +6,14 @@ import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Bookmark
+import minty.emanata.data.FolderLayout
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
+import minty.emanata.data.ReaderLayout
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.DeviceSpace
+import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
@@ -448,6 +451,36 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
             assertEquals(book.id, BookIds.peek(File(again.path!!)))
             assertHasFoldersData(book.id, again.path!!)
             assertTrue(library.isRead(book.id))
+        }
+    }
+
+    /** What a CBZ leaves with its ID, deleted in the app or never opened, does not keep the folder's data from the next. */
+    @Test
+    fun aFolderThatStayedGivesItsDataToTheNextCbz() {
+        val leftovers = listOf<Pair<String, (String, BookRef?) -> Unit>>(
+            "nothing" to { _, _ -> },
+            "the folder's layout" to { folder, cbz -> if (cbz == null) library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_RTL)) },
+            "a read mark" to { _, cbz -> cbz?.let { library.setRead(it, true) } },
+            "a hidden page" to { _, cbz -> cbz?.let { library.setHiddenPages(it, setOf(2), 3) } }
+        )
+        for ((what, leave) in leftovers) for (deleted in listOf(true, false)) {
+            fresh()
+            val folder = folder()
+            leave(folder, null)
+            val path = (pack(folder, back = false) as FileWork.Outcome.Done).path!!
+            val book = BookRef(BookIds.of(File(path)), path)
+            leave(folder, book)
+            if (deleted) assertTrue(jobs.delete(listOf(FileClipboard.Item(path, false)), jobs.look(listOf(path)), Heard()) is FileWork.Outcome.Done)
+            val image = keepFolder(folder)
+            val again = (pack(folder, back = false) as FileWork.Outcome.Done).path!!
+            assertEquals("$what, deleted $deleted", if (deleted) listOf("Loose.cbz") else listOf("Loose (2).cbz", "Loose.cbz"), converted())
+            assertEquals(book.id, BookIds.peek(File(again)))
+            assertTrue("$what, deleted $deleted", library.isFavorite(book.id))
+            assertHasFoldersData(book.id, again)
+            assertEquals(what == "a read mark", library.isRead(book.id))
+            assertEquals(if (what == "a hidden page") setOf(2) else emptySet<Int>(), library.hiddenPages(book.id))
+            assertTrue(library.isFavoriteFolder(folder))
+            assertEquals(listOf("note"), library.bookmarksFor(image).map { it.note })
         }
     }
 

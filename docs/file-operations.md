@@ -453,9 +453,9 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - The images' bookmarks and hidden images, on their pages.
 - The color adjustments of the image read last.
 
-The same images packed again make the same book, which may have been read since:
-- Where the folder stays, that book keeps its data as it is.
-- Where the folder goes, both are joined: marks, bookmarks and hidden pages of both, the progress further on, and the folder's settings first.
+The same images packed again make the same book, which may have data of its own by then, even after its CBZ was deleted. Both are joined: marks, bookmarks and hidden pages of both, and the progress further on.
+- Where the folder stays, the book's own settings come first, and its own bookmark where both have one on a page.
+- Where the folder goes, the folder's settings come first, and the notes of bookmarks on one page are joined.
 
 ## Upscale
 

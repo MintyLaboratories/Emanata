@@ -1154,13 +1154,15 @@ class Library(context: Context) {
 
     /** Makes the history rows of book [id], of [pageCount] pages, one at the page furthest on, and its bookmarks on one page one. Called under [LOCK]. */
     private fun joinRows(id: BookId, pageCount: Int) {
+        val last = (HiddenPages.shown(pageCount, hiddenPages(id)).size - 1).coerceAtLeast(0)
         val history = history()
         val rows = history.filter { it.id == id }
         if (rows.size > 1) {
-            val one = rows[0].copy(page = rows.maxOf { it.page }, time = rows.maxOf { it.time })
+            val page = rows.maxOf { it.page }
+            val one = rows[0].copy(page = page, time = rows.maxOf { it.time }, again = page < last && rows.any { it.again })
             writeHistory(history.mapNotNull { h -> if (h.id != id) h else one.takeIf { h === rows[0] } })
         }
-        renumber(id, (pageCount - hiddenPages(id).size - 1).coerceAtLeast(0), { it }) { true }
+        renumber(id, last, { it }) { true }
     }
 
     /**
@@ -1176,16 +1178,20 @@ class Library(context: Context) {
      * their favorites and bookmarks, the book taking copies of them; the images keep the
      * rest, for copies elsewhere. With [keep] the folder stays, and it and its images keep all
      * they had, the book taking copies.
-     * Where [to] has data already, as the same images packed before make the same book, none of
-     * it is lost: with [keep] it is left as it is; else marks, bookmarks and hidden pages of
-     * both stay, its history is at the page further on, and its own settings stay where the
-     * folder has none. Written to disk before it returns.
+     * Where [to] has data already, as the same images packed before make the same book, both are
+     * joined: marks, bookmarks and hidden pages of both stay, and its history is at the page
+     * further on. With [keep] its own settings, bookmark of a page and place among the favorites
+     * come first, so that packing again changes nothing; else the folder's settings do, and a
+     * page's notes are joined. Written to disk before it returns.
      */
     fun carryFolder(folder: String, pages: List<BookRef?>, to: BookRef, pageCount: Int, shared: Set<BookId> = emptySet(), keep: Boolean = false) {
         synchronized(LOCK) {
             val had = hasData(to.id)
-            if (had && keep) return seen(to)
             val toHex = to.id.hex
+            // Gives the book a setting of the folder's: over its own only where the folder goes.
+            fun JSONObject.give(v: Any) {
+                if (!keep || !has(toHex)) put(toHex, v)
+            }
             val at = HashMap<BookId, MutableList<Int>>()
             pages.forEachIndexed { p, ref -> if (ref != null && p < pageCount) at.getOrPut(ref.id) { ArrayList() } += p }
             // The page of image [id] kept under [name]: of identical images, the one so named, else the first.
@@ -1198,7 +1204,7 @@ class Library(context: Context) {
             val e = sp.edit()
             val favorites = readStringList(KEY_FAVORITES)
             val token = tokenOf(to.id)
-            if (favorites.any(::ofFolder)) {
+            if (favorites.any(::ofFolder) && !(keep && token in favorites)) {
                 favorites.remove(token)
                 val place = favorites.indexOfFirst(::ofFolder)
                 val out = ArrayList<String>()
@@ -1248,6 +1254,7 @@ class Library(context: Context) {
             val marks = readArray(KEY_BOOKMARKS)
             val others = ArrayList<JSONObject>()
             val moved = LinkedHashMap<Int, JSONObject>()
+            val marked = if (keep) bookmarksFor(to.id).mapTo(HashSet()) { it.page } else emptySet()
             var markPlace = -1
             for (i in 0 until marks.length()) {
                 val o = marks.optJSONObject(i) ?: continue
@@ -1257,6 +1264,7 @@ class Library(context: Context) {
                 if (p == null || keep || id in shared) others += o
                 if (p == null) continue
                 val page = shown(p)
+                if (page in marked) continue
                 val there = moved[page]
                 if (there == null) {
                     moved[page] = JSONObject().put("id", toHex).put("name", name).put("page", page).put("note", o.optString("note")).put("time", o.optLong("time"))
@@ -1269,19 +1277,19 @@ class Library(context: Context) {
             val adjust = readObject(KEY_ADJUST)
             val own = (listOfNotNull(pages.getOrNull(lastPage)) + pages.filterNotNull()).map { it.id }.firstOrNull { adjust.has(it.hex) }
             val adjustments = own?.let { adjust.get(it.hex) }
-            adjustments?.let { adjust.put(toHex, it) }
+            adjustments?.let { adjust.give(it) }
             e.putString(KEY_ADJUST, adjust.toString())
             val layouts = readObject(KEY_BOOK_LAYOUTS)
-            readObject(KEY_SERIES).optJSONObject(folder)?.let { layouts.put(toHex, it) }
+            readObject(KEY_SERIES).optJSONObject(folder)?.let { layouts.give(it) }
             e.putString(KEY_BOOK_LAYOUTS, layouts.toString())
             val tall = readObject(KEY_TALL)
-            readObject(KEY_TALL_FOLDERS).let { if (it.has(folder)) tall.put(toHex, it.optBoolean(folder)) }
+            readObject(KEY_TALL_FOLDERS).let { if (it.has(folder)) tall.give(it.optBoolean(folder)) }
             e.putString(KEY_TALL, tall.toString())
             val kinds = readObject(KEY_AI_KINDS)
-            readObject(KEY_AI_KIND_FOLDERS).optString(folder).takeIf { ChainKind.of(it) != null }?.let { kinds.put(toHex, it) }
+            readObject(KEY_AI_KIND_FOLDERS).optString(folder).takeIf { ChainKind.of(it) != null }?.let { kinds.give(it) }
             e.putString(KEY_AI_KINDS, kinds.toString())
             val picks = readObject(KEY_AI)
-            folderAiPicks(folder)?.takeIf { it.ids.isNotEmpty() }?.let { picks.put(toHex, rowOf(it.copy(pauses = true))) }
+            folderAiPicks(folder)?.takeIf { it.ids.isNotEmpty() }?.let { picks.give(rowOf(it.copy(pauses = true))) }
             e.putString(KEY_AI, picks.toString())
             val books = readObject(KEY_BOOKS)
             books.remove(toHex)

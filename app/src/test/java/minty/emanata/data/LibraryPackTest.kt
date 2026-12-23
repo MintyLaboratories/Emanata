@@ -234,21 +234,69 @@ class LibraryPackTest {
     }
 
     @Test
-    fun aFolderKeptLeavesABookWithDataAsItIs() {
+    fun aFolderKeptAddsItsDataToTheBooksOwn() {
+        library.setFavorite(book, true)
+        library.setFavorite(other, true)
         keepBook()
         keepImages()
         library.toggleFavoriteFolder(folder)
-        val before = library.kept()[book.id]
+        library.setFolderLayout(folder, FolderLayout.Direction(ReaderLayout.DIR_LTR))
+        library.setFolderTallStrip(folder, true)
+        library.setChainKind(book, ChainKind.MANGA)
+        library.setFolderChainKind(folder, ChainKind.OTHER)
+        library.setAiPicks(book, AiPicks.NONE)
+        library.setFolderAiPicks(folder, AiPicks(mapOf(AiStep.ARTIFACTS to ModelCatalog.forStep(AiStep.ARTIFACTS).first().id)))
         val again = BookRef(book.id, "/books/Loose (2).cbz")
-        library.carryFolder(folder, images, again, images.size, keep = true)
-        assertEquals(before, library.kept()[book.id])
-        assertEquals(2, library.historyFor(book.id)!!.page)
-        assertEquals(500, library.historyFor(book.id)!!.time)
-        assertEquals(setOf(1 to "book's", 2 to "last"), library.bookmarksFor(book.id).map { it.page to it.note }.toSet())
-        assertEquals(setOf(1), library.hiddenPages(book.id))
-        assertEquals(30, library.adjustmentsFor(book.id)!!.brightness)
-        assertEquals(again.path, library.pathOf(book.id))
+        // Packed once more, nothing changes.
+        repeat(2) {
+            library.carryFolder(folder, images, again, images.size, keep = true)
+            assertEquals("the book in its own place", listOf(folder, other.path, again.path), library.favoriteItems().map { it.path })
+            assertTrue(library.isRead(book.id))
+            assertEquals(setOf(0, 1), library.hiddenPages(book.id))
+            // Two pages are left: the third image's and the last's, the book having read further.
+            val row = library.history().single { it.id == book.id }
+            assertEquals(Triple(1, 2, 900L), Triple(row.page, row.total, row.time))
+            assertEquals(listOf(0 to "book's", 1 to "last"), library.bookmarksFor(book.id).map { it.page to it.note }.sortedBy { it.first })
+            assertEquals(30, library.adjustmentsFor(book.id)!!.brightness)
+            assertEquals(FolderLayout.Direction(ReaderLayout.DIR_RTL), library.bookLayout(book.id))
+            assertEquals(ChainKind.MANGA, library.chainKind(book.id))
+            assertEquals(AiPicks.NONE, library.aiPicks(book.id))
+            assertEquals("the folder's where the book has none", true, library.tallStrip(book.id))
+            assertEquals(again.path, library.pathOf(book.id))
+        }
         assertEquals(listOf("folder's"), library.bookmarksFor(images[2].id).map { it.note })
+        assertEquals(900, library.historyFor(images[1].id)!!.time)
+        assertEquals(setOf(0), library.hiddenPages(images[0].id))
+    }
+
+    @Test
+    fun aFolderKeptGivesItsPlaceAndBookmarksToABookReadLess() {
+        library.setRead(book, true)
+        library.addHistory(HistoryItem(book.path, "Loose.cbz", 1, 4, 500, book.id, again = true))
+        library.addBookmark(Bookmark(book.path, "Loose.cbz", 0, "book's", 10, book.id))
+        library.addHistory(HistoryItem(images[2].path, "3.jpg", 0, 1, 900, images[2].id))
+        library.addBookmark(Bookmark(images[3].path, "4.jpg", 0, "folder's", 20, images[3].id))
+        library.carryFolder(folder, images, book, images.size, keep = true)
+        assertEquals(2, library.history().single { it.id == book.id }.page)
+        assertEquals(setOf(0 to "book's", 3 to "folder's"), library.bookmarksFor(book.id).map { it.page to it.note }.toSet())
+        assertFalse("still being read again", library.isFinished(book.id))
+        library.addHistory(HistoryItem(images[3].path, "4.jpg", 0, 1, 1000, images[3].id))
+        library.carryFolder(folder, images, book, images.size, keep = true)
+        assertEquals(3, library.historyFor(book.id)!!.page)
+        assertTrue("read to its end", library.isFinished(book.id))
+    }
+
+    /** All its images hidden, all are shown. */
+    @Test
+    fun aFolderKeptWithEveryImageHiddenIsPackedAgainAlike() {
+        for (image in images) library.setHiddenPages(image, setOf(0), 1)
+        library.addHistory(HistoryItem(images[2].path, "3.jpg", 0, 1, 900, images[2].id))
+        for (i in 1..3) library.addBookmark(Bookmark(images[i].path, "${i + 1}.jpg", 0, "$i", 20, images[i].id))
+        repeat(2) {
+            library.carryFolder(folder, images, book, images.size, keep = true)
+            assertEquals(2 to 4, library.historyFor(book.id)!!.let { it.page to it.total })
+            assertEquals(listOf(1, 2, 3), library.bookmarksFor(book.id).map { it.page })
+        }
     }
 
     @Test

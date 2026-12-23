@@ -482,6 +482,26 @@ class ViewerActivityWideImageTest {
     }
 
     @Test
+    fun tapZonesOnATurnedPageTakeTheSetWidth() {
+        val viewer = launch()
+        repeat(2) { viewer.next() }
+        for ((width, inside) in listOf(33 to 0.31f, 5 to 0.03f)) {
+            prefs.tapZoneWidth = width
+            idle()
+            assertEquals("$width %", 1, viewer.turnOf())
+            // Just past the zones is the middle, along the device's width.
+            for (x in listOf(inside + 0.04f, 1 - inside - 0.04f)) {
+                viewer.tap(x, 0.2f)
+                assertEquals("$width % at $x", "3 / 6", viewer.indicator())
+            }
+            viewer.tap(1 - inside, 0.2f)
+            assertEquals("$width %", "4 / 6", viewer.indicator())
+            viewer.tap(inside, 0.2f)
+            assertEquals("$width %", "3 / 6", viewer.indicator())
+        }
+    }
+
+    @Test
     fun aSwipeAcrossTheDeviceTurnsTheTurnedPage() {
         val viewer = launch()
         repeat(2) { viewer.next() }

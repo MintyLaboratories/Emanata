@@ -120,6 +120,18 @@ class CleanupSimilarTest {
     fun awaitLeftovers() = awaitLeftoverWork()
 
     @Test
+    fun aNewListWidthSharesItAmongSimilarBooks() {
+        val (_, list) = launch()
+        fun widths() = list.row(1).findViewById<LinearLayout>(R.id.columns).let { c -> List(c.childCount) { c.getChildAt(it).layoutParams.width } }
+        val sides = 2 * context.resources.getDimensionPixelSize(R.dimen.list_side_padding)
+        for (width in listOf(1600, 1000, 1400)) {
+            list.layoutParams = list.layoutParams.also { it.width = width }
+            val each = (width - sides) / 2
+            idleUntil("both books $each wide in a list of $width") { list.findViewHolderForAdapterPosition(1) != null && widths() == listOf(each, each) }
+        }
+    }
+
+    @Test
     fun reEncodedBooksShowSideBySideUnderTheirHeader() {
         val (activity, list) = launch()
         assertEquals(View.GONE, activity.findViewById<View>(R.id.similar_bar).visibility)

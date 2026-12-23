@@ -191,6 +191,10 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
         adapter = CleanAdapter()
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter
+        // Similar books share the list's width: a new one lays them out anew.
+        list.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            if (oldRight > oldLeft && right - left != oldRight - oldLeft && rows.any { it is Row.Similar }) list.post { adapter.notifyDataSetChanged() }
+        }
         pinch = PinchPeek(this, list, { prefs.pinchPeek }, ::peekTarget) { entry, page ->
             LargeBookWarning.check(this, entry.file, page)
         }

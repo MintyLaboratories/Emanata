@@ -486,6 +486,25 @@ class OpdsCatalogTest {
     }
 
     @Test
+    fun aCatalogWhoseAddressLeadsToAnotherNameIsSearchedThere() {
+        val real = FakeOpds(web, host = "real.example")
+        val third = FakeOpds(web, host = "third.example")
+        web.moved("books.example", "/opds", web.https("real.example", "/opds"))
+        real.feed("", "Books", real.place("Friends", "", href = web.https("third.example", "/opds").toString()))
+        real.search()
+        real.feed("/find", "Found", real.book("urn:1", "One", real.file("/f/1.cbz")))
+        third.feed("", "Third")
+        serve()
+        page(refTo(page(first), "Friends"))
+        assertEquals(listOf("One"), find("one").entries.map { it.title })
+        assertEquals(listOf("/opds"), web.paths("third.example"))
+        // Searched before its first feed was read, too.
+        share!!.close()
+        serve(server.catalog())
+        assertEquals(listOf("One"), find("one").entries.map { it.title })
+    }
+
+    @Test
     fun aCatalogWithoutASearchSaysSo() {
         server.feed("", "Books", search = false)
         serve()

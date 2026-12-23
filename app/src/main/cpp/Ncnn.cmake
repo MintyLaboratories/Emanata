@@ -25,3 +25,6 @@ if(CMAKE_SYSTEM_PROCESSOR STREQUAL "x86_64")
 endif()
 
 FetchContent_MakeAvailable(ncnn)
+
+# No debug info: with it, OpenMP writes each parallel loop's source path into the library, where stripping leaves it.
+target_compile_options(ncnn PRIVATE -g0)

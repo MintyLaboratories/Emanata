@@ -80,7 +80,7 @@ Requirements:
 The first build downloads the pinned libavif, dav1d, xxHash, libarchive and ncnn (with glslang) sources and libjxl's headers (checked against their SHA-256).
 
 - libarchive comes from branch `emanata` of the fork [MadameMinty/libarchive](https://github.com/MadameMinty/libarchive), which reads solid RAR 4, at the commit and SHA-256 pinned in `app/src/main/cpp/LibarchivePin.cmake`; the host tests below build the same commit. `PatchLibarchive.cmake` there makes it check stored entries too, as it does compressed ones.
-- ncnn adds 9.2 MB to the APK for arm64-v8a and 7.8 MB for x86_64 (native libraries are stored uncompressed).
+- ncnn adds 8.6 MB to the APK for arm64-v8a and 7.5 MB for x86_64 (native libraries are stored uncompressed).
 
 ```bash
 ./gradlew assembleDebug
@@ -170,6 +170,7 @@ Each of the four values comes from the first source that sets it (an empty or bl
 - Release uses `isMinifyEnabled = true` + `isShrinkResources = true` (R8).
 - The proguard rules keep commons-compress whole so the reflection paths in the archive backends survive minification, and the classes native code calls back by name (libarchive's `LibArchive$Source`, among others).
 - Release builds carry no trace sections: `BuildConfig.TRACES` is off there and `proguard-release.pro` drops the libraries' `android.os.Trace` calls; `assembleRelease` fails if one is left (`checkReleaseTraceSections`). Debug and bench builds keep them for Perfetto.
+- `assembleRelease` also fails when the APK holds texts in a language the app does not ship, or native code the build machine's source paths (`checkReleaseContents`).
 
 Unit tests and the debug build run unminified code, so they never see what R8 removes or renames. `checkBenchMinified` and `checkReleaseMinified` read R8's mapping and dex files and the classes R8 read, and fail when R8:
 

@@ -28,9 +28,11 @@ import minty.emanata.data.Library
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.Remotes
+import minty.emanata.net.Share
 import minty.emanata.net.ShareStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -427,6 +429,24 @@ class FolderPickerTest {
         first.dismiss()
         FolderPicker(activity, activity.lifecycleScope) {}.show()
         assertEquals(listOf("Alpha", "Series", "Device", "Share A", "Other folder…"), dialogAfter("the other picker", first).items())
+    }
+
+    /** An online catalog is no place to start in or keep files; one of its folders may be a favorite. */
+    @Test
+    fun noPickerOffersAnOnlineCatalog() {
+        val items = tmp.newFolder("items").also { File(it, "item").mkdirs() }
+        Remotes.serve(listOf(Share(ArchiveAddress.ID, "Catalog", ArchiveAddress, "", ""))) { FakeRemoteFs(items) }
+        Library(context).toggleFavorite(Remotes.file("/net/${ArchiveAddress.ID}/item"))
+        assertEquals(StorageRoot.Kind.CATALOG, StorageRoots.list(context).last().kind)
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.show()
+        val first = dialogAfter("the picker", null)
+        assertEquals(listOf("Device", "Other folder…"), first.items())
+        picker.showLibraries {}
+        assertEquals(listOf("Device", "Other folder…"), dialogAfter("the libraries", first).items())
+        // Still named where a path in it is told.
+        assertEquals("Catalog / item", FolderPicker.describe(context, "/net/${ArchiveAddress.ID}/item/").toString().trim())
     }
 
     @Test

@@ -34,10 +34,13 @@ import minty.emanata.data.LocationSpace
 import minty.emanata.data.Prefs
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.Share
 import minty.emanata.net.ShareKind
+import minty.emanata.net.ShareSpeed
 import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
 
@@ -45,7 +48,8 @@ import minty.emanata.util.AppDispatchers
  * The location picker the app icon crumb opens: every storage root with its icon (a
  * cloud for a WebDAV share, a grid for a folder another app serves), name and free
  * space, the current one highlighted (or a drive just plugged in), then "Add library…":
- * a network share, or a folder from another app (the system's folder picker, [DocTrees]).
+ * a network share, a folder from another app (the system's folder picker, [DocTrees]), or
+ * the Internet Archive, which like any online catalog can only be removed.
  * A share says "Not reachable" (or why it failed) instead of its free space; tapping it
  * tries it again, a long press edits or removes it, or sets its Location
  * ([Prefs.locationStart]). A long press on the device sets its Location or renames it.
@@ -137,7 +141,13 @@ class LocationSheet : BottomSheetDialogFragment() {
             )
             row.findViewById<TextView>(R.id.location_name).text = root.name
             val detail = row.findViewById<TextView>(R.id.location_detail)
-            if (share != null) {
+            if (kind?.isCatalog == true) {
+                detail.visibility = View.GONE
+                row.setOnLongClickListener {
+                    catalogMenu(share, root)
+                    true
+                }
+            } else if (share != null) {
                 detail.setText(R.string.share_connecting)
                 detail.visibility = View.VISIBLE
                 row.setOnLongClickListener {
@@ -166,6 +176,7 @@ class LocationSheet : BottomSheetDialogFragment() {
         cancelSpace()
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
+            if (root.kind == StorageRoot.Kind.CATALOG) continue
             val kept = spaces.get(root.path)
             if (kept != null) showSpace(details[i], kept.free, kept.total)
             if (Remotes.idOf(root.path) != null && !spaces.stale(kept)) continue
@@ -210,14 +221,27 @@ class LocationSheet : BottomSheetDialogFragment() {
         return row
     }
 
-    /** Asks what to add: a network share or a folder from another app. */
+    /** Asks what to add: a network share, a folder from another app, or the Internet Archive while it is not there. */
     private fun addLibrary() {
+        val choices = ArrayList<Pair<Int, () -> Unit>>()
+        choices += R.string.share_add to { activity?.let { ShareDialog.show(it, null) } }
+        choices += R.string.docs_add to ::pickFromApp
+        if (Remotes.share(ArchiveAddress.ID) == null) choices += R.string.catalog_archive to ::addArchive
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.location_add_library)
-            .setItems(arrayOf(getString(R.string.share_add), getString(R.string.docs_add))) { _, which ->
-                if (which == 0) activity?.let { ShareDialog.show(it, null) } else pickFromApp()
-            }
+            .setItems(choices.map { getString(it.first) }.toTypedArray()) { _, which -> choices[which].second() }
             .show()
+    }
+
+    /** Adds the Internet Archive, off the main thread, then tells the [Host]. Nothing is asked of it until it is opened. */
+    private fun addArchive() {
+        val owner = activity ?: return
+        val share = Share(ArchiveAddress.ID, getString(R.string.catalog_archive), ArchiveAddress, "", "", speed = ShareSpeed.FAST)
+        val app = owner.applicationContext
+        owner.lifecycleScope.launch {
+            withContext(NonCancellable + AppDispatchers.io) { ShareStore(app).put(share) }
+            (owner as? Host)?.onSharesChanged()
+        }
     }
 
     private fun pickFromApp() {
@@ -313,6 +337,14 @@ class LocationSheet : BottomSheetDialogFragment() {
             .show()
     }
 
+    /** Removes the online catalog [id] at [root]. */
+    private fun catalogMenu(id: String, root: StorageRoot) {
+        AlertDialog.Builder(requireContext())
+            .setTitle(root.name)
+            .setItems(arrayOf(getString(R.string.share_remove))) { _, _ -> activity?.let { confirmRemove(it, id, root) } }
+            .show()
+    }
+
     /**
      * Asks before removing share [id] at [root], offering to forget its favorites, history
      * and bookmarks too (not ticked).
@@ -323,7 +355,13 @@ class LocationSheet : BottomSheetDialogFragment() {
         val forget = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.share_remove_library) }
         val share = Remotes.share(id)
         AlertDialog.Builder(owner)
-            .setTitle(if (share?.kind == ShareKind.DOCUMENTS) R.string.docs_remove_title else R.string.share_remove_title)
+            .setTitle(
+                when {
+                    share?.kind == ShareKind.DOCUMENTS -> R.string.docs_remove_title
+                    share?.kind?.isCatalog == true -> R.string.catalog_remove_title
+                    else -> R.string.share_remove_title
+                }
+            )
             .setMessage(getString(R.string.share_remove_msg, root.name))
             .setView(extra)
             .setPositiveButton(R.string.share_remove) { _, _ ->

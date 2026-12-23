@@ -1,5 +1,6 @@
 package minty.emanata.testing
 
+import android.graphics.Bitmap
 import minty.emanata.compact.JxlCodec
 import minty.emanata.compact.JxlInfo
 import minty.emanata.compact.PageProbe
@@ -14,12 +15,13 @@ import java.nio.ByteOrder
 import java.util.zip.Deflater
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
+import kotlin.math.abs
 
 /**
  * Stands in for libjxl on the JVM, with files of its own making that pass for JPEG XL:
  * a JPEG "transcoded" is a container holding the JPEG deflated in a `jbrd` box; pixels
  * "encoded" are a codestream holding them deflated, lossless (`L`) or lossy (`Y`, made by
- * [lossy]). Each step can be made to fail. Safe to call from several threads at once, as
+ * [lossy] and [encodeLossy]). Each step can be made to fail. Safe to call from several threads at once, as
  * pages convert: what it counts and keeps is guarded by the instance.
  */
 class FakeJxl : JxlCodec {
@@ -38,11 +40,20 @@ class FakeJxl : JxlCodec {
     var transcodes = 0
     var encodes = 0
 
+    /** Lossy pages come out a row short. */
+    var shortLossy = false
+
+    /** Lossy pages are not made. */
+    var failsLossy = false
+
     /** Efforts asked for, in order. */
     val efforts = ArrayList<Int>()
 
     /** Faster-decoding tiers asked for, in order; none for a transcode. */
     val tiers = ArrayList<Int>()
+
+    /** Lossy qualities asked for, in order. */
+    val qualities = ArrayList<Int>()
 
     /** Bytes every encoded file grows by at a tier above 0. */
     var tierGrowth = 0
@@ -115,6 +126,37 @@ class FakeJxl : JxlCodec {
             if (profile != null && profile[0] == JxlCodec.PROFILE_ICC) iccs[ByteBuffer.wrap(out)] = profile.copyOfRange(1, profile.size)
         }
         return out
+    }
+
+    override fun encodeLossy(page: Bitmap, gray: Boolean, quality: Int, effort: Int, tier: Int): ByteArray? {
+        synchronized(this) {
+            encodes++
+            efforts += effort
+            tiers += tier
+            qualities += quality
+            channelsEncoded += if (gray) 1 else 3
+        }
+        if (failsLossy) return null
+        val height = if (shortLossy) page.height - 1 else page.height
+        return codestream('Y', page.width, height, if (gray) 1 else 3, 8, true, samples(page, height, gray))
+    }
+
+    override fun difference(jxl: ByteArray, page: Bitmap): Double? {
+        val info = info(jxl) ?: return null
+        if (info.width != page.width || info.height != page.height) return null
+        val made = decode(jxl, 4, 8) ?: return null
+        val shown = samples(page, page.height, gray = false)
+        var sum = 0L
+        for (i in shown.indices) sum += abs((made[i / 3 * 4 + i % 3].toInt() and 0xFF) - (shown[i].toInt() and 0xFF))
+        return sum.toDouble() / shown.size
+    }
+
+    /** The first [height] rows of [page]: green, or red, green and blue. */
+    private fun samples(page: Bitmap, height: Int, gray: Boolean): ByteArray {
+        val colors = IntArray(page.width * height)
+        page.getPixels(colors, 0, page.width, 0, 0, page.width, height)
+        val channels = if (gray) 1 else 3
+        return ByteArray(colors.size * channels) { (colors[it / channels] shr (if (gray) 8 else 16 - 8 * (it % 3))).toByte() }
     }
 
     /** A lossy JPEG XL of RGBA [pixels] (8 bits), as from elsewhere. */

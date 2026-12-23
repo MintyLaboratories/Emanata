@@ -65,7 +65,7 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(libjxl)
 
-add_library(avifjni SHARED avif_jni.c book_id_jni.c core_ledger.c jxl_jni.c jxl_page.c jxl_runner.c rcas.c rcas_jni.c resample.c resample_chunks.c resample_gpu.c resample_jni.c screen_find.c shader_gles.c)
+add_library(avifjni SHARED avif_jni.c book_id_jni.c core_ledger.c jxl_jni.c jxl_lossy.c jxl_page.c jxl_runner.c rcas.c rcas_jni.c resample.c resample_chunks.c resample_gpu.c resample_jni.c screen_find.c shader_gles.c)
 # RCAS matches its Kotlin model bit for bit: no fused multiply-adds.
 set_source_files_properties(rcas.c PROPERTIES COMPILE_OPTIONS -ffp-contract=off)
 # The screen search's FFTs run a row of butterflies at a time: vectorized at -O3.

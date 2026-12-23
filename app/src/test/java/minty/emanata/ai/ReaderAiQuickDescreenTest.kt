@@ -10,6 +10,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
+import minty.emanata.testing.Waits
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,7 +26,9 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -51,6 +54,9 @@ class ReaderAiQuickDescreenTest {
         var fail = false
         val runs = ArrayList<List<DescreenPlan.Tile>>()
 
+        @Volatile
+        var releases = 0
+
         override val unusable: String? get() = unusableBecause
         override val maxSide: Int get() = 4096
         override val accumulator get() = DescreenPlan.Format.RGBA32F
@@ -64,6 +70,10 @@ class ReaderAiQuickDescreenTest {
             out.rewind()
             repeat(width * height) { out.put(GRAY.toByte()).put(GRAY.toByte()).put(GRAY.toByte()).put(-1) }
             return true
+        }
+
+        override fun release() {
+            releases++
         }
 
         /** The period of the first screen the last run planned for, from its passes. */
@@ -157,6 +167,17 @@ class ReaderAiQuickDescreenTest {
         val done = ai.enhance(Book(page, w, h), 0, Target(w * 2 / 3, h * 2 / 3), w * 2 / 3, h * 2 / 3) { false } as AiOutcome.Done
         assertEquals(listOf(4.76f), gpu.periods.map { if (abs(it - 4.76f) < 0.2f) 4.76f else it })
         assertEquals(GRAY, Color.red(done.bitmap.getPixel(w / 3, h / 2)))
+    }
+
+    @Test
+    fun closingTheReaderLetsGoOfTheGpuAfterItsPages() {
+        enhance(screened)
+        assertEquals(0, gpu.releases)
+        ai.close()
+        val done = CountDownLatch(1)
+        ReaderAi.afterWork(done::countDown)
+        assertTrue(done.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+        assertEquals(1, gpu.releases)
     }
 
     @Test

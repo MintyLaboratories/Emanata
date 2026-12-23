@@ -44,7 +44,7 @@ The numbers that decide which engine, size or quality a page gets.
 
 | Constant | Value | Decides | Rests on |
 | --- | --- | --- | --- |
-| `WAIT_LIMIT_NS`, `FAILURES_OFF` (`resample_gpu.c`, `shader_gles.c`); `GlesDescreen.WAIT_LIMIT_MS`, `FAILURES_OFF` | 10 s, 3 | After one wait this long, or this many failures in a row, until the app restarts: resampling moves to the CPU; shader chains and the built-in descreen, which need the GPU, stop running | No recorded measurement |
+| `WAIT_LIMIT_NS`, `FAILURES_OFF` (`resample_gpu.c`, `shader_gles.c`); `GlesRunner.WAIT_LIMIT_MS`, `FAILURES_OFF` | 10 s, 3 | After one wait this long, or this many failures in a row, until the app restarts: resampling moves to the CPU; shader chains and the built-in descreen, which need the GPU, stop running | No recorded measurement |
 | `NativeResampler.KEEP_FAILURES_OFF` | 3 | Failures in a row after which output is no longer kept on the GPU | As `FAILURES_OFF`. No recorded measurement |
 
 ## Whether a model runs

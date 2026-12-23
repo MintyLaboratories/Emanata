@@ -3,12 +3,16 @@ package minty.emanata.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import androidx.core.view.AccessibilityDelegateCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -26,6 +30,8 @@ internal class RowOrder(private val move: (from: Int, to: Int) -> Unit) {
             return true
         }
 
+        override fun canDropOver(rv: RecyclerView, dragged: RecyclerView.ViewHolder, over: RecyclerView.ViewHolder) = over.bindingAdapter === dragged.bindingAdapter
+
         override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
             // Rows are only dragged.
         }
@@ -33,12 +39,12 @@ internal class RowOrder(private val move: (from: Int, to: Int) -> Unit) {
         override fun isLongPressDragEnabled() = false
     })
 
-    /** A dialog's list with id [listId] showing [rows], ordered by the handles they [bind]. */
-    fun list(context: Context, listId: Int, rows: RecyclerView.Adapter<*>): RecyclerView = RecyclerView(context).apply {
+    /** A dialog's list with id [listId] showing [message] when given, then [rows], ordered by the handles they [bind]. */
+    fun list(context: Context, listId: Int, rows: RecyclerView.Adapter<*>, message: CharSequence? = null): RecyclerView = RecyclerView(context).apply {
         id = listId
         layoutManager = LinearLayoutManager(context)
         overScrollMode = View.OVER_SCROLL_NEVER
-        adapter = rows
+        adapter = if (message == null) rows else ConcatAdapter(MessageRow(message), rows)
         setPadding(0, (context.resources.displayMetrics.density * 8).toInt(), 0, 0)
         helper.attachToRecyclerView(this)
     }
@@ -74,6 +80,18 @@ internal class RowOrder(private val move: (from: Int, to: Int) -> Unit) {
             R.id.order_move_up -> (at - 1).takeIf { it >= 0 }
             R.id.order_move_down -> (at + 1).takeIf { at >= 0 && it <= last }
             else -> null
+        }
+    }
+
+    /** A dialog's [message] as a row, scrolling with those under it. */
+    private class MessageRow(private val message: CharSequence) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        override fun getItemCount() = 1
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
+            object : RecyclerView.ViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_dialog_message, parent, false)) {}
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            holder.itemView.findViewById<TextView>(R.id.dialog_message).text = message
         }
     }
 }

@@ -89,7 +89,7 @@ class ListActivityStartupResumeTest {
     fun yesOpensTheLastBookWhereItWasLeft() {
         val controller = start()
         val dialog = offered()!!
-        val message = dialog.findViewById<TextView>(android.R.id.message)!!.text.toString()
+        val message = dialog.findViewById<TextView>(R.id.dialog_message)!!.text.toString()
         assertTrue(message, message.startsWith(book.name) && message.contains("5"))
         answer(dialog, yes = true)
         val started = controller.opened()
@@ -167,7 +167,7 @@ class ListActivityStartupResumeTest {
     fun aFinishedBookMarkedUnreadIsOfferedFromItsFirstPage() {
         library.addHistory(library.historyFor(bookId(book))!!.copy(page = 9))
         val asked = start()
-        val message = offered()!!.findViewById<TextView>(android.R.id.message)!!.text.toString()
+        val message = offered()!!.findViewById<TextView>(R.id.dialog_message)!!.text.toString()
         assertEquals(book.name + "\n" + context.getString(R.string.resume_progress, 1, 10, 10), message)
         answer(offered()!!, yes = true)
         assertEquals(0, asked.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))

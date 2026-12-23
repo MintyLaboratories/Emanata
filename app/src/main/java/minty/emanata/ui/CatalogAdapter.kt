@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -34,7 +35,7 @@ class CatalogAdapter(
 ) : ListAdapter<CatalogAdapter.Row, RecyclerView.ViewHolder>(SAME) {
 
     /** What follows the entries. */
-    enum class Foot { LOADING, FAILED, CUT }
+    enum class Foot { LOADING, FAILED, CUT, HELD }
 
     /** One cell, an [entry], or the [foot]. */
     data class Row(val entry: CatalogEntry?, val foot: Foot? = null)
@@ -57,7 +58,7 @@ class CatalogAdapter(
     private class FootCell(view: View) : RecyclerView.ViewHolder(view) {
         val progress: ProgressBar = view.findViewById(R.id.catalog_more_progress)
         val text: TextView = view.findViewById(R.id.catalog_more_text)
-        val retry: View = view.findViewById(R.id.catalog_more_retry)
+        val retry: Button = view.findViewById(R.id.catalog_more_retry)
     }
 
     /** True once the rows of the last [show] are in: they are compared with the old ones off the main thread. */
@@ -175,10 +176,15 @@ class CatalogAdapter(
     private fun bindFoot(holder: FootCell, foot: Foot) {
         holder.progress.isVisible = foot == Foot.LOADING
         holder.text.isVisible = foot != Foot.LOADING
-        holder.retry.isVisible = foot == Foot.FAILED
+        holder.retry.isVisible = foot == Foot.FAILED || foot == Foot.HELD
+        holder.retry.setText(if (foot == Foot.HELD) R.string.catalog_look_on else R.string.retry)
         holder.retry.setOnClickListener { onRetry() }
         val count = Locales.count(holder.itemView.resources, itemCount - 1L)
-        if (foot == Foot.CUT) holder.text.text = holder.itemView.context.getString(R.string.catalog_cut, count) else holder.text.setText(R.string.catalog_more_failed)
+        holder.text.text = when (foot) {
+            Foot.CUT -> holder.itemView.context.getString(R.string.catalog_cut, count)
+            Foot.HELD -> holder.itemView.context.getString(R.string.catalog_held)
+            else -> holder.itemView.context.getString(R.string.catalog_more_failed)
+        }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {

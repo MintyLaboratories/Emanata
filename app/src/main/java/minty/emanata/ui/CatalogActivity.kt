@@ -9,6 +9,7 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.View
 import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.ImageView
 import android.widget.ListView
 import android.widget.TextView
@@ -76,6 +77,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     private lateinit var empty: View
     private lateinit var files: FileActions
     private var searchItem: MenuItem? = null
+    private var facetsItem: MenuItem? = null
 
     /** The copies on the device of the books listed, by the books' paths. */
     private var copies: Map<String, String> = emptyMap()
@@ -88,10 +90,13 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     private var copiesOf: List<CatalogEntry>? = null
     private var note: Snackbar? = null
 
-    /** Whether the search field, as made last, filters a folder of books. */
+    /** True while the search field is filled or closed by the screen, not by the user. */
+    private var filling = false
+
+    /** Whether the search field, as set last ([fitMenu]), filters a folder of books. */
     private var searchesFolder = false
 
-    /** Whether the menu, as made last, offers the list's other orders and parts. */
+    /** Whether the menu, as set last, offers the list's other orders and parts. */
     private var hasFacets = false
 
     /** The refusal the form was opened for by itself: once, never again for the same one. */
@@ -196,13 +201,17 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         grid.adapter = adapter
         grid.setItemViewCacheSize(0)
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) = goOn()
+            // A layout tells of itself here too, as no scroll at all.
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) = goOn(scrolled = dy != 0)
         })
     }
 
-    /** Asks for the next page once the last rows come into view; not while a page's rows are still on their way in. */
-    private fun goOn() {
-        if (adapter.settled && shown === model.top && layout.findLastVisibleItemPosition() >= adapter.itemCount - 1 - 2 * layout.spanCount) model.more()
+    /**
+     * Asks for the next page once the last rows come into view; not while a page's rows are still
+     * on their way in. After a failed refresh only as the user [scrolled]: asking takes its note away.
+     */
+    private fun goOn(scrolled: Boolean = false) {
+        if (adapter.settled && shown === model.top && (scrolled || model.top.failure == null) && layout.findLastVisibleItemPosition() >= adapter.itemCount - 1 - 2 * layout.spanCount) model.more()
     }
 
     private fun setUpTops() {
@@ -229,11 +238,11 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val level = model.top
         val entered = level !== shown
         if (entered) {
+            // What was typed to search it goes as the list is left; a folder's filter stays.
+            shown?.let { if (!it.isFolder) it.typed = "" }
             shown = level
-            // Another list is searched, or filtered, anew.
-            if (searchItem?.isActionViewExpanded == true && level.query == null) searchItem?.collapseActionView()
         }
-        if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) invalidateOptionsMenu()
+        if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) fitMenu(entered)
         supportActionBar?.title = level.query?.let { getString(R.string.catalog_found, it) } ?: level.title ?: Remotes.share(model.share)?.name
         supportActionBar?.subtitle = level.total.takeIf { it >= 0 && level.entries != null }?.let { CatalogAdapter.countOf(toolbar, it) }
         tops.isVisible = level.root >= 0 && model.roots.size > 1
@@ -243,7 +252,8 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val foot = when {
             level.entries.isNullOrEmpty() || level.filter.isNotBlank() -> null
             level.loading && level.hasMore -> CatalogAdapter.Foot.LOADING
-            level.failure != null && level.hasMore -> CatalogAdapter.Foot.FAILED
+            level.restFailed -> CatalogAdapter.Foot.FAILED
+            level.held -> CatalogAdapter.Foot.HELD
             level.cut -> CatalogAdapter.Foot.CUT
             else -> null
         }
@@ -251,9 +261,9 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             if (isDestroyed || shown !== level) return@show
             if (entered) level.scroll?.let(layout::onRestoreInstanceState) ?: grid.scrollToPosition(0)
             showHighlight(entries)
-            grid.post(::goOn)
+            grid.post { goOn() }
         }
-        progress.isVisible = level.loading && level.entries == null
+        progress.isVisible = level.loading && level.entries.isNullOrEmpty()
         findViewById<View>(R.id.catalog_pending).isVisible = model.following || model.isLooking
         findViewById<TextView>(R.id.catalog_pending_text).setText(if (model.isLooking) R.string.catalog_looking_up else R.string.catalog_following)
         if (level.entries !== copiesOf) {
@@ -296,21 +306,25 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     /** Says why nothing is listed. */
     private fun renderEmpty(level: CatalogModel.Level, entries: List<CatalogEntry>) {
         val failure = level.failure
-        empty.isVisible = entries.isEmpty() && !(level.loading && level.entries == null)
+        empty.isVisible = entries.isEmpty() && !(level.loading && level.entries.isNullOrEmpty())
         if (!empty.isVisible) return
-        findViewById<View>(R.id.catalog_retry).isVisible = failure != null
+        findViewById<Button>(R.id.catalog_retry).apply {
+            isVisible = failure != null || level.held
+            setText(if (level.held) R.string.catalog_look_on else R.string.retry)
+        }
         findViewById<View>(R.id.catalog_edit).isVisible = Remotes.share(model.share)?.kind == ShareKind.OPDS && (needsForm(failure) || failure is NotOpds)
         findViewById<ImageView>(R.id.catalog_empty_icon).setImageResource(if (failure != null) R.drawable.ic_cloud_off else R.drawable.ic_search)
         findViewById<TextView>(R.id.catalog_empty_text).text = when {
             failure != null -> textOf(failure)
+            level.held -> getString(R.string.catalog_held_empty)
             level.filter.isNotBlank() || level.query != null -> getString(R.string.empty_search)
             else -> getString(R.string.catalog_nothing)
         }
     }
 
-    /** Over a list shown as it was kept, says why it could not be listed again. */
+    /** Over a list shown as it was, says why it could not be listed again; that its rest could not be, its foot says. */
     private fun renderNote(level: CatalogModel.Level) {
-        val failure = level.failure?.takeIf { !level.entries.isNullOrEmpty() && !level.hasMore }
+        val failure = level.failure?.takeIf { !level.entries.isNullOrEmpty() && !level.restFailed }
         if (failure == null) {
             note?.dismiss()
             note = null
@@ -460,27 +474,17 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         menuInflater.inflate(R.menu.menu_catalog, menu)
         val item = menu.findItem(R.id.menu_catalog_search)
         searchItem = item
-        val level = model.top
-        searchesFolder = level.isFolder
-        hasFacets = level.facets.isNotEmpty()
-        menu.findItem(R.id.menu_catalog_facets).isVisible = hasFacets
-        // A folder of books is filtered by name; anywhere else the catalog is searched.
-        item.setTitle(if (level.isFolder) R.string.menu_filter else R.string.menu_search)
+        facetsItem = menu.findItem(R.id.menu_catalog_facets)
         val field = item.actionView as SearchView
-        field.queryHint = getString(if (level.isFolder) R.string.catalog_filter_hint else R.string.catalog_search_hint)
         field.maxWidth = Int.MAX_VALUE
-        if (level.isFolder && level.filter.isNotEmpty()) {
-            item.expandActionView()
-            field.setQuery(level.filter, false)
-        }
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
-                model.top.query?.let { q -> field.post { field.setQuery(q, false) } }
+                if (!filling) model.top.query?.let { q -> field.post { field.setQuery(q, false) } }
                 return true
             }
 
             override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
-                filter("")
+                if (!filling) filter("")
                 return true
             }
         })
@@ -492,11 +496,35 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             }
 
             override fun onQueryTextChange(text: String): Boolean {
-                if (model.top.isFolder) filter(text)
+                if (!filling) filter(text)
                 return true
             }
         })
+        fitMenu(anew = true)
         return true
+    }
+
+    /**
+     * Makes the menu fit the list shown; one made or a list entered [anew] has the search field
+     * open with what was typed there, else closed. Changed in place, as the user may be typing.
+     */
+    private fun fitMenu(anew: Boolean) {
+        val item = searchItem ?: return
+        val level = model.top
+        searchesFolder = level.isFolder
+        hasFacets = level.facets.isNotEmpty()
+        facetsItem?.isVisible = hasFacets
+        // A folder of books is filtered by name; anywhere else the catalog is searched.
+        item.setTitle(if (level.isFolder) R.string.menu_filter else R.string.menu_search)
+        val field = item.actionView as SearchView
+        field.queryHint = getString(if (level.isFolder) R.string.catalog_filter_hint else R.string.catalog_search_hint)
+        if (!anew) return
+        filling = true
+        if (level.typed.isNotEmpty()) {
+            item.expandActionView()
+            field.setQuery(level.typed, false)
+        } else if (item.isActionViewExpanded) item.collapseActionView()
+        filling = false
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -531,11 +559,12 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         if (!model.search(text)) Toast.makeText(this, R.string.empty_search, Toast.LENGTH_SHORT).show()
     }
 
+    /** Keeps [text] as typed in the search field; a folder of books is filtered by it. */
     @VisibleForTesting
     internal fun filter(text: String) {
-        if (model.top.filter == text) return
-        model.top.filter = text
-        render()
+        if (model.top.typed == text) return
+        model.top.typed = text
+        if (model.top.isFolder) render()
     }
 
     companion object {

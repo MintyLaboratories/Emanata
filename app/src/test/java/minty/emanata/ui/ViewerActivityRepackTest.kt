@@ -99,7 +99,7 @@ class ViewerActivityRepackTest {
 
     /** The offer to repack, while it shows. */
     private fun offer(): AlertDialog? = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf {
-        it.isShowing && it.findViewById<TextView>(android.R.id.message)?.text?.toString() == context.getString(R.string.repack_note)
+        it.isShowing && it.findViewById<TextView>(R.id.dialog_message)?.text?.toString() == context.getString(R.string.repack_note)
     }
 
     /** A file taking the opened book's place, as on a slow share: the reader starts at once and shows the book once that is done. */

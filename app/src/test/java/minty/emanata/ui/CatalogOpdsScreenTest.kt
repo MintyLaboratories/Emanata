@@ -3,10 +3,13 @@ package minty.emanata.ui
 import android.app.Application
 import android.os.Bundle
 import android.os.Looper
+import android.view.MenuItem
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SearchView
+import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -48,6 +51,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 
 /** An OPDS catalog on the catalog's screen, stored as the app stores it, and the form that edits it. */
@@ -273,6 +278,237 @@ class CatalogOpdsScreenTest {
         repeat(5) { settle() }
         assertEquals(listOf("One"), titles())
         assertEquals(2, web.paths("books.example").count { it.startsWith("/opds") && "/cover/" !in it })
+    }
+
+    private fun comic(i: Int) = server.book("urn:$i", "Book $i", server.stream("/p/{pageNumber}"))
+
+    private fun novel(i: Int) = server.book("urn:$i", "Novel $i", server.file("/f/$i", "application/epub+zip"))
+
+    /** Serves a list at [path], a page after another, each of the entries [pages] gives it. */
+    private fun pages(path: String, vararg pages: String) = web.on("books.example", "/opds$path") { r ->
+        val p = r.requestUrl!!.queryParameter("p")?.toInt() ?: 0
+        val next = if (p < pages.lastIndex) """<link rel="next" href="/opds$path?p=${p + 1}"/>""" else ""
+        MockResponse().setBody(server.document("Mixed", pages[p], next))
+    }
+
+    private fun foot() = (grid.adapter as CatalogAdapter).currentList.lastOrNull()?.foot
+
+    private fun emptyText() = screen.findViewById<TextView>(R.id.catalog_empty_text).takeIf { screen.findViewById<View>(R.id.catalog_empty).isShown }?.text?.toString()
+
+    private fun asked(path: String) = web.paths("books.example").count { it.startsWith(path) }
+
+    @Test
+    fun pagesWithoutAComicArePassedOver() {
+        pages("/first", novel(1) + novel(2), comic(3) + comic(4))
+        pages("/middle", comic(1), novel(2), comic(3))
+        server.feed("", "Books", server.place("First", "/first"), server.place("Middle", "/middle"))
+        add()
+        launch()
+        tap("First")
+        assertEquals(listOf("Book 3", "Book 4"), titles())
+        assertNull(emptyText())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        tap("Middle")
+        idleUntil("the last page") { titles() == listOf("Book 1", "Book 3") }
+        settle()
+        assertNull(foot())
+    }
+
+    @Test
+    fun pagesRepeatingWhatIsListedAmongOtherBooksArePassedOver() {
+        val shelf = server.place("Shelf", "/shelf")
+        pages("/places", shelf + novel(1), shelf + novel(2), shelf + comic(3))
+        pages("/shifted", comic(1), comic(1) + novel(2), comic(3))
+        server.feed("", "Books", server.place("Places", "/places"), server.place("Shifted", "/shifted"), server.place("Same", "/same"))
+        web.on("books.example", "/opds/same") { r ->
+            val p = r.requestUrl!!.queryParameter("p")?.toInt() ?: 0
+            MockResponse().setBody(server.document("Same", comic(1) + novel(2), """<link rel="next" href="/opds/same?p=${p + 1}"/>"""))
+        }
+        add()
+        launch()
+        for ((list, all) in listOf("Places" to listOf("Shelf", "Book 3"), "Shifted" to listOf("Book 1", "Book 3"))) {
+            tap(list)
+            idleUntil("the last page of $list") { titles() == all }
+            settle()
+            assertNull(foot())
+            screen.onBackPressedDispatcher.onBackPressed()
+            settle()
+        }
+        // One of the same books forever stops to ask.
+        tap("Same")
+        idleUntil("its foot") { foot() == CatalogAdapter.Foot.HELD }
+        settle()
+        assertEquals(listOf("Book 1") to 6, titles() to asked("/opds/same"))
+    }
+
+    @Test
+    fun aListOfOtherBooksIsGoneThroughAFewPagesAtATime() {
+        pages("/novels", *Array(7) { novel(it) }, comic(7), *Array(6) { novel(it + 8) }, comic(14))
+        server.feed("", "Books", server.place("Novels", "/novels"))
+        add()
+        launch()
+        tap("Novels")
+        assertEquals("Nothing to read so far", emptyText())
+        assertEquals(5, asked("/opds/novels"))
+        val on = screen.findViewById<TextView>(R.id.catalog_retry)
+        assertTrue(on.isShown)
+        assertEquals("Keep looking", on.text)
+        on.performClick()
+        idleUntil("the comic behind them") { titles() == listOf("Book 7") }
+        idleUntil("the pages after it") { foot() == CatalogAdapter.Foot.HELD }
+        assertEquals(13, asked("/opds/novels"))
+        val cell = grid.findViewHolderForAdapterPosition(1)!!.itemView
+        assertEquals("Nothing more to read so far", cell.findViewById<TextView>(R.id.catalog_more_text).text)
+        cell.findViewById<View>(R.id.catalog_more_retry).performClick()
+        idleUntil("the last comic") { titles() == listOf("Book 7", "Book 14") }
+        settle()
+        assertNull(foot())
+        assertEquals("each page once", 15, asked("/opds/novels"))
+    }
+
+    /** What the bar at the bottom says; null without one. */
+    private fun note() = screen.window.decorView.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
+
+    @Test
+    fun aRefreshThatFailsSaysSoInAListThatGoesOn() {
+        pages("/long", (1..60).joinToString("") { comic(it) }, comic(61))
+        server.feed("", "Books", server.place("Long", "/long"))
+        add()
+        launch()
+        tap("Long")
+        assertEquals(60, titles().size)
+        web.status("books.example", "/opds/long", 503)
+        assertNull(note())
+        shadowOf(screen).clickMenuItem(R.id.menu_catalog_refresh)
+        settle()
+        assertEquals("Books isn't reachable", note())
+        assertEquals("the old list stays", 60, titles().size)
+        assertNull("its rest did not fail", foot())
+        // Its Retry asks for the list again, not for the rest.
+        pages("/long", comic(1) + comic(2))
+        screen.window.decorView.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
+        idleUntil("the list as it is now") { titles() == listOf("Book 1", "Book 2") }
+        assertNull(foot())
+    }
+
+    @Test
+    fun afterARefreshThatFailedTheListGoesOnAsScrolled() {
+        val first = (1..60).joinToString("") { comic(it) }
+        pages("/long", first, comic(61))
+        server.feed("", "Books", server.place("Long", "/long"))
+        add()
+        launch()
+        tap("Long")
+        web.status("books.example", "/opds/long", 503)
+        shadowOf(screen).clickMenuItem(R.id.menu_catalog_refresh)
+        settle()
+        assertEquals("Books isn't reachable" to 2, note() to asked("/opds/long"))
+        grid.scrollBy(0, 1_000_000)
+        idleUntil("the rest asked for") { foot() == CatalogAdapter.Foot.FAILED }
+        pages("/long", first, comic(61))
+        grid.scrollToPosition(60)
+        shadowOf(Looper.getMainLooper()).idle()
+        grid.findViewHolderForAdapterPosition(60)!!.itemView.findViewById<View>(R.id.catalog_more_retry).performClick()
+        idleUntil("the rest after what was listed") { titles().size == 61 }
+        settle()
+        assertNull(foot())
+    }
+
+    @Test
+    fun aRestThatFailsIsToldByTheFootAlone() {
+        web.on("books.example", "/opds/long") { r ->
+            if (r.requestUrl!!.queryParameter("p") != null) MockResponse().setResponseCode(503)
+            else MockResponse().setBody(server.document("Mixed", comic(1), """<link rel="next" href="/opds/long?p=1"/>"""))
+        }
+        server.feed("", "Books", server.place("Long", "/long"))
+        add()
+        launch()
+        tap("Long")
+        idleUntil("its foot") { foot() == CatalogAdapter.Foot.FAILED }
+        assertNull(screen.window.decorView.findViewById<View>(com.google.android.material.R.id.snackbar_text))
+        pages("/long", comic(1), comic(2))
+        grid.findViewHolderForAdapterPosition(1)!!.itemView.findViewById<View>(R.id.catalog_more_retry).performClick()
+        idleUntil("the rest") { titles() == listOf("Book 1", "Book 2") }
+    }
+
+    private fun search(): MenuItem = screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_search)
+
+    /** What the search field holds; null while it is closed. */
+    private fun typed(): String? = search().takeIf { it.isActionViewExpanded }?.let { (it.actionView as SearchView).query.toString() }
+
+    private fun type(text: String) {
+        search().expandActionView()
+        (search().actionView as SearchView).setQuery(text, false)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun whatIsTypedInTheSearchFieldOutlivesARotation() {
+        server.feed("", "Books", server.place("Series", "/series"))
+        server.feed("/series", "Series", comic(1), comic(2))
+        server.feed("/find", "Found", comic(2))
+        server.search()
+        add()
+        launch()
+        type("harb")
+        controller!!.recreate()
+        settle()
+        assertEquals("harb", typed())
+        // Sent, or left with its list, it is gone.
+        (search().actionView as SearchView).setQuery("2", true)
+        settle()
+        assertEquals(listOf("Book 2") to null, titles() to typed())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertNull(typed())
+        type("harb")
+        tap("Series")
+        assertNull(typed())
+        // A folder's filter stays with it.
+        type("2")
+        assertEquals(listOf("Book 2"), titles())
+        controller!!.recreate()
+        settle()
+        assertEquals(listOf("Book 2") to "2", titles() to typed())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(listOf("Book 1", "Book 2") to null, titles() to typed())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(listOf("Series") to null, titles() to typed())
+    }
+
+    @Test
+    fun aListComingInLeavesTheSearchFieldOpenAsTyped() {
+        val facet = """<link rel="http://opds-spec.org/facet" href="?new" title="Newest"/>"""
+        server.feed("", "Books", server.place("Series", "/series"), server.place("Shelf", "/shelf"))
+        val answer = arrayOfNulls<CountDownLatch>(1)
+        fun held(path: String, body: String) = web.on("books.example", "/opds$path") { answer[0]!!.await(30, TimeUnit.SECONDS); MockResponse().setBody(body) }
+        held("/series", server.document("Series", comic(1) + comic(2)))
+        held("/shelf", server.document("Shelf", comic(1) + comic(2), facet + """<link rel="next" href="/opds/shelf2"/>"""))
+        server.feed("/shelf2", "Shelf", comic(3))
+        add()
+        launch()
+        fun openTyping(title: String, text: String) {
+            answer[0] = CountDownLatch(1)
+            grid.findViewHolderForAdapterPosition(entries().indexOfFirst { it.title == title })!!.itemView.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            type(text)
+            assertTrue(screen.model.top.loading)
+            answer[0]!!.countDown()
+            settle()
+            assertEquals(title, text, typed())
+        }
+        openTyping("Series", "book 2")
+        assertTrue(screen.model.top.isFolder)
+        assertEquals("it filters the folder", listOf("Book 2"), titles())
+        repeat(2) { screen.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        openTyping("Shelf", "2")
+        assertFalse(screen.model.top.isFolder)
+        assertTrue(screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_facets).isVisible)
+        assertTrue("nothing is filtered here", titles().size >= 2)
     }
 
     @Test

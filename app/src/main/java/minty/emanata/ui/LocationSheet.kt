@@ -356,6 +356,7 @@ class LocationSheet : BottomSheetDialogFragment() {
     private fun confirmRemove(owner: FragmentActivity, id: String, root: StorageRoot) {
         val app = owner.applicationContext
         val extra = LayoutInflater.from(owner).inflate(R.layout.dialog_check, null)
+        extra.findViewById<TextView>(R.id.dialog_message).text = getString(R.string.share_remove_msg, root.name)
         val forget = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.share_remove_library) }
         val share = Remotes.share(id)
         AlertDialog.Builder(owner)
@@ -366,7 +367,6 @@ class LocationSheet : BottomSheetDialogFragment() {
                     else -> R.string.share_remove_title
                 }
             )
-            .setMessage(getString(R.string.share_remove_msg, root.name))
             .setView(extra)
             .setPositiveButton(R.string.share_remove) { _, _ ->
                 val dropLibrary = forget.isChecked

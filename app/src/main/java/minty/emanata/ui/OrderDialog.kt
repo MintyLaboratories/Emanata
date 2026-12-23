@@ -30,13 +30,12 @@ internal object OrderDialog {
         fun move(from: Int, to: Int): Boolean
     }
 
-    /** Shows [items] under [title] and [note], in a list with id [listId]; [onDismiss] runs when it closes. */
+    /** Shows [items] under [title], after [note], in a list with id [listId]; [onDismiss] runs when it closes. */
     fun show(context: Context, title: Int, listId: Int, items: Items, onDismiss: () -> Unit = {}, note: String? = null): AlertDialog {
         val adapter = Rows(items)
-        val list = adapter.order.list(context, listId, adapter)
+        val list = adapter.order.list(context, listId, adapter, note)
         return AlertDialog.Builder(context)
             .setTitle(title)
-            .apply { if (note != null) setMessage(note) }
             .setView(list)
             .setPositiveButton(R.string.done, null)
             .setOnDismissListener { onDismiss() }

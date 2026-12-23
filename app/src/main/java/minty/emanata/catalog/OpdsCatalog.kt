@@ -116,8 +116,10 @@ class OpdsCatalog(
         val key = keyOf(ref)
         val entries = ArrayList<CatalogEntry>()
         val books = LinkedHashMap<String, CatalogBook>()
+        var leftOut = false
         for (section in feed.sections) {
             val found = section.entries.mapNotNull { entry -> bookOf(entry, base)?.let { CatalogEntry.Book(key, it) } ?: if (feed.single) null else placeOf(entry, base, mixing) }
+            if (found.size < section.entries.size) leftOut = true
             if (found.isEmpty()) continue
             section.title?.let { title ->
                 val all = section.links.firstOrNull { it.isRel("self") }?.let { base.resolve(it.href) }
@@ -134,7 +136,7 @@ class OpdsCatalog(
         val folder = if (books.isEmpty()) null else CatalogFolder(
             key, title ?: web.name, books.values.toList(), followsOf(ref, feed), whole = next == null && on == null, alone = feed.single, ref = ref
         )
-        return FeedPage(title, once, on, feed.total, folder = folder, facets = facetsOf(ref, feed, base))
+        return FeedPage(title, once, on, feed.total, folder = folder, facets = facetsOf(ref, feed, base), leftOut = leftOut)
     }
 
     private fun followsOf(ref: String, feed: OpdsFeed): Follows {

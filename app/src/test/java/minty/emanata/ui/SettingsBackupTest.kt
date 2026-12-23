@@ -73,7 +73,7 @@ class SettingsBackupTest {
         return ShadowDialog.getLatestDialog() as AlertDialog
     }
 
-    private fun AlertDialog.message() = findViewById<TextView>(android.R.id.message)!!.text.toString()
+    private fun AlertDialog.message() = (findViewById<TextView>(R.id.dialog_message) ?: findViewById(android.R.id.message)!!).text.toString()
 
     @Test
     fun withADeviceIdPasswordsAreSealedOrLeftOutAsTicked() {

@@ -183,7 +183,7 @@ class UpscaleSheetTest {
         val dialog = sheet(listOf(book))
         assertEquals(missing(four), dialog.text(R.id.upscale_upscale))
         assertEquals(context.getString(R.string.upscale_models_hint_one), dialog.text(R.id.upscale_models_hint))
-        assertEquals(context.getString(R.string.upscale_warning), dialog.text(android.R.id.message))
+        assertEquals(context.getString(R.string.upscale_warning), dialog.text(R.id.dialog_message))
     }
 
     @Test

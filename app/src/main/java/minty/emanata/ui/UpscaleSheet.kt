@@ -90,9 +90,9 @@ internal class UpscaleSheet(
         val advanced = !prefs.keepSimple || prefs.upscaleQuality != LossyJxl.QUALITY || prefs.upscaleEffort != LossyJxl.EFFORT
         view.findViewById<View>(R.id.upscale_advanced).visibility = if (advanced) View.VISIBLE else View.GONE
         for ((step, ids) in STEPS) view.findViewById<View>(ids.first).setOnClickListener { pick(step) }
+        view.findViewById<TextView>(R.id.dialog_message).setText(R.string.upscale_warning)
         dialog = AlertDialog.Builder(activity)
             .setTitle(title)
-            .setMessage(R.string.upscale_warning)
             .setView(view)
             .setPositiveButton(R.string.more_upscale, null)
             .setNegativeButton(R.string.cancel, null)

@@ -10,6 +10,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.textfield.TextInputEditText
@@ -68,6 +69,11 @@ class SettingsSearchSitesTest {
         layout(0, 0, 800, 4000)
     }
 
+    /** The sites' rows, after the one with the message. */
+    private fun RecyclerView.sites() = (adapter as ConcatAdapter).adapters.last() as SearchSitesDialog.Rows
+
+    private fun RecyclerView.site(at: Int) = findViewHolderForAdapterPosition(at + 1)
+
     private fun AlertDialog.fill(name: String, url: String) {
         findViewById<TextInputEditText>(R.id.search_site_name_input)!!.setText(name)
         findViewById<TextInputEditText>(R.id.search_site_url_input)!!.setText(url)
@@ -112,8 +118,8 @@ class SettingsSearchSitesTest {
         assertEquals(SearchSites.PRESETS.enabled.joinToString(", ") { it.name }, pref.summary.toString())
         val dialog = open(fragment)
         val list = dialog.rows()
-        assertEquals(SearchSites.PRESETS.all.size, list.adapter!!.itemCount)
-        list.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<CheckBox>(R.id.search_site_on).performClick()
+        assertEquals(SearchSites.PRESETS.all.size, list.sites().itemCount)
+        list.site(0)!!.itemView.findViewById<CheckBox>(R.id.search_site_on).performClick()
         assertFalse(prefs.searchSites.all[0].enabled)
         assertEquals(SearchSites.PRESETS.all.size, prefs.searchSites.all.size)
         dialog.dismiss()
@@ -127,7 +133,7 @@ class SettingsSearchSitesTest {
         val fragment = settings()
         val dialog = open(fragment)
         val list = dialog.rows()
-        val rows = list.adapter as SearchSitesDialog.Rows
+        val rows = list.sites()
         // A drag past two rows moves one step at a time.
         rows.move(0, 1)
         rows.move(1, 2)
@@ -135,7 +141,7 @@ class SettingsSearchSitesTest {
         rows.move(2, 3)
         assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
         list.layout(0, 0, 800, 4000)
-        assertEquals(listOf("B", "C", "A"), (0..2).map { list.findViewHolderForAdapterPosition(it)!!.itemView.findViewById<TextView>(R.id.search_site_name).text.toString() })
+        assertEquals(listOf("B", "C", "A"), (0..2).map { list.site(it)!!.itemView.findViewById<TextView>(R.id.search_site_name).text.toString() })
         dialog.dismiss()
         idle()
         assertEquals("B, C, A", fragment.findPreference<Preference>("search_sites")!!.summary.toString())
@@ -145,7 +151,7 @@ class SettingsSearchSitesTest {
     fun aScreenReaderMovesASiteByItsHandle() {
         prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}"), SearchSite("C", "https://c.example/{q}")))
         val dialog = open(settings())
-        fun handle(at: Int) = dialog.rows().findViewHolderForAdapterPosition(at)!!.itemView.findViewById<View>(R.id.search_site_handle)
+        fun handle(at: Int) = dialog.rows().site(at)!!.itemView.findViewById<View>(R.id.search_site_handle)
         fun offered(at: Int) = handle(at).createAccessibilityNodeInfo().actionList.mapNotNull { it.label?.toString() }
         assertEquals(listOf(listOf("Move down"), listOf("Move up", "Move down"), listOf("Move up")), (0..2).map(::offered))
         assertTrue(handle(0).performAccessibilityAction(R.id.order_move_down, null))
@@ -177,7 +183,7 @@ class SettingsSearchSitesTest {
         assertFalse(form.isShowing)
         assertEquals(SearchSite("Shop", "https://shop.example/?q={q}"), prefs.searchSites.all.last())
         assertTrue(dialog.isShowing)
-        assertEquals(SearchSites.PRESETS.all.size + 1, dialog.rows().adapter!!.itemCount)
+        assertEquals(SearchSites.PRESETS.all.size + 1, dialog.rows().sites().itemCount)
     }
 
     @Test
@@ -188,10 +194,10 @@ class SettingsSearchSitesTest {
         val fragment = settings()
         assertEquals("A", fragment.findPreference<Preference>("search_sites")!!.summary.toString())
         val dialog = open(fragment)
-        assertEquals(2, dialog.rows().adapter!!.itemCount)
-        fun urlColor(at: Int) = dialog.rows().findViewHolderForAdapterPosition(at)!!.itemView.findViewById<TextView>(R.id.search_site_url).currentTextColor
+        assertEquals(2, dialog.rows().sites().itemCount)
+        fun urlColor(at: Int) = dialog.rows().site(at)!!.itemView.findViewById<TextView>(R.id.search_site_url).currentTextColor
         assertNotEquals(urlColor(0), urlColor(1))
-        dialog.rows().findViewHolderForAdapterPosition(1)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
+        dialog.rows().site(1)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
         idle()
         val form = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals(context.getString(R.string.search_site_not_web), form.findViewById<TextInputLayout>(R.id.search_site_url_layout)!!.error.toString())
@@ -203,19 +209,19 @@ class SettingsSearchSitesTest {
     fun tappingASiteEditsItKeepingItsPlaceAndStateAndDeleteRemovesIt() {
         prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}", enabled = false)))
         val dialog = open(settings())
-        dialog.rows().findViewHolderForAdapterPosition(1)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
+        dialog.rows().site(1)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
         idle()
         val form = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals("https://b.example/{q}", form.findViewById<TextInputEditText>(R.id.search_site_url_input)!!.text.toString())
         form.fill("B2", "https://b2.example/?s={q}")
         assertEquals(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B2", "https://b2.example/?s={q}", enabled = false)), prefs.searchSites.all)
 
-        dialog.rows().findViewHolderForAdapterPosition(0)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
+        dialog.rows().site(0)!!.itemView.findViewById<android.view.View>(R.id.search_site_text).performClick()
         idle()
         (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
         idle()
         assertEquals(listOf("B2"), prefs.searchSites.all.map { it.name })
-        assertEquals(1, dialog.rows().adapter!!.itemCount)
+        assertEquals(1, dialog.rows().sites().itemCount)
         assertNull(prefs.searchSites.enabled.firstOrNull())
     }
 }

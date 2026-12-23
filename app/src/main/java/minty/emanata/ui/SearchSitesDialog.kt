@@ -32,10 +32,9 @@ object SearchSitesDialog {
     fun show(context: Context, prefs: Prefs, onDismiss: () -> Unit = {}): AlertDialog {
         val adapter = Rows(prefs)
         adapter.onEdit = { at -> editor(context, prefs, at) { adapter.notifyDataSetChanged() } }
-        val list = adapter.order.list(context, R.id.search_sites_list, adapter)
+        val list = adapter.order.list(context, R.id.search_sites_list, adapter, context.getText(R.string.search_sites_note))
         val dialog = AlertDialog.Builder(context)
             .setTitle(R.string.pref_search_sites)
-            .setMessage(R.string.search_sites_note)
             .setView(list)
             .setPositiveButton(R.string.done, null)
             .setNeutralButton(R.string.search_sites_add, null)

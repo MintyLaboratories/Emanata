@@ -7,6 +7,10 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -124,6 +128,9 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         return NetPolicy.startNow(book.weight().takeIf { it > 0 } ?: Long.MAX_VALUE, rules) == NetPolicy.Start.RUN
     }
 
+    /** What the user's choices embedded come from, as now: the same while the user changed none, for any book. */
+    fun choices(): List<Any?> = library.embedDocuments() + prefs.perSeries
+
     /** The folder whose layout the reader applies to what is at [path]: its folder with "Per-folder layout" on, else none. */
     private fun layoutFolder(path: String): String? = if (prefs.perSeries) File(path).parent else null
 
@@ -131,6 +138,28 @@ internal class EmbedSources(context: Context, private val library: Library, priv
     private fun detected(id: BookId?, cache: BookFactsCache = facts()): DirectionDetection.Detected? {
         val facts = cache.get(id) ?: return null
         return facts.slices?.found ?: facts.detected
+    }
+}
+
+/** The reviews under way on a screen and the answers given in them, outliving its rotation. */
+internal class EmbedReviews : ViewModel() {
+    /** What "Convert › Embed metadata" asks about ([FileActions.embed]), until all is answered. */
+    var embedding: FileActions.Embedding? = null
+
+    /** What was answered in the Convert sheet open, or closed by a rotation, for the next one of the same books ([EmbedRow]). */
+    var sheet: Sheet? = null
+
+    /** The answers for [paths], those among [folders] being folders: the ones [reviewed], and those of the review under way. */
+    class Sheet(val paths: List<String>, val folders: Set<String>) {
+        val reviewed = LinkedHashMap<String, BookMetadata>()
+        var asked: EmbedReview.Asked? = null
+
+        /** What [EmbedSources.choices] was as the screen closed the sheet; null before. A choice made since is newer than the answers, which end with it. */
+        var choices: List<Any?>? = null
+    }
+
+    companion object {
+        fun of(activity: AppCompatActivity): EmbedReviews = ViewModelProvider(activity)[EmbedReviews::class.java]
     }
 }
 
@@ -143,26 +172,40 @@ internal class EmbedSources(context: Context, private val library: Library, priv
  * Books that take a while to read show how far that is, with Cancel.
  */
 internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources, private val rewrites: Boolean = false) {
-    /**
-     * Steps through [paths], those among [folders] being folders of loose images; [done] hears what was confirmed, by path,
-     * when the last is answered or the dialog is canceled (those confirmed before it kept).
-     */
-    fun show(paths: List<String>, folders: Set<String> = emptySet(), done: (Map<String, BookMetadata>) -> Unit) {
+    /** A review of [paths], those among [folders] being folders of loose images: how far it is, and what was [confirmed], by path. */
+    class Asked(val paths: List<String>, val folders: Set<String> = emptySet()) {
         val confirmed = LinkedHashMap<String, BookMetadata>()
-        fun step(i: Int) {
-            if (i >= paths.size) return done(confirmed)
-            read(paths, i..i, folders, { done(confirmed) }) { (proposal) ->
-                ask(proposal, i, paths.size, { done(confirmed) }) { answer, rest ->
-                    confirmed[proposal.path] = EmbedAnswers.confirmed(proposal.best, answer)
-                    if (!rest || i + 1 >= paths.size) return@ask step(i + 1)
-                    read(paths, i + 1 until paths.size, folders, { done(confirmed) }) { others ->
-                        for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
-                        done(confirmed)
-                    }
-                }
+
+        /** The book to ask about next. */
+        var at = 0
+
+        /** The answers for all from [at] on; null while each is asked about. */
+        var rest: EmbedAnswers.Answer? = null
+    }
+
+    /**
+     * Steps through the books of [asked] from where it is; [done] hears what was confirmed when
+     * the last is answered or the dialog is canceled (those confirmed before it kept).
+     */
+    fun show(asked: Asked, done: (Map<String, BookMetadata>) -> Unit) {
+        val paths = asked.paths
+        val confirmed = asked.confirmed
+        val i = asked.at
+        if (i >= paths.size) return done(confirmed)
+        asked.rest?.let { answer ->
+            return read(paths, i until paths.size, asked.folders, { done(confirmed) }) { others ->
+                for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
+                done(confirmed)
             }
         }
-        step(0)
+        read(paths, i..i, asked.folders, { done(confirmed) }) { (proposal) ->
+            ask(proposal, i, paths.size, { done(confirmed) }) { answer, rest ->
+                confirmed[proposal.path] = EmbedAnswers.confirmed(proposal.best, answer)
+                asked.at = i + 1
+                if (rest) asked.rest = answer
+                show(asked, done)
+            }
+        }
     }
 
     /** Book [index] is being read, [done] of [total] bytes of it fetched (0 when it is read in place). */
@@ -333,7 +376,9 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
 /**
  * The Embed metadata row of a Convert sheet [view] for [paths], those among [folders] being folders of loose images:
  * checked as last confirmed ([Prefs.embedMetadata]); "Review…" opens the Embed dialog on top
- * and checks the box once anything was confirmed.
+ * and checks the box once anything was confirmed. A rotation closes the sheet: the next one for
+ * the same books has the answers given, and its review goes on from there ([EmbedReviews]),
+ * unless the user's choices for books changed in between.
  */
 internal class EmbedRow(
     activity: AppCompatActivity,
@@ -344,20 +389,41 @@ internal class EmbedRow(
     folders: Set<String> = emptySet()
 ) {
     private val box = view.findViewById<MaterialCheckBox>(R.id.convert_embed).apply { isChecked = prefs.embedMetadata }
-    private val reviewed = LinkedHashMap<String, BookMetadata>()
+    private val reviews = EmbedReviews.of(activity)
+    private val answers = reviews.sheet?.takeIf { it.paths == paths && it.folders == folders && it.choices == sources.choices() } ?: EmbedReviews.Sheet(paths, folders)
 
     init {
+        reviews.sheet = answers
+        answers.asked?.let { answers.reviewed.putAll(it.confirmed) }
+        if (answers.reviewed.isNotEmpty()) box.isChecked = true
         view.findViewById<View>(R.id.convert_embed_review).setOnClickListener {
-            EmbedReview(activity, sources).show(paths, folders) { confirmed ->
-                reviewed.putAll(confirmed)
+            val asked = answers.asked ?: EmbedReview.Asked(paths, folders).also { answers.asked = it }
+            EmbedReview(activity, sources).show(asked) { confirmed ->
+                answers.asked = null
+                answers.reviewed.putAll(confirmed)
                 if (confirmed.isNotEmpty()) box.isChecked = true
             }
         }
+        val closing = object : DefaultLifecycleObserver {
+            override fun onDestroy(owner: LifecycleOwner) {
+                answers.choices = sources.choices()
+            }
+        }
+        activity.lifecycle.addObserver(closing)
+        view.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+
+            /** Closed by the user, the sheet takes its answers with it. */
+            override fun onViewDetachedFromWindow(v: View) {
+                activity.lifecycle.removeObserver(closing)
+                if (!activity.isChangingConfigurations && reviews.sheet === answers) reviews.sheet = null
+            }
+        })
     }
 
     /** As the sheet is confirmed: the box remembered, and what to embed; null when unchecked. */
     fun confirmed(): FileJobs.Embed? {
         prefs.embedMetadata = box.isChecked
-        return if (box.isChecked) FileJobs.Embed(reviewed.toMap()) else null
+        return if (box.isChecked) FileJobs.Embed(answers.reviewed.toMap()) else null
     }
 }

@@ -220,6 +220,10 @@
     <!-- %1$s: how many. -->
     <string name="catalog_cut">Only the first %1$s are listed: narrow the search</string>
     <string name="catalog_more_failed">The rest couldn\'t be listed</string>
+    <!-- Of an online catalog's list whose last pages held nothing new but books of other kinds (EPUB): after the comics found before, and with none found. The button beside them asks for more pages. -->
+    <string name="catalog_held">Nothing more to read so far</string>
+    <string name="catalog_held_empty">Nothing to read so far</string>
+    <string name="catalog_look_on">Keep looking</string>
     <string name="catalog_lent">Lent only</string>
     <string name="catalog_private">Private</string>
     <string name="catalog_lent_msg">This book is only lent, to signed-in members on the web. It can\'t be read here.</string>

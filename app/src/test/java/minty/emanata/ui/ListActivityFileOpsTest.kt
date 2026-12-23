@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
@@ -33,6 +34,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.ReadingDirection
 import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
@@ -42,12 +44,14 @@ import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
+import minty.emanata.reader.ComicInfo
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -68,6 +72,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 import javax.crypto.spec.SecretKeySpec
 
 /** Selecting items, the selection bar's file operations, the Paste button, and the library following what they change. */
@@ -397,6 +402,31 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    fun embedMetadataGoesOnAfterARotation() {
+        val two = File(shelf, "two.cbz").apply { writeBytes(Fixtures.zipBytes(*Array(3) { Fixtures.entry("0$it.jpg", ByteArray(500) { b -> (b + it).toByte() }) })) }
+        fun embedAfter(last: AlertDialog?): AlertDialog {
+            idleUntil("the Embed dialog shown") { ShadowDialog.getLatestDialog().let { it != null && it !== last && it.isShowing && it.findViewById<View>(R.id.embed_direction) != null } }
+            return latest()
+        }
+        val activity = launch()
+        activity.select(two.absolutePath)
+        activity.moreItems()
+        activity.moreRow(MoreAction.EMBED_METADATA).performClick()
+        val first = embedAfter(null)
+        launched.last().recreate()
+        val turned = launched.last().get()
+        assertNotSame(activity, turned)
+        val again = embedAfter(first)
+        idle()
+        assertEquals(listOf(two.absolutePath), turned.selection.entries.map { it.path })
+        again.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
+        again.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !turned.selection.active }
+        val info = ZipFile(two).use { z -> z.getEntry("ComicInfo.xml")?.let { ComicInfo.parse(z.getInputStream(it).readBytes()) } }
+        assertEquals(ReadingDirection.RTL, info?.emanata?.direction?.dir)
+    }
+
+    @Test
     fun compactAsksFirstAndRemembersInPlace() {
         val activity = launch()
         activity.select(book.absolutePath)
@@ -407,7 +437,7 @@ class ListActivityFileOpsTest {
         val dialog = latest()
         // The books among those selected; the warning; Skip hidden pages off each time.
         assertEquals(context.getString(R.string.compact_title_one, book.name), dialog.title())
-        assertEquals(context.getString(R.string.compact_warning), dialog.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(context.getString(R.string.compact_warning), dialog.findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         val inPlace = dialog.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.compact_in_place)!!
         assertFalse(inPlace.isChecked)
         assertFalse(dialog.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.compact_skip_hidden)!!.isChecked)
@@ -606,7 +636,7 @@ class ListActivityFileOpsTest {
         File(series, "cover.png").writeBytes(pngHead())
         val sheet = upscaleSheet(other.absolutePath, series.absolutePath)
         assertEquals("Upscale 2 books?", sheet.title())
-        assertEquals(context.getString(R.string.upscale_warning), sheet.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(context.getString(R.string.upscale_warning), sheet.findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         idleUntil("queued") { launched.last().get().selection.entries.isEmpty() }
         // Beside: asked nothing of unusual files. No libjxl on the JVM: it fails, leaving everything as it was.
@@ -690,7 +720,7 @@ class ListActivityFileOpsTest {
         item.performClick()
         idle()
         assertEquals(activity.getString(R.string.pack_title_one, "Other"), latest().title())
-        assertEquals(activity.getString(R.string.pack_message_one), latest().findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        assertEquals(activity.getString(R.string.pack_message_one), latest().findViewById<android.widget.TextView>(R.id.dialog_message)!!.text.toString())
         latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         val cbz = File(shelf, "Other.cbz")
         settle { cbz.exists() && !other.exists() }

@@ -149,7 +149,10 @@ class PeekOverlay(context: Context) : FrameLayout(context) {
         this.entry = entry
         this.tile = tile
         this.full = full
-        card.layoutParams = LayoutParams(full.width.roundToInt(), full.height.roundToInt()).apply {
+        // From the left in a right-to-left language too: it grows from the tile.
+        @SuppressLint("RtlHardcoded")
+        val corner = Gravity.TOP or Gravity.LEFT
+        card.layoutParams = LayoutParams(full.width.roundToInt(), full.height.roundToInt(), corner).apply {
             leftMargin = full.left.roundToInt()
             topMargin = full.top.roundToInt()
         }

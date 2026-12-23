@@ -14,6 +14,7 @@ import android.text.style.RelativeSizeSpan
 import android.text.style.StyleSpan
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
+import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
@@ -601,8 +602,10 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     private fun placeLabel(label: TextView, box: RingGeometry.Box) =
         place(label, box.left, box.top, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
+    /** From the left in a right-to-left language too: the ring opens around a point. */
+    @SuppressLint("RtlHardcoded")
     private fun place(view: View, x: Float, y: Float, width: Int, height: Int) {
-        val lp = FrameLayout.LayoutParams(width, height).apply {
+        val lp = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = x.roundToInt()
             topMargin = y.roundToInt()
         }

@@ -10,6 +10,9 @@ data class ConvertOp(val key: String, val step: Step?) {
     companion object {
         val PACK = ConvertOp("pack", null)
         val PACK_COMPACTED = ConvertOp("pack-compacted", Step.COMPACT)
+
+        /** Embed metadata into a book on a share, written whole. */
+        val EMBED = ConvertOp("embed", null)
         val COMPACT = ConvertOp("compact", Step.COMPACT)
         val COMPATIBLE = ConvertOp("compatible", Step.COMPATIBLE)
         val REPACK = ConvertOp("repack", null)

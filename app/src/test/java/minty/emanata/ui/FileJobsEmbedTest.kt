@@ -177,6 +177,20 @@ class FileJobsEmbedTest {
     }
 
     @Test
+    fun aBookWithEncryptedFilesIsNamedAsSuch() {
+        val book = zip("Book.cbz", pages)
+        val bytes = book.readBytes()
+        // Its first entry marked as encrypted, before its bytes and in the directory.
+        val at = bytes.indices.first { bytes[it] == 0x50.toByte() && bytes[it + 1] == 0x4B.toByte() && bytes[it + 2] == 1.toByte() && bytes[it + 3] == 2.toByte() }
+        bytes[6] = 1
+        bytes[at + 8] = 1
+        book.writeBytes(bytes)
+        val refused = (embed(book) as FileWork.Outcome.Failed).error as InPlaceEmbed.Refused
+        assertEquals(InPlaceEmbed.Why.ENCRYPTED to "Book.cbz", refused.why to refused.book)
+        assertArrayEquals(bytes, book.readBytes())
+    }
+
+    @Test
     fun aBookThatCannotBeWrittenIsRefusedUntouched() {
         val book = zip("Book.cbz", pages)
         val before = book.readBytes()

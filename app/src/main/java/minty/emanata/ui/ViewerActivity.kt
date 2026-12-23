@@ -1421,7 +1421,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         bookRoots = StorageRoots.list(this)
         refreshFavorites()
         loadAdjustments()
-        toolbar.title = chapterLabel(target)
+        supportActionBar?.title = chapterLabel(target)
         opening = true
         progress.visibility = View.VISIBLE
         markedRead = false
@@ -2951,7 +2951,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seenPages.clear()
         markedRead = false
         landedAtEnd = false
-        toolbar.title = chapterLabel(nextFile)
+        supportActionBar?.title = chapterLabel(nextFile)
 
         a.dropTo(boundary)
         lm?.scrollToPositionWithOffset((anchor - boundary).coerceAtLeast(0), top)

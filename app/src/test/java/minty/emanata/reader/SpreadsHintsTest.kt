@@ -92,6 +92,55 @@ class SpreadsHintsTest {
     }
 
     @Test
+    fun aWideOrDoubleBackCoverHasNoSayOnThePairs() {
+        val paths = book(*numbers(1..21))
+        val plain = "[001]" + (2..18 step 2).joinToString("") { "[%03d|%03d]".format(it, it + 1) }
+        val double = paths.marks("021" to Mark(Cover.BACK, spread = true))
+        assertEquals(Kind.BACK_COVER, paths.kind("021", marks = double))
+        assertEquals("$plain[020][021]", paths.screens(marks = double))
+        val sizes = paths.sizes("021" to twoPages)
+        val back = paths.marks("021" to Mark(Cover.BACK))
+        assertEquals(Kind.BACK_COVER, paths.kind("021", sizes, back))
+        assertEquals("$plain[020][021]", paths.screens(sizes, back))
+        assertFalse("no story spread to split", Spreads.classify(paths, sizes, back).splittable(20))
+        // Called nothing, it is a spread and votes.
+        assertEquals(Kind.SPREAD_WIDE, paths.kind("021", sizes))
+    }
+
+    @Test
+    fun aBackCoverNumberedAsTwoPagesHasNoSayOnThePairs() {
+        val paths = book(*numbers(1..8), "009-010")
+        assertEquals("[001][002][003|004][005|006][007|008][009-010]", paths.screens())
+        val marks = paths.marks("009-010" to Mark(Cover.BACK))
+        val p = Spreads.classify(paths, marks = marks).pages.last()
+        assertEquals(Kind.BACK_COVER to 10L, p.kind to p.last)
+        assertEquals("[001][002|003][004|005][006|007][008][009-010]", paths.screens(marks = marks))
+    }
+
+    @Test
+    fun aWideFrontCoverInMidBookHasNoSayOnThePairs() {
+        val paths = book(*numbers(1..7), *numbers(9..13))
+        val sizes = paths.sizes("007" to twoPages)
+        val marks = paths.marks("007" to Mark(Cover.FRONT))
+        assertEquals(Kind.INTERIOR_COVER, paths.kind("007", sizes, marks))
+        assertEquals("[001][002|003][004|005][006][007][009|010][011|012][013]", paths.screens(sizes, marks))
+        assertEquals("called nothing, it votes", "[001][002][003|004][005|006][007][009|010][011|012][013]", paths.screens(sizes))
+    }
+
+    @Test
+    fun aWideInnerCoverFillsItsScreenAndPairingStartsOverAfterIt() {
+        val paths = book(*numbers(1..8))
+        val expected = "[001][002|003][004][005|006][007|008]"
+        val sizes = paths.sizes("004" to twoPages)
+        val marks = paths.marks("004" to Mark(Cover.INNER))
+        assertEquals(Kind.INNER_COVER, paths.kind("004", sizes, marks))
+        assertEquals(expected, paths.screens(sizes, marks))
+        assertEquals("before its size is read", expected, paths.screens(marks = paths.marks("004" to Mark(Cover.INNER, spread = true))))
+        // Known to be one page, it holds its place.
+        assertEquals("[001][002|003][004][005][006|007][008]", paths.screens(paths.sizes(), paths.marks("004" to Mark(Cover.INNER, spread = true))))
+    }
+
+    @Test
     fun aFrontCoverInMidBookShowsAloneAndTheNumbersKeepPairing() {
         val paths = book(*numbers(1..9))
         val marks = paths.marks("005" to Mark(Cover.FRONT))

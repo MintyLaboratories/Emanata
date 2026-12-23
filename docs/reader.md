@@ -115,7 +115,8 @@ Details:
 
 - They are used only when `<Pages>` lists exactly the book's pages: as many, each once, every `Key` the name of its page.
 - A double page known to be no wider than tall is ignored. So is one of unknown size next to another: they may be the halves of one spread.
-- An inner cover shows alone, and the pages around it pair as if it did not.
+- A cover shows alone and says nothing of the pairs, even when it is wide or marked `DoublePage` too.
+- An inner cover holds its place: the pages around it pair as if it did not show alone. After a wide one, pairing starts over.
 - Cover types on more than half the pages are ignored.
 - In a solid archive the file is read only when stored before the pages.
 

@@ -16,7 +16,8 @@ import java.util.Locale
  * number right after its page number, one higher (`-023-024`, `p190-p191`, `22+23`),
  * where neither number is a page of its own. A foldout has one two or three higher
  * (`-010-012`), no number between them a page, on an image wide enough for them all.
- * What the book's ComicInfo says of its pages ([Mark]) goes above what names and shapes tell.
+ * What the book's ComicInfo says of its pages ([Mark]) goes above what names and shapes tell:
+ * a page it calls a cover is one, however wide, and has no say on the pairs.
  *
  * The first screen is the first page alone, or with [Options.coverAlone] off the first two
  * pages, whatever their names, numbers or folders, unless one is a spread, wide or tall.
@@ -94,7 +95,8 @@ object Spreads {
      * chapters of an omnibus), -1 outside any; its page [number] and, for a filename
      * spread, the [last] number it covers (else [number]); [aspect] is width / height,
      * 0 when unknown. [twoPages] is true for an image as large as two of the book's pages
-     * side by side, [doubles] for an inserted page whose number has a page of its own.
+     * side by side, [full] for one that fills a screen alone by its shape or its [Mark], and
+     * [doubles] for an inserted page whose number has a page of its own.
      */
     data class Page(
         val kind: Kind,
@@ -105,6 +107,7 @@ object Spreads {
         val aspect: Double = 0.0,
         val dir: String = "",
         val twoPages: Boolean = false,
+        val full: Boolean = false,
         val doubles: Boolean = false
     ) {
         /** True for any page of a cover block, or named or marked as a cover. */
@@ -330,20 +333,21 @@ object Spreads {
         for (i in 0 until n) {
             if (kinds[i] != null) continue
             val a = aspects[i]
+            val cover = when (marks.getOrNull(i)?.cover) {
+                Cover.FRONT -> when {
+                    i == 0 -> Kind.FRONT_COVER
+                    (0 until i).all { kinds[it] == Kind.FRONT_COVER || kinds[it] == Kind.VARIANT_COVER } -> Kind.VARIANT_COVER
+                    else -> Kind.INTERIOR_COVER
+                }
+                Cover.BACK -> if (i == n - 1) Kind.BACK_COVER else Kind.INTERIOR_COVER
+                // Without numbers nothing holds its place in the pairs: it pairs like the rest.
+                Cover.INNER, null -> null
+            }
             kinds[i] = when {
-                shapes.wide[i] || markedSpread(marks.getOrNull(i), a) -> Kind.WIDE
+                shapes.wide[i] || markedSpread(marks.getOrNull(i), a) -> cover ?: Kind.WIDE
                 a > 0 && a < 0.4 * shapes.median -> Kind.TALL
                 isTrailingTag(i, names, familyOf) -> Kind.TAG
-                !mostlyNumbered -> when (marks.getOrNull(i)?.cover) {
-                    Cover.FRONT -> when {
-                        i == 0 -> Kind.FRONT_COVER
-                        (0 until i).all { kinds[it] == Kind.FRONT_COVER || kinds[it] == Kind.VARIANT_COVER } -> Kind.VARIANT_COVER
-                        else -> Kind.INTERIOR_COVER
-                    }
-                    Cover.BACK -> if (i == n - 1) Kind.BACK_COVER else Kind.INTERIOR_COVER
-                    // Without numbers nothing holds its place in the pairs: it pairs like the rest.
-                    Cover.INNER, null -> Kind.STORY
-                }
+                !mostlyNumbered -> cover ?: Kind.STORY
                 i < firstAssigned -> Kind.FRONT_MATTER
                 else -> Kind.EXTRA
             }
@@ -360,6 +364,7 @@ object Spreads {
                 aspect = aspects[i],
                 dir = names[i].dir,
                 twoPages = shapes.twoPages[i],
+                full = shapes.wide[i] || markedSpread(marks.getOrNull(i), aspects[i]),
                 doubles = doubles[i]
             )
         }
@@ -457,16 +462,17 @@ object Spreads {
             val keyword = COVER_WORD.containsMatchIn(names[page].stem)
             val blockCover = !storySeen && ((t.value == m0 && (ownSuffix || m0Count > 1)) || t.value == 0L || keyword || mark?.cover == Cover.FRONT)
             val marked = markedSpread(mark, a)
-            val kind = when {
-                filenameSpread -> {
-                    last[page] = b!!
-                    if (a > 0 && a < 1.0) Kind.HALF_SPREAD else Kind.SPREAD
-                }
-                foldout -> Kind.FOLDOUT.also { last[page] = b!! }
-                (shapes.wide[page] || marked) && !blockCover -> if (t.value + 1 in values) Kind.WIDE else {
-                    last[page] = t.value + 1
-                    if (marked) Kind.SPREAD else Kind.SPREAD_WIDE
-                }
+            val spread = when {
+                // Called a cover: no spread of the story, whatever its name and shape.
+                mark?.cover != null -> null
+                filenameSpread -> if (a > 0 && a < 1.0) Kind.HALF_SPREAD else Kind.SPREAD
+                foldout -> Kind.FOLDOUT
+                (shapes.wide[page] || marked) && !blockCover -> if (t.value + 1 in values) Kind.WIDE else if (marked) Kind.SPREAD else Kind.SPREAD_WIDE
+                else -> null
+            }
+            if (filenameSpread || foldout) last[page] = b!!
+            else if (spread == Kind.SPREAD || spread == Kind.SPREAD_WIDE) last[page] = t.value + 1
+            val kind = spread ?: when {
                 blockCover -> if (frontSeen) Kind.VARIANT_COVER else Kind.FRONT_COVER.also { frontSeen = true }
                 (keyword || mark?.cover == Cover.BACK) && page == lastPage -> Kind.BACK_COVER
                 mark?.cover == Cover.INNER -> Kind.INNER_COVER
@@ -481,8 +487,10 @@ object Spreads {
 
     // ------------------------------------------------------------------ pair
 
-    /** Breaks after which pairing keeps the parity it had, rather than starting over. */
+    /** Breaks after which pairing keeps the parity it had, rather than starting over, but where one fills a screen ([Page.full]). */
     private val SOFT = setOf(Kind.INSERTED, Kind.INTERIOR_COVER, Kind.INNER_COVER)
+
+    private fun soft(p: Page) = p.kind in SOFT && !p.full
 
     /**
      * A run of pages that may share screens: story pages, [numbered] or paired by position, or
@@ -719,9 +727,9 @@ object Spreads {
                 val wasRun = run.isNotEmpty()
                 close()
                 // A soft break only carries parity on when nothing harder came between.
-                nextSoft = pages[i].kind in SOFT && (wasRun || nextSoft)
+                nextSoft = soft(pages[i]) && (wasRun || nextSoft)
                 nextFrom = when {
-                    nextSoft || pages[i].kind !in SOFT -> -1
+                    nextSoft || !soft(pages[i]) -> -1
                     nextFrom >= 0 -> nextFrom
                     pages[i].kind == Kind.INNER_COVER && i > 0 && i !in fixed && i - 1 !in fixed -> i
                     else -> -1

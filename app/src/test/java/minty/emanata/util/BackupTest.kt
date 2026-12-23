@@ -144,6 +144,17 @@ class BackupTest {
     }
 
     @Test
+    fun aRestoreReplacesTheSettingsAndTakesNoValueOfAnotherType() {
+        val prefs = Prefs(context)
+        prefs.themePreset = "ink"
+        prefs.nightFilter = true
+        assertTrue(Backup.import(context, withPrefs("Emanata", JSONObject().put("pref_theme", true).put("pref_page_spacing", "8").put("pref_pure_black", true))))
+        assertEquals(mapOf("pref_pure_black" to true), PreferenceManager.getDefaultSharedPreferences(context).all)
+        assertEquals("system", prefs.theme)
+        assertEquals(0, prefs.pageSpacing)
+    }
+
+    @Test
     fun rejectsOtherApps() {
         assertFalse(Backup.import(context, backup("SomethingElse")))
         assertTrue(Library(context).favorites().isEmpty())

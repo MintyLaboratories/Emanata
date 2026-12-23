@@ -305,5 +305,5 @@ Reading **statistics**: books read, pages read, time reading, days read, streaks
 - It holds favorites, history, bookmarks, read and Dropped marks, statistics, books' and folders' own settings, the app's settings, network shares, online catalogs and background pictures.
 - Folders from other apps, downloaded AI models and imported ones are left out.
 - Passwords: [Passwords and backups](locations.md#passwords-and-backups).
-- A restore replaces your library data and settings. Its shares and catalogs are added to yours.
+- A restore replaces your library data and settings: settings the backup does not hold go back to their defaults. Your own themes stay if it has none. Its shares and catalogs are added to yours.
 - Backups made by ComicReader restore too.

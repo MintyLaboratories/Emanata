@@ -17,6 +17,7 @@ import minty.emanata.reader.ArchiveKind
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.PageMoves
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.util.Formats
 import minty.emanata.util.LimitGate
 import minty.emanata.util.NaturalOrder
@@ -35,6 +36,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.Semaphore
 import java.util.concurrent.ThreadFactory
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.CRC32
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -95,6 +97,8 @@ class Compactor(
         val replace: Boolean = false,
         /** True to write the new file even when no page is made anew (a folder packed). */
         val always: Boolean = false,
+        /** True to leave the book as it is when no page is made anew, even with pages to leave out. */
+        val madeOnly: Boolean = false,
         /** True for a page, by its first bytes ([HEAD_BYTES]), that [convert] must make anew: one too large to read whole is listed as failed. */
         val mustConvert: (ByteArray) -> Boolean = { false },
         /** True to keep what is in dot-folders too, under its own path, never as pages (a folder packed with its unusual files). */
@@ -108,8 +112,25 @@ class Compactor(
         /** What "Embed metadata" puts in the ComicInfo.xml, made when there is none; null to only bring one in line with the pages. */
         val embed: Embedding? = null,
         /** Who rewrites the Emanata element the book holds for the new pages when [embed] is null ([EmbedCarry]); null keeps the element as it is. */
-        val carry: Stamp? = null
+        val carry: Stamp? = null,
+        /** How many times larger than the book's files the pages made anew may come out together, for the room asked for. */
+        val growth: Int = GROWTH,
+        /** Bytes of pages made anew that are on the device already ([PageWork.Made.file]): no more room is asked for them. */
+        val ready: Long = 0,
+        /** How much of the converting a file is beside the others, for the progress told; null: its bytes. */
+        val weigh: ((ArchiveEntry) -> Double)? = null,
+        /** How much of the whole work converting is, in percent. */
+        val convertShare: Int = CONVERT_SHARE,
+        /**
+         * Given where [convert] keeps each page's picture: takes the sides of a page as read, and
+         * gives what reads them back. The seams between the new pages are told from them
+         * ([NewPages.seams]) and embedded with [embed].
+         */
+        val sides: ((ByteArray) -> () -> SpreadSeams.Sides?)? = null
     )
+
+    /** Thrown by [Request.convert] to end the book's work for [why], which would keep every page from being made anew; the book stays as it is. */
+    class Stop(val why: Exception) : Exception(why)
 
     /** The app and version that writes an Emanata element, and the date (`yyyy-MM-dd`). */
     class Stamp(val tool: String?, val written: String?)
@@ -117,8 +138,8 @@ class Compactor(
     /**
      * "Embed metadata" for one book: [metadata] gives what is embedded for the book's pages
      * (their entry names in book order, pages left out included), naming pages by those names;
-     * [seams] the seam verdicts already known between those pages, kept for pages written as
-     * they were ([EmbedBuilder]); the Emanata element says [tool] wrote it on [written] (`yyyy-MM-dd`).
+     * [seams] the seam verdicts already known between those pages, kept for pages that show the
+     * same pictures ([EmbedBuilder]); the Emanata element says [tool] wrote it on [written] (`yyyy-MM-dd`).
      */
     class Embedding(
         val tool: String?,
@@ -166,7 +187,8 @@ class Compactor(
          * went (in place, under another name); [reencoded] names the pages whose pixels
          * changed, [failed] those kept as they were because they could not be made anew;
          * [infoKept] when its ComicInfo.xml could not be read and was copied as it was;
-         * [copied] the book pages (by place, from 0) written byte for byte as read.
+         * [copied] the book pages (by place, from 0) written byte for byte as read; [pages] the
+         * new file's.
          */
         class Rebuilt(
             file: File,
@@ -178,9 +200,10 @@ class Compactor(
             val reencoded: List<String>,
             val failed: List<String> = emptyList(),
             val infoKept: Boolean = false,
-            val copied: Set<Int> = emptySet()
+            val copied: Set<Int> = emptySet(),
+            val pages: NewPages = NewPages(emptyList(), emptyList(), emptyList())
         ) : Result() {
-            /** Where the new file is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth]). */
+            /** Where the new file goes, then is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth], or the [Placer]'s own). */
             var file: File = file
                 internal set
         }
@@ -190,7 +213,7 @@ class Compactor(
     }
 
     enum class Why {
-        /** No page to make anew, and no page left out. */
+        /** No page to make anew, and no page left out (or [Request.madeOnly]). */
         NOTHING,
 
         /** It holds other archives, whose pages it would not reach. */
@@ -202,9 +225,13 @@ class Compactor(
 
     /**
      * A file of the new archive, waiting in [scratch]; [failed] for a page kept because it
-     * could not be made anew; [width] and [height] its pixel size where read (-1: unknown).
+     * could not be made anew; [width] and [height] its pixel size where read (-1: unknown);
+     * [sides] what reads back its page's sides, if kept ([Request.sides]).
      */
-    private class Piece(val file: File, val size: Long, val crc: Long, val made: PageWork.Made?, val failed: Boolean = false, val width: Int = -1, val height: Int = -1)
+    private class Piece(
+        val file: File, val size: Long, val crc: Long, val made: PageWork.Made?, val failed: Boolean = false, val width: Int = -1, val height: Int = -1,
+        val sides: (() -> SpreadSeams.Sides?)? = null
+    )
 
     /**
      * Rebuilds [request]'s book, read through the reader [open] gives, closed before the new
@@ -233,13 +260,14 @@ class Compactor(
         val dir = request.folder ?: book.parentFile ?: throw IOException("No folder")
         sweep(dir)
         // Room for the pieces and for the new file, each as large as the files unpacked when kept or made smaller, else twice.
-        val room = total * (if (request.smallerOnly || request.convert == null) 1 else GROWTH)
+        val room = total * (if (request.smallerOnly || request.convert == null) 1 else request.growth)
+        val pieceRoom = (room - request.ready).coerceAtLeast(0)
         // Every file kept and read from where it is: no pieces, only the new file.
         val noPieces = request.convert == null && files.all { reader.looseFile(it) != null }
         val enough = when {
             noPieces -> claim(dir, room + SPARE_BYTES)
-            sameVolume(scratch, dir) -> claim(dir, 2 * room + SPARE_BYTES)
-            else -> claim(scratch, room + SPARE_BYTES) && claim(dir, room + SPARE_BYTES)
+            sameVolume(scratch, dir) -> claim(dir, pieceRoom + room + SPARE_BYTES)
+            else -> claim(scratch, pieceRoom + SPARE_BYTES) && claim(dir, room + SPARE_BYTES)
         }
         if (!enough) throw ChangeRefused(ChangeRefused.Why.FULL)
         val work = File(scratch, "book-${System.nanoTime()}")
@@ -249,7 +277,7 @@ class Compactor(
             val converted = convertAll(request, reader, files, work, progress, total)
             closeReader()
             val failedAt = files.indices.filter { converted[it].failed }
-            val pagesChanged = converted.any { it.made != null } || dropped.isNotEmpty()
+            val pagesChanged = converted.any { it.made != null } || dropped.isNotEmpty() && !request.madeOnly
             if (!request.always && !pagesChanged) return Result.Unchanged(Why.NOTHING, failedAt.map { FlatNames.baseName(files[it].path) })
             // What is kept of dot-folders keeps its path: never a page, never flattened.
             val flat = files.indices.filter { !FlatNames.inDotFolder(files[it].path) }
@@ -268,13 +296,14 @@ class Compactor(
             val newPages = newOrder.map { names[it] }
             val moves = PageMoves.of(oldKeys.mapIndexed { i, n -> n ?: "\u0000$i" }, newPages)
             val pieces = converted.toMutableList()
-            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work)
+            val made = NewPages(newPages, newOrder.map { i -> converted[i].let { if (it.width > 0 && it.height > 0) intArrayOf(it.width, it.height) else null } }, newOrder.map { converted[it].sides })
+            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work, made)
             val written = info.order.map { names[it] }
             val writtenPieces = info.order.map { pieces[it] }
             val out = File(dir, ".${book.name}.${System.nanoTime()}.part")
             part = out
             val writing = System.nanoTime()
-            pack(out, written, writtenPieces, time, progress, total)
+            pack(out, written, writtenPieces, time, progress, total, request.convertShare)
             if (request.marks.isNotEmpty()) {
                 val partial = dropped.isNotEmpty()
                 val ops = request.marks.map { if (partial && it == OutputMarks.Operation.COMPACT) OutputMarks.Operation.COMPACT_PARTIAL else it }
@@ -292,9 +321,9 @@ class Compactor(
             val removed = if (request.inPlace && !over) book else null
             val reencoded = files.indices.filter { pieces[it].made?.reencoded == true }.map { names[it] }
             val copied = pages.indices.filterTo(HashSet()) { k -> files.indexOf(pages[k]).let { it >= 0 && converted[it].made == null } }
-            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept, copied)
+            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept, copied, made)
             request.placer.place(result, out) {
-                result.file = place(out, book, target, removed != null, request.replace, request.keepBoth)
+                result.file = place(out, book, result.file, removed != null, request.replace, request.keepBoth)
                 part = null
                 if (time > 0) result.file.setLastModified(time)
             }
@@ -319,15 +348,24 @@ class Compactor(
         val shares = WallShares()
         val meter = request.meter
         val futures = ArrayList<Future<*>>()
-        var done = 0L
+        // Why no other page need be tried ([Stop]).
+        val stop = AtomicReference<Stop>()
+        var done = 0.0
         val lock = Any()
-        fun advance(bytes: Long) = synchronized(lock) {
-            done += bytes
-            progress.report(done * CONVERT_SHARE / 100, total)
+        // What each file adds to the progress, [total] together.
+        val parts = request.weigh?.let { weigh ->
+            val weights = files.map { weigh(it).coerceAtLeast(0.0) }
+            val all = weights.sum()
+            if (all > 0) weights.map { it / all * total } else null
+        } ?: files.map { it.size.coerceAtLeast(0).toDouble() }
+        fun advance(i: Int) = synchronized(lock) {
+            done += parts[i]
+            progress.report((done * request.convertShare / 100).toLong(), total)
         }
         try {
             for (i in files.indices.sortedBy { files[it].index }) {
                 check(progress)
+                stop.get()?.let { throw it }
                 val entry = files[i]
                 val file = File(work, i.toString())
                 if (request.convert == null || !isPage(entry)) {
@@ -337,7 +375,7 @@ class Compactor(
                     // A page too large to convert that had to be: listed as failed.
                     val unconverted = request.convert != null && isImage(entry) && request.mustConvert(head(piece.file))
                     pieces[i] = if (unconverted) Piece(piece.file, piece.size, piece.crc, null, failed = true) else piece
-                    advance(entry.size.coerceAtLeast(0))
+                    advance(i)
                     continue
                 }
                 while (!room.tryAcquire(WAIT_MS, TimeUnit.MILLISECONDS)) check(progress)
@@ -358,7 +396,7 @@ class Compactor(
                     room.release()
                     // Too large to hold now: copied as it is.
                     pieces[i] = asIs(reader, entry, file).let { Piece(it.file, it.size, it.crc, null, failed = true) }
-                    advance(entry.size.coerceAtLeast(0))
+                    advance(i)
                     continue
                 }
                 try {
@@ -373,10 +411,13 @@ class Compactor(
                 futures += pool.submit {
                     try {
                         var failed = false
-                        val made = if (!progress.alive) null else gate.pass {
+                        val made = if (!progress.alive || stop.get() != null) null else gate.pass {
                             shares.start(i)
                             try {
                                 request.convert?.invoke(bytes)
+                            } catch (e: Stop) {
+                                stop.compareAndSet(null, e)
+                                throw e
                             } catch (e: Exception) {
                                 failed = true
                                 null
@@ -388,15 +429,16 @@ class Compactor(
                             }
                         }
                         val keep = made?.bytes ?: bytes
-                        // A folder's file kept as it is goes into the new archive from where it is.
-                        val own = if (made == null) reader.looseFile(entry) else null
+                        // A folder's file kept as it is, and a page kept elsewhere, go into the new archive from where they are.
+                        val own = if (made == null) reader.looseFile(entry) else made.file
                         if (own == null) {
                             ensureRoom(work, keep.size.toLong())
                             file.writeBytes(keep)
                         }
                         val size = runCatching { PageProbe.sizeOf(keep) }.getOrNull()
-                        pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1)
-                        advance(entry.size.coerceAtLeast(0))
+                        val sides = request.sides?.takeIf { progress.alive && stop.get() == null }?.let { runCatching { it(bytes) }.getOrNull() }
+                        pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1, sides)
+                        advance(i)
                     } finally {
                         budget.give(taken)
                         room.release()
@@ -445,7 +487,8 @@ class Compactor(
      * Emanata element is carried to the new pages ([Request.carry]); it becomes `ComicInfo.xml`, written last. When
      * there is none, one is made only for ComicBookInfo or [Request.embed]. One that cannot be
      * read, or is longer than the reader reads ([ComicInfo.MAX_BYTES]), is kept as it is and
-     * so is the comment. Changes [names] and [pieces]; throws when that file changed since it was read.
+     * so is the comment. [made] tells the new pages' seams, where they are known. Changes [names]
+     * and [pieces]; throws when that file changed since it was read.
      */
     private fun withComicInfo(
         request: Request,
@@ -456,7 +499,8 @@ class Compactor(
         sourcePages: List<ArchiveEntry>,
         sourceEntries: List<ArchiveEntry>,
         comment: ByteArray,
-        work: File
+        work: File,
+        made: NewPages
     ): Info {
         val sourceIndex = HashMap<ArchiveEntry, Int>().apply { sourcePages.forEachIndexed { k, e -> put(e, k) } }
         val outPages = newOrder.map { i ->
@@ -464,7 +508,8 @@ class Compactor(
             val known = p.width > 0 && p.height > 0
             ComicInfoWriter.OutputPage(
                 names[i], p.size, p.width, p.height, wide = if (known) p.width > p.height else null,
-                source = files[i].path, sourceIndex = sourceIndex[files[i]] ?: -1, same = p.made == null
+                source = files[i].path, sourceIndex = sourceIndex[files[i]] ?: -1, same = p.made == null,
+                pictured = p.made == null || request.sides != null
             )
         }
         val found = ComicBookInfo.find(comment)
@@ -473,7 +518,8 @@ class Compactor(
         val entries = names.indices.filter { it != at }.map { ArchiveEntry(names[it], pieces[it].size, it, pieces[it].crc) }
         val sourceNames = sourcePages.map { it.path }
         val embed = request.embed?.let { e ->
-            EmbedBuilder.of(e.metadata(sourceNames), outPages, entries, hash(), e.tool, e.written, e.seams(sourceNames))
+            // Those read from the pages now first; those known before where a page was not read.
+            EmbedBuilder.of(e.metadata(sourceNames), outPages, entries, hash(), e.tool, e.written, seamsOf(made, outPages) + e.seams(sourceNames))
         }
         val xml = if (at != null) {
             val piece = pieces[at]
@@ -505,9 +551,17 @@ class Compactor(
         return Info(names.indices.filter { it != place } + place, found?.without ?: comment, kept = false)
     }
 
+    /** The seams known between the new pages [made], written as [pages], by their source pages' names. */
+    private fun seamsOf(made: NewPages, pages: List<ComicInfoWriter.OutputPage>): List<EmanataData.Seam> {
+        val ltr = made.seams.of(rightToLeft = false)
+        val rtl = made.seams.of(rightToLeft = true)
+        return ltr.indices.mapNotNull { i -> EmanataData.Seam(pages[i].source!!, pages[i + 1].source!!, ltr[i] ?: return@mapNotNull null, rtl[i] ?: return@mapNotNull null) }
+    }
+
     /** Writes [pieces] as [names] into [out], a stored ZIP, in order, each dated [time]. */
-    private fun pack(out: File, names: List<String>, pieces: List<Piece>, time: Long, progress: Progress, total: Long) {
+    private fun pack(out: File, names: List<String>, pieces: List<Piece>, time: Long, progress: Progress, total: Long, converted: Int) {
         val buffer = ByteArray(COPY_BYTES)
+        val share = (100 - converted) * 2 / 3
         var done = 0L
         val packed = pieces.sumOf { it.size }.coerceAtLeast(1)
         FileOutputStream(out).use { fos ->
@@ -532,7 +586,7 @@ class Compactor(
                 }
                 zip.closeEntry()
                 done += piece.size
-                progress.report(total * CONVERT_SHARE / 100 + (total * PACK_SHARE / 100) * done / packed, total)
+                progress.report(total * converted / 100 + (total * share / 100) * done / packed, total)
             }
             zip.finish()
             zip.flush()
@@ -692,7 +746,7 @@ class Compactor(
         const val SPARE_BYTES = 256L * 1024 * 1024
 
         /** How much larger than its files the pieces of a book made compatible may grow: lossless JPEG XL becomes WebP or PNG. */
-        private const val GROWTH = 2
+        const val GROWTH = 2
 
         /** How old a new file left in a book's folder ([PART]) must be to be taken for one a run that ended early left. */
         const val STALE_PART_MS = 6L * 60 * 60 * 1000
@@ -710,9 +764,8 @@ class Compactor(
             a.totalSpace == b.totalSpace || runCatching { Files.getFileStore(a.toPath()) == Files.getFileStore(b.toPath()) }.getOrDefault(false)
         private const val WAIT_MS = 200L
 
-        /** Shares of the progress: converting, then packing, then the check. */
-        private const val CONVERT_SHARE = 85
-        private const val PACK_SHARE = 10
+        /** Converting's share of the progress, in percent; of the rest packing takes two thirds, the check the last. */
+        const val CONVERT_SHARE = 85
 
         private fun crcOf(bytes: ByteArray): Long = CRC32().apply { update(bytes) }.value
 

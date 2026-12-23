@@ -42,6 +42,15 @@ class EmbedBuilderTest {
     }
 
     @Test
+    fun aPageOfTheSamePictureKeepsItsSeamsAndTheFirstToldOfTwoCounts() {
+        val enlarged = pages(changed = setOf("b", "c", "e")).map { if (it.source == "e.jpg") it else it.copy(pictured = true) }
+        assertEquals("e is another picture", listOf("1.jpg" to "2.jpg", "2.jpg" to "3.jpg", "3.jpg" to "4.jpg"), seamsOf(enlarged))
+        val told = EmanataData.Seam("b.jpg", "c.jpg", none, none)
+        val data = EmbedBuilder.of(BookMetadata(), enlarged, emptyList(), Xxh3Port, null, null, listOf(told) + seams).emanata!!
+        assertEquals(listOf(EmanataData.Seam("2.jpg", "3.jpg", none, none)), data.seams.filter { it.a == "2.jpg" })
+    }
+
+    @Test
     fun pagesNoLongerNextToEachOtherLoseTheirSeam() {
         // c left out: b and d now meet, but no verdict is known between them.
         assertEquals(listOf("1.jpg" to "2.jpg", "3.jpg" to "4.jpg"), seamsOf(pages(left = setOf("c"))))

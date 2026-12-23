@@ -28,8 +28,8 @@ object ConvertRates {
         }
     }
 
-    /** How many times longer work takes with the app away ([WorkRates.slowdown]); the default before the rates are read. */
-    fun slowdown(): Double = loaded?.slowdown() ?: WorkRates.BACK_SLOWDOWN
+    /** How many times longer work of [kind] (null: any but Upscale) takes with the app away ([WorkRates.slowdown]); the default before the rates are read. */
+    fun slowdown(kind: FileWork.Kind? = null): Double = loaded?.slowdown(kind == FileWork.Kind.UPSCALE) ?: WorkRates.BACK_SLOWDOWN
 
     /** Writes what was measured to disk. Blocking. */
     fun save(context: Context) {

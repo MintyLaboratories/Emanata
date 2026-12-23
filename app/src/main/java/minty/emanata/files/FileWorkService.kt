@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import minty.emanata.R
 import minty.emanata.ui.ListActivity
@@ -29,7 +30,8 @@ import minty.emanata.ui.TimeText
  * with the app in the background or the screen off: a foreground service (data sync)
  * showing the progress of the one under way, its time left when known, and how many wait,
  * with Cancel while canceling can stop it, and a partial wake lock that lapses after
- * [WAKE_MS] without progress. Stops as the last one ends.
+ * [WAKE_MS] without progress. An operation waiting by itself says why in place of its time
+ * left, and keeps the device awake or lets it sleep ([FileWork.Pause.awake]). Stops as the last one ends.
  */
 class FileWorkService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -39,6 +41,10 @@ class FileWorkService : Service() {
     /** When the notification was last updated, by [FileWork.clock], and the operation it showed. */
     private var shownAt = 0L
     private var shownId: Long? = null
+    private var shownPause: FileWork.Pause? = null
+
+    /** Keeps the device awake through a wait that reports nothing ([FileWork.Pause.awake]). */
+    private var awake: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -60,24 +66,41 @@ class FileWorkService : Service() {
             finish()
             return START_NOT_STICKY
         }
-        hold()
+        hold(operations)
         if (watching == null) watching = scope.launch { FileWork.operations.collect(::follow) }
         return START_NOT_STICKY
     }
 
     private fun follow(operations: List<FileWork.Status>) {
         if (operations.none { it.outcome == null }) return finish()
-        hold()
+        hold(operations)
         val now = FileWork.clock()
-        val current = operations.firstOrNull { it.running }?.id
-        // Another operation starting shows at once.
-        if (now - shownAt < UPDATE_MS && current == shownId) return
+        val running = operations.firstOrNull { it.running }
+        // Another operation starting shows at once, as does one pausing or going on.
+        if (now - shownAt < UPDATE_MS && running?.id == shownId && running?.paused == shownPause) return
         shownAt = now
-        shownId = current
+        shownId = running?.id
+        shownPause = running?.paused
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(operations))
     }
 
-    /** Keeps the device awake for [WAKE_MS] more. */
+    /** Keeps the device awake for [WAKE_MS] more, or all through a pause that asks for it; lets it sleep in any other. */
+    private fun hold(operations: List<FileWork.Status>) {
+        val pause = operations.firstOrNull { it.running }?.paused
+        if (pause?.awake != true) {
+            awake?.cancel()
+            awake = null
+        } else if (awake == null) {
+            awake = scope.launch {
+                while (true) {
+                    delay(WAKE_MS / 2)
+                    hold()
+                }
+            }
+        }
+        if (pause == null || pause.awake) hold() else wake?.takeIf { it.isHeld }?.release()
+    }
+
     private fun hold() {
         val lock = wake ?: getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG)
@@ -89,6 +112,8 @@ class FileWorkService : Service() {
     private fun finish() {
         watching?.cancel()
         watching = null
+        awake?.cancel()
+        awake = null
         wake?.takeIf { it.isHeld }?.release()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -159,6 +184,7 @@ class FileWorkService : Service() {
             FileWork.Kind.PACK -> R.string.file_packing
             FileWork.Kind.REPACK -> R.string.file_repacking
             FileWork.Kind.EMBED -> R.string.file_embedding
+            FileWork.Kind.UPSCALE -> R.string.file_upscaling
             else -> R.string.file_copying
         }
 
@@ -169,11 +195,14 @@ class FileWorkService : Service() {
             FileWork.Kind.COMPATIBLE -> R.drawable.ic_unfold_more
             FileWork.Kind.PACK, FileWork.Kind.REPACK -> R.drawable.ic_archive
             FileWork.Kind.EMBED -> R.drawable.ic_edit
+            FileWork.Kind.UPSCALE -> R.drawable.ic_zoom_in
             else -> R.drawable.ic_content_copy
         }
 
         /** Operations that take a while even for one item: Cancel shows for them alone too. */
-        private val LONG_KINDS = setOf(FileWork.Kind.COPY, FileWork.Kind.MOVE, FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.PACK, FileWork.Kind.REPACK)
+        private val LONG_KINDS = setOf(
+            FileWork.Kind.COPY, FileWork.Kind.MOVE, FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.PACK, FileWork.Kind.REPACK, FileWork.Kind.UPSCALE
+        )
 
         private const val CHANNEL = "file_work"
         private const val NOTIFICATION_ID = 7301
@@ -193,11 +222,23 @@ class FileWorkService : Service() {
         fun nameOf(context: Context, status: FileWork.Status): String =
             if (status.count > 1) context.getString(R.string.file_item_of, status.name, status.index + 1, status.count) else status.name
 
-        /** The notification's text for [status] at [now] (by [FileWork.clock]): what it works on ([nameOf]), then its time left when known. */
+        /** The notification's text for [status] at [now] (by [FileWork.clock]): what it works on ([nameOf]), then its time left when known, or why it waits. */
         fun textOf(context: Context, status: FileWork.Status, now: Long): String {
             val name = nameOf(context, status)
-            val left = status.secondsLeft(now) ?: return name
-            return context.getString(R.string.op_with_left, name, TimeText.left(context, left))
+            return context.getString(R.string.op_with_left, name, leftOf(context, status, now) ?: return name)
+        }
+
+        /** The time left of [status] at [now] as shown, or why it waits by itself; null when neither tells. */
+        fun leftOf(context: Context, status: FileWork.Status, now: Long): String? =
+            status.paused?.let { context.getString(textOf(it)) } ?: status.secondsLeft(now)?.let { TimeText.left(context, it) }
+
+        private fun textOf(pause: FileWork.Pause): Int = when (pause) {
+            FileWork.Pause.HEAT -> R.string.op_paused_heat
+            FileWork.Pause.SAVER -> R.string.op_paused_saver
+            FileWork.Pause.READER -> R.string.op_paused_reader
+            FileWork.Pause.BOOK_OPEN -> R.string.op_paused_book
+            FileWork.Pause.MODEL -> R.string.op_paused_model
+            FileWork.Pause.MEMORY -> R.string.op_paused_memory
         }
 
         /** Starts the service for the operation just queued; ignored where Android refuses it. */

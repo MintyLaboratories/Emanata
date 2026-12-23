@@ -112,7 +112,7 @@ class ConvertEstimateTest {
 
     @Test
     fun anUpscaleStepWithNoRecordUsesItsOwnSeed() {
-        val seconds = ConvertEstimate(WorkRates()).forecast(ConvertOp.upscale("model-a"), listOf(book(10))).single()
+        val seconds = ConvertEstimate(WorkRates()).forecast(ConvertOp.UPSCALE, listOf(book(10))).single()
         assertTrue(seconds > 10 * 2.0)
     }
 

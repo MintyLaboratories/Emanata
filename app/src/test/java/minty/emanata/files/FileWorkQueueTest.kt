@@ -68,6 +68,47 @@ class FileWorkQueueTest {
     }
 
     @Test
+    fun aPauseSaysWhyAndItsTimeIsNoPartOfTheSpeed() {
+        val clock = FileWork.clock
+        val front = FileWork.inFront
+        val now = java.util.concurrent.atomic.AtomicLong(0)
+        FileWork.clock = { now.get() }
+        FileWork.inFront = { true }
+        val at = Semaphore(0)
+        val go = Semaphore(0)
+        try {
+            val id = FileWork.start(FileWork.Kind.COMPACT, "a") { p ->
+                p.plan(listOf(100.0))
+                now.set(50_000)
+                p.report(50, 100)
+                for (why in listOf(FileWork.Pause.HEAT, null)) {
+                    p.paused(why)
+                    at.release()
+                    go.acquire()
+                }
+                p.paused(FileWork.Pause.SAVER)
+                FileWork.Outcome.Done(null)
+            }
+            at.acquire()
+            assertEquals(FileWork.Pause.HEAT, status(id).paused)
+            assertTrue("still under way", status(id).running)
+            assertNull("nobody knows how long", status(id).secondsLeft(now.get()))
+            // An hour of cooling down later: as much left as before it.
+            now.set(3_650_000)
+            go.release()
+            at.acquire()
+            assertNull(status(id).paused)
+            assertEquals(50.0, status(id).secondsLeft(now.get())!!, 1.0)
+            go.release()
+            awaitUntil("it to end") { status(id).outcome != null }
+            assertNull("an ended operation waits for nothing", status(id).paused)
+        } finally {
+            FileWork.clock = clock
+            FileWork.inFront = front
+        }
+    }
+
+    @Test
     fun cancelingOneWaitingEndsItAtOnceAndTheRestGoOn() {
         val go = Semaphore(0)
         val log = Collections.synchronizedList(ArrayList<String>())

@@ -3,6 +3,7 @@ package minty.emanata.compact
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
 import minty.emanata.reader.Tiff
+import java.io.File
 
 /** What compaction needs of the platform's image codecs. */
 interface PlatformImages {
@@ -41,8 +42,8 @@ interface PlatformImages {
  * checked before it is kept: a JPEG rebuilt byte for byte, or the pixels decoded back the same.
  */
 class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
-    /** A page made anew: its [bytes] and extension [ext]; [reencoded] when its pixels changed slightly. */
-    class Made(val bytes: ByteArray, val ext: String, val reencoded: Boolean = false)
+    /** A page made anew: its [bytes] and extension [ext]; [reencoded] when its pixels changed slightly; [file] when it is kept there too until its book is written. */
+    class Made(val bytes: ByteArray, val ext: String, val reencoded: Boolean = false, val file: File? = null)
 
     /** A page that should have been made anew and could not: it stays as it is. */
     class Unconverted(why: String) : Exception(why)

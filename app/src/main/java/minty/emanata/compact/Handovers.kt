@@ -19,7 +19,8 @@ class Handovers(private val dir: File) {
      * The data of book [old] at [book] to hand to [new], its rebuilt file at [target]; the
      * book's file [removed] or not; book page `i` is now page [moves]`[i]` of [pageCount];
      * the pages byte-identical in the new file, whose caches follow them ([same]), none when null;
-     * [namesKept] when the new file names its pages as the book did, its own charset kept.
+     * [namesKept] when the new file names its pages as the book did, its own charset kept;
+     * [noAi] when it is to be read without AI, its pages having been through it.
      */
     class Entry(
         val old: BookId,
@@ -31,7 +32,8 @@ class Handovers(private val dir: File) {
         val pageCount: Int,
         val same: BookCaches.SamePages? = null,
         val namesKept: Boolean = false,
-        internal val file: File? = null
+        internal val file: File? = null,
+        val noAi: Boolean = false
     )
 
     /** Writes [entry] to the device before returning it, as kept, and [busy] until [remove]d or [release]d. */
@@ -46,6 +48,7 @@ class Handovers(private val dir: File) {
             .put("moves", JSONArray(entry.moves.toList()))
             .put("pageCount", entry.pageCount)
             .put("namesKept", entry.namesKept)
+            .put("noAi", entry.noAi)
         entry.same?.let { same ->
             json.put(
                 "same",
@@ -70,7 +73,7 @@ class Handovers(private val dir: File) {
             synchronized(working) { working -= file.path }
             throw e
         }
-        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, file)
+        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, file, entry.noAi)
     }
 
     fun remove(entry: Entry) {
@@ -100,7 +103,7 @@ class Handovers(private val dir: File) {
                 Entry(
                     BookId.parse(o.getString("old"))!!, BookId.parse(o.getString("new"))!!, o.getString("book"), o.getString("target"),
                     o.getBoolean("removed"), IntArray(moves.length()) { moves.getInt(it) }, o.getInt("pageCount"),
-                    o.optJSONObject("same")?.let(::samePages), o.optBoolean("namesKept"), file
+                    o.optJSONObject("same")?.let(::samePages), o.optBoolean("namesKept"), file, o.optBoolean("noAi")
                 )
             }.getOrNull()
             if (entry == null) file.delete()

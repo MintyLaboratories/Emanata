@@ -62,6 +62,25 @@ class LibraryPackTest {
     }
 
     @Test
+    fun aFolderKeptKeepsAllItHadTheBookTakingCopies() {
+        library.toggleFavoriteFolder(folder)
+        library.toggleFavorite(images[2])
+        library.addBookmark(Bookmark(images[3].path, "4.jpg", 0, "last", 10, images[3].id))
+        library.setReadMany(images, true)
+        library.addHistory(HistoryItem(images[1].path, "2.jpg", 0, 1, 200, images[1].id))
+        library.carryFolder(folder, images, book, images.size, keep = true)
+        assertTrue(library.isFavorite(book.id))
+        assertTrue(library.isRead(book.id))
+        assertEquals(listOf(3), library.bookmarksFor(book.id).map { it.page })
+        assertEquals(1, library.historyFor(book.id)!!.page)
+        assertTrue(library.isFavoriteFolder(folder))
+        assertTrue(library.isFavorite(images[2].id))
+        assertEquals(listOf("last"), library.bookmarksFor(images[3].id).map { it.note })
+        assertTrue(library.isRead(images[0].id))
+        assertEquals(0, library.historyFor(images[1].id)!!.page)
+    }
+
+    @Test
     fun theBookIsReadOnlyWhenEveryImageWas() {
         library.setReadMany(images.take(3), true)
         carry()

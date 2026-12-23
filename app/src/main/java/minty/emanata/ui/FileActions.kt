@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.PackFolders
+import minty.emanata.compact.UpscaleStopped
 import minty.emanata.data.Library
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
@@ -46,7 +47,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  * The file operations of the library's selection, on the device and on shares: Rename,
  * Delete, and Move or Copy, which pick the items up ([FileClipboard]) for a Paste bubble
  * to put into the folder browsed; for books, Compact, Make compatible and Repack as CBZ
- * ([FileJobs.rebuild]); and for folders of loose images, Pack ([FileJobs.pack]). Each runs as one queued [FileWork], over its items one
+ * ([FileJobs.rebuild]); for folders of loose images, Pack ([FileJobs.pack]); and for both,
+ * Upscale ([FileJobs.upscale]). Each runs as one queued [FileWork], over its items one
  * at a time, going on past one that fails; its progress shows on its bubble, and its
  * outcome as a toast, saying how many were done when not all. Favorites, history,
  * bookmarks and all else kept for an item follow it when it moves or is renamed, and go
@@ -90,9 +92,10 @@ internal class FileActions(
     internal val busy: Boolean get() = planning.any { !it.isCompleted }
 
     /** Runs [block] on the screen's scope, kept in [launched]. */
-    private fun launchPlan(block: suspend CoroutineScope.() -> Unit) {
-        planning += activity.lifecycleScope.launch(block = block)
-    }
+    private fun launchPlan(block: suspend CoroutineScope.() -> Unit): Job = activity.lifecycleScope.launch(block = block).also { planning += it }
+
+    /** Looks books up for the Upscale sheet: another tap waits for it. */
+    private var looking: Job? = null
 
     init {
         activity.lifecycleScope.launch {
@@ -192,12 +195,13 @@ internal class FileActions(
             FileJobs.Rebuild.COMPACT -> R.string.compact_title_one to R.plurals.compact_title
             FileJobs.Rebuild.COMPATIBLE -> R.string.compatible_title_one to R.plurals.compatible_title
             FileJobs.Rebuild.REPACK -> R.string.repack_title_one to R.plurals.repack_title
+            FileJobs.Rebuild.UPSCALE -> throw IllegalArgumentException("Upscale needs its models: startUpscale")
         }
         val title = if (paths.size == 1) activity.getString(one, File(first).name) else activity.resources.getQuantityString(many, paths.size, paths.size)
         val view = compactOptions(activity, prefs, skipHidden = how == FileJobs.Rebuild.COMPACT)
         val inPlace = view.findViewById<MaterialSwitch>(R.id.compact_in_place)
         val skip = view.findViewById<MaterialSwitch>(R.id.compact_skip_hidden)
-        val embed = EmbedRow(activity, view, prefs, sources, paths, folders = false)
+        val embed = EmbedRow(activity, view, prefs, sources, paths)
         // Books are listed for it only while the dialog shows, or once confirmed.
         val asked = AtomicBoolean(true)
         val plans = jobs.plans(paths, how) { asked.get() }
@@ -228,7 +232,7 @@ internal class FileActions(
                 when (how) {
                     FileJobs.Rebuild.COMPACT -> R.string.compact_warning
                     FileJobs.Rebuild.COMPATIBLE -> R.string.compatible_message
-                    FileJobs.Rebuild.REPACK -> R.string.repack_message
+                    FileJobs.Rebuild.REPACK, FileJobs.Rebuild.UPSCALE -> R.string.repack_message
                 }
             )
             .setView(view)
@@ -236,7 +240,7 @@ internal class FileActions(
                 when (how) {
                     FileJobs.Rebuild.COMPACT -> R.string.more_compact
                     FileJobs.Rebuild.COMPATIBLE -> R.string.more_make_compatible
-                    FileJobs.Rebuild.REPACK -> R.string.more_repack
+                    FileJobs.Rebuild.REPACK, FileJobs.Rebuild.UPSCALE -> R.string.more_repack
                 }
             ) { _, _ ->
                 if (inPlace.isEnabled) prefs.compactInPlace = inPlace.isChecked
@@ -281,6 +285,33 @@ internal class FileActions(
     /** Hands books' data on its way to new files on share [id] over, now that it answers ([FileJobs.recoverOn]). Blocking. */
     fun recoverOn(id: String) = jobs.recoverOn(id)
 
+    // ------------------------------------------------------------------ upscale
+
+    /**
+     * Upscales the books at [paths] and the folders of loose images [folders], all on the
+     * device, as one queued operation once confirmed in the sheet ([UpscaleSheet]); in place,
+     * asks about the unusual files of folders as Pack does, since they go with the folder.
+     * [onConfirmed] runs as the sheet is confirmed.
+     */
+    fun upscale(paths: List<String>, folders: List<File>, onConfirmed: () -> Unit = {}) {
+        if (paths.isEmpty() && folders.isEmpty() || looking?.isActive == true) return
+        val dirs = folders.map { it.absolutePath }
+        looking = launchPlan {
+            val books = withContext(AppDispatchers.io) { jobs.upscales.look(paths, dirs) }
+            UpscaleSheet(activity, prefs, jobs, sources, books) { choice ->
+                onConfirmed()
+                fun plan(dir: File, unusual: List<File>, too: Boolean) =
+                    FileJobs.PackPlan(dir.absolutePath, packName(dir), unusual = unusual.map { it.name }, unusualToo = too, keepFolder = !choice.inPlace)
+                fun go(plans: List<FileJobs.PackPlan>) {
+                    startUpscale(jobs, paths, choice.with, choice.inPlace, choice.skipHidden, choice.embed, plans)
+                    notificationAsk.once()
+                }
+                if (!choice.inPlace || folders.isEmpty()) go(folders.map { plan(it, emptyList(), false) })
+                else launchPlan { askUnusual(folders) { unusual, too -> go(folders.map { plan(it, unusual[it].orEmpty(), too) }) } }
+            }.show()
+        }
+    }
+
     // ------------------------------------------------------------------ embed
 
     /**
@@ -301,7 +332,7 @@ internal class FileActions(
                 .show()
         }
         if (zips.isEmpty()) return pointToRepack()
-        EmbedReview(activity, sources).show(zips, folders = false) { confirmed ->
+        EmbedReview(activity, sources).show(zips) { confirmed ->
             if (confirmed.isNotEmpty()) {
                 onConfirmed()
                 val jobs = this.jobs
@@ -330,7 +361,7 @@ internal class FileActions(
         val message = activity.getString(if (folders.size == 1) R.string.pack_message_one else R.string.pack_message) +
             if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
         val view = compactOptions(activity, prefs, skipHidden = false, inPlace = false)
-        val embed = EmbedRow(activity, view, prefs, sources, folders.map { it.absolutePath }, folders = true)
+        val embed = folders.map { it.absolutePath }.let { EmbedRow(activity, view, prefs, sources, it, it.toSet()) }
         // Folders are listed for it only while the dialog shows.
         val asked = AtomicBoolean(true)
         TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(folders.map { it.absolutePath }, compacted) { asked.get() })
@@ -350,9 +381,13 @@ internal class FileActions(
     }
 
     /** Packs [folders], asking first about their unusual files, then about the `.cbz` names taken beside them. */
-    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?) {
+    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?) =
+        askUnusual(folders) { unusual, too -> planPack(folders, compacted, embed, unusual, too) }
+
+    /** Gives [then] the unusual files of [folders], which are to go, and whether they are packed too, asked once for all when there are any. */
+    private suspend fun askUnusual(folders: List<File>, then: suspend (unusual: Map<File, List<File>>, too: Boolean) -> Unit) {
         val unusual = withContext(AppDispatchers.io) { folders.associateWith { PackFolders.of(it).unusual } }
-        if (unusual.values.all { it.isEmpty() }) return planPack(folders, compacted, embed, unusual, false)
+        if (unusual.values.all { it.isEmpty() }) return then(unusual, false)
         val list = withContext(AppDispatchers.io) {
             unusual.filterValues { it.isNotEmpty() }.entries.joinToString("\n") { (dir, files) ->
                 val names = files.joinToString(", ") { unusualLabel(it) }
@@ -362,8 +397,8 @@ internal class FileActions(
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { then(unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { then(unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -578,7 +613,7 @@ internal class FileActions(
         unrun: () -> Int = { 0 },
         work: (FileWork.Progress) -> FileWork.Outcome
     ) {
-        FileWork.start(kind, name, count, into, unrun, work)
+        FileWork.start(kind, name, count, into, unrun, work = work)
         // Asked once, as the first operation starts: operations show their progress there while the app is away.
         notificationAsk.once()
     }
@@ -620,6 +655,7 @@ internal class FileActions(
                 FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.REPACK -> rebuilt(status.kind, outcome)
                 FileWork.Kind.EMBED -> embedded(outcome)
                 FileWork.Kind.PACK -> packed(outcome)
+                FileWork.Kind.UPSCALE -> upscaled(outcome)
             }
             is FileWork.Outcome.Canceled -> canceled(status.kind, outcome)
             is FileWork.Outcome.Failed ->
@@ -632,7 +668,7 @@ internal class FileActions(
         if (saved != null && onSaved != null) onSaved(full, saved)
         else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         // Also when other books failed or the run was canceled: those books were rebuilt all the same.
-        outcome.rebuilt?.let { tellPages(it) }
+        outcome.rebuilt?.let { tellPages(it, status.kind) }
     }
 
     /** What a canceled operation did; for a move, how many items it did not reach are back as a Paste. */
@@ -672,6 +708,27 @@ internal class FileActions(
         if (count > 0 && unchanged > 0) text = res.getQuantityString(R.plurals.rebuild_unchanged, unchanged, text, unchanged)
         text = withReencoded(text, summary)
         if (count > 0 && failed > 0) text = res.getQuantityString(R.plurals.rebuild_failed_pages, failed, text, failed)
+        return withInfoKept(text, summary)
+    }
+
+    /** What upscaling books did: how many, how many were left as they were, and how many pages were not enlarged; or why nothing was done. */
+    private fun upscaled(outcome: FileWork.Outcome.Done): String {
+        val res = activity.resources
+        val count = outcome.count
+        val summary = outcome.summary ?: FileWork.Summary(0)
+        val kept = summary.failedPages
+        val unchanged = summary.unchanged
+        if (count == 0) {
+            return when {
+                kept > 0 -> res.getQuantityString(R.plurals.upscaled_kept_only, kept, kept)
+                summary.already > 0 && summary.already == unchanged -> res.getQuantityString(R.plurals.upscaled_already, unchanged, unchanged)
+                summary.nested > 0 && summary.nested == unchanged -> res.getQuantityString(R.plurals.rebuild_nested, unchanged, unchanged)
+                else -> activity.getString(R.string.upscaled_nothing)
+            }
+        }
+        var text = res.getQuantityString(R.plurals.upscaled_count, count, count)
+        if (unchanged > 0) text = res.getQuantityString(R.plurals.rebuild_unchanged, unchanged, text, unchanged)
+        if (kept > 0) text = res.getQuantityString(R.plurals.upscaled_kept_pages, kept, text, kept)
         return withInfoKept(text, summary)
     }
 
@@ -717,13 +774,14 @@ internal class FileActions(
         return if (pages > 0) activity.resources.getQuantityString(R.plurals.rebuild_reencoded, pages, text, pages) else text
     }
 
-    /** Lists by book the pages a rebuild could not make anew, if any; those re-encoded are only counted ([withReencoded]). */
-    private fun tellPages(summary: FileWork.Summary) {
+    /** Lists by book the pages a rebuild of [kind] could not make anew, if any; those re-encoded are only counted ([withReencoded]). */
+    private fun tellPages(summary: FileWork.Summary, kind: FileWork.Kind) {
         if (summary.failed.isEmpty()) return
         val list = summary.failed.entries.joinToString("\n") { (book, names) -> activity.getString(R.string.reencoded_book, book, names.joinToString(", ")) }
+        val upscale = kind == FileWork.Kind.UPSCALE
         AlertDialog.Builder(activity)
-            .setTitle(R.string.unconverted_title)
-            .setMessage(activity.getString(R.string.unconverted_compact) + "\n\n" + list)
+            .setTitle(if (upscale) R.string.unenlarged_title else R.string.unconverted_title)
+            .setMessage(activity.getString(if (upscale) R.string.unenlarged_message else R.string.unconverted_compact) + "\n\n" + list)
             .setPositiveButton(android.R.string.ok, null)
             .show()
     }
@@ -743,6 +801,7 @@ internal class FileActions(
                 FileWork.Kind.PACK -> R.plurals.packed_part
                 FileWork.Kind.REPACK -> R.plurals.repacked_part
                 FileWork.Kind.EMBED -> R.plurals.embedded_part
+                FileWork.Kind.UPSCALE -> R.plurals.upscaled_part
             },
             count, done, count
         )
@@ -779,6 +838,15 @@ internal class FileActions(
                 else -> R.string.embed_refused_not_zip
             },
             error.book
+        )
+        error is UpscaleStopped -> activity.getString(
+            when (error.why) {
+                UpscaleStopped.Why.MODEL_FAILED -> R.string.upscale_model_failed
+                UpscaleStopped.Why.MODEL_MISSING -> R.string.upscale_model_missing
+                UpscaleStopped.Why.NO_UPSCALER -> R.string.upscale_no_model
+                UpscaleStopped.Why.NOT_ENCODED -> R.string.upscale_not_encoded
+                UpscaleStopped.Why.APP_STOPPED -> R.string.upscale_app_stopped
+            }
         )
         error is ChangeRefused -> activity.getString(
             when (error.why) {
@@ -847,5 +915,11 @@ internal class FileActions(
             val chosen = jobs.look(paths)
             FileWork.start(how.kind, File(first).name, paths.size) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack) }
         }
+
+        /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */
+        fun startUpscale(
+            jobs: FileJobs, paths: List<String>, upscale: FileJobs.Upscale, inPlace: Boolean, skipHidden: Boolean = false, embed: FileJobs.Embed? = null,
+            folders: List<FileJobs.PackPlan> = emptyList()
+) = UpscaleRuns.start(jobs, paths, upscale, inPlace, skipHidden, embed, folders)
     }
 }

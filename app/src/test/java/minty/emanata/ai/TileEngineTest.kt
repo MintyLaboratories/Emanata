@@ -316,6 +316,33 @@ class TileEngineTest {
     }
 
     @Test
+    fun aCanceledRunTellsTheTilesItRanAndTheirTimeAlone() {
+        var now = 0L
+        val model = FakeModel(onRun = { now += 100 })
+        val s = session(model)
+        val tiles = TilePlan.tiles(200, 200, s.size, s.geometry).size
+        val cuts = ArrayList<RunStats>()
+        fun runTo(canceled: () -> Boolean, hold: () -> Boolean = { false }, onTile: (Int, Int, Long) -> Unit) = assertThrows(CancellationException::class.java) {
+            TileEngine.run(s, page(200, 200), canceled = canceled, clock = { now }, hold = hold, onTile = onTile, onCut = { cuts += it })
+        }
+        var done = 0
+        runTo({ done >= 5 }) { d, _, _ -> done = d }
+        assertEquals(5, cuts.single().tiles)
+        assertEquals(500L, cuts.single().totalMs)
+        assertEquals("the whole page at that pace", tiles * 100L, cuts.single().fullMs)
+        // Canceled while held for the reader, 9 s in: the wait is no part of the page's pace.
+        cuts.clear()
+        done = 0
+        var held = 0
+        runTo({ held >= 3 }, { (done >= 5).also { if (it) { held++; now += 3_000 } } }) { d, _, _ -> done = d }
+        assertEquals(tiles * 100L, cuts.single().fullMs)
+        // Canceled before its first tile: nothing to tell.
+        cuts.clear()
+        runTo({ true }) { _, _, _ -> }
+        assertTrue(cuts.isEmpty())
+    }
+
+    @Test
     fun aPageOverItsTimeFallsBack() {
         val model = FakeModel()
         val s = session(model)
@@ -341,6 +368,10 @@ class TileEngineTest {
         assertNull("two or three tell too little", RunStats(2, 70, longArrayOf(2_000, 100), 2_150).fullMs)
         assertNull(RunStats(3, 70, longArrayOf(2_000, 100, 100), 2_250).fullMs)
         assertNull(RunStats.NONE.fullMs)
+        // Of a few large pieces, half tell.
+        assertEquals(10_000L, RunStats(1, 2, longArrayOf(5_000), 5_000).fullMs)
+        assertEquals(6_000L + 2 * 4_000, RunStats(2, 3, longArrayOf(6_000, 4_000), 10_000).fullMs)
+        assertNull(RunStats(1, 3, longArrayOf(5_000), 5_000).fullMs)
     }
 
     @Test

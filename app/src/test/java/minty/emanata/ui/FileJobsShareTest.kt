@@ -222,7 +222,8 @@ class FileJobsShareTest {
 
     @Test
     fun writtenBackBesideTheBookTheNewFileTakesItsData() {
-        for (how in FileJobs.Rebuild.entries) {
+        // Upscale works on the device alone.
+        for (how in FileJobs.Rebuild.entries - FileJobs.Rebuild.UPSCALE) {
             fresh()
             val path = book("Book.cb7")
             // Made of JPEG XL, so Make compatible has something to do.

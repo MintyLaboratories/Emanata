@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Upscale sheet: how long it takes, how large the new files come out and which pages stay as they are; the models of each step for this run and their load; quality and effort (advanced); then In place, Skip hidden pages and Embed metadata as the other Convert sheets have them. -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="?attr/dialogPreferredPadding"
+        android:paddingTop="@dimen/space_1">
+
+        <TextView
+            android:id="@+id/convert_estimate"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/takes_estimating"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <TextView
+            android:id="@+id/upscale_size"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/upscale_kept"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/upscale_checking"
+            android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <TextView
+            android:id="@+id/upscale_artifacts_label"
+            style="@style/Widget.Emanata.SheetLabel"
+            android:text="@string/ai_step_artifacts" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/upscale_artifacts"
+            style="@style/Widget.Emanata.SheetPicker" />
+
+        <TextView
+            android:id="@+id/upscale_descreen_label"
+            style="@style/Widget.Emanata.SheetLabel"
+            android:text="@string/ai_step_descreen" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/upscale_descreen"
+            style="@style/Widget.Emanata.SheetPicker" />
+
+        <TextView
+            android:id="@+id/upscale_upscale_label"
+            style="@style/Widget.Emanata.SheetLabel"
+            android:text="@string/ai_step_upscale" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/upscale_upscale"
+            style="@style/Widget.Emanata.SheetPicker" />
+
+        <include layout="@layout/view_ai_load" />
+
+        <TextView
+            android:id="@+id/upscale_models_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_1"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <LinearLayout
+            android:id="@+id/upscale_advanced"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/upscale_quality_label"
+                style="@style/Widget.Emanata.SheetLabel" />
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/upscale_quality"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="1"
+                android:value="90"
+                android:valueFrom="60"
+                android:valueTo="99"
+                app:labelBehavior="gone" />
+
+            <TextView
+                android:id="@+id/upscale_effort_label"
+                style="@style/Widget.Emanata.SheetLabel" />
+
+            <com.google.android.material.slider.Slider
+                android:id="@+id/upscale_effort"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:stepSize="1"
+                android:value="7"
+                android:valueFrom="3"
+                android:valueTo="9"
+                app:labelBehavior="gone" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/upscale_advanced_hint"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="?attr/colorOnSurfaceVariant" />
+        </LinearLayout>
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/compact_in_place"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:minHeight="48dp"
+            android:text="@string/compact_in_place" />
+
+        <TextView
+            android:id="@+id/compact_in_place_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/compact_in_place_hint"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <com.google.android.material.materialswitch.MaterialSwitch
+            android:id="@+id/compact_skip_hidden"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:checked="false"
+            android:minHeight="48dp"
+            android:text="@string/compact_skip_hidden" />
+
+        <TextView
+            android:id="@+id/compact_skip_hidden_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/compact_skip_hidden_hint"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <com.google.android.material.checkbox.MaterialCheckBox
+                android:id="@+id/convert_embed"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:minHeight="48dp"
+                android:text="@string/embed_metadata" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/convert_embed_review"
+                style="@style/Widget.Material3.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/embed_review" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/convert_embed_hint"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/embed_metadata_hint"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant" />
+    </LinearLayout>
+</ScrollView>

@@ -302,7 +302,7 @@ class ListActivityFileOpsTest {
         activity.select(book.absolutePath)
         // Read already, not dropped; Peek is off until turned on; Book info and Search… for one book; an archive on the device can be compacted.
         assertEquals(
-            listOf(MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA),
+            listOf(MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.BOOK_INFO, MoreAction.SEARCH, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.UPSCALE, MoreAction.EMBED_METADATA),
             activity.moreItems()
         )
         activity.select(book.absolutePath)
@@ -310,7 +310,7 @@ class ListActivityFileOpsTest {
         assertEquals(
             listOf(
                 MoreAction.CONTINUE_READING, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.SET_STARTUP, MoreAction.SEARCH, MoreAction.COMPACT,
-                MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
+                MoreAction.MAKE_COMPATIBLE, MoreAction.UPSCALE, MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
             ),
             activity.moreItems()
         )
@@ -319,7 +319,7 @@ class ListActivityFileOpsTest {
         assertEquals(
             listOf(
                 MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.MARK_ALL_READ, MoreAction.MARK_ALL_UNREAD, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE,
-                MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
+                MoreAction.UPSCALE, MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
             ),
             activity.moreItems()
         )
@@ -329,7 +329,7 @@ class ListActivityFileOpsTest {
         Prefs(context).moreActions = defaults.moved(defaults.order.indexOf(MoreAction.MARK_ALL_UNREAD), 0).with(MoreAction.MARK_ALL_READ, false)
         assertEquals(
             listOf(
-                MoreAction.MARK_ALL_UNREAD, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ, MoreAction.PACK,
+                MoreAction.MARK_ALL_UNREAD, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.UPSCALE, MoreAction.REPACK_CBZ, MoreAction.PACK,
                 MoreAction.PACK_COMPACTED, MoreAction.EMBED_METADATA
             ),
             activity.moreItems()
@@ -351,7 +351,7 @@ class ListActivityFileOpsTest {
         val sub = activity.moreMenu!!
         assertEquals(
             listOf(
-                ListActivity.MORE_BACK_TAG, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED,
+                ListActivity.MORE_BACK_TAG, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.UPSCALE, MoreAction.REPACK_CBZ, MoreAction.PACK, MoreAction.PACK_COMPACTED,
                 MoreAction.EMBED_METADATA
             ),
             (0 until sub.childCount).map { sub.getChildAt(it).tag }
@@ -533,6 +533,86 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    fun aBookUpscaledBeforeIsNotUpscaledAgainEvenOnceCompacted() {
+        val marked = File(shelf, "marked.cbz")
+        java.util.zip.ZipOutputStream(marked.outputStream()).use { zip ->
+            zip.putNextEntry(java.util.zip.ZipEntry("1.png"))
+            zip.write(byteArrayOf(1, 2, 3))
+            zip.closeEntry()
+        }
+        assertTrue(OutputMarks.write(marked, ByteArray(0), listOf(OutputMarks.Operation.UPSCALE, OutputMarks.Operation.COMPACT), BookIds.xxh3))
+        val activity = launch()
+        activity.select(marked.absolutePath)
+        val upscale = activity.moreItem(MoreAction.UPSCALE)
+        assertFalse(upscale.isEnabled)
+        assertEquals("Already upscaled", upscale.findViewById<android.widget.TextView>(R.id.more_action_reason).text.toString())
+        // With another book it goes on for that one.
+        activity.select(book.absolutePath)
+        assertTrue(activity.moreItem(MoreAction.UPSCALE).isEnabled)
+    }
+
+    /** A PNG page of 100 x 150 as far as its header tells. */
+    private fun pngHead(): ByteArray {
+        fun chunk(type: String, data: ByteArray) = byteArrayOf(0, 0, 0, data.size.toByte()) + type.toByteArray() + data + ByteArray(4)
+        val size = byteArrayOf(0, 0, 0, 100, 0, 0, 0, 150.toByte(), 8, 2, 0, 0, 0)
+        return byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A) + chunk("IHDR", size) + chunk("IDAT", ByteArray(9)) + chunk("IEND", ByteArray(0))
+    }
+
+    /** Opens the Upscale sheet for the items at [paths], its model in place, and waits for the pages read. */
+    private fun upscaleSheet(vararg paths: String): AlertDialog {
+        val model = minty.emanata.ai.ModelCatalog.byId(minty.emanata.ai.ModelCatalog.DEFAULT_UPSCALE)!!
+        val store = minty.emanata.ai.ModelStore.of(context)
+        store.dir(model).mkdirs()
+        for (f in model.files) {
+            java.io.RandomAccessFile(File(store.dir(model), f.name), "rw").use { it.setLength(f.bytes) }
+            File(store.dir(model), f.name + minty.emanata.ai.ModelStore.STAMP).writeText(f.sha256)
+        }
+        val activity = launch()
+        for (p in paths) activity.select(p)
+        activity.moreItem(MoreAction.UPSCALE).performClick()
+        awaitDialog("the folders searched and the Upscale sheet shown")
+        val sheet = latest()
+        idleUntil("the pages read") { sheet.findViewById<View>(R.id.upscale_kept)!!.visibility == View.GONE }
+        return sheet
+    }
+
+    @Test
+    fun upscaleTakesFoldersOfImagesWholeAndTheBooksInsideTheRest() {
+        File(other, "1.png").writeBytes(pngHead())
+        val series = File(shelf, "Series").apply { mkdirs() }
+        File(series, "a.cbz").writeBytes(ByteArray(20))
+        // Images beside books: no folder of images.
+        File(series, "cover.png").writeBytes(pngHead())
+        val sheet = upscaleSheet(other.absolutePath, series.absolutePath)
+        assertEquals("Upscale 2 books?", sheet.title())
+        assertEquals(context.getString(R.string.upscale_warning), sheet.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString())
+        sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("queued") { launched.last().get().selection.entries.isEmpty() }
+        // Beside: asked nothing of unusual files. No libjxl on the JVM: it fails, leaving everything as it was.
+        settle()
+        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), ShadowToast.getTextOfLatestToast())
+        assertEquals(1, other.listFiles()!!.size)
+    }
+
+    @Test
+    fun upscalingAFolderInPlaceAsksAboutItsUnusualFilesAsPackDoes() {
+        File(other, "1.png").writeBytes(pngHead())
+        File(other, ".cover.png").writeBytes(ByteArray(30) { 5 })
+        val sheet = upscaleSheet(other.absolutePath)
+        assertEquals("Upscale Other?", sheet.title())
+        sheet.findViewById<com.google.android.material.materialswitch.MaterialSwitch>(R.id.compact_in_place)!!.isChecked = true
+        sheet.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("asked about unusual files") { latest() !== sheet && latest().isShowing }
+        assertEquals(context.getString(R.string.pack_unusual_title), latest().title())
+        assertTrue("nothing queued before the answer", FileWork.operations.value.isEmpty())
+        latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        idleUntil("queued and done") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), ShadowToast.getTextOfLatestToast())
+        assertEquals(2, other.listFiles()!!.size)
+        settle()
+    }
+
+    @Test
     fun aReadOnlyLocationTurnsRepackOffSayingWhyWithoutOpeningIt() {
         val activity = launch()
         activity.canWrite = { false }
@@ -636,7 +716,7 @@ class ListActivityFileOpsTest {
         val activity = launch()
         activity.select(two.absolutePath)
         activity.select(book.absolutePath)
-        assertEquals(listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA), activity.moreItems())
+        assertEquals(listOf(MoreAction.MARK_READ, MoreAction.MARK_UNREAD, MoreAction.DROP, MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.UPSCALE, MoreAction.EMBED_METADATA), activity.moreItems())
         val read = activity.moreMenu!!.getChildAt(0)
         read.performClick()
         settle { library.isRead(bookId(two)) }

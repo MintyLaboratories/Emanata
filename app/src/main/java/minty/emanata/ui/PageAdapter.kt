@@ -22,6 +22,7 @@ import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -540,6 +541,9 @@ class PageAdapter(
 
     /** Where an auto-crop [measure] decodes; tests swap it. */
     internal var measureIo: CoroutineDispatcher = AppDispatchers.io
+
+    /** Where a processed detail is read back from disk ([readBack]); tests swap it. */
+    internal var readBackIo: CoroutineDispatcher = AppDispatchers.io
 
     /** The heap limit the page cache is sized by ([cacheBytes], [fitCache]); tests set it. */
     internal var heapBytes: Long = Runtime.getRuntime().maxMemory()
@@ -1201,9 +1205,10 @@ class PageAdapter(
 
     /** Reads [key]'s page and processed detail back from disk off the AI thread, so no page under way delays it; made again when that fails. */
     private fun readBack(e: PageEnhancer, key: PageKey, page: AiPage) {
-        readBacks[key] = scope.launch {
+        // Started once it is noted: a read that ends before the caller suspends goes on inline.
+        val reading = scope.launch(start = CoroutineStart.LAZY) {
             val self = coroutineContext.job
-            val done = withContext(AppDispatchers.io) {
+            val done = withContext(readBackIo) {
                 runCatching { e.readBack(page.source, page.index, key.target, page.width, page.height, page.detailBytes) }.getOrNull()
             }
             if (readBacks[key] !== self) {
@@ -1213,6 +1218,8 @@ class PageAdapter(
             readBacks -= key
             if (done != null) enhanced(key, done, page) else remake(key)
         }
+        readBacks[key] = reading
+        reading.start()
     }
 
     /** Stops reading processed details back ([readBack]), as when what made them changed: a zoom asks again. */

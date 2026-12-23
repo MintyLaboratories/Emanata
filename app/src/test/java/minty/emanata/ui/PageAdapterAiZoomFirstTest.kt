@@ -11,6 +11,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.asCoroutineDispatcher
 import minty.emanata.ai.AiOutcome
 import minty.emanata.ai.Fallback
@@ -37,6 +38,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 
 /** A zoomed spread page whose processed detail was let go of gets it back before the page read ahead under way ends. */
@@ -193,6 +195,27 @@ class PageAdapterAiZoomFirstTest {
                 assertFalse("no model made it again", enhancer.asked.any { it.second })
                 assertTrue("page 4 still under way", 4 in enhancer.running)
                 assertTrue(enhancer.stopped.isEmpty())
+            }
+        } finally {
+            release.countDown()
+            worker.shutdownNow()
+        }
+    }
+
+    /** The read back ends before the zoom that asked for it goes on. */
+    @Test
+    fun aDetailReadBackBeforeItsZoomGoesOnIsDrawn() {
+        val worker = Executors.newSingleThreadExecutor()
+        val release = CountDownLatch(1)
+        try {
+            val enhancer = Enhancer(worker.asCoroutineDispatcher(), release)
+            enhancer.keptDetails += listOf(2, 3)
+            spreadWithPage4UnderWay(enhancer) { adapter, image ->
+                adapter.readBackIo = object : CoroutineDispatcher() {
+                    override fun dispatch(context: CoroutineContext, block: Runnable) = block.run()
+                }
+                zoomUntilProcessed(image)
+                assertEquals("read back once", 1, enhancer.readBacks.size)
             }
         } finally {
             release.countDown()

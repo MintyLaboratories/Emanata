@@ -15,7 +15,8 @@ object Catalogs {
     @Volatile
     internal var maker: (Share) -> Catalog = ::make
 
-    private fun make(share: Share): Catalog = throw RemoteException(RemoteException.Reason.NO_SHARE, "No such catalog: ${share.path}")
+    private fun make(share: Share): Catalog =
+        if (share.path == ArchiveAddress) ArchiveOrg(name = share.name) else throw RemoteException(RemoteException.Reason.NO_SHARE, "No such catalog: ${share.path}")
 
     /** The file system of [share], a catalog at [address], keeping its books' records under the app's [filesDir]. */
     fun connect(share: Share, address: CatalogAddress, filesDir: File): CatalogFs {

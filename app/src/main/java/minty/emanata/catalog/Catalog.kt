@@ -1,5 +1,6 @@
 package minty.emanata.catalog
 
+import minty.emanata.net.RemoteException
 import minty.emanata.net.WebClient
 import java.io.Closeable
 
@@ -73,8 +74,10 @@ sealed interface CatalogEntry {
     /** The address of its cover; null without one. */
     val cover: String?
 
-    /** Somewhere to go on browsing, at [ref]; [detail] tells more of it. */
-    data class Place(val ref: String, override val title: String, override val cover: String? = null, val detail: String? = null) : CatalogEntry
+    /** Somewhere to go on browsing, at [ref]; [detail] tells more of it, [items] how many it holds (-1: not told). */
+    data class Place(
+        val ref: String, override val title: String, override val cover: String? = null, val detail: String? = null, val items: Long = -1
+    ) : CatalogEntry
 
     /** A [book] of folder [folder]. */
     data class Book(val folder: String, val book: CatalogBook) : CatalogEntry {
@@ -86,7 +89,8 @@ sealed interface CatalogEntry {
 /**
  * One page of a list: [next] tells where it goes on, null at its end; [total] how many items
  * it has in all, -1 when not told. With [cut] there are more than the catalog lists. [folder]
- * holds its books, when it has any, and with [alone] a single one is the place itself.
+ * holds its books, when it has any, and with [alone] a single one is the place itself. [ref]
+ * is where the list goes on when that is not the ref asked for.
  */
 data class FeedPage(
     val title: String?,
@@ -95,7 +99,8 @@ data class FeedPage(
     val total: Long = -1,
     val cut: Boolean = false,
     val folder: CatalogFolder? = null,
-    val alone: Boolean = false
+    val alone: Boolean = false,
+    val ref: String? = null
 )
 
 /** A top of a catalog: where browsing and searching start, at [ref]. */
@@ -127,7 +132,14 @@ interface Catalog : Closeable {
     fun refOf(key: String): String?
 
     /** Folder [key], asked for anew; null when nothing is there, or its key does not tell where. */
-    fun folder(key: String): CatalogFolder? = refOf(key)?.let { page(it).folder }
+    fun folder(key: String): CatalogFolder? = refOf(key)?.let { ref ->
+        try {
+            page(ref).folder
+        } catch (e: RemoteException) {
+            if (e.reason != RemoteException.Reason.MISSING) throw e
+            null
+        }
+    }
 
     override fun close() = web.close()
 }

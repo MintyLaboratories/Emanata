@@ -99,7 +99,7 @@ cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-tes
 
 ### Live share tests
 
-`LiveSharesTest` writes to real servers through the app's SMB and WebDAV clients: files of any size, taken, odd and overlong names, read-only, no-delete, full and encrypted shares, links, books open elsewhere, and a book replaced or moved while the connection is cut, or the server killed or frozen, at every step. It skips unless `EMANATA_LIVE_SHARES` names servers. With Docker running, this starts them in containers, reached on 127.0.0.1 only, runs it (about 15 minutes) and removes them:
+`LiveSharesTest` writes to real servers through the app's SMB and WebDAV clients: files of any size, taken, odd and overlong names, read-only, no-delete, full and encrypted shares, links, books open elsewhere, and a book replaced or moved while the connection is cut, or the server killed or frozen, at every step. `LiveShareJobsTest` does the same with whole jobs: Embed metadata and Pack. Both skip unless `EMANATA_LIVE_SHARES` names servers. With Docker running, this starts them in containers, reached on 127.0.0.1 only, runs both (about 40 minutes) and removes them:
 
 ```bash
 tools/live-shares/run.sh          # or the servers named: samba oldsamba apache nginx rclone

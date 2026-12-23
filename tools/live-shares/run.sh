@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the live share tests (LiveSharesTest) against throwaway servers in Docker containers, reached on 127.0.0.1 only.
+# Runs the live share tests (LiveSharesTest, LiveShareJobsTest) against throwaway servers in Docker containers, reached on 127.0.0.1 only.
 #   run.sh [SERVER...]         starts the servers (all by default: samba oldsamba apache nginx rclone), tests, removes them
 #   run.sh start [SERVER...]   starts them and prints the EMANATA_LIVE_SHARES that names them
 #   run.sh stop                removes them and their image
@@ -44,6 +44,6 @@ case ${1:-} in
     trap stop EXIT
     given=$(start "${@:-${servers[@]}}")
     export "${given?}"
-    (cd "$here/../.." && ./gradlew :app:testDebugUnitTest --tests '*LiveSharesTest' --rerun)
+    (cd "$here/../.." && ./gradlew :app:testDebugUnitTest --tests '*LiveShare*Test' --rerun)
     ;;
 esac

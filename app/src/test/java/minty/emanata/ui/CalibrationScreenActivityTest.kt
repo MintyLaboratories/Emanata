@@ -11,6 +11,7 @@ import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import minty.emanata.R
+import minty.emanata.data.Prefs
 import minty.emanata.reader.Calibration
 import minty.emanata.reader.CalibrationEnd
 import minty.emanata.reader.CalibrationProgress
@@ -42,6 +43,7 @@ class CalibrationScreenActivityTest {
         fake = FakeCalibration()
         CalibrationScreenActivity.control = fake
         CalibrationScreenActivity.readings = { now }
+        Prefs(ApplicationProvider.getApplicationContext()).onboarded = true
     }
 
     @After

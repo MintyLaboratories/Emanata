@@ -332,6 +332,16 @@ class FolderBrowser(
         }
     }
 
+    /** True from the first move until the dialog closes. */
+    val isOpen: Boolean get() = dialog?.isShowing ?: (reading?.isActive == true)
+
+    /** Closes the dialog, and the name New asks for, picking nothing. */
+    fun close() {
+        stop()
+        newFolderDialog?.dismiss()
+        dialog?.dismiss()
+    }
+
     private fun create(): AlertDialog {
         val d = AlertDialog.Builder(context)
             .setView(view)

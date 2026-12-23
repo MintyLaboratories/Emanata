@@ -14,11 +14,15 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.ContextCompat
+import androidx.core.view.updateLayoutParams
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import minty.emanata.R
+import minty.emanata.data.Prefs
 import minty.emanata.reader.Calibration
 import minty.emanata.reader.CalibrationControl
+import minty.emanata.reader.CalibrationEnd
 import minty.emanata.reader.CalibrationGate
 import minty.emanata.reader.CalibrationPrompts
 import minty.emanata.reader.Calibrator
@@ -35,9 +39,13 @@ import minty.emanata.reader.DeviceReadings
  * to switch it off (the run starts once it is off) or to measure anyway. A run the reader or
  * another app stopped starts again when this screen is back; one that failed says so. Out
  * of a run the page holds still and the screen may turn off.
+ *
+ * On the first run the first launch's questions ([OnboardingForm]) show too: the screen then
+ * stays after the run until Done, and any way out of it but the system's counts them as asked.
+ * The result is OK once a Location was picked, for the library to open there.
  */
 class CalibrationScreenActivity : ThemedActivity() {
-    enum class State { RUNNING, SAVER, HOT, LOW_BATTERY, FAILED }
+    enum class State { RUNNING, SAVER, HOT, LOW_BATTERY, FAILED, DONE }
 
     var state: State? = null
         private set
@@ -62,7 +70,15 @@ class CalibrationScreenActivity : ThemedActivity() {
     private lateinit var anyway: View
     private lateinit var background: View
     private lateinit var saverSettings: View
-    private lateinit var close: View
+    private lateinit var close: TextView
+
+    /** The first launch's questions; null once they were asked. */
+    @VisibleForTesting
+    internal var form: OnboardingForm? = null
+        private set
+
+    /** True once a Location was picked in [form]. */
+    private var located = false
 
     /** The page holds still for a bias check (debuggable builds: `--ez still true`). */
     private var still = false
@@ -94,40 +110,65 @@ class CalibrationScreenActivity : ThemedActivity() {
         background = findViewById(R.id.calibration_background)
         saverSettings = findViewById(R.id.calibration_saver_settings)
         close = findViewById(R.id.calibration_close)
-        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) wide()
+        if (savedInstanceState?.getBoolean(STATE_FORM) ?: (!Prefs(this).onboarded && !control.calibrated)) {
+            form = OnboardingForm(this, findViewById(R.id.calibration_onboarding), savedInstanceState, ::located)
+            if (savedInstanceState?.getBoolean(STATE_LOCATED) == true) located()
+            if (savedInstanceState?.getBoolean(STATE_DONE) == true) state = State.DONE
+        }
+        if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) wide() else if (form != null) shareHeight()
         page.held = true
 
         cancel.setOnClickListener {
             control.cancel()
             control.decline()
-            finish()
+            leave()
         }
         keep.setOnClickListener {
             control.cancel()
             control.skip()
-            finish()
+            leave()
         }
         background.setOnClickListener {
             control.background()
-            finish()
+            leave()
         }
         anyway.setOnClickListener {
             saverAccepted = true
             evaluate()
         }
         saverSettings.setOnClickListener { openSaverSettings() }
-        close.setOnClickListener {
-            control.decline()
-            finish()
-        }
+        close.setOnClickListener { close() }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             // While it runs, the app stays locked behind this screen; otherwise Back cancels.
             override fun handleOnBackPressed() {
-                if (state == State.RUNNING) return
-                control.decline()
-                finish()
+                if (state != State.RUNNING) close()
             }
         })
+    }
+
+    private fun located() {
+        located = true
+        setResult(RESULT_OK)
+    }
+
+    /** Closes the screen out of a run; unless one just ended well, nothing more is offered this launch. */
+    private fun close() {
+        if (state != State.DONE) control.decline()
+        leave()
+    }
+
+    /** Closes the screen as the user asked: the questions shown count as asked. */
+    private fun leave() {
+        if (form != null) Prefs(this).onboarded = true
+        finish()
+    }
+
+    /** Tall screens with the questions: the page keeps its share of the height, the rest scrolls. */
+    private fun shareHeight() {
+        findViewById<View>(R.id.calibration_scroll).updateLayoutParams<LinearLayout.LayoutParams> {
+            height = 0
+            weight = FORM_WEIGHT
+        }
     }
 
     /** Side by side on a wide screen: the page on the start side, the rest beside it. */
@@ -145,6 +186,15 @@ class CalibrationScreenActivity : ThemedActivity() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SAVER_ACCEPTED, saverAccepted)
         outState.putBoolean(STATE_STARTED, started)
+        outState.putBoolean(STATE_FORM, form != null)
+        outState.putBoolean(STATE_LOCATED, located)
+        outState.putBoolean(STATE_DONE, state == State.DONE)
+        form?.save(outState)
+    }
+
+    override fun onDestroy() {
+        form?.release()
+        super.onDestroy()
     }
 
     override fun onStart() {
@@ -161,6 +211,7 @@ class CalibrationScreenActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
+        form?.show()
         evaluate()
     }
 
@@ -173,10 +224,14 @@ class CalibrationScreenActivity : ThemedActivity() {
             return
         }
         if (state == State.FAILED) return
+        if (state == State.DONE) {
+            show(State.DONE)
+            return
+        }
         // The run this screen started ended for good, also as seen by a screen made again (rotated, restored).
         val end = control.lastEnd
         if (started && end != null && !end.away) {
-            if (end.ok || end.canceled) finish() else show(State.FAILED)
+            ended(end)
             return
         }
         val r = readings(this)
@@ -201,11 +256,17 @@ class CalibrationScreenActivity : ThemedActivity() {
         if (!started) return
         val end = control.lastEnd ?: return
         when {
-            end.ok || end.canceled -> finish()
             // Left or a book opened: it starts again once this screen is back.
             end.away -> if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) evaluate()
-            else -> show(State.FAILED)
+            else -> ended(end)
         }
+    }
+
+    /** The run ended for good as [end]: the screen closes, unless it says why it could not finish or the questions are still open. */
+    private fun ended(end: CalibrationEnd) = when {
+        end.ok && form != null -> show(State.DONE)
+        end.ok || end.canceled -> finish()
+        else -> show(State.FAILED)
     }
 
     private fun show(s: State) {
@@ -219,7 +280,8 @@ class CalibrationScreenActivity : ThemedActivity() {
         background.visibility = if (running) View.VISIBLE else View.GONE
         anyway.visibility = if (s == State.SAVER) View.VISIBLE else View.GONE
         saverSettings.visibility = if (s == State.SAVER) View.VISIBLE else View.GONE
-        close.visibility = if (s == State.HOT || s == State.LOW_BATTERY || s == State.FAILED) View.VISIBLE else View.GONE
+        close.visibility = if (s == State.HOT || s == State.LOW_BATTERY || s == State.FAILED || s == State.DONE) View.VISIBLE else View.GONE
+        close.setText(if (form != null) R.string.done else R.string.close)
         when (s) {
             State.RUNNING -> {
                 title.setText(R.string.calibration_title)
@@ -243,6 +305,10 @@ class CalibrationScreenActivity : ThemedActivity() {
                 val why = getString(if (control.lastEnd?.hot == true) R.string.calibration_failed_hot else R.string.calibration_failed_busy)
                 val after = getString(if (control.calibrated) R.string.calibration_kept_previous else R.string.calibration_kept_defaults)
                 text.text = "$why $after"
+            }
+            State.DONE -> {
+                title.setText(R.string.calibration_done_title)
+                text.setText(R.string.calibration_done_text)
             }
         }
         holdPage()
@@ -321,6 +387,12 @@ class CalibrationScreenActivity : ThemedActivity() {
 
         private const val STATE_SAVER_ACCEPTED = "saver_accepted"
         private const val STATE_STARTED = "started"
+        private const val STATE_FORM = "form"
+        private const val STATE_LOCATED = "located"
+        private const val STATE_DONE = "done"
+
+        /** How much of a tall screen's height the text and questions take, against 1 for the page. */
+        private const val FORM_WEIGHT = 2f
 
         fun intent(context: Context): Intent = Intent(context, CalibrationScreenActivity::class.java)
     }

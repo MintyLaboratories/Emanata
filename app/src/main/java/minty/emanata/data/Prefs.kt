@@ -761,6 +761,11 @@ class Prefs(context: Context) {
         get() = ui.getBoolean("asked_notifications", false)
         set(v) = ui.edit().putBoolean("asked_notifications", v).apply()
 
+    /** True once the first launch's questions ([minty.emanata.ui.OnboardingForm]) were left, answered or not. */
+    var onboarded: Boolean
+        get() = ui.getBoolean("onboarded", false)
+        set(v) = ui.edit().putBoolean("onboarded", v).apply()
+
     val nightMode: Int
         get() = when (theme) {
             "light" -> AppCompatDelegate.MODE_NIGHT_NO

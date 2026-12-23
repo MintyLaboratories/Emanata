@@ -1165,6 +1165,17 @@
     <string name="calibration_failed_busy">Measuring could not finish this time.</string>
     <string name="calibration_kept_previous">The previous settings stay in use; you will be asked again next time.</string>
     <string name="calibration_kept_defaults">Standard settings stay in use; you will be asked again next time.</string>
+    <string name="calibration_done_title">Optimized for this device</string>
+    <string name="calibration_done_text">Done opens the library.</string>
+    <string name="onboarding_location">Where are your comics?</string>
+    <string name="onboarding_choose">Choose folder…</string>
+    <!-- %1$s: the device's name, as "Device". -->
+    <string name="onboarding_location_hint">The library opens here. To change it later, long-press %1$s in Locations.</string>
+    <string name="onboarding_metered_none">None: nothing, not even what you start</string>
+    <string name="onboarding_metered_limited">Limited: no covers, read-ahead or automatic downloads</string>
+    <string name="onboarding_metered_full">Full: no limits</string>
+    <string name="onboarding_metered_ask">Ask before opening a large book or downloading a large model</string>
+    <string name="onboarding_settings">Downloads and metered connections are also in Settings.</string>
     <string name="calibration_banner">Optimize for this device (~%1$d s)</string>
     <string name="calibration_banner_start">Start</string>
     <string name="calibration_banner_later">Later</string>

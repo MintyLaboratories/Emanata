@@ -1,13 +1,17 @@
 package minty.emanata.ui
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
+import android.os.Environment
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.Prefs
 import minty.emanata.testing.idleUntil
 import minty.emanata.reader.CalibrationOffer
 import minty.emanata.reader.Calibrator
@@ -23,7 +27,9 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The library offers calibration: the screen on its own the first time, a banner later. */
 @RunWith(RobolectricTestRunner::class)
@@ -88,6 +94,44 @@ class ListActivityCalibrationTest {
         c.windowFocusChanged(true)
         idle()
         assertFalse(a.screenStarted())
+    }
+
+    private fun crumbs(a: ListActivity) = a.findViewById<CrumbBar>(R.id.pathbar).crumbs.map { it.label }
+
+    /** The library started in Last with the first calibration's screen open over it, and what opened it. */
+    private fun withScreenOpen(): Pair<ActivityController<ListActivity>, Intent> {
+        val root = Environment.getExternalStorageDirectory()
+        Prefs(ApplicationProvider.getApplicationContext()).lastPath = File(root, "Last").apply { mkdirs() }.absolutePath
+        fake.offered = CalibrationOffer.SCREEN
+        val c = launch()
+        c.windowFocusChanged(true)
+        idle()
+        assertEquals(listOf("Device", "Last"), crumbs(c.get()))
+        val asked = shadowOf(c.get()).nextStartedActivityForResult.intent
+        assertEquals(CalibrationScreenActivity::class.java.name, asked.component?.className)
+        c.pause()
+        return c to asked
+    }
+
+    @Test
+    fun theLibraryOpensAtTheLocationPickedInTheQuestions() {
+        val (c, asked) = withScreenOpen()
+        val root = Environment.getExternalStorageDirectory()
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.setLocationStart(root.absolutePath, File(root, "Comics").apply { mkdirs() }.absolutePath)
+        shadowOf(c.get()).receiveResult(asked, Activity.RESULT_OK, null)
+        c.resume()
+        idleUntil("the Location listed") { c.get().listJob?.isCompleted == true }
+        assertEquals(listOf("Device", "Comics"), crumbs(c.get()))
+    }
+
+    @Test
+    fun withNoLocationPickedTheLibraryStaysPut() {
+        val (c, asked) = withScreenOpen()
+        shadowOf(c.get()).receiveResult(asked, Activity.RESULT_CANCELED, null)
+        c.resume()
+        idleUntil("the folder listed again") { c.get().listJob?.isCompleted == true }
+        assertEquals(listOf("Device", "Last"), crumbs(c.get()))
     }
 
     @Test

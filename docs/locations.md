@@ -35,7 +35,7 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 
 The device is one library, and so is each share and each folder from another app.
 
-- **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. SD cards and USB drives have none.
+- **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
 - **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
 - **Add library…** adds a **Network share** or a folder **From another app**.
 

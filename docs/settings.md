@@ -361,6 +361,20 @@ At first launch, once the library shows, a full-screen calibration times how fas
 - The screen stays on while it runs.
 - No charger is needed.
 
+### First-launch questions
+
+The first calibration's screen also asks:
+
+| Question | Choices | Later |
+|---|---|---|
+| **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#libraries) | Long-press the device in the Locations sheet |
+| **AI model downloads** | Ask before each download (default) / Never ask | Settings → AI processing |
+| **Background network use on metered connections** | None / Limited (default) / Full, and whether to ask before large books and models (on by default; off allows them) | Settings → Network |
+
+- Each answer counts at once.
+- The screen stays after the run until **Done**. The library then opens at the folder picked.
+- Leaving the screen in any way (Cancel, Continue in background, Done, Back) is the last time it asks.
+
 ### Choices while it runs
 
 | Button | Effect |

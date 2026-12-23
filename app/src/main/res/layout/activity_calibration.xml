@@ -89,6 +89,14 @@
                 </LinearLayout>
             </LinearLayout>
 
+            <include
+                android:id="@+id/calibration_onboarding"
+                layout="@layout/view_onboarding"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="24dp"
+                android:visibility="gone" />
+
             <minty.emanata.ui.ButtonRow
                 android:id="@+id/calibration_buttons"
                 android:layout_width="match_parent"

@@ -826,6 +826,22 @@ class TransferTest {
     }
 
     @Test
+    fun aBookSetAsideIsNotSweptAwayWhileItsNameIsOnlyRemembered() {
+        val now = 10_000_000_000L
+        val aside = ".Sample.cbz.${(now - Transfer.SWEEP_AGE_MS).toString(36)}.emanata-old"
+        val held = Memory(ignoreCase = true).apply { add("/net/s1/Shelf/Sample.cbz") }
+        val storage = Remembering(held)
+        storage.stat("/net/s1/Shelf/sample.cbz")
+        storage.stat("/net/s1/Shelf/Sample.cbz")
+        held.rename("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/$aside")
+        assertFalse(Transfer.sweep(storage, "/net/s1/Shelf", listOf(aside), now))
+        assertEquals(listOf("/net/s1/Shelf/$aside"), held.paths())
+        // The storage forgot: back under its name.
+        assertTrue(Transfer.sweep(Remembering(held), "/net/s1/Shelf", listOf(aside), now))
+        assertEquals(listOf("/net/s1/Shelf/Sample.cbz"), held.paths())
+    }
+
+    @Test
     fun keepBothNumbersNamesOn() {
         val taken = setOf("Book (2).cbz", "Book (3).cbz", "Series (2)")
         assertEquals("Book (4).cbz", Transfer.keepBothName("Book.cbz", false) { it in taken })

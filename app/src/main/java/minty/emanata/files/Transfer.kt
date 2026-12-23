@@ -461,10 +461,12 @@ class Transfer(
                 val name = names.firstOrNull { FileUtils.aside(it) == aside } ?: aside
                 val target = child(dir, name)
                 // Unknown whether the name is free: all stay, for a later sweep.
-                val free = runCatching { space.stat(target) == null }.getOrNull() ?: continue
+                val found = runCatching { space.stat(target) != null }.getOrNull() ?: continue
+                // Storage that ignores case may find what moved away: only what is listed too took the name.
+                val free = !found || names.none { it.equals(name, ignoreCase = true) }
                 val newest = set.maxBy { it.made }
                 if (free) {
-                    if (!attempt { check(space.rename(newest.path, target)) }) continue
+                    if (!attempt { check(if (found) space.renameByListing(newest.path, target) else space.rename(newest.path, target)) }) continue
                     changed = true
                 }
                 for (side in set) {

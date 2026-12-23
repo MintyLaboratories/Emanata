@@ -10,7 +10,7 @@ A book's chain (its own picks in the library, else its folder's laid over the gl
 | --- | --- | --- | --- |
 | ncnn model | `.param` and `.bin` | GPU through Vulkan, else CPU | [How a model runs](#how-a-model-runs) |
 | Shader chain | mpv-style GLSL hook shaders (Anime4K) | GPU through OpenGL ES 3 | [GPU shader chains](#gpu-shader-chains) |
-| Built-in filter | none: part of the app | CPU; GPU through OpenGL ES 3.1 for the descreen | [Emanata Quick](#emanata-quick), [Emanata Quick Descreen](#emanata-quick-descreen) |
+| Built-in filter | none: part of the app | CPU; GPU through OpenGL ES 3.1 for the descreen | [Emanata Quick](#emanata-quick), [Emanata Quick Descreen](#emanata-quick-descreen), [xBRZ](#xbrz-for-pixel-art) |
 
 Each model has a step: artifact removal, descreen or upscale.
 
@@ -68,7 +68,7 @@ No model runs on a reduced input. A model whose output of the page would pass 32
 
 | Model | Runs |
 | --- | --- |
-| 3x or 4x with a 2x of the same network (OpenComic Upscale Fast v2, Real-ESRGAN AnimeVideo v3), where the 2x output fits | That 2x model in its place, downloaded when first needed (`ModelCatalog.twoX`) |
+| 3x or 4x with a 2x of its own (OpenComic Upscale Fast v2, Real-ESRGAN AnimeVideo v3, xBRZ), where the 2x output fits | That 2x in its place, downloaded when first needed (`Models.twoX`) |
 | Any other: no 2x of its own (LSDIR 4x, an imported model), its 2x download failed, or even the 2x output passes 32 MP (pages over about 8.4 MP) | As the chain's fallback upscaler says (`Prefs.aiFallback`, `Oversize`) |
 
 The fallback upscaler, one for the manga chain and one for everything else (Settings › AI processing, advanced):
@@ -76,7 +76,7 @@ The fallback upscaler, one for the manga chain and one for everything else (Sett
 | Choice | Runs |
 | --- | --- |
 | None, skip (default) | Nothing: the upscaler is left out; the chain's other models still run |
-| A 2x model (from the catalog, or imported) | That model in the upscaler's place, downloaded when first needed |
+| A 2x model (from the catalog, imported, or xBRZ 2×) | That model in the upscaler's place, downloaded when first needed |
 | Run main upscaler anyway (slow!) | The upscaler itself on the whole page, its output reduced to 32 MP as it is made |
 
 - A fallback whose own output passes 32 MP has it reduced as it is made: each tile's output is resampled into a 32 MP page before the next tile runs (`TileEngine.Shrink`), so no full-size output is ever held. Tiles keep wider margins so the resampler never reads past what a tile computed; the result matches resampling the whole output at once.
@@ -611,6 +611,45 @@ An offscreen OpenGL ES 3.1 context of its own, on a thread of its own, at low pr
 - No OpenGL ES 3.1 or no float textures to draw into: the step is skipped and the page shows as it is.
 - A page the GPU fails passes as it is; three failed in a row, or a group of passes not done within 10 s, turn the descreen off until the app restarts.
 - A canceled page stops within a group of 4 passes.
+
+## xBRZ for pixel art
+
+Classes: `PixelArt`, `Xbrz`, `BuiltInModels`.
+
+Two Upscale choices, never a default: xBRZ 2× and xBRZ 4×. xBRZ ("scale by rules", by Zenju, GPL 3.0) looks at the pixels around each corner and draws the edge it finds as a smooth line, without blur. The user picks it for a book, a folder or a default chain. Nothing in the app looks for pixel art or suggests it.
+
+### Undoing an enlargement
+
+Pixel art is often published enlarged, each pixel a square block. xBRZ needs the art's own pixels, so the blocks are undone first (`PixelArt.cells`):
+
+- The block size is the largest k for which every k x k block of the page is one color. It is exact: no tolerance.
+- The blocks start at the page's edges. A page cropped or split through its blocks still fits, once at least 16 changes of color on that side tell the grid. With fewer, a few panel edges could line up by chance.
+- A page enlarged unevenly counts by its largest square block. One enlarged by a factor that is not whole, or smoothly, has none.
+- The search stops at the first proof that no k above 1 fits, for most pages within a few rows.
+
+**JPEG noise hides the blocks.** One pixel off by one code is enough to end the search at k = 1. xBRZ then runs on the page's pixels as they are:
+
+- Art that was enlarged in blocks keeps its stairs: each step is several pixels wide, and only its very corner is rounded.
+- The noise around edges is treated as drawn, and may come out as small blends.
+- An artifact removal step before it makes the page cleaner, not exact, so it does not bring the blocks back.
+
+So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler for compressed art suits JPEG pages better.
+
+### Scaling
+
+- The result is always 2 or 4 times the page's size, so the reader, whole books, estimates and the [output cap](#output-over-32-mp) treat it as any upscaler's. xBRZ 4× steps down to 2× where its output would pass 32 MP.
+- xBRZ's factor is that scale times k: blocks of 2 at 2× run at 4x, blocks of 3 at 6x. Its largest is 6. Beyond that (blocks of 4 or more at 2×, of 2 or more at 4×) the art is scaled 6 times and the rest is resampled, so edges are a little softer.
+- With *Run main upscaler anyway*, a result past 32 MP is resampled down as it is made, a band of rows at a time.
+- The upscale threshold and the output cap count the page's pixels, not the art's: a page enlarged 4 times and shown no larger than it is keeps its plain look, as with every upscaler.
+- Gray pages stay gray. Pages with transparency are left as they are.
+
+### Why on the CPU, in Kotlin
+
+- The rules branch at every pixel on exact color matches, and most of a page is flat and skipped: work for a CPU. A shader would run every rule everywhere, in several passes, and float differences between GPUs would move its thresholds.
+- `Xbrz` is a translation of xBRZ 1.9's C++. It needs no native build, no copies between Java and C, and the JVM tests run the very code the app ships. It works in strips on the reader's CPU threads.
+- The original looks color distances up in a 64 MB table. Here they are worked out as needed, to the same values.
+- Its output is the original's, bit for bit: `XbrzTest` compares 96 synthetic sprites at 2x to 6x with what `tools/xbrz/golden.cpp`, built with the published source, prints.
+- Not timed on a device yet. The page times pickers and estimates start from, 0.5 s at 2× and 1 s at 4×, are guesses until the reader has measured its own. On a PC (JVM, 4 threads, `PixelArtBench`) a 1000 x 1500 page takes 45 to 110 ms at 2× and 75 to 180 ms at 4×, noise at every pixel included.
 
 ## waifu2x art by JPEG quality
 

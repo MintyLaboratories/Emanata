@@ -74,7 +74,7 @@ To bring your library across:
 
 - Off until you turn it on.
 - Upscales pages. Removes dot patterns and cleans up compression artifacts once you pick a model for those steps.
-- Runs on your device. The models are not in the app: they download when needed, asking first by default. Three quick JPEG cleanups (Emanata Quick, Emanata Quick Manga, Emanata Quick Smooth) and a quick descreen are built in.
+- Runs on your device. The models are not in the app: they download when needed, asking first by default. Three quick JPEG cleanups (Emanata Quick, Emanata Quick Manga, Emanata Quick Smooth) and a quick descreen are built in, and so is xBRZ, an upscaler for pixel art.
 - Offers a quick cleanup for folders of low-quality JPEG pages.
 - Tells you when it can't keep up with your reading pace.
 

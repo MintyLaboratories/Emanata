@@ -149,6 +149,8 @@ The item finished when the processed version of each page that needed a run show
 - The last note's chain and time are kept (`Prefs.aiPaceAlert`, not backed up). No other note comes within the hour while that chain is read, across books and app restarts.
 - An item of another chain read, sample or not (a book opened or reached that runs other models), or a change of the book's chain in settings, starts the window and the hour over: one chain at a time is remembered. A book with AI off changes nothing.
 - A note due while a sheet, dialog or menu is open is dropped: the window starts over and the hour is not spent.
+- The note is the reader's own bar (`ReaderNote`): one at a time, 8 s (longer where the system's accessibility settings ask for it), above the bottom bar or the preview strip. The end card and the hint move above it. Opening the sheet or another book, or rolling into the next chapter, takes it away.
+- Its **Turn off for this folder** stores None at every step as the folder's picks, or as the book's own when it has its own picks or no folder.
 
 ### Time limits
 

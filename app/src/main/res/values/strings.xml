@@ -1315,6 +1315,8 @@
         <item quantity="other">AI can\'t keep up with your reading pace (%1$d of the last %2$d pages).</item>
     </plurals>
     <string name="ai_pace_action">AI settings</string>
+    <string name="ai_off_folder">Turn off for this folder</string>
+    <string name="ai_off_book">Turn off for this book</string>
     <string name="ai_sizes_upscale">Upscale pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup">Clean up pages whose reading size is over %1$d%% of their pixel size.</string>
     <string name="ai_sizes_cleanup_always">Clean up pages at every size.</string>

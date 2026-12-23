@@ -401,7 +401,8 @@ The **reader settings** sheet holds every reading option in four groups:
 
 When pages are turned faster than AI finishes them, a bar shows at the bottom of the reader for 8 s, over the page without moving it: "AI can't keep up with your reading pace (4 of the last 10 pages)."
 
-- Its **AI settings** button opens the reader settings sheet at full height, scrolled to AI processing, where a lighter chain can be picked for the book or its folder.
+- **Turn off for this folder** shows the folder's books without AI, except books with their own models. In a book with its own models, or one opened from another app, it is **Turn off for this book**.
+- **AI settings** opens the reader settings sheet at full height, scrolled to AI processing, where a lighter chain can be picked for the book or its folder.
 - It comes at most once an hour, unless the models that run change. A note due while a sheet, dialog or menu is open is dropped.
 - Settings → AI processing → **Warn when AI can't keep up** turns it off. Details: [Settings](settings.md#warn-when-ai-cant-keep-up), [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
 

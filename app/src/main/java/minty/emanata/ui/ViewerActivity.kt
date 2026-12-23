@@ -64,7 +64,6 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.sidesheet.SideSheetDialog
 import com.google.android.material.slider.Slider
-import com.google.android.material.snackbar.Snackbar
 import minty.emanata.R
 import minty.emanata.ai.AiChain
 import minty.emanata.ai.AiLoad
@@ -260,6 +259,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private lateinit var btnPrevChapter: ImageButton
     private lateinit var btnNextChapter: ImageButton
     private lateinit var hint: TextView
+
+    /** The bar with buttons: AI can't keep up ([aiSampled]). */
+    internal lateinit var note: ReaderNote
+        private set
+    private lateinit var noteView: View
     private lateinit var seekScrim: View
     private lateinit var seekPanel: RecyclerView
     private lateinit var brightnessPill: View
@@ -966,6 +970,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         stopAutoScroll()
         openJob?.cancel()
         closeSource(keepLock = true)
+        note.release()
         deleteCropSource()
         readerAi.close()
         file = null
@@ -1009,6 +1014,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         endNext = findViewById(R.id.end_next)
         endPrev = findViewById(R.id.end_prev)
         hint = findViewById(R.id.viewer_hint)
+        noteView = findViewById(R.id.viewer_note)
+        note = ReaderNote(noteView)
         seekScrim = findViewById(R.id.seek_scrim)
         seekPanel = findViewById(R.id.seek_panel)
         seekPanel.layoutManager = LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false)
@@ -1027,11 +1034,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         brightnessText = findViewById(R.id.brightness_text)
         brightnessBar = findViewById(R.id.brightness_bar)
         vertical.layoutManager = LinearLayoutManager(this)
-        // Any relayout (rotation, the card's buttons, the bars) places the card and the hint again.
+        // Any relayout (rotation, the card's buttons, the bars) places what floats over the page again, from the bottom up.
         findViewById<View>(R.id.viewer_root).addOnLayoutChangeListener { root, _, _, _, _, _, _, _, _ ->
+            placeSeekPanel()
+            placeNote(root.height)
             placeEndCard(root.height)
             placeHint(root.height)
-            placeSeekPanel()
             placeAiDot()
         }
     }
@@ -1085,20 +1093,37 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seekPanel.translationY = (limit - gap - seekPanel.bottom).toFloat()
     }
 
-    /** Puts the end card at [EndCard.top] in a root [rootHeight] tall, above the bottom bar while it shows. */
+    /** Puts [note]'s bar just above the preview strip or the bottom bar while one shows, else above the bottom of a root [rootHeight] tall. */
+    private fun placeNote(rootHeight: Int) {
+        if (noteView.visibility != View.VISIBLE) return
+        val gap = resources.getDimensionPixelSize(R.dimen.reader_hint_gap)
+        val limit = when {
+            seekPanel.visibility == View.VISIBLE -> seekPanel.top + seekPanel.translationY.toInt()
+            bottomBar.visibility == View.VISIBLE -> bottomBar.top
+            else -> rootHeight
+        }
+        noteView.translationY = (limit - gap - noteView.bottom).toFloat()
+    }
+
+    /** Where the end card and the hint must end in a root [rootHeight] tall: above [note]'s bar, which stays put under a finger, else the bottom bar, while it shows. */
+    private fun floorOver(rootHeight: Int): Int = when {
+        noteView.visibility == View.VISIBLE -> noteView.top + noteView.translationY.toInt()
+        bottomBar.visibility == View.VISIBLE -> bottomBar.top
+        else -> rootHeight
+    }
+
+    /** Puts the end card at [EndCard.top] in a root [rootHeight] tall, above what shows at the bottom ([floorOver]). */
     private fun placeEndCard(rootHeight: Int) {
         if (endCard.visibility != View.VISIBLE) return
         val margin = resources.getDimensionPixelSize(R.dimen.end_card_margin)
-        val limit = if (bottomBar.visibility == View.VISIBLE) bottomBar.top else rootHeight
-        endCard.translationY = (EndCard.top(rootHeight, endCard.height, margin, limit) - endCard.top).toFloat()
+        endCard.translationY = (EndCard.top(rootHeight, endCard.height, margin, floorOver(rootHeight)) - endCard.top).toFloat()
     }
 
-    /** Puts the hint just above the bottom bar while it shows, else above the bottom of a root [rootHeight] tall. */
+    /** Puts the hint just above what shows at the bottom of a root [rootHeight] tall ([floorOver]). */
     private fun placeHint(rootHeight: Int) {
         if (hint.visibility != View.VISIBLE) return
         val gap = resources.getDimensionPixelSize(R.dimen.reader_hint_gap)
-        val limit = if (bottomBar.visibility == View.VISIBLE) bottomBar.top else rootHeight
-        hint.translationY = (limit - gap - hint.bottom).toFloat()
+        hint.translationY = (floorOver(rootHeight) - gap - hint.bottom).toFloat()
     }
 
     private fun loadPrefs() {
@@ -1853,6 +1878,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun closeSource(keepLock: Boolean = false) {
         // No page shows turned until the next book's: the screen goes back to the reader's own orientation.
         if (!keepLock) imageTurn.release(spreadRotation.user)?.let { requestedOrientation = it }
+        // Its buttons act on the book closed here.
+        note.dismiss()
         lateDetectionJob?.cancel()
         lateDetectionJob = null
         repackJob?.cancel()
@@ -2900,6 +2927,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val nextFile = stripAheadFile ?: return
         val boundary = finished.pageCount
 
+        // Its buttons act on the chapter just read.
+        note.dismiss()
         // The chapter just read is done: record it before moving on.
         currentIndex = (boundary - 1).coerceAtLeast(0)
         onPageChanged()
@@ -4088,6 +4117,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * scrolled to that section's heading, so the heading shows wherever it falls in the sheet.
      */
     private fun showReaderSheet(section: Int? = null) {
+        // The sheet covers it, and changes what its buttons act on.
+        note.dismiss()
         val view = layoutInflater.inflate(R.layout.sheet_reader, null)
         val dialog = BottomSheetDialog(this)
         dialog.setContentView(view)
@@ -4642,13 +4673,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         syncSheet()
     }
 
-    /** The bar saying AI can't keep up with the reading pace ([aiSampled]), while it may show; for tests. */
-    internal var aiPaceNote: Snackbar? = null
-        private set
-
     /**
      * Takes an item read as a sample of whether AI keeps up with [chain] ([AiKeepUp]); with an
-     * alert due, says so in a bar whose action opens the sheet at AI processing. Nothing while the
+     * alert due, says so in [note]'s bar, whose buttons turn AI off where the chain is picked
+     * ([aiOffAction]) and open the sheet at AI processing. Nothing while the
      * switch is off ([Prefs.aiPaceWarn]). An alert due while a sheet, dialog or menu is open is
      * dropped: the window starts over, the hour is not spent.
      */
@@ -4661,11 +4689,31 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val done = keepUp.sample(chain, finished) ?: return
         if (sheetDialog != null || !hasWindowFocus() || isFinishing) return
         keepUp.shown(chain)
-        val note = Snackbar.make(findViewById(R.id.viewer_root), resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW), AI_PACE_NOTE_MS)
-            .setAction(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }
-        if (bottomBar.visibility == View.VISIBLE) note.anchorView = bottomBar
-        aiPaceNote = note
-        note.show()
+        note.show(
+            resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW),
+            listOfNotNull(aiOffAction(), ReaderNote.Action(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) })
+        )
+    }
+
+    /**
+     * The button leaving pages without AI: every book's of the folder without models of its own, or
+     * this book's alone when it has its own or no folder. The picks are kept as None at every step,
+     * AI processing left as it is. Null where neither can be kept.
+     */
+    private fun aiOffAction(): ReaderNote.Action? {
+        val book = book()
+        val folder = aiKindFolder()
+        return when {
+            folder != null && aiOwn() == null -> ReaderNote.Action(R.string.ai_off_folder) {
+                library.setFolderAiPicks(folder, AiPicks.NONE)
+                aiChanged()
+            }
+            book != null -> ReaderNote.Action(R.string.ai_off_book) {
+                library.setAiPicks(book, AiPicks.NONE)
+                aiChanged()
+            }
+            else -> null
+        }
     }
 
     /**
@@ -5619,9 +5667,6 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** What processes the reader's pages, given its AI: that AI; tests put work they control in its place. */
         @VisibleForTesting
         internal var enhancerOf: (ReaderAi) -> PageEnhancer = { it }
-
-        /** How long the bar saying AI can't keep up shows ([aiSampled]). */
-        const val AI_PACE_NOTE_MS = 8_000
 
         /** Whether AI keeps up with the books read ([aiSampled]): one window for every reader of the application object; tests start a fresh one per case. */
         @Volatile

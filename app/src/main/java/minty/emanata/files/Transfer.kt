@@ -193,7 +193,7 @@ class Transfer(
         }
     }
 
-    private fun sizeOf(space: FileSpace, path: String, node: Node): Long = bytesOf(space, path, node, ::checkAlive)
+    private fun sizeOf(space: FileSpace, path: String, node: Node): Long = bytesOf(space, path, node, step = ::checkAlive)
 
     private fun copyTree(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean) {
         checkAlive()
@@ -275,12 +275,15 @@ class Transfer(
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)
 
-        /** The bytes a transfer of [node] at [path] in [space] copies: its files', links left out; [step] runs at each item. */
-        fun bytesOf(space: FileSpace, path: String, node: Node, step: () -> Unit = {}): Long {
+        /**
+         * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one
+         * whose size is not known as [unsized] tells of its path; [step] runs at each item.
+         */
+        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, step: () -> Unit = {}): Long {
             step()
             if (node.isLink) return 0
-            if (!node.isDirectory) return node.size.coerceAtLeast(0)
-            return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, step) }
+            if (!node.isDirectory) return if (node.size >= 0) node.size else unsized(path)
+            return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, unsized, step) }
         }
 
         /** How old a side name is before [sweep] takes it for left behind: another device may be at work. */

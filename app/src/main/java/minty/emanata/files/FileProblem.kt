@@ -30,14 +30,18 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         DAMAGED,
 
         /** The folder it is in, or was to go to, takes no changes. */
-        READ_ONLY
-    }
+        READ_ONLY,
 
-    companion object {
-        /** A path in a failure's message: from a `/` up to `: ` or the end. */
-        private val PATH = Regex("""/[^\n]*?(?=: |$)""")
+        /** A file of an archive is not what the archive says it holds. */
+        BROKEN,
 
-        /** [text] with each path in it cut to its last name, for the user. */
-        fun namesOnly(text: String): String = PATH.replace(text) { m -> m.value.trimEnd('/').substringAfterLast('/') }
+        /** It could not be read, and nothing says why; so for the three below. */
+        NOT_READ,
+        NOT_MADE,
+        NOT_RENAMED,
+        NOT_DELETED
     }
 }
+
+/** This device cannot make JPEG XL images. */
+class NoJpegXl : IOException("JPEG XL is not available")

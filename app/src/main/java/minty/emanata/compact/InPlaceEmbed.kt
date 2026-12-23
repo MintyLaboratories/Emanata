@@ -4,6 +4,7 @@ import minty.emanata.data.BookId
 import minty.emanata.data.BookIdBytes
 import minty.emanata.data.BookIds
 import minty.emanata.data.Xxh3
+import minty.emanata.files.FileProblem
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
 import minty.emanata.meta.ComicInfoWriter
@@ -166,7 +167,7 @@ class InPlaceEmbed(
      */
     fun write(plan: Plan) {
         val book = plan.book
-        if (book.length() != plan.length || book.lastModified() != plan.modified) throw IOException("${book.name} changed")
+        if (book.length() != plan.length || book.lastModified() != plan.modified) throw FileProblem(FileProblem.Kind.ALTERED, book.name)
         // A write stopped earlier is undone first ([recover]): another on top would be undone with it.
         if (waiting(journals, book)) throw IOException("${book.name} waits to be put back")
         val saved = RandomAccessFile(book, "r").use { raf ->

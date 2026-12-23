@@ -71,7 +71,7 @@ class FileActionsRebuildTest {
         FileWork.start(FileWork.Kind.COMPATIBLE, "Book A.cbz", 2) { FileWork.Outcome.Failed(IOException("broken"), 1, 2, summary = summary) }
         settle()
         val part = reencoded(context.resources.getQuantityString(R.plurals.compatible_part, 2, 1, 2), 2)
-        assertEquals(context.getString(R.string.file_failed_part, part, "broken"), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_not_done)), ShadowToast.getTextOfLatestToast())
     }
 
     @Test
@@ -180,6 +180,6 @@ class FileActionsRebuildTest {
         FileWork.start(FileWork.Kind.COMPATIBLE, "Book A.cbz", 2) { FileWork.Outcome.Failed(IOException("broken"), 1, 2, summary = FileWork.Summary(0, infoKept = listOf("Book A.cbz"))) }
         settle()
         val part = infoKept(context.resources.getQuantityString(R.plurals.compatible_part, 2, 1, 2), listOf("Book A.cbz"))
-        assertEquals(context.getString(R.string.file_failed_part, part, "broken"), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_not_done)), ShadowToast.getTextOfLatestToast())
     }
 }

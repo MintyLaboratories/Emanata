@@ -736,7 +736,7 @@ class FolderPickerTest {
         fake.readOnly = true
         ShadowToast.reset()
         dialog.makeFolder(picker, "Other")
-        idleUntil("the failure note") { ShadowToast.getTextOfLatestToast() == "Operation failed" }
+        idleUntil("the failure note") { ShadowToast.getTextOfLatestToast() == "Not allowed there" }
         assertEquals(listOf("Share A", "Series", "Fresh"), dialog.crumbs())
 
         fake.refuses[Change.MKDIR] = ChangeRefused.Why.READ_ONLY

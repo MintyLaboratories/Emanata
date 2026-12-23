@@ -4,7 +4,6 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.util.FileUtils
 import java.io.File
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CancellationException
@@ -67,7 +66,7 @@ class Transfer(
         val target = child(targetDir, name)
         require(target != source) { "Onto itself: $source" }
         require(!isWithin(targetDir, source, ignoreCase = true)) { "Into itself: $source" }
-        val node = from.stat(source) ?: throw FileNotFoundException(source)
+        val node = from.stat(source) ?: throw FileProblem(FileProblem.Kind.GONE, nameOf(source))
         if (from.isLink(source, node)) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
         val existing = to.stat(target)
         if (existing != null && !replace) throw FileWork.NameTaken(name)
@@ -119,16 +118,16 @@ class Transfer(
         val old = path.substring(dir.length + 1)
         if (space.stat(target) == null) {
             space.checkName(target)
-            if (!space.rename(path, target)) throw IOException("Could not rename $path")
+            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
             return target
         }
         if (!name.equals(old, ignoreCase = true)) throw FileWork.NameTaken(name)
         val side = sideName(space, dir, old, OLD)
-        if (!space.rename(path, side)) throw IOException("Could not rename $path")
+        if (!space.rename(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
             // Still there: another item, on storage that tells case apart.
             if (space.stat(target) != null) throw FileWork.NameTaken(name)
-            check(space.rename(side, target)) { "Could not rename $path" }
+            if (!space.rename(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
             runCatching { space.rename(side, path) }
             throw e

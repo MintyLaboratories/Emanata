@@ -804,6 +804,24 @@
     <string name="file_too_large">The share takes no files this large</string>
     <string name="file_bad_name">The share can\'t hold the name %1$s</string>
     <string name="file_bad_name_any">The share can\'t hold that name</string>
+    <!-- A page or other file inside a book. -->
+    <string name="file_broken">%1$s is damaged</string>
+    <!-- No reason is known, here and in the three below. -->
+    <string name="file_not_read">%1$s couldn\'t be read</string>
+    <string name="file_not_made">%1$s couldn\'t be made</string>
+    <string name="file_not_renamed">%1$s couldn\'t be renamed</string>
+    <string name="file_not_deleted">%1$s couldn\'t be deleted</string>
+    <!-- Why a file operation stopped, after "Couldn't finish: "; so are the texts below. -->
+    <string name="file_broken_any">A file is damaged or incomplete</string>
+    <!-- The device's storage or a card in it. -->
+    <string name="file_too_large_device">That storage takes no files this large</string>
+    <string name="file_name_too_long">That name is too long</string>
+    <string name="file_no_memory">Not enough memory</string>
+    <string name="file_no_jxl">JPEG XL isn\'t available on this device</string>
+    <!-- Where no reason is known. -->
+    <string name="file_not_done">The files couldn\'t be read or written</string>
+    <string name="file_unexpected">Unexpected error</string>
+    <!-- Another program has the item open, or the share locked it. -->
     <string name="file_in_use">In use; try again later</string>
     <string name="share_titles_copied">Titles copied; paste them into your message</string>
     <!-- The clipboard's label for the titles of books shared. -->
@@ -1263,6 +1281,7 @@
     <!-- What tapping the count of bubbles folded away does, as accessibility services say it. -->
     <string name="op_folded_show">Show them</string>
     <string name="new_folder_hint">Folder name</string>
+    <string name="new_folder_failed">Couldn\'t make the folder</string>
     <string name="folder_created">Folder created</string>
     <string name="startup_folder_set">Startup folder set</string>
     <string name="open_location_failed">The file is no longer there</string>

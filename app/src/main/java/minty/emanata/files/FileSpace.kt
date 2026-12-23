@@ -98,6 +98,9 @@ object DeviceSpace : FileSpace {
         return if (kept == null) otherwise else FileProblem(FileProblem.Kind.READ_ONLY, Transfer.itemName(kept.name))
     }
 
+    /** That the item at [path], or the one its side name stands for, failed as [kind]. */
+    private fun stopped(kind: FileProblem.Kind, path: String) = FileProblem(kind, Transfer.itemName(File(path).name))
+
     override fun sameAs(other: FileSpace) = other === this
 
     override fun stat(path: String): Node? {
@@ -106,7 +109,7 @@ object DeviceSpace : FileSpace {
         return nodeOf(f)
     }
 
-    override fun list(path: String): List<Node> = (File(path).listFiles() ?: throw IOException("Not a folder: $path")).map(::nodeOf)
+    override fun list(path: String): List<Node> = (File(path).listFiles() ?: throw stopped(FileProblem.Kind.NOT_READ, path)).map(::nodeOf)
 
     private fun nodeOf(f: File): Node {
         val dir = f.isDirectory
@@ -114,7 +117,8 @@ object DeviceSpace : FileSpace {
     }
 
     override fun mkdir(path: String) {
-        if (!File(path).mkdir()) throw failure(IOException("Could not make $path"), path)
+        val dir = File(path)
+        if (!dir.mkdir()) throw failure(if (dir.exists()) FileWork.NameTaken(dir.name) else stopped(FileProblem.Kind.NOT_MADE, path), path)
     }
 
     override fun open(path: String): InputStream = File(path).inputStream()
@@ -127,7 +131,7 @@ object DeviceSpace : FileSpace {
         } catch (e: IOException) {
             throw failure(e, path)
         }
-        if (!made) throw IOException("Already there: $path")
+        if (!made) throw FileWork.NameTaken(file.name)
         FileOutputStream(file).use { out ->
             input.copyTo(out, BUFFER)
             out.fd.sync()
@@ -146,17 +150,17 @@ object DeviceSpace : FileSpace {
         if (File(from).renameTo(target)) return true
         // Across drives renameTo fails: copied instead. Elsewhere a failure is one.
         if (File(from).exists() && !target.exists() && driveOf(from) != driveOf(to)) return false
-        throw failure(IOException("Could not rename $from"), from, to)
+        throw failure(stopped(FileProblem.Kind.NOT_RENAMED, from), from, to)
     }
 
     override fun delete(path: String) {
         val file = File(path)
-        if (!FileUtils.deleteTree(file) && file.exists()) throw failure(IOException("Could not delete $path"), path)
+        if (!FileUtils.deleteTree(file) && file.exists()) throw failure(stopped(FileProblem.Kind.NOT_DELETED, path), path)
     }
 
     override fun remove(path: String) {
         val file = File(path)
-        if (!file.delete() && (file.exists() || Files.isSymbolicLink(file.toPath()))) throw failure(IOException("Could not delete $path"), path)
+        if (!file.delete() && (file.exists() || Files.isSymbolicLink(file.toPath()))) throw failure(stopped(FileProblem.Kind.NOT_DELETED, path), path)
     }
 
     /** The mount [path] is on, as far as paths tell: `/storage/<volume>`, else its first two names. */

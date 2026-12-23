@@ -46,6 +46,7 @@ import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
+import minty.emanata.files.NoJpegXl
 import minty.emanata.files.Node
 import minty.emanata.files.PagePlan
 import minty.emanata.files.ShareFolder
@@ -373,7 +374,7 @@ internal class FileJobs(
         val missing = generateSequence(dir) { it.parentFile }.takeWhile { !it.exists() }.toList()
         val near = missing.lastOrNull()?.parentFile ?: dir
         if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.FULL)
-        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("Could not make ${dir.name}")
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw FileProblem(FileProblem.Kind.NOT_MADE, dir.name)
         val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p)
         val copy = (outcome as? FileWork.Outcome.Done)?.path
         if (copy == null) {
@@ -469,7 +470,7 @@ internal class FileJobs(
     ): FileWork.Outcome = UpscaledPages.using {
         val dirs = folders.map { it.folder }
         val count = paths.size + dirs.size
-        val codec = jxl() ?: return@using FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, count)
+        val codec = jxl() ?: return@using FileWork.Outcome.Failed(NoJpegXl(), 0, count)
         Upscaling(upscale, codec, inPlace, skipHidden, p, kept).use { upscaling ->
             try {
                 upscaling.plan(paths, dirs)
@@ -656,7 +657,7 @@ internal class FileJobs(
         require((how == Rebuild.UPSCALE) == (upscaling != null)) { "Upscale runs with its models" }
         // Repacking copies every file as it is: no page is made anew.
         val pages = if (how == Rebuild.REPACK || upscaling != null) null
-        else pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, paths.size)
+        else pageWork() ?: return FileWork.Outcome.Failed(NoJpegXl(), 0, paths.size)
         val rates = ConvertRates.get(app)
         val planned = if (upscaling != null) null else plan(p, forecast) { ConvertEstimate(rates).forecast(how.op, goingBack(planBooks(paths, how, alive = { p.alive }), writeBack)) }
         recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
@@ -1133,7 +1134,7 @@ internal class FileJobs(
                 sides = upscaling?.let { it::sides } ?: pages?.let { work -> { page -> sides.keep(work.sides(page)) } }
             )
             val open = {
-                (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw IOException("Not an archive: ${File(path).name}"))
+                (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw FileProblem(FileProblem.Kind.NOT_READ, File(path).name))
                     .also { listed = it.entries }
             }
             val progress = object : Compactor.Progress {
@@ -1210,7 +1211,7 @@ internal class FileJobs(
     private fun packAll(
         plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?
     ): FileWork.Outcome {
-        val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, plans.size) else null
+        val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(NoJpegXl(), 0, plans.size) else null
         val rates = ConvertRates.get(app)
         val op = packOp(compacted)
         val planned = if (upscaling != null) null else plan(p, null) { ConvertEstimate(rates).forecast(op, goingBack(planFolders(plans.map { it.folder }, compacted, alive = { p.alive }), writeBack)) }
@@ -1385,7 +1386,7 @@ internal class FileJobs(
                         forget(plan.folder)
                         gone += plan.folder
                     } else if (!keep && failure == null) {
-                        failure = IOException("Could not remove ${dir.name}")
+                        failure = FileProblem(FileProblem.Kind.NOT_DELETED, dir.name)
                     }
                 } catch (e: CancellationException) {
                     return FileWork.Outcome.Canceled(done, plans.size, gone, summary())

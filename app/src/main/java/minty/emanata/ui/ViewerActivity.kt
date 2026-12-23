@@ -5194,9 +5194,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * One tick of auto-scroll at [Prefs.autoSpeed]: a strip scrolls on every frame; a page
-     * turns once its time is up, a thin bar along the bottom edge filling meanwhile, a few
-     * times a second ([AutoScrollClock.nextTickMs]) so the still page is not redrawn every
-     * frame. A page turned by hand gets its full time.
+     * turns once its time is up, a tall one scrolling to its bottom first as turning does, a thin
+     * bar along the bottom edge filling meanwhile, a few times a second
+     * ([AutoScrollClock.nextTickMs]) so the still page is not redrawn every frame. A page
+     * turned by hand gets its full time.
      */
     private val autoTick = object : Runnable {
         override fun run() {
@@ -5212,7 +5213,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     autoClock.reset()
                     autoPage = shownItem()
                 }
-                if (autoClock.turn(dt, speed)) {
+                if (autoClock.turn(dt, speed) && adapter?.scrollTall(shownItem(), forward = true) != true) {
                     val next = shownItem() + 1
                     if (next >= layout.itemCount(count)) {
                         finishAutoScroll()

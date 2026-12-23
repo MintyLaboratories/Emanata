@@ -32,6 +32,7 @@ import minty.emanata.util.Traces
 import java.io.File
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -154,7 +155,11 @@ class ReaderAi internal constructor(
     /** What runs Emanata Quick Descreen's passes ([QuickDescreen]). */
     private val descreen: DescreenGpu = GlesDescreen,
     /** The AI picks of a folder's books without their own ([minty.emanata.data.Library.folderAiPicks]); null for a folder without any. */
-    private val folderPicks: (String) -> AiPicks? = { null }
+    private val folderPicks: (String) -> AiPicks? = { null },
+    /** Tells a job on a whole book while a page read needs models: it lets go of its own first. */
+    private val turns: AiTurns = AiTurns(),
+    /** The thread its models live on, all they do run there; null: the readers' ([EXECUTOR]). */
+    private val thread: Executor? = null
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -494,11 +499,16 @@ class ReaderAi internal constructor(
         val t0 = SystemClock.elapsedRealtime()
         var started = false
         val judged = Judgment()
-        val outcome = enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake) {
-            if (!started) {
-                started = true
-                models()
+        val outcome = try {
+            enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake) {
+                if (!started) {
+                    started = true
+                    models()
+                    turns.began(canceled)
+                }
             }
+        } finally {
+            if (started) turns.ended()
         }
         noteOf(chainFor(source.bookKey), judged, outcome)?.let { notes[placeOf(source, index)] = it }
         val ms = SystemClock.elapsedRealtime() - t0
@@ -1036,7 +1046,7 @@ class ReaderAi internal constructor(
         if (waiting.getAndSet(false)) held?.done()
         // No model was ever asked for: nothing is open, and no thread need start.
         if (!used) return
-        EXECUTOR.execute {
+        onThread {
             val gone = sessions.keys.filter { it !in keep }
             for (id in gone) sessions.remove(id)?.close()
             shortOfMemory.keys.retainAll(keep)
@@ -1055,7 +1065,7 @@ class ReaderAi internal constructor(
     fun releaseModels() {
         if (waiting.getAndSet(false)) held?.done()
         if (!used) return
-        EXECUTOR.execute {
+        onThread {
             for ((id, s) in sessions) {
                 if (s == null) continue
                 val m = openedAs[id]
@@ -1083,8 +1093,11 @@ class ReaderAi internal constructor(
         closed = true
         synchronized(unwritten) { unwritten.clear() }
         releaseModels()
+        // The readers' work done, not a job's own: the GPU memory is shared.
         afterWork(descreen::release)
     }
+
+    private fun onThread(task: Runnable) = (thread ?: EXECUTOR).execute(task)
 
     companion object {
         private const val TAG = "ReaderAi"
@@ -1299,7 +1312,18 @@ class ReaderAi internal constructor(
                 held = held(),
                 saving = AiConditions.saving(app),
                 blocked = { m -> ModelDownloads.blocks(ModelDownloads.state.value, m.id) },
-                folderPicks = library::folderAiPicks
+                folderPicks = library::folderAiPicks,
+                turns = AiTurns.shared
+            )
+        }
+
+        /** The AI models in [context] for a job on a whole book ([upscale]), all on [thread]: none held for a reader, none downloaded, its pages kept nowhere. */
+        internal fun forJob(context: Context, thread: Executor): ReaderAi {
+            val app = context.applicationContext
+            return ReaderAi(
+                Prefs(app), { null }, ModelStore.of(app), ProcessedStore(ProcessedStore.dirIn(app.cacheDir)), LibNcnn, AiConditions.gate(app), {},
+                memory = { ModelMemory.of(app) }, programs = programsIn(app), tiles = TileChoices(TileChoices.dirIn(app)), engines = EngineTiming(),
+                times = PageTimes.of(app), thread = thread
             )
         }
     }

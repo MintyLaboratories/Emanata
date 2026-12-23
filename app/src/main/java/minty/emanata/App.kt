@@ -7,6 +7,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatDelegate
 import kotlinx.coroutines.runBlocking
 import minty.emanata.ai.GlesDescreen
+import minty.emanata.ai.JobAi
 import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
@@ -114,6 +115,7 @@ class App : Application() {
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) RemoteChannel.trim()
         if (NativeResampler.onTrimMemory(level)) GlesDescreen.release()
         ReaderAi.onTrimMemory(level)
+        JobAi.onTrimMemory(level)
     }
 
     /**

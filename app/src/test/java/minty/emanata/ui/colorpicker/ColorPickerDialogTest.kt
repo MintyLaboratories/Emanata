@@ -256,6 +256,16 @@ class ColorPickerDialogTest {
         // #777777 on white is 4.48:1: shown rounded down, and low.
         hex().text = "#777777"
         assertEquals("Contrast 4.4:1, low", badge.text.toString())
+        assertTrue("the badge itself reads", PickerColors.contrast(badge.currentTextColor, swatches().backdrop) >= PickerColors.AA_TEXT)
+    }
+
+    @Test
+    @Config(qualifiers = "+night")
+    fun theLowBadgeReadsInTheDark() {
+        open(initial = PickerColors.pack(0x40, 0x40, 0x40), contrastWith = PickerColors.pack(0, 0, 0))
+        val badge = dialog().findViewById<TextView>(R.id.color_picker_contrast)!!
+        assertTrue(badge.text.toString(), badge.text.endsWith("low"))
+        assertTrue(PickerColors.contrast(badge.currentTextColor, swatches().backdrop) >= PickerColors.AA_TEXT)
     }
 
     @Test

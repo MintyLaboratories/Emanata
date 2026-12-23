@@ -19,6 +19,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
+import minty.emanata.theme.Oklab
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -222,10 +223,9 @@ class ColorPickerDialog : DialogFragment() {
         val low = ratio < PickerColors.AA_TEXT
         contrastText.text = getString(if (low) R.string.color_picker_contrast_low else R.string.color_picker_contrast, shown)
         contrastText.setTextColor(
-            MaterialColors.getColor(
-                contrastText,
-                if (low) R.attr.colorAiLoadModerate else com.google.android.material.R.attr.colorOnSurfaceVariant
-            )
+            // Amber as deep or pale as text needs to read on the dialog.
+            if (low) Oklab.apart(MaterialColors.getColor(contrastText, R.attr.colorAiLoadModerate), swatches.backdrop, PickerColors.AA_TEXT)
+            else MaterialColors.getColor(contrastText, com.google.android.material.R.attr.colorOnSurfaceVariant)
         )
         contrastText.visibility = View.VISIBLE
     }

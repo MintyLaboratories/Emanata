@@ -244,6 +244,9 @@ object BookIds {
         return true
     }
 
+    /** Runs [block], the IDs it finds on this thread written to the index together ([BookIndex.together]). Blocking. */
+    fun <T> together(block: () -> T): T = index().let { if (it == null) block() else it.together(block) }
+
     /** What [of] throws for a book on a share that sends files only whole, not fetched yet. */
     class NotInPlaceException(path: String) : IOException("Not readable in place: $path")
 

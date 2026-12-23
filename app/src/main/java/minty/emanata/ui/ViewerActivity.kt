@@ -5095,6 +5095,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * While [on] (an open book runs models), lets pages waiting for a model go on once it is in,
      * whether or not the sheet is open, and once one failed, when the queue stops asking for it.
+     * An imported model deleted leaves the books' chains.
      */
     private fun followModels(on: Boolean) {
         if (!on) {
@@ -5107,7 +5108,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 ModelDownloads.state.map { d -> d.generation to d.states.filterValues { it is DownloadState.Failed }.keys }
                     .distinctUntilChanged()
-                    .collect { adapter?.aiWake() }
+                    .collect { if (listOfNotNull(source, stripAhead).any { readerAi.outdated(it.bookKey) }) aiChanged() else adapter?.aiWake() }
             }
         }
     }

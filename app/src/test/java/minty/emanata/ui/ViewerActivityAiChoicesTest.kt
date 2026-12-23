@@ -609,6 +609,22 @@ class ViewerActivityAiChoicesTest {
     }
 
     @Test
+    fun anImportedModelDeletedMeanwhileLeavesTheOpenBooksChain() {
+        prefs.aiEnabled = true
+        try {
+            val mine = store.imported("user-9", "Mine", AiStep.ARTIFACTS, pageMs = 10)
+            Library(context).setFolderAiPicks(folder, AiPicks(mapOf(AiStep.ARTIFACTS to mine.id)))
+            val viewer = open()
+            assertEquals(listOf(mine, upscaler), viewer.aiChainRun())
+            store.dropImported()
+            ModelDownloads.changed()
+            idleUntil("the chain without it") { viewer.aiChainRun() == listOf(upscaler) }
+        } finally {
+            store.dropImported()
+        }
+    }
+
+    @Test
     fun aBookMadeItsOwnStartsFromWhatItsFolderRuns() {
         prefs.aiEnabled = true
         val library = Library(context)

@@ -333,6 +333,9 @@ class ReaderAi internal constructor(
         return chain
     }
 
+    /** True when the chain kept for the book keyed [book] names an imported model deleted since. */
+    fun outdated(book: String?): Boolean = chainFor(book).any { it is UserModel && UserModels.byId(it.id) == null }
+
     /**
      * What runs in place of an upscaler of the book keyed [book] past the output cap with no 2x
      * choice that fits: its chain kind's fallback setting ([Prefs.aiFallback]); a 2x model not

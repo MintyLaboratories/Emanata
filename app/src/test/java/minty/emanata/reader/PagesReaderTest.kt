@@ -59,6 +59,17 @@ class PagesReaderTest {
     }
 
     @Test
+    fun pagesOfAnotherVersionAreAskedForAnew() {
+        File(tmp.root, "1").writeText("unpacked from the archive")
+        fun read(version: String) = PagesReader(pages(3), tmp.root, version).let { r -> r.read(r.entries[1]) { it.readBytes() }; r.entries[1].path }
+        val names = listOf("a1", "a1", "b2", "", "").map(::read)
+        assertEquals(listOf("00002-a1.jpg", "00002-a1.jpg", "00002-b2.jpg", "00002.jpg", "00002.jpg"), names)
+        assertEquals("once for each version", 3, asked.size)
+        assertEquals("only what it keeps itself goes", 2, tmp.root.list()!!.size)
+        assertTrue(File(tmp.root, "1").isFile)
+    }
+
+    @Test
     fun aPageCountOutOfReasonIsBounded() {
         assertEquals(PagesReader.MAX_PAGES, PagesReader(pages(Int.MAX_VALUE), tmp.root).entries.size)
         assertEquals(0, PagesReader(pages(-1), tmp.root).entries.size)

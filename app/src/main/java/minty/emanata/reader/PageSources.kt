@@ -153,10 +153,18 @@ object PageSources {
         }
         val reader = when (val pages = Remotes.pages(file.path) ?: return null) {
             is RemotePages.Zip -> ChannelZipReader(RemoteChannel(pages.input, entriesAhead = !sampled), charsetName)
-            is RemotePages.Each -> RemoteCache.pagesOf(file, cacheDir).let { dir -> PagesReader(pages, dir) { RemoteCache.release(dir, cacheDir) } }
+            is RemotePages.Each -> RemoteCache.pagesOf(file, cacheDir).let { dir -> PagesReader(pages, dir, versionOf(file)) { RemoteCache.release(dir, cacheDir) } }
         }
         return ArchiveSource(reader, NestedArchives.keyOf(file), nested = null, pageLimit = pageLimit)
     }
+
+    /**
+     * What tells catalog book [file] from what it was before being replaced, where its Book ID does
+     * not, as it did not come from the file ([minty.emanata.data.BookIds.of]): when it was last
+     * changed, as listed. Empty where the ID tells.
+     */
+    private fun versionOf(file: RemoteFile): String =
+        if (runCatching { Remotes.seekable(file.path) }.getOrDefault(false)) "" else file.lastModified().takeIf { it > 0 }?.toString(Character.MAX_RADIX).orEmpty()
 
     /** Archive [file] on a share read in place; a solid one through its kept pages ([ExtractingReader]) when [streamSolid], else not at all. */
     private fun inPlace(

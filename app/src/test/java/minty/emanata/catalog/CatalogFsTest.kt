@@ -295,6 +295,38 @@ class CatalogFsTest {
     }
 
     @Test
+    fun aBookReplacedOnItsServerShowsItsNewPages() {
+        fun book(modified: Long) = CatalogBook("a.cbz", "A", "a", url("/a.cbz"), modified = modified, pages = each)
+        web.file("books.example", "/a.cbz", zip(4), ranges = false)
+        servePages()
+        relist(book(1000))
+        assertEquals(1000L, Remotes.stat(path("f", "a.cbz"))!!.modified)
+        val id = BookIds.of(remote("a.cbz"))
+        reads("a.cbz", image(0))
+        servePages(from = 60)
+        // Listed as before, what is kept is shown.
+        relist(book(1000))
+        reads("a.cbz", image(0))
+        relist(book(2000))
+        reads("a.cbz", image(60))
+        assertEquals("its place stays", id, BookIds.of(remote("a.cbz")))
+        val kept = RemoteCache.pagesIn(cacheDir).walkTopDown().filter { it.isFile }.toList()
+        assertEquals("the old pages are gone: $kept", 1, kept.size)
+    }
+
+    @Test
+    fun pagesOfABookKnownByItsFileStayWhateverItsListSays() {
+        // As a server stamping each entry with the time it is asked.
+        web.file("books.example", "/a.pdf", pdf)
+        servePages()
+        for (time in 1L..3L) {
+            relist(CatalogBook("a.pdf", "A", "a", url("/a.pdf"), modified = time * 1000, pages = each))
+            reads("a.pdf", image(0))
+        }
+        assertEquals(1, asked("/p/0"))
+    }
+
+    @Test
     fun aStreamedBookAndItsDownloadedCopyAreOneBook() {
         web.file("books.example", "/a.pdf", pdf)
         web.file("books.example", "/a_pages.zip", zip(2))

@@ -39,6 +39,11 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     private var rangesAtHome: Boolean? = null
     private val ranges = ConcurrentHashMap<String, Boolean>()
 
+    /** Counts the lists kept: what was told of books before may be out of date. */
+    @Volatile
+    var relisted = 0
+        private set
+
     /**
      * The list at [ref], from [next] on when given; its books are kept, with those of its other
      * pages. A book keeps the name it was first listed with, whatever its title becomes; one
@@ -71,6 +76,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         }
         val past = if (catalog.refOf(folder.key) != null) emptyList() else all.mapTo(HashSet()) { it.identity }.let { still -> known.filter { it.identity !in still } }
         store.put(folder.copy(books = all, past = past, forgot = kept?.forgot == true))
+        relisted++
         return books
     }
 

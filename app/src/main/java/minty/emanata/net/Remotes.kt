@@ -478,8 +478,21 @@ object Remotes {
     fun silentFor(by: Asker): Long = by.silentAt(clock())
 
     /** Runs [block] on catalog share [id], as reading its books is run: not while the network rules, or an earlier failure, forbid it. */
-    fun <T> catalog(id: String, block: (CatalogFs) -> T): T =
-        call(rootOf(id)) { fs -> block(fs as? CatalogFs ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)) }
+    fun <T> catalog(id: String, block: (CatalogFs) -> T): T = call(rootOf(id)) { fs ->
+        val catalog = fs as? CatalogFs ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
+        val before = catalog.relisted
+        try {
+            block(catalog)
+        } finally {
+            // What it keeps of its books tells them anew, without a request.
+            if (catalog.relisted != before) forgetStatsUnder(rootOf(id))
+        }
+    }
+
+    @Synchronized
+    private fun forgetStatsUnder(root: String) {
+        stats.keys.removeAll { it.startsWith("$root/") }
+    }
 
     /** What [block] knows of catalog share [id] without asking the network; null when it is none, or cannot be opened. */
     fun <T> keptIn(id: String, block: (CatalogFs) -> T?): T? = quietly(rootOf(id)) { fs -> (fs as? CatalogFs)?.let(block) }

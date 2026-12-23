@@ -13,6 +13,7 @@ import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.joined
 import minty.emanata.testing.openDatabases
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,6 +26,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.experimental.LazyApplication
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
@@ -102,6 +104,32 @@ class AppTest {
         assertTrue(status.outcome is FileWork.Outcome.Failed)
         app.onTerminate()
         FileWork.reset()
+    }
+
+    /** A reader or crop screen restored once the app was stopped still reads its copy, however old. */
+    @Test
+    fun startKeepsTheBookHandedInAndThePictureBeingCropped() {
+        val go = CountDownLatch(1)
+        App.startGate = { name -> if (name == "cache-cleanup") go.await() }
+        try {
+            val app = ApplicationProvider.getApplicationContext<App>()
+            fun old(path: String) = File(app.cacheDir, path).apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(8))
+                assertTrue(setLastModified(System.currentTimeMillis() - 60L * 60 * 1000))
+            }
+            val book = old("incoming/a.cbz")
+            val page = old("crop_src.png")
+            val shared = old("shared/page.png")
+            go.countDown()
+            app.onTerminate()
+            assertTrue(book.exists())
+            assertTrue(page.exists())
+            assertFalse(shared.exists())
+        } finally {
+            go.countDown()
+            App.startGate = {}
+        }
     }
 
     private companion object {

@@ -667,7 +667,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var cropSource: File? = null
 
     private val cropLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { deleteCropSource() }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { runCatching { cropFile().delete() } }
 
     private val pictures = PictureSaver(this)
 
@@ -1041,6 +1041,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seenPages.clear()
         if (source != null) library.addReading(seconds, pages)
     }
+
+    /** The page being cropped; also after a restore, which forgets [cropSource]. */
+    private fun cropFile() = File(cacheDir, "crop_src.png")
 
     private fun deleteCropSource() {
         cropSource?.let { runCatching { it.delete() } }
@@ -5963,7 +5966,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             val outFile = if (bitmap == null) null else withContext(AppDispatchers.io) {
                 runCatching {
-                    val out = File(cacheDir, "crop_src.png")
+                    val out = cropFile()
                     out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
                     out
                 }.getOrNull()

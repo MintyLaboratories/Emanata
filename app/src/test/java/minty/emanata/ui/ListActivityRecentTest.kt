@@ -53,8 +53,9 @@ class ListActivityRecentTest {
     /** Runs the main looper until the screen is quiet. */
     private fun ListActivity.settle() = idleUntil("the library screen quiet") { quiet() }
 
+    /** A book with content of its own: no copy of another. */
     private fun book(folder: String, name: String): File =
-        File(root, folder).apply { mkdirs() }.let { File(it, name).apply { createNewFile() } }
+        File(root, folder).apply { mkdirs() }.let { File(it, name).apply { writeText("$folder/$name") } }
 
     private fun read(book: File) = library.addHistory(HistoryItem(book.absolutePath, book.name, 1, 10, System.currentTimeMillis(), bookId(book)))
 

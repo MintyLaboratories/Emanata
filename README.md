@@ -47,7 +47,7 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 
 <!-- Screenshot: docs/img/network-share.png: a folder on a network share. -->
 
-- SMB and WebDAV shares, read in place.
+- SMB and WebDAV shares, most books read in place.
 - Folders other apps serve, such as a cloud drive.
 - The Internet Archive's comics and OPDS catalogs (Komga, Kavita and others). Read online or download.
 - Share an archive.org link to Emanata to open its book.
@@ -58,8 +58,9 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 <!-- Screenshot: docs/img/file-tools.png: the Convert actions for a selected book. -->
 
 - Move, copy, rename, delete and share, on the device and on SMB and WebDAV shares.
+- On Android 10, the app can only read the device's files, not change them or add any.
 - Compact: make books smaller without changing a pixel.
-- Make compatible: convert pages to formats every reader opens.
+- Make compatible: convert pages to formats every reader opens. Some may lose a little quality.
 - Repack CBR, CB7 and CBT as CBZ. Pack folders of images into CBZ.
 - Embed metadata: write direction, thumbnail and spread choices into a book's ComicInfo.xml.
 - Find duplicate and similar books.
@@ -86,14 +87,14 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 | Books | CBZ/ZIP, CBR/RAR (4 and 5), CB7/7Z, CBT/TAR, PDF, folders of images |
 | Images | JPEG, PNG, GIF (first frame), BMP, WebP, AVIF, HEIF, JPEG XL, TIFF (first page), JPEG 2000 |
 
-Encrypted RAR and EPUB do not open. More: [Formats and rendering](docs/formats.md).
+Books that need a password do not open, nor does EPUB. More: [Formats and rendering](docs/formats.md).
 
 ## Permissions
 
 | Permission | Why |
 |---|---|
 | `MANAGE_EXTERNAL_STORAGE` ("All files access", Android 11+) | Open, move, rename, delete and convert comics in any folder, on SD cards and USB drives |
-| `READ_EXTERNAL_STORAGE` (Android 8–10) | Open comics |
+| `READ_EXTERNAL_STORAGE` (Android 8–10) | Open comics; the only file access on Android 10 |
 | `WRITE_EXTERNAL_STORAGE` (Android 8–9) | Move, rename, delete and convert comics |
 | `INTERNET` | Everything under [Network use](#network-use) |
 | `ACCESS_NETWORK_STATE` | Tell whether a connection is metered, or gone |
@@ -109,7 +110,7 @@ Emanata goes online only for:
 
 - the network shares and online catalogs you add,
 - AI models, and a small cover text detector,
-- the icons of your search sites.
+- the icons of search sites, six of them [on at first](docs/settings.md#search-sites).
 
 Who is asked, and for what: [Privacy](PRIVACY.md).
 

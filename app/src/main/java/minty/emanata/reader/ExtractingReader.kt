@@ -1,5 +1,7 @@
 package minty.emanata.reader
 
+import minty.emanata.files.FileFault
+import minty.emanata.net.RemoteException
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -12,8 +14,10 @@ import kotlin.concurrent.withLock
  * A solid archive ([inner], where each entry unpacks those stored before it) read once,
  * front to back: an entry asked for unpacks every entry from where the last read stopped
  * up to it, and each is kept as a file under [dir], so it is read from there afterwards.
- * An entry the pass went by without keeping (its file since deleted) is unpacked anew
- * from the archive. Entries kept by an earlier reader of the same [dir] count as read.
+ * An entry on the way that cannot be read is gone by once one after it reads; until then the
+ * pass stays before it, as the archive itself may be out of reach. An entry gone by
+ * without a file (damaged, or its file since deleted) is unpacked anew from the archive and
+ * kept. Entries kept by an earlier reader of the same [dir] count as read.
  * Closing closes [inner], then tells [onClosed]; the kept files stay, for the cache to trim.
  */
 class ExtractingReader(
@@ -35,7 +39,7 @@ class ExtractingReader(
     /** Entries in the order the archive stores them. */
     private val stored = inner.entries.sortedBy { it.index }
 
-    /** Where in [stored] the pass stopped: entries before it were unpacked. */
+    /** Where in [stored] the pass stopped: entries before it were unpacked, or gone by. */
     private var next = 0
 
     /** Serializes the pass first come, first served: a page for the screen waits for the read under way, never a run of background reads. */
@@ -50,16 +54,41 @@ class ExtractingReader(
         lock.withLock {
             kept(entry)?.let { return it.inputStream().use(block) }
             val at = stored.indexOfFirst { it.index == entry.index }
-            if (at < next) return inner.read(entry, block)
-            while (next <= at) {
-                val e = stored[next]
-                // Kept already by an earlier reader: the pass goes by without writing it again.
-                if (kept(e) == null) keep(e) else inner.read(e) { }
-                next++
+            if (at >= next) {
+                passTo(at)
+            } else {
+                try {
+                    keep(entry)
+                } catch (_: NotWritten) {
+                    // No room for its file: straight from the archive.
+                    return inner.read(entry, block)
+                }
             }
         }
         val file = kept(entry) ?: throw IOException("Could not keep ${entry.path}")
         return file.inputStream().use(block)
+    }
+
+    /** Unpacks the entries from [next] to [at] of [stored] into files, and moves [next] past the last one read. */
+    private fun passTo(at: Int) {
+        var i = next
+        var failed = false
+        while (i <= at) {
+            val e = stored[i]
+            try {
+                // Kept already by an earlier reader: the pass goes by without writing it again.
+                if (kept(e) == null) keep(e) else inner.read(e) { }
+                failed = false
+                next = ++i
+            } catch (x: NotWritten) {
+                throw x.error
+            } catch (x: IOException) {
+                if (i == at || FileFault.chain(x).any { it is RemoteException }) throw x
+                // After a second one in a row, only the entry asked for: each try unpacks from the start, or waits for a share.
+                i = if (failed) at else i + 1
+                failed = true
+            }
+        }
     }
 
     override fun atHand(entry: ArchiveEntry): Boolean = kept(entry) != null
@@ -68,17 +97,35 @@ class ExtractingReader(
 
     private fun kept(entry: ArchiveEntry): File? = fileOf(entry).takeIf { it.isFile }
 
+    /** An entry's file could not be written, for [error]: nothing is told of the entry. */
+    private class NotWritten(val error: IOException) : IOException(error)
+
+    private inline fun <T> writing(call: () -> T): T = try {
+        call()
+    } catch (e: IOException) {
+        throw NotWritten(e)
+    }
+
     /** Unpacks [entry] into its file, written aside and renamed once whole. */
     private fun keep(entry: ArchiveEntry) {
         dir.mkdirs()
         val target = fileOf(entry)
         val part = File(dir, "${entry.index}.part")
         try {
-            inner.read(entry) { input -> part.outputStream().use { input.copyTo(it) } }
+            inner.read(entry) { input ->
+                writing { part.outputStream() }.use { out ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        writing { out.write(buffer, 0, n) }
+                    }
+                }
+            }
             unpacked++
             if (!part.renameTo(target)) {
                 target.delete()
-                if (!part.renameTo(target)) throw IOException("Could not keep ${entry.path}")
+                if (!part.renameTo(target)) throw NotWritten(IOException("Could not keep ${entry.path}"))
             }
         } finally {
             part.delete()

@@ -6,6 +6,7 @@
 //   over the data and the solid entry after it is refused; with the option unset again, skipping unpacks.
 // - Solid RAR 4 behind a stored entry (built from the solid file): the first compressed entry,
 //   flagged solid, starts the stream; flagged solid as an archive's first entry, it is refused.
+// - A stored entry (RAR 4 and 5) with a damaged byte fails; the entry after it still reads.
 // Argument: the test files' folder.
 #include <archive.h>
 #include <archive_entry.h>
@@ -203,6 +204,35 @@ static Buffer first_flagged_solid(Buffer solid, int stored_first, const unsigned
     return b;
 }
 
+// One byte of the stored data in in, damaged: entry i of names fails, and the one after it, if any, reads.
+static void damaged_stored(const char *label, Buffer in, const unsigned char *data, size_t data_size,
+                           const char *const *names, int count, int i) {
+    size_t at = 0;
+    while (at + data_size <= in.size && memcmp(in.bytes + at, data, data_size) != 0) at++;
+    if (at + data_size > in.size) {
+        CHECK(0, "%s: no stored data", label);
+        return;
+    }
+    // Its first, middle and last byte.
+    for (size_t k = 0; k < 3; k++) {
+        unsigned char *byte = in.bytes + at + k * (data_size - 1) / 2;
+        unsigned long crc;
+        long size;
+        *byte ^= 0x55;
+        struct archive *a = open_rar(in, 0);
+        if (!a) return;
+        CHECK(walk_to(a, names, i, 0), "%s: header %d: %s", label, i, archive_error_string(a));
+        CHECK(read_entry(a, -1, NULL, &crc, &size) == ARCHIVE_FAILED, "%s: the damaged entry read", label);
+        struct archive_entry *e;
+        if (i + 1 < count) {
+            CHECK(archive_read_next_header(a, &e) == ARCHIVE_OK, "%s: the next header: %s", label, archive_error_string(a));
+            CHECK(read_entry(a, -1, NULL, &crc, &size) == 0, "%s: the next entry: %s", label, archive_error_string(a));
+        }
+        archive_read_free(a);
+        *byte ^= 0x55;
+    }
+}
+
 int main(int argc, char **argv) {
     if (argc < 2) return 2;
     const char *dir = argv[1];
@@ -276,6 +306,11 @@ int main(int argc, char **argv) {
     }
     archive_read_free(a);
     skip_to_each("stored first", stored_first, stored_names, 3);
+
+    // Stored data with a damaged byte: RAR 4's text, RAR 5's PNG.
+    static const char *const rar5_names[] = {"testfile.jpg", "testfile.png"};
+    damaged_stored("damaged RAR 4", stored_first, text, sizeof text - 1, stored_names, 3, 0);
+    damaged_stored("damaged RAR 5", rar5, bytes[2][PNG], (size_t) want[PNG].size, rar5_names, 2, 1);
 
     // Flagged solid as the archive's first entry, it continues a stream this archive lacks.
     Buffer solid_first = first_flagged_solid(solid4, 0, NULL, 0);

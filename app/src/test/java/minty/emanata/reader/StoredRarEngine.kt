@@ -19,6 +19,8 @@ import java.util.zip.CRC32
  *   is over 64 MiB fails, and a solid archive is unpacked (read through) to skip an entry, except
  *   a solid RAR 4 opened for listing: its data is jumped over, and reading an entry with the
  *   RAR 4 solid flag (0x0010) after that fails ("RAR solid entry needs the entries before it");
+ * - an entry whose packed data ends before its size ends there, without an error;
+ * - the rest of a RAR 5 file begun in the volume before is passed over;
  * - a RAR 5 redirection has no size and no data: a hard link or a copy is a file, another a link.
  * Unlike libarchive, names come as stored: RAR 4's "\" stays.
  */
@@ -233,6 +235,10 @@ internal class StoredRarEngine : ArchiveEngine {
                     return null
                 }
                 2L -> {
+                    if (flags and 8L != 0L) {
+                        pass(data)
+                        return null
+                    }
                     val fileFlags = r.next()
                     val unpacked = r.next()
                     r.next()

@@ -27,9 +27,10 @@ internal object Rar5Headers {
     private const val HEAD_CRYPT = 4L
     private const val HEAD_END = 5L
 
-    /** Header flags: an extra area follows, a data area follows. */
+    /** Header flags: an extra area follows, a data area follows, the data began in the volume before. */
     private const val EXTRA = 0x0001L
     private const val DATA = 0x0002L
+    private const val SPLIT_BEFORE = 0x0008L
 
     /** File flags: a folder, mtime present, CRC present, size unknown. */
     private const val DIRECTORY = 0x0001L
@@ -50,7 +51,8 @@ internal object Rar5Headers {
 
     /**
      * Every file header of the RAR 5 archive in [channel], in order, until its end block or its
-     * end; those from the header at [from] on when given. Throws [RefusedRar] for an encrypted
+     * end; those from the header at [from] on when given. The rest of a file begun in the volume
+     * before is left out, as libarchive does. Throws [RefusedRar] for an encrypted
      * archive or entry or a file whose dictionary is over [MAX_DICT_BYTES], IOException for a
      * header damaged, or a header or data area cut short; [found] holds the headers read until then.
      */
@@ -107,7 +109,9 @@ internal object Rar5Headers {
                     }
                     val folder = fileFlags and DIRECTORY != 0L
                     if (!folder && dict > MAX_DICT_BYTES) throw RefusedRar("Dictionary over 64 MiB")
-                    found += Header(name, if (fileFlags and SIZE_UNKNOWN != 0L) -1 else unpacked, !folder && !link, at, if (folder) 0 else dict, copyOf)
+                    if (flags and SPLIT_BEFORE == 0L) {
+                        found += Header(name, if (fileFlags and SIZE_UNKNOWN != 0L) -1 else unpacked, !folder && !link, at, if (folder) 0 else dict, copyOf)
+                    }
                 }
             }
             val after = at + 4 + sized.size

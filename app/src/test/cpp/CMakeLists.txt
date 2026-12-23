@@ -59,8 +59,8 @@ target_include_directories(rcas_test PRIVATE "${MAIN}")
 target_compile_options(rcas_test PRIVATE -Wall -Wextra -Werror -O2 -ffp-contract=off)
 add_test(NAME rcas COMMAND rcas_test)
 
-# The libarchive commit the app builds (src/main/cpp/LibarchivePin.cmake), built for the host by
-# its own CMake, nothing optional.
+# The libarchive commit the app builds (src/main/cpp/LibarchivePin.cmake), patched as there, built
+# for the host by its own CMake, nothing optional.
 include("${MAIN}/LibarchivePin.cmake")
 foreach(option TAR CPIO CAT UNZIP TEST INSTALL OPENSSL MBEDTLS NETTLE LIBB2 LZ4 LZO LZMA ZSTD BZip2
         LIBXML2 EXPAT PCREPOSIX PCRE2POSIX CNG ACL XATTR ICONV)
@@ -70,6 +70,7 @@ FetchContent_Declare(
     libarchive
     URL "${LIBARCHIVE_URL}"
     URL_HASH SHA256=${LIBARCHIVE_SHA256}
+    PATCH_COMMAND ${CMAKE_COMMAND} -P "${MAIN}/PatchLibarchive.cmake"
 )
 FetchContent_MakeAvailable(libarchive)
 find_package(ZLIB REQUIRED)

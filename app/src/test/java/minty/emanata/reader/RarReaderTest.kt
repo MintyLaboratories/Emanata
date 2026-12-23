@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.files.FileProblem
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.testing.awaitUntil
 import org.junit.Assert.assertArrayEquals
@@ -387,9 +388,98 @@ class RarReaderTest {
         val rar4 = Fixtures.rar4Bytes(*big).also { it[at] = (it[at] + 1).toByte() }
         RarReader(file(rar4)).use { r ->
             assertEquals(big.size, r.entries.size)
-            assertThrows(IOException::class.java) { r.bytes(1) }
+            assertBroken("01.jpg") { r.bytes(1) }
             assertArrayEquals(big[0].second, r.bytes(0))
             assertArrayEquals(big[2].second, r.bytes(2))
+        }
+    }
+
+    private fun assertBroken(name: String, read: () -> Unit) {
+        val error = assertThrows(FileProblem::class.java) { read() }
+        assertEquals(FileProblem.Kind.BROKEN to name, error.kind to error.name)
+    }
+
+    @Test
+    fun aFailedChannelOrAnUnknownMethodIsNoDamage() {
+        val pages = Array(2) { entry("$it.jpg", Random(it).nextBytes(3 * LibArchive.BLOCK_BYTES)) }
+        for (solid in listOf(false, true)) {
+            val channel = Counting(FileChannel.open(file(Fixtures.rar5Bytes(*pages, solid = solid)).toPath(), StandardOpenOption.READ))
+            RarReader.of(channel).use { r ->
+                // Down partway through an entry, then before its header.
+                val midway = assertThrows(IOException::class.java) {
+                    r.read(r.entries[0]) {
+                        it.read()
+                        channel.down = true
+                        it.readBytes()
+                    }
+                }
+                assertEquals("Read failed", midway.message)
+                assertEquals("Read failed", assertThrows(IOException::class.java) { r.bytes(1) }.message)
+                channel.down = false
+                for (i in pages.indices) assertArrayEquals(pages[i].second, r.bytes(i))
+            }
+        }
+        // Compressed, which the engine here does not read.
+        val compressed = file(javaClass.getResourceAsStream("/rar/testfile.rar5.cbr")!!.use { it.readBytes() })
+        RarReader(compressed).use { r -> assertFalse(assertThrows(IOException::class.java) { r.bytes(0) } is FileProblem) }
+    }
+
+    @Test
+    fun aSolidArchiveIsUnpackedOnceAroundAnOutage() {
+        val pages = Array(12) { entry("%02d.jpg".format(it), Random(it).nextBytes(LibArchive.BLOCK_BYTES)) }
+        val channel = Counting(FileChannel.open(file(Fixtures.rar5Bytes(*pages, solid = true)).toPath(), StandardOpenOption.READ))
+        val dir = tmp.newFolder()
+        ExtractingReader(RarReader.of(channel), dir).use { r ->
+            fun bytes(i: Int) = r.read(r.entries[i]) { it.readBytes() }
+            bytes(0)
+            channel.down = true
+            for (i in 1..4) assertThrows(IOException::class.java) { bytes(i) }
+            channel.down = false
+            assertArrayEquals(pages[8].second, bytes(8))
+            assertEquals((0..8).toSet(), dir.list()!!.map { it.toInt() }.toSet())
+            // Those behind come from their files; the next page unpacks no other again.
+            channel.read = 0
+            for (i in 1..8) assertArrayEquals(pages[i].second, bytes(i))
+            assertEquals(0L, channel.read)
+            assertArrayEquals(pages[9].second, bytes(9))
+            assertTrue("read ${channel.read} bytes", channel.read <= 2 * LibArchive.BLOCK_BYTES)
+        }
+    }
+
+    @Test
+    fun anEntryThatEndsBeforeItsSizeFailsWhenRead() {
+        // libarchive ends a compressed RAR 5 entry cut short without an error, as the engine here ends this one.
+        for (solid in listOf(false, true)) {
+            RarReader(file(Fixtures.rar5Bytes(*big, solid = solid, declared = { if (it == 1) big[1].second.size + 1 else null }))).use { r ->
+                assertBroken("01.jpg") { r.bytes(1) }
+                assertArrayEquals(big[0].second, r.bytes(0))
+                assertArrayEquals(big[2].second, r.bytes(2))
+                // Its first bytes alone read.
+                assertArrayEquals(big[1].second.copyOf(100), r.readHead(r.entries[1], 100))
+            }
+        }
+    }
+
+    @Test
+    fun aVolumeOfASetIsIncomplete() {
+        // Whole pages only, then the rest of a page begun in the volume before, which is not listed.
+        val whole = listOf(
+            Fixtures.rar4Bytes(*big, volume = true),
+            Fixtures.rar5Bytes(*big, volume = true),
+            Fixtures.rar5Bytes(*big, solid = true, volume = true)
+        )
+        for (bytes in whole) {
+            RarReader(file(bytes)).use { r ->
+                assertEquals(big.map { it.first }, r.entries.map { it.path })
+                assertTrue(r.incomplete)
+            }
+        }
+        for (solid in listOf(false, true)) {
+            RarReader(file(Fixtures.rar5Bytes(*big, solid = solid, volume = true, restOf = { if (it == 0) 40_000 else null }))).use { r ->
+                assertEquals(big.drop(1).map { it.first }, r.entries.map { it.path })
+                for (i in r.entries.indices) assertArrayEquals("solid $solid entry $i", big[i + 1].second, r.bytes(i))
+                assertTrue(r.incomplete)
+            }
         }
     }
 
@@ -487,11 +577,15 @@ class RarReaderTest {
         }
     }
 
-    /** [inner], counting the bytes read through it. */
+    /** [inner], counting the bytes read through it; reads fail while [down]. */
     private class Counting(private val inner: SeekableByteChannel) : SeekableByteChannel by inner {
         var read = 0L
+        var down = false
 
-        override fun read(dst: ByteBuffer): Int = inner.read(dst).also { if (it > 0) read += it }
+        override fun read(dst: ByteBuffer): Int {
+            if (down) throw IOException("Read failed")
+            return inner.read(dst).also { if (it > 0) read += it }
+        }
     }
 
     /**

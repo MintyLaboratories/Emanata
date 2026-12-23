@@ -1,7 +1,7 @@
 # libarchive's RAR readers (4 and 5, its own BSD implementations; no UnRAR code), built from
-# the pinned commit of its fork (LibarchivePin.cmake) in a library of its own (archivejni,
-# archive_jni.c). No other formats, filters, crypto library or iconv: encrypted RAR entries are
-# refused.
+# the pinned commit of its fork (LibarchivePin.cmake), patched to check stored entries too
+# (PatchLibarchive.cmake), in a library of its own (archivejni, archive_jni.c). No other
+# formats, filters, crypto library or iconv: encrypted RAR entries are refused.
 include("${CMAKE_CURRENT_LIST_DIR}/LibarchivePin.cmake")
 
 # Only the sources are used: SOURCE_SUBDIR names a folder without a build of its own, so
@@ -12,6 +12,7 @@ FetchContent_Declare(
     URL_HASH SHA256=${LIBARCHIVE_SHA256}
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SOURCE_SUBDIR contrib/android/include
+    PATCH_COMMAND ${CMAKE_COMMAND} -P "${CMAKE_CURRENT_LIST_DIR}/PatchLibarchive.cmake"
 )
 FetchContent_MakeAvailable(libarchive)
 

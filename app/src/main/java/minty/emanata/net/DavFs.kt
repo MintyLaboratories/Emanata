@@ -210,6 +210,11 @@ class DavFs(
         change(request(urlOf(path, folder)).delete(), path, 200, 204)
     }
 
+    override fun removeFile(path: String) {
+        require(path.isNotEmpty()) { "Not deleting the share" }
+        change(request(urlOf(path, folder = false)).delete(), path, 200, 204)
+    }
+
     /**
      * COPY of one file, waited on as long as copying its size at [SLOWEST_COPY_BYTES_PER_MS]
      * takes, beyond [CHANGE_WAIT_MS]: the server answers only once done. False when the

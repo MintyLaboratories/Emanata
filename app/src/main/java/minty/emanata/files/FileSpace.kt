@@ -61,6 +61,9 @@ interface FileSpace {
     /** Deletes the file, link or empty folder [path]; fails on a folder with anything inside. */
     fun remove(path: String)
 
+    /** As [remove], for [path] just found to be a file and no link: a share is not asked again what it is. */
+    fun removeFile(path: String) = remove(path)
+
     /** Deletes [path], left behind by a failure: tried even while its share counts as unreachable. */
     fun discard(path: String) = delete(path)
 
@@ -200,6 +203,8 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
     override fun delete(path: String) = Remotes.delete(path)
 
     override fun remove(path: String) = Remotes.remove(path)
+
+    override fun removeFile(path: String) = Remotes.removeFile(path)
 
     override fun discard(path: String) = Remotes.discard(path)
 

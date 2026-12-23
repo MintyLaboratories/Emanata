@@ -131,6 +131,7 @@ internal class LiveShareJobsTest(private val server: LiveServer) {
         override fun rename(from: String, to: String) = step("rename").let { fs.rename(from, to) }
         override fun delete(path: String) = step("delete").let { fs.delete(path) }
         override fun remove(path: String) = step("remove ${path.substringAfterLast('/')}").let { fs.remove(path) }
+        override fun removeFile(path: String) = step("remove ${path.substringAfterLast('/')}").let { fs.removeFile(path) }
     }
 
     /** Reaches the server's shares anew, `books` at [port]. */

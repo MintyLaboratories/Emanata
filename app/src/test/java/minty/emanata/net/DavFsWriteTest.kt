@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.files.Transfer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -137,6 +138,21 @@ class DavFsWriteTest {
         } catch (e: RemoteException) {
             assertEquals(RemoteException.Reason.MISSING, e.reason)
         }
+    }
+
+    /** Looked at as it is found, once read, and before it goes. */
+    @Test
+    fun aFileMovedOffTheShareIsNotAskedForAgainToBeDeleted() {
+        File(dir, "a.cbz").writeBytes(ByteArray(5_000) { it.toByte() })
+        Remotes.serve(listOf(server.share())) { fs }
+        try {
+            val moved = Transfer().run("/net/d1/a.cbz", tmp.newFolder("device").path, "a.cbz", move = true, replace = false)
+            assertEquals(5_000L, File(moved.path).length())
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+        assertFalse(File(dir, "a.cbz").exists())
+        assertEquals(listOf("PROPFIND", "GET", "PROPFIND", "PROPFIND", "DELETE"), server.requests.map { it.method })
     }
 
     @Test

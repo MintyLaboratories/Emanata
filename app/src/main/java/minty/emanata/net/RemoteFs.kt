@@ -91,6 +91,9 @@ interface RemoteFs : Closeable {
     /** Deletes the file, link or empty folder [path]; fails on a folder with anything inside. */
     fun remove(path: String): Unit = throw readOnly()
 
+    /** As [remove], for [path] just found to be a file and no link: not asked again what it is. */
+    fun removeFile(path: String): Unit = remove(path)
+
     /**
      * Copies file [from] to the new file [to] on the server itself, telling [progress] the
      * bytes copied so far; [progress] may throw to stop. False when the server cannot, so

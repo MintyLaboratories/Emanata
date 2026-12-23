@@ -612,6 +612,7 @@ internal class LiveSharesTest(private val server: LiveServer) {
         override fun rename(from: String, to: String) = before("rename").let { space.rename(from, to) }
         override fun delete(path: String) = before("delete").let { space.delete(path) }
         override fun remove(path: String) = before("remove").let { space.remove(path) }
+        override fun removeFile(path: String) = before("remove").let { space.removeFile(path) }
         override fun discard(path: String) = before("discard").let { space.discard(path) }
         override fun peek(path: String, position: Long, count: Int) = before("peek").let { space.peek(path, position, count) }
         override fun setModified(path: String, time: Long) = before("time").let { space.setModified(path, time) }

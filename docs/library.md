@@ -16,6 +16,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 
 - The buttons are Sort, Filter, Favorite (☆/★ for the folder browsed) and Search. The others step aside while searching.
 - Settings → **Toolbar buttons** shows, hides and reorders them (checkboxes and drag handles). A hidden one stays in the menu; a hidden Search is the menu's first item and opens the same search field.
+- Where the toolbar would leave a title under about 18 letters, as on a phone held upright, Sort and Filter share one **Sort & Filter** button. It opens both in one popup, a page each.
 
 ### Recent row
 

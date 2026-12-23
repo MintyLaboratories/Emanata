@@ -3443,7 +3443,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         menuButtons = buttons
         // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
         searchInMenu = ToolbarButton.SEARCH !in buttons
-        for ((order, button) in buttons.withIndex()) addToolbarButton(menu, button, order)
+        val merged = ToolbarRoom.sharesSortAndFilter(buttons, resources.configuration.screenWidthDp, Compact.textScale(resources))
+        if (merged) {
+            menu.add(Menu.NONE, R.id.menu_bar_sort_filter, buttons.indexOfFirst { it in ToolbarRoom.SORT_FILTER }, R.string.menu_sort_filter)
+                .setIcon(R.drawable.ic_sort_filter).setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
+        for ((order, button) in buttons.withIndex()) {
+            if (!merged || button !in ToolbarRoom.SORT_FILTER) addToolbarButton(menu, button, order)
+        }
         if (searchInMenu) addToolbarButton(menu, ToolbarButton.SEARCH, 0)
         reopenSearch(menu)
         return true
@@ -3651,6 +3658,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (searchInMenu) menu.findItem(R.id.menu_search)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_sort)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_filter)?.isVisible = !searching
+        menu.findItem(R.id.menu_bar_sort_filter)?.isVisible = !searching
         menu.findItem(R.id.menu_bar_favorite)?.apply {
             val dir = currentDir
             val favorite = dir != null && library.isFavoriteFolder(dir.absolutePath)
@@ -3783,6 +3791,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             R.id.menu_grid -> toggleGrid()
             R.id.menu_sort, R.id.menu_bar_sort -> showSortDialog()
             R.id.menu_filter, R.id.menu_bar_filter -> TabDialogFragment.show(this, TabDialogFragment.Kind.FILTER, tabName())
+            R.id.menu_bar_sort_filter -> TabDialogFragment.show(this, TabDialogFragment.Kind.SORT_FILTER, tabName())
             R.id.menu_grid_size -> TabViewDialogs.showGridSize(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_density -> TabViewDialogs.showDensity(this, prefs, tabName(), ::showCurrentView)
             R.id.menu_detail -> TabViewDialogs.showDetail(this, prefs, tabName(), ::showCurrentView)

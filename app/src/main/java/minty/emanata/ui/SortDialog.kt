@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -66,17 +65,19 @@ object SortDialog {
 
     /** [tab]'s sort popup, not shown yet; [TabDialogFragment] shows it and keeps it across rotation. Each change is written and [onChange] hears it. */
     fun create(context: Context, prefs: Prefs, tab: String, onChange: () -> Unit = {}): AlertDialog {
-        val content = Content(context, prefs, tab, onChange)
         return AlertDialog.Builder(context)
             .setTitle(R.string.menu_sort)
-            .setView(ScrollView(context).apply { addView(content.root) })
+            .setView(ScrollView(context).apply { addView(content(context, prefs, tab, onChange)) })
             .create()
             .apply { setCanceledOnTouchOutside(true) }
     }
 
+    /** What the popup holds, for [SortFilterDialog] too. */
+    internal fun content(context: Context, prefs: Prefs, tab: String, onChange: () -> Unit): View = Content(context, prefs, tab, onChange).root
+
     private class Content(val context: Context, val prefs: Prefs, val tab: String, val onChange: () -> Unit) {
         private val density = context.resources.displayMetrics.density
-        private val wide = context.resources.configuration.smallestScreenWidthDp >= WIDE_DP
+        private val wide = !Compact.of(context.resources)
         private val byColumn = column()
         private val thenColumn = column()
         private val summary = TextView(context).apply {
@@ -163,11 +164,24 @@ object SortDialog {
             @StringRes label: Int = key?.let { nameOf(it) } ?: R.string.sort_none,
             onTap: () -> Unit
         ): View {
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                minimumHeight = dp(48)
-                setPadding(dp(12), 0, dp(12), 0)
+            val fg = color(
+                if (selected) com.google.android.material.R.attr.colorOnSecondaryContainer
+                else com.google.android.material.R.attr.colorOnSurface
+            )
+            val name = TextView(context).apply {
+                setText(label)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                setTextColor(fg)
+                if (selected) typeface = Typeface.DEFAULT_BOLD
+            }
+            val detail = level?.let {
+                TextView(context).apply {
+                    text = context.getString(directionOf(level)) + if (selected) " $FLIP_MARK" else ""
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setTextColor(if (selected) fg else color(com.google.android.material.R.attr.colorOnSurfaceVariant))
+                }
+            }
+            val row = SortRow(context, name, detail).apply {
                 isEnabled = enabled
                 alpha = if (enabled) 1f else DISABLED_ALPHA
                 isSelected = selected
@@ -176,10 +190,6 @@ object SortDialog {
                     if (level != null) append(", ").append(context.getString(directionOf(level)))
                 }
             }
-            val fg = color(
-                if (selected) com.google.android.material.R.attr.colorOnSecondaryContainer
-                else com.google.android.material.R.attr.colorOnSurface
-            )
             if (selected) {
                 row.background = GradientDrawable().apply {
                     cornerRadius = dp(10).toFloat()
@@ -190,20 +200,6 @@ object SortDialog {
                 context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
                 row.setBackgroundResource(ripple.resourceId)
             }
-            row.addView(TextView(context).apply {
-                setText(label)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-                setTextColor(fg)
-                if (selected) typeface = Typeface.DEFAULT_BOLD
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            if (level != null) {
-                row.addView(TextView(context).apply {
-                    text = context.getString(directionOf(level)) + if (selected) " $FLIP_MARK" else ""
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                    setTextColor(if (selected) fg else color(com.google.android.material.R.attr.colorOnSurfaceVariant))
-                    setPadding(dp(12), 0, 0, 0)
-                })
-            }
             if (enabled) row.setOnClickListener { onTap() }
             return row
         }
@@ -213,8 +209,6 @@ object SortDialog {
         private fun dp(v: Int) = (v * density).toInt()
     }
 
-    /** Screens at least this wide show the two columns side by side. */
-    private const val WIDE_DP = 600
     private const val DISABLED_ALPHA = 0.5f
 
     /** Marks the selected option as flipping when tapped again. */

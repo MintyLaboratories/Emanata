@@ -4,6 +4,8 @@
     <item name="menu_search" type="id" />
     <item name="menu_bar_sort" type="id" />
     <item name="menu_bar_filter" type="id" />
+    <!-- Sort and Filter in one button, in a toolbar out of room. -->
+    <item name="menu_bar_sort_filter" type="id" />
     <item name="menu_bar_favorite" type="id" />
     <item name="toolbar_buttons_list" type="id" />
     <!-- The "Selection menu" setting's list. -->
@@ -62,4 +64,7 @@
     <item name="drop_mark" type="id" />
     <item name="drop_delete" type="id" />
     <item name="drop_folder" type="id" />
+    <item name="crumbs_more" type="id" />
+    <item name="sort_filter_tabs" type="id" />
+    <item name="sort_filter_pages" type="id" />
 </resources>

@@ -535,6 +535,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - The binding is compiled against the headers of the same release (pinned with its SHA-256), and used only when `libjxl.so` reports that release.
 - There is no second copy of libjxl in the APK.
 - Efforts: JPEG transcode and lossless 7, recompressing files already JPEG XL 9.
+- Lossless pages use libjxl's faster-decoding tier 1: about 36% less decode time for 2.6% more size on three comic pages. Very smooth pages grow more, and stay PNG when the JPEG XL is no smaller. JPEG transcodes stay at tier 0, where tier 1 gained too little.
 
 ## Time estimates
 

@@ -447,9 +447,10 @@ EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nDecode(JNIEnv * env
 }
 
 // `pixels` (`channels` interleaved samples of `bits`, 8 or 16 little-endian; 2 and 4 with
-// alpha last) as a lossless JPEG XL at `effort`, in `profile` (nProfile's), else sRGB; null when it fails.
+// alpha last) as a lossless JPEG XL at `effort` and faster-decoding tier `tier` (0-4), in `profile`
+// (nProfile's), else sRGB; null when it fails.
 EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nEncode(
-    JNIEnv * env, jclass clazz, jbyteArray pixels, jint width, jint height, jint channels, jint bits, jbyteArray profile, jint effort)
+    JNIEnv * env, jclass clazz, jbyteArray pixels, jint width, jint height, jint channels, jint bits, jbyteArray profile, jint effort, jint tier)
 {
     (void)clazz;
     if (!ready() || width <= 0 || height <= 0 || channels < 1 || channels > 4 || (bits != 8 && bits != 16)) {
@@ -504,6 +505,7 @@ EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nEncode(
         const JxlPixelFormat format = { (uint32_t)channels, bits == 16 ? JXL_TYPE_UINT16 : JXL_TYPE_UINT8, JXL_LITTLE_ENDIAN, 0 };
         ok = settings != NULL && J(JxlEncoderSetFrameLossless)(settings, JXL_TRUE) == JXL_ENC_SUCCESS &&
              J(JxlEncoderFrameSettingsSetOption)(settings, JXL_ENC_FRAME_SETTING_EFFORT, effort) == JXL_ENC_SUCCESS &&
+             J(JxlEncoderFrameSettingsSetOption)(settings, JXL_ENC_FRAME_SETTING_DECODING_SPEED, tier) == JXL_ENC_SUCCESS &&
              J(JxlEncoderAddImageFrame)(settings, &format, in.data, in.size) == JXL_ENC_SUCCESS;
     }
     if (ok) {

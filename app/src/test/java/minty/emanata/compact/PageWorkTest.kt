@@ -101,6 +101,35 @@ class PageWorkTest {
     }
 
     @Test
+    fun losslessPagesAreEncodedToDecodeFaster() {
+        assertNotNull(work.compact(Png.encode(rgba(gray = true, alpha = false))))
+        assertEquals(listOf(1), jxl.tiers)
+        // A PNG with a color profile, read as stored.
+        val random = Random(5)
+        assertNotNull(work.compact(Png.encode(pixels(3) { random.nextInt() }, "a profile".toByteArray())))
+        assertEquals(listOf(1, 1), jxl.tiers)
+        // A TIFF.
+        work.compact(javaClass.getResourceAsStream("/tiff/rgb-none-strips.tif")!!.use { it.readBytes() })
+        assertEquals(listOf(1, 1, 1), jxl.tiers)
+        // A lossless JPEG XL encoded again, at its higher effort.
+        val lossless = jxl.encode(pixels(3).data, 40, 30, 3, 8, null, PageWork.EFFORT_LOSSLESS)
+        work.compact(lossless)
+        assertEquals(PageWork.EFFORT_RECOMPRESS, jxl.efforts.last())
+        assertEquals(listOf(1, 1, 1, 0, 1), jxl.tiers)
+        // A JPEG's transcode asks for none.
+        assertNotNull(work.compact(jpeg))
+        assertEquals(5, jxl.tiers.size)
+    }
+
+    @Test
+    fun aPageLargerForDecodingFasterIsKept() {
+        val png = Png.encode(rgba(gray = true, alpha = false))
+        jxl.tierGrowth = png.size
+        assertNull(work.compact(png))
+        assertEquals(listOf(1), jxl.tiers)
+    }
+
+    @Test
     fun theMemoryAPageTakesCountsItsPixels() {
         assertEquals(jpeg.size * 3L, work.memoryFor(jpeg))
         val png = Png.encode(pixels(3))

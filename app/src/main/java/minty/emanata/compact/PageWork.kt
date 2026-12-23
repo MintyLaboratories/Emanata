@@ -35,8 +35,8 @@ interface PlatformImages {
 }
 
 /**
- * Each page made anew, or left alone (null). [compact]: the smallest page without a
- * pixel changed, kept only when smaller. [compatible]: a page in a format few readers
+ * Each page made anew, or left alone (null). [compact]: a small page that decodes fast,
+ * without a pixel changed, kept only when smaller. [compatible]: a page in a format few readers
  * open (JPEG XL, AVIF, HEIF, TIFF, JPEG 2000) as one every reader opens. Every page made losslessly is
  * checked before it is kept: a JPEG rebuilt byte for byte, or the pixels decoded back the same.
  */
@@ -140,9 +140,9 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         return if (jxl.reconstruct(out)?.contentEquals(jpeg) == true) Made(out, "jxl") else null
     }
 
-    /** [pixels] in [profile] (sRGB when null) as lossless JPEG XL, kept once it decodes back the same. */
+    /** [pixels] in [profile] (sRGB when null) as lossless JPEG XL that decodes fast ([TIER_LOSSLESS]), kept once it decodes back the same. */
     private fun lossless(pixels: Pixels, profile: ByteArray?, effort: Int): Made? {
-        val out = jxl.encode(pixels.data, pixels.width, pixels.height, pixels.channels, pixels.bits, profile, effort) ?: return null
+        val out = jxl.encode(pixels.data, pixels.width, pixels.height, pixels.channels, pixels.bits, profile, effort, TIER_LOSSLESS) ?: return null
         val back = jxl.decode(out, pixels.channels, pixels.bits) ?: return null
         return if (back.contentEquals(pixels.data)) Made(out, "jxl") else null
     }
@@ -302,6 +302,9 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         const val EFFORT_LOSSLESS = 7
         const val EFFORT_REPACK = 9
         const val EFFORT_RECOMPRESS = 9
+
+        /** libjxl's faster-decoding tier of lossless pages: about a third less decode time for a few percent more size. */
+        const val TIER_LOSSLESS = 1
 
         /** WebP quality of a lossy page made compatible: very high, the smallest that shows no loss in comparisons. */
         const val LOSSY_QUALITY = 90

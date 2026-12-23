@@ -41,6 +41,12 @@ class FakeJxl : JxlCodec {
     /** Efforts asked for, in order. */
     val efforts = ArrayList<Int>()
 
+    /** Faster-decoding tiers asked for, in order; none for a transcode. */
+    val tiers = ArrayList<Int>()
+
+    /** Bytes every encoded file grows by at a tier above 0. */
+    var tierGrowth = 0
+
     /** Channels of the pixels encoded, in order. */
     val channelsEncoded = ArrayList<Int>()
 
@@ -98,11 +104,13 @@ class FakeJxl : JxlCodec {
         return convert(data, info.channels, channels, bits)
     }
 
-    override fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray {
-        val out = codestream('L', width, height, channels, bits, profile == null, pixels)
+    override fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int): ByteArray {
+        // Bytes after the deflated pixels, which reading them leaves alone.
+        val out = codestream('L', width, height, channels, bits, profile == null, pixels) + ByteArray(if (tier > 0) tierGrowth else 0)
         synchronized(this) {
             encodes++
             efforts += effort
+            tiers += tier
             channelsEncoded += channels
             if (profile != null && profile[0] == JxlCodec.PROFILE_ICC) iccs[ByteBuffer.wrap(out)] = profile.copyOfRange(1, profile.size)
         }

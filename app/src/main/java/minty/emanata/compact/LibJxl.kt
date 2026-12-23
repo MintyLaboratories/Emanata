@@ -80,9 +80,11 @@ interface JxlCodec {
 
     /**
      * Lossless JPEG XL of [pixels]: [channels] samples of [bits] per pixel (2 and 4 end
-     * with alpha), in [profile] ([JxlCodec.profile]), sRGB when null, at [effort] (1-9).
+     * with alpha), in [profile] ([JxlCodec.profile]), sRGB when null, at [effort] (1-9) and
+     * libjxl's faster-decoding [tier] (0-4: higher decodes faster and takes more space; no
+     * effect at effort 1).
      */
-    fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray?
+    fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int = 0): ByteArray?
 
     companion object {
         /** The first byte of a [profile] holding an ICC profile, which follows it (`PROFILE_ICC` in jxl_jni.c). */
@@ -130,8 +132,8 @@ object LibJxl : JxlCodec {
 
     override fun decode(jxl: ByteArray, channels: Int, bits: Int, srgb: Boolean): ByteArray? = nDecode(jxl, channels, bits, srgb)
 
-    override fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray? =
-        nEncode(pixels, width, height, channels, bits, profile, effort)
+    override fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int): ByteArray? =
+        nEncode(pixels, width, height, channels, bits, profile, effort, tier)
 
     /**
      * Decodes [jxl], shown [width] x [height], in sRGB into [out]: its rectangle [left]..[right]
@@ -230,5 +232,5 @@ object LibJxl : JxlCodec {
     ): Int
 
     @JvmStatic
-    private external fun nEncode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray?
+    private external fun nEncode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int): ByteArray?
 }

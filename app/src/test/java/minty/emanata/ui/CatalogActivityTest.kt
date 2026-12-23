@@ -163,6 +163,7 @@ class CatalogActivityTest {
         repeat(3) { grid.scrollToPosition(49); grid.scrollBy(0, 1) }
         idleUntil("the second page") { titles().size == 100 }
         settle()
+        assertEquals("the end is far again", 2, archive.queries.count { "mediatype:texts" in it.first })
         grid.scrollToPosition(99)
         idleUntil("the last page") { titles().size == 120 }
         settle()

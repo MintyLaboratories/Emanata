@@ -200,9 +200,9 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         })
     }
 
-    /** Asks for the next page once the last rows come into view. */
+    /** Asks for the next page once the last rows come into view; not while a page's rows are still on their way in. */
     private fun goOn() {
-        if (shown === model.top && layout.findLastVisibleItemPosition() >= adapter.itemCount - 1 - 2 * layout.spanCount) model.more()
+        if (adapter.settled && shown === model.top && layout.findLastVisibleItemPosition() >= adapter.itemCount - 1 - 2 * layout.spanCount) model.more()
     }
 
     private fun setUpTops() {

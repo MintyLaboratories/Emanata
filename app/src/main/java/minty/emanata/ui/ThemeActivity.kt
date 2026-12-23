@@ -127,6 +127,7 @@ class ThemeActivity : ThemedActivity() {
         }
         setUpMode()
         show()
+        background.followAdding()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

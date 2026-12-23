@@ -389,10 +389,7 @@ internal class LiveShareJobsTest(private val server: LiveServer) {
     private fun assertPutRight(what: String, where: String, outcome: FileWork.Outcome) {
         ShareUpload.stopped()
         fun visible() = names().none { it.startsWith('~') || it.startsWith('.') }
-        ShareUpload.recover(ShareUpload.journalIn(context), FileSpaces.of(shelf), shelf, names())
-        // Samba keeps a deleted file until it misses the connection that wrote it.
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (!visible() && System.nanoTime() < end) Thread.sleep(100)
+        LiveServer.putRight(ShareUpload.journalIn(context), shelf, ::visible)
         assertTrue("$where: ${names()}", visible())
         if (what == "embed") {
             assertEquals(where, listOf("Book.cbz"), names())

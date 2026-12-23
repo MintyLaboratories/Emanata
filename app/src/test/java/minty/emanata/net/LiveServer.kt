@@ -1,5 +1,8 @@
 package minty.emanata.net
 
+import minty.emanata.files.FileSpaces
+import minty.emanata.files.ShareUpload
+import minty.emanata.files.UploadJournal
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -51,6 +54,24 @@ internal class LiveServer(val name: String, private val address: URI?) {
             require(address.host == "127.0.0.1") { "Only servers on 127.0.0.1" }
             LiveServer(it.substringBefore('='), address)
         }.ifEmpty { listOf(LiveServer("none", null)) }
+
+        /**
+         * Puts right what uploads left in folder [dir], as each listing of it does, until it is [tidy], for 10 s at
+         * most: Samba keeps a deleted file until it misses the connection that wrote it. While the [journal]
+         * still waits for an upload not found, for [LATE_MS] at least: rclone stores one cut off a moment later.
+         */
+        fun putRight(journal: UploadJournal, dir: String, tidy: () -> Boolean) {
+            val start = System.nanoTime()
+            fun passed(ms: Long) = System.nanoTime() - start > TimeUnit.MILLISECONDS.toNanos(ms)
+            while (true) {
+                ShareUpload.recover(journal, FileSpaces.of(dir), dir, Remotes.list(dir).map { it.name })
+                if (tidy() && (journal.entries().isEmpty() || passed(LATE_MS)) || passed(10_000)) return
+                Thread.sleep(50)
+            }
+        }
+
+        /** Well over the 130 ms at most seen until rclone showed an upload cut off. */
+        private const val LATE_MS = 500L
     }
 }
 

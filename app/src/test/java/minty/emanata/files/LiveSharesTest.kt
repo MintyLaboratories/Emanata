@@ -556,10 +556,7 @@ internal class LiveSharesTest(private val server: LiveServer) {
         assertOneWhole(where)
         if (result.isSuccess) assertArrayEquals(where, new, bytes("$shelf/Book.cbz"))
         ShareUpload.stopped()
-        ShareUpload.recover(journal, FileSpaces.of(shelf), shelf, names())
-        // Samba keeps a deleted file until it misses the connection that wrote it.
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (names() != listOf("Book.cbz") && System.nanoTime() < end) Thread.sleep(100)
+        LiveServer.putRight(journal, shelf) { names() == listOf("Book.cbz") }
         assertEquals(where, listOf("Book.cbz"), names())
         assertTrue(where, bytes("$shelf/Book.cbz").let { it.contentEquals(old) || it.contentEquals(new) })
         ShareUpload.recover(journal, FileSpaces.of(shelf), shelf, names(), System.currentTimeMillis() + ShareUpload.FORGET_MS + 1)

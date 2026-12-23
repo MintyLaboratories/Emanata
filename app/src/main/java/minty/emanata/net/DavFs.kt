@@ -333,8 +333,8 @@ class DavFs(
             // No WebDAV there.
             405, 501 -> RemoteException(RemoteException.Reason.NO_SHARE, message)
             502, 503, 504 -> RemoteException(RemoteException.Reason.UNREACHABLE, message)
-            408, 429, in 500..599 -> if (top) RemoteException(RemoteException.Reason.UNREACHABLE, message) else IOException(message)
-            else -> IOException(message)
+            408, 429, in 500..599 -> if (top) RemoteException(RemoteException.Reason.UNREACHABLE, message) else ServerFailure(message)
+            else -> ServerFailure(message)
         }
     }
 

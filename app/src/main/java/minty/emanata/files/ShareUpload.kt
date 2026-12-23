@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.VisibleForTesting
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
+import minty.emanata.net.ServerFailure
 import minty.emanata.util.FileUtils
 import minty.emanata.util.HiddenNames
 import java.io.File
@@ -269,7 +270,7 @@ class ShareUpload(
             } catch (e: Throwable) {
                 val taken = e is ChangeRefused && e.why == ChangeRefused.Why.TAKEN
                 if (!taken) {
-                    putRight(space, entry)
+                    unmake(space, entry, answered = isAnswer(e))
                     throw e
                 }
                 // Not made by this app: never touched.
@@ -305,6 +306,18 @@ class ShareUpload(
     private fun release(entry: UploadJournal.Entry) {
         synchronized(busy) { busy -= entry.part }
     }
+
+    /**
+     * Deletes what failing to make [entry] left. Not found, it is left to [recover] unless the server
+     * [answered]: some store what they got of a file only after its connection dropped.
+     */
+    private fun unmake(space: FileSpace, entry: UploadJournal.Entry, answered: Boolean) {
+        val over = settled { delete(space.insisting(), entry) || answered }
+        if (over == true) drop(entry) else release(entry)
+    }
+
+    /** Whether [e] is a server's answer: it is done with the request. */
+    private fun isAnswer(e: Throwable) = e is ChangeRefused || e is ServerFailure || e is RemoteException && e.reason in ANSWERS
 
     /** Puts right what [entry] left ([settle]), trying again after each of [WAITS_MS]; null when the share did not let it, leaving it to [recover]. */
     private fun putRight(space: FileSpace, entry: UploadJournal.Entry): Outcome? {
@@ -346,6 +359,9 @@ class ShareUpload(
 
         /** Names tried for one upload while other devices take each just before it. */
         private const val NAME_TRIES = 20
+
+        /** What [RemoteException]s tell a server's answer. */
+        private val ANSWERS = setOf(RemoteException.Reason.DENIED, RemoteException.Reason.MISSING, RemoteException.Reason.NO_SHARE)
 
         /** Waits before each try to put right what a failure left. */
         private val WAITS_MS = longArrayOf(0, 1_000, 4_000)
@@ -441,21 +457,22 @@ class ShareUpload(
             return Outcome.OLD
         }
 
-        /** Deletes [entry]'s upload, whole or cut off, unless another file has its name. */
-        private fun delete(space: FileSpace, entry: UploadJournal.Entry) {
-            val there = space.stat(entry.part) ?: return
-            if (there.isDirectory || there.isLink || there.size > entry.content.length) return
+        /** Deletes [entry]'s upload, whole or cut off, unless another file has its name; false when nothing has it. */
+        private fun delete(space: FileSpace, entry: UploadJournal.Entry): Boolean {
+            val there = space.stat(entry.part) ?: return false
+            if (there.isDirectory || there.isLink || there.size > entry.content.length) return true
             if (there.size != 0L) {
                 val head = entry.content.head
                 // One byte more than a short book has tells a longer file of unknown size.
                 val found = space.peek(entry.part, 0, head.size + if (entry.content.length == head.size.toLong()) 1 else 0)
-                if (found.size > head.size || !found.contentEquals(head.copyOf(found.size))) return
+                if (found.size > head.size || !found.contentEquals(head.copyOf(found.size))) return true
             }
             try {
                 space.discard(entry.part)
             } catch (e: RemoteException) {
                 if (e.reason != RemoteException.Reason.MISSING) throw e
             }
+            return true
         }
 
         /** True when the file at [path] is [content]: by its length and both ends. */

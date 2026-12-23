@@ -974,7 +974,7 @@ class SmbFs(private val share: Share) : RemoteFs {
                 // A folder where a new file was to go counts as a taken name too.
                 NtStatus.STATUS_OBJECT_NAME_COLLISION, NtStatus.STATUS_FILE_IS_A_DIRECTORY -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
                 NtStatus.STATUS_OBJECT_NAME_INVALID, NtStatus.STATUS_NAME_TOO_LONG -> Known(ChangeRefused(ChangeRefused.Why.BAD_NAME, e.message))
-                else -> Known(IOException(e.message, e))
+                else -> Known(ServerFailure(e.message, e))
             }
         }
         // Transport failures, timeouts and refused connections: the host is gone or the link dropped.

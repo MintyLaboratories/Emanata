@@ -469,6 +469,32 @@ class FileActionsEmbedTest {
     }
 
     @Test
+    fun aChoiceMadeAfterTheRotationEndsAConvertSheetsAnswers() {
+        val changes = listOf<(File) -> Unit>(
+            { library.setBookLayout(ref(it), FolderLayout.Frozen(ReaderLayout(dir = ReaderLayout.DIR_LTR))) },
+            { library.setCoverPage(ref(it), 2) }
+        )
+        val offered = changes.mapIndexed { n, change ->
+            val books = (1..2).map { book("$n$it.cbz", 50 + 2 * n + it) }
+            val paths = books.map { it.absolutePath }
+            actions.rebuild(paths, FileJobs.Rebuild.REPACK)
+            val first = review(latest())
+            first.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
+            first.confirm()
+            awaitEmbed(first)
+            turn()
+            change(books[0])
+            actions.rebuild(paths, FileJobs.Rebuild.REPACK)
+            val sheet = latest()
+            assertFalse(sheet.box().isChecked)
+            val again = review(sheet)
+            assertEquals(context.getString(R.string.embed_title_of, 1, 2), titleOf(again))
+            again.findViewById<RadioGroup>(R.id.embed_direction)!!.checkedRadioButtonId to again.findViewById<View>(R.id.embed_cover)!!.visibility
+        }
+        assertEquals(listOf(R.id.embed_ltr to View.GONE, R.id.embed_none to View.VISIBLE), offered)
+    }
+
+    @Test
     fun aConvertSheetCanceledForgetsItsAnswers() {
         val paths = (1..2).map { book("$it.cbz", 40 + it).absolutePath }
         actions.rebuild(paths, FileJobs.Rebuild.REPACK)

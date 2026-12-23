@@ -779,6 +779,9 @@ class Library(context: Context) {
     }
 
     // ---------------- embedded data ----------------
+    /** The documents a book's embedded choices come from ([minty.emanata.meta.EmbedChoices]) as stored now: the same while none in them changed. */
+    fun embedDocuments(): List<String?> = EMBED_KEYS.map { sp.getString(it, null) }
+
     /** True once book [id]'s embedded Emanata data was read into the library ([setEmbedSeeded]): it is not read in again. */
     fun embedSeeded(id: BookId): Boolean = embeddedRow(id) != null
 
@@ -1585,6 +1588,9 @@ class Library(context: Context) {
 
         /** Documents kept by folder path, re-pointed when the app moves a folder. */
         private val FOLDER_KEYS = listOf(KEY_SERIES, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_AI_KIND_FOLDERS, KEY_DROP_FOLDERS, KEY_AI_FOLDERS, KEY_AI_DECLINED)
+
+        /** What [embedDocuments] gives. */
+        private val EMBED_KEYS = listOf(KEY_SERIES, KEY_BOOK_LAYOUTS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_FIRST_ALONE, KEY_HIDDEN)
 
         /** Lists of book IDs. */
         private val ID_LIST_KEYS = listOf(KEY_READ, KEY_IGNORE_SEAMS, KEY_NO_REPACK)

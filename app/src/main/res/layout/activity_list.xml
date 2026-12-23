@@ -109,26 +109,36 @@
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:textColor="?attr/colorOnSecondaryContainer" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/calibration_banner_skip"
-                style="@style/Widget.Material3.Button.TextButton"
+            <!-- Under the text in a narrow window. -->
+            <LinearLayout
+                android:id="@+id/calibration_banner_actions"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/calibration_banner_skip" />
+                android:layout_gravity="end|center_vertical"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/calibration_banner_later"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/calibration_banner_later" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/calibration_banner_skip"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/calibration_banner_skip" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/calibration_banner_start"
-                style="@style/Widget.Material3.Button.TextButton"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/calibration_banner_start" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/calibration_banner_later"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/calibration_banner_later" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/calibration_banner_start"
+                    style="@style/Widget.Material3.Button.TextButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/calibration_banner_start" />
+            </LinearLayout>
         </LinearLayout>
 
     </com.google.android.material.appbar.AppBarLayout>

@@ -133,12 +133,15 @@ open class App : Application() {
      */
     private fun cleanCaches() {
         runCatching { ModelImports.tidyAtStart(ModelStore.of(this)) }.onSuccess { job -> background("model-tidy") { runBlocking { job.join() } } }
+        val started = System.currentTimeMillis()
         background("cache-cleanup") {
+            // Only those older than this process: newer ones are a conversion's under way.
+            runCatching { Compactor.clearLeft(this, before = started) }
             runCatching {
                 // Only files that are clearly stale: one may be written while this thread runs.
                 val cutoff = System.currentTimeMillis() - STALE_MS
-                for (dir in TEMP_DIRS.map { File(cacheDir, it) } + Compactor.scratchIn(this)) {
-                    dir.listFiles()?.filter { it.lastModified() < cutoff }
+                for (dir in TEMP_DIRS) {
+                    File(cacheDir, dir).listFiles()?.filter { it.lastModified() < cutoff }
                         ?.forEach { FileUtils.deleteTree(it) }
                 }
                 Thumbs.trim(this)

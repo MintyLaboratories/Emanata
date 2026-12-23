@@ -3,6 +3,7 @@ package minty.emanata.data
 import android.content.Context
 import minty.emanata.ai.ProcessedStore
 import minty.emanata.catalog.CatalogThumbs
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.NewPages
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.net.FileEnds
@@ -22,7 +23,7 @@ import java.io.File
 /**
  * What the app keeps that it can make again ("Clear cache"): covers, page previews, pages
  * processed by AI, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share
- * listings, online catalogs' covers, copies of nested archives, finished pages of books being upscaled and what the similar-books search read of books. Library data (favorites, read marks, history,
+ * listings, online catalogs' covers, copies of nested archives, finished pages of books being upscaled, work files of conversions the app was stopped in and what the similar-books search read of books. Library data (favorites, read marks, history,
  * bookmarks, hidden pages, books' own settings) is never part of it, nor is where the index
  * found the books it is kept for: deleting one copy of such a book asks for the others.
  */
@@ -49,12 +50,12 @@ object BookCaches {
         val app = context.applicationContext
         val files = DATABASES.flatMap { db -> listOf(db, "$db-journal", "$db-wal").map { app.getDatabasePath(it) } }
         val loose = files + SimilarStore.fileIn(app.cacheDir)
-        return dirs(app).sumOf { CacheFiles.bytesUnder(it) } + loose.filter { it.isFile }.sumOf { CacheFiles.onDisk(it) }
+        return dirs(app).sumOf { CacheFiles.bytesUnder(it) } + loose.filter { it.isFile }.sumOf { CacheFiles.onDisk(it) } + Compactor.leftBytes(app)
     }
 
     /**
      * Deletes everything cached; copies in use now (an open book's network copy or nested
-     * archives, a running job's upscaled pages) stay until let go. Each is made again when next needed. Blocking.
+     * archives, a running job's upscaled pages and work files) stay until let go. Each is made again when next needed. Blocking.
      */
     fun clear(context: Context) {
         val app = context.applicationContext
@@ -74,6 +75,7 @@ object BookCaches {
         CatalogThumbs.dirIn(cacheDir).deleteRecursively()
         NestedArchives.trim(NestedArchives.dirIn(cacheDir), maxBytes = 0)
         UpscaledPages.clear(UpscaledPages.dirIn(app))
+        Compactor.clearLeft(app)
         SimilarStore.of(cacheDir).clear()
     }
 

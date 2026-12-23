@@ -4,6 +4,7 @@ import android.app.Activity
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.compact.Compactor
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -134,7 +135,7 @@ class AppTest {
     }
 
     @Test
-    fun startDeletesWhatAConversionLeftUnlessItIsNew() {
+    fun startDeletesWhatAConversionLeftAndExpiredPages() {
         val go = CountDownLatch(1)
         App.startGate = { name -> if (name == "cache-cleanup") go.await() }
         try {
@@ -144,12 +145,23 @@ class AppTest {
                 File(this, "0").writeBytes(ByteArray(8))
             }
             val old = left("book-1")
-            assertTrue(old.setLastModified(System.currentTimeMillis() - 60L * 60 * 1000))
+            // The app opened again at once.
+            assertTrue(old.setLastModified(System.currentTimeMillis() - 60_000))
+            // One that started since.
             val new = left("book-2")
+            fun page(name: String, age: Long) = File(UpscaledPages.dirIn(app), name).apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(8))
+                assertTrue(setLastModified(System.currentTimeMillis() - age))
+            }
+            val expired = page("a-0.jxl", UpscaledPages.KEEP_MS + 60_000)
+            val kept = page("b-0.jxl", 60_000)
             go.countDown()
             app.onTerminate()
             assertFalse(old.exists())
             assertTrue(File(new, "0").exists())
+            assertFalse(expired.exists())
+            assertTrue(kept.exists())
         } finally {
             go.countDown()
             App.startGate = {}

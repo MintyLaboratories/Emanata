@@ -313,6 +313,12 @@ object FileWork {
     /** True while an operation waits or runs. */
     val busy: Boolean get() = state.value.any { it.outcome == null }
 
+    /** Runs [block] unless an operation waits or runs; one started meanwhile waits for it, so it is to be brief. */
+    @Synchronized
+    fun whileIdle(block: () -> Unit) {
+        if (!busy) block()
+    }
+
     /** The operation under way, if any. */
     val current: Status? get() = state.value.firstOrNull { it.running }
 

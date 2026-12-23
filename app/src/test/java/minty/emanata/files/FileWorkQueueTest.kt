@@ -230,6 +230,23 @@ class FileWorkQueueTest {
     }
 
     @Test
+    fun whatIsForWhenNoneRunsIsLeftWhileOneWaitsOrRuns() {
+        var times = 0
+        FileWork.whileIdle { times++ }
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "a") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        FileWork.whileIdle { times++ }
+        assertEquals(1, times)
+        go.release()
+        awaitUntil("it to end") { !FileWork.busy }
+        FileWork.whileIdle { times++ }
+        assertEquals(2, times)
+    }
+
+    @Test
     fun howFarCountsItemsDoneAndTheBytesOfTheCurrentOne() {
         val one = FileWork.Status(FileWork.Kind.COPY, "a", 0)
         assertNull(one.fraction)

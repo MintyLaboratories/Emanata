@@ -3421,8 +3421,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * What to read next in [dir]: the most recently read book if it is unfinished, else the
-     * first unread book after it, else the first unread book. A dropped book counts as read.
+     * What to read next in [dir], and the page it was left at: the most recently read book if
+     * it is unfinished, else the first unread book after it, else the first unread book. A
+     * dropped book counts as read.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = dir.listFiles()
@@ -3435,15 +3436,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
         fun isRead(f: File) = ids[f]?.let { it in done } == true
+        fun pageOf(f: File) = ids[f]?.let { history[it] }?.page ?: 0
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
-            val page = history.getValue(ids.getValue(last)!!).page
+            val page = pageOf(last)
             if (page > 0 && !isRead(last)) return last to page
             books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }
-                ?.let { return it to 0 }
+                ?.let { return it to pageOf(it) }
         }
-        return books.firstOrNull { !isRead(it) }?.let { it to 0 }
+        return books.firstOrNull { !isRead(it) }?.let { it to pageOf(it) }
     }
 
     /** Marks the books directly in [dir] read or unread once confirmed; either replaces their read marks. */

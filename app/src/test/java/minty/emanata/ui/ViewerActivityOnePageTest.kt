@@ -145,7 +145,7 @@ class ViewerActivityOnePageTest {
     fun oneTurnForwardOpensTheNextFileWithAutoNextOff() {
         val viewer = launch(images[0])
         viewer.next()
-        assertOpens(images[1], 0, viewer.opened())
+        assertOpens(images[1], ViewerActivity.KEPT_PAGE, viewer.opened())
         assertEquals(false, viewer.cardShown())
     }
 
@@ -155,7 +155,7 @@ class ViewerActivityOnePageTest {
         val rv = viewer.list()
         val y = rv.height / 2f
         viewer.drag(rv.width * 0.9f, y, rv.width * 0.1f, y)
-        assertOpens(images[1], 0, viewer.opened())
+        assertOpens(images[1], ViewerActivity.KEPT_PAGE, viewer.opened())
     }
 
     @Test
@@ -169,7 +169,7 @@ class ViewerActivityOnePageTest {
         idleUntil("the image at its height") { rv.getChildAt(0)?.height == 384 }
         val x = rv.width / 2f
         viewer.drag(x, rv.height * 0.8f, x, rv.height * 0.2f)
-        assertOpens(images[1], 0, viewer.opened())
+        assertOpens(images[1], ViewerActivity.KEPT_PAGE, viewer.opened())
     }
 
     @Test
@@ -187,7 +187,7 @@ class ViewerActivityOnePageTest {
         assertEquals("at its end", false, rv.canScrollVertically(1))
         assertNull(viewer.opened())
         viewer.drag(x, rv.height * 0.8f, x, rv.height * 0.2f)
-        assertOpens(images[0], 0, viewer.opened())
+        assertOpens(images[0], ViewerActivity.KEPT_PAGE, viewer.opened())
     }
 
     @Test
@@ -204,7 +204,7 @@ class ViewerActivityOnePageTest {
         val after = book("z.cbz", pages = 4)
         val viewer = launch(images[2])
         viewer.next()
-        assertOpens(after, 0, viewer.opened())
+        assertOpens(after, ViewerActivity.KEPT_PAGE, viewer.opened())
     }
 
     @Test
@@ -256,7 +256,7 @@ class ViewerActivityOnePageTest {
         val viewer = launch(single)
         assertEquals(false, viewer.cardShown())
         viewer.next()
-        assertOpens(images[0], 0, viewer.opened())
+        assertOpens(images[0], ViewerActivity.KEPT_PAGE, viewer.opened())
     }
 
     @Test

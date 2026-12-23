@@ -14,8 +14,11 @@ import androidx.test.runner.lifecycle.Stage
 class TestApp : App() {
     override fun onTerminate() {
         val monitor = ActivityLifecycleMonitorRegistry.getInstance()
-        for (stage in OPEN) monitor.getActivitiesInStage(stage).toList().forEach { close(it, stage) }
-        super.onTerminate()
+        try {
+            for (stage in OPEN) monitor.getActivitiesInStage(stage).toList().forEach { close(it, stage) }
+        } finally {
+            super.onTerminate()
+        }
     }
 
     private fun close(screen: Activity, stage: Stage) {

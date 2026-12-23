@@ -37,7 +37,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 - The book opens with its own settings as stored now.
 - Cleared favorites show cleared in its menu.
 
-## Theme, language and file list
+## General
 
 - **Theme** opens the Theme screen; the row shows the theme and appearance ("Infinity · System"). Settings search finds it by the appearances, theme names and key color names.
   - **Appearance:** System / Light / Dark, for any theme.
@@ -55,50 +55,33 @@ After a restore or Clear library data, a book open under Settings opens again at
   - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
   - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance and the background image only.
 - **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
-- **Per-app language:** system or English (Simplified, en-US).
+- **Language:** the system's (default) or English (Simplified, en-US).
+- **[Keep it simple](#keep-it-simple)** (on).
 - **Archive filename charset** (advanced): Auto (default), UTF-8, CP437, Windows-1252, Windows-1251, CP949, Shift_JIS, GBK or Big5. An open book stays on its page when the new names reorder its pages.
-- **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
+
+## Appearance
+
 - **Titles:** [Title display and Shorten repeated prefixes](library.md#title-display).
 - **Show path bar**, **Show status bar in the library** and **Show the list/grid button** (all on).
 - **Buttons and menus:** [Toolbar buttons](library.md#toolbar-buttons), the [list/grid button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
-- **Handedness** (right by default): the side the floating button is on.
+- **Handedness** (right by default): the side the floating button and operation bubbles are on, and the way [Rotate image](reader.md#wide-pages-in-portrait) turns wide pages.
 
-### Library
+## Reader
 
-- [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
-- **Show hidden files** (off).
-- **Show page thumbnails** (on): covers in lists and grids. Off, icons show.
-- [Suggest repacking solid archives](file-operations.md#solid-archives).
-- [Cover shape, Thumbnail fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
-- **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
-- [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
-
-### Search sites
-
-**Search sites** (in Library) lists the websites you can search for a book. Each site has a name and a URL in which `{q}` stands for what you search for, for example `https://example.com/search?q={q}`.
-
-- The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
-- Tap a site to edit or delete it; drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, as in every list with handles); **Add site** adds one at the end.
-- The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked), with no user name before an `@` (in `https://comics.example@other.example/`, the site asked is `other.example`). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
-- The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
-- **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
-- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
-- Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off).
-- Backups include the sites.
-
-### Drop
-
-**Drop** (in Library) is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). Backups include it.
-
-## Reading defaults
-
-- Default reading direction, layout, fit, filter and page gap, and what shows [around the page](reader.md#around-the-page).
+- **Start in fullscreen** (on).
+- **Keep the screen on while reading** (off).
+- **[Resume where I left off](reader.md#resume-where-i-left-off):** Ask (default), Yes or No.
+- **Auto next chapter** (on): the next chapter opens when one ends.
+- **Previous chapter on repeated back:** 2 (default) or 3 backs on a first page open the previous chapter, or none do.
+- **Default reading direction** (left to right), **layout** (paged), **fit mode** (fit screen) and **page filter** (none), **Page gap** (0), and what shows [Around the page](reader.md#around-the-page) (black).
 - **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
 - **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
+- **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
+- **Hide scanner tag pages** (off) at a book's end.
 - **Auto-crop margins** (off).
 - **Per-folder layout** (on): a folder keeps its own direction, or whole layout.
 - **Preload pages:** off, 1, 2 (default), 4 or 6 pages ahead.
-- **Default adjustments** (brightness, contrast, saturation) for every book.
+- **[Auto-scroll](reader.md#auto-scroll) speed:** 3 screen heights per minute by default.
 
 ### Linear-light scaling
 
@@ -116,52 +99,9 @@ All advanced:
 
 **Tall page threshold** (advanced, 1.20 by default): how much taller than the screen's shape a page must be to count as [tall](reader.md#tall-pages).
 
-## Reader
+## Default adjustments
 
-- **Start in fullscreen** (on).
-- **Keep the screen on while reading** (off).
-- Resume where I left off: ask, yes or no.
-- **First page alone** (on by default): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
-- Open the next chapter automatically when a chapter ends.
-- How many backs on a first page open the previous chapter.
-- Hide scanner tag pages at a book's end (off by default; see the reader guide).
-
-### Gestures
-
-- Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
-- **Use volume keys to turn pages** (off).
-- **Swipe vertically to change brightness** (on).
-- Double-tap zoom, and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
-- **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
-
-## Clearing and resetting
-
-Every Clear or Reset asks first.
-
-| Action | What it clears | Notes |
-|---|---|---|
-| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives and the finished pages of an upscale that was stopped | Shows the space the cache takes. All are made again as needed. |
-| **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
-| **Clear reading statistics** | Reading statistics; read marks stay | In Settings → Your data, or in Reading statistics in the library. |
-
-"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
-
-Also available: clear history, clear bookmarks and reset all settings. Resetting settings keeps per-book adjustments and reading progress.
-
-## Network
-
-[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Include network shares in similar search** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
-
-## Battery
-
-Each acts only while Android's battery saver is on. All are on by default.
-
-| Setting | While battery saver is on |
-|---|---|
-| **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
-| **Read fewer pages ahead** | At most one screen is prepared ahead, and nothing is fetched ahead from the network |
-| **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
-| **Pause AI processing** | No new pages are processed. Pages processed before still show |
+**Brightness**, **Contrast** and **Saturation** (all 0) for every book.
 
 ## AI processing
 
@@ -436,7 +376,58 @@ Good to know:
 - The bar leaves after 8 s. A folder left unanswered is asked about again the next time you open the reader.
 - **No**, **Undo**, and **Default** tapped in the reader sheet while the folder has models all mark the folder as not to be asked about. The mark goes with the folder's other data in backups, moves and Clear library data; no other setting shows or removes it. You can still pick models for the folder yourself.
 
-## Optimizing for this device
+## Gestures & controls
+
+- Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
+- **Use volume keys to turn pages** (off).
+- **Swipe vertically to change brightness** (on).
+- **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
+- **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
+
+## Library
+
+- [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
+- **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
+- **Show hidden files** (off).
+- **Show page thumbnails** (on): covers in lists and grids. Off, icons show.
+- [Suggest repacking solid archives](file-operations.md#solid-archives).
+- [Cover shape, Thumbnail fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
+- **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
+- [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
+
+### Search sites
+
+**Search sites** lists the websites you can search for a book. Each site has a name and a URL in which `{q}` stands for what you search for, for example `https://example.com/search?q={q}`.
+
+- The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
+- Tap a site to edit or delete it; drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, as in every list with handles); **Add site** adds one at the end.
+- The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked), with no user name before an `@` (in `https://comics.example@other.example/`, the site asked is `other.example`). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
+- The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
+- **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
+- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
+- Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off).
+- Backups include the sites.
+
+### Drop
+
+**Drop** is what [Drop…](library.md#drop) does unless a folder keeps its own choice: **Mark as Dropped** (default) or **Delete the file**, after **Search for the book to rate it** on one of the enabled search sites (off by default). Backups include it.
+
+## Network
+
+[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Include network shares in similar search** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
+
+## Battery
+
+Each acts only while Android's battery saver is on. All are on by default.
+
+| Setting | While battery saver is on |
+|---|---|
+| **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
+| **Read fewer pages ahead** | At most one screen is prepared ahead, and nothing is fetched ahead from the network |
+| **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
+| **Pause AI processing** | No new pages are processed. Pages processed before still show |
+
+## Performance
 
 At first launch, once the library shows, a full-screen calibration times how fast the device decodes and resizes pages. It keeps the setup that is fast without wasting battery.
 
@@ -469,12 +460,34 @@ The first calibration's screen also asks:
 ### Running it again
 
 - After a system update a banner in the library offers it again ("Optimize for this device (~N s)": Start, Later, Skip).
-- **Settings → Performance → Recalibrate** runs it any time.
+- **Recalibrate** runs it any time.
 
 ### Heat and battery
 
 - Too warm or under 20 % battery, it says so and stops.
 - With battery saver on it offers saver's settings or **Measure anyway**. That measurement is replaced by the next run without saver.
+
+## Your data
+
+- **Reading statistics:** [what they count](library.md#statistics).
+- **Clear reading statistics:** also in Reading statistics in the library. Read marks stay.
+- **Export backup** and **Restore backup:** [what a backup holds](library.md#backup-and-restore), and [what is sealed in it](locations.md#passwords-and-backups).
+- **Forget missing books:** [finds books that are gone](file-operations.md#forget-missing-books) and forgets those you choose.
+
+## Storage & cache
+
+Every Clear or Reset asks first, Clear reading statistics included.
+
+| Action | What it clears | Notes |
+|---|---|---|
+| **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives and the finished pages of an upscale that was stopped | Shows the space the cache takes. All are made again as needed. |
+| **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
+| **Clear all favorites** | Favorites | |
+| **Clear reading history** | History, with the page each book was left on | |
+| **Clear all bookmarks** | Every bookmark in every book | |
+| **Reset all settings** | Settings | Books' own adjustments, reading progress and your own themes stay. |
+
+"Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
 
 ## About
 

@@ -203,7 +203,7 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 |---|---|
 | **Black** (default) | Black |
 | **White** | White |
-| **Theme** | The theme's [background image](settings.md#theme-language-and-file-list), or its background color without one |
+| **Theme** | The theme's [background image](settings.md#general), or its background color without one |
 | **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
 
 - A change shows at once.

@@ -1,0 +1,97 @@
+package minty.emanata.compact
+
+import minty.emanata.net.ChangeRefused
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** Finished pages kept for a job to go on from: found by what made them, never read damaged, let go of in time. */
+class UpscaledPagesTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val dir get() = File(tmp.root, "pages")
+    private val pages by lazy { UpscaledPages(dir) }
+    private val page = ByteArray(500) { it.toByte() }
+
+    @Test
+    fun aPageIsFoundByItsBytesAndWhatMadeItAlone() {
+        val key = pages.keyOf(page, "chain|q90")
+        assertNull(pages.get(key))
+        val put = pages.put(key, byteArrayOf(1, 2, 3))
+        // By another instance, as after the app was stopped.
+        val found = UpscaledPages(dir).get(UpscaledPages(dir).keyOf(page.copyOf(), "chain|q90"))!!
+        assertArrayEquals(byteArrayOf(1, 2, 3), found.bytes)
+        assertEquals(put.file, found.file)
+        assertArrayEquals(found.bytes, found.file.readBytes())
+        assertNull("another chain or quality", pages.get(pages.keyOf(page, "chain|q80")))
+        assertNull("another page", pages.get(pages.keyOf(page.copyOf(499), "chain|q90")))
+        assertNotEquals("the two never run into each other", pages.keyOf("b|c".toByteArray(), "a"), pages.keyOf("c".toByteArray(), "a|b"))
+    }
+
+    @Test
+    fun aHalfWrittenOrDamagedPageIsNeverRead() {
+        val key = pages.keyOf(page, "x")
+        val file = pages.put(key, ByteArray(100) { 7 }).file
+        assertEquals("no other file left", listOf(file), dir.listFiles()!!.toList())
+        file.writeBytes(ByteArray(60) { 7 })
+        assertNull(pages.get(key))
+        assertFalse("gone, to be made again", file.exists())
+        // As if stopped while writing.
+        File(dir, "$key.tmp").writeBytes(ByteArray(40))
+        assertNull(pages.get(key))
+        assertNotNull(pages.put(key, ByteArray(100) { 7 }))
+        assertArrayEquals(ByteArray(100) { 7 }, pages.get(key)!!.bytes)
+    }
+
+    @Test
+    fun aFullDeviceRefusesAPageAndKeepsTheRest() {
+        var free = Long.MAX_VALUE
+        val pages = UpscaledPages(dir) { free }
+        val first = pages.keyOf(page, "a")
+        pages.put(first, ByteArray(100))
+        free = Compactor.SPARE_BYTES + 99
+        val refused = assertThrows(ChangeRefused::class.java) { pages.put(pages.keyOf(page, "b"), ByteArray(100)) }
+        assertEquals(ChangeRefused.Why.FULL, refused.why)
+        assertNotNull(pages.get(first))
+        assertEquals(100L, pages.bytes())
+    }
+
+    @Test
+    fun pagesGoWithTheirBookAndOnceOldAndWithTheCacheButForARunningJob() {
+        val keys = listOf("a", "b", "c").map { pages.keyOf(page, it) }
+        for (k in keys) pages.put(k, ByteArray(10))
+        pages.forget(setOf(keys[0]))
+        assertNull(pages.get(keys[0]))
+        val now = System.currentTimeMillis()
+        dir.listFiles()!!.first { it.name.startsWith(keys[1]) }.setLastModified(now - UpscaledPages.KEEP_MS)
+        UpscaledPages.trim(dir, now)
+        assertNull("a week old", pages.get(keys[1]))
+        assertNotNull(pages.get(keys[2]))
+        UpscaledPages.using { UpscaledPages.clear(dir) }
+        assertNotNull("a job reads it", pages.get(keys[2]))
+        UpscaledPages.clear(dir)
+        assertNull(pages.get(keys[2]))
+        assertEquals(0L, pages.bytes())
+        UpscaledPages.trim(dir)
+    }
+
+    @Test
+    fun aPageUsedAgainIsYoungAgain() {
+        val key = pages.keyOf(page, "a")
+        val file = pages.put(key, ByteArray(10)).file
+        file.setLastModified(1_000)
+        pages.get(key)
+        UpscaledPages.trim(dir)
+        assertTrue(file.exists())
+    }
+}

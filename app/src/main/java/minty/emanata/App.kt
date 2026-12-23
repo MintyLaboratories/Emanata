@@ -13,6 +13,7 @@ import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.UserModels
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
@@ -140,6 +141,7 @@ class App : Application() {
                 PageSizes.trim(PageSizes.dirIn(cacheDir))
                 PageSeams.trim(PageSeams.dirIn(cacheDir))
                 NestedArchives.trim(NestedArchives.dirIn(cacheDir))
+                UpscaledPages.trim(UpscaledPages.dirIn(cacheDir))
                 RemoteCache.trim(RemoteCache.dirIn(cacheDir))
                 Listings.trim(Listings.dirIn(cacheDir))
                 BackgroundImages(this).trim(ThemeStore(this).pictures(), cutoff)

@@ -2,6 +2,7 @@ package minty.emanata.data
 
 import android.content.Context
 import minty.emanata.ai.ProcessedStore
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.net.FileEnds
 import minty.emanata.net.Listings
 import minty.emanata.net.RemoteCache
@@ -16,7 +17,7 @@ import java.io.File
 /**
  * What the app keeps that it can make again ("Clear cache"): covers, page previews, pages
  * processed by AI, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share
- * listings, copies of nested archives and what the similar-books search read of books. Library data (favorites, read marks, history,
+ * listings, copies of nested archives, finished pages of books being upscaled and what the similar-books search read of books. Library data (favorites, read marks, history,
  * bookmarks, hidden pages, books' own settings) is never part of it.
  */
 object BookCaches {
@@ -32,7 +33,8 @@ object BookCaches {
         RemoteCache.dirIn(cacheDir),
         RemoteCache.pagesIn(cacheDir),
         Listings.dirIn(cacheDir),
-        NestedArchives.dirIn(cacheDir)
+        NestedArchives.dirIn(cacheDir),
+        UpscaledPages.dirIn(cacheDir)
     )
 
     /** The bytes the cache takes on disk. Blocking: walks every folder of it. */
@@ -45,7 +47,7 @@ object BookCaches {
 
     /**
      * Deletes everything cached; copies in use now (an open book's network copy or nested
-     * archives) stay until let go. Each is made again when next needed. Blocking.
+     * archives, a running job's upscaled pages) stay until let go. Each is made again when next needed. Blocking.
      */
     fun clear(context: Context) {
         val app = context.applicationContext
@@ -63,6 +65,7 @@ object BookCaches {
         Remotes.clearListings()
         Listings.dirIn(cacheDir).deleteRecursively()
         NestedArchives.trim(NestedArchives.dirIn(cacheDir), maxBytes = 0)
+        UpscaledPages.clear(UpscaledPages.dirIn(cacheDir))
         SimilarStore.of(cacheDir).clear()
     }
 

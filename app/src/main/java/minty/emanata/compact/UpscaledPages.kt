@@ -1,0 +1,109 @@
+package minty.emanata.compact
+
+import minty.emanata.data.FreeSpace
+import minty.emanata.net.ChangeRefused
+import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.zip.CRC32
+
+/**
+ * Finished pages of books being upscaled, kept in [dir] (a cache) until their book is in place
+ * ([forget]), so a job stopped, by whatever, goes on at its first unfinished page. A page is found
+ * by its file's bytes and what made it ([keyOf]): another chain, setting or page finds none.
+ * Each file is named after its own checksum too and put there whole, so a damaged or
+ * half-written one is never read.
+ */
+class UpscaledPages(private val dir: File, private val free: (File) -> Long = FreeSpace::now) {
+    /** A finished page: its [file], holding [bytes]. */
+    class Page(val file: File, val bytes: ByteArray)
+
+    /** The key of the page the image file [page] becomes, made as [recipe] says. */
+    fun keyOf(page: ByteArray, recipe: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update("v$VERSION|${recipe.length}|$recipe|".toByteArray())
+        digest.update(page)
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** The page kept under [key], as just used; null when none is. One that does not read back as it was written goes. */
+    fun get(key: String): Page? {
+        for (file in dir.listFiles { f -> f.name.startsWith("$key-") && f.name.endsWith(SUFFIX) }.orEmpty()) {
+            val bytes = runCatching { file.readBytes() }.getOrNull()
+            if (bytes != null && file.name == nameOf(key, bytes)) {
+                file.setLastModified(System.currentTimeMillis())
+                return Page(file, bytes)
+            }
+            file.delete()
+        }
+        return null
+    }
+
+    /** Keeps [bytes] under [key], on the device before it returns; throws [ChangeRefused] (full) where [Compactor.SPARE_BYTES] would not stay free. */
+    fun put(key: String, bytes: ByteArray): Page {
+        dir.mkdirs()
+        if (free(dir) - bytes.size < Compactor.SPARE_BYTES) throw ChangeRefused(ChangeRefused.Why.FULL)
+        val temp = File(dir, "$key$TEMP")
+        try {
+            FileOutputStream(temp).use { out ->
+                out.write(bytes)
+                out.fd.sync()
+            }
+            val file = File(dir, nameOf(key, bytes))
+            Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            return Page(file, bytes)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    /** Deletes the pages kept under [keys]: their book is in place. */
+    fun forget(keys: Set<String>) {
+        dir.listFiles()?.forEach { if (it.name.substringBefore('-') in keys) it.delete() }
+    }
+
+    /** The bytes its pages take. */
+    fun bytes(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
+
+    private fun nameOf(key: String, bytes: ByteArray) = "$key-%08x$SUFFIX".format(CRC32().apply { update(bytes) }.value)
+
+    companion object {
+        /** Bumped when pages would come out better, so older ones are made again. */
+        const val VERSION = 1
+
+        private const val SUFFIX = ".jxl"
+        private const val TEMP = ".tmp"
+
+        /** How long pages of a job never taken up again are kept. */
+        const val KEEP_MS = 7L * 24 * 60 * 60 * 1000
+
+        /** Jobs reading or writing pages now. */
+        private val jobs = AtomicInteger()
+
+        /** Where the pages of [cacheDir]'s app are kept. */
+        fun dirIn(cacheDir: File): File = File(cacheDir, "upscaled-pages")
+
+        /** Runs [block], a job on the pages: none is cleared meanwhile. */
+        fun <T> using(block: () -> T): T {
+            jobs.incrementAndGet()
+            try {
+                return block()
+            } finally {
+                jobs.decrementAndGet()
+            }
+        }
+
+        /** Deletes from [dir] pages last used [KEEP_MS] ago or more. */
+        fun trim(dir: File, now: Long = System.currentTimeMillis()) {
+            dir.listFiles()?.forEach { if (now - it.lastModified() >= KEEP_MS) it.delete() }
+        }
+
+        /** Deletes every page in [dir], but while a job uses them ([using]). */
+        fun clear(dir: File) {
+            if (jobs.get() == 0) dir.deleteRecursively()
+        }
+    }
+}

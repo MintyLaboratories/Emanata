@@ -702,8 +702,8 @@ class FileActionsShareConvertTest {
         )
         // Folders, which may have gone in part.
         fun packed(vararg left: String) = told(FileWork.Outcome.Done("/net/s1/A.cbz", count = 2, summary = FileWork.Summary(0, originalsKept = left.toList())), FileWork.Kind.PACK)
-        assertEquals("Packed 2 folders; couldn't delete all of A, so what is left is still there beside its new file", packed("A"))
-        assertEquals("Packed 2 folders; couldn't delete all of 2 folders, so what is left is still there beside their new files: A, B", packed("A", "B"))
+        assertEquals("Packed 2 folders; couldn't delete all of A, so what's left is still there beside its new file", packed("A"))
+        assertEquals("Packed 2 folders; couldn't delete all of 2 folders, so what's left is still there beside their new files: A, B", packed("A", "B"))
     }
 
     private companion object {

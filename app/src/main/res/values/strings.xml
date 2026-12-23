@@ -1157,8 +1157,8 @@
     </plurals>
     <!-- %1$s: what was done; %2$d: folders packed, some or all of whose files are still there; %3$s: their names. -->
     <plurals name="pack_folders_kept">
-        <item quantity="one">%1$s; couldn\'t delete all of %3$s, so what is left is still there beside its new file</item>
-        <item quantity="other">%1$s; couldn\'t delete all of %2$d folders, so what is left is still there beside their new files: %3$s</item>
+        <item quantity="one">%1$s; couldn\'t delete all of %3$s, so what\'s left is still there beside its new file</item>
+        <item quantity="other">%1$s; couldn\'t delete all of %2$d folders, so what\'s left is still there beside their new files: %3$s</item>
     </plurals>
     <!-- %1$s: what was done; %2$d: new files; %3$s: a folder on the device. -->
     <plurals name="rebuild_saved_in">

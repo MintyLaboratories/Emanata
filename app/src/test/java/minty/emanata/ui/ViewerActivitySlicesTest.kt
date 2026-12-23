@@ -99,7 +99,7 @@ class ViewerActivitySlicesTest {
     fun slicesReadInOneColumnFromTheFirstPage() {
         val viewer = launch(shapedBook())
         assertEquals(true, viewer.continuous())
-        assertEquals("Top-to-bottom (from page shapes)", viewer.hint().text.toString())
+        assertEquals("Top to bottom (from page shapes)", viewer.hint().text.toString())
         // The defaults stay as they were.
         assertEquals("paged", prefs.pageMode)
         assertEquals("ltr", prefs.readingDir)
@@ -110,7 +110,7 @@ class ViewerActivitySlicesTest {
         val viewer = launch(seamedBook())
         idleUntil("one column") { viewer.continuous() }
         assertEquals(true, viewer.continuous())
-        assertEquals("Top-to-bottom (from page shapes and seams)", viewer.hint().text.toString())
+        assertEquals("Top to bottom (from page shapes and seams)", viewer.hint().text.toString())
     }
 
     @Test
@@ -123,7 +123,7 @@ class ViewerActivitySlicesTest {
         idle()
         val again = launch(book)
         assertEquals(true, again.continuous())
-        assertEquals("Top-to-bottom (from page shapes and seams)", again.hint().text.toString())
+        assertEquals("Top to bottom (from page shapes and seams)", again.hint().text.toString())
     }
 
     @Test

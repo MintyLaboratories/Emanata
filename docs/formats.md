@@ -27,7 +27,7 @@ Books that need a password do not open, whatever their format.
 
 ### RAR limits
 
-These do not open ("Cannot open this file"):
+These do not open ("Can't open this file"):
 
 - RAR 5 with any entry's dictionary over 64 MiB. This is libarchive's limit; WinRAR's default is 32 MB.
 - Encrypted RAR (entries or headers).
@@ -108,7 +108,7 @@ The [GPU path](#gpu-path) and [per-device calibration](#per-device-calibration) 
 
 ## Sharpen after scaling
 
-**Sharpen after scaling** is an advanced setting, 0-100 %, off by default. It applies RCAS, the sharpening pass of AMD FidelityFX Super Resolution 1 (MIT).
+**Sharpen after scaling** is an advanced setting, 0-100%, off by default. It applies RCAS, the sharpening pass of AMD FidelityFX Super Resolution 1 (MIT).
 
 It never overshoots neighboring pixels: each channel of a result stays between the least and greatest of the five pixels it reads (itself and its four neighbors). It steepens soft edges but adds no halos, and never darkens a dot or line beyond its own value.
 

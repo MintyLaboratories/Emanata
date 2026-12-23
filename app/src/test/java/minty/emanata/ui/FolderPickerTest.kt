@@ -278,7 +278,7 @@ class FolderPickerTest {
         val dialog = dialogAfter("the picker", null)
         waitFor(dialog, "Share A", "Series")
         assertEquals(listOf(".."), dialog.rows())
-        assertEquals("Share A is not reachable", dialog.findViewById<TextView>(R.id.picker_empty)!!.text.toString())
+        assertEquals("Share A isn't reachable", dialog.findViewById<TextView>(R.id.picker_empty)!!.text.toString())
         assertEquals(View.VISIBLE, dialog.findViewById<View>(R.id.picker_empty)!!.visibility)
     }
 
@@ -707,7 +707,7 @@ class FolderPickerTest {
         idleUntil("the taken note") { ShadowToast.getTextOfLatestToast() == "That name is already taken" }
         assertEquals(listOf("Storage", "Emanata"), dialog.crumbs())
         dialog.makeFolder(picker, "a/b")
-        assertEquals("That name is not allowed", ShadowToast.getTextOfLatestToast())
+        assertEquals("That name isn't allowed", ShadowToast.getTextOfLatestToast())
         assertFalse(File(root, "Emanata/a").exists())
 
         dialog.tapRow("Vol 2")

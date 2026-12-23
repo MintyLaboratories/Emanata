@@ -104,9 +104,9 @@ Values found in the background:
 | Option | Behavior |
 |---|---|
 | Hidden | No title |
-| Single line | … at the end |
-| Single line, middle | … in the middle, so the year or number stays |
-| Double line | Default |
+| 1 line | … at the end |
+| 1 line, middle | … in the middle, so the year or number stays |
+| 2 lines | Default |
 | Bounce | Glides to the end, rests, glides back |
 | Marquee | Loops leftward |
 

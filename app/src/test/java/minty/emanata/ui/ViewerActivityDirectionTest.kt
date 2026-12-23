@@ -89,7 +89,7 @@ class ViewerActivityDirectionTest {
         awaitOpen(viewer)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
         assertEquals(View.VISIBLE, viewer.hint().visibility)
-        assertEquals("Right-to-left (from ComicInfo)", viewer.hint().text.toString())
+        assertEquals("Right to left (from ComicInfo)", viewer.hint().text.toString())
         // The default stays as it was.
         assertEquals("ltr", prefs.readingDir)
     }
@@ -99,7 +99,7 @@ class ViewerActivityDirectionTest {
         val viewer = launch(book("Series B v01 [Kodansha Comics].cbz")).get()
         awaitOpen(viewer)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
-        assertEquals("Right-to-left (from Kodansha)", viewer.hint().text.toString())
+        assertEquals("Right to left (from Kodansha)", viewer.hint().text.toString())
     }
 
     @Test
@@ -123,7 +123,7 @@ class ViewerActivityDirectionTest {
         awaitOpen(viewer)
         idleUntil("the book turned right to left") { viewer.pagerDirection() == View.LAYOUT_DIRECTION_RTL }
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
-        assertEquals("Right-to-left (from ComicInfo)", viewer.hint().text.toString())
+        assertEquals("Right to left (from ComicInfo)", viewer.hint().text.toString())
         // Kept with the library's facts, so the next open knows at once.
         val facts = BookFactsCache(ApplicationProvider.getApplicationContext()).get(bookId(book))
         assertEquals(DirectionDetection.Source.COMIC_INFO, facts?.detected?.source)
@@ -167,7 +167,7 @@ class ViewerActivityDirectionTest {
         awaitOpen(viewer)
         assertEquals(View.VISIBLE, viewer.findViewById<View>(R.id.viewer_pager).visibility)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
-        assertEquals("Right-to-left (from ComicInfo)", viewer.hint().text.toString())
+        assertEquals("Right to left (from ComicInfo)", viewer.hint().text.toString())
     }
 
     @Test
@@ -272,7 +272,7 @@ class ViewerActivityDirectionTest {
         awaitOpen(viewer)
         val sheet = ReaderSheet(viewer)
         assertEquals(R.id.btn_dir_auto, sheet.view<MaterialButtonToggleGroup>(R.id.sheet_dir).checkedButtonId)
-        assertEquals("Right-to-left (from ComicInfo)", sheet.view<TextView>(R.id.sheet_dir_hint).text.toString())
+        assertEquals("Right to left (from ComicInfo)", sheet.view<TextView>(R.id.sheet_dir_hint).text.toString())
     }
 
     @Test

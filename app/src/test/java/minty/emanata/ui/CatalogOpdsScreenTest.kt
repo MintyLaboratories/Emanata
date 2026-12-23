@@ -185,7 +185,7 @@ class CatalogOpdsScreenTest {
         web.text("books.example", "/opds", "<!DOCTYPE html><html></html>", "text/html")
         add()
         launch()
-        assertEquals("Books is not an OPDS catalog: check its address", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        assertEquals("Books isn't an OPDS catalog: check its address", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
         assertTrue(screen.findViewById<View>(R.id.catalog_edit).isShown)
         assertNull("nothing was refused", form())
     }
@@ -217,7 +217,7 @@ class CatalogOpdsScreenTest {
         assertFalse(screen.findViewById<View>(R.id.menu_catalog_facets)?.isShown == true)
         screen.search("one")
         settle()
-        assertEquals("Books cannot be searched", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        assertEquals("Books can't be searched", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
         screen.onBackPressedDispatcher.onBackPressed()
         settle()
         tap("All")

@@ -68,6 +68,6 @@ class PageInfoTextTest {
     @Test
     fun withNothingKnownItSaysProcessed() {
         assertEquals("Processed", ai(AiNote(null, false, null, emptyList(), null)))
-        assertEquals("Shown without AI: a model would not open", ai(AiNote(null, false, null, emptyList(), Fallback.UNOPENED)))
+        assertEquals("Shown without AI: a model wouldn't open", ai(AiNote(null, false, null, emptyList(), Fallback.UNOPENED)))
     }
 }

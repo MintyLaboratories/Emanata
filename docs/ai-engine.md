@@ -46,8 +46,8 @@ Classes: `ReaderAi`, `AiQueue`.
 
 | Step | Runs |
 | --- | --- |
-| Upscale | Above the upscale threshold: 100 % by default, never below 50 % |
-| Artifact removal, descreen | Above the cleanup threshold: 50 % by default, or always |
+| Upscale | Above the upscale threshold: 100% by default, never below 50% |
+| Artifact removal, descreen | Above the cleanup threshold: 50% by default, or always |
 
 The display size is the side of the reading size over the side of the page, times the scale of the models before it (`Judged`).
 

@@ -57,7 +57,7 @@ A book's ComicInfo.xml may hold Emanata's own data (an `em:Emanata` element). It
 
 ### Detect reading direction
 
-**Detect reading direction** is on by default. It checks for a tall strip first, then for a book read right to left. A short note on open says why, for example "Right-to-left (from ComicInfo)".
+**Detect reading direction** is on by default. It checks for a tall strip first, then for a book read right to left. A short note on open says why, for example "Right to left (from ComicInfo)".
 
 **Tall strips.** Slices of one tall strip (webtoons, manhua) are read top to bottom in one column.
 
@@ -275,7 +275,7 @@ Paging left or right, drag up for brighter, down for darker.
 Tap zones are left/right, right/left, top/bottom, bottom/top or off.
 
 - A turn zone at each end of the screen turns the page as the finger lifts (after the double-tap wait with **Double-tap to zoom anywhere** on). In two-page mode it turns a whole spread.
-- **Tap zone width** sets each zone's width in percent of the screen along its axis: 5 to 33 %, 15 % by default.
+- **Tap zone width** sets each zone's width in percent of the screen along its axis: 5 to 33%, 15% by default.
 - The rest, between the zones, toggles the UI.
 - Off: taps at the edges act as in the middle; they toggle the UI.
 - Books read top to bottom take top/bottom in place of the default left/right.
@@ -355,7 +355,7 @@ In a book with chapters, the bottom bar names the one on screen. The top bar nam
 
 ### Previous chapter on repeated back
 
-**Previous chapter on repeated back** is Disabled, 2 or 3 swipes (default 2).
+**Previous chapter on repeated back** is Off, 2 or 3 swipes (default 2).
 
 1. Going back on a chapter's first page (swipe, tap zone, volume key) shows *Swipe back again for the previous chapter*.
 2. The last one, within 1.5 s of the one before, opens the previous chapter at its last page or spread.

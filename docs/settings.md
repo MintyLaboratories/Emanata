@@ -46,7 +46,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - **Key colors**, light and dark: Primary, Secondary, Tertiary; Background; Error, Read, In progress; Folders, Archives, PDFs, Recent. Every other color is derived from them in OKLab and kept readable: text at least 4.5:1 on what it sits on (Primary, Tertiary and Error count as text: they color headers, links and buttons), other accents, icons and outlines 3:1 against the surfaces. A copy of Infinity keeps its exact colors until a key changes; changing Background derives all of that mode anew, as every color must read on the new surfaces (dark mode's also changes the reader's accent, which both modes share). A key's button opens the color picker: hexagon swatches, a lightness × chroma square with a hue strip, a hex field (`#RRGGBB` or `#RGB`), a row of the last 8 colors picked and the mode's key colors, and the key's contrast against the mode's background (none for Background itself; the derived color may be moved to reach the ratios above). OK applies it; Cancel or Back changes nothing; turning the device keeps the picker and what was typed. On a keyboard, left and right change the square's chroma; Enter makes up and down change its lightness, and Enter again lets them move on.
   - **Background image:** a picture behind the library, and [around the page](reader.md#around-the-page) where chosen, for any theme, built-ins included (no copy needed). It belongs to the theme: Save as… copies it, and export and import carry it.
     - **Image:** none; one of the app's drawings (every built-in comes with its own, System with none); or **Add a picture…** (JPEG, PNG, WebP, AVIF or JPEG XL, at most 210 megapixels; 40 for WebP, AVIF, JPEG XL, progressive JPEG and interlaced PNG, which decode whole). The app keeps a private copy: at most 3840 pixels a side and 2 MB, without location or other metadata. It never reads the original again, and deletes the copy once no theme shows it. Turning the device while one is added keeps adding it; leaving the Theme screen stops it.
-    - **Opacity:** 0-100 %, 25 % by default (Emanata's 12 %).
+    - **Opacity:** 0-100%, 25% by default (Emanata's 12%).
     - **Size** (Fill the screen, Fit the screen, Original size, Tile) and **Position** (nine points).
     - **Adjust…** opens the library to place the image over it: drag to move, two fingers to scale and turn (it snaps to upright), a double tap to reset; **Done** keeps it. By keyboard: arrows, + and −, [ and ] to turn, 0 to reset, Enter for the buttons; screen readers have the same steps as actions. The place is relative to the screen, so it holds in both orientations. A new Size or Position drops it. A book open under Settings closes; the app asks first.
     - **Theme's own** brings a built-in's drawing and place back, as does Reset all settings.
@@ -66,8 +66,8 @@ After a restore or Clear library data, a book open under Settings opens again at
 ## Appearance
 
 - **Titles:** [Title display and Shorten repeated prefixes](library.md#title-display).
-- **Show path bar**, **Show status bar in the library** and **Show the list/grid button** (all on).
-- **Buttons and menus:** [Toolbar buttons](library.md#toolbar-buttons), the [list/grid button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
+- **Show path bar**, **Show status bar in the library** and **Show the grid/list button** (all on).
+- **Buttons and menus:** [Toolbar buttons](library.md#toolbar-buttons), the [grid/list button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
 - **Handedness** (right by default): the side the floating button and operation bubbles are on, and the way [Rotate image](reader.md#wide-pages-in-portrait) turns wide pages.
 
 ## Reader
@@ -97,8 +97,8 @@ After a restore or Clear library data, a book open under Settings opens again at
 All advanced:
 
 - **Scaling** of pages at rest, of zoom, and of thumbnails and covers: Hermite, Bicubic, Lanczos3 (default) or Lanczos6.
-- **Anti-ringing** when enlarging (0 %) and when shrinking (50 %): holds back the halos sharp filters leave beside hard edges.
-- **[Sharpen after scaling](formats.md#sharpen-after-scaling)** (0 %).
+- **Anti-ringing** when enlarging (0%) and when shrinking (50%): holds back the halos sharp filters leave beside hard edges.
+- **[Sharpen after scaling](formats.md#sharpen-after-scaling)** (0%).
 
 ### Tall page threshold
 
@@ -372,8 +372,8 @@ A spread prints at the height of the book's pages.
 - **Ask** (default): a bar at the bottom of the reader offers the model with three buttons.
   - **Use** picks it for the book's folder at Artifact removal. The other steps still follow the default chain.
   - **No** leaves the folder as it is and never asks about it again.
-  - **Always** is Use, and sets this setting to Automatic.
-- **Automatic**: the model is picked for the folder as a book there opens. The bar says so; **Undo** takes it back, and the folder is left alone from then on.
+  - **Always** is Use, and sets this setting to Auto.
+- **Auto**: the model is picked for the folder as a book there opens. The bar says so; **Undo** takes it back, and the folder is left alone from then on.
 - **Off**: nothing is suggested.
 
 Good to know:
@@ -387,7 +387,7 @@ Good to know:
 
 ## Gestures & controls
 
-- Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
+- Tap zone layout (or off), width (5 to 33% of the screen, 15% by default; grayed while off) and right-to-left mirroring.
 - **Use volume keys to turn pages** (off).
 - **Swipe vertically to change brightness** (on).
 - **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
@@ -473,7 +473,7 @@ The first calibration's screen also asks:
 
 ### Heat and battery
 
-- Too warm or under 20 % battery, it says so and stops.
+- Too warm or under 20% battery, it says so and stops.
 - With battery saver on it offers saver's settings or **Measure anyway**. That measurement is replaced by the next run without saver.
 
 ## Your data

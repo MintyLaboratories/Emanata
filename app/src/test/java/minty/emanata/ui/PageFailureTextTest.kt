@@ -40,24 +40,24 @@ class PageFailureTextTest {
         assertEquals("JXL image is too large (100000 × 100000)", text(failure(hex("ff0afc342c0100"))))
         assertEquals("No JXL decoder on this device", text(failure(hex("ff0ab00048e0271300130801"))))
         assertEquals("Not a valid JP2 image", text(failure(hex("ff4fff51") + ByteArray(20))))
-        assertEquals("Could not decode this image", text(failure(ByteArray(100) { 7 })))
+        assertEquals("Couldn't decode this image", text(failure(ByteArray(100) { 7 })))
         // Compression 4 (CCITT Group 4 fax) alone in a TIFF of 1 x 1.
         val tiff = hex("49492a0008000000" + "0300" + "00010300010000000100" + "0000" + "01010300010000000100" + "0000" + "03010300010000000400" + "0000" + "00000000")
-        assertEquals("TIFF compression CCITT G4 is not supported", text(failure(tiff)))
+        assertEquals("TIFF compression CCITT G4 isn't supported", text(failure(tiff)))
     }
 
     @Test
     fun aFailureWithoutAFormatStillSaysWhy() {
         assertEquals("Not enough memory for this image", text(DecodeException("x", why = Why.NO_MEMORY)))
-        assertEquals("Could not read this image", text(DecodeException("x", why = Why.NOT_READ)))
+        assertEquals("Couldn't read this image", text(DecodeException("x", why = Why.NOT_READ)))
         assertEquals("Image entry is too large", text(DecodeException("x", why = Why.FILE_TOO_LARGE)))
     }
 
     @Test
     fun otherFailuresKeepTheirMessageForTheLog() {
-        assertEquals("Could not read this image", text(IOException("Zip ends inside p01.png")))
+        assertEquals("Couldn't read this image", text(IOException("Zip ends inside p01.png")))
         assertEquals("Not enough memory for this image", text(OutOfMemoryError("heap")))
-        assertEquals("Could not decode this image", text(IllegalStateException("closed")))
+        assertEquals("Couldn't decode this image", text(IllegalStateException("closed")))
         assertEquals(context.getString(R.string.error_open_storage), text(NestedArchives.StorageException("No space")))
         assertEquals("Not reachable", text(RemoteException(RemoteException.Reason.UNREACHABLE, "timeout")))
         assertEquals("Not found", text(RemoteException(RemoteException.Reason.MISSING)))

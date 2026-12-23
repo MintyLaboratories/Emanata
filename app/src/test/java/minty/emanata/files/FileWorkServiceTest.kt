@@ -80,14 +80,16 @@ class FileWorkServiceTest {
             pauses.take()
             FileWork.Outcome.Done(null)
         }
-        fun pause(why: FileWork.Pause?) {
-            pauses.put(java.util.Optional.ofNullable(why))
-            idleUntil("the pause told") { FileWork.operations.value.first { it.id == id }.let { it.running && it.paused == why } }
-            shadowOf(Looper.getMainLooper()).idle()
-        }
         val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
         val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
         fun text() = notifications.allNotifications.last().extras.getString(android.app.Notification.EXTRA_TEXT)!!
+        // The service hears of a pause after the operations tell it: its notification says when.
+        fun pause(why: FileWork.Pause?) {
+            pauses.put(java.util.Optional.ofNullable(why))
+            idleUntil("the pause shown") {
+                FileWork.operations.value.first { it.id == id }.let { it.running && it.paused == why && text() == FileWorkService.textOf(context, it, FileWork.clock()) }
+            }
+        }
         fun acquired() = ShadowPowerManager.getLatestWakeLock().let { shadowOf(it).timesHeld }
 
         pause(FileWork.Pause.HEAT)

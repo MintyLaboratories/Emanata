@@ -2407,6 +2407,16 @@ Built into the app; nothing to download. %2$s</string>
     <string name="background_adjust_book_msg">The image is adjusted over the library.</string>
     <string name="background_adjust_book_close">Close and adjust</string>
     <string name="background_adjust_hint">Drag, pinch or turn the image. Double-tap to reset.</string>
+    <string name="background_adjust_hint_keys">Drag, pinch or turn the image. Double-tap to reset.\nKeys: arrows, + and −, [ and ], 0 to reset.</string>
+    <string name="background_adjust_left">Move left</string>
+    <string name="background_adjust_right">Move right</string>
+    <string name="background_adjust_up">Move up</string>
+    <string name="background_adjust_down">Move down</string>
+    <string name="background_adjust_larger">Larger</string>
+    <string name="background_adjust_smaller">Smaller</string>
+    <string name="background_adjust_turn_left">Turn left</string>
+    <string name="background_adjust_turn_right">Turn right</string>
+    <string name="background_adjust_reset">Reset</string>
     <string name="theme_keys">Key colors</string>
     <string name="theme_keys_hint">Every other color is made from these and kept readable.</string>
     <string name="theme_read_only">Built-in themes keep their colors: Save as… makes your own copy to change.</string>

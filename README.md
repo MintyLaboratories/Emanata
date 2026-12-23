@@ -53,6 +53,7 @@ To bring your library across:
 
 - Read straight from SMB or WebDAV shares on your network.
 - Add a folder another app serves (a cloud drive, a file manager) through Android's folder picker.
+- Browse the Internet Archive's comics and read them without downloading.
 - Keep mobile data in check: skip background work, block or ask before what you start, or use none at all.
 
 ### [Tidy up your books](docs/file-operations.md)
@@ -87,7 +88,7 @@ For developers: [Development](docs/development.md) and [Rendering constants](doc
 ## Privacy
 
 Emanata has no ads, no analytics and no tracking.
-It goes online only to read the network shares you add, to download the AI models you choose and a small cover text detector, and for the icons of the search sites you enable; details in [PRIVACY.md](PRIVACY.md).
+It goes online only to read the network shares and the online catalog you add, to download the AI models you choose and a small cover text detector, and for the icons of the search sites you enable; details in [PRIVACY.md](PRIVACY.md).
 
 ## License
 

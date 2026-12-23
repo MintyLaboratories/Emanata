@@ -1,6 +1,6 @@
 # Locations and network shares
 
-Where the file browser reads: the device, its folders and the network shares you add.
+Where the file browser reads: the device, its folders, the network shares you add and online catalogs.
 
 ## Location bar
 
@@ -24,6 +24,7 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 - **USB-OTG drives** (Android 11+, with all-files access)
 - network shares
 - folders from other apps
+- [online catalogs](#online-catalogs)
 
 ### Removable drives
 
@@ -37,7 +38,7 @@ The device is one library, and so is each share and each folder from another app
 
 - **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
 - **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
-- **Add library…** adds a **Network share** or a folder **From another app**.
+- **Add library…** adds a **Network share**, a folder **From another app**, or the [**Internet Archive**](#online-catalogs).
 
 ### Output location
 
@@ -55,6 +56,7 @@ Picking a folder (a library's Location, or "Other folder…" of Startup location
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
 - At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there.
+- Online catalogs are never offered: they are no place to start in or keep files.
 - Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
 - **OK** picks the folder shown; **Cancel** closes.
 - **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a library's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
@@ -186,6 +188,49 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - Long-press it to rename it, set its Location, or remove it. Removing it gives back the access Android granted.
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
 - Backups leave these folders out: the access belongs to this device.
+
+## Online catalogs
+
+An online catalog is browsed on its own screen, and its books open in the reader without being downloaded. The one there is now is the **Internet Archive**: **Add library…** → **Internet Archive**. Nothing is asked of it before you open it.
+
+### Browsing
+
+- It opens on the Archive's comics collection: the collections inside first, then its items, the most downloaded first. **All texts** switches to everything it has to read.
+- The list goes on as you scroll. The Archive lists at most 10,000 items of one collection or search; past that the screen says to narrow the search.
+- Search finds items by their words, in Comics or All texts, whichever is picked. It does not look inside items.
+- An item that holds one book opens it. One with several lists them; there the search field filters them by title.
+- An item opened before shows its books at once, while they are asked for again.
+- Items only lent to the Archive's members are left out. One reached another way says **Lent only**; its page opens in the browser.
+- Long-press an item or a book to open it, share its link, or open its page in the browser.
+- Show in folder and the **Recent** row open a catalog's folder on this screen too. Back returns to where you were.
+
+### Reading
+
+| Book | How it is read |
+|---|---|
+| CBZ | In place, page by page, as uploaded |
+| PDF, CBR, CB7, CBT | From the page images the Archive made of it (JPEG 2000), page by page. A downloaded copy may look slightly better |
+| A book the Archive made no page images of | As from a WebDAV share |
+| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included |
+
+- Favorites, history, bookmarks and covers work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
+- The next chapter is the next book of the item, by name.
+- Everything is read-only.
+
+### Network use
+
+- At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
+- Covers follow **Skip on metered connections**, and opening a book **Actions I start on metered connections**, as for shares.
+- The covers take at most 64 MB of the cache.
+- Backups remember that the Internet Archive was added. "Forget missing books" leaves books of online catalogs alone.
+
+### What a catalog's server may do
+
+A catalog's lists and links are not trusted:
+
+- Links and redirects are followed over HTTPS only (plain HTTP within your own network), never from a public catalog into your network, at most five in a row. The Internet Archive's are followed only to `archive.org` and its subdomains.
+- Lists, covers and pages have size limits; a longer answer is refused.
+- A sign-in goes to the catalog's own server alone.
 
 ## Metered connections and slow shares
 

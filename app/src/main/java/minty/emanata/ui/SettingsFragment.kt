@@ -67,6 +67,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Backup
 import minty.emanata.util.Locales
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -936,10 +937,13 @@ class SettingsFragment : PreferenceFragmentCompat() {
                 pref.summaryProvider = Preference.SummaryProvider<ListPreference> { text }
             }
         }
-        // A choice shows once stored, after its listener: the refresh queues behind both.
-        refreshAi = { lifecycleScope.launch(AppDispatchers.mainQueued) { show(ModelDownloads.state.value) } }
+        // One refresh at a time, the last of what is now: an older one never shows over a newer.
+        // Queued, so a choice shows once stored, after its listener.
+        val asked = Channel<Unit>(Channel.CONFLATED)
+        refreshAi = { asked.trySend(Unit) }
+        lifecycleScope.launch(AppDispatchers.mainQueued) { for (ask in asked) show(ModelDownloads.state.value) }
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { ModelDownloads.state.collect { show(it) } }
+            repeatOnLifecycle(Lifecycle.State.STARTED) { ModelDownloads.state.collect { refreshAi() } }
         }
         // A failed download waits to be chosen again; one the app's end cut short goes on, unless on a metered connection; one not begun waits for an OK while asking.
         lifecycleScope.launch(AppDispatchers.io) {

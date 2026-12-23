@@ -116,6 +116,25 @@ class ReaderNoteTest {
     }
 
     @Test
+    fun oneThatNoLongerHoldsGoesOnceNothingCoversIt() {
+        var holds = true
+        note.show("First", listOf(action(R.string.close))) { holds }
+        note.hold(true)
+        note.hold(false)
+        assertTrue(note.shown)
+        note.hold(true)
+        holds = false
+        assertTrue("covered", note.shown)
+        note.hold(false)
+        assertFalse(note.shown)
+        assertEquals(listOf("gone"), log)
+        // The next one is judged by its own.
+        note.show("Second", listOf(action(R.string.close)))
+        note.hold(false)
+        assertTrue(note.shown)
+    }
+
+    @Test
     fun dismissedWithNoneShownNothingHappens() {
         note.dismiss()
         assertTrue(log.isEmpty())

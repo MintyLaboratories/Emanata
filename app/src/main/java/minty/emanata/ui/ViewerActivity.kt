@@ -4721,7 +4721,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * alert due, says so in [note]'s bar, whose buttons turn AI off where the chain is picked
      * ([aiOffAction]) and open the sheet at AI processing. Nothing while the
      * switch is off ([Prefs.aiPaceWarn]). An alert due while a sheet, dialog or menu is open is
-     * dropped: the window starts over, the hour is not spent.
+     * dropped: the window starts over, the hour is not spent. The bar goes once Settings turned the
+     * switch off or changed the models.
      */
     private fun aiSampled(chain: String, finished: Boolean) {
         val keepUp = keepUpOf(this)
@@ -4732,9 +4733,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val done = keepUp.sample(chain, finished) ?: return
         if (sheetDialog != null || !hasWindowFocus() || isFinishing) return
         keepUp.shown(chain)
+        val models = aiChainRun()
         note.show(
             resources.getQuantityString(R.plurals.ai_pace_note, AiKeepUp.WINDOW, AiKeepUp.WINDOW - done, AiKeepUp.WINDOW),
-            listOfNotNull(aiOffAction(), ReaderNote.Action(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) })
+            listOfNotNull(aiOffAction(), ReaderNote.Action(R.string.ai_pace_action) { showReaderSheet(R.id.sheet_ai_section) }),
+            holds = { prefs.aiPaceWarn && aiChainRun() == models }
         )
     }
 
@@ -4823,7 +4826,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * Suggests the cleanup for the folder found ([suggestFor]), if it still holds, in [note]'s bar:
      * offered, or used at once with Undo ([Prefs.aiSuggest]). It waits while a dialog, the sheet or another bar is up. Use
      * makes the model the folder's own at its step, the other steps still following the default
-     * chain; No and Undo keep the folder from being asked about again.
+     * chain; No and Undo keep the folder from being asked about again. An offer goes once Settings
+     * leaves nothing to suggest, or another cleanup.
      */
     private fun showSuggestion() {
         val folder = suggestFor ?: return
@@ -4858,7 +4862,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 prefs.aiSuggest = AiSuggest.AUTO
                 use()
             }
-        ))
+        ), holds = { suggestible(folder) && AiSuggestion.cleanup(aiKindNext()) == model })
     }
 
     /**

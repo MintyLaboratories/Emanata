@@ -500,6 +500,55 @@ class ViewerActivityAiSuggestTest {
         assertNull(said(viewer))
     }
 
+    /** Leaves [c]'s reader for Settings, makes [change] there and comes back. */
+    private fun inSettings(c: ActivityController<ViewerActivity>, change: () -> Unit) {
+        c.windowFocusChanged(false)
+        c.pause().stop()
+        change()
+        idle()
+        c.start().resume().windowFocusChanged(true)
+        idle()
+    }
+
+    @Test
+    fun anOfferSettingsMadePointlessGoes() {
+        fun goes(name: String, change: () -> Unit) {
+            val dir = tmp.newFolder(name)
+            val c = open(book(dir = dir))
+            assertEquals(name, asked, said(c.get()))
+            inSettings(c, change)
+            assertNull(name, said(c.get()))
+            assertNull(name, picks(dir))
+            close(c)
+        }
+        goes("suggestions off") { prefs.aiSuggest = AiSuggest.OFF }
+        prefs.aiSuggest = AiSuggest.ASK
+        goes("AI off") { prefs.aiEnabled = false }
+        prefs.aiEnabled = true
+        goes("cleaned up") { prefs.setAiModel(AiStep.ARTIFACTS, BuiltInModels.QUICK_SMOOTH.id) }
+        prefs.setAiModel(AiStep.ARTIFACTS, null)
+        goes("another cleanup") { prefs.readingDir = "rtl" }
+    }
+
+    @Test
+    fun anOfferSettingsLeftAloneStays() {
+        val c = open(book())
+        inSettings(c) { prefs.aiPaceWarn = false }
+        assertEquals(asked, said(c.get()))
+        tap(c.get(), R.string.ai_suggest_use)
+        assertEquals(quickOnly, picks())
+    }
+
+    @Test
+    fun undoStaysOnceSuggestionsAreSwitchedOff() {
+        prefs.aiSuggest = AiSuggest.AUTO
+        val c = open(book())
+        inSettings(c) { prefs.aiSuggest = AiSuggest.OFF }
+        assertEquals(used, said(c.get()))
+        tap(c.get(), R.string.ai_suggest_undo)
+        assertNull(picks())
+    }
+
     @Test
     fun whatWaitedIsDroppedOnceItNoLongerHolds() {
         val c = open(book(), focus = false)

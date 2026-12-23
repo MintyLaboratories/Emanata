@@ -34,9 +34,13 @@ internal class ReaderNote(private val view: View, private val onGone: () -> Unit
 
     private var held = false
 
-    /** Shows [text] with [actions]' buttons in their order. */
-    fun show(text: CharSequence, actions: List<Action>) {
+    /** Whether the bar shown still has a point ([show]). */
+    private var holds: () -> Boolean = { true }
+
+    /** Shows [text] with [actions]' buttons in their order; the bar goes once what covered the reader does if [holds] is false by then. */
+    fun show(text: CharSequence, actions: List<Action>, holds: () -> Boolean = { true }) {
         shown = true
+        this.holds = holds
         buttons.removeAllViews()
         for (a in actions) buttons.addView(button(a))
         view.animate().cancel()
@@ -47,10 +51,11 @@ internal class ReaderNote(private val view: View, private val onGone: () -> Unit
         startTime()
     }
 
-    /** While [on] (a dialog or menu over the reader has the focus), the bar stays: its time starts over after. */
+    /** While [on] (a dialog, a menu or another screen has the focus), the bar stays: its time starts over after, if it still [holds]. */
     fun hold(on: Boolean) {
         held = on
-        if (shown) startTime()
+        if (!shown) return
+        if (on || holds()) startTime() else dismiss()
     }
 
     private fun startTime() {

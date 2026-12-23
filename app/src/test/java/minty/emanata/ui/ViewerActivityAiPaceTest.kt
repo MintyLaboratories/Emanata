@@ -416,6 +416,30 @@ class ViewerActivityAiPaceTest {
         assertNotNull(shownNote(c.get()))
     }
 
+    /** Reads until the bar shows, then changes settings by [change] with the reader out of focus. */
+    private fun toldThen(name: String, change: () -> Unit): ViewerActivity {
+        ViewerActivity.forgetKeepUp()
+        now += AiKeepUp.QUIET_MS
+        val c = open(book(name))
+        read(c.get(), 0..11)
+        assertNotNull(name, shownNote(c.get()))
+        c.windowFocusChanged(false)
+        change()
+        idle()
+        c.windowFocusChanged(true)
+        idle()
+        return c.get()
+    }
+
+    @Test
+    fun theBarGoesOnceSettingsSwitchedItOffOrChangedTheModels() {
+        assertNull("the warning off", shownNote(toldThen("Sample v01.cbz") { prefs.aiPaceWarn = false }))
+        prefs.aiPaceWarn = true
+        assertNull("other models", shownNote(toldThen("Sample v02.cbz") { prefs.setAiModel(AiStep.UPSCALE, null) }))
+        prefs.setAiModel(AiStep.UPSCALE, ModelCatalog.DEFAULT_UPSCALE)
+        assertNotNull("another setting", shownNote(toldThen("Sample v03.cbz") { prefs.aiDot = true }))
+    }
+
     /** A book in [folder], beside others there. */
     private fun bookIn(folder: File, name: String, pages: Int = 24): File = File(folder, name).also { book(name, pages).copyTo(it) }
 

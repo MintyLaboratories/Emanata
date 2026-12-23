@@ -79,6 +79,8 @@ internal class FileActions(
     /** Picks whose Paste is being checked or asked about, by id: another tap on it waits. */
     private val pasting = HashSet<Long>()
 
+    private val texts = OutcomeText(activity)
+
     private val notificationAsk = NotificationAsk(activity, prefs)
 
     /** The operations' work, holding nothing of this screen; lambdas queued take it as a local. */
@@ -576,7 +578,7 @@ internal class FileActions(
             }
         }
         val (there, names, bytes) = found.getOrElse {
-            tellWhole(activity.getString(R.string.file_failed, describe(it)))
+            tellWhole(activity.getString(R.string.file_failed, FileProblemText.of(activity, it)))
             return
         }
         if (there.isEmpty()) {
@@ -756,170 +758,15 @@ internal class FileActions(
     }
 
     private fun tell(status: FileWork.Status, outcome: FileWork.Outcome) {
-        val text = when (outcome) {
-            is FileWork.Outcome.Done -> when (status.kind) {
-                FileWork.Kind.COPY -> counted(R.string.file_copied, R.plurals.copied_count, outcome.count)
-                FileWork.Kind.MOVE ->
-                    if (outcome.sourceLeft && outcome.changed.isEmpty()) activity.getString(R.string.file_source_left)
-                    else withLeft(counted(R.string.file_moved, R.plurals.moved_count, outcome.count), outcome)
-                FileWork.Kind.DELETE -> activity.resources.getQuantityString(R.plurals.deleted_format, outcome.count, outcome.count)
-                FileWork.Kind.RENAME -> activity.getString(R.string.renamed)
-                FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.REPACK -> rebuilt(status.kind, outcome)
-                FileWork.Kind.EMBED -> embedded(outcome)
-                FileWork.Kind.PACK -> packed(outcome)
-                FileWork.Kind.UPSCALE -> upscaled(outcome)
-            }
-            is FileWork.Outcome.Canceled -> withLeft(canceled(status.kind, outcome), outcome)
-            is FileWork.Outcome.Failed ->
-                if (outcome.done > 0) activity.getString(R.string.file_failed_part, withLeft(part(status.kind, outcome.done, outcome.count, outcome.summary), outcome), describe(outcome.error))
-                else activity.getString(R.string.file_failed, describe(outcome.error))
-        }
-        val summary = outcome.rebuilt
-        val full = if (summary == null) text else withPlaces(text, status.kind, summary)
-        // It may have run for hours: a passing note could go unseen.
-        if (status.kind == FileWork.Kind.UPSCALE && outcome is FileWork.Outcome.Failed) return tellStopped(full, outcome)
-        val saved = summary?.onDevice?.files?.lastOrNull()
-        if (saved != null && onSaved != null) onSaved(full, saved)
-        else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(full)
-        else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
-        // Also when other books failed or the run was canceled: those books were rebuilt all the same.
-        outcome.rebuilt?.let { tellPages(it, status.kind) }
-    }
-
-    /** [text] naming the files whose new versions a move left at their source, and saying when it could not delete an original, as [outcome] tells. */
-    private fun withLeft(text: String, outcome: FileWork.Outcome): String {
-        val changed = outcome.changed
-        val out = if (changed.isEmpty()) text else activity.resources.getQuantityString(R.plurals.file_sources_changed, changed.size, text, changed.size, changed.listed(activity))
-        return if (outcome.sourceLeft) activity.getString(R.string.file_originals_left, out) else out
-    }
-
-    /** What a canceled operation did; for a move, how many items it did not reach are back as a Paste. */
-    private fun canceled(kind: FileWork.Kind, outcome: FileWork.Outcome.Canceled): String {
-        val back = outcome.givenBack
-        val returned = activity.resources.getQuantityString(R.plurals.move_back, back, back)
-        return when {
-            back > 0 && outcome.done > 0 -> activity.getString(R.string.file_canceled_back_part, part(kind, outcome.done, outcome.count), returned)
-            back > 0 -> activity.getString(R.string.file_canceled_back, returned)
-            outcome.done > 0 -> activity.getString(R.string.file_canceled_part, part(kind, outcome.done, outcome.count, outcome.summary))
-            else -> activity.getString(R.string.file_canceled)
-        }
-    }
-
-    /**
-     * What rebuilding books did: how many, the bytes Compact saved, how many were left as
-     * they were, and how many pages could not be made anew; or why nothing was done.
-     */
-    private fun rebuilt(kind: FileWork.Kind, outcome: FileWork.Outcome.Done): String {
-        val res = activity.resources
-        val compatible = kind == FileWork.Kind.COMPATIBLE
-        val count = outcome.count
-        val summary = outcome.summary ?: FileWork.Summary(0)
-        val failed = summary.failedPages
-        val unchanged = summary.unchanged
-        var text = when {
-            count == 0 && failed > 0 -> res.getQuantityString(R.plurals.rebuild_failed_only, failed, failed)
-            count == 0 && summary.nested > 0 && summary.nested == unchanged -> res.getQuantityString(R.plurals.rebuild_nested, unchanged, unchanged)
-            count == 0 && summary.already > 0 && summary.already == unchanged && kind != FileWork.Kind.REPACK ->
-                res.getQuantityString(if (compatible) R.plurals.compatible_already else R.plurals.compact_already, unchanged, unchanged)
-            count == 0 && kind == FileWork.Kind.REPACK -> activity.getString(R.string.repack_nothing)
-            count == 0 -> activity.getString(if (compatible) R.string.compatible_nothing else R.string.compact_nothing)
-            kind == FileWork.Kind.REPACK -> res.getQuantityString(R.plurals.repacked_count, count, count)
-            compatible -> res.getQuantityString(R.plurals.compatible_count, count, count)
-            else -> res.getQuantityString(R.plurals.compacted_count, count, count, FileUtils.formatSize(activity, summary.saved.coerceAtLeast(0)))
-        }
-        if (count > 0 && unchanged > 0) text = res.getQuantityString(R.plurals.rebuild_unchanged, unchanged, text, unchanged)
-        text = withReencoded(text, summary)
-        if (count > 0 && failed > 0) text = res.getQuantityString(R.plurals.rebuild_failed_pages, failed, text, failed)
-        return withInfoKept(text, summary)
-    }
-
-    /** What upscaling books did: how many, how many were left as they were, and how many pages were not enlarged; or why nothing was done. */
-    private fun upscaled(outcome: FileWork.Outcome.Done): String {
-        val res = activity.resources
-        val count = outcome.count
-        val summary = outcome.summary ?: FileWork.Summary(0)
-        val kept = summary.failedPages
-        val unchanged = summary.unchanged
-        if (count == 0) {
-            return when {
-                kept > 0 -> res.getQuantityString(R.plurals.upscaled_kept_only, kept, kept)
-                summary.already > 0 && summary.already == unchanged -> res.getQuantityString(R.plurals.upscaled_already, unchanged, unchanged)
-                summary.nested > 0 && summary.nested == unchanged -> res.getQuantityString(R.plurals.rebuild_nested, unchanged, unchanged)
-                else -> activity.getString(R.string.upscaled_nothing)
-            }
-        }
-        var text = res.getQuantityString(R.plurals.upscaled_count, count, count)
-        if (unchanged > 0) text = res.getQuantityString(R.plurals.rebuild_unchanged, unchanged, text, unchanged)
-        if (kept > 0) text = res.getQuantityString(R.plurals.upscaled_kept_pages, kept, text, kept)
-        return withInfoKept(text, summary)
-    }
-
-    /** What embedding metadata in place did: how many books, and those whose ComicInfo.xml could not be read. */
-    private fun embedded(outcome: FileWork.Outcome.Done): String {
-        val count = outcome.count
-        val text = if (count == 0) activity.getString(R.string.embed_nothing) else activity.resources.getQuantityString(R.plurals.embedded_count, count, count)
-        return withInfoKept(text, outcome.summary)
-    }
-
-    /** What packing folders did: how many, the bytes Pack compacted saved, and the new files named anew as their name was taken. */
-    private fun packed(outcome: FileWork.Outcome.Done): String {
-        var text = activity.resources.getQuantityString(R.plurals.packed_count, outcome.count, outcome.count)
-        val saved = outcome.summary?.saved ?: 0L
-        if (saved > 0) text = activity.getString(R.string.rebuild_saved, text, FileUtils.formatSize(activity, saved))
-        val kept = outcome.summary?.keptBoth.orEmpty()
-        if (kept.isNotEmpty()) text = activity.resources.getQuantityString(R.plurals.pack_kept_both, kept.size, text, kept.size, kept.listed(activity))
-        return withInfoKept(text, outcome.summary)
-    }
-
-    /** [text] naming the new files whose ComicInfo.xml [summary] says could not be read and was kept as it was, if any. */
-    private fun withInfoKept(text: String, summary: FileWork.Summary?): String {
-        val kept = summary?.infoKept.orEmpty()
-        return if (kept.isEmpty()) text else activity.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.listed(activity))
-    }
-
-    /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
-    private fun withPlaces(text: String, kind: FileWork.Kind, summary: FileWork.Summary): String {
-        // A reason's closing period goes after all of it.
-        if (text.last() in ".。") return withPlaces(text.dropLast(1), kind, summary).asSentence(activity)
-        val res = activity.resources
-        val kept = summary.originalsKept
-        val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
-        var out = if (kept.isEmpty()) text else res.getQuantityString(left, kept.size, text, kept.size, kept.listed(activity))
-        val device = summary.onDevice ?: return out
-        val folder = FolderPicker.describe(activity, device.folder)
-        val saved = device.files.size - device.instead
-        if (saved > 0) out = res.getQuantityString(R.plurals.rebuild_saved_in, saved, out, saved, folder)
-        if (device.instead > 0) out = res.getQuantityString(R.plurals.rebuild_saved_instead, device.instead, out, device.instead, folder)
-        return if (device.fellBack) activity.getString(R.string.rebuild_fell_back, out) else out
-    }
-
-    /** [text] with how many pages [summary] re-encoded, if any. */
-    private fun withReencoded(text: String, summary: FileWork.Summary?): String {
-        val pages = summary?.reencoded?.values?.sumOf { it.size } ?: 0
-        return if (pages > 0) activity.resources.getQuantityString(R.plurals.rebuild_reencoded, pages, text, pages) else text
-    }
-
-    /** Lists by book the pages a rebuild of [kind] could not make anew, if any; those re-encoded are only counted ([withReencoded]). */
-    private fun tellPages(summary: FileWork.Summary, kind: FileWork.Kind) {
-        val text = pagesText(summary, kind) ?: return
-        tellIn(if (kind == FileWork.Kind.UPSCALE) R.string.unenlarged_title else R.string.unconverted_title, text)
-    }
-
-    /** What [tellPages] lists; for Upscale those the AI models or the encoder failed on apart from those left out by rule. Null for none. */
-    private fun pagesText(summary: FileWork.Summary, kind: FileWork.Kind): String? {
-        fun list(message: Int, pages: Map<String, List<String>>): String? = if (pages.isEmpty()) null else
-            activity.getString(message) + "\n\n" + pages.entries.joinToString("\n") { (book, names) -> activity.getString(R.string.reencoded_book, book, names.listed(activity)) }
-        if (kind != FileWork.Kind.UPSCALE) return list(R.string.unconverted_compact, summary.failed)
-        val ruled = summary.failed.mapValues { (book, names) -> names - summary.broken[book].orEmpty().toSet() }.filterValues { it.isNotEmpty() }
-        return listOfNotNull(list(R.string.unenlarged_message, ruled), list(R.string.unenlarged_broken, summary.broken)).ifEmpty { return null }.joinToString("\n\n")
-    }
-
-    /** Tells that an Upscale ended as [outcome], [text] saying the first failure: then why each other book was given up, and the pages not enlarged of those done. */
-    private fun tellStopped(text: String, outcome: FileWork.Outcome.Failed) {
-        val others = outcome.summary?.stopped.orEmpty().filter { it !== outcome.error }.map(::describe).distinct()
-        val pages = outcome.summary?.let { pagesText(it, FileWork.Kind.UPSCALE) }
-        val why = if (others.isEmpty() && pages == null) listOf(text) else (listOf(text) + others).map { it.asSentence(activity) }
-        tellIn(R.string.upscale_stopped_title, (why + listOfNotNull(pages)).joinToString("\n\n"))
+        val text = texts.short(status.kind, outcome)
+        val notes = texts.notes(status.kind, outcome, text)
+        val main = notes.first()
+        val saved = outcome.rebuilt?.onDevice?.files?.lastOrNull()
+        if (main.title != null) tellIn(main)
+        else if (saved != null && onSaved != null) onSaved(main.text, saved)
+        else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(main.text)
+        else toast(main.text, long = main.text != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
+        notes.drop(1).forEach(::tellIn)
     }
 
     /** Tells [text] in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */
@@ -927,42 +774,10 @@ internal class FileActions(
         val metrics = activity.resources.displayMetrics
         val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
         val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount
-        if (lines <= TOAST_LINES) toast(text, long = true) else tellIn(null, text)
+        if (lines <= TOAST_LINES) toast(text, long = true) else tellIn(OutcomeText.Note(null, text))
     }
 
-    private fun tellIn(title: Int?, text: String) = OutcomeDialog.show(activity, title?.let(activity::getString), text)
-
-    /**
-     * How many of [count] items an operation of [kind] did: "Deleted 3 of 5 items"; for
-     * Compact, with the bytes its [summary] saved.
-     */
-    private fun part(kind: FileWork.Kind, done: Int, count: Int, summary: FileWork.Summary? = null): String {
-        val text = activity.resources.getQuantityString(
-            when (kind) {
-                FileWork.Kind.COPY -> R.plurals.copied_part
-                FileWork.Kind.MOVE -> R.plurals.moved_part
-                FileWork.Kind.DELETE, FileWork.Kind.RENAME -> R.plurals.deleted_part
-                FileWork.Kind.COMPACT -> R.plurals.compacted_part
-                FileWork.Kind.COMPATIBLE -> R.plurals.compatible_part
-                FileWork.Kind.PACK -> R.plurals.packed_part
-                FileWork.Kind.REPACK -> R.plurals.repacked_part
-                FileWork.Kind.EMBED -> R.plurals.embedded_part
-                FileWork.Kind.UPSCALE -> R.plurals.upscaled_part
-            },
-            count, done, count
-        )
-        val saved = summary?.saved ?: 0L
-        if ((kind == FileWork.Kind.COMPACT || kind == FileWork.Kind.PACK) && saved > 0) {
-            return withInfoKept(activity.getString(R.string.rebuild_saved, text, FileUtils.formatSize(activity, saved)), summary)
-        }
-        return withInfoKept(withReencoded(text, summary), summary)
-    }
-
-    /** [one] for a single item, else [many] counting [count]. */
-    private fun counted(one: Int, many: Int, count: Int): String =
-        if (count == 1) activity.getString(one) else activity.resources.getQuantityString(many, count, count)
-
-    private fun describe(error: Throwable): String = FileProblemText.of(activity, error)
+    private fun tellIn(note: OutcomeText.Note) = OutcomeDialog.show(activity, note.title, note.text)
 
     private fun toast(text: String, long: Boolean = false) = Toast.makeText(activity, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 

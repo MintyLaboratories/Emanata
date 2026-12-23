@@ -38,6 +38,7 @@ object Notices {
     const val MIT = "MIT License"
     const val BSD_2 = "BSD 2-Clause License"
     const val BSD_3 = "BSD 3-Clause License"
+    const val GPL_3 = "GNU General Public License version 3"
     const val DUAL_APACHE = "$APACHE_2 (dual-licensed; used under Apache-2.0)"
     const val GLSLANG = "$BSD_3 and others"
 
@@ -199,6 +200,10 @@ object Notices {
             listOf("fidelityfx-fsr.txt"),
             note = "Its RCAS sharpening pass, written anew from AMD's reference, sharpens pages after scaling when " +
                 "\"Sharpen after scaling\" is on."
+        ),
+        Notice(
+            "xBRZ", GPL_3, "https://sourceforge.net/projects/xbrz/", listOf("xbrz.txt", "gpl-3.0.txt"),
+            note = "Version 1.9 by Zenju, translated to Kotlin and changed for this app; enlarges pixel art."
         ),
         Notice("ZXing", APACHE_2, "https://github.com/zxing/zxing", APACHE, listOf("com.google.zxing:core")),
         Notice(

@@ -16,7 +16,7 @@ sealed interface AiModel {
      * Its time for a synthetic 1000 x 1500 page at its own scale: for catalog models
      * ([CatalogModel.pageMs]) and shader chains ([ShaderModel.pageMs]), started cool on the
      * reference tablet's GPU, in the tiles picked for them there; for built-in filters
-     * ([BuiltInModel.pageMs]), upper bounds for the reference tablet's CPU; for imported ones,
+     * ([BuiltInModel.pageMs]), upper bounds for the reference tablet's CPU, some only estimated; for imported ones,
      * measured once on this device as it was taken in, at the heat the device had then
      * ([UserModel.pageHeadroom]), so rougher. [PageTimes] scales each basis apart.
      */
@@ -132,6 +132,12 @@ object Models {
     fun byId(id: String?): AiModel? =
         BuiltInModels.byId(id) ?: ModelCatalog.jpegLevels.firstOrNull { it.id == id } ?: ModelCatalog.byId(id) ?: ShaderCatalog.byId(id) ?: UserModels.byId(id)
 
+    /**
+     * [m]'s 2x choice: the same network, or built-in scaler, at 2x, run in its place on a page
+     * whose output at its own scale would pass the output cap ([AiPages.steps]); null for a model without one.
+     */
+    fun twoX(m: AiModel): AiModel? = BuiltInModels.twoX(m) ?: ModelCatalog.twoX(m)
+
     /** [step]'s models: the built-in filters, the catalog's sets in levels, its models in order, its shader chains, then the imported ones. */
     fun forStep(step: AiStep): List<AiModel> =
         BuiltInModels.forStep(step) + ModelCatalog.jpegLevels.filter { it.step == step } + ModelCatalog.forStep(step) + ShaderCatalog.forStep(step) +
@@ -139,7 +145,7 @@ object Models {
 
     /**
      * [step]'s models a picker offers, fastest first by [pageMs] ([bySpeed]): every imported one first
-     * (the user took it in themselves, slow or not), then the built-in filters, the catalog's sets in levels and
+     * (the user took it in themselves, slow or not), then the built-in ones, the catalog's sets in levels and
      * models ([ModelCatalog.offered]) and its shader chains, every level; each group fastest first.
      * Artifact removal's shader chains (Anime4K Restore, not JPEG cleanups) form a group of their own, after the cleanups.
      */

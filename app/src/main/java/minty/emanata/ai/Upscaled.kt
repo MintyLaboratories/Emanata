@@ -47,7 +47,7 @@ data class UpscaleChain(val models: List<AiModel>, val over: Oversize = Oversize
 
     /** What may run in place of [models] on pages near the output cap: their 2x choices and the fallback. */
     val alternates: List<AiModel>
-        get() = models.filter { it.scale > 1 }.mapNotNull(ModelCatalog::twoX) + listOfNotNull((over as? Oversize.TwoX)?.model)
+        get() = models.filter { it.scale > 1 }.mapNotNull(Models::twoX) + listOfNotNull((over as? Oversize.TwoX)?.model)
 
     private fun seen() = models.map { ChainModel.of(it, over) { false } }
 

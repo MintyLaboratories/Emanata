@@ -705,7 +705,7 @@ class ReaderAi internal constructor(
     /**
      * The models that run and their sessions, [running] and [opened] for [chain] (seen as
      * [chainModels]) with, at each of [steps] whose own output would pass the output cap, its 2x
-     * choice or the fallback 2x model in place ([AiPages.alternateOf]), opened too: [needed] hears each
+     * choice or the fallback 2x model in place ([AiPages.alternateOf]), opened too unless built in: [needed] hears each
      * first, and one that does not open goes to [failed]. [page] names the page in the log.
      */
     private inline fun openStandIns(
@@ -719,7 +719,7 @@ class ReaderAi internal constructor(
             AiPages.alternateOf(chain, chainModels, s)?.let { alt ->
                 needed(alt)
                 runs[s.index] = alt
-                sessions[s.index] = session(alt, canceled, held, opening) ?: failed(alt)
+                sessions[s.index] = if (alt is BuiltInModel) null else session(alt, canceled, held, opening) ?: failed(alt)
                 Log.i(TAG, "$page: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
             }
             if (s.shrunk) Log.i(TAG, "$page: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
@@ -744,10 +744,15 @@ class ReaderAi internal constructor(
         val runs = ready.runs
         val sessions = ready.sessions
         val jpeg = ready.tables
-        val filters = ready.chain.withIndex().mapNotNull { (i, m) ->
+        val cap = this.limits.maxOutputPixels
+        val filters = runs.withIndex().mapNotNull { (i, m) ->
             val variant = (m as? BuiltInModel)?.variant
             when {
                 m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen) } }
+                m is BuiltInModel && m.scale > 1 -> i to PageFilter { p, gray, stop ->
+                    val (w, h) = AiPages.outputSize(p.width, p.height, m.scale, cap)
+                    Traces.section("pixel art") { PixelArt.scale(p, w, h, gray, threads, stop) }
+                }
                 jpeg != null && variant != null -> i to PageFilter { p, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(p, jpeg, gray, threads, stop, variant) } }
                 else -> null
             }
@@ -1176,8 +1181,8 @@ class ReaderAi internal constructor(
         /** Share of the way back to the rate of its page time a measured rate moves at each page skipped as too slow. */
         const val RECOVER = 0.25
 
-        /** The ids of the models [chain] may run: its own and their 2x choices ([ModelCatalog.twoX]), the models to keep open for it ([closeModels]). */
-        fun runsOf(chain: List<AiModel>): Set<String> = chain.flatMapTo(HashSet()) { listOfNotNull(it.id, ModelCatalog.twoX(it)?.id) }
+        /** The ids of the models [chain] may run: its own and their 2x choices ([Models.twoX]), the models to keep open for it ([closeModels]). */
+        fun runsOf(chain: List<AiModel>): Set<String> = chain.flatMapTo(HashSet()) { listOfNotNull(it.id, Models.twoX(it)?.id) }
 
         /** [m]'s milliseconds per megapixel on the reference tablet, started cool. */
         fun priorRate(m: AiModel): Double = m.pageMs / REFERENCE_MP

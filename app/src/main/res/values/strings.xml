@@ -1617,6 +1617,7 @@
     <string name="ai_blurb_jpeg_quick_manga">For manga JPEG pages: quick and effective cleanup, whites kept white; other pages skip it</string>
     <string name="ai_blurb_jpeg_quick_smooth">For simple yet heavily artifacted JPEG pages: quick and thorough cleanup; other pages skip it</string>
     <string name="ai_blurb_quick_descreen">Quick classical descreen for scanned print with visible dot patterns; leaves art outside dot tones as drawn</string>
+    <string name="ai_blurb_pixel_art">For pixel art, also where it was enlarged in blocks: smooth outlines without blur; needs lossless pages, not meant for other art</string>
     <string name="ai_blurb_waifu2x_art_auto">For JPEG pages: removes blocks and ringing at the strength each page\'s compression calls for; other pages get strength 1</string>
     <string name="ai_blurb_waifu2x_art">Removes JPEG blocks and ringing at one strength, 0 the lightest; faithful</string>
     <string name="ai_model_details_builtin">%1$d× · built in</string>
@@ -1625,6 +1626,7 @@
 Built into the app; nothing to download. %2$s</string>
     <string name="ai_builtin_how_jpeg">Runs on the CPU, using the compression steps stored in each JPEG file, on JPEG pages read at their full size only.</string>
     <string name="ai_builtin_how_descreen">Finds the dot patterns of each page on the CPU, then runs on the GPU; a page without them, or where the GPU cannot run it, is left as it is.</string>
+    <string name="ai_builtin_how_pixel_art">xBRZ by Zenju (GPL 3.0), on the CPU. Art enlarged in whole blocks is first brought back to its own pixels. One pixel off hides the blocks, so JPEG pages are scaled as they are, and so are pages an Artifact removal or Descreen model changed first.</string>
     <string name="ai_builtin">Built in</string>
     <string name="ai_blurb_artifact_removal">For blocky, heavily compressed pages; no visible effect on clean ones</string>
     <string name="ai_blurb_artifact_removal_v3">For compressed pages; keeps background detail; a page in one go where memory allows</string>

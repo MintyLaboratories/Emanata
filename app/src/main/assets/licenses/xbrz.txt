@@ -1,0 +1,9 @@
+xBRZ: "Scale by rules" - high quality image upscaling filter by Zenju
+Copyright (C) Zenju (zenju AT gmx DOT de) - All Rights Reserved
+
+xBRZ is distributed under the GNU General Public License, version 3:
+https://www.gnu.org/licenses/gpl-3.0
+
+This app contains a version of xBRZ 1.9 (https://sourceforge.net/projects/xbrz/) that was
+translated from C++ to Kotlin and changed in 2026. It is under the same license, whose text
+follows. The original's exception for linking with some other programs does not extend to it.

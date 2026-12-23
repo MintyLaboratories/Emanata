@@ -12,6 +12,7 @@ import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.FileSet
 import minty.emanata.ai.ModelCatalog
@@ -200,6 +201,21 @@ class UpscaleSheetTest {
         assertEquals("the book's own stay", two.id, library.aiPicks(ref(book).id)!!.id(AiStep.UPSCALE))
         assertEquals("and Settings'", ModelCatalog.DEFAULT_UPSCALE, prefs.aiModel(AiStep.UPSCALE))
         assertFalse(prefs.aiEnabled && library.aiPicks(ref(book).id) == null)
+    }
+
+    @Test
+    fun xbrzIsPickedForOneRunWithNothingToDownload() {
+        // The default model is missing; the pick needs none.
+        val book = zip("Book.cbz", 100 to 150)
+        val dialog = sheet(listOf(book))
+        assertEquals(missing(two), dialog.text(R.id.upscale_upscale))
+        dialog.pick(R.id.upscale_upscale, "xBRZ 4×")
+        assertEquals("xBRZ 4×", dialog.text(R.id.upscale_upscale))
+        told(dialog)
+        assertNull("every page enlarged", dialog.text(R.id.upscale_kept))
+        dialog.go.performClick()
+        assertFalse("nothing asked", dialog.isShowing)
+        assertEquals(listOf(BuiltInModels.XBRZ_4X), choice!!.with.chains[book.absolutePath]!!.models)
     }
 
     @Test

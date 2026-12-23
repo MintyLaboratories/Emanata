@@ -68,6 +68,7 @@ The numbers that decide which engine, size or quality a page gets.
 | `PageLimits.DEFAULT_MAX_OUTPUT_PIXELS` | 32 MP (32 x 2²⁰) | Largest AI input and output. Larger input: no model runs. Larger output: a 3x or 4x model runs as its 2x version where that fits, else the fallback setting decides (default: skip) | Memory: 128 MiB as ARGB. No recorded measurement |
 | `ModelMemory.SHARE`, `AVAILABLE_SHARE` | 1/8 of RAM, 1/2 of free memory | The most a model may take; past it, it is refused | Models that opened to 2 GB and more got the app ended. The shares: no recorded measurement |
 | `QuickDescreen.MAX_BYTES` | 256 MiB | GPU memory the built-in descreen may hold; a larger page runs in tiles | Decision |
+| `PixelArt.GRID_CHANGES` | 16 | Places where colors change that each page side needs before xBRZ undoes blocks | Reasoning: 16 places on one grid by chance are about 1 in 2^15, and the frames of a page drawn at round coordinates rarely have as many. No recorded measurement |
 
 ## AI tiles
 

@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.BuiltInModels
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRefusal
 import minty.emanata.ai.ModelSource
 import minty.emanata.ai.Models
@@ -100,6 +102,20 @@ class ModelTextTest {
         assertEquals("Best for restoring heavily artifacted or blurry art; slow, may reimagine detail", ModelText.description(context, lsdir))
         // Every catalog model and shader chain has one.
         for (m in ModelCatalog.all + ShaderCatalog.all) assertTrue(m.id, !ModelText.description(context, m).isNullOrEmpty())
+    }
+
+    @Test
+    fun xbrzTellsWhatItIsForAndWhoseItIs() {
+        for (m in BuiltInModels.forStep(AiStep.UPSCALE)) {
+            assertTrue(m.id, ModelText.description(context, m)!!.startsWith("For pixel art"))
+            val info = ModelText.info(context, m)
+            assertTrue(info, info.startsWith("${m.scale}× · built in") && info.contains("xBRZ by Zenju (GPL 3.0)") && info.contains("nothing to download"))
+            assertTrue("what hides the blocks", info.contains("JPEG pages") && info.contains("an Artifact removal or Descreen model"))
+        }
+        assertEquals(listOf("xBRZ 2×", "xBRZ 4×"), BuiltInModels.forStep(AiStep.UPSCALE).map(ModelNames::short))
+        // The one that enlarges twice is a fallback for large pages too.
+        val fallbacks = ModelText.fallbacks(context, keepSimple = true, current = null).second
+        assertTrue(BuiltInModels.XBRZ_2X.id in fallbacks && BuiltInModels.XBRZ_4X.id !in fallbacks)
     }
 
     @Test

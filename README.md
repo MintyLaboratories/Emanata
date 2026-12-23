@@ -71,7 +71,7 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 - Off until you turn it on. Runs on your device.
 - Upscale pages, remove print dots, clean up JPEG artifacts.
 - As you read, or a whole book into a new file.
-- Quick cleanup filters are built in. Models download when needed, asking first by default. You can import your own.
+- Quick cleanup filters and xBRZ, an upscaler for pixel art, are built in. Models download when needed, asking first by default. You can import your own.
 
 ### [Make it yours](docs/settings.md)
 

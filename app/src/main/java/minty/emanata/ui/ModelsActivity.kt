@@ -100,7 +100,13 @@ object ModelText {
         is UserModel -> imported(context, m)
         is BuiltInModel -> context.getString(
             R.string.ai_model_info_builtin, details(context, m),
-            context.getString(if (m == BuiltInModels.QUICK_DESCREEN) R.string.ai_builtin_how_descreen else R.string.ai_builtin_how_jpeg)
+            context.getString(
+                when {
+                    m == BuiltInModels.QUICK_DESCREEN -> R.string.ai_builtin_how_descreen
+                    m.step == AiStep.UPSCALE -> R.string.ai_builtin_how_pixel_art
+                    else -> R.string.ai_builtin_how_jpeg
+                }
+            )
         )
     }
 
@@ -149,6 +155,7 @@ object ModelText {
         ModelBlurb.JPEG_QUICK_MANGA -> R.string.ai_blurb_jpeg_quick_manga
         ModelBlurb.JPEG_QUICK_SMOOTH -> R.string.ai_blurb_jpeg_quick_smooth
         ModelBlurb.QUICK_DESCREEN -> R.string.ai_blurb_quick_descreen
+        ModelBlurb.PIXEL_ART -> R.string.ai_blurb_pixel_art
         ModelBlurb.WAIFU2X_ART -> R.string.ai_blurb_waifu2x_art
         ModelBlurb.WAIFU2X_ART_AUTO -> R.string.ai_blurb_waifu2x_art_auto
         ModelBlurb.LSDIR -> R.string.ai_blurb_lsdir

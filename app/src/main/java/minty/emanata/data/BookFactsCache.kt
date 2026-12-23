@@ -12,13 +12,18 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Remembers each book's [BookFacts] by its [BookId], so they follow the book moved,
  * renamed or copied, and a changed book (another ID) never reads stale ones. Stored
- * one row per book in a small database, and held in memory once [load]ed.
+ * one row per book in a small database, and held in memory once [load]ed. Those only
+ * [BookFacts.listed] by a catalog are kept apart, for this session ([listed]): they never stand
+ * for a copy of the book, whose contents tell more.
  */
 class BookFactsCache(context: Context) {
     private val store = storeFor(context.applicationContext)
 
     /** The facts stored for book [id]; null when unknown, not [load]ed yet, or [id] is. Never blocks. */
     fun get(id: BookId?): BookFacts? = id?.let { store.loaded?.get(it.value) }
+
+    /** The facts of book [id] read online: the stored ones, else those its catalog lists; null when neither is known. Never blocks. */
+    fun listed(id: BookId?): BookFacts? = get(id) ?: id?.let { store.listed[it.value] }
 
     /** What book [id]'s cover told of its reading direction under cover-focus [version] ([CoverFront.version]); null when not looked at under it. Never blocks. */
     fun cover(id: BookId?, version: String): CoverFront? = get(id)?.cover?.takeIf { it.version == version }
@@ -43,11 +48,16 @@ class BookFactsCache(context: Context) {
 
     /**
      * Stores [facts] of book [id], keeping what its pages were found to be ([Slices]) and
-     * what its cover told ([BookFacts.cover]) when [facts] do not say. Blocking.
+     * what its cover told ([BookFacts.cover]) when [facts] do not say; [listed] ones for this
+     * session only. Blocking.
      */
     fun put(id: BookId, facts: BookFacts) {
         load()
         synchronized(store) {
+            if (facts.listed) {
+                store.listed[id.value] = facts
+                return
+            }
             val known = store.loaded?.get(id.value)
             write(id, facts.copy(slices = facts.slices ?: known?.slices, cover = facts.cover ?: known?.cover))
         }
@@ -107,6 +117,7 @@ class BookFactsCache(context: Context) {
         load()
         synchronized(store) {
             store.loaded?.remove(id.value)
+            store.listed.remove(id.value)
             store.helper.writableDatabase.delete(TABLE, "$ID = ?", arrayOf(id.value.toString()))
         }
     }
@@ -116,6 +127,7 @@ class BookFactsCache(context: Context) {
         synchronized(store) {
             store.helper.writableDatabase.delete(TABLE, null, null)
             store.loaded = ConcurrentHashMap()
+            store.listed.clear()
         }
     }
 
@@ -123,6 +135,9 @@ class BookFactsCache(context: Context) {
     private class Store(val file: String, val helper: Helper) {
         @Volatile
         var loaded: MutableMap<Long, BookFacts>? = null
+
+        /** What catalogs list of books. */
+        val listed = ConcurrentHashMap<Long, BookFacts>()
     }
 
     private class Helper(context: Context) : SQLiteOpenHelper(context, FILE, null, VERSION) {

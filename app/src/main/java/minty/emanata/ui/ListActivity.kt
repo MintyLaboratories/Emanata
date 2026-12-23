@@ -70,6 +70,7 @@ import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.RebuildTargets
 import minty.emanata.data.BookEntry
+import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.Bookmark
 import minty.emanata.data.Crumb
@@ -1794,7 +1795,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Sort and filter values as found so far: folder totals and what books' contents told. */
     private fun values(hidden: Map<BookId, Int>) =
-        EntryValues(folderSizes, prefs.detectDirection, { e -> idOf(e)?.let { hidden[it] } ?: 0 }) { e -> if (e.isDir) null else factsCache.get(idOf(e)) }
+        EntryValues(folderSizes, prefs.detectDirection, { e -> idOf(e)?.let { hidden[it] } ?: 0 }) { e -> if (e.isDir) null else factsOf(e, idOf(e)) }
 
     /** The Book ID of file [e]: as listed, else as found since ([BookIds.known]); null while unknown. */
     private fun idOf(e: BookEntry): BookId? = e.id ?: if (e.isDir) null else BookIds.known(e.path, e.size, e.lastModified)
@@ -1861,11 +1862,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun withFacts(entry: BookEntry, hidden: Map<BookId, Int>): BookEntry {
         if (entry.isDir) return entry
         val id = idOf(entry) ?: return entry
-        val facts = factsCache.get(id) ?: return entry
+        val facts = factsOf(entry, id) ?: return entry
         var out = entry
         if (entry.pages <= 0 && facts.pages > 0) out = out.copy(pages = facts.shownPages(hidden[id] ?: 0))
         return out.withDetectedDirection(facts, prefs.detectDirection)
     }
+
+    /** The facts known of [entry], book [id]; those only a catalog lists serve the book read online alone. */
+    private fun factsOf(entry: BookEntry, id: BookId?): BookFacts? = if (Remotes.isCatalog(entry.path)) factsCache.listed(id) else factsCache.get(id)
 
     /**
      * Finds the values [keys] need that are not known yet, in the background: page
@@ -1885,7 +1889,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val work = FactsWork(listing, needFacts, needSizes)
         if (factsJob?.isActive == true && factsWork?.covers(work) == true) return
         val entries = allEntries.toList()
-        fun unknown(e: BookEntry) = factsCache.get(idOf(e)) == null && factsFailed[e.path] != e.size
+        fun unknown(e: BookEntry) = factsOf(e, idOf(e)) == null && factsFailed[e.path] != e.size
         val candidates = if (!needFacts) emptyList() else entries.filter {
             !it.isDir && it.type != EntryType.IMAGE && it.size > 0 && (!factsCache.isLoaded || unknown(it))
         }

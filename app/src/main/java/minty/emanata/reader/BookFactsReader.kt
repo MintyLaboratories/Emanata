@@ -70,7 +70,7 @@ object BookFactsReader {
     /** The facts of catalog book [file] as listed; throws when its page count is not. */
     private fun listed(file: RemoteFile): BookFacts {
         val pages = Remotes.pageCount(file.path).takeIf { it > 0 } ?: throw IOException("Not fetched")
-        return BookFacts(pages, 0, DirectionDetection.detect(null, file.name, emptyList()))
+        return BookFacts(pages, 0, DirectionDetection.detect(null, file.name, emptyList()), listed = true)
     }
 
     private fun readArchive(reader: ArchiveReader, file: File, charsetName: String, cacheDir: File): BookFacts {

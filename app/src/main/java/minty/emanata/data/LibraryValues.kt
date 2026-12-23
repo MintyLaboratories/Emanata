@@ -89,14 +89,16 @@ object FolderSize {
  * What a book's contents tell: its page count (-1 unknown), its ComicInfo year (0 none),
  * the reading direction they suggest (null when nothing does), whether its pages are
  * [slices] of one strip (null until checked), which outrank [detected] as in the reader,
- * and what its wraparound [cover] tells of its direction (null until looked at).
+ * and what its wraparound [cover] tells of its direction (null until looked at). With
+ * [listed] only what an online catalog lists of it is known, not its contents.
  */
 data class BookFacts(
     val pages: Int,
     val year: Int,
     val detected: DirectionDetection.Detected? = null,
     val slices: Slices.Checked? = null,
-    val cover: CoverFront? = null
+    val cover: CoverFront? = null,
+    val listed: Boolean = false
 ) {
     /** The direction found: top to bottom for slices, else [detected]'s. */
     val direction: ReadingDirection? get() = slices?.found?.direction ?: detected?.direction

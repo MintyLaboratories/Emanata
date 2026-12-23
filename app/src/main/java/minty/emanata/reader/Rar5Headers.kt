@@ -50,13 +50,13 @@ internal object Rar5Headers {
 
     /**
      * Every file header of the RAR 5 archive in [channel], in order, until its end block or its
-     * end. Throws [RefusedRar] for an encrypted archive or entry or a file whose dictionary is
-     * over [MAX_DICT_BYTES], IOException for a header cut short or damaged; [found] holds the
-     * headers read before it.
+     * end; those from the header at [from] on when given. Throws [RefusedRar] for an encrypted
+     * archive or entry or a file whose dictionary is over [MAX_DICT_BYTES], IOException for a
+     * header damaged, or a header or data area cut short; [found] holds the headers read until then.
      */
-    fun list(channel: SeekableByteChannel, found: MutableList<Header> = ArrayList()): List<Header> {
+    fun list(channel: SeekableByteChannel, found: MutableList<Header> = ArrayList(), from: Long = SIGNATURE_BYTES): List<Header> {
         val size = channel.size()
-        var at = SIGNATURE_BYTES
+        var at = maxOf(from, SIGNATURE_BYTES)
         while (at < size) {
             val lead = readAt(channel, at, 4 + 10)
             if (lead.size < 5) throw IOException("RAR header cut short")
@@ -110,9 +110,9 @@ internal object Rar5Headers {
                     found += Header(name, if (fileFlags and SIZE_UNKNOWN != 0L) -1 else unpacked, !folder && !link, at, if (folder) 0 else dict, copyOf)
                 }
             }
-            // A data area running past the end: the archive is cut short and this header is its last.
             val after = at + 4 + sized.size
-            at = if (dataSize > size - after) size else after + dataSize
+            if (dataSize > size - after) throw IOException("RAR data cut short")
+            at = after + dataSize
         }
         return found
     }

@@ -328,6 +328,29 @@ class RarReaderTest {
         }
     }
 
+    /** libarchive takes such a header for the archive's end. */
+    @Test
+    fun aHeaderWhoseDamagedSizeReachesPastTheEndIsNoEndOfTheArchive() {
+        val plain = Fixtures.rar5Bytes(*big)
+        val starts = FileChannel.open(file(plain).toPath(), StandardOpenOption.READ).use { Rar5Headers.list(it) }.map { it.start.toInt() }
+        // 1,500,000 as a variable-length integer.
+        fun damaged(at: Int) = plain.copyOf().also { byteArrayOf(0xE0.toByte(), 0xC6.toByte(), 0x5B).copyInto(it, at + 4) }
+        assertTrue(plain.size < 1_500_000)
+        for (i in 1 until big.size) {
+            RarReader(file(damaged(starts[i]))).use { r ->
+                assertEquals(big.take(i).map { it.first }, r.entries.map { it.path })
+                assertArrayEquals(big[i - 1].second, r.bytes(i - 1))
+                assertTrue("entry $i", r.incomplete)
+            }
+        }
+        assertThrows(IOException::class.java) { RarReader(file(damaged(starts[0]))) }
+        // Without its end block, ending with its last entry, it is whole.
+        RarReader(file(plain.copyOf(plain.size - 8))).use { r ->
+            assertEquals(big.size, r.entries.size)
+            assertFalse(r.incomplete)
+        }
+    }
+
     @Test
     fun aFileStoredAsAReferenceReadsAsTheOneItRefersTo() {
         val blank = big[1].second
@@ -384,6 +407,7 @@ class RarReaderTest {
             assertEquals(big.take(4).map { it.first }, r.entries.map { it.path })
             assertArrayEquals(big[2].second, r.bytes(2))
             assertThrows(IOException::class.java) { r.bytes(3) }
+            assertTrue(r.incomplete)
         }
     }
 

@@ -33,6 +33,8 @@ internal class RefusedRar(message: String) : IOException(message)
  * - A RAR 5 file stored as a reference to an identical one reads as that one. libarchive lists it
  *   without a size and gives it no contents, so such an archive too is listed by its headers.
  * - A header that cannot be read ends the listing, keeping the entries before it ([incomplete]).
+ *   libarchive takes a RAR 5 header reaching past the file's end for the archive's end, so what
+ *   follows the last entry it lists is walked by its headers too.
  *   An archive without any, or with an encrypted entry, does not open (IOException).
  * - Reads are serialized, first come, first served: a libarchive handle is used by one thread
  *   at a time. Closing never waits: it closes the channel, so a read under way fails, and that
@@ -119,7 +121,7 @@ class RarReader private constructor(
                 if (e is RefusedRar || headers.none { it.file }) throw e
                 false
             }
-            var whole = toTheEnd { if (main?.version == 5 && main.solid) Rar5Headers.list(channel, headers) else list(headers) }
+            var whole = toTheEnd { if (main?.version == 5 && main.solid) Rar5Headers.list(channel, headers) else list(headers, main?.version == 5) }
             // Without a size it may be a copy of another entry, which only its header tells.
             if (main?.version == 5 && !main.solid && headers.any { it.file && it.size < 0 }) {
                 headers.clear()
@@ -153,8 +155,8 @@ class RarReader private constructor(
         }
     }
 
-    /** Every header libarchive walks, into [into], unpacking nothing; throws for one it cannot read, [into] holding those before it. */
-    private fun list(into: MutableList<Rar5Headers.Header>) {
+    /** Every header libarchive walks, into [into], unpacking nothing; throws for one it cannot read, [into] holding those before it. [rar5]: also for one it takes for the archive's end. */
+    private fun list(into: MutableList<Rar5Headers.Header>, rar5: Boolean) {
         channel.position(0)
         val h = engine.open(LibArchive.ChannelSource(channel, HEADER_READ_BYTES), listing = true)
         try {
@@ -173,6 +175,7 @@ class RarReader private constructor(
         } finally {
             engine.close(h)
         }
+        if (rar5) Rar5Headers.list(channel, from = into.lastOrNull()?.start ?: 0)
     }
 
     override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = read(entry, LibArchive.BLOCK_BYTES, Long.MAX_VALUE, block)

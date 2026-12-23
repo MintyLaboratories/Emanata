@@ -16,6 +16,7 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
+import minty.emanata.reader.Rar5Headers
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.bookId
@@ -33,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.nio.channels.FileChannel
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
@@ -152,6 +154,22 @@ class FileJobsRepackTest {
         // The third entry's header, past the main one's 16 bytes and two entries: found by its name.
         val name = String(bytes, Charsets.ISO_8859_1).indexOf("10.jpg")
         bytes[name] = 'X'.code.toByte()
+        assertLeftAlone(bytes)
+    }
+
+    /** Its size says it reaches past the file's end, which libarchive takes for the archive's. */
+    @Test
+    fun aRarWithADamagedHeaderSizeIsLeftAlone() {
+        val whole = File(tmp.root, "whole").apply { writeBytes(Fixtures.rar5Bytes(*files)) }
+        val third = FileChannel.open(whole.toPath()).use { Rar5Headers.list(it)[2].start.toInt() }
+        // 1,500,000 as a variable-length integer.
+        val bytes = whole.readBytes().also { byteArrayOf(0xE0.toByte(), 0xC6.toByte(), 0x5B).copyInto(it, third + 4) }
+        assertTrue(whole.delete())
+        assertLeftAlone(bytes)
+    }
+
+    /** [bytes], a book of which two entries are listed, is refused as damaged and stays. */
+    private fun assertLeftAlone(bytes: ByteArray) {
         val book = File(tmp.root, "Book.cbr").apply { writeBytes(bytes) }
         assertEquals(2, ArchiveReader.open(book, "UTF-8")!!.use { it.entries.size })
         for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE)) {

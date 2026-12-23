@@ -138,14 +138,18 @@ class Rar5HeadersTest {
         }
         // In bounds, the same shapes list.
         assertEquals(listOf("a"), list(withFileHeader(longArrayOf(2, 1, 2), vints(1, 7))).map { String(it.name) })
-        // A data area past the end is a cut archive: its header is listed, and is the last.
-        assertEquals(listOf("a"), list(withFileHeader(longArrayOf(2, 2, Long.MAX_VALUE - 10))).map { String(it.name) })
+        // A data area past the end is a cut archive: its header is found, and is the last.
+        val found = ArrayList<Rar5Headers.Header>()
+        assertThrows(IOException::class.java) { list(withFileHeader(longArrayOf(2, 2, Long.MAX_VALUE - 10)), found) }
+        assertEquals(listOf("a"), found.map { String(it.name) })
     }
 
     @Test
-    fun aSolidArchiveCutInAnEntrysDataListsThatEntryLast() {
+    fun anArchiveCutInAnEntrysDataKeepsThatEntryLast() {
         val bytes = Fixtures.rar5Bytes(entry("01.jpg", ByteArray(500)), entry("02.jpg", ByteArray(500)), entry("03.jpg", ByteArray(500)), solid = true)
         val starts = list(bytes).map { it.start.toInt() }
-        assertEquals(listOf("01.jpg", "02.jpg"), list(bytes.copyOf(starts[2] - 100)).map { String(it.name) })
+        val found = ArrayList<Rar5Headers.Header>()
+        assertThrows(IOException::class.java) { list(bytes.copyOf(starts[2] - 100), found) }
+        assertEquals(listOf("01.jpg", "02.jpg"), found.map { String(it.name) })
     }
 }

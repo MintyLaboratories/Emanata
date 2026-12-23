@@ -14,6 +14,7 @@ import java.util.zip.CRC32
  * - the source is read in blocks up to its chunk and data is skipped, through the same callbacks;
  * - a header's position is where the walk stood when [next] began (0 for the first);
  * - header CRCs are checked by [next], each entry's data CRC once its last byte is read;
+ * - a RAR 5 header reaching past the source's end is taken for the archive's end, without an error;
  * - an encrypted entry is flagged, RAR 5 header encryption fails, a RAR 5 file whose dictionary
  *   is over 64 MiB fails, and a solid archive is unpacked (read through) to skip an entry, except
  *   a solid RAR 4 opened for listing: its data is jumped over, and reading an entry with the
@@ -208,6 +209,11 @@ internal class StoredRarEngine : ArchiveEngine {
                 headerSize = headerSize or ((b and 0x7F).toLong() shl shift)
                 if (b and 0x80 == 0) break
                 shift += 7
+            }
+            if (headerSize !in 1..2L * 1024 * 1024) throw IOException("Base block header is too large")
+            if (!fill(headerSize.toInt())) {
+                ended = true
+                return null
             }
             val body = take(headerSize.toInt())
             if (CRC32().apply { update(sizeBytes.toByteArray()); update(body) }.value != storedCrc) throw IOException("Header CRC error")

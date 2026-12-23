@@ -20,7 +20,9 @@ import minty.emanata.data.FreeSpace
 import minty.emanata.data.Library
 import minty.emanata.data.LikenessStore
 import minty.emanata.data.OpenBooks
+import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
+import minty.emanata.files.BookDelivery
 import minty.emanata.files.BookMeter
 import minty.emanata.files.BookPlan
 import minty.emanata.files.Container
@@ -34,11 +36,16 @@ import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.files.PagePlan
+import minty.emanata.files.ShareUpload
 import minty.emanata.files.Transfer
+import minty.emanata.files.WorkRates
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.EmanataData
 import minty.emanata.net.ChangeRefused
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.NetWork
 import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveEntry
 import minty.emanata.reader.ArchiveJunk
@@ -313,15 +320,17 @@ internal class FileJobs(
      * What is known of the books at [paths] for [how] without decoding anything: each book's
      * size; for as long as [markMs] lasts, whether its mark says it had this done (only the
      * archive's end is read); and for as long as [listMs] lasts, the pages its archive lists.
-     * Stops reading once not [alive]. Blocking.
+     * A share is read for that only where background hashing may read it ([NetWork.HASHING]),
+     * and only its ZIP books, whose end tells both. Stops reading once not [alive]. Blocking.
      */
     fun planBooks(paths: List<String>, how: Rebuild, alive: () -> Boolean = { true }, listMs: Long = PLAN_MS, markMs: Long = MARK_MS): List<BookPlan> {
         val start = System.nanoTime()
         fun within(ms: Long) = System.nanoTime() - start <= ms * 1_000_000
         return paths.map { path ->
-            val book = File(path)
+            val book = Remotes.file(path)
             val unread = BookPlan(book.length(), ConvertRates.location(path), Container.of(book.name, false), done = null)
             if (!within(markMs) || !alive()) return@map unread
+            if (book is RemoteFile && (unread.container != Container.ZIP || !NetPolicy.mayAt(NetWork.HASHING, path))) return@map unread
             if (how.doneIn(OutputMarks.verified(book, BookIds.xxh3))) return@map unread.copy(done = true)
             val plan = unread.copy(done = false)
             if (!within(listMs) || !alive()) return@map plan
@@ -385,18 +394,26 @@ internal class FileJobs(
     }
 
     /** The seconds rebuilding each of [paths] as [how] takes ([ConvertEstimate]), worked out beside the queue, listing while [alive]. */
-    fun forecast(paths: List<String>, how: Rebuild, alive: () -> Boolean = { true }): CompletableFuture<List<Double>> =
-        CompletableFuture.supplyAsync({ ConvertEstimate(ConvertRates.get(app)).forecast(how.op, planBooks(paths, how, alive)) }, AppDispatchers.io.asExecutor())
+    fun forecast(paths: List<String>, how: Rebuild, alive: () -> Boolean = { true }): CompletableFuture<List<Double>> = forecast(plans(paths, how, alive), how)
+
+    /** What is known of the books at [paths] for [how] ([planBooks]), read beside the queue while [alive]. */
+    fun plans(paths: List<String>, how: Rebuild, alive: () -> Boolean = { true }): CompletableFuture<List<BookPlan>> =
+        CompletableFuture.supplyAsync({ planBooks(paths, how, alive) }, AppDispatchers.io.asExecutor())
+
+    /** The seconds rebuilding each of [plans] as [how] takes, the new files of books on the shares [writeBack] names going back there. */
+    fun forecast(plans: CompletableFuture<List<BookPlan>>, how: Rebuild, writeBack: Set<String> = emptySet()): CompletableFuture<List<Double>> =
+        plans.thenApplyAsync({ ConvertEstimate(ConvertRates.get(app)).forecast(how.op, goingBack(it, writeBack)) }, AppDispatchers.io.asExecutor())
 
     /** The seconds packing each of [folders] takes, [compacted] or not, worked out beside the queue, listing while [alive]. */
     fun forecastPack(folders: List<String>, compacted: Boolean, alive: () -> Boolean = { true }): CompletableFuture<List<Double>> =
         CompletableFuture.supplyAsync({ ConvertEstimate(ConvertRates.get(app)).forecast(packOp(compacted), planFolders(folders, compacted, alive)) }, AppDispatchers.io.asExecutor())
 
-    /** Tells [p] the plan [forecast] gives, else the one [make] works out now; nothing when neither can. */
-    private fun plan(p: FileWork.Progress, forecast: Future<List<Double>>?, make: () -> List<Double>) {
-        val plan = forecast?.let { runCatching { it.get() }.getOrNull() } ?: runCatching(make).getOrNull()
-        plan?.let(p::plan)
-    }
+    /** Tells [p] the plan [forecast] gives, else the one [make] works out now, and returns it; null, telling nothing, when neither can. */
+    private fun plan(p: FileWork.Progress, forecast: Future<List<Double>>?, make: () -> List<Double>): List<Double>? =
+        (forecast?.let { runCatching { it.get() }.getOrNull() } ?: runCatching(make).getOrNull())?.also(p::plan)
+
+    /** [plans], those of books on the shares [writeBack] names with their new files going back there. */
+    private fun goingBack(plans: List<BookPlan>, writeBack: Set<String>): List<BookPlan> = plans.map { it.copy(back = WorkRates.shareId(it.location) in writeBack) }
 
     /** [rebuild] compacting books, or with [compatible] making them compatible. */
     fun rebuild(
@@ -410,13 +427,17 @@ internal class FileJobs(
     ): FileWork.Outcome = rebuild(paths, if (compatible) Rebuild.COMPATIBLE else Rebuild.COMPACT, inPlace, skipHidden, chosen, p, embed = embed)
 
     /**
-     * Rebuilds the books at [paths] on the device one at a time ([Compactor]) as [how] says.
+     * Rebuilds the books at [paths] one at a time ([Compactor]) as [how] says; one on a share is
+     * fetched whole first, and its new file written back there when its share's id is in
+     * [writeBack], else put into the device's Output location, the book on the share staying.
      * Goes on past one that fails; one no longer what was [chosen] ([look]) is left alone, as
      * is one whose mark says it had this done already ([OutputMarks]) unless pages are left
      * out. Everything kept for each book follows its new file, which takes the book's place
      * when [inPlace]; [skipHidden] leaves its hidden pages out; [embed] embeds metadata. Tells the seconds each book
      * is expected to take as [forecast] says (worked out now without one), and learns this
-     * device's speeds from each book it works through ([ConvertRates]).
+     * device's speeds from each book it works through ([ConvertRates]). A share that stops
+     * answering ends its books' turn. A new file that cannot be written back is kept in the
+     * Output location, the book's data staying with the book.
      */
     fun rebuild(
         paths: List<String>,
@@ -426,28 +447,19 @@ internal class FileJobs(
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
         forecast: Future<List<Double>>? = null,
-        embed: Embed? = null
+        embed: Embed? = null,
+        writeBack: Set<String> = emptySet()
     ): FileWork.Outcome {
         // Repacking copies every file as it is: no page is made anew.
         val pages = if (how == Rebuild.REPACK) null else pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, paths.size)
         val rates = ConvertRates.get(app)
-        plan(p, forecast) { ConvertEstimate(rates).forecast(how.op, planBooks(paths, how, alive = { p.alive })) }
-        recover()
+        val planned = plan(p, forecast) { ConvertEstimate(rates).forecast(how.op, goingBack(planBooks(paths, how, alive = { p.alive }), writeBack)) }
+        recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
         val seen = settled(chosen)
         // One operation at a time: whatever is there was left by one that ended early.
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
-        val workers = CompactWorkers.max()
-        val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
-        val convert: ((ByteArray) -> PageWork.Made?)? = when (how) {
-            Rebuild.COMPACT -> pages!!::compact
-            Rebuild.COMPATIBLE -> pages!!::compatible
-            Rebuild.REPACK -> null
-        }
-        val progress = object : Compactor.Progress {
-            override val alive: Boolean get() = p.alive
-
-            override fun report(done: Long, total: Long) = p.report(done, total)
-        }
+        val rebuilder = Rebuilder(how, inPlace, skipHidden, embed, writeBack, p, pages, rates, scratch)
+        val down = Down()
         var done = 0
         var unchanged = 0
         var nested = 0
@@ -458,13 +470,21 @@ internal class FileJobs(
         val reencoded = LinkedHashMap<String, List<String>>()
         val failedPages = LinkedHashMap<String, List<String>>()
         val infoKept = ArrayList<String>()
+        val onDevice = ArrayList<String>()
+        var instead = 0
+        val originalsKept = ArrayList<String>()
         var failure: Exception? = null
-        fun summary() = FileWork.Summary(saved, unchanged, reencoded, failedPages, nested, already = already, infoKept = infoKept)
+        fun summary() = FileWork.Summary(
+            saved, unchanged, reencoded, failedPages, nested, already = already, infoKept = infoKept,
+            onDevice = rebuilder.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) },
+            originalsKept = originalsKept
+        )
         try {
             for ((i, path) in paths.withIndex()) {
                 if (!p.alive) return FileWork.Outcome.Canceled(done, paths.size, gone, summary())
-                val book = File(path)
-                if (paths.size > 1) p.item(book.name, i, paths.size)
+                if (down.blocks(path)) continue
+                val name = File(path).name
+                if (paths.size > 1) p.item(name, i, paths.size)
                 changed(path, seen?.getOrNull(i))?.let {
                     if (failure == null) failure = it
                     continue
@@ -475,71 +495,41 @@ internal class FileJobs(
                     continue
                 }
                 try {
-                    val id = BookIds.find(book)
-                    val hidden = if (skipHidden && id != null) library.hiddenPages(id) else emptySet()
-                    if (hidden.isEmpty() && how.doneIn(OutputMarks.verified(book, BookIds.xxh3))) {
-                        unchanged++
-                        already++
-                        continue
-                    }
-                    // The book's files as its reader lists them, kept once the compactor opens it.
-                    var listed: List<ArchiveEntry> = emptyList()
-                    // Not opened meanwhile: the reader waits while the new file takes the book's place and its data follows.
-                    val placer = Compactor.Placer { result, part, swap ->
-                        OpenBooks.unlessOpen(path) {
-                            val newId = BookIds.peek(part)
-                            val target = result.file.absolutePath
-                            val removed = result.removed != null
-                            // Read while the book is still there.
-                            val same = if (id != null && id != newId) runCatching { samePages(listed, part, result.moves, result.copied) }.getOrNull() else null
-                            // Kept on the device until the data has followed, should the app stop in between.
-                            val handover = id?.takeIf { it != newId }
-                                ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same)) }
-                            swap()
-                            follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
-                            handover?.let(handovers::remove)
+                    val made = if (Remotes.isRemote(path)) rebuilder.onShare(path, planned?.getOrNull(i)) else rebuilder.onDevice(path)
+                    when (val result = made?.result) {
+                        null -> {
+                            unchanged++
+                            already++
                         }
-                    }
-                    val meter = BookMeter(rates, how.op, ConvertRates.location(path), Container.of(book.name, false))
-                    val bytes = book.length()
-                    val request = Compactor.Request(
-                        book, convert, inPlace, how.suffix, hidden, smallerOnly = how == Rebuild.COMPACT,
-                        cost = pages?.let { it::memoryFor } ?: { it.size.toLong() }, placer = placer,
-                        always = how == Rebuild.REPACK, mustConvert = { how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
-                        meter = meter,
-                        embed = embed?.let { e ->
-                            embedding(book) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
-                        },
-                        carry = stamp()
-                    )
-                    val open = {
-                        (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw IOException("Not an archive: ${book.name}"))
-                            .also { listed = it.entries }
-                    }
-                    val began = System.nanoTime()
-                    val result = compactor.run(request, open, progress)
-                    // A book holding archives was only listed.
-                    if (!(result is Compactor.Result.Unchanged && result.why == Compactor.Why.NESTED)) meter.book(bytes, (System.nanoTime() - began) / 1e9)
-                    when (result) {
                         is Compactor.Result.Unchanged -> {
                             unchanged++
                             if (result.why == Compactor.Why.NESTED) nested++
-                            if (result.failed.isNotEmpty()) failedPages[book.name] = result.failed
+                            if (result.failed.isNotEmpty()) failedPages[name] = result.failed
                         }
                         is Compactor.Result.Rebuilt -> {
+                            val new = made.path ?: result.file.absolutePath
+                            val newName = File(new).name
                             done++
                             saved += result.before - result.after
-                            last = result.file.absolutePath
-                            result.removed?.let { gone += it.absolutePath }
-                            if (result.reencoded.isNotEmpty()) reencoded[result.file.name] = result.reencoded
-                            if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
-                            if (result.infoKept) infoKept += result.file.name
+                            last = new
+                            made.gone?.let { gone += it }
+                            if (Remotes.isRemote(path) && !Remotes.isRemote(new)) onDevice += new
+                            if (made.originalKept) originalsKept += name
+                            if (result.reencoded.isNotEmpty()) reencoded[newName] = result.reencoded
+                            if (result.failed.isNotEmpty()) failedPages[newName] = result.failed
+                            if (result.infoKept) infoKept += newName
                         }
                     }
                 } catch (e: CancellationException) {
                     return FileWork.Outcome.Canceled(done, paths.size, gone, summary())
+                } catch (e: NotWrittenBack) {
+                    if (failure == null) failure = e.why
+                    onDevice += e.kept
+                    instead++
+                    down.heard(e.why, path)
                 } catch (e: Exception) {
                     if (failure == null) failure = e
+                    down.heard(e, path)
                 } catch (e: OutOfMemoryError) {
                     if (failure == null) failure = IOException("Out of memory", e)
                 }
@@ -550,6 +540,244 @@ internal class FileJobs(
         }
         return failure?.let { FileWork.Outcome.Failed(it, done + unchanged, paths.size, gone, summary()) }
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
+    }
+
+    /** What rebuilding one book came to: its new file at [path], where that is not where the compactor put it; [gone], the book's own file when that went; [originalKept] when it should have and did not. */
+    private class Made(val result: Compactor.Result, val path: String? = null, val gone: String? = null, val originalKept: Boolean = false)
+
+    /** The new file of a book on a share could not be written back, because of [why], and is [kept] on the device; the book and its data stay as they were. */
+    private class NotWrittenBack(val kept: String, val why: Exception) : IOException(why)
+
+    /** Rebuilds one book after another for one [rebuild]: on the device where it is, on a share through a copy fetched into [scratch] ([BookDelivery]). */
+    private inner class Rebuilder(
+        private val how: Rebuild,
+        private val inPlace: Boolean,
+        private val skipHidden: Boolean,
+        private val embed: Embed?,
+        private val writeBack: Set<String>,
+        private val p: FileWork.Progress,
+        private val pages: PageWork?,
+        private val rates: WorkRates,
+        private val scratch: File
+    ) {
+        private val compactor = CompactWorkers.max().let { workers ->
+            Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
+        }
+
+        private val convert: ((ByteArray) -> PageWork.Made?)? = when (how) {
+            Rebuild.COMPACT -> pages!!::compact
+            Rebuild.COMPATIBLE -> pages!!::compatible
+            Rebuild.REPACK -> null
+        }
+
+        /** The files of the current book as its reader lists them, kept once the compactor opens it. */
+        private var listed: List<ArchiveEntry> = emptyList()
+
+        /** How far the current book on a share is. */
+        private var journey = Journey(p, 0, 0.0, 1.0, 0.0)
+
+        private val delivery = BookDelivery(app, prefs, object : BookDelivery.Hears {
+            override val alive: Boolean get() = p.alive
+
+            override fun report(back: Boolean, done: Long, total: Long) = if (back) journey.delivered(done, total) else journey.fetched(done, total)
+
+            override fun stoppable(can: Boolean) = p.stoppable(can)
+        })
+
+        /** Where on the device new files of books on shares went; null when none did. */
+        val place: OutputLocation.Place? get() = delivery.place
+
+        /** The pages of book [id] to leave out. */
+        private fun hiddenOf(id: BookId?): Set<Int> = if (skipHidden && id != null) library.hiddenPages(id) else emptySet()
+
+        /** True when the mark in [file], book [id], says it had this done already and no page is to be left out. */
+        private fun done(file: File, id: BookId?): Boolean = hiddenOf(id).isEmpty() && how.doneIn(OutputMarks.verified(file, BookIds.xxh3))
+
+        /** Rebuilds the book at [path] on the device; null when it had this done already. */
+        fun onDevice(path: String): Made? {
+            val book = File(path)
+            val id = BookIds.find(book)
+            if (done(book, id)) return null
+            // Not opened meanwhile: the reader waits while the new file takes the book's place and its data follows.
+            val placer = Compactor.Placer { result, part, swap ->
+                OpenBooks.unlessOpen(path) {
+                    val newId = BookIds.peek(part)
+                    val target = result.file.absolutePath
+                    val removed = result.removed != null
+                    // Read while the book is still there.
+                    val same = sameAs(part, result, id, newId)
+                    // Kept on the device until the data has followed, should the app stop in between.
+                    val handover = id?.takeIf { it != newId }
+                        ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same)) }
+                    swap()
+                    follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
+                    handover?.let(handovers::remove)
+                }
+            }
+            val result = run(book, path, id, placer = placer, report = p::report)
+            return Made(result, gone = (result as? Compactor.Result.Rebuilt)?.removed?.absolutePath)
+        }
+
+        /**
+         * Rebuilds the book at [path] on a share, expected to take [seconds]; null when it had
+         * this done already. Its new file is written back where the share is among [writeBack],
+         * else put on the device, the book then staying as it is. Whether the share takes it is
+         * known before anything is fetched.
+         */
+        fun onShare(path: String, seconds: Double?): Made? {
+            val book = Remotes.file(path) as RemoteFile
+            val back = Remotes.idOf(path) in writeBack
+            val replaces = back && inPlace
+            var id = BookIds.find(book)
+            // A server sending files only whole tells neither ID nor mark before the book is here.
+            if ((id != null || !skipHidden) && done(book, id)) return null
+            val location = ConvertRates.location(path)
+            if (back) delivery.check(path, book.length(), replaces)
+            journey = journey(book, back, seconds)
+            val fetching = System.nanoTime()
+            // What a book is replaced by is made from the book as it is now, never from an earlier copy.
+            val fetched = delivery.fetch(book, File(scratch, "fetched"), reuse = !replaces)
+            if (fetched.bytes > 0) rates.fetched(location, fetched.bytes, secondsSince(fetching))
+            if (id == null) id = BookIds.ofCopy(book, fetched.original.size, fetched.original.modified, fetched.file)
+            if (done(fetched.file, id)) return null
+            val folder = File(scratch, "made").apply { mkdirs() }
+            val result = run(fetched.file, path, id, folder = folder) { done, total -> journey.converted(done, total) }
+            if (result !is Compactor.Result.Rebuilt) return Made(result)
+            fetched.file.delete()
+            val made = result.file
+            try {
+                val placer = placer(path, made, result, id)
+                if (!back) return Made(result, delivery.toDevice(made, path, how.suffix, placer).path)
+                val uploading = System.nanoTime()
+                val bytes = made.length()
+                val placed = try {
+                    delivery.toShare(made, path, fetched.original, replaces, how.suffix, placer)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    throw notWrittenBack(made, path, e)
+                }
+                rates.uploaded(location, bytes, secondsSince(uploading))
+                return Made(result, placed.path, path.takeIf { placed.removed }, originalKept = replaces && placed.path != path && !placed.removed)
+            } finally {
+                made.delete()
+            }
+        }
+
+        /** What to throw when [made], from the book at [path], could not be written back because of [why]: [why] itself when the device could not take it either. */
+        private fun notWrittenBack(made: File, path: String, why: Exception): Exception = try {
+            NotWrittenBack(delivery.toDevice(made, path, how.suffix).path, why)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            why
+        }
+
+        /** Hands the data of book [id] at [path] to [made], its new file, as that takes its place on a share or the device. */
+        private fun placer(path: String, made: File, result: Compactor.Result.Rebuilt, id: BookId): BookDelivery.Placer {
+            val newId = BookIds.peek(made)
+            val same = sameAs(made, result, id, newId)
+            return BookDelivery.Placer { target, removes, put ->
+                OpenBooks.unlessOpen(path) {
+                    val handover = if (id == newId) null else handovers.add(Handovers.Entry(id, newId, path, target, removes, result.moves, result.pageCount, same))
+                    val removed = try {
+                        put()
+                    } catch (e: Throwable) {
+                        // With the share gone it may be in place all the same: told once the share is back ([recoverOn]).
+                        if (handover != null) if (e is FileWork.NameTaken || delivery.settled) handovers.remove(handover) else handovers.release(handover)
+                        throw e
+                    }
+                    try {
+                        follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
+                        handover?.let(handovers::remove)
+                    } catch (e: Exception) {
+                        // The new file is in place: its data follows at the next recovery.
+                        handover?.let(handovers::release)
+                    }
+                    if (Remotes.isRemote(target)) remember(target, made)
+                    removed
+                }
+            }
+        }
+
+        /** Remembers the Book ID of the new file at [target] on a share, as [made], the same file here, has it. */
+        private fun remember(target: String, made: File) {
+            val file = Remotes.file(target) as RemoteFile
+            runCatching { file.fresh()?.let { BookIds.ofCopy(file, it.size, it.modified, made) } }
+        }
+
+        /** The pages of the current book, [id], that came out byte-identical in [new], ID [newId]. */
+        private fun sameAs(new: File, result: Compactor.Result.Rebuilt, id: BookId?, newId: BookId): BookCaches.SamePages? =
+            if (id != null && id != newId) runCatching { samePages(listed, new, result.moves, result.copied) }.getOrNull() else null
+
+        /** Rebuilds [book], the book [id] at [path] or its copy here, into [folder] (its own when null), and learns how long it took. */
+        private fun run(
+            book: File,
+            path: String,
+            id: BookId?,
+            folder: File? = null,
+            placer: Compactor.Placer = Compactor.Placer { _, _, swap -> swap() },
+            report: (Long, Long) -> Unit
+        ): Compactor.Result {
+            listed = emptyList()
+            val meter = BookMeter(rates, how.op, WorkRates.DEVICE, Container.of(book.name, false))
+            val bytes = book.length()
+            val request = Compactor.Request(
+                book, convert, inPlace && folder == null, how.suffix, hiddenOf(id), smallerOnly = how == Rebuild.COMPACT,
+                cost = pages?.let { it::memoryFor } ?: { it.size.toLong() }, placer = placer, folder = folder,
+                always = how == Rebuild.REPACK, mustConvert = { how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
+                meter = meter,
+                embed = embed?.let { e ->
+                    embedding(Remotes.file(path)) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
+                },
+                carry = stamp()
+            )
+            val open = {
+                (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw IOException("Not an archive: ${File(path).name}"))
+                    .also { listed = it.entries }
+            }
+            val progress = object : Compactor.Progress {
+                override val alive: Boolean get() = p.alive
+
+                override fun report(done: Long, total: Long) = report.invoke(done, total)
+            }
+            val began = System.nanoTime()
+            val result = compactor.run(request, open, progress)
+            // A book holding archives was only listed.
+            if (!(result is Compactor.Result.Unchanged && result.why == Compactor.Why.NESTED)) meter.book(bytes, secondsSince(began))
+            return result
+        }
+
+        /** The way of [book] on a share, going [back] or not, expected to take [seconds] in all. */
+        private fun journey(book: RemoteFile, back: Boolean, seconds: Double?): Journey {
+            val plan = BookPlan(book.length(), ConvertRates.location(book.path), Container.of(book.name, false), back = back)
+            val (fetch, deliver) = ConvertEstimate(rates).travel(how.op, plan)
+            // Never nothing: a book taken to be done already may convert after all.
+            val work = ((seconds ?: 0.0) - fetch - deliver).coerceAtLeast((fetch + deliver) / 10)
+            return Journey(p, plan.bytes, fetch, work, deliver)
+        }
+
+        private fun secondsSince(start: Long): Double = (System.nanoTime() - start) / 1e9
+    }
+
+    /** Tells [p] how far a book of [bytes] on a share is: its fetching, converting and delivering each count as the seconds they are expected to take. */
+    private class Journey(private val p: FileWork.Progress, bytes: Long, private val fetch: Double, private val work: Double, private val deliver: Double) {
+        private val total = bytes.coerceAtLeast(1)
+        private val all = (fetch + work + deliver).takeIf { it > 0 } ?: 1.0
+        private var told = 0L
+
+        fun fetched(done: Long, of: Long) = report(0.0, fetch, done, of)
+
+        fun converted(done: Long, of: Long) = report(fetch, work, done, of)
+
+        fun delivered(done: Long, of: Long) = report(fetch + work, deliver, done, of)
+
+        @Synchronized
+        private fun report(before: Double, step: Double, done: Long, of: Long) {
+            val part = if (of > 0) (done.toDouble() / of).coerceIn(0.0, 1.0) else 0.0
+            told = maxOf(told, (total * ((before + step * part) / all).coerceIn(0.0, 1.0)).toLong())
+            p.report(told, total)
+        }
     }
 
     /**
@@ -831,21 +1059,60 @@ internal class FileJobs(
 
     /**
      * Hands the data of books whose new file took their place, the app stopping before
-     * their data followed it, to those files; each once.
+     * their data followed it, to those files; each once. New files on a share not among
+     * [shares] are left for later, asking the network nothing. Run by a job itself, or before any.
      */
-    fun recover() = synchronized(RECOVERY) {
+    fun recover(shares: Set<String> = emptySet()) = synchronized(RECOVERY) {
         // Writes in place first: a book put back as it was keeps its old Book ID, so its data stays.
         // One still waiting to be put back keeps its data, and its handover, until it is.
         val waiting = InPlaceEmbed.recover(File(app.filesDir, EMBED_JOURNALS))
         for (e in handovers.entries()) {
             if (e.target in waiting) continue
-            val placed = File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
-            if (placed) {
-                if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, e.removed, e.moves, e.pageCount, e.same, e.namesKept)
-                else followCaches(e.book, e.old, e.new, e.target, e.removed, e.moves, e.same)
-            }
-            handovers.remove(e)
+            val share = Remotes.idOf(e.target)
+            if (share == null || share in shares) handOver(e)
         }
+    }
+
+    /** [recover] for new files on share [id] alone, now that it answers; what a job is placing now is left to it. */
+    fun recoverOn(id: String) {
+        if (!handovers.any()) return
+        synchronized(RECOVERY) {
+            for (e in handovers.entries()) if (Remotes.idOf(e.target) == id && !handovers.busy(e)) handOver(e)
+        }
+    }
+
+    /** Hands the data [e] tells of to its new file when that is in place, then forgets [e]; keeps [e] while its share does not tell. */
+    private fun handOver(e: Handovers.Entry) {
+        val placed = if (Remotes.isRemote(e.target)) placedOnShare(e) ?: return
+        else File(e.target).isFile && runCatching { BookIds.peek(File(e.target)) }.getOrNull() == e.new
+        if (placed) {
+            // On a share the book goes last: the app may have stopped before it did.
+            val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
+            if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept)
+            else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
+        }
+        handovers.remove(e)
+    }
+
+    /** Whether anything is at [path]; null when its share does not tell. */
+    private fun isThere(path: String): Boolean? = try {
+        FileSpaces.of(path).stat(path) != null
+    } catch (e: IOException) {
+        null
+    }
+
+    /** Whether the new file [e] tells of is in place on its share, what its upload left there put right first; null when the share does not tell. */
+    private fun placedOnShare(e: Handovers.Entry): Boolean? = try {
+        val journal = ShareUpload.journalIn(app)
+        ShareUpload.recover(journal, FileSpaces.of(e.target), Transfer.parentOf(e.target))
+        if (journal.entries().any { it.target == e.target }) {
+            null
+        } else {
+            val file = Remotes.file(e.target) as RemoteFile
+            file.fresh() != null && BookIds.peek(file) == e.new
+        }
+    } catch (x: IOException) {
+        null
     }
 
     /**
@@ -859,7 +1126,10 @@ internal class FileJobs(
         val replaced = followCaches(path, old, new, target, removed, moves, same)
         if (replaced) BookIds.removed(path)
         val ref = BookRef(new, target)
-        if (old != null && old != ref.id) {
+        if (old != null && old != ref.id && !library.mayHaveData(old) && library.mayHaveData(new)) {
+            // The same new file was made from this book before, and has its data.
+            library.seen(ref)
+        } else if (old != null && old != ref.id) {
             library.carryOver(old, ref, moves, pageCount)
             if (!namesKept) library.setNameCharset(ref, null)
             if (replaced) LikenessStore(app).remove(listOf(old))

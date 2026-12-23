@@ -26,7 +26,7 @@ class ShareUpload(
     private val alive: () -> Boolean = { true },
     private val progress: (done: Long, total: Long) -> Unit = { _, _ -> },
     /** Waits between tries to put right what a failure left. */
-    private val pause: (Long) -> Unit = { Thread.sleep(it) },
+    private val pause: (Long) -> Unit = waiting,
     private val now: () -> Long = System::currentTimeMillis
 ) {
     /** A book on a share as it was when it was read: the one a new file may replace. */
@@ -133,6 +133,9 @@ class ShareUpload(
         /** Where it is until it is in place. */
         val path: String get() = entry.part
 
+        /** False while it is not known what a failed [commit] left on the share: [recover] then puts it right once the share is back. */
+        val settled: Boolean get() = journal.entries().none { it.id == entry.id }
+
         /**
          * Gives the book its name, or [name]; where it ended up. Over the book there when
          * [over] is given: only while that is still as [over] tells. Something else by that
@@ -151,6 +154,8 @@ class ShareUpload(
                     if (e is FileWork.NameTaken) throw e
                     // The rename may have been made and only its answer lost.
                     if (!placed(target)) {
+                        // Another device took the name just now.
+                        if (e is ChangeRefused && e.why == ChangeRefused.Why.TAKEN) throw FileWork.NameTaken(name)
                         putRight(space, entry)
                         throw e
                     }
@@ -159,7 +164,7 @@ class ShareUpload(
                 return target
             }
             val aside = try {
-                if (deletes[dir] == false) throw ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                if (deletes[dir] == false) throw ChangeRefused(ChangeRefused.Why.NO_DELETE)
                 checkOriginal(target, over, name)
                 checkSize(space, entry.part, entry.content.length, name)
                 Transfer.claimSideName(space, dir, name, Transfer.KEPT, now().toString(36))
@@ -309,6 +314,11 @@ class ShareUpload(
 
         /** Paths of the uploads at work in this process. */
         private val busy = HashSet<String>()
+
+        /** How uploads wait unless told otherwise; tests stand in their own. */
+        @Volatile
+        @set:VisibleForTesting
+        internal var waiting: (Long) -> Unit = { Thread.sleep(it) }
 
         /** Forgets what is at work, as the app stopping does. */
         @VisibleForTesting

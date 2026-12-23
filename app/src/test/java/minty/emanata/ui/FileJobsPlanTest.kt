@@ -9,6 +9,10 @@ import minty.emanata.data.Prefs
 import minty.emanata.files.Container
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileWork
+import minty.emanata.files.WorkRates
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Metered
+import minty.emanata.net.Remotes
 import minty.emanata.reader.ImageKind
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
@@ -123,6 +127,37 @@ class FileJobsPlanTest {
         assertEquals(false, plans[0].done)
         assertEquals(Container.ZIP, plans[0].container)
         assertEquals(true, plans[1].done)
+    }
+
+    /** A share's books: sizes from their listing; marks and pages from their ends, where the network settings let the background read. */
+    @Test
+    fun booksOnAShareAreReadAsTheNetworkSettingsAllow() {
+        val dir = tmp.newFolder("share")
+        book("Loose.cbz").copyTo(File(dir, "Loose.cbz"))
+        File(compacted(1).single()).copyTo(File(dir, "Done.cbz"))
+        book("Other.cbz").copyTo(File(dir, "Other.cbr"))
+        val fake = FakeRemoteFs(dir)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        val paths = listOf("Loose.cbz", "Done.cbz", "Other.cbr").map { "/net/s1/$it" }
+        fun plans() = jobs.planBooks(paths, FileJobs.Rebuild.COMPACT)
+        try {
+            val (loose, done, other) = plans()
+            assertEquals(File(dir, "Loose.cbz").length(), loose.bytes)
+            assertEquals(WorkRates.share("s1"), loose.location)
+            assertEquals(false, loose.done)
+            assertEquals(3, loose.pages!!.size)
+            assertEquals(true, done.done)
+            assertNull("not a ZIP by its name", other.done)
+            Metered.probe = { Metered.Link(connected = true, notMetered = false, activeMetered = true) }
+            Metered.forget()
+            val read = fake.bytesRead
+            assertTrue(plans().all { it.done == null && it.pages == null && it.bytes > 0 })
+            assertEquals(read, fake.bytesRead)
+        } finally {
+            Metered.probe = { Metered.Link(connected = true, notMetered = true, activeMetered = false) }
+            Metered.forget()
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

@@ -315,7 +315,7 @@ class ShareUploadTest {
         assertEquals(listOf("Book.cbz", "~Book (2).cbz", "~Own.cbz"), names())
         assertEquals("$SHELF/~Book (2).cbz", journal.entries().single().part)
         val e = assertThrows(ChangeRefused::class.java) { upload.stage(local, SHELF, "Book.cbz").commit(over) }
-        assertEquals(ChangeRefused.Why.READ_ONLY, e.why)
+        assertEquals(ChangeRefused.Why.NO_DELETE, e.why)
         assertArrayEquals(old, bytes("Book.cbz"))
         upload.stage(local, SHELF, "New.cbz").commit()
         assertArrayEquals(new, bytes("New.cbz"))

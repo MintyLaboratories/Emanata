@@ -47,6 +47,19 @@ class HandoversTest {
     }
 
     @Test
+    fun anEntryIsBusyUntilItsWorkEnds() {
+        val kept = Handovers(File(tmp.root, "handovers"))
+        assertFalse(kept.any())
+        val entry = kept.add(Handovers.Entry(BookId(1), BookId(2), "/b/Book.cbr", "/b/Book.cbz", true, intArrayOf(0), 1))
+        assertTrue(kept.any())
+        assertTrue(kept.busy(kept.entries().single()))
+        kept.release(entry)
+        assertFalse(kept.busy(kept.entries().single()))
+        kept.remove(entry)
+        assertFalse(kept.any())
+    }
+
+    @Test
     fun anUnreadableEntryIsDropped() {
         val dir = File(tmp.root, "handovers").apply { mkdirs() }
         val bad = File(dir, "1.json").apply { writeText("""{"old":"0000000000000001","same":{"pages":[0]}}""") }

@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import androidx.annotation.VisibleForTesting
 import minty.emanata.data.BookCaches
 import minty.emanata.data.BookId
 import org.json.JSONArray
@@ -32,7 +33,7 @@ class Handovers(private val dir: File) {
         internal val file: File? = null
     )
 
-    /** Writes [entry] to the device before returning it, as kept. */
+    /** Writes [entry] to the device before returning it, as kept, and [busy] until [remove]d or [release]d. */
     fun add(entry: Entry): Entry {
         dir.mkdirs()
         val json = JSONObject()
@@ -60,13 +61,29 @@ class Handovers(private val dir: File) {
             out.fd.sync()
         }
         val file = File(dir, name)
-        if (!temp.renameTo(file)) throw java.io.IOException("Cannot keep ${file.name}")
+        synchronized(working) { working += file.path }
+        if (!temp.renameTo(file)) {
+            synchronized(working) { working -= file.path }
+            throw java.io.IOException("Cannot keep ${file.name}")
+        }
         return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, file)
     }
 
     fun remove(entry: Entry) {
         entry.file?.delete()
+        release(entry)
     }
+
+    /** Leaves [entry] kept, its work over without it being known whether the new file took its place. */
+    fun release(entry: Entry) {
+        entry.file?.let { synchronized(working) { working -= it.path } }
+    }
+
+    /** True while the work [entry] was kept for goes on in this process. */
+    fun busy(entry: Entry): Boolean = entry.file?.let { synchronized(working) { it.path in working } } == true
+
+    /** Whether any entry is kept: cheap, for every listing. */
+    fun any(): Boolean = dir.list()?.any { it.endsWith(SUFFIX) } == true
 
     /** The entries kept, oldest first; unreadable ones are dropped. */
     fun entries(): List<Entry> {
@@ -87,14 +104,21 @@ class Handovers(private val dir: File) {
         }
     }
 
-    private companion object {
-        const val SUFFIX = ".json"
+    companion object {
+        private const val SUFFIX = ".json"
 
-        fun samePages(o: JSONObject): BookCaches.SamePages {
+        /** Paths of the entries whose work goes on. */
+        private val working = HashSet<String>()
+
+        /** Forgets what is at work, as the app stopping does. */
+        @VisibleForTesting
+        internal fun stopped() = synchronized(working) { working.clear() }
+
+        private fun samePages(o: JSONObject): BookCaches.SamePages {
             val pages = o.getJSONArray("pages")
             return BookCaches.SamePages(IntArray(pages.length()) { pages.getInt(it) }, strings(o.getJSONArray("oldNames")), strings(o.getJSONArray("newNames")))
         }
 
-        fun strings(a: JSONArray): List<String> = List(a.length()) { a.getString(it) }
+        private fun strings(a: JSONArray): List<String> = List(a.length()) { a.getString(it) }
     }
 }

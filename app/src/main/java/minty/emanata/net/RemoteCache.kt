@@ -71,6 +71,18 @@ object RemoteCache {
         return copyOf(file, stat, dirIn(cacheDir), read = false).takeIf { whole(it, stat) }?.also { touch(it) }
     }
 
+    /** What [block] gives for [file]'s local copy, kept from trimming meanwhile; null when there is none ([cached]). */
+    fun <T : Any> withCopy(file: RemoteFile, cacheDir: File, block: (File) -> T): T? {
+        val copy = cached(file, cacheDir) ?: return null
+        hold(copy.path)
+        try {
+            // Trimmed just before it was held.
+            return if (copy.isFile) block(copy) else null
+        } finally {
+            letGo(copy.path)
+        }
+    }
+
     private fun whole(copy: File, stat: RemoteStat): Boolean = copy.isFile && (stat.size < 0 || copy.length() == stat.size)
 
     /**

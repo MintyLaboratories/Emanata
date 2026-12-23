@@ -84,7 +84,10 @@ class ChangeRefused(val why: Why, message: String? = null) : IOException(message
         IN_READER,
 
         /** Something is there by that name. */
-        TAKEN
+        TAKEN,
+
+        /** Files can be added, but not deleted or replaced. */
+        NO_DELETE
     }
 }
 

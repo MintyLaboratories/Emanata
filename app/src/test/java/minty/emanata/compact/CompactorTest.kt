@@ -743,6 +743,20 @@ class CompactorTest {
     }
 
     @Test
+    fun aFolderGivenTakesTheNewFileAndItsName() {
+        val book = zip("Book.cbz", listOf("1.png" to page(PNG_FILL.toInt())))
+        val made = tmp.newFolder("made")
+        val before = tmp.root.list()!!.toSet()
+        val request = Compactor.Request(book, halve, inPlace = false, suffix = "compacted", folder = made)
+        val result = Compactor(scratch, 1).run(request, { ArchiveReader.open(book, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        // Not "(compacted)": the name is free there.
+        assertEquals(File(made, "Book.cbz"), result.file)
+        assertEquals(listOf("Book.cbz"), made.list()!!.toList())
+        assertEquals(setOf("Book.cbz"), before.filter { it.startsWith("Book") }.toSet())
+        assertEquals(listOf("1.png"), entries(book).map { it.first })
+    }
+
+    @Test
     fun aFileAtTheTargetSinceIsNeverReplaced() {
         val dir = folder("Loose", loose)
         val target = File(tmp.root, "Loose.cbz")

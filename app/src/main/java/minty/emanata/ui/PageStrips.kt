@@ -8,10 +8,12 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.Drawable
 import android.view.View
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.Insets
 import androidx.core.view.children
 import androidx.recyclerview.widget.RecyclerView
 import androidx.viewpager2.widget.ViewPager2
-import com.google.android.material.color.MaterialColors
+import kotlin.math.ln
+import kotlin.math.sqrt
 
 /**
  * The reader window's background with "Page colors" ([minty.emanata.data.Surround.PAGE]): around
@@ -67,13 +69,25 @@ class PageStrips(private val color: Int, private val root: View, private val pag
         canvas.drawColor(dim)
     }
 
-    /** True when the strip above [root], or below it for [bottom], is light in its middle: its icons are to be dark. */
-    fun light(bottom: Boolean): Boolean = MaterialColors.isColorLight(ColorUtils.compositeColors(dim, middle(bottom)))
+    /** True when dark icons read best on the status bar's strip, above [root]. */
+    fun statusLight(): Boolean = light(ALONG.map { colorAt(it * root.width, 0f) })
 
-    private fun middle(bottom: Boolean): Int {
-        val x = root.width / 2
-        val (item, holder) = items().firstOrNull { (v, _) -> x >= v.left && x < v.right && v.top < root.height && v.bottom > 0 } ?: return color
-        val point = floatArrayOf((x - item.left).toFloat(), if (bottom) root.height.toFloat() else 0f)
+    /** True when dark icons read best on the navigation bar's strip: at the side [bar], its insets, has it, else below [root]. */
+    fun navigationLight(bar: Insets): Boolean {
+        val w = root.width.toFloat()
+        val h = root.height.toFloat()
+        val side = if (bar.bottom > 0) null else if (bar.right > 0) w else if (bar.left > 0) 0f else null
+        return light(ALONG.map { if (side == null) colorAt(it * w, h) else colorAt(side, it * h) })
+    }
+
+    private fun light(colors: List<Int>): Boolean = darkIconsOn(colors.map { ColorUtils.compositeColors(dim, it) })
+
+    /** The strips' color, not dimmed, beside or at ([x], [y]) of [root]. */
+    private fun colorAt(x: Float, y: Float): Int {
+        val inX = x.toInt().coerceAtMost(root.width - 1)
+        val inY = y.toInt().coerceAtMost(root.height - 1)
+        val (item, holder) = items().firstOrNull { (v, _) -> inX in v.left until v.right && inY in v.top until v.bottom } ?: return color
+        val point = floatArrayOf(x - item.left, y - item.top)
         val back = Matrix()
         if (!placeOf(holder).invert(back)) return color
         back.mapPoints(point)
@@ -86,4 +100,15 @@ class PageStrips(private val color: Int, private val root: View, private val pag
 
     @Deprecated("Deprecated in Java")
     override fun getOpacity(): Int = PixelFormat.OPAQUE
+
+    companion object {
+        /** Where along a strip its colors are taken, in shares of its length: icons lie at both ends and in the middle. */
+        private val ALONG = floatArrayOf(0f, 0.5f, 1f)
+
+        /** The luminance on which black and white have the same contrast. */
+        private val EVEN = sqrt(1.05 * 0.05) - 0.05
+
+        /** True when black icons over [colors] have a higher contrast than white ones, in the geometric mean. */
+        fun darkIconsOn(colors: List<Int>): Boolean = colors.sumOf { ln((ColorUtils.calculateLuminance(it) + 0.05) / (EVEN + 0.05)) } > 0
+    }
 }

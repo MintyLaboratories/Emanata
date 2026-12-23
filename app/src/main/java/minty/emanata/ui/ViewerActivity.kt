@@ -49,7 +49,10 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
 import androidx.core.graphics.ColorUtils
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
@@ -3830,15 +3833,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         pages?.dim = dim
         val plain = ColorUtils.compositeColors(dim, surroundColor)
         window.setBackgroundDrawable(pages ?: ColorDrawable(plain))
-        val light = MaterialColors.isColorLight(plain)
-        darkBarIcons(pages?.light(bottom = false) ?: light, pages?.light(bottom = true) ?: light)
+        if (pages != null) followStrips() else PageStrips.darkIconsOn(listOf(plain)).let { darkBarIcons(it, it) }
     }
 
     /** Draws [strips] again after the pages moved or changed their colors. */
     private fun followStrips() {
         val pages = strips ?: return
         pages.invalidateSelf()
-        darkBarIcons(pages.light(bottom = false), pages.light(bottom = true))
+        val navigation = ViewCompat.getRootWindowInsets(pager)?.getInsets(WindowInsetsCompat.Type.navigationBars()) ?: Insets.NONE
+        darkBarIcons(pages.statusLight(), pages.navigationLight(navigation))
     }
 
     /** Sets which of the system bars has dark icons, for a light strip. */

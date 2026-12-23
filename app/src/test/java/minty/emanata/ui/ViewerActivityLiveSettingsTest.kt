@@ -168,6 +168,7 @@ class ViewerActivityLiveSettingsTest {
         idle()
         // 40 % black, as over the pages.
         assertEquals(Color.rgb(153, 153, 153), strip())
+        assertTrue("black reads better on it", WindowCompat.getInsetsController(viewer.window, viewer.window.decorView).isAppearanceLightStatusBars)
         assertEquals("the pages have the filter over them", Color.WHITE, (viewer.findViewById<View>(R.id.viewer_root).background as ColorDrawable).color)
         prefs.nightFilter = false
         idle()

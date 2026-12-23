@@ -25,6 +25,10 @@ object FileProblemText {
     fun of(context: Context, error: Throwable): String =
         reason(context, error) ?: context.getString(if (error is IOException) R.string.file_not_done else R.string.file_unexpected)
 
+    /** That [what] failed, a text as "Couldn't save the backup", and why, where [error] or what caused it tells. */
+    fun failed(context: Context, what: String, error: Throwable): String =
+        reason(context, error)?.let { context.getString(R.string.failed_because, what, it) } ?: what
+
     /** What went wrong, where [error] or what caused it tells; null otherwise. Logs [error] whole. */
     fun reason(context: Context, error: Throwable): String? {
         Log.w(TAG, "A file operation failed", error)

@@ -260,6 +260,7 @@
     <string name="docs_add">From another app…</string>
     <string name="docs_add_failed">That folder couldn\'t be added</string>
     <string name="docs_no_picker">No app here can pick a folder</string>
+    <string name="no_file_picker">No app here can pick files</string>
     <string name="docs_edit_title">Edit folder from another app</string>
     <string name="docs_remove_title">Remove folder from another app?</string>
     <string name="docs_denied">No access: add it again</string>
@@ -499,6 +500,11 @@
         <item quantity="one">Permanently delete %1$d file?</item>
         <item quantity="other">Permanently delete %1$d files?</item>
     </plurals>
+    <!-- Alone, or followed by why: "Couldn't delete 2 files: Not allowed there". -->
+    <plurals name="delete_selected_failed">
+        <item quantity="one">Couldn\'t delete %1$d file</item>
+        <item quantity="other">Couldn\'t delete %1$d files</item>
+    </plurals>
     <!-- %2$s: the size of one copy. -->
     <plurals name="dupe_group">
         <item quantity="one">%1$d identical copy · %2$s</item>
@@ -554,7 +560,6 @@
     <string name="similar_size_pt">%1$d × %2$d pt</string>
     <string name="cleanup_nothing">Nothing found</string>
     <string name="invalid_name">That name isn\'t allowed</string>
-    <string name="op_failed">Operation failed</string>
 
     <string name="empty_folder">Empty folder</string>
     <string name="peek_folder_empty">Nothing to show in this folder</string>
@@ -725,6 +730,11 @@
     <string name="share_cover">Cover</string>
     <string name="share_cover_failed">The cover couldn\'t be made</string>
     <string name="share_cover_left_out">The cover couldn\'t be made, so it\'s left out</string>
+    <!-- Sending books' files to another app failed. Alone, or followed by why: "Couldn't share the file: Not enough free space". -->
+    <plurals name="share_files_failed">
+        <item quantity="one">Couldn\'t share the file</item>
+        <item quantity="other">Couldn\'t share the files</item>
+    </plurals>
     <!-- After a list of titles: how many more there are. -->
     <plurals name="share_more_titles">
         <item quantity="one">and %1$d more</item>
@@ -2259,6 +2269,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_restore">Restore backup</string>
     <string name="pref_restore_desc">Replaces the current library with the contents of a backup file</string>
     <string name="backup_done">Backup saved</string>
+    <!-- Alone, or followed by why: "Couldn't save the backup: Not enough free space". -->
+    <string name="backup_failed">Couldn\'t save the backup</string>
     <string name="backup_passwords_msg">Share passwords are sealed for this device: restored here they work at once; restored on another device, each share asks for its password when opened</string>
     <string name="backup_without_passwords">Without passwords</string>
     <string name="backup_passwords_unsealable">This device gives no ID to seal share passwords with, so the backup leaves them out: each share asks for its password when opened after a restore</string>
@@ -2870,6 +2882,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_import_failed">That file isn\'t an Emanata theme</string>
     <string name="theme_apply_failed">Couldn\'t apply this theme; Infinity is shown</string>
     <string name="theme_exported">Theme exported</string>
+    <!-- Alone, or followed by why: "Couldn't export the theme: Not enough free space". -->
+    <string name="theme_export_failed">Couldn\'t export the theme</string>
     <string name="theme_chosen">Chosen</string>
     <!-- Said by accessibility services. %1$s: a key color's name; %2$s: the color, as "dark blue, #2F3A8C". -->
     <string name="theme_light_color">%1$s, light: %2$s</string>

@@ -1,7 +1,11 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.DialogInterface
+import android.content.Intent
+import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
@@ -10,6 +14,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
+import java.io.OutputStream
 import minty.emanata.R
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.OpdsAddress
@@ -31,6 +37,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import javax.crypto.spec.SecretKeySpec
+import org.robolectric.shadows.ShadowToast
 
 /** Exporting a backup with saved share passwords says what becomes of them first. */
 @RunWith(RobolectricTestRunner::class)
@@ -39,6 +46,7 @@ class SettingsBackupTest {
 
     private lateinit var context: Context
     private lateinit var before: SecretBox
+    private lateinit var shown: SettingsActivity
 
     @Before
     fun setUp() {
@@ -56,7 +64,7 @@ class SettingsBackupTest {
 
     /** Taps "Export backup" and waits for the dialog it opens. */
     private fun tapBackup(): AlertDialog {
-        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
+        val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get().also { shown = it }
         shadowOf(Looper.getMainLooper()).idle()
         val fragment = activity.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
         val pref = fragment.findPreference<Preference>("pref_backup")!!
@@ -92,5 +100,22 @@ class SettingsBackupTest {
         val dialog = tapBackup()
         assertEquals(context.getString(R.string.backup_passwords_unsealable), dialog.message())
         assertNull(dialog.findViewById<View>(R.id.dialog_check))
+    }
+
+    @Test
+    fun aBackupThatFailsSaysWhy() {
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, null)
+        val dialog = tapBackup()
+        dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        val asked = shadowOf(shown).nextStartedActivityForResult
+        val uri = Uri.parse("content://test.files/backup.json")
+        shadowOf(shown.contentResolver).registerOutputStream(uri, object : OutputStream() {
+            override fun write(b: Int) = throw IOException("write failed: ENOSPC (No space left on device)")
+        })
+        ShadowToast.reset()
+        shown.activityResultRegistry.dispatchResult(asked.requestCode, Activity.RESULT_OK, Intent().setData(uri))
+        idleUntil("the outcome told") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals("Couldn't save the backup: Not enough free space", ShadowToast.getTextOfLatestToast())
     }
 }

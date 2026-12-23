@@ -38,6 +38,7 @@ import minty.emanata.data.StorageRoots
 import minty.emanata.data.Thrift
 import minty.emanata.data.Thumbs
 import minty.emanata.data.withDetectedDirection
+import minty.emanata.files.DeviceSpace
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
 import minty.emanata.net.RemoteFile
@@ -611,11 +612,14 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     private fun deletePaths(paths: List<String>) {
         lifecycleScope.launch {
             val app = applicationContext
+            val failures = LinkedHashMap<String, Throwable>()
             val deleted = withContext(AppDispatchers.io) {
-                paths.filter { File(it).delete() }.toSet().onEach { BookCaches.deleted(app, library, it) }
+                for (path in paths) runCatching { DeviceSpace.remove(path) }.onFailure { failures[path] = it }
+                (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
             }
-            if (deleted.size < paths.size) {
-                Toast.makeText(this@CleanupActivity, R.string.op_failed, Toast.LENGTH_SHORT).show()
+            if (failures.isNotEmpty()) {
+                val what = resources.getQuantityString(R.plurals.delete_selected_failed, failures.size, failures.size)
+                Toast.makeText(this@CleanupActivity, FileProblemText.failed(this@CleanupActivity, what, failures.values.first()), Toast.LENGTH_LONG).show()
             }
             selected.removeAll(deleted)
             this@CleanupActivity.deleted.addAll(deleted)

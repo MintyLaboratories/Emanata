@@ -82,4 +82,10 @@ class FileProblemTextTest {
         assertEquals("Not enough free space there", text(ChangeRefused(ChangeRefused.Why.FULL)))
         assertEquals("Not enough free space to open this book", text(NestedArchives.StorageException("x")))
     }
+
+    @Test
+    fun whatFailedIsToldWithItsReasonWhereThereIsOne() {
+        assertEquals("Couldn't save the backup: Not enough free space", FileProblemText.failed(context, "Couldn't save the backup", IOException("No space left on device")))
+        assertEquals("Couldn't save the backup", FileProblemText.failed(context, "Couldn't save the backup", IOException("x")))
+    }
 }

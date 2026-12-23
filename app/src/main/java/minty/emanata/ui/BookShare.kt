@@ -179,9 +179,8 @@ internal class BookShare(
                 sent = true
                 onSent()
                 dialog.dismiss()
-                val fileUri = if (choice.file) withContext(AppDispatchers.io) { runCatching { BookUris.of(app, entry.path) }.getOrNull() } else null
-                if (choice.file && fileUri == null) {
-                    Toast.makeText(activity, R.string.op_failed, Toast.LENGTH_SHORT).show()
+                val fileUri = if (!choice.file) null else withContext(AppDispatchers.io) { runCatching { BookUris.of(app, entry.path) } }.getOrElse { error ->
+                    notSent(1, error)
                     return@launch
                 }
                 if (choice.cover && coverUri == null) {
@@ -292,10 +291,9 @@ internal class BookShare(
                 onSent()
                 dialog.dismiss()
                 val files = if (!choice.file) emptyList() else withContext(AppDispatchers.io) {
-                    runCatching { BookUris.all(app, books.map { it.path }) }.getOrNull()
-                }
-                if (files == null) {
-                    Toast.makeText(activity, R.string.op_failed, Toast.LENGTH_SHORT).show()
+                    runCatching { BookUris.all(app, books.map { it.path }) }
+                }.getOrElse { error ->
+                    notSent(books.size, error)
                     return@launch
                 }
                 if (choice.cover && covers.size < entries.size) {
@@ -311,6 +309,12 @@ internal class BookShare(
                 runCatching { activity.startActivity(Intent.createChooser(intent, null)) }
             }
         }
+    }
+
+    /** Says that the files of [count] books could not be shared, and why where [error] tells. */
+    private fun notSent(count: Int, error: Throwable) {
+        val what = activity.resources.getQuantityString(R.plurals.share_files_failed, count)
+        Toast.makeText(activity, FileProblemText.failed(activity, what, error), Toast.LENGTH_LONG).show()
     }
 
     /**

@@ -64,12 +64,13 @@ class ThemeActivity : ThemedActivity() {
         if (uri == null) return@registerForActivityResult
         val theme = exported(current())
         lifecycleScope.launch {
-            val ok = withContext(AppDispatchers.io) {
+            val failure = withContext(AppDispatchers.io) {
                 val picture = (theme.background?.image as? BackgroundImage.File)?.let { BackgroundImages(this@ThemeActivity).bytes(it.name) }
                 val text = ThemeJson.export(theme, picture)
-                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.isSuccess
+                runCatching { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray(Charsets.UTF_8)) } }.exceptionOrNull()
             }
-            toast(if (ok) R.string.theme_exported else R.string.op_failed)
+            if (failure == null) return@launch toast(R.string.theme_exported)
+            Toast.makeText(this@ThemeActivity, FileProblemText.failed(this@ThemeActivity, getString(R.string.theme_export_failed), failure), Toast.LENGTH_LONG).show()
         }
     }
 

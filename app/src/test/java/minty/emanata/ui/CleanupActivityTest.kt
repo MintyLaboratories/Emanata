@@ -19,6 +19,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.button.MaterialButton
 import minty.emanata.R
+import minty.emanata.files.DeviceSpace
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -211,5 +212,25 @@ class CleanupActivityTest {
         assertSame(activity, controller.get())
         val delete = controller.get().findViewById<MaterialButton>(R.id.cleanup_delete)
         assertEquals(true to said, delete.isEnabled to delete.text.toString())
+    }
+
+    @Test
+    fun aFileThatCannotBeDeletedIsToldWithTheReasonAndStaysTicked() {
+        val (activity, _) = launch()
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        // A folder with something inside takes the place of one: deleting it as a file fails.
+        assertTrue(copies[1].delete())
+        File(copies[1], "x").apply { parentFile!!.mkdirs(); writeText("x") }
+        DeviceSpace.canWrite = { false }
+        try {
+            activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals("Couldn't delete 1 file: Tale.cbz is in a read-only location", ShadowToast.getTextOfLatestToast())
+            assertTrue(copies[1].exists())
+            assertFalse(copies[2].exists())
+        } finally {
+            DeviceSpace.canWrite = { it.canWrite() }
+        }
     }
 }

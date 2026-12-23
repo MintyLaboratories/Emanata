@@ -144,11 +144,12 @@ internal class LiveShareJobsTest(private val server: LiveServer) {
 
     private fun names(dir: String = shelf) = Remotes.list(dir).map { it.name }.sorted()
 
+    /** The same bytes each time. */
     private fun zip(entries: Map<String, ByteArray>): ByteArray {
         val out = java.io.ByteArrayOutputStream()
         ZipOutputStream(out).use { zip ->
             for ((name, data) in entries) {
-                zip.putNextEntry(ZipEntry(name).apply { method = ZipEntry.STORED; size = data.size.toLong(); crc = CRC32().apply { update(data) }.value })
+                zip.putNextEntry(ZipEntry(name).apply { time = TIME; method = ZipEntry.STORED; size = data.size.toLong(); crc = CRC32().apply { update(data) }.value })
                 zip.write(data)
                 zip.closeEntry()
             }
@@ -487,6 +488,7 @@ internal class LiveShareJobsTest(private val server: LiveServer) {
     private fun said(what: String, e: Throwable) = println("$server: $what: ${e.javaClass.simpleName} ${(e as? ChangeRefused)?.why ?: (e as? RemoteException)?.reason ?: ""} ${e.message}")
 
     companion object {
+        private const val TIME = 1_600_000_000_000L
         private val SHARES = listOf("books", "readonly", "nodelete", "full", "encrypted")
 
         @JvmStatic

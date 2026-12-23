@@ -2659,11 +2659,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Lays the book out with what changed on its own since the layout was made: seams
      * found, pages the reader reached ([visitedPages]), sizes learned ([layoutStale]).
+     * Not during a swipe or a zoom, which waits for the next page or call.
      * Once the reader turned a page ([seamsSettling]) in a layout that pairs pages or reads seams, the
      * screen shown and those before it keep their pages ([PageLayout.keeping]), but for
-     * one pairing a page now known to be wide; only the pages after it re-pair, and not
-     * during a swipe or a zoom, which waits for the next call. No inserted page to hide goes
-     * from them either ([staying]). A layout the reader asks for takes them all ([attach]).
+     * one pairing a page now known to be wide; only the pages after it re-pair. No inserted
+     * page to hide goes from them either ([staying]). A layout the reader asks for takes them all ([attach]).
      */
     private fun relayout() {
         if (!layoutStale && shownSeams === pageSeams && shownVisits == visitedPages.cardinality()) return
@@ -2676,15 +2676,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             updateSpreadRotation()
             return
         }
-        if (seamsSettling || !seamsUsed() && !spread) return attach(fresh = false)
-        val count = source?.pageCount ?: return
-        val a = analysis ?: return
         if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true) {
             shownSeams = shown
             shownVisits = visits
             layoutStale = true
             return
         }
+        if (seamsSettling || !seamsUsed() && !spread) return attach(fresh = false)
+        val count = source?.pageCount ?: return
+        val a = analysis ?: return
         val item = layout.itemOf(currentIndex)
         val paired = layout.firstPairing(item, count) { a.wide(it) }
         val kept = layout.keeping(if (paired >= 0) paired - 1 else item, next, count)
@@ -3398,8 +3398,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
         updateSpreadRotation()
         if (openedPage < 0) openedPage = currentIndex else if (currentIndex != openedPage) seamsSettling = false
-        // A page reached anew may bring a lone seam match near enough to settle what follows.
-        if (visit(currentIndex) && seamsUsed()) pager.post { relayout() }
+        // A page reached anew may bring a lone seam match near enough to settle what follows; a layout put off waited for a turn.
+        if (visit(currentIndex) && seamsUsed() || layoutStale) pager.post { relayout() }
         checkSeams()
         if (seekPanel.visibility == View.VISIBLE) {
             seekPreviews?.highlight(shownItem())

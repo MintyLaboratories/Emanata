@@ -10,6 +10,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.TextView
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
@@ -42,6 +43,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
+import org.junit.Assert.assertSame
 
 /** Spreads in two files, told by their seams: shown as one, or paired, in place of the pairing by number. */
 @RunWith(RobolectricTestRunner::class)
@@ -451,5 +453,23 @@ class ViewerActivitySeamsTest {
         // Opened again, the merged screen is there from the start.
         val again = launch(book)
         assertEquals(6, again.items())
+    }
+
+    @Test
+    fun aSpreadFoundWhileThePageOpenedOnIsZoomedWaitsForAPageTurn() {
+        val viewer = launch(book(count = 12, first = 8))
+        fun image() = ((viewer.findViewById<ViewPager2>(R.id.viewer_pager).getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(0) as? PageAdapter.PageHolder)?.images?.get(0)
+        await("the first page shown") { image()?.drawable != null }
+        assertEquals("not found yet", 12, viewer.items())
+        val image = image()!!
+        image.zoomTo(3f, 100f, 100f)
+        viewer.settle(release = true)
+        assertSame(image, image())
+        assertTrue(image.isZoomed)
+        assertEquals(12, viewer.items())
+        image.fit()
+        viewer.next()
+        await("the spread's halves joined") { viewer.items() == 11 }
+        assertEquals("2 / 12", viewer.indicator())
     }
 }

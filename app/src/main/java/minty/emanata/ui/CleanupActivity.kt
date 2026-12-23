@@ -547,11 +547,17 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 
     // ------------------------------------------------------------------ selection / delete
 
-    /** Ticks every copy except the first in each bit-identical group, so one copy of each is kept; similar books are left alone. */
+    /**
+     * Ticks every copy except the first in each bit-identical group, so one copy of each is kept;
+     * similar books are left alone, and so are images, which it says: chapters that are folders of
+     * images share blank and credits pages, and each needs its own.
+     */
     private fun selectExtras() {
         selected.clear()
         if (readOnly) return
-        for (row in rows) if (row is Row.Group) row.files.drop(1).forEach { selected.add(it.absolutePath) }
+        val (images, books) = rows.filterIsInstance<Row.Group>().partition { g -> g.files.any { Formats.typeOf(it.name) == EntryType.IMAGE } }
+        for (group in books) group.files.drop(1).forEach { selected.add(it.absolutePath) }
+        if (images.isNotEmpty()) Toast.makeText(this, R.string.dupes_images_left, Toast.LENGTH_LONG).show()
         adapter.notifyDataSetChanged()
         updateDeleteButton()
     }

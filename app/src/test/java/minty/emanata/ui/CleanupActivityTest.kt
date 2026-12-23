@@ -32,6 +32,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import kotlin.random.Random
 
@@ -176,5 +177,20 @@ class CleanupActivityTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(peek.isShowing)
         assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun keepOneOfEachLeavesThePagesOfChapters() {
+        val pages = listOf("Chapter 1/001.png", "Chapter 1/004.png", "Chapter 2/002.png", "Chapter 3/002.png").map {
+            File(root, it).apply { parentFile!!.mkdirs(); writeBytes(Random(9).nextBytes(2048)) }
+        }
+        val (activity, list) = launch()
+        assertEquals("the pages are listed", 3, list.adapter!!.itemCount)
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        assertEquals(context.getString(R.string.dupes_images_left), ShadowToast.getTextOfLatestToast())
+        activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+        confirmDelete(activity)
+        assertEquals(listOf(true, false, false), copies.map { it.exists() })
+        assertTrue(pages.all { it.exists() })
     }
 }

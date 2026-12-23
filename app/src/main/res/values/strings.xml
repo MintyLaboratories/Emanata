@@ -431,6 +431,8 @@
     <string name="menu_large">Largest files</string>
     <!-- Selects all but one file of each set of copies. -->
     <string name="select_extras">Keep one of each</string>
+    <!-- After "Keep one of each". -->
+    <string name="dupes_images_left">Images aren\'t selected: they may be pages of a comic</string>
     <string name="delete_selected">Delete selected</string>
     <!-- A button. %1$d: how many files; %2$s: their size together. -->
     <string name="delete_selected_n">Delete %1$d (%2$s)</string>

@@ -88,6 +88,9 @@ internal class FileActions(
     /** What "Embed metadata" offers in the Embed dialog. */
     private val sources = EmbedSources(activity, library, prefs)
 
+    /** The reviews under way, outliving this screen's rotation. */
+    private val reviews by lazy { EmbedReviews.of(activity) }
+
     private val planning = ArrayList<Job>()
 
     /** Every planning of an operation this screen started (Pack, Paste and their questions), ended or not. */
@@ -333,39 +336,56 @@ internal class FileActions(
      * and uploaded whole, over a metered connection as "Actions I start on metered connections"
      * says, asked before the dialog reads any ([weighed]). One where no book can be replaced
      * ([WriteBack.whyAt]) is neither read nor asked about: the job refuses it, naming why.
-     * [onConfirmed] runs as anything is queued or offered.
+     * [onConfirmed] runs as anything is queued or offered. After a rotation it goes on with [resumeEmbed].
      */
     fun embed(paths: List<String>, onConfirmed: () -> Unit = {}) {
         val (zips, others) = paths.partition { Formats.ext(File(it).name) in Formats.ZIP }
-        fun pointToRepack() {
-            if (others.isEmpty()) return
-            AlertDialog.Builder(activity)
-                .setTitle(R.string.embed_repack_title)
-                .setMessage(activity.getString(R.string.embed_repack_message, others.joinToString("\n") { File(it).name }))
-                .setPositiveButton(R.string.more_repack) { _, _ -> rebuild(others, FileJobs.Rebuild.REPACK, onConfirmed) }
-                .setNegativeButton(R.string.cancel, null)
-                .show()
-        }
-        if (zips.isEmpty()) return pointToRepack()
+        if (zips.isEmpty()) return pointToRepack(others, onConfirmed)
         val fixed = zips.filterTo(HashSet()) { WriteBack.whyAt(it) != null }
         val open = zips - fixed
         if (open.isEmpty()) {
             WriteBack.whyAt(zips.first())?.let { toast(activity.getString(WriteBackRow.textOf(it))) }
-            return pointToRepack()
+            return pointToRepack(others, onConfirmed)
         }
         if (blocked(open)) return
         weighed(open, open.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}, filled = true) { largeOk ->
-            EmbedReview(activity, sources, rewrites = true).show(open) { confirmed ->
-                if (confirmed.isNotEmpty()) {
-                    onConfirmed()
-                    val jobs = this.jobs
-                    val queued = zips.filter { it in confirmed || it in fixed }
-                    val chosen = jobs.look(queued)
-                    start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p, fixed, largeOk) }
-                }
-                pointToRepack()
-            }
+            val embedding = Embedding(zips, others, fixed, largeOk, EmbedReview.Asked(open))
+            reviews.embedding = embedding
+            review(embedding, onConfirmed)
         }
+    }
+
+    /** What [embed] was asked for: the books [asked] about, among [zips] with the [fixed] ones, which can't be replaced; [others] to be repacked; [largeOk] when the user agreed to the size. */
+    class Embedding(val zips: List<String>, val others: List<String>, val fixed: Set<String>, val largeOk: Boolean, val asked: EmbedReview.Asked)
+
+    /** Goes on with the books [embed] was asking about as the screen was made anew, as by a rotation; [onConfirmed] as there. */
+    fun resumeEmbed(onConfirmed: () -> Unit) {
+        reviews.embedding?.let { review(it, onConfirmed) }
+    }
+
+    private fun review(embedding: Embedding, onConfirmed: () -> Unit) = EmbedReview(activity, sources, rewrites = true).show(embedding.asked) { confirmed ->
+        reviews.embedding = null
+        if (confirmed.isNotEmpty()) {
+            onConfirmed()
+            val jobs = this.jobs
+            val fixed = embedding.fixed
+            val largeOk = embedding.largeOk
+            val queued = embedding.zips.filter { it in confirmed || it in fixed }
+            val chosen = jobs.look(queued)
+            start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p, fixed, largeOk) }
+        }
+        pointToRepack(embedding.others, onConfirmed)
+    }
+
+    /** Offers to repack [others], whose formats can't take metadata as they are; nothing without any. */
+    private fun pointToRepack(others: List<String>, onConfirmed: () -> Unit) {
+        if (others.isEmpty()) return
+        AlertDialog.Builder(activity)
+            .setTitle(R.string.embed_repack_title)
+            .setMessage(activity.getString(R.string.embed_repack_message, others.joinToString("\n") { File(it).name }))
+            .setPositiveButton(R.string.more_repack) { _, _ -> rebuild(others, FileJobs.Rebuild.REPACK, onConfirmed) }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     // ------------------------------------------------------------------ pack

@@ -1,7 +1,9 @@
 package minty.emanata.ui
 
+import android.app.Activity
 import android.app.Application
 import android.content.DialogInterface
+import android.os.Bundle
 import android.view.View
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -390,6 +392,96 @@ class FileActionsEmbedTest {
         assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
         assertEquals(BookMetadata.From.BOOK, info.emanata!!.direction!!.from)
         assertTrue(untouched.contentEquals(b.readBytes()))
+    }
+
+    /** Turns the device: the screen and its actions are made anew. */
+    private fun turn() {
+        val making = object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) {
+                actions = FileActions(activity as AboutActivity, library, prefs, { "Device" }, {}, {})
+            }
+
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        }
+        context.registerActivityLifecycleCallbacks(making)
+        controller.recreate()
+        context.unregisterActivityLifecycleCallbacks(making)
+    }
+
+    private fun titleOf(dialog: AlertDialog) = dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString()
+
+    private fun directionIn(book: File) = ZipFile(book).use { z -> z.getEntry("ComicInfo.xml")?.let { ComicInfo.parse(z.getInputStream(it).readBytes()) } }?.emanata?.direction
+
+    @Test
+    fun aReviewGoesOnAfterARotationWithTheAnswersGiven() {
+        val books = (1..4).map { book("$it.cbz", 20 + it) }
+        actions.embed(books.map { it.absolutePath })
+        val first = awaitFirstEmbed()
+        first.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
+        first.confirm()
+        val second = awaitEmbed(first)
+        turn()
+        var confirmed = 0
+        actions.resumeEmbed { confirmed++ }
+        val again = awaitEmbed(second)
+        assertEquals(context.getString(R.string.embed_title_of, 2, 4), titleOf(again))
+        again.findViewById<RadioButton>(R.id.embed_ltr)!!.isChecked = true
+        again.findViewById<MaterialCheckBox>(R.id.embed_rest)!!.isChecked = true
+        // Turned once more as the rest are read.
+        again.confirm()
+        turn()
+        actions.resumeEmbed { confirmed++ }
+        idleUntil("the books written") { confirmed == 1 && FileWork.operations.value.isEmpty() }
+        val (rtl, ltr) = listOf(ReadingDirection.RTL, ReadingDirection.LTR).map { BookMetadata.Direction(it, BookMetadata.From.BOOK, vetted = true) }
+        assertEquals(listOf(rtl, ltr, ltr, ltr), books.map(::directionIn))
+        // Answered: nothing is left to go on with.
+        turn()
+        actions.resumeEmbed { confirmed++ }
+        assertNull(EmbedReviews.of(controller.get()).embedding)
+        assertEquals(1, confirmed)
+    }
+
+    @Test
+    fun aConvertSheetsAnswersComeBackWithTheNextSheetOfTheSameBooks() {
+        val books = (1..3).map { book("$it.cbz", 30 + it) }
+        val paths = books.map { it.absolutePath }
+        actions.rebuild(paths, FileJobs.Rebuild.REPACK)
+        val first = review(latest())
+        first.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
+        first.confirm()
+        awaitEmbed(first)
+        turn()
+        actions.rebuild(paths, FileJobs.Rebuild.REPACK)
+        val sheet = latest()
+        assertTrue(sheet.box().isChecked)
+        val second = review(sheet)
+        assertEquals(context.getString(R.string.embed_title_of, 2, 3), titleOf(second))
+        second.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        sheet.confirm()
+        settle()
+        assertEquals(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK, vetted = true), repackedInfo(books[0])!!.emanata!!.direction)
+        assertNull(repackedInfo(books[1])?.emanata?.direction)
+    }
+
+    @Test
+    fun aConvertSheetCanceledForgetsItsAnswers() {
+        val paths = (1..2).map { book("$it.cbz", 40 + it).absolutePath }
+        actions.rebuild(paths, FileJobs.Rebuild.REPACK)
+        val sheet = latest()
+        val first = review(sheet)
+        first.confirm()
+        awaitEmbed(first).getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        idleUntil("the box checked") { sheet.box().isChecked }
+        sheet.getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        idleUntil("the sheet closed") { !sheet.isShowing }
+        actions.rebuild(paths, FileJobs.Rebuild.REPACK)
+        assertFalse(latest().box().isChecked)
+        assertEquals(context.getString(R.string.embed_title_of, 1, 2), titleOf(review(latest())))
     }
 
     @Test

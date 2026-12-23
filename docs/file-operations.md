@@ -624,6 +624,7 @@ What goes in, unreviewed:
 - Fields converted from ComicBookInfo, for information: every Convert moves them anyway.
 - **Confirm** marks the values confirmed and checks Embed metadata. **Use these answers for the rest** gives the books after it the same answers: a direction you picked applies to each, confirmed; one left as offered stays each book's own, as unreviewed (a detected one unconfirmed).
 - **Cancel** keeps the books confirmed before it.
+- Turning the device keeps the answers given. The review goes on by itself; one opened from a Convert dialog closes with it, and goes on from there when the same books are converted next.
 - In a Convert dialog on a metered connection, a book that comes only whole is not fetched for it where that would need asking, or its size is not known: only what is known without its pages is offered.
 - Reading that takes longer than 1.5 s, as from a server that sends files only whole, shows the book, how far its fetch is, and Cancel. Canceled while the rest are read, only the books you confirmed yourself count.
 

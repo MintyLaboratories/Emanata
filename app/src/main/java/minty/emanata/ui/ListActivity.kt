@@ -597,6 +597,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         setUpSelection()
         placeButton()
         fileActions = FileActions(this, library, prefs, ::locationName, ::fileWorkDone, {}, ::folderName, ::tellSaved)
+        fileActions.resumeEmbed { endSelection() }
         bookShare = BookShare(this, prefs) { adapter.shownCover(recycler, it.path) }
         updateFab()
         pathbar.visibility = if (prefs.listPathView) View.VISIBLE else View.GONE

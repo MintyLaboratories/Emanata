@@ -50,8 +50,8 @@ object LibraryOrder {
 
     /** [entry] shown as [label], sorted by the label's name, or by its own when [roots] show it by another ([StorageRoot.renamed]). */
     fun labeled(entry: BookEntry, label: FavoriteLabel?, roots: List<StorageRoot>): BookEntry {
-        val own = label == null || StorageRoot.renamed(entry.path, roots) != null
-        return entry.copy(name = if (own) entry.name else label!!.name, label = label)
+        if (label == null || StorageRoot.renamed(entry.path, roots) != null) return entry.copy(label = label)
+        return entry.copy(name = label.name, label = label)
     }
 
     /** [label] with the name in the text color and its prefix and suffix grayed. */

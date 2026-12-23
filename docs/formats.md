@@ -6,10 +6,10 @@ Which files open, how pages decode and how they are scaled.
 
 | Extension | Handler | Library |
 |---|---|---|
-| jpg/jpeg/png/gif/bmp/webp/heic/heif | `ImageSource` | platform `ImageDecoder` (`BitmapFactory` below API 28) |
+| jpg/jpeg/png/gif (first frame)/bmp/webp/heic/heif | `ImageSource` | platform `ImageDecoder` (`BitmapFactory` below API 28) |
 | avif | `ImageSource` | libavif with dav1d, built from source (`app/src/main/cpp`) |
 | jxl | `ImageSource` | libjxl as jxl-coder ships it, through our JNI binding (`jxl_page.c`); jxl-coder itself for images without an sRGB rendering |
-| tif/tiff | `ImageSource` | built-in `Tiff` (strips/tiles; none, PackBits, LZW, Deflate; JPEG via the platform) |
+| tif/tiff (first page) | `ImageSource` | built-in `Tiff` (strips/tiles; none, PackBits, LZW, Deflate; JPEG via the platform) |
 | jp2/j2k/jpx | `ImageSource` | OpenJPEG 2.5.4 as JP2ForAndroid bundles it (`Jp2`) |
 | zip / cbz | `ArchiveSource` + `ZipReader`, else `ChannelZipReader` | `java.util.zip`, else Apache Commons Compress (see [ZIP](#zip)) |
 | rar / cbr | `ArchiveSource` + `RarReader` | libarchive, built from source from a pinned commit of its fork that reads solid RAR 4 (RAR 4 and 5; see [RAR limits](#rar-limits)) |
@@ -24,6 +24,7 @@ Books that need a password do not open, whatever their format.
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.
 - Every image, in an archive or not, decodes through `Decoders`, which picks the decoder from the magic bytes (`ImageKind`).
 - PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
+- A JPEG shows turned as its EXIF orientation says.
 
 ### ZIP
 
@@ -36,7 +37,7 @@ These do not open ("Can't open this file"):
 - RAR 5 with any entry's dictionary over 64 MiB. This is libarchive's limit; WinRAR's default is 32 MB.
 - Encrypted RAR (entries or headers).
 
-A damaged header ends the listing: the pages before it can be read, the reader [says so](#nested-archives), and [Convert](file-operations.md#checks) leaves the book alone.
+A damaged header, or the end of a file cut short, ends the listing: the pages before it can be read, the reader [says so](#nested-archives), and [Convert](file-operations.md#checks) leaves the book alone.
 
 A RAR 5 file stored as a reference to an identical one ("Save identical files as references") or as a hard link reads as the file it refers to. In a solid archive that unpacks again from the start.
 
@@ -71,7 +72,7 @@ Archives inside an archive open up to two levels deep. They sort by file name am
 - Inner archives over 1 GiB or past the per-book budget are skipped.
 - Covers copy only the inner archive holding the first page.
 - A copy that fails for lack of storage fails the whole open.
-- When an inner archive is skipped or can't be read, or a RAR's listing ends early, the reader says that pages may be missing as the book opens or the long strip scrolls into it, and Book info says it below the number of pages.
+- When an inner archive is skipped, lies deeper or can't be read, or a RAR's listing ends early, the reader says that pages may be missing as the book opens or the long strip scrolls into it, and Book info says it below the number of pages.
 - Copies stop when the open is canceled.
 - The long-strip prefetch uses cached copies only.
 - At most four inner archives stay open per book; others reopen from their copies when read.

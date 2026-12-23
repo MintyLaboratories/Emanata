@@ -229,7 +229,7 @@ class Library(context: Context) {
 
     // ---------------- spread pairing ----------------
     /** Whether book [id] shows its first page alone in two-page reading, as set for it; null when it follows "First page alone" ([Prefs.coverAlone]). */
-    fun firstPageAlone(id: BookId): Boolean? = readObject(KEY_FIRST_ALONE).let { if (it.has(id.hex)) it.optBoolean(id.hex) else null }
+    fun firstPageAlone(id: BookId): Boolean? = readObject(KEY_FIRST_ALONE).opt(id.hex) as? Boolean
 
     /** Keeps [alone] as [book]'s own "First page alone" ([firstPageAlone]); null drops it, so the book follows the setting. */
     fun setFirstPageAlone(book: BookRef, alone: Boolean?) {

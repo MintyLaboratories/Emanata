@@ -23,6 +23,7 @@ import androidx.appcompat.app.AlertDialog
 import com.google.android.material.color.MaterialColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -30,6 +31,7 @@ import minty.emanata.data.ComicFolders
 import minty.emanata.data.Crumb
 import minty.emanata.data.Crumbs
 import minty.emanata.data.MissingFolder
+import minty.emanata.data.RemovalNotices
 import minty.emanata.data.StorageRoot
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.Transfer
@@ -48,7 +50,8 @@ import java.io.File
  * or the back key (as `..`) changes the dialog in place; OK picks the folder shown,
  * New makes a folder in it and moves there. `..` at a device volume's root leads to
  * the volume list (phone storage, SD cards, USB drives), where OK and New are off;
- * at the phone storage root only while another volume is mounted. Folders are read
+ * at the phone storage root only while another volume is mounted. The roots are
+ * [listRoots]'s, listed again whenever a volume comes or goes ([volumesChanged]). Folders are read
  * in [scope] off the main thread; the dialog shows once the first folder is read,
  * and each later one replaces the list when it is read, a newer move winning over
  * an older one still reading. [forLocation] marks picking a library's location:
@@ -57,7 +60,7 @@ import java.io.File
 class FolderBrowser(
     private val context: Context,
     private val scope: CoroutineScope,
-    private val roots: List<StorageRoot>,
+    private val listRoots: () -> List<StorageRoot>,
     private val forLocation: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
@@ -71,13 +74,16 @@ class FolderBrowser(
     private val handler = Handler(Looper.getMainLooper())
     private val showProgress = Runnable { progress.visibility = View.VISIBLE }
 
+    private var roots: List<StorageRoot> = listRoots()
+
     /** The roots as the crumbs name them: the phone storage root is "Storage". */
-    private val crumbRoots = roots.map {
-        if (it.kind == StorageRoot.Kind.DEVICE) it.copy(name = context.getString(R.string.picker_storage)) else it
-    }
+    private val crumbRoots: List<StorageRoot>
+        get() = roots.map {
+            if (it.kind == StorageRoot.Kind.DEVICE) it.copy(name = context.getString(R.string.picker_storage)) else it
+        }
 
     /** The volume list: phone storage, then SD cards and USB drives. */
-    private val volumes = crumbRoots.filter { it.kind != StorageRoot.Kind.SHARE }
+    private val volumes: List<StorageRoot> get() = crumbRoots.filter { it.kind != StorageRoot.Kind.SHARE }
 
     /** The phone storage root, where the house leads. */
     private val storage: String = roots.first().path
@@ -89,6 +95,12 @@ class FolderBrowser(
     /** True while the volume list is shown. */
     var atVolumes = false
         private set
+
+    /** The folder moved to last, shown once it is read. */
+    private var heading: File? = null
+
+    /** Follows the volumes while the dialog is open. */
+    private var watching: Job? = null
 
     /** Where `..` and the back key lead from what is shown; null at the top. */
     private var up: (() -> Unit)? = null
@@ -142,6 +154,7 @@ class FolderBrowser(
      */
     fun open(dir: File) {
         stop()
+        heading = dir
         if (dialog != null) handler.postDelayed(showProgress, PROGRESS_DELAY_MS)
         reading = scope.launch {
             val listed = withContext(AppDispatchers.io) { runCatching { foldersIn(dir) } }
@@ -175,9 +188,26 @@ class FolderBrowser(
         handler.removeCallbacks(showProgress)
         progress.visibility = View.INVISIBLE
         val path = dir.absolutePath
-        val root = StorageRoot.bound(path, roots)
         shown = dir
         atVolumes = false
+        bindRows(dir, folders.map { Row.Folder(it) })
+        list.setSelection(0)
+        empty.text = failure ?: context.getString(R.string.picker_empty)
+        empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
+        crumbBar.show(Crumbs.of(path, crumbRoots))
+        home.visibility = if (path == storage) View.GONE else View.VISIBLE
+        if (dialog == null) {
+            dialog = create().also { it.show() }
+            watching = scope.launch { followVolumes() }
+        }
+        updateButtons()
+        suggest(dir, folders)
+    }
+
+    /** Lists [folders] of [dir], under `..` where it has an [up]. */
+    private fun bindRows(dir: File, folders: List<Row.Folder>) {
+        val path = dir.absolutePath
+        val root = StorageRoot.bound(path, roots)
         up = when {
             root == null -> null
             path != root.path -> dir.parentFile?.let { parent -> { open(Remotes.file(parent.absolutePath)) } }
@@ -186,15 +216,44 @@ class FolderBrowser(
             else -> null
         }
         back.isEnabled = up != null
-        rows.items = listOfNotNull<Row>(up?.let { Row.Up }) + folders.map { Row.Folder(it) }
-        list.setSelection(0)
-        empty.text = failure ?: context.getString(R.string.picker_empty)
-        empty.visibility = if (folders.isEmpty()) View.VISIBLE else View.GONE
-        crumbBar.show(Crumbs.of(path, crumbRoots))
-        home.visibility = if (path == storage) View.GONE else View.VISIBLE
-        if (dialog == null) dialog = create().also { it.show() }
-        updateButtons()
-        suggest(dir, folders)
+        rows.items = listOfNotNull<Row>(up?.let { Row.Up }) + folders
+    }
+
+    /**
+     * Lists the roots again: the volume list shows them, and `..` comes or goes at the phone
+     * storage root. A folder shown or being read on a volume now gone gives way to the phone
+     * storage root, saying so unless the screen below just did ([RemovalNotices]).
+     */
+    private fun volumesChanged() {
+        val before = roots
+        roots = listRoots()
+        RemovalNotices.forget(roots)
+        if (roots == before) return
+        val at = heading.takeIf { reading?.isActive == true } ?: shown
+        val gone = at?.let { StorageRoot.removed(it.absolutePath, before, roots) }
+        when {
+            gone != null -> {
+                if (RemovalNotices.toTell(gone)) {
+                    Toast.makeText(context, context.getString(R.string.location_removed, gone.name), Toast.LENGTH_SHORT).show()
+                }
+                newFolderDialog?.dismiss()
+                open(Remotes.file(storage))
+            }
+            atVolumes -> rows.items = volumes.map { Row.Volume(it) }
+            else -> shown?.let { bindRows(it, rows.items.filterIsInstance<Row.Folder>()) }
+        }
+    }
+
+    /** Runs [volumesChanged] now and on every change until canceled, with the dialog or [scope]. */
+    private suspend fun followVolumes() {
+        val watcher = StorageWatcher(context, ::volumesChanged)
+        watcher.start()
+        try {
+            volumesChanged()
+            awaitCancellation()
+        } finally {
+            watcher.stop()
+        }
     }
 
     /** Shows the volume list in place of a folder. */
@@ -355,7 +414,10 @@ class FolderBrowser(
             d.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener { askNewFolder() }
             updateButtons()
         }
-        d.setOnDismissListener { stop() }
+        d.setOnDismissListener {
+            stop()
+            watching?.cancel()
+        }
         return Immersive.follow(d)
     }
 

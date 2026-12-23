@@ -2,10 +2,13 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -261,6 +264,50 @@ class ListActivityCrumbsTest {
         assertTrue(activity.locations?.isShowing == true)
         val list = ShadowDialog.getLatestDialog().findViewById<LinearLayout>(R.id.locations_list)
         assertTrue(list.getChildAt(1).isActivated)
+    }
+
+    /** Tells the app that a volume was mounted or pulled out, as the system does. */
+    private fun volumesChange(activity: ListActivity) {
+        activity.sendBroadcast(Intent(Intent.ACTION_MEDIA_MOUNTED, Uri.parse("file:///storage/5E6F-7A8B")))
+        activity.settle()
+    }
+
+    @Test
+    fun aPulledDriveIsToldOnceByTheLibraryAndAPickerOverItAndAgainNextTime() {
+        val scans = File(root.parentFile, "5E6F-7A8B/Scans").apply { mkdirs() }
+        val usb = StorageRoot(scans.parentFile!!.absolutePath, "Drive B", StorageRoot.Kind.USB)
+        val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+        activity.settle()
+        val device = StorageRoots.list(activity)
+        var mounted = device + usb
+        activity.listRoots = { mounted }
+        volumesChange(activity)
+        val bar = activity.findViewById<CrumbBar>(R.id.pathbar)
+        fun browseDrive() {
+            bar.onCrumbClick!!(minty.emanata.data.Crumb("Scans", scans.absolutePath, false))
+            activity.settle()
+            assertEquals(listOf("Drive B", "Scans"), bar.crumbs.map { it.label })
+        }
+        browseDrive()
+        val picker = FolderPicker(activity, activity.lifecycleScope, listRoots = { mounted }) {}
+        picker.browseFrom(scans.absolutePath)
+        idleUntil("the picker on the drive") { picker.browser!!.shown?.name == "Scans" }
+
+        ShadowToast.reset()
+        mounted = device
+        volumesChange(activity)
+        idleUntil("the picker at Storage") { picker.browser!!.shown?.absolutePath == root.absolutePath }
+        assertEquals("Drive B was removed", ShadowToast.getTextOfLatestToast())
+        assertEquals("told once", 1, ShadowToast.shownToastCount())
+        picker.browser!!.close()
+
+        mounted = device + usb
+        volumesChange(activity)
+        browseDrive()
+        mounted = device
+        volumesChange(activity)
+        assertEquals("told again after it was back", 2, ShadowToast.shownToastCount())
+        assertEquals("Drive B was removed", ShadowToast.getTextOfLatestToast())
     }
 
     @Test

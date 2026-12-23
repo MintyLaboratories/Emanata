@@ -30,13 +30,16 @@ class FolderPicker(
     private val context: Context,
     private val scope: CoroutineScope,
     private val forLocation: Boolean = false,
-    roots: List<StorageRoot> = StorageRoots.list(context),
+    private val listRoots: () -> List<StorageRoot> = { StorageRoots.list(context) },
     @StringRes private val title: Int = R.string.pref_startup_custom,
     private val deviceOnly: Boolean = false,
     private val onPick: (String) -> Unit
 ) {
-    // An online catalog is no place to start in or keep files.
-    private val roots = roots.filter { it.kind != StorageRoot.Kind.CATALOG && !(deviceOnly && it.kind == StorageRoot.Kind.SHARE) }
+    private val roots = offered()
+
+    /** The roots now; an online catalog is no place to start in or keep files. */
+    private fun offered(): List<StorageRoot> =
+        listRoots().filter { it.kind != StorageRoot.Kind.CATALOG && !(deviceOnly && it.kind == StorageRoot.Kind.SHARE) }
 
     fun show() {
         scope.launch {
@@ -86,7 +89,7 @@ class FolderPicker(
         private set
 
     private fun browse(dir: File) {
-        browser = FolderBrowser(context, scope, roots, forLocation, onPick).also { it.open(dir) }
+        browser = FolderBrowser(context, scope, ::offered, forLocation, onPick).also { it.open(dir) }
     }
 
     companion object {

@@ -719,14 +719,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val before = roots
         roots = now
         LocationSheet.find(this)?.update(roots)
+        RemovalNotices.forget(roots)
         if (roots == before) return false
         StorageRoot.added(before, roots)?.let { pluggedDrive = it.path }
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) showPluggedDrive()
         val dir = currentDir ?: return false
         val gone = StorageRoot.removed(dir.absolutePath, before, roots)
         if (gone != null) {
-            // The reader closing a book on this drive has just said so.
-            if (!RemovalNotices.alreadyTold(gone)) toast(getString(R.string.location_removed, gone.name))
+            // The reader closing a book on this drive, or a folder picker on it, may have just said so.
+            if (RemovalNotices.toTell(gone)) toast(getString(R.string.location_removed, gone.name))
             trail = null
             currentDir = null
             if (mode == TAB_BROWSE && hasStorageAccess()) {

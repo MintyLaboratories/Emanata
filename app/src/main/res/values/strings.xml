@@ -283,6 +283,8 @@
     <string name="rebuild_why_upscaled">Already upscaled</string>
     <string name="toolbar_button_favorite">Favorite</string>
     <string name="toolbar_button_drag">Drag to reorder</string>
+    <string name="order_move_up">Move up</string>
+    <string name="order_move_down">Move down</string>
     <string name="pref_search_sites">Search sites</string>
     <string name="search_sites_note">Checked sites are offered when searching. Tap a site to edit it.</string>
     <string name="search_sites_add">Add site</string>
@@ -1504,7 +1506,7 @@
     <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
-    <string name="pref_ai_sizes_desc">Reading size: a page as it fits the screen, or at print size if the screen is too small to read it without zooming.</string>
+    <string name="pref_ai_sizes_desc" formatted="false">Skips AI on pages read too small to gain from it. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
     <string name="pref_ai_dot">AI indicator</string>
     <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while AI works on pages of the open book</string>
     <string name="pref_ai_pace_warn">Warn when AI can\'t keep up</string>
@@ -1526,8 +1528,8 @@
     <string name="ai_suggest_no">No</string>
     <string name="ai_suggest_always">Always</string>
     <string name="ai_suggest_undo">Undo</string>
-    <string name="ai_sizes_upscale">Upscale pages whose reading size is over %1$d%% of their pixel size.</string>
-    <string name="ai_sizes_cleanup">Clean up pages whose reading size is over %1$d%% of their pixel size.</string>
+    <string name="ai_sizes_upscale">Upscale pages with a reading size over %1$d%%.</string>
+    <string name="ai_sizes_cleanup">Clean up pages with a reading size over %1$d%%.</string>
     <string name="ai_sizes_cleanup_always">Clean up pages at every size.</string>
     <string name="ai_sizes_descreen">Clean up covers artifact removal and descreen.</string>
     <string name="ai_size_value">%1$d%%</string>

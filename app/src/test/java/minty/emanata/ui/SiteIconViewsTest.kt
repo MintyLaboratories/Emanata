@@ -17,6 +17,7 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -26,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -136,6 +138,61 @@ class SiteIconViewsTest {
         // The favicon came before the stop was seen: kept, and read from there.
         assertEquals(listOf("/favicon.ico"), synchronized(asked) { asked.toList() })
         open.cancel()
+    }
+
+    @Test
+    fun aListClosedWhileAnotherOnesFetchRunsIsNotTold() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val open = CoroutineScope(AppDispatchers.main + Job())
+        val closing = CoroutineScope(AppDispatchers.main + Job())
+        var told = 0
+        var gone = 0
+        SiteIconViews.load(context, open, listOf(site), ddg = false) { told++ }
+        idleUntil("the favicon asked for") { synchronized(asked) { asked.isNotEmpty() } }
+        SiteIconViews.load(context, closing, listOf(site), ddg = false) { gone++ }
+        closing.cancel()
+        answer.countDown()
+        idleUntil("the icon loaded") { !SiteIconViews.busy }
+        assertEquals(1 to 0, told to gone)
+        assertEquals(listOf("/favicon.ico"), synchronized(asked) { asked.toList() })
+        open.cancel()
+    }
+
+    /** Keeps [bytes] as the site's icon, stored [ageMs] ago. */
+    private fun keep(bytes: ByteArray, ageMs: Long): File {
+        val dir = SiteIconViews.dir(ApplicationProvider.getApplicationContext()).apply { mkdirs() }
+        return File(dir, SiteIcons.keyOf(site.origin!!) + ".icon").apply {
+            writeBytes(bytes)
+            setLastModified(System.currentTimeMillis() - ageMs)
+        }
+    }
+
+    @Test
+    fun aKeptIconShowsAtOnceAndAnOldOneIsFetchedAgain() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val scope = CoroutineScope(AppDispatchers.main + Job())
+        val old = TestImages.png(8, 8)
+        val file = keep(old, SiteIcons.REFRESH_MS / 2)
+        var told = 0
+        SiteIconViews.load(context, scope, listOf(site), ddg = false) { told++ }
+        idleUntil("the kept icon read") { !SiteIconViews.busy }
+        assertEquals(1, told)
+        assertTrue(synchronized(asked) { asked.isEmpty() })
+
+        SiteIconViews.forget()
+        keep(old, SiteIcons.REFRESH_MS + 60_000)
+        SiteIconViews.load(context, scope, listOf(site), ddg = false) { told++ }
+        // Shown while the site has not answered yet.
+        idleUntil("the favicon asked for") { synchronized(asked) { asked.isNotEmpty() } }
+        assertEquals(2, told)
+        assertTrue(SiteIconViews.hasIcon(site))
+        assertArrayEquals(old, file.readBytes())
+        answer.countDown()
+        idleUntil("the icon fetched") { !SiteIconViews.busy }
+        assertArrayEquals(icon, file.readBytes())
+        assertEquals("a list already open keeps the one it shows", 2, told)
+        assertEquals(16, SiteIconViews.drawable(context, site).intrinsicWidth)
+        scope.cancel()
     }
 
     @Test

@@ -106,7 +106,8 @@ data class StorageRoot(val path: String, val name: String, val kind: Kind, val r
 /**
  * Drives whose removal one screen already told, so the screen shown next does not
  * tell it again: the reader closing a book on a pulled drive, then the list it
- * returns to. Times are milliseconds on a monotonic clock.
+ * returns to, or the library and a folder picker over it. Times are milliseconds on a
+ * monotonic clock.
  */
 object RemovalNotices {
     /** How long a told removal keeps the next screen quiet. */
@@ -127,6 +128,20 @@ object RemovalNotices {
     fun alreadyTold(root: StorageRoot, now: Long = clock()): Boolean {
         val at = told.remove(root.path) ?: return false
         return now - at in 0 until QUIET_MS
+    }
+
+    /** True when [root]'s removal is still to be told, recorded then as told at [now]; false, once, when it was ([alreadyTold]). */
+    @Synchronized
+    fun toTell(root: StorageRoot, now: Long = clock()): Boolean {
+        if (alreadyTold(root, now)) return false
+        told(root, now)
+        return true
+    }
+
+    /** Forgets the removals told of [present] roots: gone again, each is news. */
+    @Synchronized
+    fun forget(present: List<StorageRoot>) {
+        present.forEach { told.remove(it.path) }
     }
 }
 

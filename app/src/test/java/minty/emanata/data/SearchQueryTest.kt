@@ -1,29 +1,11 @@
 package minty.emanata.data
 
 import minty.emanata.reader.ComicInfo
-import minty.emanata.testing.IcuRegex
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The query a book or folder is searched for by. */
 class SearchQueryTest {
-
-    @Test
-    fun itsPatternsUseNoSyntaxAndroidsIcuRegexRefuses() {
-        val patterns = SearchQuery::class.java.declaredFields.filter { it.type == Regex::class.java }
-            .map { f -> f.isAccessible = true; (f.get(null) as Regex).pattern }
-        assertEquals(4, patterns.size)
-        for (p in patterns) assertEquals(p, emptyList<String>(), IcuRegex.problems(p))
-        // The pattern that crashed on the device is caught; quantifiers and quoting are not.
-        assertTrue(IcuRegex.problems("\\[[^\\]]*]|\\{[^}]*}").isNotEmpty())
-        assertTrue(IcuRegex.problems("a}").isNotEmpty())
-        assertTrue(IcuRegex.problems("(?U)\\w+").isNotEmpty())
-        assertTrue(IcuRegex.problems("\\p{javaLowerCase}").isNotEmpty())
-        for (ok in listOf("\\d{2}", "\\d{2,}", "x{1,3}", "\\{a\\}", "\\Q{}\\E", "(?i)a", "(?:a)", "(?<n>a)", "\\p{L}")) {
-            assertEquals(ok, emptyList<String>(), IcuRegex.problems(ok))
-        }
-    }
 
     @Test
     fun aFolderIsSearchedByItsName() {

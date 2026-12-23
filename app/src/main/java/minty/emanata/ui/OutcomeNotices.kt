@@ -17,7 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
  */
 internal object OutcomeNotices {
     /** What an operation of an earlier process came to, kept in [file]. */
-    class Left(val notes: List<OutcomeText.Note>, internal val file: File)
+    class Left(val ended: OutcomeText.Ended, internal val file: File)
 
     /** The names under which outcomes of this process are kept and shown, by operation; also once told, as [left] is to leave them alone. */
     private val names = ConcurrentHashMap<Long, String>()
@@ -32,10 +32,11 @@ internal object OutcomeNotices {
         // In the order they ended.
         val name = "%013d-%d".format(System.currentTimeMillis(), status.id)
         if (names.putIfAbsent(status.id, name) != null) return
-        val notes = OutcomeText(Locales.localized(context)).notes(status.kind, outcome)
+        val ended = OutcomeText(Locales.localized(context)).ended(status, outcome)
+        val main = ended.notes.first()
         // On a full device it is only shown.
-        runCatching { File(dirIn(context).apply { mkdirs() }, name).writeText(encode(notes)) }
-        FileWorkService.showEnded(context, name, status.kind, notes.first().title, notes.first().text, notes.joinToString("\n\n") { it.text })
+        runCatching { File(dirIn(context).apply { mkdirs() }, name).writeText(encode(ended)) }
+        FileWorkService.showEnded(context, name, status.kind, main.title ?: ended.about, main.text, ended.notes.joinToString("\n\n") { it.text })
         // A screen told it meanwhile.
         if (FileWork.operations.value.none { it.id == status.id }) letGo(context, File(dirIn(context), name))
     }
@@ -71,10 +72,13 @@ internal object OutcomeNotices {
 
     private fun dirIn(context: Context) = File(context.noBackupFilesDir, "untold-outcomes")
 
-    private fun encode(notes: List<OutcomeText.Note>): String =
-        JSONArray(notes.map { JSONObject().putOpt("title", it.title).put("text", it.text) }).toString()
+    private fun encode(ended: OutcomeText.Ended): String =
+        JSONObject().put("about", ended.about).put("notes", JSONArray(ended.notes.map { JSONObject().putOpt("title", it.title).put("text", it.text) })).toString()
 
-    private fun decode(text: String): List<OutcomeText.Note> = JSONArray(text).let { a ->
-        List(a.length()) { i -> a.getJSONObject(i).let { OutcomeText.Note(if (it.has("title")) it.getString("title") else null, it.getString("text")) } }
+    private fun decode(text: String): OutcomeText.Ended = JSONObject(text).let { o ->
+        val notes = o.getJSONArray("notes")
+        OutcomeText.Ended(o.getString("about"), List(notes.length()) { i ->
+            notes.getJSONObject(i).let { OutcomeText.Note(if (it.has("title")) it.getString("title") else null, it.getString("text")) }
+        })
     }
 }

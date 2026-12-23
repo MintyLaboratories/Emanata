@@ -736,6 +736,8 @@ internal class FileActions(
 
     /** Tells each operation's outcome once, then lets it go; lists again for one another screen told. */
     private fun follow(operations: List<FileWork.Status>) {
+        val done = ArrayList<FileWork.Outcome>()
+        val away = ArrayList<Pair<FileWork.Status, FileWork.Outcome>>()
         for (status in operations) {
             val outcome = status.outcome
             if (outcome == null) {
@@ -745,8 +747,12 @@ internal class FileActions(
             }
             watching -= status.id
             FileWork.acknowledge(status.id)
-            OutcomeNotices.told(activity, status.id)
-            tell(status, outcome)
+            if (OutcomeNotices.told(activity, status.id)) away += status to outcome else tell(status, outcome)
+            done += outcome
+        }
+        if (away.size > 1) tellTogether(away.map { (status, outcome) -> texts.ended(status, outcome) })
+        else for ((status, outcome) in away) tell(status, outcome, texts.about(status))
+        for (outcome in done) {
             onClipChanged()
             onFinished(outcome)
         }
@@ -759,31 +765,40 @@ internal class FileActions(
         }
     }
 
-    private fun tell(status: FileWork.Status, outcome: FileWork.Outcome) {
+    /** Tells what [status] ended as, [outcome]; which operation it was, [about], when that was a while ago. */
+    private fun tell(status: FileWork.Status, outcome: FileWork.Outcome, about: String? = null) {
         val text = texts.short(status.kind, outcome)
         val notes = texts.notes(status.kind, outcome, text)
         val main = notes.first()
         val saved = outcome.rebuilt?.onDevice?.files?.lastOrNull()
         if (main.title != null) tellIn(main)
-        else if (saved != null && onSaved != null) onSaved(main.text, saved)
-        else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(main.text)
+        else if (saved != null && onSaved != null) onSaved(named(main.text, about), saved)
+        else if (about != null || outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(main.text, about)
         else toast(main.text, long = main.text != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         notes.drop(1).forEach(::tellIn)
     }
 
     /** Tells what operations came to that ended with no screen there, and the app after them ([OutcomeNotices.left]). */
     private suspend fun tellLeft() {
-        for (left in withContext(AppDispatchers.io) { OutcomeNotices.left(activity) }) {
-            if (OutcomeNotices.take(activity, left)) left.notes.forEach { if (it.title == null) tellWhole(it.text) else tellIn(it) }
-        }
+        val left = withContext(AppDispatchers.io) { OutcomeNotices.left(activity) }.filter { OutcomeNotices.take(activity, it) }.map { it.ended }
+        if (left.size > 1) tellTogether(left)
+        else for (ended in left) ended.notes.forEach { if (it.title == null) tellWhole(it.text, ended.about) else tellIn(it) }
     }
 
-    /** Tells [text] in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */
-    private fun tellWhole(text: String) {
+    /** Tells several operations that ended while away in one dialog: Android drops toasts past the first few. */
+    private fun tellTogether(ended: List<OutcomeText.Ended>) =
+        tellIn(OutcomeText.Note(activity.getString(R.string.file_work_channel), ended.joinToString("\n\n") { it.whole }))
+
+    /** [text] under which operation it is [about], if told. */
+    private fun named(text: String, about: String?) = if (about == null) text else "$about\n$text"
+
+    /** Tells [text], and which operation it is [about], if told, in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */
+    private fun tellWhole(text: String, about: String? = null) {
+        val line = named(text, about)
         val metrics = activity.resources.displayMetrics
         val paint = TextPaint().apply { textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TOAST_TEXT_SP, metrics) }
-        val lines = StaticLayout.Builder.obtain(text, 0, text.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount
-        if (lines <= TOAST_LINES) toast(text, long = true) else tellIn(OutcomeText.Note(null, text))
+        val lines = StaticLayout.Builder.obtain(line, 0, line.length, paint, (TOAST_WIDTH_DP * metrics.density).toInt()).build().lineCount
+        if (lines <= TOAST_LINES) toast(line, long = true) else tellIn(OutcomeText.Note(about, text))
     }
 
     private fun tellIn(note: OutcomeText.Note) = OutcomeDialog.show(activity, note.title, note.text)

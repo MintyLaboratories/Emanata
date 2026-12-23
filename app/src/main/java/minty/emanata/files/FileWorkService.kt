@@ -179,6 +179,25 @@ class FileWorkService : Service() {
             else -> R.string.file_copying
         }
 
+        /** What [status] does: "Copying 3 items into Comics". */
+        fun whatOf(context: Context, status: FileWork.Status): String {
+            val res = context.resources
+            val count = status.count
+            val doing = when (status.kind) {
+                FileWork.Kind.COPY -> res.getQuantityString(R.plurals.op_copying, count, count)
+                FileWork.Kind.MOVE -> res.getQuantityString(R.plurals.op_moving, count, count)
+                FileWork.Kind.DELETE -> res.getQuantityString(R.plurals.op_deleting, count, count)
+                FileWork.Kind.RENAME -> context.getString(R.string.op_renaming, status.name)
+                FileWork.Kind.COMPACT -> res.getQuantityString(R.plurals.op_compacting, count, count)
+                FileWork.Kind.COMPATIBLE -> res.getQuantityString(R.plurals.op_making_compatible, count, count)
+                FileWork.Kind.PACK -> res.getQuantityString(R.plurals.op_packing, count, count)
+                FileWork.Kind.REPACK -> res.getQuantityString(R.plurals.op_repacking, count, count)
+                FileWork.Kind.EMBED -> res.getQuantityString(R.plurals.op_embedding, count, count)
+                FileWork.Kind.UPSCALE -> res.getQuantityString(R.plurals.op_upscaling, count, count)
+            }
+            return status.into?.let { context.getString(R.string.op_into, doing, it) } ?: doing
+        }
+
         /** The notification's icon for an operation of [kind]. */
         private fun iconOf(kind: FileWork.Kind?): Int = when (kind) {
             FileWork.Kind.MOVE -> R.drawable.ic_drive_file_move
@@ -202,11 +221,11 @@ class FileWorkService : Service() {
             return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(iconOf(kind)).setContentIntent(open).setSilent(true)
         }
 
-        /** Shows under [tag] what an operation of [kind] came to, until dismissed, tapped or let go ([hideEnded]): [line], and all of it, [whole], once opened up. */
-        fun showEnded(context: Context, tag: String, kind: FileWork.Kind, title: String?, line: String, whole: String) {
+        /** Shows under [tag] what an operation of [kind] came to, until dismissed, tapped or let go ([hideEnded]): [title] and [line], and all of it, [whole], once opened up. */
+        fun showEnded(context: Context, tag: String, kind: FileWork.Kind, title: String, line: String, whole: String) {
             val text = Locales.localized(context)
             val notification = builder(context, text, kind)
-                .setContentTitle(title ?: text.getString(R.string.file_work_channel))
+                .setContentTitle(title)
                 .setContentText(line)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(whole))
                 .setAutoCancel(true)

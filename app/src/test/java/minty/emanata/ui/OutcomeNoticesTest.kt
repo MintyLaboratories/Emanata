@@ -12,6 +12,7 @@ import minty.emanata.compact.UpscaleStopped.Why
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
+import minty.emanata.net.ChangeRefused
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
 import org.junit.After
@@ -65,10 +66,12 @@ class OutcomeNoticesTest {
 
     private fun kept() = File(context.noBackupFilesDir, "untold-outcomes").list().orEmpty().toList()
 
-    private fun ended(kind: FileWork.Kind, outcome: FileWork.Outcome) {
-        FileWork.start(kind, "A.cbz", 3) { outcome }
+    private fun ended(kind: FileWork.Kind, outcome: FileWork.Outcome, name: String = "A.cbz", count: Int = 3) {
+        FileWork.start(kind, name, count) { outcome }
         awaitUntil("it to end") { !FileWork.busy }
     }
+
+    private fun titles() = shown().map { it.extras.getString(Notification.EXTRA_TITLE) }
 
     private fun message() = (ShadowDialog.getLatestDialog() as AlertDialog).findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString()
 
@@ -100,11 +103,13 @@ class OutcomeNoticesTest {
     fun theLibraryTellsItOnceWhenTheAppIsStillThere() {
         ended(FileWork.Kind.COPY, FileWork.Outcome.Done(null, count = 3))
         val copied = context.resources.getQuantityString(R.plurals.copied_count, 3, 3)
+        val copying = context.resources.getQuantityString(R.plurals.op_copying, 3, 3)
         assertEquals(copied, shown().single().extras.getString(Notification.EXTRA_TEXT))
+        assertEquals(listOf(copying), titles())
         assertEquals(1, kept().size)
         open()
         idleUntil("it to be told") { FileWork.operations.value.isEmpty() && kept().isEmpty() }
-        assertEquals(copied, ShadowToast.getTextOfLatestToast())
+        assertEquals("$copying\n$copied", ShadowToast.getTextOfLatestToast())
         assertEquals(1, ShadowToast.shownToastCount())
         assertEquals(emptyList<Notification>(), shown())
     }
@@ -118,7 +123,46 @@ class OutcomeNoticesTest {
         open()
         idleUntil("it to be told") { ShadowDialog.getLatestDialog() != null }
         assertTrue(message(), "4.jxl" in message())
-        assertTrue(ShadowToast.getTextOfLatestToast().startsWith(context.resources.getQuantityString(R.plurals.compatible_count, 1, 1)))
+        // In a toast where it fits one, else in the dialog before.
+        val first = ShadowToast.getTextOfLatestToast() ?: (ShadowDialog.getShownDialogs().first() as AlertDialog).findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString()
+        assertTrue(first, context.resources.getQuantityString(R.plurals.compatible_count, 1, 1) in first)
+    }
+
+    /** Three that failed alike, each on its own book. */
+    private fun threeFailed(): List<String> {
+        val full = FileWork.Outcome.Failed(ChangeRefused(ChangeRefused.Why.DEVICE_FULL))
+        val each = listOf(
+            Triple(FileWork.Kind.COMPACT, R.string.file_compacting, "A.cbz"), Triple(FileWork.Kind.PACK, R.string.file_packing, "B"),
+            Triple(FileWork.Kind.COPY, R.string.file_copying, "C.cbz")
+        )
+        for ((kind, _, name) in each) ended(kind, full, name, 1)
+        return each.map { (_, doing, name) -> context.getString(R.string.op_named, context.getString(doing), name) }
+    }
+
+    private fun toldInOneDialog(abouts: List<String>) {
+        idleUntil("them to be told") { ShadowDialog.getLatestDialog() != null && kept().isEmpty() }
+        val why = context.getString(R.string.file_failed, context.getString(R.string.no_free_space))
+        assertEquals(abouts.joinToString("\n\n") { "$it\n$why" }, message())
+        assertEquals(1, ShadowDialog.getShownDialogs().size)
+        assertEquals(0, ShadowToast.shownToastCount())
+        assertEquals(emptyList<Notification>(), shown())
+    }
+
+    @Test
+    fun severalAreToldApartAndTogether() {
+        val abouts = threeFailed()
+        assertEquals(abouts.toSet(), titles().toSet())
+        open()
+        toldInOneDialog(abouts)
+    }
+
+    @Test
+    fun severalOfAnEarlierProcessAreToldTogether() {
+        val abouts = threeFailed()
+        FileWork.reset()
+        OutcomeNotices.stopped()
+        open()
+        toldInOneDialog(abouts)
     }
 
     @Test

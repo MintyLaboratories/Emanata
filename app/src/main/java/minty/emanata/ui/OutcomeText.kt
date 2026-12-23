@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.content.Context
 import minty.emanata.R
 import minty.emanata.files.FileWork
+import minty.emanata.files.FileWorkService
 import minty.emanata.util.FileUtils
 import minty.emanata.util.asSentence
 import minty.emanata.util.listed
@@ -14,6 +15,20 @@ import minty.emanata.util.listed
 internal class OutcomeText(private val context: Context) {
     /** One thing told, under [title] if any: with one it takes a dialog that stays. */
     class Note(val title: String?, val text: String)
+
+    /** All to tell of an operation, [notes], with which it was, [about]: for telling it some time after it ended. */
+    class Ended(val about: String, val notes: List<Note>) {
+        /** All of it in one text. */
+        val whole: String get() = "$about\n" + notes.withIndex().joinToString("\n\n") { (i, note) -> if (i == 0 || note.title == null) note.text else "${note.title}\n${note.text}" }
+    }
+
+    /** Which operation [status] is of: "Compacting: A.cbz", or for several items "Compacting 3 books". */
+    fun about(status: FileWork.Status): String =
+        if (status.count > 1 || status.kind == FileWork.Kind.RENAME) FileWorkService.whatOf(context, status)
+        else context.getString(R.string.op_named, context.getString(FileWorkService.titleOf(status.kind)), status.name)
+
+    /** What [status] ended as, [outcome], for telling it some time after. */
+    fun ended(status: FileWork.Status, outcome: FileWork.Outcome) = Ended(about(status), notes(status.kind, outcome))
 
     /** What [outcome] of an operation of [kind] did, or why it failed, in a line: how many were done when not all. */
     fun short(kind: FileWork.Kind, outcome: FileWork.Outcome): String {

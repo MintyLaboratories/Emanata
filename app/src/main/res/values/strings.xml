@@ -767,6 +767,7 @@
     <string name="clash_keep_both">Keep both</string>
     <string name="clash_skip">Skip</string>
     <string name="clash_folder">Replace deletes the folder here with everything in it; the two aren\'t merged</string>
+    <!-- A notification channel, and the title of a dialog telling what several operations came to. -->
     <string name="file_work_channel">File operations</string>
     <string name="sharing_channel">Sharing</string>
     <string name="sharing_title">Sharing…</string>
@@ -1216,6 +1217,8 @@
     <string name="reencoded_book">%1$s: %2$s</string>
     <!-- %1$s: what it does, as "Copying 3 items"; %2$s: the folder. -->
     <string name="op_into">%1$s into %2$s</string>
+    <!-- An operation told of once it ended. %1$s: what it did, as "Compacting"; %2$s: the item's name. -->
+    <string name="op_named">%1$s: %2$s</string>
     <!-- How far: "2 of 3". -->
     <string name="op_item_of">%1$d of %2$d</string>
     <!-- %1$s: which of how many, as "2 of 3"; %2$s: the item's name. -->

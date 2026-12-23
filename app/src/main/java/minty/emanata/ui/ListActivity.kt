@@ -18,6 +18,7 @@ import android.util.TypedValue
 import android.util.LruCache
 import android.provider.Settings
 import android.text.InputType
+import android.text.TextPaint
 import android.view.Gravity
 import android.view.Menu
 import android.view.MenuItem
@@ -205,6 +206,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** The bar's buttons, by what they do. */
     private val barViews = LinkedHashMap<SelectionActions.Bar, View>()
+
+    /** Their names' size as styled, in pixels; [fitBar] may show them smaller. */
+    private var barNameSize = 0f
+
+    /** The bar's height with its names at that size: the floating button keeps its place, and the view ring its room, whatever the names shrink to. */
+    private var barFullHeight = 0
 
     /** The selection's ⋮ menu while it shows. */
     private var morePopup: PopupWindow? = null
@@ -2109,7 +2116,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val fabLp = fab.layoutParams as CoordinatorLayout.LayoutParams
         val window = resources.configuration.screenWidthDp * resources.displayMetrics.density
         if ((window - bar.measuredWidth) / 2 >= fabLp.marginEnd + fab.measuredWidth + gap) return
-        val raise = (bar.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin + bar.measuredHeight + gap - fabLp.bottomMargin
+        val raise = (bar.layoutParams as CoordinatorLayout.LayoutParams).bottomMargin + maxOf(bar.measuredHeight, barFullHeight) + gap - fabLp.bottomMargin
         for (v in listOf<View>(fab, findViewById(R.id.operation_stack))) {
             val lp = v.layoutParams as CoordinatorLayout.LayoutParams
             lp.bottomMargin += raise
@@ -2165,6 +2172,27 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             view.findViewById<ImageView>(R.id.bar_action_icon).setImageResource(icon)
             view.findViewById<TextView>(R.id.bar_action_label).setText(label)
             view.contentDescription = getString(label)
+        }
+        if (Compact.of(resources)) fitBar()
+    }
+
+    /** Sizes the bar's buttons so that all of them, ⋮ too, and their names fit a narrow window ([BarFit]). */
+    private fun fitBar() {
+        val density = resources.displayMetrics.density
+        val names = barViews.values.map { it.findViewById<TextView>(R.id.bar_action_label) }
+        if (barNameSize == 0f) {
+            barNameSize = names.first().textSize
+            selectionActions.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            barFullHeight = selectionActions.measuredHeight
+        }
+        val styled = barNameSize
+        val paint = TextPaint(names.first().paint).apply { textSize = styled }
+        val room = (resources.configuration.screenWidthDp * density).toInt() - selectionActions.paddingLeft - selectionActions.paddingRight - 2 * resources.getDimensionPixelSize(R.dimen.space_1)
+        val fit = BarFit.of(names.size, room, resources.getDimensionPixelSize(R.dimen.bar_action_width), names.maxOf { paint.measureText(it.text.toString()) }, resources.getDimensionPixelSize(R.dimen.space_1), Compact.textScale(resources))
+        for ((view, name) in barViews.values.zip(names)) {
+            view.updateLayoutParams { width = fit.width }
+            name.visibility = if (fit.scale > 0f) View.VISIBLE else View.GONE
+            if (fit.scale > 0f) name.setTextSize(TypedValue.COMPLEX_UNIT_PX, styled * fit.scale)
         }
     }
 

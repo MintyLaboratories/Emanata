@@ -31,6 +31,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -1721,6 +1722,62 @@ class ReaderAiTest {
         assertEquals(100, ai.pageMs(b))
         assertTrue(ai.enhance(b, 2, target, 40, 60) { false } is AiOutcome.Done)
         assertEquals("not averaged with the cheaper page", 1_000, ai.pageMs(b))
+    }
+
+    /** A page of a 600 x 900 book shown larger than it is. */
+    private val enlarged = Target(800, 1200)
+
+    /** A reader whose model takes [tileMs] a tile once it runs on a page, and a book of [enlarged] pages, each turned past [turnMs] after its load. */
+    private inner class Turned(tileMs: Long, turnMs: Long) {
+        private var each = 0L
+        private var loadedAt = Long.MAX_VALUE / 2
+        val book = Book(600, 900, "id:${this@ReaderAiTest.book.hex}", onLoad = {
+            each = tileMs
+            loadedAt = now
+        })
+
+        init {
+            ai.close()
+            ai = reader(runtime = FakeRuntime(make = { gpu, _ -> FakeModel(onGpu = gpu, onRun = { now += each }) }))
+        }
+
+        /** Reads page [index], turned past before it is done. */
+        val turn = { index: Int ->
+            assertThrows(java.util.concurrent.CancellationException::class.java) { ai.enhance(book, index, enlarged, 800, 1200) { now - loadedAt >= turnMs } }
+            loadedAt = Long.MAX_VALUE / 2
+        }
+    }
+
+    @Test
+    fun aModelSlowerThanThePaceIsKnownAsSlowThoughNoPageFinishes() {
+        install(upscale)
+        // How many tiles a page takes, then as long each as makes it 14 s.
+        val counting = FakeRuntime()
+        ai.close()
+        ai = reader(runtime = counting)
+        var before = 0
+        fun runs() = counting.opened.sumOf { (it as FakeModel).runs.get() }
+        ai.enhance(Book(600, 900, null, onLoad = { before = runs() }), 0, enlarged, 800, 1200) { false }
+        val tiles = runs() - before
+        assertTrue("$tiles tiles", tiles >= 10)
+        val read = Turned(tileMs = 14_000L / tiles, turnMs = 6_000)
+        assertEquals("the catalog's time before any page", 0, minty.emanata.ui.AiLead.of(ai.pageMs(read.book), 6_000, 0))
+        read.turn(0)
+        val learned = ai.pageMs(read.book)
+        assertTrue("$learned ms", learned in 13_500..14_000)
+        assertEquals("work starts two pages ahead", 2, minty.emanata.ui.AiLead.of(learned, 6_000, 0))
+        assertEquals("its rate too", learned / 0.54, ai.rateOf(upscale), 10.0)
+        read.turn(1)
+        assertEquals("a steady pace stays", learned.toDouble(), ai.pageMs(read.book).toDouble(), 5.0)
+    }
+
+    @Test
+    fun aPageTurnedPastAfterAFewTilesTeachesNothing() {
+        install(upscale)
+        val read = Turned(tileMs = 1_000, turnMs = 3_000)
+        read.turn(0)
+        assertEquals(ReaderAi.priorRate(upscale), ai.rateOf(upscale), 1e-9)
+        assertEquals(upscale.pageMs, ai.pageMs(read.book))
     }
 
     @Test

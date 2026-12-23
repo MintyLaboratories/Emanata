@@ -59,17 +59,18 @@ data class PageLimits(val timeoutMs: Long = DEFAULT_TIMEOUT_MS, val maxOutputPix
 class RunStats(val tiles: Int, val planned: Int, val tileMs: LongArray, val totalMs: Long, val size: Int = 0, val stop: Fallback? = null) {
     /**
      * The run's time for all [planned] tiles: [totalMs] once all ran; else, with at least
-     * [TileEngine.PACE_AFTER] run, the time outside tiles, the first tile's (it carries the
-     * GPU's warm-up) and the later ones' mean for each tile left; null with fewer.
+     * [TileEngine.PACE_AFTER] or half of them run, the time outside tiles, the first tile's (it
+     * carries the GPU's warm-up) and the later ones' mean for each tile left (the first's when it
+     * ran alone, as one of two large pieces); null with fewer.
      */
     val fullMs: Long?
         get() = when {
             planned <= 0 -> null
             tiles >= planned -> totalMs
-            tiles < TileEngine.PACE_AFTER -> null
+            tiles < minOf(TileEngine.PACE_AFTER, (planned + 1) / 2) -> null
             else -> {
                 val inTiles = tileMs.take(tiles).sum()
-                val later = (inTiles - tileMs[0]).toDouble() / (tiles - 1)
+                val later = if (tiles == 1) tileMs[0].toDouble() else (inTiles - tileMs[0]).toDouble() / (tiles - 1)
                 totalMs - inTiles + tileMs[0] + (later * (planned - 1)).toLong()
             }
         }
@@ -203,7 +204,7 @@ internal class Session(
 /**
  * Runs a model over whole pages in fixed-size tiles ([TilePlan]), one page at a time in the
  * process: a run waits for the one before ([exclusive]). Between tiles a run stops for:
- * - [canceled]: throws [CancellationException], nothing kept;
+ * - [canceled]: throws [CancellationException], nothing kept but what [run]'s `onCut` hears;
  * - its time ([PageLimits.timeoutMs]): falls back, also as soon as the tiles left would
  *   take longer than the time left at the pace so far, so no work is spent on a page that
  *   would miss it anyway;
@@ -258,7 +259,8 @@ internal object TileEngine {
      * [gray] null, as [src] is found to be in the read that looks for transparency ([PageRun.gray]).
      * With [shrinkTo] (`[width, height]`, at most the full output) the output is that size
      * instead, each tile's output resampled into it by [scaling] as it is made ([Shrink]): no
-     * full-size output is ever held.
+     * full-size output is ever held. [onCut] hears the tiles of a run [canceled] after its first
+     * one, their time alone.
      */
     fun run(
         session: Session,
@@ -271,7 +273,8 @@ internal object TileEngine {
         gray: Boolean? = false,
         onTile: (done: Int, of: Int, ms: Long) -> Unit = { _, _, _ -> },
         shrinkTo: IntArray? = null,
-        scaling: Scaling = Scaling.DEFAULT.unsharpened
+        scaling: Scaling = Scaling.DEFAULT.unsharpened,
+        onCut: (RunStats) -> Unit = {}
     ): PageRun = exclusive(canceled) {
         var run: PageRun? = null
         while (run == null) {
@@ -279,7 +282,7 @@ internal object TileEngine {
             val pieces = if (shrinkTo == null) session.pieces(src.width, src.height) else null
             session.lastSize = size
             try {
-                run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling)
+                run = runAlone(session, size, pieces, src, limits, canceled, gate, clock, hold, gray, onTile, shrinkTo, scaling, onCut)
             } catch (e: BufferTooLarge) {
                 if (pieces != null) {
                     // Pieces are near one size: the largest stands for the one that failed.
@@ -310,7 +313,8 @@ internal object TileEngine {
 
     private fun runAlone(
         session: Session, size: Int, pieces: List<Tile>?, src: Bitmap, limits: PageLimits, canceled: () -> Boolean, gate: () -> Fallback?,
-        clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling
+        clock: () -> Long, hold: () -> Boolean, gray: Boolean?, onTile: (Int, Int, Long) -> Unit, shrinkTo: IntArray?, scaling: Scaling,
+        onCut: (RunStats) -> Unit
     ): PageRun {
         if (src.isRecycled || src.config != Bitmap.Config.ARGB_8888) return PageRun(null, Fallback.UNREADABLE, RunStats.NONE)
         val shrink = shrinkTo?.let { Shrink.of(src.width, src.height, session.geometryFor(size), it, scaling, size) }
@@ -347,6 +351,7 @@ internal object TileEngine {
             return fallback(Fallback.TOO_LARGE, 0)
         }
         var kept = false
+        var done = 0
         try {
             for ((i, t) in tiles.withIndex()) {
                 if (canceled()) throw CancellationException("AI page canceled")
@@ -374,11 +379,15 @@ internal object TileEngine {
                 }
                 if (collapse && written != null) GrayPages.toGray(out, written)
                 times[i] = clock() - t0
-                onTile(i + 1, tiles.size, times[i])
+                done = i + 1
+                onTile(done, tiles.size, times[i])
             }
             out.setHasAlpha(false)
             kept = true
             return PageRun(out, null, stats(tiles.size), collapse)
+        } catch (e: CancellationException) {
+            if (done > 0) onCut(RunStats(done, tiles.size, times.copyOf(done), times.take(done).sum()))
+            throw e
         } finally {
             if (!kept) out.recycle()
             whole?.recycle()

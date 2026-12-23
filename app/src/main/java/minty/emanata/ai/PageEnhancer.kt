@@ -30,6 +30,7 @@ import minty.emanata.reader.Target
 import minty.emanata.reader.Urgency
 import minty.emanata.util.Traces
 import java.io.File
+import java.util.concurrent.CancellationException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -613,6 +614,7 @@ class ReaderAi internal constructor(
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
         // An auto-crop found here gives the input's source: the crop in the page's own pixels.
         var crop: IntArray? = null
+        val decoding = clock()
         val input = Urgency.later {
             Cancellation.during(canceled) {
                 Decoders.measuring({ box, w, h -> crop = target.copy(box = box).area(w, h) }) {
@@ -620,6 +622,7 @@ class ReaderAi internal constructor(
                 }
             }
         }
+        val decodeMs = clock() - decoding
         try {
             val plan = target.plan(input.width.toDouble(), input.height.toDouble())
             if (target.banded && Target.bands(plan)) return AiOutcome.Skipped(Fallback.TOO_LARGE)
@@ -666,16 +669,26 @@ class ReaderAi internal constructor(
                 val inH = readable.height
                 // A model's work on a step's input: a page run in pieces counts their overlaps.
                 val work = { i: Int, px: Long -> runSessions[i]?.workPixels(px, inW, inH) ?: px }
-                val run = Urgency.later {
-                    AiPages.chain(
-                        runSessions, readable, shownPlan, target.scaling, target.linear, limitsFor(runs, steps) { work(it.index, it.pixels) }, canceled, gate, hold = held,
-                        expect = { i, px -> (rateOf(runs[i]) * work(i, px) / 1e6).toLong() },
-                        onStep = { i, px, stats ->
-                            learn(runs[i], work(i, px), stats)
-                            runSessions[i]?.heard(stats)
-                        },
-                        steps = steps, keepBytes = detailBytes, filters = filters, consume = true
-                    )
+                val expect = { i: Int, px: Long -> (rateOf(runs[i]) * work(i, px) / 1e6).toLong() }
+                var learned = false
+                val run = try {
+                    Urgency.later {
+                        AiPages.chain(
+                            runSessions, readable, shownPlan, target.scaling, target.linear, limitsFor(runs, steps) { work(it.index, it.pixels) }, canceled, gate, clock, hold = held,
+                            expect = expect,
+                            onStep = { i, px, stats ->
+                                learned = learn(runs[i], work(i, px), stats) || learned
+                                runSessions[i]?.heard(stats)
+                            },
+                            // Never heard as a page by the session: a turn cut it, not its tile size.
+                            onCut = { i, px, stats -> learned = learn(runs[i], work(i, px), stats) || learned },
+                            steps = steps, keepBytes = detailBytes, filters = filters, consume = true
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    // Turned past before it was done: its time by its models' pace, so work starts further ahead of the reader.
+                    if (learned) learnPage(chain, chainModels, steps, decodeMs + steps.sumOf { expect(it.index, it.pixels) })
+                    throw e
                 }
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> {
@@ -693,11 +706,7 @@ class ReaderAi internal constructor(
                 key?.takeUnless { remake && store.has(it) }?.let { store.put(it, shown) }
                 val detail = run.detail?.let(::LeasedDetail)
                 if (key != null && detail != null) keepDetail(source, index, key, detail)
-                val ms = clock() - t0
-                val signature = AiChain.signature(chain)
-                val ran = AiPages.runKey(steps, chainModels)
-                pageTimes.merge("$signature|$ran", ms) { old, now -> (old + now) / 2 }
-                lastRuns[signature] = ran
+                learnPage(chain, chainModels, steps, clock() - t0)
                 return AiOutcome.Done(shown, ms = run.ms, detail = detail?.let(::ProcessedDetail))
             } finally {
                 if (readable !== input) readable.recycle()
@@ -705,6 +714,14 @@ class ReaderAi internal constructor(
         } finally {
             input.recycle()
         }
+    }
+
+    /** Takes [ms], a page's time through the [steps] of [chain] (seen as [models]), into the time [pageMs] tells of pages that run alike. */
+    private fun learnPage(chain: List<AiModel>, models: List<ChainModel>, steps: List<ChainStep>, ms: Long) {
+        val signature = AiChain.signature(chain)
+        val ran = AiPages.runKey(steps, models)
+        pageTimes.merge("$signature|$ran", ms) { old, now -> (old + now) / 2 }
+        lastRuns[signature] = ran
     }
 
     /** A zoom detail made and not written, as its book was not zoomed in yet: its page's store [key] and the [detail]. */
@@ -804,14 +821,16 @@ class ReaderAi internal constructor(
      * Takes [m]'s run on an input of [pixels] into its measured rate, a run stopped early by
      * its whole input's expected time ([RunStats.fullMs]): its first tile, which carries the
      * GPU's warm-up, counted once, not as the pace of the rest. Gives the run's own rate to
-     * [m]'s page time here ([times]), which blends it with those of earlier readers.
+     * [m]'s page time here ([times]), which blends it with those of earlier readers. False when
+     * the run was too short to tell.
      */
-    internal fun learn(m: AiModel, pixels: Long, stats: RunStats) {
-        val ms = stats.fullMs ?: return
-        if (pixels <= 0) return
+    internal fun learn(m: AiModel, pixels: Long, stats: RunStats): Boolean {
+        val ms = stats.fullMs ?: return false
+        if (pixels <= 0) return false
         val rate = ms / (pixels / 1e6)
         rates.merge(m.id, rate) { old, new -> (old + new) / 2 }
         times?.keep(m, (rate * REFERENCE_MP).toLong())
+        return true
     }
 
     /**

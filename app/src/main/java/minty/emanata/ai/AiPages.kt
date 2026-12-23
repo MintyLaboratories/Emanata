@@ -271,7 +271,8 @@ internal object AiPages {
      * hold, at each step's index, the session that runs it (a [ChainStep.half] step's 2x choice,
      * a [ChainStep.fallback] step's fallback model), null for a filter. With [consume], [src] is
      * recycled as soon as the first model's output replaces it, to hold one page less.
-     * [onStep] hears each model's run on its input, once it ran a tile. With [keepBytes] above 0
+     * [onStep] hears each model's run on its input, once it ran a tile, and [onCut] one [canceled]
+     * after its first tile ([TileEngine.run]). With [keepBytes] above 0
      * the last model's output is kept as the run's [ChainRun.detail], reduced evenly to at most
      * [keepBytes] ([reduced]). Throws [java.util.concurrent.CancellationException] once
      * [canceled]. [src] is only read, unless [consume]. A filter that leaves the page as it is counts as not run;
@@ -290,6 +291,7 @@ internal object AiPages {
         hold: () -> Boolean = { false },
         expect: (index: Int, pixels: Long) -> Long = { _, _ -> 0L },
         onStep: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
+        onCut: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
         steps: List<ChainStep> = steps(
             sessions.map { ChainModel(AiStep.ARTIFACTS, it?.geometry?.scale ?: 1) }, src.width, src.height, plan,
             AiThresholds(cleanupPct = AiThresholds.ALWAYS), maxOutput = limits.maxOutputPixels
@@ -338,7 +340,8 @@ internal object AiPages {
                 val session = sessions[step.index] ?: return ChainRun(null, Fallback.FAILED, ran, clock() - start)
                 val shrinkTo = if (step.shrunk) outputSize(page.width, page.height, session.geometry.scale, limits.maxOutputPixels) else null
                 val run = TileEngine.run(
-                    session, page, limits.copy(timeoutMs = left), canceled, gate, clock, hold, gray, shrinkTo = shrinkTo, scaling = scaling.unsharpened
+                    session, page, limits.copy(timeoutMs = left), canceled, gate, clock, hold, gray, shrinkTo = shrinkTo, scaling = scaling.unsharpened,
+                    onCut = { onCut(step.index, step.pixels, it) }
                 )
                 spent += run.stats.totalMs
                 if (run.stats.tiles > 0) onStep(step.index, step.pixels, run.stats)

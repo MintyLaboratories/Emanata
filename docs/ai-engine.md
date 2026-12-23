@@ -168,7 +168,8 @@ A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for
 
 - Each model keeps back what the models after it are expected to take.
 - A chain expected to run past its time at the rates measured on the device falls back before any model runs.
-- A run cut short after four tiles or more counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
+- A run cut short after four tiles, or half of them if fewer, counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
+- A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - Those rates drift back toward the catalog's with each such page.
 - A page that times out or fails keeps its plain rendering.
 

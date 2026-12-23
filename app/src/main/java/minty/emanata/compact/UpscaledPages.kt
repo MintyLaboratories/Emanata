@@ -2,8 +2,11 @@ package minty.emanata.compact
 
 import minty.emanata.data.FreeSpace
 import minty.emanata.net.ChangeRefused
+import minty.emanata.reader.Seams
+import minty.emanata.reader.SpreadSeams
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -15,7 +18,8 @@ import java.util.zip.CRC32
  * ([forget]), so a job stopped, by whatever, goes on at its first unfinished page. A page is found
  * by its file's bytes and what made it ([keyOf]): another chain, setting or page finds none.
  * Each file is named after its own checksum too and put there whole, so a damaged or
- * half-written one is never read.
+ * half-written one is never read. Beside a page, or alone for one not made, may be the sides of
+ * the image file it comes from ([putSides]), which tell the seams of the new book.
  */
 class UpscaledPages(private val dir: File, private val free: (File) -> Long = FreeSpace::now) {
     /** A finished page: its [file], holding [bytes]. */
@@ -25,10 +29,12 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
     fun keys(): Set<String> = dir.list().orEmpty().filter { it.endsWith(SUFFIX) }.mapTo(HashSet()) { it.substringBefore('-') }
 
     /** The page kept under [key], as just used; null when none is. One that does not read back as it was written goes. */
-    fun get(key: String): Page? {
-        for (file in dir.listFiles { f -> f.name.startsWith("$key-") && f.name.endsWith(SUFFIX) }.orEmpty()) {
+    fun get(key: String): Page? = get(key, SUFFIX)
+
+    private fun get(key: String, suffix: String): Page? {
+        for (file in dir.listFiles { f -> f.name.startsWith("$key-") && f.name.endsWith(suffix) }.orEmpty()) {
             val bytes = runCatching { file.readBytes() }.getOrNull()
-            if (bytes != null && file.name == nameOf(key, bytes)) {
+            if (bytes != null && file.name == nameOf(key, bytes, suffix)) {
                 file.setLastModified(System.currentTimeMillis())
                 return Page(file, bytes)
             }
@@ -38,7 +44,9 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
     }
 
     /** Keeps [bytes] under [key], on the device before it returns; throws [ChangeRefused] (full) where [Compactor.SPARE_BYTES] would not stay free. */
-    fun put(key: String, bytes: ByteArray): Page {
+    fun put(key: String, bytes: ByteArray): Page = put(key, bytes, SUFFIX)
+
+    private fun put(key: String, bytes: ByteArray, suffix: String): Page {
         dir.mkdirs()
         if (free(dir) - bytes.size < Compactor.SPARE_BYTES) throw ChangeRefused(ChangeRefused.Why.FULL)
         val temp = File(dir, "$key$TEMP")
@@ -47,7 +55,7 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
                 out.write(bytes)
                 out.fd.sync()
             }
-            val file = File(dir, nameOf(key, bytes))
+            val file = File(dir, nameOf(key, bytes, suffix))
             Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
             return Page(file, bytes)
         } finally {
@@ -55,21 +63,50 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
         }
     }
 
-    /** Deletes the pages kept under [keys]: their book is in place. */
+    /** Keeps [sides], those of the image file of the page under [key], as [put] keeps the page. */
+    fun putSides(key: String, sides: SpreadSeams.Sides) {
+        put(key, encode(sides), SIDES)
+    }
+
+    /** The sides kept under [key]; null when none are. */
+    fun sides(key: String): SpreadSeams.Sides? = get(key, SIDES)?.let { runCatching { decode(it.bytes) }.getOrNull() }
+
+    /** Deletes what is kept under [keys]: their book is in place. */
     fun forget(keys: Set<String>) {
         dir.listFiles()?.forEach { if (it.name.substringBefore('-') in keys) it.delete() }
     }
 
     /** The bytes its pages take. */
-    fun bytes(): Long = dir.listFiles()?.sumOf { it.length() } ?: 0L
+    fun bytes(): Long = dir.listFiles { f -> f.name.endsWith(SUFFIX) }?.sumOf { it.length() } ?: 0L
 
-    private fun nameOf(key: String, bytes: ByteArray) = "$key-%08x$SUFFIX".format(CRC32().apply { update(bytes) }.value)
+    private fun nameOf(key: String, bytes: ByteArray, suffix: String) = "$key-%08x$suffix".format(CRC32().apply { update(bytes) }.value)
+
+    /** The bands of the left, then the right side, each side's count of them first. */
+    private fun encode(sides: SpreadSeams.Sides): ByteArray {
+        val edges = listOf(sides.left, sides.right)
+        val out = ByteBuffer.allocate(edges.sumOf { 4 + it.bands.size * BAND_FLOATS * 4 })
+        for (edge in edges) {
+            out.putInt(edge.bands.size)
+            for (band in edge.bands) band.forEach(out::putFloat)
+        }
+        return out.array()
+    }
+
+    private fun decode(bytes: ByteArray): SpreadSeams.Sides {
+        val data = ByteBuffer.wrap(bytes)
+        fun edge() = SpreadSeams.Edge(List(data.getInt()) { FloatArray(BAND_FLOATS) { data.getFloat() } })
+        return SpreadSeams.Sides(edge(), edge())
+    }
 
     companion object {
         /** Bumped when pages would come out better, so older ones are made again. */
         const val VERSION = 1
 
         private const val SUFFIX = ".jxl"
+        private const val SIDES = ".sides"
+
+        /** Red, green and blue at each point of a band ([SpreadSeams.Edge]). */
+        private const val BAND_FLOATS = Seams.LENGTH * 3
         private const val TEMP = ".tmp"
 
         /** How long pages of a job never taken up again are kept. */

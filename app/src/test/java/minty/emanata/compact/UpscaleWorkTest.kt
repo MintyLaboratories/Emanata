@@ -7,8 +7,11 @@ import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
 import minty.emanata.files.FileWork
+import minty.emanata.reader.Decoders
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.FakeUpscaler
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -87,6 +90,24 @@ class UpscaleWorkTest {
         work(quality = 85).make(FakeUpscaler.png(2))
         assertEquals(3, ai.made)
         assertEquals("no wait told", emptyList<FileWork.Pause?>(), told)
+    }
+
+    @Test
+    fun aPagesSidesComeFromItsDecodeForTheModelsElseFromItsFile() {
+        val told = SpreadSeams.sides(IntArray(16 * 200) { 0xFF000000.toInt() or it * 977 }, 16, 200)!!
+        ai.sides = told
+        val page = FakeUpscaler.png(1, 40, 300)
+        val work = work()
+        work.make(page)
+        assertArrayEquals(told.left.outer, work.sides(page)()!!.left.outer, 0f)
+        // Not enlarged, or its sides not told: read from the file.
+        ai.sides = null
+        ai.answer = { Upscaled.Kept(Fallback.TOO_LARGE) }
+        val kept = FakeUpscaler.png(2, 40, 300)
+        assertThrows(PageWork.Unconverted::class.java) { work.make(kept) }
+        assertArrayEquals(Decoders.sides(kept)!!.right.outer, work.sides(kept)()!!.right.outer, 0f)
+        assertEquals("both go with the book", 2, work.keys.size)
+        assertNull("no image", work.sides(ByteArray(40) { 3 })())
     }
 
     @Test

@@ -9,8 +9,10 @@ import minty.emanata.ai.Upscaled
 import minty.emanata.files.FileWork
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.Calibrator
+import minty.emanata.reader.Decoders
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.PageFormat
+import minty.emanata.reader.SpreadSeams
 import java.util.concurrent.CancellationException
 
 /** Why a book's pages could not go on being upscaled; those finished are kept ([UpscaledPages]). */
@@ -56,7 +58,7 @@ class UpscaleWork(
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val sleep: (Long) -> Unit = Thread::sleep
 ) {
-    /** The keys of the pages made or found so far, to [UpscaledPages.forget] once the book is in place. */
+    /** The keys of the pages seen so far, to [UpscaledPages.forget] once the book is in place. */
     val keys: Set<String> get() = synchronized(used) { used.toSet() }
     private val used = HashSet<String>()
 
@@ -72,13 +74,25 @@ class UpscaleWork(
     /** [page], an image file's bytes, upscaled. */
     fun make(page: ByteArray): PageWork.Made {
         if (animated(page, jxl)) throw PageWork.Unconverted("Animated")
-        val key = UpscaledPages.keyOf(UpscaledPages.contentOf(page), recipe)
-        val done = pages.get(key) ?: pages.put(key, encoded(page))
-        synchronized(used) { used += key }
+        val key = keyOf(page)
+        val done = pages.get(key) ?: pages.put(key, encoded(page, key))
         return PageWork.Made(done.bytes, "jxl", file = done.file)
     }
 
-    private fun encoded(page: ByteArray): ByteArray {
+    private fun keyOf(page: ByteArray): String = UpscaledPages.keyOf(UpscaledPages.contentOf(page), recipe).also { synchronized(used) { used += it } }
+
+    /**
+     * Keeps the sides of [page], an image file's bytes, enlarged or not, unless they are kept
+     * already, for [Compactor.Request.sides]. Gives what reads them back.
+     */
+    fun sides(page: ByteArray): () -> SpreadSeams.Sides? {
+        val key = keyOf(page)
+        if (pages.sides(key) == null) Decoders.sides(page)?.let { pages.putSides(key, it) }
+        return { pages.sides(key) }
+    }
+
+    /** [page] through the models and the encoder; its sides are kept under [key] by the way. */
+    private fun encoded(page: ByteArray, key: String): ByteArray {
         var failures = 0
         while (true) {
             waitClear()
@@ -91,6 +105,7 @@ class UpscaleWork(
                 is Upscaled.Made -> {
                     hot = 0
                     try {
+                        out.sides?.let { pages.putSides(key, it) }
                         val encoding = clock()
                         val file = Calibrator.working { encoder.encode(out.bitmap, out.gray, quality, effort) }
                         if (file != null) {

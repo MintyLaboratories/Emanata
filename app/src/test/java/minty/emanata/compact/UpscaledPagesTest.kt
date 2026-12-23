@@ -1,6 +1,8 @@
 package minty.emanata.compact
 
 import minty.emanata.net.ChangeRefused
+import minty.emanata.reader.SpreadSeams
+import minty.emanata.reader.SyntheticArt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -55,6 +57,30 @@ class UpscaledPagesTest {
         assertEquals("half a page is none", emptySet<String>(), pages.keys())
         assertNotNull(pages.put(key, ByteArray(100) { 7 }))
         assertArrayEquals(ByteArray(100) { 7 }, pages.get(key)!!.bytes)
+    }
+
+    @Test
+    fun thePagesSidesAreKeptBesideItAndGoWithIt() {
+        val key = keyOf(page, "a")
+        val art = SyntheticArt.art(64, 300, 5)
+        val sides = SpreadSeams.sides(art, 64, 300)!!
+        assertNull(pages.sides(key))
+        pages.putSides(key, sides)
+        assertNull("no page with them", pages.get(key))
+        assertEquals(emptySet<String>(), pages.keys())
+        assertEquals("not counted among the pages", 0L, pages.bytes())
+        pages.put(key, ByteArray(10))
+        val back = UpscaledPages(dir).sides(key)!!
+        for ((a, b) in listOf(sides.left to back.left, sides.right to back.right)) {
+            assertEquals(a.bands.size, b.bands.size)
+            a.bands.zip(b.bands).forEach { (x, y) -> assertArrayEquals(x, y, 0f) }
+        }
+        // Damaged: none.
+        dir.listFiles()!!.first { it.extension == "sides" }.let { f -> f.writeBytes(f.readBytes().also { it[9] = (it[9] + 1).toByte() }) }
+        assertNull(pages.sides(key))
+        pages.putSides(key, sides)
+        pages.forget(setOf(key))
+        assertEquals(0, dir.list()!!.size)
     }
 
     @Test

@@ -6,6 +6,7 @@ import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
 import minty.emanata.files.FileWork
 import minty.emanata.reader.Decoders
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.reader.Target
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CancellationException
@@ -26,6 +27,9 @@ class FakeUpscaler : PageUpscaler {
     var takes = 0L
     var letGos = 0
 
+    /** The sides each page made says it had; null as if they were not told. */
+    var sides: SpreadSeams.Sides? = null
+
     /** What becomes of a page in place of its enlargement; null for that. */
     var answer: (Int) -> Upscaled? = { null }
 
@@ -42,7 +46,7 @@ class FakeUpscaler : PageUpscaler {
         val px = IntArray(page.width * page.height).also { page.getPixels(it, 0, page.width, 0, 0, page.width, page.height) }
         val out = IntArray(px.size * s * s) { px[it / (page.width * s) / s * page.width + it % (page.width * s) / s] }
         made++
-        return Upscaled.Made(Bitmap.createBitmap(page.width * s, page.height * s, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, width, 0, 0, width, height) }, false, takes)
+        return Upscaled.Made(Bitmap.createBitmap(page.width * s, page.height * s, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, width, 0, 0, width, height) }, false, takes, sides)
     }
 
     override fun letGo() {

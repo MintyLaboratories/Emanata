@@ -29,6 +29,7 @@ import org.robolectric.annotation.Config
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.CancellationException
+import java.util.zip.CRC32
 import kotlin.random.Random
 
 /** Books uploaded beside or over others on a share: checked first, whole at every step, leftovers put right. */
@@ -142,6 +143,38 @@ class ShareUploadTest {
         assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
         assertArrayEquals(other, bytes("Book.cbz"))
     }
+
+    /** The same, by a book of the very same size. */
+    @Test
+    fun aBookOfTheSameSizePutThereAtTheLastMomentGoesBack() {
+        val other = Random(9).nextBytes(old.size)
+        for (crc in listOf(null, crcOf(old))) {
+            fresh()
+            val staged = upload().stage(local, SHELF, "Book.cbz")
+            val over = original().copy(crc = crc)
+            fake.step = { what, done ->
+                if (what.startsWith("rename Shelf/Book.cbz") && !done) File(share, "Shelf/Book.cbz").apply { writeBytes(other); setLastModified(1_700_000_000_000L) }
+            }
+            val e = assertThrows(FileProblem::class.java) { staged.commit(over) }
+            assertEquals(FileProblem.Kind.ALTERED, e.kind)
+            assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
+            assertArrayEquals(other, bytes("Book.cbz"))
+            assertTrue(journal.entries().isEmpty())
+        }
+    }
+
+    /** The book is told by its bytes where a rename changes its time. */
+    @Test
+    fun aServerGivingRenamedFilesANewTimeStillHasItsBooksReplaced() {
+        val staged = upload().stage(local, SHELF, "Book.cbz")
+        val over = original().copy(crc = crcOf(old))
+        fake.step = { what, done -> if (what.startsWith("rename") && done) File(share, what.substringAfterLast(" ").let { if ("Shelf/" in it) it else "Shelf/$it" }).setLastModified(1_700_000_000_000L) }
+        assertEquals("$SHELF/Book.cbz", staged.commit(over))
+        assertArrayEquals(new, bytes("Book.cbz"))
+        assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
+    }
+
+    private fun crcOf(bytes: ByteArray) = CRC32().apply { update(bytes) }.value
 
     /** Another device takes the book's name between the two renames: both that file and the book stay, to be seen. */
     @Test

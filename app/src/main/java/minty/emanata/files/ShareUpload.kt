@@ -29,8 +29,8 @@ class ShareUpload(
     private val pause: (Long) -> Unit = waiting,
     private val now: () -> Long = System::currentTimeMillis
 ) {
-    /** A book on a share as it was when it was read: the one a new file may replace. */
-    data class Original(val size: Long, val modified: Long)
+    /** A book on a share as it was when it was read, its CRC-32 where known: the one a new file may replace. */
+    data class Original(val size: Long, val modified: Long, val crc: Long? = null)
 
     /** The folders [check] tried, and whether they let files be deleted. */
     private val deletes = HashMap<String, Boolean>()
@@ -186,7 +186,7 @@ class ShareUpload(
                 if (!space.rename(target, aside)) throw IOException("Could not set $target aside")
                 val set = space.stat(aside)
                 // Another book took the place of the one checked, just before it was set aside.
-                if (set == null || set.size != over.size) throw FileProblem(FileProblem.Kind.ALTERED, name)
+                if (set == null || set.size != over.size || set.modified != over.modified && !holds(aside, over)) throw FileProblem(FileProblem.Kind.ALTERED, name)
                 if (!space.rename(entry.part, target)) throw IOException("Could not rename ${entry.part}")
                 checkSize(space, target, entry.content.length, name)
             } catch (e: Throwable) {
@@ -195,6 +195,12 @@ class ShareUpload(
             }
             // The new book is in place; the old one, last.
             if (putRight(space, entry) == Outcome.OLD) throw FileProblem(FileProblem.Kind.ALTERED, name)
+        }
+
+        /** Whether the file at [path] is [original] by its bytes: some servers give a renamed file a new time. */
+        private fun holds(path: String, original: Original): Boolean {
+            val crc = original.crc ?: return false
+            return CheckedInput(space.open(path), {}, {}).use { it.drain(); it.crc } == crc
         }
 
         /** Deletes the upload. */

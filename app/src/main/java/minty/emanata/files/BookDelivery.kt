@@ -105,6 +105,7 @@ class BookDelivery(
         val copy = File(dir, "book." + Formats.ext(book.name))
         val kept = reuse && RemoteCache.withCopy(book, cacheDir) { it.copyTo(copy, overwrite = true) } != null
         var done = 0L
+        var crc: Long? = null
         if (!kept) {
             // Read front to back in growing runs, the next fetched while one is written.
             RemoteChannel(Remotes.open(book.path), minBlock = Remotes.STREAM_START_BYTES, toEnd = true).use { channel ->
@@ -115,13 +116,14 @@ class BookDelivery(
                 }
                 copy.outputStream().use { input.copyTo(it, BUFFER) }
                 if (done != size || stat.size >= 0 && size != stat.size) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
+                crc = input.crc
             }
         }
         val now = book.fresh()
         if (now == null || now.size != stat.size || now.modified != stat.modified) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
         copy.setLastModified(stat.modified)
         checkAlive()
-        return Fetched(copy, ShareUpload.Original(stat.size, stat.modified), done)
+        return Fetched(copy, ShareUpload.Original(stat.size, stat.modified, crc), done)
     }
 
     /**

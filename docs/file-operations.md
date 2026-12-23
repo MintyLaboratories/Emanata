@@ -439,7 +439,7 @@ Losslessly compact, Make compatible and Repack as CBZ fetch a book from its shar
 - The checkbox is off, saying why, for folders from other apps and for a share whose password must be entered again.
 - Before a book is fetched, an empty file is made, renamed and deleted in its folder, once per folder. A share that takes no changes or has no room for the book says so then. One that lets files be added but not deleted takes new files; In place is refused.
 - The network cache's copy of a book is used when there is one, but not for In place: what replaces a book is made from the book as it is now.
-- The new file is [uploaded](locations.md#files-being-uploaded) under a hidden name, read back and compared before it gets its name. Only then is the old book deleted, and only while its size and time are as they were when it was fetched.
+- The new file is [uploaded](locations.md#files-being-uploaded) under a hidden name, read back and compared before it gets its name. Only then is the old book deleted, and only while its size and time are as they were when it was fetched. Where a server gives renamed files a new time, the book's bytes decide.
 - A new file that can't be written back goes to the Converted folder instead. The book on the share and everything kept for it stay as they were.
 - An old `.cbr`, `.cb7` or `.cbt` that can't be deleted after its `.cbz` is in place stays, and is named.
 - A share that stops answering ends the turn of its other books; the rest go on.

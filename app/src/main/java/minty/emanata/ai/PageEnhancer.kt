@@ -810,11 +810,12 @@ class ReaderAi internal constructor(
             // Reduced by its decoder, or not the image its header tells.
             if (page.width != size[0] || page.height != size[1]) return Upscaled.Kept(Fallback.TOO_LARGE)
             if (page.config != Bitmap.Config.ARGB_8888) return Upscaled.Kept(Fallback.UNREADABLE)
+            val sides = runCatching { Decoders.sidesOf(page) }.getOrNull()
             val (runs, runSessions) = openStandIns("page to keep", chain.models, seen, running, opened, steps, canceled, held, {}, {}) { return unopened(it) }
             val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
             val out = run.bitmap
             return when {
-                out != null -> Upscaled.Made(out, run.gray, decodeMs + run.ms)
+                out != null -> Upscaled.Made(out, run.gray, decodeMs + run.ms, sides)
                 run.fallback == Fallback.PAUSED -> Upscaled.Paused
                 run.fallback == Fallback.TRANSLUCENT -> Upscaled.Kept(Fallback.TRANSLUCENT)
                 else -> Upscaled.Failed(run.fallback ?: Fallback.FAILED)

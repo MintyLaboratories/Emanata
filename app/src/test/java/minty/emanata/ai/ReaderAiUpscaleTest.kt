@@ -124,6 +124,9 @@ class ReaderAiUpscaleTest {
         assertEquals(180, made.bitmap.height)
         assertArrayEquals(FakeModel.reference(Decoders.decode(page, Target()), 2, 1), pixels(made.bitmap))
         assertFalse(made.gray)
+        val sides = Decoders.sidesOf(Decoders.decode(page, Target()))!!
+        assertArrayEquals("the page's own, not the new one's", sides.left.outer, made.sides!!.left.outer, 0f)
+        assertArrayEquals(sides.right.outer, made.sides.right.outer, 0f)
         assertTrue("no processed page kept", kept.listFiles().orEmpty().isEmpty())
     }
 

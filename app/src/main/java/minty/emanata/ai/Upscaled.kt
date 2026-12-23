@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.reader.Target
 
 /**
@@ -71,8 +72,12 @@ class UpscaleRun(val steps: List<Pair<AiModel, Long>>, val output: Long, val shr
 
 /** What became of a page given to [ReaderAi.upscale]. */
 sealed interface Upscaled {
-    /** Made: [bitmap], the last model's output at its full size, gray when [gray]; whoever takes it frees it. Its decode and models took [ms], time held for a reader aside. */
-    class Made(val bitmap: Bitmap, val gray: Boolean, val ms: Long = 0) : Upscaled
+    /**
+     * Made: [bitmap], the last model's output at its full size, gray when [gray]; whoever takes it
+     * frees it. Its decode and models took [ms], time held for a reader aside. [sides] are those
+     * of the page before any model ran.
+     */
+    class Made(val bitmap: Bitmap, val gray: Boolean, val ms: Long = 0, val sides: SpreadSeams.Sides? = null) : Upscaled
 
     /** This page is never made, for [why]: too large, see-through, or not readable. It stays as it is. */
     class Kept(val why: Fallback) : Upscaled

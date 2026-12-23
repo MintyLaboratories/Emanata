@@ -634,6 +634,8 @@ Pixel art is often published enlarged, each pixel a square block. xBRZ needs the
 - The noise around edges is treated as drawn, and may come out as small blends.
 - An artifact removal step before it makes the page cleaner, not exact, so it does not bring the blocks back.
 
+**Another model before it hides them too, on lossless pages as well.** Upscale runs last, on what Artifact removal and Descreen made of the page, and a model there changes pixels everywhere, if only by one code. For pixel art, turn those steps off. The built-in ones do no harm where they leave the page alone: the Emanata Quick filters on pages that are not JPEG, Emanata Quick Descreen on pages where it finds no dot screen.
+
 So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler for compressed art suits JPEG pages better.
 
 ### Scaling

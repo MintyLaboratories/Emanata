@@ -148,7 +148,7 @@ Upscaling also offers:
 | ArtCNN DS | Two sizes: C4F16, C4F32 |
 | [xBRZ](ai-engine.md#xbrz-for-pixel-art), for pixel art | 2×, 4×; built in |
 
-xBRZ is only used where you pick it: for a book, a folder or a default chain. The app does not tell pixel art from other pages. Pick it for lossless pages (PNG, GIF, lossless WebP); on JPEG pages it does much less.
+xBRZ is only used where you pick it: for a book, a folder or a default chain. The app does not tell pixel art from other pages. Pick it for lossless pages (PNG, GIF, lossless WebP); on JPEG pages it does much less, and so it does after an Artifact removal or Descreen model.
 
 ### Load estimate
 

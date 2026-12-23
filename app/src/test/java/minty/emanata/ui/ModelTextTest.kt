@@ -110,6 +110,7 @@ class ModelTextTest {
             assertTrue(m.id, ModelText.description(context, m)!!.startsWith("For pixel art"))
             val info = ModelText.info(context, m)
             assertTrue(info, info.startsWith("${m.scale}× · built in") && info.contains("xBRZ by Zenju (GPL 3.0)") && info.contains("nothing to download"))
+            assertTrue("what hides the blocks", info.contains("JPEG pages") && info.contains("an Artifact removal or Descreen model"))
         }
         assertEquals(listOf("xBRZ 2×", "xBRZ 4×"), BuiltInModels.forStep(AiStep.UPSCALE).map(ModelNames::short))
         // The one that enlarges twice is a fallback for large pages too.

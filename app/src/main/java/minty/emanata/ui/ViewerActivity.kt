@@ -167,6 +167,8 @@ import minty.emanata.reader.StoredPages
 import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
 import minty.emanata.reader.Target
+import minty.emanata.theme.BackgroundRenderer
+import minty.emanata.theme.ThemeStore
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Collect
 import minty.emanata.util.FileUtils
@@ -3810,7 +3812,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val color = MaterialColors.getColor(progress, role)
         surroundColor = color
         val root = findViewById<View>(R.id.viewer_root)
-        root.setBackgroundColor(color)
+        root.background = if (applied.surround != Surround.THEME) ColorDrawable(color) else {
+            // The theme's image too, as behind the library; the strips keep the plain color under their icons.
+            BackgroundDrawable(color, LibraryBackground.isDark(this), BackgroundRenderer(this), lifecycleScope).also { it.background = ThemeStore(this).background() }
+        }
         strips = if (applied.surround == Surround.PAGE) PageStrips(color, root, pager) else null
         adapter?.pageColors = applied.surround == Surround.PAGE
         applyStrips()

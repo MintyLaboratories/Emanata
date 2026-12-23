@@ -174,6 +174,21 @@ internal class FileJobsTransferTest : ShareJobsCase() {
     }
 
     @Test
+    fun aCopyOnAShareRemovedFromTheAppKeepsNothing() {
+        val far = write(folder("Far", true), "Book.cbz", 1)
+        // Listed, so known.
+        idOf(far)
+        val near = folder("Near", false)
+        paste(far, near, move = false)
+        val copy = Transfer.child(near, "Book.cbz")
+        val id = keep(copy)
+        assertEquals(mapOf(id to far), BookIds.elsewhere(setOf(id), copy))
+        Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        delete(copy)
+        assertForgotten(id)
+    }
+
+    @Test
     fun aShareIsReadOnlyForBooksThatMayBeThereAgain() {
         val series = Transfer.child(folder("Library", true), "Series")
         for (n in 1..3) write(series, "0$n.cbz", n)

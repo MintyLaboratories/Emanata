@@ -305,10 +305,10 @@ object BookIds {
 
     /**
      * For each of [ids], the path of a copy outside [root] the index knows of: a file on a
-     * share, or one on the device still there. IDs without one are left out. Blocking.
+     * share the app still has, or one on the device still there. IDs without one are left out. Blocking.
      */
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
-        index()?.elsewhere(ids, root) { Remotes.isRemote(it) || File(it).isFile }.orEmpty()
+        index()?.elsewhere(ids, root) { if (Remotes.isRemote(it)) !Remotes.isOrphan(it) else File(it).isFile }.orEmpty()
 
     /** For each of [ids], a path it was last found at that is [root], a file or folder, or below it. IDs without one are left out. Blocking. */
     fun within(ids: Set<BookId>, root: String): Map<BookId, String> = index()?.within(ids, root).orEmpty()

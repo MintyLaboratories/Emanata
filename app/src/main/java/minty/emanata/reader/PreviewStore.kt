@@ -97,8 +97,9 @@ class PreviewStore(
         val part = File(file.path + PART_SUFFIX)
         runCatching {
             file.parentFile?.mkdirs()
-            part.outputStream().use { opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
-            if (!part.renameTo(file)) part.delete()
+            // False where the device is full, not thrown.
+            val whole = part.outputStream().use { opaque.compress(Bitmap.CompressFormat.JPEG, QUALITY, it) }
+            if (!whole || !part.renameTo(file)) part.delete()
         }.onFailure { part.delete() }
         if (opaque !== preview) opaque.recycle()
     }

@@ -1,5 +1,9 @@
 package minty.emanata.files
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -194,6 +198,52 @@ class FileWorkQueueTest {
         awaitUntil("b to end") { status(b).outcome != null }
         FileWork.acknowledge(b)
         assertTrue(FileWork.operations.value.isEmpty())
+    }
+
+    @Test
+    fun anOutcomeWithNoScreenThereIsHeardOfBeforeItShows() {
+        val heard = Collections.synchronizedList(ArrayList<Pair<FileWork.Status, FileWork.Outcome?>>())
+        val seen = Collections.synchronizedList(ArrayList<Long>())
+        FileWork.onUntold = { s -> heard += s to status(s.id).outcome }
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        try {
+            val a = FileWork.start(FileWork.Kind.COPY, "a") { FileWork.Outcome.Done(null) }
+            awaitUntil("a to end") { status(a).outcome != null }
+            assertEquals(a, heard.single().first.id)
+            assertEquals(FileWork.Outcome.Done(null), heard[0].first.outcome)
+            assertNull("the app may be ended once it shows", heard[0].second)
+            FileWork.acknowledge(a)
+
+            // Told by the screen there.
+            val screen = scope.launch { FileWork.watch { all -> all.filter { it.outcome != null }.forEach { seen += it.id } } }
+            val b = FileWork.start(FileWork.Kind.COPY, "b") { FileWork.Outcome.Done(null) }
+            awaitUntil("b to be seen") { b in seen }
+            assertEquals(1, heard.size)
+            // It went without letting go of it.
+            screen.cancel()
+            awaitUntil("b to be heard of") { heard.size == 2 }
+            assertEquals(b, heard[1].first.id)
+        } finally {
+            scope.cancel()
+            FileWork.onUntold = {}
+        }
+    }
+
+    @Test
+    fun whatIsForWhenNoneRunsIsLeftWhileOneWaitsOrRuns() {
+        var times = 0
+        FileWork.whileIdle { times++ }
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "a") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        FileWork.whileIdle { times++ }
+        assertEquals(1, times)
+        go.release()
+        awaitUntil("it to end") { !FileWork.busy }
+        FileWork.whileIdle { times++ }
+        assertEquals(2, times)
     }
 
     @Test

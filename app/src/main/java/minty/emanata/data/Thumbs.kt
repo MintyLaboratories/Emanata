@@ -20,6 +20,7 @@ import minty.emanata.reader.PdfSource
 import minty.emanata.reader.Target
 import minty.emanata.reader.Wraparound
 import minty.emanata.net.RemoteFile
+import minty.emanata.util.CacheFiles
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
 import minty.emanata.util.HiddenNames
@@ -344,9 +345,7 @@ object Thumbs {
         memory.put(k, bitmap)
         if (lasting || waiting) runCatching {
             val file = if (lasting) disk else waitingFile(disk)
-            file.parentFile?.mkdirs()
-            file.outputStream().use { bitmap.compress(LOSSLESS, LOSSLESS_EFFORT, it) }
-            if (lasting) waitingFile(disk).delete()
+            if (CacheFiles.write(file) { bitmap.compress(LOSSLESS, LOSSLESS_EFFORT, it) } && lasting) waitingFile(disk).delete()
         }
         return Cover(bitmap, full = true)
     }

@@ -14,6 +14,7 @@ import minty.emanata.ai.ProcessedStore
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.UserModels
 import minty.emanata.catalog.CatalogThumbs
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
@@ -41,6 +42,7 @@ import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
+import minty.emanata.ui.OutcomeNotices
 import minty.emanata.ui.PureBlack
 import minty.emanata.ui.UpscaleRuns
 import minty.emanata.util.FileUtils
@@ -66,6 +68,7 @@ open class App : Application() {
         NetPolicy.rules = prefs.netRules
         Remotes.answerMs = prefs.networkTimeoutMs
         FileWork.onStart = { FileWorkService.start(this) }
+        FileWork.onUntold = { OutcomeNotices.untold(this, it) }
         FileWork.inFront = { Calibrator.inFront }
         FileWork.slowdown = ConvertRates::slowdown
         RemoteCache.limitBytes = prefs.networkCacheBytes
@@ -130,7 +133,10 @@ open class App : Application() {
      */
     private fun cleanCaches() {
         runCatching { ModelImports.tidyAtStart(ModelStore.of(this)) }.onSuccess { job -> background("model-tidy") { runBlocking { job.join() } } }
+        val started = System.currentTimeMillis()
         background("cache-cleanup") {
+            // Only those older than this process: newer ones are a conversion's under way.
+            runCatching { Compactor.clearLeft(this, before = started) }
             runCatching {
                 // Only files that are clearly stale: one may be written while this thread runs.
                 val cutoff = System.currentTimeMillis() - STALE_MS
@@ -144,7 +150,7 @@ open class App : Application() {
                 PageSizes.trim(PageSizes.dirIn(cacheDir))
                 PageSeams.trim(PageSeams.dirIn(cacheDir))
                 NestedArchives.trim(NestedArchives.dirIn(cacheDir))
-                UpscaledPages.trim(UpscaledPages.dirIn(cacheDir))
+                UpscaledPages.trim(UpscaledPages.dirIn(this))
                 RemoteCache.trim(RemoteCache.dirIn(cacheDir))
                 Listings.trim(Listings.dirIn(cacheDir))
                 CatalogThumbs.trim(cacheDir)

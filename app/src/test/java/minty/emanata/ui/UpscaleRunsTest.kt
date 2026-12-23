@@ -10,6 +10,7 @@ import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelDownloads
 import minty.emanata.ai.Oversize
 import minty.emanata.ai.UpscaleChain
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.PageWork
 import minty.emanata.compact.UpscaleStopped
 import minty.emanata.compact.UpscaledPages
@@ -121,7 +122,7 @@ class UpscaleRunsTest {
         runs.copyRecursively(saved)
         FileWork.reset()
         go.release()
-        awaitUntil("the run to clean up") { !File(context.cacheDir, "compact").exists() && runs.list()!!.isEmpty() }
+        awaitUntil("the run to clean up") { !Compactor.scratchIn(context).exists() && runs.list()!!.isEmpty() }
         ai.answer = { null }
         saved.copyRecursively(runs)
         saved.deleteRecursively()

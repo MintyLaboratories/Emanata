@@ -4,12 +4,16 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.ProcessedStore
+import minty.emanata.compact.Compactor
+import minty.emanata.compact.UpscaledPages
+import minty.emanata.files.FileWork
 import minty.emanata.net.Listings
 import minty.emanata.net.RemoteCache
 import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
 import minty.emanata.reader.PreviewStore
+import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.bookId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -23,6 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.Semaphore
 
 /** What the app can make again is cleared whole, or for one book by its ID; library data never. */
 @RunWith(RobolectricTestRunner::class)
@@ -118,6 +123,36 @@ class BookCachesTest {
     }
 
     @Test
+    fun workFilesOfAConversionCutOffAreClearedButNotOfOneRunning() {
+        FileWork.reset()
+        val scratch = Compactor.scratchIn(context)
+        val piece = File(scratch, "book-1/0")
+        val go = Semaphore(0)
+        try {
+            val none = BookCaches.bytes(context)
+            piece.parentFile!!.mkdirs()
+            piece.writeBytes(ByteArray(100))
+            FileWork.start(FileWork.Kind.COMPACT, "a.cbz") {
+                go.acquire()
+                FileWork.Outcome.Done(null)
+            }
+            assertEquals(none, BookCaches.bytes(context))
+            BookCaches.clear(context)
+            assertTrue(piece.exists())
+            go.release()
+            awaitUntil("it to end") { !FileWork.busy }
+            val left = BookCaches.bytes(context)
+            BookCaches.clear(context)
+            assertEquals(4096, left - BookCaches.bytes(context))
+            assertTrue(scratch.list().isNullOrEmpty())
+            assertEquals(emptyList<String>(), context.noBackupFilesDir.list().orEmpty().filter { it.startsWith("compact-") })
+        } finally {
+            go.release()
+            FileWork.reset()
+        }
+    }
+
+    @Test
     fun clearingTheCacheEmptiesEveryStoreAndKeepsLibraryData() {
         val library = Library(context)
         library.setRead(BookRef(a, "/storage/emulated/0/Comics/a.cbz"), true)
@@ -128,9 +163,12 @@ class BookCachesTest {
         val keptId = bookId(kept)
         library.setRead(BookRef(keptId, kept.path), true)
         for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache))) fileOf(dir, a)
-        assertTrue(BookCaches.bytes(context) >= 7 * 4096)
+        val before = BookCaches.bytes(context)
+        assertTrue(before >= 7 * 4096)
+        fileOf(UpscaledPages.dirIn(context), a)
+        assertEquals(before + 4096, BookCaches.bytes(context))
         BookCaches.clear(context)
-        for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache))) {
+        for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache), UpscaledPages.dirIn(context))) {
             assertTrue(dir.list().isNullOrEmpty())
         }
         assertNull(BookFactsCache(context).get(a))

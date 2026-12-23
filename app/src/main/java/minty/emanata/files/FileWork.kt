@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import minty.emanata.util.AppDispatchers
 import java.io.IOException
 import java.util.concurrent.CancellationException
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -19,7 +20,8 @@ import java.util.concurrent.atomic.AtomicLong
  * at once, each in turn as it was started. They run in the app's process rather than in
  * a screen, so turning the device does not stop them, and [onStart] keeps the app running
  * meanwhile ([FileWorkService]). Whichever library screen is there shows their [operations],
- * and [acknowledge]s each outcome once it has shown it.
+ * and [acknowledge]s each outcome once it has shown it; [onUntold] hears of those that come with
+ * none there.
  */
 object FileWork {
     enum class Kind { COPY, MOVE, DELETE, RENAME, COMPACT, COMPATIBLE, PACK, REPACK, EMBED, UPSCALE }
@@ -287,6 +289,13 @@ object FileWork {
     @Volatile
     var onStart: () -> Unit = {}
 
+    /**
+     * Hears of each operation that ends with no screen there to show it ([watch]), on any thread: before
+     * its outcome is among the [operations], as the app may be ended soon after. Maybe twice of one.
+     */
+    @Volatile
+    var onUntold: (Status) -> Unit = {}
+
     /** Milliseconds for [Status.started] and for spacing progress reports. */
     @Volatile
     var clock: () -> Long = { System.nanoTime() / 1_000_000 }
@@ -295,14 +304,45 @@ object FileWork {
     private var running: Op? = null
     private val counter = AtomicLong()
 
+    /** Screens showing outcomes now. */
+    private val watchers = AtomicInteger()
+
     /** A number larger than any given before: ids of operations, and the order of bubbles. */
     fun nextOrder(): Long = counter.incrementAndGet()
 
     /** True while an operation waits or runs. */
     val busy: Boolean get() = state.value.any { it.outcome == null }
 
+    /** Runs [block] unless an operation waits or runs; one started meanwhile waits for it, so it is to be brief. */
+    @Synchronized
+    fun whileIdle(block: () -> Unit) {
+        if (!busy) block()
+    }
+
     /** The operation under way, if any. */
     val current: Status? get() = state.value.firstOrNull { it.running }
+
+    /** Hands a screen that shows outcomes the [operations], now and at each change, until canceled. */
+    suspend fun watch(show: (List<Status>) -> Unit) {
+        val flow = state
+        watchers.incrementAndGet()
+        try {
+            flow.collect { show(it) }
+        } finally {
+            watchers.decrementAndGet()
+            // One that came just then it was not handed.
+            flow.value.forEach { tellUntold(flow, it.id) }
+        }
+    }
+
+    /** Has [onUntold] hear of operation [id], ended as [outcome], unless a screen is there or it was acknowledged; returns whether it did. */
+    private fun tellUntold(flow: StateFlow<List<Status>>, id: Long, outcome: Outcome? = null): Boolean {
+        if (watchers.get() > 0 || flow !== state) return false
+        val status = flow.value.firstOrNull { it.id == id } ?: return false
+        val ended = outcome ?: status.outcome ?: return false
+        runCatching { onUntold(status.copy(outcome = ended, paused = null)) }
+        return true
+    }
 
     /**
      * Queues [work] of [kind] on [count] items, the first [name], putting them [into] a folder
@@ -390,7 +430,11 @@ object FileWork {
         // Also when canceled before it ever ran.
         job.invokeOnCompletion {
             val back = if (!ran && flow === state) op.unrun() else 0
-            finish(flow, op, outcome ?: Outcome.Canceled(0, op.count, givenBack = back))
+            val ended = outcome ?: Outcome.Canceled(0, op.count, givenBack = back)
+            val heard = tellUntold(flow, op.id, ended)
+            finish(flow, op, ended)
+            // Where the last screen went meanwhile.
+            if (!heard) tellUntold(flow, op.id)
         }
     }
 

@@ -316,27 +316,8 @@ internal class OperationStack(
         }
     }
 
-    /** What [status] does: "Copying 3 items into Comics". */
-    private fun what(status: FileWork.Status): String {
-        val res = activity.resources
-        val count = status.count
-        val doing = when (status.kind) {
-            FileWork.Kind.COPY -> res.getQuantityString(R.plurals.op_copying, count, count)
-            FileWork.Kind.MOVE -> res.getQuantityString(R.plurals.op_moving, count, count)
-            FileWork.Kind.DELETE -> res.getQuantityString(R.plurals.op_deleting, count, count)
-            FileWork.Kind.RENAME -> activity.getString(R.string.op_renaming, status.name)
-            FileWork.Kind.COMPACT -> res.getQuantityString(R.plurals.op_compacting, count, count)
-            FileWork.Kind.COMPATIBLE -> res.getQuantityString(R.plurals.op_making_compatible, count, count)
-            FileWork.Kind.PACK -> res.getQuantityString(R.plurals.op_packing, count, count)
-            FileWork.Kind.REPACK -> res.getQuantityString(R.plurals.op_repacking, count, count)
-            FileWork.Kind.EMBED -> res.getQuantityString(R.plurals.op_embedding, count, count)
-            FileWork.Kind.UPSCALE -> res.getQuantityString(R.plurals.op_upscaling, count, count)
-        }
-        return status.into?.let { activity.getString(R.string.op_into, doing, it) } ?: doing
-    }
-
     private fun describe(status: FileWork.Status): String {
-        val what = what(status)
+        val what = FileWorkService.whatOf(activity, status)
         if (status.waiting) return activity.getString(R.string.op_described, what, activity.getString(R.string.op_waiting))
         val described = percent(status)?.let { activity.getString(R.string.op_described, what, activity.getString(R.string.op_percent, it)) } ?: what
         return left(status)?.let { activity.getString(R.string.op_described, described, it) } ?: described
@@ -379,7 +360,7 @@ internal class OperationStack(
     private fun fillCard() {
         val content = card?.contentView ?: return
         val status = operations.firstOrNull { it.id == cardId } ?: return
-        content.findViewById<TextView>(R.id.op_title).text = what(status)
+        content.findViewById<TextView>(R.id.op_title).text = FileWorkService.whatOf(activity, status)
         val item = content.findViewById<TextView>(R.id.op_item)
         item.text = when {
             status.waiting -> activity.getString(R.string.op_waiting)

@@ -319,6 +319,19 @@ class CompactorTest {
         assertEquals("Emanata", OutputMarks.verified(result.file, Xxh3Port).compactedBy)
     }
 
+    /** The book stays readable once deleted, as it is open; its comment is read from its path. */
+    @Test
+    fun theCommentIsKeptThoughTheBookGoesAsRoomIsMade() {
+        val source = zip("Tagged.cbz", listOf("1.png" to page(PNG)), comment = cbi)
+        // Read from a copy: Windows deletes no open file.
+        val open = source.copyTo(File(tmp.root, "open.cbz"))
+        val request = Compactor.Request(source, halve, false, "compacted")
+        var gone = false
+        val made = Compactor(scratch, 2, claim = { _, _ -> source.delete().also { gone = it } }).run(request, { ArchiveReader.open(open, "UTF-8")!! }, alive) as Compactor.Result.Rebuilt
+        assertTrue(gone)
+        assertEquals("From CBI", ComicInfo.parse(entries(made.file).single { it.first == "ComicInfo.xml" }.second).fields.toMap()["Series"])
+    }
+
     @Test
     fun aComicInfoIsMadeOnlyForComicBookInfoOrWhenEmbedding() {
         val plain = zip("Plain.cbz", listOf("1.png" to page(PNG)), comment = "Scanned by us")

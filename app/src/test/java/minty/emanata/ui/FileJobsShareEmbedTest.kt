@@ -6,6 +6,7 @@ import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogShare
 import minty.emanata.catalog.FakeCatalog
 import minty.emanata.catalog.Follows
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.OutputMarks
 import minty.emanata.data.BookFacts
@@ -315,7 +316,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
         fake.step = { what, _ ->
             if (what == "open Shelf/Book.cbz") opened = true
             // The look at the book once its copy is written.
-            if (opened && what == "stat Shelf/Book.cbz") File(context.cacheDir, "compact/fetched/book.cbz").takeIf { it.length() == before.size.toLong() }?.let { f -> f.writeBytes(f.readBytes().also { it[2000]++ }) }
+            if (opened && what == "stat Shelf/Book.cbz") File(Compactor.scratchIn(context), "fetched/book.cbz").takeIf { it.length() == before.size.toLong() }?.let { f -> f.writeBytes(f.readBytes().also { it[2000]++ }) }
         }
         val outcome = embed(path) as FileWork.Outcome.Failed
         assertEquals(FileProblem.Kind.DIFFERS, (outcome.error as FileProblem).kind)
@@ -428,7 +429,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 assertWhole(where, old, id)
                 // The copy written here goes with the next job.
                 assertTrue(where, embed(path) is FileWork.Outcome.Done)
-                assertFalse(where, File(context.cacheDir, "compact").exists())
+                assertFalse(where, Compactor.scratchIn(context).exists())
                 at++
             }
         }

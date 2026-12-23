@@ -52,6 +52,17 @@ class PreviewStoreTest {
         assertTrue(kotlin.math.abs(Color.blue(c) - 220) < 8)
     }
 
+    /** The encoder tells that it did not write it all, as on a full device, by false alone. */
+    @Test
+    fun aPreviewNotWrittenWholeIsNotKept() {
+        val s = store()
+        val key = PreviewStore.keyOf("book", 0, null)
+        // Wider than JPEG takes.
+        s.put(key, solid(Color.RED, w = 66_000, h = 1))
+        assertFalse(s.has(key))
+        assertEquals(emptyList<String>(), s.dir.list()!!.toList())
+    }
+
     @Test
     fun transparencyFlattensOntoWhite() {
         val s = store()

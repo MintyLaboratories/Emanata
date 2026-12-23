@@ -9,6 +9,7 @@ import minty.emanata.ai.Fallback
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.UpscaleChain
 import minty.emanata.ai.Upscaled
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.FlatNames
 import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
@@ -146,7 +147,7 @@ class FileJobsUpscaleFoldersTest {
 
     private fun noneLeftBehind() {
         assertTrue(tmp.root.list()!!.none { it.endsWith(".part") })
-        assertFalse(File(context.cacheDir, "compact").exists())
+        assertFalse(Compactor.scratchIn(context).exists())
     }
 
     // ------------------------------------------------------------------ folders
@@ -180,7 +181,7 @@ class FileJobsUpscaleFoldersTest {
         assertEquals(two.id, library.folderAiPicks(dir.absolutePath)!!.id(AiStep.UPSCALE))
         assertTrue(images.all { library.isRead(it.id) })
         assertEquals("one page at a time through one set of models", 1, ai.closed)
-        assertTrue(UpscaledPages.dirIn(context.cacheDir).listFiles().orEmpty().isEmpty())
+        assertTrue(UpscaledPages.dirIn(context).listFiles().orEmpty().isEmpty())
         noneLeftBehind()
         // Again: under the next free name.
         assertEquals("Vol. 1 (upscaled 2).cbz", File((upscale(folders = listOf(dir)) as FileWork.Outcome.Done).path!!).name)
@@ -206,7 +207,7 @@ class FileJobsUpscaleFoldersTest {
         for (change in listOf<(File) -> Unit>({ File(it, "3.png").writeBytes(FakeUpscaler.png(3)) }, { File(it, "1.png").writeBytes(FakeUpscaler.png(9)) })) {
             val dir = folder("Changing", 2)
             File(dir, "3.png").delete()
-            UpscaledPages.clear(UpscaledPages.dirIn(context.cacheDir))
+            UpscaledPages.clear(UpscaledPages.dirIn(context))
             val at = ai.asked
             ai.answer = { if (it == at + 1) null.also { change(dir) } else null }
             val failed = upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Failed
@@ -237,7 +238,7 @@ class FileJobsUpscaleFoldersTest {
         val dir = folder("Card", 5)
         val before = contents(dir)
         // The folder's own volume has room all along.
-        free = { if (it.startsWith(context.cacheDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
+        free = { if (it.startsWith(context.noBackupFilesDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
         val failed = upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Failed
         assertEquals(ChangeRefused.Why.DEVICE_FULL, (failed.error as ChangeRefused).why)
         assertEquals("no image after it", 3, ai.asked)
@@ -344,7 +345,7 @@ class FileJobsUpscaleFoldersTest {
         assertEquals(1, failed.summary!!.already)
 
         // Canceled among the folders: of all of them.
-        UpscaledPages.clear(UpscaledPages.dirIn(context.cacheDir))
+        UpscaledPages.clear(UpscaledPages.dirIn(context))
         val stop = Running()
         val at = ai.asked
         ai.answer = { if (it == at + 2) null.also { stop.alive = false } else null }

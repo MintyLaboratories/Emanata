@@ -144,11 +144,11 @@ class FileJobsUpscaleTest {
 
     /** The pages kept, and all that is. */
     private val kept get() = everything.filter { it.extension == "jxl" }
-    private val everything get() = UpscaledPages.dirIn(context.cacheDir).listFiles().orEmpty().toList()
+    private val everything get() = UpscaledPages.dirIn(context).listFiles().orEmpty().toList()
 
     private fun noneLeftBehind() {
         assertTrue(tmp.root.list()!!.none { it.endsWith(".part") })
-        assertFalse(File(context.cacheDir, "compact").exists())
+        assertFalse(Compactor.scratchIn(context).exists())
     }
 
     @Test
@@ -188,6 +188,17 @@ class FileJobsUpscaleTest {
         assertEquals(3, ai.made)
         // The book again: a new file, under the next free name.
         assertEquals("Book (upscaled 2).cbz", File((upscale(book) as FileWork.Outcome.Done).path!!).name)
+    }
+
+    /** Android empties the cache by itself, also of an app at work. */
+    @Test
+    fun theCacheEmptiedMeanwhileTakesNoFinishedPage() {
+        val book = zip("Long.cbz", 6)
+        ai.answer = { null.also { _ -> if (it == 4) context.cacheDir.deleteRecursively() } }
+        val done = upscale(book) as FileWork.Outcome.Done
+        assertEquals(6, sizes(File(done.path!!)).size)
+        assertEquals("none made twice", 6, ai.made)
+        noneLeftBehind()
     }
 
     @Test
@@ -328,7 +339,7 @@ class FileJobsUpscaleTest {
         val book = zip("Full.cbz", 6)
         val bytes = book.readBytes()
         // The third page made no longer fits; the smaller originals would.
-        free = { if (it == UpscaledPages.dirIn(context.cacheDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
+        free = { if (it == UpscaledPages.dirIn(context) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
         val failed = upscale(book, inPlace = true) as FileWork.Outcome.Failed
         assertEquals(ChangeRefused.Why.DEVICE_FULL, (failed.error as ChangeRefused).why)
         assertEquals("no page after it", 3, ai.asked)
@@ -350,7 +361,7 @@ class FileJobsUpscaleTest {
         val own = kept.sumOf { it.length() }
         assertEquals(2, kept.size)
         // Another book's, more than this one needs in all.
-        UpscaledPages(UpscaledPages.dirIn(context.cacheDir)).put(UpscaledPages.keyOf("other", "x"), ByteArray(100_000))
+        UpscaledPages(UpscaledPages.dirIn(context)).put(UpscaledPages.keyOf("other", "x"), ByteArray(100_000))
         // Twice its files (2x), for the pages and again for the new file, its own finished ones aside.
         val need = 4 * (1..4).sumOf { FakeUpscaler.png(it).size } - own + Compactor.SPARE_BYTES
         ai.answer = { null }
@@ -417,7 +428,7 @@ class FileJobsUpscaleTest {
         noneLeftBehind()
         // Beside it, the new file of what was read harms nothing.
         val beside = zip("Beside.cbz", 2)
-        UpscaledPages.clear(UpscaledPages.dirIn(context.cacheDir))
+        UpscaledPages.clear(UpscaledPages.dirIn(context))
         val at = ai.asked
         ai.answer = { if (it == at + 1) null.also { beside.writeBytes(other) } else null }
         assertTrue(upscale(beside) is FileWork.Outcome.Done)
@@ -448,7 +459,7 @@ class FileJobsUpscaleTest {
             assertTrue("its data stays its own", library.isFavorite(old.id))
             assertTrue(jobs.handovers.entries().isEmpty())
             noneLeftBehind()
-            UpscaledPages.clear(UpscaledPages.dirIn(context.cacheDir))
+            UpscaledPages.clear(UpscaledPages.dirIn(context))
         }
     }
 

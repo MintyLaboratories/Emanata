@@ -1,6 +1,9 @@
 package minty.emanata.util
 
 import java.io.File
+import java.io.OutputStream
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 /**
  * Cache files kept per book: named after the book ([nameOf]) so all of one book's are
@@ -27,6 +30,23 @@ object CacheFiles {
     /** Deletes the files in [dir] of the book whose [prefixOf] is [prefix], except those [keep] holds. */
     fun forget(dir: File, prefix: String, keep: (File) -> Boolean = { false }) {
         dir.listFiles()?.filter { it.name.startsWith("$prefix-") && !keep(it) }?.forEach { it.deleteRecursively() }
+    }
+
+    /**
+     * Puts what [write] writes at [file], over one there, only once [write] says it is whole: an encoder
+     * tells a full device by that alone. Returns whether it did; throws what [write] and the disk throw.
+     */
+    fun write(file: File, write: (OutputStream) -> Boolean): Boolean {
+        file.parentFile?.mkdirs()
+        // Its own name each time: two may write one file at once.
+        val part = File("${file.path}.${System.nanoTime()}.part")
+        try {
+            if (!part.outputStream().use(write)) return false
+            Files.move(part.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            return true
+        } finally {
+            part.delete()
+        }
     }
 
     /** Marks [file] as just used, for [trim]. */

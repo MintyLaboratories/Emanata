@@ -138,22 +138,12 @@ class FileWorkService : Service() {
         val status = operations.firstOrNull { it.running } ?: operations.firstOrNull { it.waiting }
         val more = operations.count { it.waiting && it.id != status?.id }
         val text = Locales.localized(this)
-        // Made again each time: only its name changes, to the app's language.
-        getSystemService(NotificationManager::class.java)
-            ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(
-            this, 0, ListActivity.returning(this),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(iconOf(status?.kind))
+        val builder = builder(this, text, status?.kind)
             .setContentTitle(text.getString(titleOf(status?.kind)))
             .setContentText(status?.let { textOf(text, it, FileWork.clock()) })
             .setSubText(if (more > 0) text.resources.getQuantityString(R.plurals.file_more_waiting, more, more) else null)
-            .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
         val fraction = status?.fraction
@@ -189,6 +179,25 @@ class FileWorkService : Service() {
             else -> R.string.file_copying
         }
 
+        /** What [status] does: "Copying 3 items into Comics". */
+        fun whatOf(context: Context, status: FileWork.Status): String {
+            val res = context.resources
+            val count = status.count
+            val doing = when (status.kind) {
+                FileWork.Kind.COPY -> res.getQuantityString(R.plurals.op_copying, count, count)
+                FileWork.Kind.MOVE -> res.getQuantityString(R.plurals.op_moving, count, count)
+                FileWork.Kind.DELETE -> res.getQuantityString(R.plurals.op_deleting, count, count)
+                FileWork.Kind.RENAME -> context.getString(R.string.op_renaming, status.name)
+                FileWork.Kind.COMPACT -> res.getQuantityString(R.plurals.op_compacting, count, count)
+                FileWork.Kind.COMPATIBLE -> res.getQuantityString(R.plurals.op_making_compatible, count, count)
+                FileWork.Kind.PACK -> res.getQuantityString(R.plurals.op_packing, count, count)
+                FileWork.Kind.REPACK -> res.getQuantityString(R.plurals.op_repacking, count, count)
+                FileWork.Kind.EMBED -> res.getQuantityString(R.plurals.op_embedding, count, count)
+                FileWork.Kind.UPSCALE -> res.getQuantityString(R.plurals.op_upscaling, count, count)
+            }
+            return status.into?.let { context.getString(R.string.op_into, doing, it) } ?: doing
+        }
+
         /** The notification's icon for an operation of [kind]. */
         private fun iconOf(kind: FileWork.Kind?): Int = when (kind) {
             FileWork.Kind.MOVE -> R.drawable.ic_drive_file_move
@@ -200,6 +209,36 @@ class FileWorkService : Service() {
             else -> R.drawable.ic_content_copy
         }
 
+        /** A silent notification about an operation of [kind], in the language of [text]; tapping it opens the library. */
+        private fun builder(context: Context, text: Context, kind: FileWork.Kind?): NotificationCompat.Builder {
+            // Made again each time: only its name changes, to the app's language.
+            context.getSystemService(NotificationManager::class.java)
+                ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(
+                context, 0, ListActivity.returning(context),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(iconOf(kind)).setContentIntent(open).setSilent(true)
+        }
+
+        /** Shows under [tag] what an operation of [kind] came to, until dismissed, tapped or let go ([hideEnded]): [title] and [line], and all of it, [whole], once opened up. */
+        fun showEnded(context: Context, tag: String, kind: FileWork.Kind, title: String, line: String, whole: String) {
+            val text = Locales.localized(context)
+            val notification = builder(context, text, kind)
+                .setContentTitle(title)
+                .setContentText(line)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(whole))
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .build()
+            context.getSystemService(NotificationManager::class.java)?.notify(tag, ENDED_ID, notification)
+        }
+
+        /** Takes down what [showEnded] shows under [tag]. */
+        fun hideEnded(context: Context, tag: String) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(tag, ENDED_ID)
+        }
+
         /** Operations that take a while even for one item: Cancel shows for them alone too. */
         private val LONG_KINDS = setOf(
             FileWork.Kind.COPY, FileWork.Kind.MOVE, FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.PACK, FileWork.Kind.REPACK, FileWork.Kind.EMBED,
@@ -208,6 +247,7 @@ class FileWorkService : Service() {
 
         private const val CHANNEL = "file_work"
         private const val NOTIFICATION_ID = 7301
+        private const val ENDED_ID = 7302
         private const val ACTION_CANCEL = "cancel"
         private const val WAKE_TAG = "emanata:file-work"
 

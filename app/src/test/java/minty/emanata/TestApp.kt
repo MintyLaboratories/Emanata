@@ -21,6 +21,7 @@ class TestApp : App() {
             super.onTerminate()
             // [App.onCreate] sets these for the process; tests without the app expect the defaults.
             FileWork.onStart = {}
+            FileWork.onUntold = {}
             FileWork.inFront = { true }
             FileWork.slowdown = { 1.0 }
         }

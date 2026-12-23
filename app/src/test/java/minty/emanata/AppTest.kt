@@ -1,8 +1,12 @@
 package minty.emanata
 
 import android.app.Activity
+import android.app.Notification
+import android.app.NotificationManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.compact.Compactor
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -12,6 +16,7 @@ import minty.emanata.files.UpscaleJournal
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.joined
 import minty.emanata.testing.openDatabases
+import minty.emanata.ui.OutcomeNotices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -22,6 +27,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.experimental.LazyApplication
 import java.io.File
@@ -126,6 +132,56 @@ class AppTest {
             assertTrue(book.exists())
             assertTrue(page.exists())
             assertFalse(shared.exists())
+        } finally {
+            go.countDown()
+            App.startGate = {}
+        }
+    }
+
+    @Test
+    fun anOperationThatEndsWithNoScreenThereIsNotifiedOf() {
+        FileWork.reset()
+        val app = ApplicationProvider.getApplicationContext<App>()
+        try {
+            FileWork.start(FileWork.Kind.COPY, "a.cbz") { FileWork.Outcome.Done(null) }
+            awaitUntil("it to end") { !FileWork.busy }
+            val notice = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single()
+            assertEquals(app.getString(R.string.file_copied), notice.extras.getString(Notification.EXTRA_TEXT))
+        } finally {
+            app.onTerminate()
+            FileWork.reset()
+            OutcomeNotices.stopped()
+        }
+    }
+
+    @Test
+    fun startDeletesWhatAConversionLeftAndExpiredPages() {
+        val go = CountDownLatch(1)
+        App.startGate = { name -> if (name == "cache-cleanup") go.await() }
+        try {
+            val app = ApplicationProvider.getApplicationContext<App>()
+            fun left(name: String) = File(Compactor.scratchIn(app), name).apply {
+                mkdirs()
+                File(this, "0").writeBytes(ByteArray(8))
+            }
+            val old = left("book-1")
+            // The app opened again at once.
+            assertTrue(old.setLastModified(System.currentTimeMillis() - 60_000))
+            // One that started since.
+            val new = left("book-2")
+            fun page(name: String, age: Long) = File(UpscaledPages.dirIn(app), name).apply {
+                parentFile!!.mkdirs()
+                writeBytes(ByteArray(8))
+                assertTrue(setLastModified(System.currentTimeMillis() - age))
+            }
+            val expired = page("a-0.jxl", UpscaledPages.KEEP_MS + 60_000)
+            val kept = page("b-0.jxl", 60_000)
+            go.countDown()
+            app.onTerminate()
+            assertFalse(old.exists())
+            assertTrue(File(new, "0").exists())
+            assertFalse(expired.exists())
+            assertTrue(kept.exists())
         } finally {
             go.countDown()
             App.startGate = {}

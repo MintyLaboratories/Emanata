@@ -1,9 +1,11 @@
 package minty.emanata.compact
 
+import android.content.Context
 import minty.emanata.data.BookIds
 import minty.emanata.data.FreeSpace
 import minty.emanata.data.Xxh3
 import minty.emanata.files.FileProblem
+import minty.emanata.files.FileWork
 import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.ComicInfoSplice
@@ -19,6 +21,7 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.PageMoves
 import minty.emanata.reader.SpreadSeams
+import minty.emanata.util.CacheFiles
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
 import minty.emanata.util.LimitGate
@@ -265,6 +268,7 @@ class Compactor(
         val all = reader.entries
         // Taken now: in place, the book goes or is replaced. A folder's is its newest file's.
         val time = if (book.isDirectory) all.maxOfOrNull { e -> reader.looseFile(e)?.lastModified() ?: 0L } ?: 0L else book.lastModified()
+        val comment = sourceComment(book)
         val before = if (book.isDirectory) all.sumOf { it.size.coerceAtLeast(0) } else book.length()
         if (all.any { Formats.isArchiveName(it.path) && !FlatNames.isJunk(it.path) }) return Result.Unchanged(Why.NESTED)
         val kept = all.filter { !FlatNames.isJunk(it.path) || (request.dotFolders && FlatNames.inDotFolder(it.path)) }
@@ -313,7 +317,7 @@ class Compactor(
             val moves = PageMoves.of(oldKeys.mapIndexed { i, n -> n ?: "\u0000$i" }, newPages)
             val pieces = converted.toMutableList()
             val made = NewPages(newPages, newOrder.map { i -> converted[i].let { if (it.width > 0 && it.height > 0) intArrayOf(it.width, it.height) else null } }, newOrder.map { converted[it].sides })
-            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work, made)
+            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, comment, work, made)
             val written = info.order.map { names[it] }
             val writtenPieces = info.order.map { pieces[it] }
             val out = partIn(dir, book.name)
@@ -751,6 +755,28 @@ class Compactor(
     }
 
     companion object {
+        /** Where the pieces of books being rebuilt go, and the copies of those on shares: out of the cache, which Android may empty meanwhile. */
+        fun scratchIn(context: Context) = File(context.noBackupFilesDir, "compact")
+
+        /** Where [clearLeft] puts what it deletes. */
+        private fun clearedIn(context: Context) = File(context.noBackupFilesDir, "compact-cleared")
+
+        /** The bytes work files take that a conversion the app was stopped in left. Blocking. */
+        fun leftBytes(context: Context): Long =
+            (if (FileWork.busy) 0L else CacheFiles.bytesUnder(scratchIn(context))) + CacheFiles.bytesUnder(clearedIn(context))
+
+        /** Deletes work files a conversion the app was stopped in left, last changed before [before]; none while an operation waits or runs. Blocking. */
+        fun clearLeft(context: Context, before: Long = Long.MAX_VALUE) {
+            val cleared = clearedIn(context)
+            // Set aside at once: a conversion starting while they are deleted has its own.
+            FileWork.whileIdle {
+                val left = scratchIn(context).listFiles().orEmpty().filter { it.lastModified() < before }
+                if (left.isNotEmpty()) cleared.mkdirs()
+                for (file in left) file.renameTo(File(cleared, "${System.nanoTime()}-${file.name}"))
+            }
+            FileUtils.deleteTree(cleared)
+        }
+
         /** Pages larger than this are copied as they are. */
         const val MAX_PAGE_BYTES = 64L * 1024 * 1024
 

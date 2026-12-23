@@ -7,11 +7,13 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ProgressBar
+import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
@@ -22,7 +24,10 @@ import minty.emanata.data.ResumeMode
 import minty.emanata.data.Surround
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
+import minty.emanata.theme.BackgroundImage
+import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.ThemeBackground
 import minty.emanata.theme.ThemePresets
 import minty.emanata.theme.ThemeStore
 import org.junit.After
@@ -42,6 +47,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** The theme's image around the reader's pages, with "Around the page" on Theme. */
@@ -170,6 +176,44 @@ class ReaderSurroundTest {
         assertTrue("the image stays", viewer.image != null)
         prefs.nightFilter = false
         assertEquals("undimmed again", plain.getPixel(3, strip / 2), window().getPixel(3, strip / 2))
+    }
+
+    /** A picture of [color] alone, as strong as can be. */
+    private fun picture(color: Int): ThemeBackground {
+        val b = Bitmap.createBitmap(60, 90, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        val png = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        return ThemeBackground(BackgroundImage.File(BackgroundImages(context).keep(png)!!), 100)
+    }
+
+    @Test
+    fun theNavigationBarsIconsFitTheImageAndTheStatusBarsThePlainColor() {
+        store.setBackground(ThemePresets.INK, picture(Color.BLACK))
+        val viewer = launch()
+        val bars = WindowCompat.getInsetsController(viewer.window, viewer.window.decorView)
+        val status = PageStrips.darkIconsOn(listOf(viewer.image!!.base))
+        fun dark(what: String, wanted: Boolean) {
+            viewer.image!!.drawn()
+            idleUntil("$what: dark icons $wanted") { bars.isAppearanceLightNavigationBars == wanted }
+            assertEquals("the status bar's, $what", status, bars.isAppearanceLightStatusBars)
+        }
+        dark("black", false)
+        away { store.setBackground(ThemePresets.INK, picture(Color.WHITE)) }
+        dark("white", true)
+        away { store.setBackground(ThemePresets.INK, picture(Color.BLACK).copy(opacity = 1)) }
+        dark("hardly there", status)
+        away { store.setBackground(ThemePresets.INK, picture(Color.rgb(140, 140, 140))) }
+        dark("gray", true)
+        prefs.nightFilter = true
+        dark("gray under the night filter", false)
+    }
+
+    @Test
+    fun theNavigationStripIsWhereTheBarIs() {
+        val window = Rect(0, 0, 600, 900)
+        assertEquals(Rect(0, 852, 600, 900), ReaderSurround.navigationStrip(Insets.of(0, 0, 0, 48), window))
+        assertEquals(Rect(552, 0, 600, 900), ReaderSurround.navigationStrip(Insets.of(0, 0, 48, 0), window))
+        assertEquals(Rect(0, 0, 48, 900), ReaderSurround.navigationStrip(Insets.of(48, 0, 0, 0), window))
+        assertEquals(Rect(0, 899, 600, 900), ReaderSurround.navigationStrip(Insets.NONE, window))
     }
 
     @Test

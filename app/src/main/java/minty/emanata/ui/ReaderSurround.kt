@@ -4,6 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -27,7 +28,7 @@ import minty.emanata.theme.ThemeStore
  * window's own background as it fits the bars: a color on [root] and the window, the strips going on with
  * the colors of the pages in [pager] ([PageStrips]), or the theme's image as the window's background with
  * [root] clear over it. The image is the library's screenful where both windows are the same size
- * ([BackgroundDrawable]). The status bar's icons keep the plain color under them.
+ * ([BackgroundDrawable]). The status bar's icons keep the plain color under them; the navigation bar's fit the image.
  */
 internal class ReaderSurround(private val activity: AppCompatActivity, private val root: View, private val pager: ViewPager2) {
     private val store = ThemeStore(activity)
@@ -64,7 +65,8 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
     init {
         root.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             activity.window.decorView.foreground?.invalidateSelf()
-            follow()
+            strips?.invalidateSelf()
+            fitIcons()
         }
     }
 
@@ -87,6 +89,7 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
             if (image?.base != color) {
                 image?.background = null
                 image = BackgroundDrawable(color, !MaterialColors.isColorLight(color), BackgroundRenderer(activity), activity.lifecycleScope)
+                    .apply { onShown = { root.post(::fitIcons) } }
             }
             image?.background = background
             root.background = null
@@ -109,15 +112,23 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
         activity.window.setBackgroundDrawable(image ?: pages ?: ColorDrawable(plain))
         // The image goes on behind the pages, where the night filter lies over it already.
         activity.window.decorView.foreground = if (image != null && dim != Color.TRANSPARENT) StripShade(dim, root) else null
-        if (pages != null) follow() else PageStrips.darkIconsOn(listOf(plain)).let { darkBarIcons(it, it) }
+        fitIcons()
     }
 
     /** Draws "Page colors" in the strips again after the pages moved or changed their colors. */
     fun follow() {
         val pages = strips ?: return
         pages.invalidateSelf()
-        val navigation = ViewCompat.getRootWindowInsets(pager)?.getInsets(WindowInsetsCompat.Type.navigationBars()) ?: Insets.NONE
-        darkBarIcons(pages.statusLight(), pages.navigationLight(navigation))
+        fitIcons()
+    }
+
+    /** Gives each system bar the icons that read best on what its strip shows. */
+    private fun fitIcons() {
+        val bar = ViewCompat.getRootWindowInsets(pager)?.getInsets(WindowInsetsCompat.Type.navigationBars()) ?: Insets.NONE
+        strips?.let { return darkBarIcons(it.statusLight(), it.navigationLight(bar)) }
+        fun dark(colors: List<Int>) = PageStrips.darkIconsOn(colors.map { ColorUtils.compositeColors(dim, it) })
+        val plain = dark(listOf(color))
+        darkBarIcons(plain, image?.let { dark(it.colorsIn(navigationStrip(bar, it.bounds))) } ?: plain)
     }
 
     /** Sets which of the system bars has dark icons, for a light strip. */
@@ -125,6 +136,18 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
         val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
         if (bars.isAppearanceLightStatusBars != status) bars.isAppearanceLightStatusBars = status
         if (bars.isAppearanceLightNavigationBars != navigation) bars.isAppearanceLightNavigationBars = navigation
+    }
+
+    companion object {
+        /** Where the navigation bar with the insets [bar] lies in [window]; the lower edge without one. */
+        internal fun navigationStrip(bar: Insets, window: Rect): Rect = Rect(window).apply {
+            when {
+                bar.bottom > 0 -> top = bottom - bar.bottom
+                bar.right > 0 -> left = right - bar.right
+                bar.left > 0 -> right = left + bar.left
+                else -> top = bottom - 1
+            }
+        }
     }
 
     /** Lays [color] over the window around [root] alone. */

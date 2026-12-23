@@ -173,9 +173,9 @@ internal class FileJobs(
         return if (same(chosen.getOrNull(), now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
     }
 
-    /** True when [was] and [now] look like the same item, unchanged. */
+    /** True when [was] and [now] look like the same item, unchanged; a size not known then may be now. */
     private fun same(was: Node?, now: Node?): Boolean =
-        was != null && now != null && was.isDirectory == now.isDirectory && was.size == now.size && was.modified == now.modified
+        was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
 
     /**
      * [plan] as things are now in [targetDir], whose names [taken] (lowercase) holds once

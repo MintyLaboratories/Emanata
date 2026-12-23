@@ -7,6 +7,7 @@ import minty.emanata.data.FreeSpace
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.net.ChangeRefused
+import minty.emanata.net.LengthUnknown
 import minty.emanata.net.RemoteCache
 import minty.emanata.net.RemoteChannel
 import minty.emanata.net.RemoteException
@@ -95,35 +96,41 @@ class BookDelivery(
 
     /**
      * The whole of [book] copied into folder [dir], which it makes, with the book's time: with
-     * [reuse] from the network cache where that has it. The book's own name may be too long
-     * for the device's storage, so the copy's is short, with its extension.
+     * [reuse] from the network cache where that has it. A size its listing left out is told by
+     * the file itself, or by its end. The book's own name may be too long for the device's
+     * storage, so the copy's is short, with its extension.
      */
     fun fetch(book: RemoteFile, dir: File, reuse: Boolean): Fetched {
         val stat = book.fresh() ?: throw FileProblem(FileProblem.Kind.GONE, book.name)
         dir.mkdirs()
-        if (!claim(dir, stat.size.coerceAtLeast(0) + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!claim(dir, maxOf(stat.size, stat.about, 0) + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
         val copy = File(dir, "book." + Formats.ext(book.name))
         val kept = reuse && RemoteCache.withCopy(book, cacheDir) { it.copyTo(copy, overwrite = true) } != null
         var done = 0L
         var crc: Long? = null
         if (!kept) {
-            // Read front to back in growing runs, the next fetched while one is written.
-            RemoteChannel(Remotes.open(book.path), minBlock = Remotes.STREAM_START_BYTES, toEnd = true).use { channel ->
-                val size = channel.size()
-                val input = CheckedInput(Channels.newInputStream(channel), ::checkAlive) { n ->
+            val (whole, size) = try {
+                // Read front to back in growing runs, the next fetched while one is written.
+                RemoteChannel(Remotes.open(book.path), minBlock = Remotes.STREAM_START_BYTES, toEnd = true).let { Channels.newInputStream(it) to it.size() }
+            } catch (e: LengthUnknown) {
+                Remotes.stream(book.path) to -1L
+            }
+            whole.use {
+                val input = CheckedInput(it, ::checkAlive) { n ->
                     done += n
-                    hears.report(false, done, size)
+                    hears.report(false, done, if (size >= 0) size else if (stat.about >= done) stat.about else 0)
                 }
-                copy.outputStream().use { input.copyTo(it, BUFFER) }
-                if (done != size || stat.size >= 0 && size != stat.size) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
+                copy.outputStream().use { out -> input.copyTo(out, BUFFER) }
+                if (size >= 0 && done != size || stat.size >= 0 && done != stat.size) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
                 crc = input.crc
             }
         }
         val now = book.fresh()
-        if (now == null || now.size != stat.size || now.modified != stat.modified) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
+        // A size not known before may be since the file was opened.
+        if (now == null || now.size != stat.size && now.size != copy.length() || now.modified != stat.modified) throw FileProblem(FileProblem.Kind.CHANGED, book.name)
         copy.setLastModified(stat.modified)
         checkAlive()
-        return Fetched(copy, ShareUpload.Original(stat.size, stat.modified, crc), done)
+        return Fetched(copy, ShareUpload.Original(now.size, stat.modified, crc), done)
     }
 
     /**

@@ -656,6 +656,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Set when a chapter change should carry the running auto-scroll over. */
     private var keepAutoScroll = false
 
+    /** The chapter a run of auto-scroll that reached the end is opening, to go on there once it is confirmed; null for none. */
+    private var autoScrollInto: String? = null
+
     // reading statistics for the current session
     private var sessionStart = 0L
     private val seenPages = BitSet()
@@ -3510,10 +3513,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         openChapter(prev, 0)
     }
 
-    /** Opens [target] at [page] in place; a large book on a share over a metered connection asks first ([LargeBookWarning]). */
-    private fun openChapter(target: File, page: Int) = LargeBookWarning.check(this, target, page)
+    /**
+     * Opens [target] at [page] in place; a large book on a share over a metered connection asks first
+     * ([LargeBookWarning]). Opened by auto-scroll ([scrolling]), it goes on there.
+     */
+    private fun openChapter(target: File, page: Int, scrolling: Boolean = false) {
+        autoScrollInto = if (scrolling) target.absolutePath else null
+        LargeBookWarning.check(this, target, page)
+    }
 
     override fun openConfirmed(path: String, page: Int) {
+        keepAutoScroll = path == autoScrollInto
+        autoScrollInto = null
         saveHistory()
         val intent = Intent(this, ViewerActivity::class.java)
             .putExtra(EXTRA_PATH, path)
@@ -5246,18 +5257,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * Ends an auto-scroll run at the end of a chapter: with "auto next chapter" on
-     * the reading keeps going in the next one ([setup] restarts it there), otherwise
-     * it simply stops.
+     * Ends an auto-scroll run at the end of a chapter; with "auto next chapter" on it goes on
+     * in the next one once that opens ([setup] starts it there).
      */
     private fun finishAutoScroll() {
         val next = nextChapter()
-        if (prefs.autoNext && next != null) {
-            keepAutoScroll = true
-            openChapter(next, 0)
-        } else {
-            stopAutoScroll()
-        }
+        stopAutoScroll()
+        if (prefs.autoNext && next != null) openChapter(next, 0, scrolling = true)
     }
 
     private fun setAutoCrop(enabled: Boolean) {

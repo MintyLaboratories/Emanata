@@ -304,6 +304,8 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 
 - Strips scroll that far each minute.
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
+- In paged mode a tall page scrolls to its bottom first, most of a screen each time.
+- At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
 - Touching the screen takes over.
 
 ### Bookmarks and favorites

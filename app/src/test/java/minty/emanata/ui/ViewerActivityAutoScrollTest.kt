@@ -3,10 +3,13 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.graphics.Matrix
 import android.os.Looper
 import android.view.View
+import android.view.WindowManager
 import android.widget.TextView
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.slider.Slider
@@ -29,6 +32,15 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.time.Duration
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Metered
+import minty.emanata.net.MeteredStart
+import minty.emanata.net.Remotes
+import minty.emanata.reader.TestImages
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.GraphicsMode
 
 /** Paged auto-scroll turns at the speed's pace, a bar along the bottom filling meanwhile. */
 @RunWith(RobolectricTestRunner::class)
@@ -125,5 +137,95 @@ class ViewerActivityAutoScrollTest {
         assertEquals("45 screens/min · 1.3 s a page", AutoScrollText.of(res, 45f))
         assertEquals("8 screens/min · 7.5 s a page", AutoScrollText.of(res, 8f))
         assertEquals("1.5 screens/min · 40 s a page", AutoScrollText.of(res, 1.5f))
+    }
+
+    private fun flagged(viewer: ViewerActivity) = viewer.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aTallPageScrollsToItsBottomBeforeItTurns() {
+        prefs.detectDirection = false
+        prefs.autoSpeed = 6f
+        book = Fixtures.zip(File(tmp.root, "Tall.cbz"), *listOf(1000, 140, 140).mapIndexed { i, h -> Fixtures.entry("p%02d.png".format(i), TestImages.png(100, h)) }.toTypedArray())
+        val viewer = launch()
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        fun image() = ((pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(0) as? PageAdapter.PageHolder)?.images?.get(0)
+        idleUntil("the tall page at fit width") { image()?.let { it.drawable != null && it.fitMode == ZoomImageView.FitMode.WIDTH } == true }
+        fun top() = FloatArray(9).also { image()!!.imageMatrix.getValues(it) }[Matrix.MTRANS_Y]
+        shadowOf(viewer).clickMenuItem(R.id.menu_auto_scroll)
+        // 3200 px in a 470 px high view: seven screens of 90 %, the last one short.
+        var above = 0f
+        repeat(7) { screen ->
+            pass(10_500 - if (screen == 0) 0L else 500L)
+            assertEquals("screen $screen", 0, pager.currentItem)
+            assertTrue("screen $screen at ${top()}", top() < above)
+            above = top()
+        }
+        assertEquals(image()!!.height - 3200f, top(), 1f)
+        pass(10_000)
+        assertEquals(1, pager.currentItem)
+    }
+
+    /** The reader on the first of two books in a folder, on a share when [shared], auto-scrolling. */
+    private fun scrolling(shared: Boolean): ActivityController<ViewerActivity> {
+        prefs.autoSpeed = 45f
+        prefs.keepScreenOn = false
+        val shelf = book.parentFile!!
+        book.copyTo(File(shelf, "Book 02.cbz"))
+        val path = if (shared) "/net/s1/Book 01.cbz" else book.absolutePath
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, path)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        awaitOpen(controller.get())
+        shadowOf(controller.get()).clickMenuItem(R.id.menu_auto_scroll)
+        assertTrue(flagged(controller.get()))
+        pass(3 * AutoScroll.pageMs(45f) + 200)
+        return controller
+    }
+
+    private fun awaitOpen(viewer: ViewerActivity) =
+        idleUntil("the book open and all its open started done") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && viewer.openSettled() }
+
+    private fun page(viewer: ViewerActivity) = viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem
+
+    @Test
+    fun atTheEndItGoesOnInTheNextBook() {
+        val controller = scrolling(shared = false)
+        val viewer = controller.get()
+        controller.newIntent(shadowOf(viewer).nextStartedActivity)
+        awaitOpen(viewer)
+        assertTrue(flagged(viewer))
+        pass(AutoScroll.pageMs(45f) + 100)
+        assertEquals(1, page(viewer))
+    }
+
+    @Test
+    fun aNextBookBlockedOnAMeteredConnectionStopsItForGood() {
+        val shelf = book.parentFile!!
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(shelf) }
+        metered(true)
+        prefs.meteredStart = MeteredStart.BLOCK
+        try {
+            val controller = scrolling(shared = true)
+            val viewer = controller.get()
+            assertNull(shadowOf(viewer).nextStartedActivity)
+            assertFalse("the screen held on", flagged(viewer))
+            // The next book opened by hand stays at its first page.
+            prefs.meteredStart = MeteredStart.ALLOW
+            viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+            controller.newIntent(shadowOf(viewer).nextStartedActivity)
+            awaitOpen(viewer)
+            pass(3 * AutoScroll.pageMs(45f))
+            assertEquals(0, page(viewer))
+            assertFalse(flagged(viewer))
+            controller.pause().stop().destroy()
+        } finally {
+            metered(false)
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    private fun metered(on: Boolean) {
+        Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on, cellular = on) }
+        Metered.forget()
     }
 }

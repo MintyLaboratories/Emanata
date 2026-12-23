@@ -129,9 +129,9 @@ class ArchiveOrgTest {
     fun anItemIsAFolderOfItsBooks() {
         archive.item("item-a", "Item A", archive.pdf("One.pdf"), archive.cbz("sub/Two.cbz"))
         val page = catalog.page("item:item-a")
-        assertTrue(page.alone)
+        assertTrue(page.folder!!.alone)
         assertEquals("Item A", page.title)
-        assertEquals(listOf("One.pdf", "sub - Two.cbz"), page.folder!!.books.map { it.name })
+        assertEquals(listOf("One.pdf", "sub - Two.cbz"), page.folder.books.map { it.name })
         assertEquals(Follows.BY_NAME, page.folder.follows)
         assertEquals("item-a", catalog.keyOf("item:item-a"))
         assertEquals(page.folder, catalog.folder("item-a"))

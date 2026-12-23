@@ -75,13 +75,16 @@ class ArchiveItem(val id: String, val title: String, val collection: Boolean, va
          * in [ext], unlike any in [taken], which it joins: never hidden, and one name for a path.
          */
         internal fun nameFor(stem: String, ext: String, taken: MutableSet<String>): String {
-            val flat = clean(stem, MAX_NAME).split('/').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" - ")
-                .replace('\\', '_').trimStart('.', '~', ' ').ifEmpty { "Book" }
+            val flat = nameOf(stem)
             var name = "$flat.$ext"
             var i = 2
             while (!taken.add(name)) name = "$flat (${i++}).$ext"
             return name
         }
+
+        /** [stem] as a name without its ending: never hidden, and one name for a path. */
+        internal fun nameOf(stem: String): String =
+            clean(stem, MAX_NAME).split('/').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" - ").replace('\\', '_').trimStart('.', '~', ' ').ifEmpty { "Book" }
 
         /** [text] on one line without control characters, at most [max] characters. */
         internal fun clean(text: String, max: Int = MAX_TITLE): String =

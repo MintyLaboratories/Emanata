@@ -10,10 +10,11 @@ import java.io.File
 /**
  * The books of a catalog's folders as last listed, one JSON file per folder under [dir], so a
  * book in History or Favorites is known, and opens, without its list being asked for again.
- * [secrets] (what of the catalog's address may be a key) are never written: a mark stands for
- * each. The folders used longest ago go once there are more than [maxFolders].
+ * [secrets] (what of the catalog's address may be a key) are never written ([Veil]). The
+ * folders used longest ago go once there are more than [maxFolders].
  */
-class CatalogStore(private val dir: File, private val secrets: List<String> = emptyList(), private val maxFolders: Int = MAX_FOLDERS) {
+class CatalogStore(private val dir: File, secrets: List<String> = emptyList(), private val maxFolders: Int = MAX_FOLDERS) {
+    private val veil = Veil(secrets)
     private val memory = object : LinkedHashMap<String, CatalogFolder>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CatalogFolder>?) = size > IN_MEMORY
     }
@@ -80,21 +81,12 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
 
     private fun fileOf(key: String) = File(dir, Hashes.sha256Hex(key).take(NAME_CHARS) + ".json")
 
-    /** [text] with a mark for each secret in it, and none of its own. */
-    private fun veiled(text: String): String {
-        var out = text.replace(MARK, "")
-        secrets.forEachIndexed { i, secret -> out = out.replace(secret, "$MARK$i$MARK") }
-        return out
-    }
+    private fun veiled(text: String) = veil.over(text)
 
-    private fun unveiled(text: String): String {
-        var out = text
-        secrets.forEachIndexed { i, secret -> out = out.replace("$MARK$i$MARK", secret) }
-        return out
-    }
+    private fun unveiled(text: String) = veil.off(text)
 
     private fun json(folder: CatalogFolder) = JSONObject()
-        .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name).put("whole", folder.whole)
+        .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name).put("whole", folder.whole).put("alone", folder.alone).putOpt("ref", folder.ref)
         .put("books", JSONArray().also { out -> folder.books.forEach { out.put(json(it)) } })
 
     private fun json(b: CatalogBook) = JSONObject().put("name", b.name).put("title", veiled(b.title)).put("id", veiled(b.identity))
@@ -108,7 +100,10 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
 
     private fun read(o: JSONObject): CatalogFolder {
         val books = o.getJSONArray("books")
-        return CatalogFolder(o.getString("key"), unveiled(o.getString("title")), List(books.length()) { book(books.getJSONObject(it)) }, Follows.valueOf(o.getString("follows")), o.getBoolean("whole"))
+        return CatalogFolder(
+            o.getString("key"), unveiled(o.getString("title")), List(books.length()) { book(books.getJSONObject(it)) }, Follows.valueOf(o.getString("follows")),
+            o.getBoolean("whole"), o.getBoolean("alone"), if (o.has("ref")) o.getString("ref") else null
+        )
     }
 
     private fun book(o: JSONObject) = CatalogBook(
@@ -130,9 +125,6 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
         const val MAX_BOOKS = 10_000
         private const val IN_MEMORY = 32
         private const val NAME_CHARS = 32
-
-        /** Around the number standing for a secret; taken out of any other text. */
-        private const val MARK = "\u0001"
 
         /** Where share [id]'s store lies under the app's [filesDir]. */
         fun dirIn(filesDir: File, id: String) = File(File(filesDir, DIR), id)

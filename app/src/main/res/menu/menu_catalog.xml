@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- An online catalog's toolbar: Search, titled Filter in a folder of books, and Refresh. -->
+<!-- An online catalog's toolbar: Search, titled Filter in a folder of books, the list's other orders and parts where it has any, and Refresh. -->
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
@@ -9,6 +9,13 @@
         android:title="@string/menu_search"
         app:actionViewClass="androidx.appcompat.widget.SearchView"
         app:showAsAction="ifRoom|collapseActionView" />
+
+    <item
+        android:id="@+id/menu_catalog_facets"
+        android:icon="@drawable/ic_filter_list"
+        android:title="@string/catalog_facets"
+        android:visible="false"
+        app:showAsAction="ifRoom" />
 
     <item
         android:id="@+id/menu_catalog_refresh"

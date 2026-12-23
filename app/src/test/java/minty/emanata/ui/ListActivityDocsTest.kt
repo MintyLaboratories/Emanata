@@ -21,6 +21,7 @@ import minty.emanata.net.AesGcmBox
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTree
 import minty.emanata.net.FolderDocsProvider
+import minty.emanata.net.OpdsAddress
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
@@ -130,7 +131,7 @@ class ListActivityDocsTest {
         val labels = (0 until offer.listView.adapter.count).map { offer.listView.adapter.getItem(it).toString() }
         // The Internet Archive is offered while it is not there.
         val archive = listOf("Internet Archive").filter { ShareStore(context).get(ArchiveAddress.ID) == null }
-        assertEquals(listOf("Network share…", "From another app…") + archive, labels)
+        assertEquals(listOf("Network share…", "From another app…") + archive + "OPDS catalog…", labels)
         val at = labels.indexOf(context.getString(kind))
         offer.listView.performItemClick(null, at, at.toLong())
         idle()
@@ -203,7 +204,7 @@ class ListActivityDocsTest {
         assertEquals("nothing is asked of it until it is opened", 0, asked.get())
 
         // Offered no more, and opened on its own screen, the library staying where it was.
-        addLibraryOffers(listOf("Network share…", "From another app…"))
+        addLibraryOffers(listOf("Network share…", "From another app…", "OPDS catalog…"))
         val last = Prefs(context).lastPath
         row("Internet Archive").performClick()
         idle()
@@ -220,6 +221,41 @@ class ListActivityDocsTest {
         val sure = ShadowDialog.getLatestDialog() as AlertDialog
         assertEquals("Remove online catalog?", sure.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString())
         sure.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("it removed") { ShareStore(context).all().isEmpty() }
+        idle()
+    }
+
+    @Test
+    fun anOpdsCatalogIsAddedEditedAndRemoved() {
+        val asked = AtomicInteger()
+        Remotes.connector = { asked.incrementAndGet(); throw RemoteException(RemoteException.Reason.UNREACHABLE) }
+        val activity = launch()
+        openSheet(activity)
+        addLibrary(R.string.opds_add)
+        val form = CatalogDialog.find(activity)!!.dialog as AlertDialog
+        form.findViewById<TextView>(R.id.catalog_address)!!.text = "https://books.example/opds/v1.2/catalog?key=abcd1234"
+        form.findViewById<TextView>(R.id.catalog_user)!!.text = "ann"
+        form.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idleUntil("the catalog added") { activity.locations?.shownRoots?.any { it.kind == StorageRoot.Kind.CATALOG } == true }
+        idle()
+        val share = ShareStore(context).all().single()
+        assertEquals(Triple("books.example", ShareKind.OPDS, ShareSpeed.FAST), Triple(share.name, share.kind, share.speed))
+        assertEquals("ann" to "/opds/v1.2/catalog?key=abcd1234", share.user to (share.path as OpdsAddress).feed)
+        assertEquals("nothing is asked of it until it is opened", 0, asked.get())
+        val row = row("books.example")
+        assertEquals(R.drawable.ic_public, shadowOf(row.findViewById<ImageView>(R.id.location_icon).drawable).createdFromResId)
+        assertEquals(View.GONE, row.findViewById<View>(R.id.location_detail).visibility)
+        menuPick("books.example", R.string.share_edit)
+        assertEquals("ann", (CatalogDialog.find(activity)!!.dialog as AlertDialog).findViewById<TextView>(R.id.catalog_user)!!.text.toString())
+        CatalogDialog.find(activity)!!.dismiss()
+        idle()
+        // As after a restore on another device.
+        ShareStore(context).put(share.copy(path = share.path.copy(feed = null)))
+        activity.onSharesChanged()
+        idle()
+        assertEquals("Address to be entered again", row("books.example").findViewById<TextView>(R.id.location_detail).takeIf { it.visibility == View.VISIBLE }?.text)
+        menuPick("books.example", R.string.share_remove)
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idleUntil("it removed") { ShareStore(context).all().isEmpty() }
         idle()
     }

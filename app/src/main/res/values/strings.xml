@@ -133,6 +133,31 @@
     <string name="share_missing_named">%1$s is not on its host</string>
     <!-- The site's own name. -->
     <string name="catalog_archive" translatable="false">Internet Archive</string>
+    <!-- OPDS is the name of the format such catalogs are served in. -->
+    <string name="opds_add">OPDS catalog…</string>
+    <string name="opds_add_title">Add OPDS catalog</string>
+    <string name="opds_edit_title">Edit OPDS catalog</string>
+    <string name="opds_address_hint">The catalog\'s OPDS address, as its server shows it</string>
+    <!-- %1$s: the server, as "https://books.example:443/…". -->
+    <string name="opds_address_keep">Blank keeps the saved address at %1$s</string>
+    <string name="opds_address_lost">The saved address can no longer be read; enter it again. It was at %1$s</string>
+    <string name="opds_user_hint">Blank when the server asks for none</string>
+    <string name="opds_problem_empty">Enter the catalog\'s address</string>
+    <string name="opds_problem_address">Not a web address. The user and password have fields of their own</string>
+    <string name="opds_problem_insecure">Use https://; plain http:// reaches only your own network</string>
+    <!-- %1$s: the catalog\'s name. -->
+    <string name="catalog_not_opds">%1$s is not an OPDS catalog: check its address</string>
+    <string name="catalog_no_search">%1$s cannot be searched</string>
+    <string name="catalog_link_refused">%1$s leads to an address the app does not follow</string>
+    <string name="catalog_not_allowed">Not allowed for this user</string>
+    <string name="catalog_not_allowed_named">%1$s does not allow this for your user</string>
+    <string name="catalog_address_lost">Address to be entered again</string>
+    <string name="catalog_address_lost_named">The address of %1$s has to be entered again</string>
+    <string name="catalog_facets">Sort and filter…</string>
+    <!-- One way to sort or filter a list. %1$s: what it is of, as "Genre"; %2$s: its name. -->
+    <string name="catalog_facet">%1$s: %2$s</string>
+    <!-- %1$s: the way to sort or filter; %2$s: how many items it leaves. -->
+    <string name="catalog_facet_count">%1$s (%2$s)</string>
     <string name="catalog_remove_title">Remove online catalog?</string>
     <!-- What to browse and search of the Internet Archive: its comics collection, or every text. -->
     <string name="catalog_comics">Comics</string>

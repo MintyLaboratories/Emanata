@@ -8,6 +8,7 @@ import minty.emanata.net.RemoteInput
 import minty.emanata.net.RemotePages
 import minty.emanata.net.RemoteStat
 import minty.emanata.reader.BitmapUtils
+import minty.emanata.util.Hashes
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
@@ -32,8 +33,45 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     private var rangesAtHome: Boolean? = null
     private val ranges = ConcurrentHashMap<String, Boolean>()
 
-    /** The list at [ref], from [next] on when given; its books are kept. */
-    fun page(ref: String, next: String? = null): FeedPage = catalog.page(ref, next).also { p -> p.folder?.let(store::put) }
+    /**
+     * The list at [ref], from [next] on when given; its books are kept, with those of its other
+     * pages. A book keeps the name it was first listed with, whatever its title becomes; one
+     * whose name another book has gets one of its own ([apart]).
+     */
+    fun page(ref: String, next: String? = null): FeedPage {
+        val page = catalog.page(ref, next)
+        val folder = page.folder ?: return page
+        val kept = store.get(folder.key)?.books.orEmpty()
+        val books = named(folder.books, kept)
+        val all = if (folder.whole) books else {
+            val now = books.associateBy { it.identity }
+            val others = kept.filter { it.identity !in now }
+            // Its first page leads; what comes after is as it was listed before, until it is again.
+            if (next == null) books + others else kept.map { now[it.identity] ?: it } + kept.mapTo(HashSet()) { it.identity }.let { known -> books.filter { it.identity !in known } }
+        }
+        store.put(folder.copy(books = all))
+        val byIdentity = books.associateBy { it.identity }
+        return page.copy(
+            folder = folder.copy(books = books),
+            entries = page.entries.map { e -> if (e is CatalogEntry.Book) e.copy(book = byIdentity[e.book.identity] ?: e.book) else e }
+        )
+    }
+
+    /** [books] under the names [kept] has them, new ones under names of their own. */
+    private fun named(books: List<CatalogBook>, kept: List<CatalogBook>): List<CatalogBook> {
+        val names = kept.associate { it.identity to it.name }
+        val taken = kept.associateTo(HashMap()) { it.name to it.identity }
+        return books.map { book ->
+            val before = names[book.identity]?.takeIf { it.substringAfterLast('.') == book.name.substringAfterLast('.') }
+            val name = before ?: book.name.takeIf { taken.getOrDefault(it, book.identity) == book.identity } ?: apart(book)
+            taken[name] = book.identity
+            if (name == book.name) book else book.copy(name = name)
+        }
+    }
+
+    /** A name for [book] no other book has: its own with a few letters made from its identity. */
+    private fun apart(book: CatalogBook): String =
+        book.name.substringBeforeLast('.') + " (" + Hashes.sha256Hex(book.identity).take(APART_CHARS) + ")." + book.name.substringAfterLast('.')
 
     /** The folder of the books at [ref] as kept; null when it is not. Asks nothing. */
     fun kept(ref: String): CatalogFolder? = catalog.keyOf(ref)?.let(store::get)
@@ -144,6 +182,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     companion object {
         private const val MAX_LANDED = 256
+        private const val APART_CHARS = 8
 
         /** How long a file opened by [seekable] is kept for its reader: 30 s. */
         private const val OPENED_NS = 30_000_000_000L

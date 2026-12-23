@@ -34,7 +34,7 @@ class WebClientTest {
     private fun client(
         site: HttpUrl = web.https("books.example"), user: String = "", password: String = "", agent: String? = null,
         ownName: Boolean = true, allowed: (HttpUrl) -> Boolean = { true }
-    ) = WebClient("Books", site, user, password, agent, ownName, allowed, { 10_000L }, web.client) { now }.also { clients += it }
+    ) = WebClient("Books", site, user, password, agent, ownName, allowed, { 10_000L }, web.client, { now }).also { clients += it }
 
     private fun reasonOf(block: () -> Unit): RemoteException = assertThrows(RemoteException::class.java) { block() }
 

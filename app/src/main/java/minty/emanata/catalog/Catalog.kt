@@ -73,9 +73,19 @@ enum class Follows {
 
 /**
  * Books listed together, shown as folder [key] (a name for paths) of the catalog, called [title].
- * Unless [whole], its list goes on: these are some of its books.
+ * Unless [whole], its list goes on: these are some of its books. With [alone] a single one is the
+ * place itself. [ref] is where it is listed, for a catalog whose keys do not tell
+ * ([Catalog.refOf]); it holds no key of the catalog's address ([Veil]).
  */
-data class CatalogFolder(val key: String, val title: String, val books: List<CatalogBook>, val follows: Follows, val whole: Boolean = true)
+data class CatalogFolder(
+    val key: String,
+    val title: String,
+    val books: List<CatalogBook>,
+    val follows: Follows,
+    val whole: Boolean = true,
+    val alone: Boolean = false,
+    val ref: String? = null
+)
 
 /** One item of a list. */
 sealed interface CatalogEntry {
@@ -93,6 +103,11 @@ sealed interface CatalogEntry {
         val item: Boolean = false
     ) : CatalogEntry
 
+    /** What the entries after it are, down to the next one; where it has a [ref], the list of them all. */
+    data class Heading(override val title: String, val ref: String? = null) : CatalogEntry {
+        override val cover: String? get() = null
+    }
+
     /** A [book] of folder [folder]. */
     data class Book(val folder: String, val book: CatalogBook) : CatalogEntry {
         override val title: String get() = book.title
@@ -100,11 +115,14 @@ sealed interface CatalogEntry {
     }
 }
 
+/** Another order or part of a list, at [ref]: [title], of those in [group]; [active] when it is the one shown. [items] it holds (-1: not told). */
+data class Facet(val group: String, val title: String, val ref: String, val active: Boolean, val items: Long = -1)
+
 /**
  * One page of a list: [next] tells where it goes on, null at its end; [total] how many items
  * it has in all, -1 when not told. With [cut] there are more than the catalog lists. [folder]
- * holds its books, when it has any, and with [alone] a single one is the place itself. [ref]
- * is where the list goes on when that is not the ref asked for.
+ * holds its books, when it has any. [ref] is where the list goes on when that is not the ref
+ * asked for. [facets] are its other orders and parts.
  */
 data class FeedPage(
     val title: String?,
@@ -113,8 +131,8 @@ data class FeedPage(
     val total: Long = -1,
     val cut: Boolean = false,
     val folder: CatalogFolder? = null,
-    val alone: Boolean = false,
-    val ref: String? = null
+    val ref: String? = null,
+    val facets: List<Facet> = emptyList()
 )
 
 /** A top of a catalog: where browsing and searching start, at [ref]. */

@@ -1,0 +1,315 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.os.Bundle
+import android.os.Looper
+import android.view.View
+import android.widget.EditText
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.textfield.TextInputLayout
+import kotlinx.coroutines.MainScope
+import minty.emanata.R
+import minty.emanata.catalog.Catalog
+import minty.emanata.catalog.CatalogEntry
+import minty.emanata.catalog.CatalogFs
+import minty.emanata.catalog.CatalogShare
+import minty.emanata.catalog.CatalogStore
+import minty.emanata.catalog.CatalogThumbs
+import minty.emanata.catalog.FakeOpds
+import minty.emanata.catalog.OpdsCatalog
+import minty.emanata.net.AesGcmBox
+import minty.emanata.net.FakeWeb
+import minty.emanata.net.OpdsAddress
+import minty.emanata.net.Remotes
+import minty.emanata.net.Share
+import minty.emanata.net.ShareSpeed
+import minty.emanata.net.ShareStore
+import minty.emanata.testing.idleUntil
+import okhttp3.mockwebserver.MockResponse
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import javax.crypto.spec.SecretKeySpec
+
+/** An OPDS catalog on the catalog's screen, stored as the app stores it, and the form that edits it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w900dp-h700dp")
+class CatalogOpdsScreenTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var context: Application
+    private lateinit var store: ShareStore
+    private val web = FakeWeb()
+    private val server = FakeOpds(web)
+    private var controller: ActivityController<CatalogActivity>? = null
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        for (name in listOf("library", "shares")) context.getSharedPreferences(name, 0).edit().clear().commit()
+        CatalogShare.metered(false)
+        ShadowDialog.reset()
+        ShareStore.defaultBox = AesGcmBox { SecretKeySpec(ByteArray(32) { it.toByte() }, "AES") }
+        store = ShareStore(context)
+        Remotes.serve({ store.all() }) { share ->
+            val address = share.path as OpdsAddress
+            val catalog: Catalog = OpdsCatalog(share.name, address.url ?: address.copy(feed = "/").url!!, share.user, share.password, address.secrets, web.client)
+            CatalogFs(catalog, CatalogStore(CatalogStore.dirIn(tmp.root, share.id), address.secrets))
+        }
+        Remotes.onMainThread = { Looper.getMainLooper().thread === Thread.currentThread() }
+    }
+
+    @After
+    fun tearDown() {
+        controller?.let { c -> idleUntil("the screen's leftover work") { c.get().model.top.job?.isActive != true && c.get().copyJob?.isActive != true } }
+        controller?.pause()?.stop()?.destroy()
+        Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        web.close()
+    }
+
+    private fun add(user: String = "", password: String = "", address: OpdsAddress = server.address) =
+        store.put(Share("s1", "Books", address, user, password, speed = ShareSpeed.FAST))
+
+    private val screen: CatalogActivity get() = controller!!.get()
+    private val grid: RecyclerView get() = screen.findViewById(R.id.catalog_grid)
+
+    private fun launch() {
+        controller = Robolectric.buildActivity(CatalogActivity::class.java, CatalogActivity.intentOf(context, "/net/s1")).setup()
+        settle()
+    }
+
+    private fun settle() {
+        idleUntil("the catalog listed") { !screen.model.top.loading }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun entries() = (grid.adapter as CatalogAdapter).currentList.mapNotNull { it.entry }
+
+    private fun titles() = entries().map { it.title }
+
+    private fun tap(title: String) {
+        val at = entries().indexOfFirst { it.title == title }
+        grid.scrollToPosition(at)
+        shadowOf(Looper.getMainLooper()).idle()
+        grid.findViewHolderForAdapterPosition(at)!!.itemView.performClick()
+        settle()
+    }
+
+    private fun form(): AlertDialog? = CatalogDialog.find(screen)?.dialog as? AlertDialog
+
+    private fun AlertDialog.type(id: Int, text: String) = findViewById<EditText>(id)!!.setText(text)
+
+    private fun AlertDialog.layout(id: Int) = findViewById<TextInputLayout>(id)!!
+
+    private fun AlertDialog.save() {
+        getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aBookOpensInTheReaderFromASeries() {
+        server.feed("", "Books", server.place("All", "/all"))
+        server.feed("/all", "All", server.place("Series", "/series"))
+        server.feed("/series", "Series", server.book("urn:1", "One", server.stream("/p/{pageNumber}", 12)))
+        add()
+        launch()
+        assertEquals("its name, not its feed's, until told", "Books", screen.supportActionBar!!.title)
+        tap("All")
+        tap("Series")
+        assertEquals(listOf("One"), titles())
+        assertEquals("12 pages", grid.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<TextView>(R.id.catalog_detail).text)
+        assertNull("one book of a series is still a list", shadowOf(screen).nextStartedActivity)
+        tap("One")
+        val path = shadowOf(screen).nextStartedActivity.getStringExtra(ViewerActivity.EXTRA_PATH)!!
+        assertTrue(path, path.startsWith("/net/s1/") && path.endsWith("/One.cbz"))
+        // Its folder is listed again from a path alone, as Show in folder has it.
+        controller!!.pause().stop().destroy()
+        web.asked.clear()
+        controller = Robolectric.buildActivity(CatalogActivity::class.java, CatalogActivity.intentOf(context, path.substringBeforeLast('/'), path)).setup()
+        settle()
+        assertEquals("Series" to listOf("One"), screen.supportActionBar!!.title to titles())
+        assertEquals("/opds/series", web.paths("books.example").first())
+    }
+
+    @Test
+    fun aRefusedSignInOpensTheFormOnce() {
+        web.on("books.example", "/opds") { r ->
+            if (r.getHeader("Authorization") == "Basic YW5uOnNlY3JldA==") MockResponse().setBody(server.document("Books", server.place("All", "/all"))) else MockResponse().setResponseCode(401)
+        }
+        add()
+        launch()
+        assertEquals("Books lets no guests in: add a user name", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        assertNotNull(form())
+        form()!!.dismiss()
+        shadowOf(Looper.getMainLooper()).idle()
+        // Neither a rotation nor coming back asks again by itself.
+        controller!!.recreate()
+        settle()
+        assertNull(form())
+        assertEquals(1, web.asked.size)
+        screen.findViewById<View>(R.id.catalog_edit).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        form()!!.apply {
+            type(R.id.catalog_user, "ann")
+            type(R.id.catalog_password, "secret")
+            save()
+        }
+        idleUntil("the catalog listed") { titles() == listOf("All") }
+        assertNull(form())
+        assertEquals(2, web.asked.size)
+    }
+
+    @Test
+    fun aWebPageIsToldFromACatalog() {
+        web.text("books.example", "/opds", "<!DOCTYPE html><html></html>", "text/html")
+        add()
+        launch()
+        assertEquals("Books is not an OPDS catalog: check its address", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        assertTrue(screen.findViewById<View>(R.id.catalog_edit).isShown)
+        assertNull("nothing was refused", form())
+    }
+
+    @Test
+    fun aLostAddressIsAskedForAndNothingElse() {
+        add(address = server.address.copy(feed = null))
+        launch()
+        assertEquals("The address of Books has to be entered again", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        assertEquals(emptyList<Any>(), web.asked)
+        server.feed("", "Books", server.place("All", "/all"))
+        form()!!.apply {
+            assertTrue("${layout(R.id.catalog_address_layout).helperText}", "enter it again" in layout(R.id.catalog_address_layout).helperText!!)
+            save()
+            assertEquals("Enter the catalog's address", layout(R.id.catalog_address_layout).error)
+            type(R.id.catalog_address, server.address.url.toString())
+            save()
+        }
+        idleUntil("the catalog listed") { titles() == listOf("All") }
+    }
+
+    @Test
+    fun aSearchWithoutOneAndOtherOrdersAreTold() {
+        val facet = """<link rel="http://opds-spec.org/facet" href="?new" title="Newest" opds:facetGroup="Sort"/><link rel="http://opds-spec.org/facet" href="?" title="By name" opds:activeFacet="true" thr:count="3"/>"""
+        server.feed("", "Books", server.place("All", "/all"), search = false)
+        server.feed("/all", "All", server.book("urn:1", "One", server.stream("/p/{pageNumber}")), links = facet)
+        add()
+        launch()
+        assertFalse(screen.findViewById<View>(R.id.menu_catalog_facets)?.isShown == true)
+        screen.search("one")
+        settle()
+        assertEquals("Books cannot be searched", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        tap("All")
+        assertTrue(shadowOf(screen).clickMenuItem(R.id.menu_catalog_facets))
+        val dialog = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals(listOf("Sort: Newest", "By name (3)"), (0..1).map { dialog.listView.adapter.getItem(it).toString() })
+        assertEquals(listOf(false, true), (0..1).map { dialog.listView.isItemChecked(it) })
+        dialog.listView.performItemClick(null, 0, 0)
+        settle()
+        assertEquals("/opds/all?new", web.paths("books.example").last { it.startsWith("/opds/all") })
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals("All" to listOf("One"), screen.supportActionBar!!.title to titles())
+    }
+
+    @Test
+    fun aListThatNeverEndsEnds() {
+        // Each page leads to another of the same books.
+        web.on("books.example", "/opds") { r ->
+            val p = r.requestUrl!!.queryParameter("p")?.toInt() ?: 0
+            MockResponse().setBody(server.document("Books", server.book("urn:1", "One", server.stream("/p/{pageNumber}")), """<link rel="next" href="/opds?p=${p + 1}"/>"""))
+        }
+        add()
+        launch()
+        repeat(5) { settle() }
+        assertEquals(listOf("One"), titles())
+        assertEquals(2, web.paths("books.example").count { it.startsWith("/opds") && "/cover/" !in it })
+    }
+
+    @Test
+    fun aHeadingTakesARow() {
+        val adapter = CatalogAdapter(MainScope(), CatalogThumbs(tmp.root, "s1"), {}, {}, {})
+        adapter.show(listOf(CatalogEntry.Heading("New"), CatalogEntry.Place("x", "X")), CatalogAdapter.Foot.CUT)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf(true, false, true), (0..2).map(adapter::isWide))
+        assertEquals(listOf(false, false, true), (0..2).map(adapter::isFoot))
+    }
+
+    @Test
+    fun theFormNeverShowsTheAddressItKeeps() {
+        val key = "0f1e2d3c-4b5a"
+        val address = (OpdsAddress.parse(web.https("books.example", "/api/opds/$key").toString()) as OpdsAddress.Parsed.Valid).address
+        web.text("books.example", "/api/opds/$key", server.document("Books", ""))
+        add("ann", "secret", address)
+        launch()
+        CatalogDialog.show(screen, "s1")
+        shadowOf(Looper.getMainLooper()).idle()
+        val dialog = form()!!
+        assertEquals("", dialog.findViewById<EditText>(R.id.catalog_address)!!.text.toString())
+        assertFalse(key in dialog.layout(R.id.catalog_address_layout).helperText!!)
+        dialog.type(R.id.catalog_name, "Comics")
+        dialog.save()
+        idleUntil("the edit stored") { store.get("s1")!!.name == "Comics" }
+        assertEquals(Triple(address, "ann", "secret"), store.get("s1")!!.let { Triple(it.path, it.user, it.password) })
+        // On another server the password is asked for again.
+        idleUntil("the form closed") { form() == null }
+        settle()
+        CatalogDialog.show(screen, "s1")
+        shadowOf(Looper.getMainLooper()).idle()
+        form()!!.apply {
+            type(R.id.catalog_address, "https://other.example/opds")
+            save()
+            assertEquals("Enter the password again for the new server", layout(R.id.catalog_password_layout).error)
+            type(R.id.catalog_address, "http://books.example/opds")
+            save()
+            assertEquals("Use https://; plain http:// reaches only your own network", layout(R.id.catalog_address_layout).error)
+            type(R.id.catalog_address, "http://nas.lan/opds")
+            assertEquals(context.getString(R.string.share_http_warning), layout(R.id.catalog_address_layout).helperText)
+            type(R.id.catalog_address, "https://ann@books.example/opds")
+            save()
+            assertEquals("Not a web address. The user and password have fields of their own", layout(R.id.catalog_address_layout).error)
+            dismiss()
+        }
+        assertEquals(address, store.get("s1")!!.path)
+    }
+
+    @Test
+    fun afterTheProcessEndedAListInsideIsListedAgain() {
+        server.feed("", "Books", server.place("All", "/all"))
+        server.feed("/all", "All", server.book("urn:1", "One", server.stream("/p/{pageNumber}")))
+        add()
+        launch()
+        tap("All")
+        val saved = Bundle()
+        val intent = screen.intent
+        controller!!.pause().stop().saveInstanceState(saved).destroy()
+        controller = Robolectric.buildActivity(CatalogActivity::class.java, intent).setup(saved)
+        settle()
+        assertEquals("All" to listOf("One"), screen.supportActionBar!!.title to titles())
+        assertTrue((grid.layoutManager as GridLayoutManager).spanCount >= 2)
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(listOf("All"), titles())
+    }
+}

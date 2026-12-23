@@ -126,7 +126,7 @@ class ArchiveOrg(
         val item = web.read(url, MAX_ITEM_BYTES) { ArchiveItem.read(id, it.input) } ?: throw RemoteException(RemoteException.Reason.MISSING, id)
         if (item.collection) return collection(id, item.title, 1).copy(ref = IN + id)
         val books = item.books(download(id))
-        return FeedPage(item.title, books.map { CatalogEntry.Book(id, it) }, total = books.size.toLong(), folder = CatalogFolder(id, item.title, books, Follows.BY_NAME), alone = true)
+        return FeedPage(item.title, books.map { CatalogEntry.Book(id, it) }, total = books.size.toLong(), folder = CatalogFolder(id, item.title, books, Follows.BY_NAME, alone = true))
     }
 
     /** The Archive answers for an item without a cover with a picture saying so: none here. */
@@ -139,6 +139,7 @@ class ArchiveOrg(
         return when (entry) {
             is CatalogEntry.Place -> (keyOf(entry.ref) ?: entry.ref.removePrefix(IN).takeIf(::isItem))?.let { site.addPathSegment(it) }
             is CatalogEntry.Book -> site.addPathSegment(entry.folder).addPathSegment(stemOf(entry.book, entry.folder))
+            is CatalogEntry.Heading -> null
         }?.build()?.toString()
     }
 

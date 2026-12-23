@@ -8,7 +8,9 @@ import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.ImageView
+import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -36,6 +38,8 @@ import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogThumbs
 import minty.emanata.catalog.Closed
+import minty.emanata.catalog.NoSearch
+import minty.emanata.catalog.NotOpds
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -44,9 +48,12 @@ import minty.emanata.data.StorageRoots
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.ShareKind
+import minty.emanata.net.WebClient
 import minty.emanata.reader.HiddenPages
 import minty.emanata.util.AppDispatchers
 import java.io.File
+import java.text.NumberFormat
 
 /**
  * Browses an online catalog ([Remotes.isCatalog]): a grid of covers, its tops to switch
@@ -56,7 +63,7 @@ import java.io.File
  * for the screen that opened it. What is browsed is kept by [CatalogModel]. The network is asked
  * only through [Remotes], so its rules hold here too.
  */
-class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
+class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.Host {
     @VisibleForTesting
     internal val model: CatalogModel by viewModels()
 
@@ -84,6 +91,12 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
     /** Whether the search field, as made last, filters a folder of books. */
     private var searchesFolder = false
 
+    /** Whether the menu, as made last, offers the list's other orders and parts. */
+    private var hasFacets = false
+
+    /** The refusal the form was opened for by itself: once, never again for the same one. */
+    private var askedFor: Throwable? = null
+
     /** The level the grid shows; its scroll is put back once its entries are in. */
     private var shown: CatalogModel.Level? = null
 
@@ -105,6 +118,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         empty = findViewById(R.id.catalog_empty)
         grid = findViewById(R.id.catalog_grid)
         findViewById<View>(R.id.catalog_retry).setOnClickListener { model.retry() }
+        findViewById<View>(R.id.catalog_edit).setOnClickListener { CatalogDialog.show(this, model.share) }
         findViewById<View>(R.id.catalog_pending_cancel).setOnClickListener { if (model.isLooking) model.stopLooking() else model.stopFollowing() }
         val prefs = Prefs(this)
         files = FileActions(this, Library(this), prefs, { it }, { findCopies() }, {}, { StorageRoot.folderName(it, StorageRoots.list(this)) }, ::tellSaved)
@@ -175,7 +189,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
             // Covers are asked for only by cells on the screen.
             isItemPrefetchEnabled = false
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
-                override fun getSpanSize(position: Int): Int = if (adapter.isFoot(position)) spanCount else 1
+                override fun getSpanSize(position: Int): Int = if (adapter.isWide(position)) spanCount else 1
             }
         }
         grid.layoutManager = layout
@@ -219,7 +233,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
             // Another list is searched, or filtered, anew.
             if (searchItem?.isActionViewExpanded == true && level.query == null) searchItem?.collapseActionView()
         }
-        if (entered || searchesFolder != level.isFolder) invalidateOptionsMenu()
+        if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) invalidateOptionsMenu()
         supportActionBar?.title = level.query?.let { getString(R.string.catalog_found, it) } ?: level.title ?: Remotes.share(model.share)?.name
         supportActionBar?.subtitle = level.total.takeIf { it >= 0 && level.entries != null }?.let { CatalogAdapter.countOf(toolbar, it) }
         tops.isVisible = level.root >= 0 && model.roots.size > 1
@@ -248,6 +262,27 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         }
         renderEmpty(level, entries)
         renderNote(level)
+        askAgain(level.failure)
+    }
+
+    /** True when [error] lasts until the catalog's form is changed: its sign-in turned down, or its address lost. */
+    private fun needsForm(error: Throwable?) = error is RemoteException && error.lasting && Remotes.share(model.share)?.kind == ShareKind.OPDS
+
+    /** Opens the catalog's form when that is what [failure] takes, once for each time it was refused. */
+    private fun askAgain(failure: Throwable?) {
+        if (!needsForm(failure) || askedFor === failure) return
+        // One known before the screen was made anew was asked about then.
+        val again = askedFor == null && model.asked
+        askedFor = failure
+        model.asked = true
+        if (!again && CatalogDialog.find(this) == null) CatalogDialog.show(this, model.share)
+    }
+
+    override fun onCatalogSaved() {
+        askedFor = null
+        model.asked = false
+        copies = emptyMap()
+        model.restart()
     }
 
     private fun showHighlight(entries: List<CatalogEntry>) {
@@ -264,6 +299,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         empty.isVisible = entries.isEmpty() && !(level.loading && level.entries == null)
         if (!empty.isVisible) return
         findViewById<View>(R.id.catalog_retry).isVisible = failure != null
+        findViewById<View>(R.id.catalog_edit).isVisible = Remotes.share(model.share)?.kind == ShareKind.OPDS && (needsForm(failure) || failure is NotOpds)
         findViewById<ImageView>(R.id.catalog_empty_icon).setImageResource(if (failure != null) R.drawable.ic_cloud_off else R.drawable.ic_search)
         findViewById<TextView>(R.id.catalog_empty_text).text = when {
             failure != null -> textOf(failure)
@@ -284,11 +320,16 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     private fun textOf(error: Throwable): String {
-        val name = Remotes.share(model.share)?.name.orEmpty()
+        val share = Remotes.share(model.share)
+        val name = share?.name.orEmpty()
         return when {
+            error is NotOpds -> getString(R.string.catalog_not_opds, name)
+            error is NoSearch -> getString(R.string.catalog_no_search, name)
+            error is WebClient.Refused -> getString(R.string.catalog_link_refused, name)
+            share?.addressLost == true -> getString(R.string.catalog_address_lost_named, name)
             error !is RemoteException -> getString(R.string.catalog_unreadable, name)
             error.reason == RemoteException.Reason.MISSING -> getString(R.string.catalog_gone)
-            else -> getString(LocationSheet.failureTextNamed(error, Remotes.share(model.share)?.kind), name)
+            else -> getString(LocationSheet.failureTextNamed(error, share?.kind), name)
         }
     }
 
@@ -299,6 +340,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
                 model.open(entry)
             }
             is CatalogEntry.Book -> open(entry, -1, copies[model.pathOf(entry)])
+            is CatalogEntry.Heading -> entry.ref?.let { open(CatalogEntry.Place(it, entry.title)) }
         }
     }
 
@@ -392,6 +434,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
                 if (model.pathOf(entry) in copies) actions += R.string.catalog_read_online to { open(entry, -1, copy = null) }
                 else if (entry.book.downloadable) actions += R.string.catalog_download to { download(entry) }
             is CatalogEntry.Place -> if (entry.item) actions += R.string.catalog_download to { model.lookFor(entry) }
+            is CatalogEntry.Heading -> Unit
         }
         if (link != null) {
             actions += R.string.catalog_share_link to { ShareIntents.of(link, emptyList())?.let { startActivity(Intent.createChooser(it, null)) } }
@@ -419,6 +462,8 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         searchItem = item
         val level = model.top
         searchesFolder = level.isFolder
+        hasFacets = level.facets.isNotEmpty()
+        menu.findItem(R.id.menu_catalog_facets).isVisible = hasFacets
         // A folder of books is filtered by name; anywhere else the catalog is searched.
         item.setTitle(if (level.isFolder) R.string.menu_filter else R.string.menu_search)
         val field = item.actionView as SearchView
@@ -455,9 +500,29 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
-        if (item.itemId != R.id.menu_catalog_refresh) return super.onOptionsItemSelected(item)
-        model.refresh()
+        when (item.itemId) {
+            R.id.menu_catalog_refresh -> model.refresh()
+            R.id.menu_catalog_facets -> pickFacet()
+            else -> return super.onOptionsItemSelected(item)
+        }
         return true
+    }
+
+    /** Lists the other orders and parts of the list shown, those it shows now ticked; one picked opens as a list of its own. */
+    private fun pickFacet() {
+        val facets = model.top.facets
+        val labels = facets.map { f ->
+            val name = if (f.group.isEmpty()) f.title else getString(R.string.catalog_facet, f.group, f.title)
+            if (f.items >= 0) getString(R.string.catalog_facet_count, name, NumberFormat.getIntegerInstance().format(f.items)) else name
+        }
+        val dialog = AlertDialog.Builder(this).setTitle(R.string.catalog_facets).setNegativeButton(R.string.cancel, null)
+            .setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_checked, labels)) { _, which ->
+                keepScroll()
+                model.refine(facets[which].ref)
+            }.create()
+        dialog.listView.choiceMode = ListView.CHOICE_MODE_MULTIPLE
+        dialog.show()
+        facets.forEachIndexed { i, f -> dialog.listView.setItemChecked(i, f.active) }
     }
 
     @VisibleForTesting

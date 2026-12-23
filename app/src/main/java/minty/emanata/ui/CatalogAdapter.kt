@@ -22,7 +22,7 @@ import java.text.NumberFormat
 
 /**
  * The cells of the catalog screen: each entry's cover from [thumbs], its title, and what it
- * holds; then a foot ([Foot]) telling how the list goes on. A cover is asked for while its cell
+ * holds, under headings where the list is in groups; then a foot ([Foot]) telling how the list goes on. A cover is asked for while its cell
  * is bound, in [scope], and given up when the cell leaves.
  */
 class CatalogAdapter(
@@ -52,6 +52,8 @@ class CatalogAdapter(
         var job: Job? = null
     }
 
+    private class HeadingCell(val text: TextView) : RecyclerView.ViewHolder(text)
+
     private class FootCell(view: View) : RecyclerView.ViewHolder(view) {
         val progress: ProgressBar = view.findViewById(R.id.catalog_more_progress)
         val text: TextView = view.findViewById(R.id.catalog_more_text)
@@ -74,14 +76,19 @@ class CatalogAdapter(
         notifyItemRangeChanged(0, itemCount, MARKS)
     }
 
+    /** True for a row that takes the whole width: a heading or the foot. */
+    fun isWide(position: Int): Boolean = isFoot(position) || position in 0 until itemCount && getItem(position).entry is CatalogEntry.Heading
+
     /** Asks for the covers not shown yet again: the network rules, or the network, may have changed. */
     fun retryCovers() = notifyItemRangeChanged(0, itemCount, COVERS)
 
-    override fun getItemViewType(position: Int): Int = if (isFoot(position)) R.layout.item_catalog_more else R.layout.item_catalog
+    override fun getItemViewType(position: Int): Int =
+        if (isFoot(position)) R.layout.item_catalog_more else if (isWide(position)) R.layout.item_catalog_heading else R.layout.item_catalog
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(viewType, parent, false)
         if (viewType == R.layout.item_catalog_more) return FootCell(view)
+        if (viewType == R.layout.item_catalog_heading) return HeadingCell(view as TextView)
         view.findViewById<View>(R.id.catalog_cover_box).layoutParams.height = coverHeight
         return Cell(view)
     }
@@ -89,13 +96,14 @@ class CatalogAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         val row = getItem(position)
         if (holder is FootCell) return bindFoot(holder, row.foot!!)
-        holder as Cell
         val entry = row.entry!!
+        if (holder is HeadingCell) return bindHeading(holder.text, entry as CatalogEntry.Heading)
+        holder as Cell
         holder.title.text = entry.title
         holder.detail.text = detailOf(holder.itemView, entry)
         holder.detail.isVisible = holder.detail.text.isNotEmpty()
         bindMark(holder, entry)
-        holder.placeholder.setImageResource(if (entry is CatalogEntry.Place && entry.items >= 0) R.drawable.ic_folder else R.drawable.ic_auto_stories)
+        holder.placeholder.setImageResource(if (entry is CatalogEntry.Place && !entry.item) R.drawable.ic_folder else R.drawable.ic_auto_stories)
         holder.itemView.setOnClickListener { onOpen(entry) }
         holder.itemView.setOnLongClickListener {
             onMenu(entry)
@@ -108,6 +116,13 @@ class CatalogAdapter(
         if (payloads.isEmpty()) return onBindViewHolder(holder, position)
         if (holder is Cell && MARKS in payloads) getItem(position).entry?.let { bindMark(holder, it) }
         if (holder is Cell && COVERS in payloads && holder.job?.isActive != true && holder.cover.drawable == null) getItem(position).entry?.let { bindCover(holder, it) }
+    }
+
+    private fun bindHeading(text: TextView, entry: CatalogEntry.Heading) {
+        text.text = entry.title
+        text.setCompoundDrawablesRelativeWithIntrinsicBounds(0, 0, if (entry.ref != null) R.drawable.ic_chevron_right else 0, 0)
+        if (entry.ref != null) text.setOnClickListener { onOpen(entry) } else text.setOnClickListener(null)
+        text.isClickable = entry.ref != null
     }
 
     /** Says over the cover that a book is downloaded, or why it cannot be read. */
@@ -144,6 +159,7 @@ class CatalogAdapter(
         return when (entry) {
             is CatalogEntry.Place -> listOfNotNull(entry.items.takeIf { it >= 0 }?.let { countOf(view, it) }, entry.detail).joinToString(" · ")
             is CatalogEntry.Book -> entry.book.pages?.count?.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.pages_count, it, it) }.orEmpty()
+            is CatalogEntry.Heading -> ""
         }
     }
 
@@ -178,6 +194,7 @@ class CatalogAdapter(
             private fun keyOf(row: Row): Any = when (val e = row.entry) {
                 null -> "foot"
                 is CatalogEntry.Place -> e.ref
+                is CatalogEntry.Heading -> e
                 is CatalogEntry.Book -> e.folder to e.book.name
             }
         }

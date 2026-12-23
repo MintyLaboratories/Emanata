@@ -36,13 +36,13 @@ class FakeCatalog(web: FakeWeb, user: String = "", password: String = "") : Cata
     override fun refOf(key: String): String? = key.takeIf { keysTell }
 }
 
-/** Serves [catalog] as the share [ID], its books' records under [dir], until closed. */
-class CatalogShare(private val catalog: Catalog, dir: File) : Closeable {
-    val store = CatalogStore(dir)
+/** Serves [catalog] as [share], its books' records under [dir] without [secrets], until closed. */
+class CatalogShare(private val catalog: Catalog, dir: File, secrets: List<String> = emptyList(), share: Share = share()) : Closeable {
+    val store = CatalogStore(dir, secrets)
 
     init {
         val fs = CatalogFs(catalog, store)
-        Remotes.serve(listOf(share())) { fs }
+        Remotes.serve(listOf(share)) { fs }
     }
 
     override fun close() {

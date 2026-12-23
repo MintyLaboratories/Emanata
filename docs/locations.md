@@ -38,7 +38,7 @@ The device is one library, and so is each share and each folder from another app
 
 - **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
 - **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
-- **Add library…** adds a **Network share**, a folder **From another app**, or the [**Internet Archive**](#online-catalogs).
+- **Add library…** adds a **Network share**, a folder **From another app**, the [**Internet Archive**](#online-catalogs) or an [**OPDS catalog**](#opds-catalogs).
 
 ### Output location
 
@@ -191,9 +191,9 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ## Online catalogs
 
-An online catalog is browsed on its own screen, and its books open in the reader without being downloaded. The one there is now is the **Internet Archive**: **Add library…** → **Internet Archive**. Nothing is asked of it before you open it.
+An online catalog is browsed on its own screen, and its books open in the reader without being downloaded. There are two kinds, both under **Add library…** in the Locations sheet: the **Internet Archive**, and any server with an **OPDS catalog** ([below](#opds-catalogs)). Nothing is asked of either before you open it.
 
-### Browsing
+### Browsing the Internet Archive
 
 - It opens on the Archive's comics collection: the collections inside first, then its items, the most downloaded first. **All texts** switches to everything it has to read.
 - The list goes on as you scroll. The Archive lists at most 10,000 items of one collection or search; past that the screen says to narrow the search.
@@ -215,7 +215,7 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 - On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
 - Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.
 
-### Reading
+### Reading from the Internet Archive
 
 | Book | How it is read |
 |---|---|
@@ -227,6 +227,33 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 - Favorites, history, bookmarks and covers work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
 - The next chapter is the next book of the item, by name.
 - Everything is read-only.
+
+### OPDS catalogs
+
+OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Version 1.2 of the format is read.
+
+- An address with a personal key in it (Kavita's) is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. An edit names only the server; a blank address keeps the saved one.
+- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
+- Long-press the catalog in the Locations sheet to edit or remove it.
+- A refused sign-in opens the form once, and is not tried again until you retry or change it.
+
+Browsing goes by the catalog's own lists.
+
+- Search asks the catalog, where it has a search. A list of books that fits on one page is filtered by title instead.
+- **Sort and filter** in the toolbar shows a list's other orders and parts, where the catalog offers any.
+- Books only sold or lent, and books of kinds the app does not open (EPUB), are left out.
+
+| Book | How it is read |
+|---|---|
+| CBZ from a server with HTTP Range | In place, page by page |
+| Any other the server sends page by page (OPDS-PSE) | One page at a time; pages read are kept in the **Network cache** |
+| Any other | As from a WebDAV share |
+
+- Pages are asked for at full size. A Kavita server is told not to take pages read ahead as read.
+- Your place, bookmarks and the rest are kept by the app: nothing is sent to the server, and a place kept there is not taken over.
+- The next chapter is the next book as listed, in a list that is a series or a folder. In the catalog's first lists (the latest, those being read), its groups and search results, nothing follows a book.
+- A user who may read but not download sees the pages all the same.
+- After a restore on another device, the address and password are asked for, and a book in History opens again once its list was browsed. Its place is kept.
 
 ### Downloading
 
@@ -244,7 +271,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
 - Covers follow **Skip on metered connections**, and opening or downloading a book **Actions I start on metered connections**, as for shares.
 - The covers take at most 64 MB of the cache.
-- Backups remember that the Internet Archive was added. "Forget missing books" leaves books of online catalogs alone.
+- Backups remember the catalogs you added; OPDS addresses are sealed in them as passwords are. "Forget missing books" leaves books of online catalogs alone.
 
 ### What a catalog's server may do
 
@@ -252,7 +279,7 @@ A catalog's lists and links are not trusted:
 
 - Links and redirects are followed over HTTPS only (plain HTTP within your own network), never from a public catalog into your network, at most five in a row. The Internet Archive's are followed only to `archive.org` and its subdomains.
 - Lists, covers and pages have size limits; a longer answer is refused.
-- A sign-in goes to the catalog's own server alone.
+- A sign-in goes to the catalog's own server alone, by the scheme and port you entered. A link to that server by another scheme or port, as one behind a proxy may write it, is asked there too.
 
 ## Metered connections and slow shares
 

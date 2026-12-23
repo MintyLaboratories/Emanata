@@ -16,6 +16,7 @@ import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogStore
+import minty.emanata.catalog.Facet
 import minty.emanata.catalog.FeedPage
 import minty.emanata.data.BookIds
 import minty.emanata.net.Remotes
@@ -52,7 +53,11 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var cut = false
             internal set
 
-        /** Set when the list is the books of one folder. */
+        /** Its other orders and parts. */
+        var facets: List<Facet> = emptyList()
+            internal set
+
+        /** Set when the list is the books of one folder, all of them: filtered here, where any other is searched. */
         var isFolder = false
             internal set
         var loading = false
@@ -76,7 +81,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         val hasMore: Boolean get() = next != null
 
         /** The entries to show: those whose title holds [filter]. */
-        val shown: List<CatalogEntry> get() = entries.orEmpty().let { all -> if (filter.isBlank()) all else all.filter { it.title.contains(filter.trim(), ignoreCase = true) } }
+        val shown: List<CatalogEntry> get() = entries.orEmpty().let { all -> if (filter.isBlank()) all else all.filter { it !is CatalogEntry.Heading && it.title.contains(filter.trim(), ignoreCase = true) } }
     }
 
     private val levels = ArrayList<Level>()
@@ -100,6 +105,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
         class Failed(val error: Throwable) : Looked
     }
+
+    /** Whether the catalog's form was opened for a refusal not mended since. */
+    var asked = false
 
     /** What an item asked about ([lookFor]) holds, until the screen took it. */
     val looked = MutableStateFlow<Looked?>(null)
@@ -214,6 +222,18 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         load(level)
     }
 
+    /** Goes to list [ref], called as the one shown: another order or part of it. */
+    fun refine(ref: String) = push(Level(ref, null, top.title, -1, null))
+
+    /** Starts over from the first top, as after the catalog's address changed. */
+    fun restart() {
+        levels.forEach { it.job?.cancel() }
+        levels.clear()
+        levels += home(0)
+        save()
+        load(top)
+    }
+
     /** Leaves the level shown for the one before; false when it is the last. */
     fun back(): Boolean {
         if (levels.size <= 1) return false
@@ -264,10 +284,11 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
                 val kept = withContext(AppDispatchers.io) { Remotes.keptIn(share) { fs -> if (level.ref != null) fs.kept(level.ref) else level.key?.let(fs::keptFolder) } }
                 if (kept != null) {
                     level.title = level.title ?: kept.title
-                    level.isFolder = true
+                    level.isFolder = level.query == null && kept.whole
                     level.entries = entriesOf(kept)
                     level.total = kept.books.size.toLong()
                     opened = level.ref != null && level.key == null && openOnly(level, kept)
+                    level.goesOn = level.goesOn ?: kept.ref
                     changed()
                     findLinked(level, kept, sure = false)
                 }
@@ -279,11 +300,12 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
                 changed()
                 return@launch
             }
-            val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(ref, if (more) level.next else null) } } }
+            val from = if (more) level.next else null
+            val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(ref, from) } } }
             asked.onSuccess { page ->
                 add(level, page, more)
                 val folder = page.folder
-                if (!opened && page.alone && level.key == null && folder != null) openOnly(level, folder)
+                if (!opened && level.key == null && folder != null) openOnly(level, folder)
             }.onFailure { level.failure = it }
             level.loading = false
             changed()
@@ -315,7 +337,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
     /** Opens the only book of [folder], the item [level] was opened for, in its place; false when it has others, or that one is closed. */
     private suspend fun openOnly(level: Level, folder: CatalogFolder): Boolean {
-        val book = folder.books.singleOrNull()?.takeIf { it.closed == null } ?: return false
+        val book = folder.books.singleOrNull()?.takeIf { folder.alone && it.closed == null } ?: return false
         val found = opened(CatalogEntry.Book(folder.key, book), -1)
         if (levels.size <= 1 || top !== level) return false
         // Its list goes on being refreshed, for the next time.
@@ -335,7 +357,8 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         level.entries = entries
         level.title = level.title ?: page.title
         level.total = page.total
-        level.isFolder = page.folder != null
+        if (!more) level.isFolder = level.query == null && page.folder?.whole == true
+        if (!more) level.facets = page.facets
         level.goesOn = page.ref ?: level.goesOn
         // A list that names the same next page again, or adds nothing, would never end.
         level.next = page.next?.takeIf { it != level.next || !more }?.takeIf { entries.size > before.size && entries.size < CatalogStore.MAX_BOOKS }

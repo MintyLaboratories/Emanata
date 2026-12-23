@@ -27,7 +27,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  *
  * At most [MAX_AT_ONCE] requests run at once. A server asking for a pause (429, or 503 with
  * Retry-After) is not asked again until it ends. Nothing is retried by itself. [userAgent]
- * names the app where a site asks for that. A request waits up to [answerMs] for an answer or
+ * names the app where a site asks for that. With [takesUser] the site may want a user name: one
+ * it asks for without being given any counts as [RemoteException.Reason.NO_GUEST]. A request waits up to [answerMs] for an answer or
  * for more of one. Closing cancels every request.
  */
 class WebClient(
@@ -40,7 +41,8 @@ class WebClient(
     private val allowed: (HttpUrl) -> Boolean = { true },
     private val answerMs: () -> Long = { Remotes.answerMs },
     private val base: OkHttpClient = sharedClient,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val takesUser: Boolean = false
 ) : HttpFile.Server, Closeable {
     private val auth: String? = if (user.isEmpty() && password.isEmpty()) null else Credentials.basic(user, password, Charsets.UTF_8)
 
@@ -180,7 +182,9 @@ class WebClient(
         val home = isHome(at)
         val message = "HTTP ${response.code}"
         return when (response.code) {
-            401 -> RemoteException(RemoteException.Reason.DENIED, message, lasting = home && auth != null)
+            401 ->
+                if (home && takesUser && auth == null) RemoteException(RemoteException.Reason.NO_GUEST, message, lasting = true)
+                else RemoteException(RemoteException.Reason.DENIED, message, lasting = home && auth != null)
             403 -> RemoteException(RemoteException.Reason.DENIED, message)
             404, 410 -> RemoteException(RemoteException.Reason.MISSING, message)
             429 -> busy(at)

@@ -49,11 +49,13 @@ object FileWork {
      * What rebuilding books did beyond their count: bytes [saved] (less than 0 when they
      * grew), books left [unchanged] ([nested] of them for holding other archives), and by
      * book the pages [reencoded] (their pixels changed slightly) and those [failed] (kept
-     * as they were, as they could not be made anew); [already] of those unchanged had it done
+     * as they were, as they could not be made anew), [broken] naming those of them another
+     * try may make; [already] of those unchanged had it done
      * before, as their mark says. For Pack, the new files [keptBoth]: named anew, as their
      * name was taken. [infoKept] names the new files whose ComicInfo.xml could not be read,
      * copied as it was. [onDevice] tells of books on shares whose new files went to the device;
      * [originalsKept] names those left beside their new file, which could not be deleted.
+     * [stopped] tells why each book the AI models or the encoder made no page of was given up.
      */
     data class Summary(
         val saved: Long,
@@ -65,7 +67,9 @@ object FileWork {
         val already: Int = 0,
         val infoKept: List<String> = emptyList(),
         val onDevice: OnDevice? = null,
-        val originalsKept: List<String> = emptyList()
+        val originalsKept: List<String> = emptyList(),
+        val broken: Map<String, List<String>> = emptyMap(),
+        val stopped: List<Exception> = emptyList()
     ) {
         /** How many pages [failed]. */
         val failedPages: Int get() = failed.values.sumOf { it.size }
@@ -73,7 +77,8 @@ object FileWork {
         /** This and [other], of other books on the device, as one. */
         operator fun plus(other: Summary) = Summary(
             saved + other.saved, unchanged + other.unchanged, reencoded + other.reencoded, failed + other.failed, nested + other.nested,
-            keptBoth + other.keptBoth, already + other.already, infoKept + other.infoKept, onDevice ?: other.onDevice, originalsKept + other.originalsKept
+            keptBoth + other.keptBoth, already + other.already, infoKept + other.infoKept, onDevice ?: other.onDevice, originalsKept + other.originalsKept,
+            broken + other.broken, stopped + other.stopped
         )
     }
 

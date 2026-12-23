@@ -13,7 +13,8 @@ import java.util.concurrent.CancellationException
 
 /**
  * Stands in for the AI models of an Upscale run: a page comes out [UpscaleChain.scale] times
- * larger, each pixel repeated, unless [answer] says otherwise for the n-th page asked for (from 0).
+ * larger, each pixel repeated, unless [answer] says otherwise for the n-th page asked for (from 0),
+ * or [becomes] for its file.
  */
 class FakeUpscaler : PageUpscaler {
     /** Pages asked for, those refused by [answer] too. */
@@ -33,6 +34,9 @@ class FakeUpscaler : PageUpscaler {
     /** What becomes of a page in place of its enlargement; null for that. */
     var answer: (Int) -> Upscaled? = { null }
 
+    /** What becomes of the page an image file holds; null as for [answer]. */
+    var becomes: (ByteArray) -> Upscaled? = { null }
+
     /** Why no page may start, asked each time. */
     var waits: () -> FileWork.Pause? = { null }
 
@@ -40,6 +44,7 @@ class FakeUpscaler : PageUpscaler {
 
     override fun upscale(file: ByteArray, chain: UpscaleChain, canceled: () -> Boolean): Upscaled {
         answer(asked++)?.let { return it }
+        becomes(file)?.let { return it }
         if (canceled()) throw CancellationException()
         val page = Decoders.decode(file, Target())
         val s = chain.scale

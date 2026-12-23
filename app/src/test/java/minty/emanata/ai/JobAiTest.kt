@@ -5,10 +5,14 @@ import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.compact.PageWork
+import minty.emanata.compact.UpscaleWork
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
+import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -52,6 +56,9 @@ class JobAiTest {
     private var stop: Fallback? = null
     private var saving = false
 
+    /** Whether the job's model fails on pages of the book's size. */
+    private var fails = false
+
     /** What each side's models did, in order: `job opens`, `reader runs`... once each in a row. */
     private val log = Collections.synchronizedList(ArrayList<String>())
 
@@ -74,6 +81,7 @@ class JobAiTest {
                     if (dst != null && dst.height == 2 * PAGE_H) {
                         say("$who runs")
                         onTile(who, tiles++)
+                        if (fails) return null
                     }
                     return inner.run(src, input, dst, crop, dx, dy)
                 }
@@ -211,6 +219,16 @@ class JobAiTest {
         turns.unwatch(motion)
         touched.set(true)
         assertFalse("watched no more", turns.moving)
+    }
+
+    @Test
+    fun aPageTheModelFailsOnIsToldFromAModelThatNoLongerWorks() {
+        var time = 0L
+        fun work() = UpscaleWork(job, FakeJxl(), UpscaledPages(tmp.newFolder()), chain, clock = { time }, sleep = { time += it })
+        fails = true
+        assertTrue("the plain page tried in its place is made", assertThrows(PageWork.Unconverted::class.java) { work().make(file) }.broken)
+        fails = false
+        assertEquals("jxl", work().make(file).ext)
     }
 
     @Test

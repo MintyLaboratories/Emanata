@@ -469,7 +469,12 @@ The new pages show the same pictures as the old ones, only larger, so what the r
 These stay byte for byte, and are counted and listed at the end:
 
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
-- animated pages, pages with transparency, and pages that don't decode.
+- animated pages, pages with transparency, and pages that don't decode;
+- pages the models or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
+
+After such a failure a small plain page goes through the same models and encoder. Made, the page alone is at fault and the book goes on. Not made, nothing else would be either: the book gets no new file, so none comes out half enlarged.
+
+A book with failed pages is made beside the original, `Book (upscaled).cbz`, also with In place: the original (or the folder) stays for another try. Its finished pages are kept too, so with the same models only the failed ones are made again.
 
 A book none of whose pages is enlarged gets no new file, also with *Skip hidden pages*.
 
@@ -486,7 +491,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 - They are found by the page's own bytes, the models' files and the settings. A changed page or model is made anew. A damaged file is never used.
 - A location that takes no new file is refused before any page is made.
 - Pages not taken up again for a week are deleted at the app's start. **Clear cache** deletes them too, except while a job runs.
-- A model that fails twice on one page ends the book's turn, so no book comes out half enlarged. So does a model that is not downloaded, and a finished page that can't be stored, as when the device is full.
+- Models or an encoder that no longer work ([Pages not enlarged](#pages-not-enlarged)) end the book's turn. So does a model that is not downloaded, and a finished page that can't be stored, as when the device is full.
 
 ### Pauses
 

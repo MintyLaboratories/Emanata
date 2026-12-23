@@ -37,6 +37,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -260,13 +261,60 @@ class FileJobsUpscaleTest {
         val bytes = book.readBytes()
         ai.answer = { if (it >= 2) Upscaled.Failed(Fallback.FAILED) else null }
         val failed = upscale(book, inPlace = true) as FileWork.Outcome.Failed
-        assertEquals(UpscaleStopped.Why.MODEL_FAILED, (failed.error as UpscaleStopped).why)
+        assertEquals(UpscaleStopped.Why.MODEL_FAILED to "Broken.cbz", (failed.error as UpscaleStopped).let { it.why to it.book })
         assertArrayEquals("not half upscaled", bytes, book.readBytes())
         assertEquals(2, kept.size)
         noneLeftBehind()
         ai.answer = { null }
         assertTrue(upscale(book, inPlace = true) is FileWork.Outcome.Done)
         assertEquals(4, ai.made)
+    }
+
+    @Test
+    fun aPageThatAlwaysFailsIsKeptAndTheBookIsMadeBesideTheOriginal() {
+        val bad = FakeUpscaler.png(3)
+        for (name in listOf("Bad.cbz", "Bad.cb7")) {
+            val book = if (name.endsWith("7")) sevenZip(name, 6) else zip(name, 6)
+            val bytes = book.readBytes()
+            library.setRead(ref(book), true)
+            ai.becomes = { if (it.contentEquals(bad)) throw IllegalArgumentException("odd page") else null }
+            val outcome = upscale(book, inPlace = true) as FileWork.Outcome.Done
+            val out = File(tmp.root, "Bad (upscaled).cbz")
+            assertEquals(out.absolutePath, outcome.path)
+            assertEquals(listOf("1.jxl", "2.jxl", "3.png", "4.jxl", "5.jxl", "6.jxl"), names(out))
+            assertEquals(mapOf(out.name to listOf("3.png")), outcome.summary!!.failed)
+            assertEquals(outcome.summary.failed, outcome.summary.broken)
+            assertArrayEquals("the original stays, though in place", bytes, book.readBytes())
+            assertTrue(outcome.gone.isEmpty())
+            assertTrue("what was kept for it follows, as for any new file", library.isRead(bookId(out)))
+            assertTrue(jobs.handovers.entries().isEmpty())
+            noneLeftBehind()
+            // Asked again, the page does well this time: made alone, and the book replaced.
+            assertEquals(5, kept.size)
+            val made = ai.made
+            ai.becomes = { null }
+            val done = upscale(book, inPlace = true) as FileWork.Outcome.Done
+            assertEquals(made + 1, ai.made)
+            assertEquals(File(tmp.root, "Bad.cbz").absolutePath, done.path)
+            assertEquals(List(6) { listOf(24, 36) }, sizes(File(done.path!!)))
+            assertTrue(everything.isEmpty())
+            for (f in tmp.root.listFiles()!!) f.delete()
+        }
+    }
+
+    @Test
+    fun eachBookGivenUpIsNamedAndTheOthersAreDone() {
+        val books = listOf(zip("A.cbz", 1), zip("B.cbz", 2), zip("C.cbz", 1))
+        val paths = books.map { it.absolutePath }
+        val chain = UpscaleChain(listOf(two))
+        // A's chain makes nothing larger, B has none.
+        val outcome = jobs.upscale(
+            paths, FileJobs.Upscale(mapOf(paths[0] to UpscaleChain(listOf(clean)), paths[2] to chain)), false, false, jobs.look(paths), Running()
+        ) as FileWork.Outcome.Failed
+        assertEquals(1, outcome.done)
+        val stopped = outcome.summary!!.stopped.map { it as UpscaleStopped }
+        assertEquals(listOf("A.cbz" to UpscaleStopped.Why.NO_UPSCALER, "B.cbz" to UpscaleStopped.Why.MODEL_MISSING), stopped.map { it.book to it.why })
+        assertSame(stopped[0], outcome.error)
     }
 
     @Test

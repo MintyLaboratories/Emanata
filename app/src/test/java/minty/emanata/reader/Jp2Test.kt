@@ -405,12 +405,13 @@ class Jp2Test {
         val flat = Jp2Streams.codestream(2000, 3000, levels = 0)
         val page = Jp2Streams.codestream(2000, 3000)
         val book = Fixtures.zip(File(temp.root, "flat.cbz"), *Array(5) { entry("00$it.jp2", if (it < 4) flat else page) })
-        fun open() = PageSources.open(book, "UTF-8", File(temp.root, "cache"))
-        open().use { source ->
+        // A cache of its own each time: a preview the first leaves would be the second's.
+        fun open(cache: String) = PageSources.open(book, "UTF-8", File(temp.root, cache))
+        open("one").use { source ->
             assertNull(source.loadPreview(0))
             assertEquals(171 to 256, source.loadPreview(4)!!.let { it.width to it.height })
         }
-        open().use { source -> for (i in 0..4) assertNull("$i", source.loadPreview(i)) }
+        open("two").use { source -> for (i in 0..4) assertNull("$i", source.loadPreview(i)) }
         assertEquals(1, calls.size)
     }
 

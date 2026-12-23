@@ -97,8 +97,7 @@ class PageAdapterReadAheadTest {
         val later = source.hold(5)
         val next = adapter.onCreateViewHolder(FrameLayout(context), 0)
         adapter.onBindViewHolder(next, 5)
-        idleUntil("page 6 to start") { 6 in source.started }
-        assertTrue(5 in source.started)
+        idleUntil("pages 5 and 6 to start") { source.started.containsAll(listOf(5, 6)) }
         later.countDown()
         adapter.release()
     }

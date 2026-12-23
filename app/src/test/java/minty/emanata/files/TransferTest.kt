@@ -23,6 +23,7 @@ import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
+import java.text.Normalizer
 import java.util.concurrent.CancellationException
 import kotlin.random.Random
 
@@ -669,8 +670,8 @@ class TransferTest {
         assertTrue(Transfer.sweep(DeviceSpace, dir.path, names(dir)))
     }
 
-    /** Files in memory by `/` paths, where names differ in case only unless [ignoreCase]. */
-    private class Memory(private val ignoreCase: Boolean) : FileSpace {
+    /** Files in memory by `/` paths, where names differ in case only unless [ignoreCase]; each kept under the name [kept] makes of its own. */
+    private class Memory(private val ignoreCase: Boolean, private val kept: (String) -> String = { it }) : FileSpace {
         val files = LinkedHashMap<String, String>()
 
         private fun key(path: String) = if (ignoreCase) path.lowercase() else path
@@ -701,7 +702,7 @@ class TransferTest {
                 files[key(from)] = stored
                 throw IOException("Already there: $to")
             }
-            files[key(to)] = to
+            files[key(to)] = kept(to)
             return true
         }
 
@@ -742,6 +743,86 @@ class TransferTest {
         strict.files.remove("/net/s1/Shelf/sample.cbz")
         assertEquals("/net/s1/Shelf/SAMPLE.cbz", Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/Sample.cbz", "SAMPLE.cbz"))
         assertEquals(listOf("/net/s1/Shelf/SAMPLE.cbz"), strict.paths())
+    }
+
+    /**
+     * [inner] as the device's shared storage answers: a name once looked up goes on finding the
+     * item it found then, wherever that went, and renaming to such a name does nothing.
+     */
+    private class Remembering(private val inner: Memory) : FileSpace by inner {
+        private val found = HashMap<String, Node>()
+
+        override fun stat(path: String): Node? = inner.stat(path)?.also { found[path] = it } ?: found[path]
+
+        override fun rename(from: String, to: String): Boolean {
+            if (stat(to) != null) throw FileWork.NameTaken(to.substringAfterLast('/'))
+            return inner.rename(from, to).also { found -= from }
+        }
+
+        override fun renameByListing(from: String, to: String): Boolean {
+            if (to !in found) inner.rename(from, to)
+            return inner.list(to.substringBeforeLast('/')).any { it.name == to.substringAfterLast('/') }
+        }
+    }
+
+    @Test
+    fun aChangeOfCaseGoesByTheListingWhereLookupsAnswerForWhatMovedAway() {
+        val held = Memory(ignoreCase = true).apply { add("/net/s1/Shelf/Sample.cbz") }
+        val storage = Remembering(held)
+        val transfer = Transfer(spaceOf = { storage })
+        // Looked up as it was chosen.
+        storage.stat("/net/s1/Shelf/Sample.cbz")
+        assertEquals("/net/s1/Shelf/sample.cbz", transfer.rename("/net/s1/Shelf/Sample.cbz", "sample.cbz"))
+        assertEquals(listOf("/net/s1/Shelf/sample.cbz"), held.paths())
+        // The new name looked up before: the storage does nothing and says it did. The old name comes back.
+        storage.stat("/net/s1/Shelf/SAMPLE.cbz")
+        val e = assertThrows(FileProblem::class.java) { transfer.rename("/net/s1/Shelf/sample.cbz", "SAMPLE.cbz") }
+        assertEquals(FileProblem.Kind.NOT_RENAMED to "sample.cbz", e.kind to e.name)
+        assertEquals(listOf("/net/s1/Shelf/sample.cbz"), held.paths())
+        // Another name found is still another item.
+        held.add("/net/s1/Shelf/Other.cbz")
+        assertThrows(FileWork.NameTaken::class.java) { transfer.rename("/net/s1/Shelf/sample.cbz", "OTHER.cbz") }
+        assertEquals(listOf("/net/s1/Shelf/Other.cbz", "/net/s1/Shelf/sample.cbz"), held.paths())
+    }
+
+    @Test
+    fun aChangeOfCaseOnAShareGoesByItsListing() {
+        write(File(shareDir, "Shelf/a.cbz"), 10)
+        write(File(shareDir, "Series/001.cbz"), 10)
+        val asked = ArrayList<String>()
+        val heard = object : FileSpace by ShareSpace("s1") {
+            override fun stat(path: String) = ShareSpace("s1").stat(path).also { asked += Transfer.nameOf(path) }
+        }
+        val transfer = Transfer(spaceOf = { heard })
+        assertEquals("/net/s1/Shelf/A.cbz", transfer.rename("/net/s1/Shelf/a.cbz", "A.cbz"))
+        assertEquals("/net/s1/SERIES", transfer.rename("/net/s1/Series", "SERIES"))
+        assertEquals(listOf("A.cbz"), names(File(shareDir, "Shelf")))
+        assertEquals(listOf("SERIES", "Shelf"), names(shareDir))
+        assertEquals(listOf("001.cbz"), names(File(shareDir, "SERIES")))
+        // Only side names are looked up.
+        assertTrue("$asked", asked.isNotEmpty() && asked.all(Transfer::isSideName))
+        // A server that keeps names in small letters: not renamed, and said.
+        val small = Memory(ignoreCase = true, kept = { it.lowercase() }).apply { add("/net/s1/a.cbz") }
+        val e = assertThrows(FileProblem::class.java) { Transfer(spaceOf = { small }).rename("/net/s1/a.cbz", "A.cbz") }
+        assertEquals(FileProblem.Kind.NOT_RENAMED to "a.cbz", e.kind to e.name)
+        assertEquals(listOf("/net/s1/a.cbz"), small.paths())
+    }
+
+    /** Some servers list a letter's accent as a character of its own. */
+    @Test
+    fun aChangeOfCaseHoldsWhereAccentsAreListedApart() {
+        val apart = Memory(ignoreCase = true, kept = { Normalizer.normalize(it, Normalizer.Form.NFD) }).apply { add("/net/s1/caf\u00e9.cbz") }
+        assertEquals("/net/s1/Caf\u00e9.cbz", Transfer(spaceOf = { apart }).rename("/net/s1/caf\u00e9.cbz", "Caf\u00e9.cbz"))
+        assertEquals(listOf("/net/s1/Cafe\u0301.cbz"), apart.paths())
+    }
+
+    @Test
+    fun aFolderOnTheDeviceChangesCaseWithWhatItHolds() {
+        val book = write(File(device, "Shelf/Series/001.cbz"), 10)
+        assertEquals(p("Shelf/SERIES"), Transfer().rename(p("Shelf/Series"), "SERIES"))
+        assertEquals(p("Shelf/Series"), Transfer().rename(p("Shelf/SERIES"), "Series"))
+        assertEquals(listOf("Series"), names(File(device, "Shelf")))
+        assertArrayEquals(book, File(device, "Shelf/Series/001.cbz").readBytes())
     }
 
     @Test

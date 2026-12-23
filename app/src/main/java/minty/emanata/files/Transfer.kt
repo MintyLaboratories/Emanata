@@ -119,8 +119,7 @@ class Transfer(
 
     /**
      * Renames [path] to [name] in its folder; where the item ended up. A change of case only
-     * goes through a side name, as storage that ignores case finds the new name taken by
-     * the item itself; another item by that name fails it.
+     * goes through a side name ([changeCase]); another item by that name fails it.
      */
     fun rename(path: String, name: String): String = try {
         renameInPlace(path, name)
@@ -133,23 +132,33 @@ class Transfer(
         val dir = parentOf(path)
         val target = child(dir, name)
         val old = path.substring(dir.length + 1)
-        if (space.stat(target) == null) {
-            space.checkName(target)
-            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        if (name.equals(old, ignoreCase = true)) {
+            changeCase(space, path, dir, old, name)
             return target
         }
-        if (!name.equals(old, ignoreCase = true)) throw FileWork.NameTaken(name)
+        if (space.stat(target) != null) throw FileWork.NameTaken(name)
+        space.checkName(target)
+        if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+        return target
+    }
+
+    /**
+     * Renames [path], the item [old] in [dir], to [name], which differs from it in case only.
+     * Storage that ignores case finds the item itself by the new name, so only the folder's
+     * listing tells whether another has it ([FileSpace.renameByListing]). Where the item does not
+     * end up under the new name, it gets its old one back.
+     */
+    private fun changeCase(space: FileSpace, path: String, dir: String, old: String, name: String) {
+        // On storage that tells case apart, another item.
+        if (space.list(dir).any { it.name != old && it.name.equals(name, ignoreCase = true) }) throw FileWork.NameTaken(name)
         val side = sideName(space, dir, old, OLD)
         if (!space.rename(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
-            // Still there: another item, on storage that tells case apart.
-            if (space.stat(target) != null) throw FileWork.NameTaken(name)
-            if (!space.rename(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameByListing(side, child(dir, name))) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
-            runCatching { space.rename(side, path) }
+            runCatching { space.renameByListing(side, path) }
             throw e
         }
-        return target
     }
 
     /** Deletes what was copied to [target] from the source, deepest first, each file only while it is as it was, each folder once emptied. */

@@ -10,6 +10,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.file.Files
+import java.text.Normalizer
 
 /**
  * A file or folder as a [FileSpace] finds it: a folder's size is 0, a file's -1 when
@@ -55,6 +56,13 @@ interface FileSpace {
      */
     fun rename(from: String, to: String): Boolean
 
+    /**
+     * Renames [from] to [to] in its folder, going by the folder's listing alone: storage that
+     * ignores case may go on finding an item by a name once looked up, after it moved away, and
+     * may then rename to that name without doing anything. False unless [to] is listed in the end.
+     */
+    fun renameByListing(from: String, to: String): Boolean = rename(from, to) && lists(to)
+
     /** Deletes the file or folder [path] with everything inside; a link inside goes itself, never what it points to. */
     fun delete(path: String)
 
@@ -84,6 +92,13 @@ interface FileSpace {
 
     /** False when [copy] is one request that canceling cannot stop part way. */
     val copyStops: Boolean get() = true
+}
+
+/** Whether the folder of [path] lists it, its accents in either form; true when the folder cannot be listed. */
+private fun FileSpace.lists(path: String): Boolean {
+    fun composed(name: String) = Normalizer.normalize(name, Normalizer.Form.NFC)
+    val name = composed(Transfer.nameOf(path))
+    return runCatching { list(Transfer.parentOf(path)) }.getOrNull()?.any { composed(it.name) == name } ?: true
 }
 
 /** The device's storage, through [File]. */
@@ -154,6 +169,15 @@ object DeviceSpace : FileSpace {
         // Across drives renameTo fails: copied instead. Elsewhere a failure is one.
         if (File(from).exists() && !target.exists() && driveOf(from) != driveOf(to)) return false
         throw failure(stopped(FileProblem.Kind.NOT_RENAMED, from), from, to)
+    }
+
+    /** Never asks for [to]: an item listed by that name in any case fails it, as this storage may write over it. */
+    override fun renameByListing(from: String, to: String): Boolean {
+        val target = File(to)
+        val own = File(from).name
+        if (target.parentFile?.list()?.any { it != own && it.equals(target.name, ignoreCase = true) } == true) throw FileWork.NameTaken(target.name)
+        if (!File(from).renameTo(target)) throw failure(stopped(FileProblem.Kind.NOT_RENAMED, from), from, to)
+        return lists(to)
     }
 
     override fun delete(path: String) {

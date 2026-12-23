@@ -4,6 +4,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -11,7 +12,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.IOException
 
-/** Changes the device's storage refuses say when the folder is read-only, as an SD card's before Android 11. */
+/** Changes the device's storage refuses say when the folder is read-only, as an SD card's before Android 11; renaming by the folder's listing. */
 class DeviceSpaceTest {
 
     @get:Rule
@@ -50,6 +51,19 @@ class DeviceSpaceTest {
         } finally {
             dir.setWritable(true)
         }
+    }
+
+    @Test
+    fun renamingByTheListingTakesANameInAnyCaseForTaken() {
+        val dir = tmp.newFolder()
+        val book = File(dir, "a.cbz").apply { writeText("a") }
+        val other = File(dir, "Other.cbz").apply { writeText("o") }
+        assertThrows(FileWork.NameTaken::class.java) { DeviceSpace.renameByListing(book.path, File(dir, "OTHER.cbz").path) }
+        assertEquals("a" to "o", book.readText() to other.readText())
+        assertTrue(DeviceSpace.renameByListing(book.path, File(dir, "b.cbz").path))
+        assertEquals(listOf("Other.cbz", "b.cbz"), dir.list()!!.sorted())
+        val gone = assertThrows(FileProblem::class.java) { DeviceSpace.renameByListing(book.path, File(dir, "c.cbz").path) }
+        assertEquals(FileProblem.Kind.NOT_RENAMED to "a.cbz", gone.kind to gone.name)
     }
 
     @Test

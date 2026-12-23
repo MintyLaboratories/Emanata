@@ -35,6 +35,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
+import kotlin.random.Random
 
 /**
  * Debug builds only: checks compaction on the device, in the app's own process (its
@@ -139,16 +140,41 @@ class CompactCheckService : Service() {
         log("lossy jxl ${lossy.size} (original profile ${info?.originalProfile}) -> ${lossyBack?.ext} ${lossyBack?.bytes?.size}, reencoded ${lossyBack?.reencoded}")
         val jpegBack = jxl?.let { LibJxl.reconstruct(pages.compact(it.bytes)?.bytes ?: it.bytes) }
         log("repack keeps the JPEG: ${jpegBack?.contentEquals(jpeg)}")
+
+        for (inGray in listOf(false, true)) lossless(picture(2000, 3000, inGray, alpha = false))
     }
 
+    /** What libjxl's faster-decoding tier costs and gains on a lossless page. */
+    private fun lossless(page: Bitmap) {
+        val pixels = PageWork.reduced(AndroidImages.decode(compress(page, Bitmap.CompressFormat.PNG, 100)) ?: return log("page not decoded"))
+        val files = listOf(0, PageWork.TIER_LOSSLESS).map { tier ->
+            tier to (LibJxl.encode(pixels.data, pixels.width, pixels.height, pixels.channels, 8, null, PageWork.EFFORT_LOSSLESS, tier) ?: return log("lossless tier $tier failed"))
+        }
+        val times = files.map { LongArray(DECODES) }
+        var same = true
+        for (n in 0 until DECODES) {
+            files.forEachIndexed { i, (_, jxl) ->
+                val t = System.nanoTime()
+                val back = LibJxl.decode(jxl, pixels.channels, 8)
+                times[i][n] = ms(t)
+                same = same && back.contentEquals(pixels.data)
+            }
+        }
+        val sizes = files.withIndex().joinToString { (i, f) -> "tier ${f.first} ${f.second.size} bytes in ${times[i].sorted()[DECODES / 2]} ms" }
+        log("lossless ${pixels.width}x${pixels.height}x${pixels.channels}, decoded on one thread: $sizes; same pixels: $same")
+    }
+
+    /** A made-up page: slopes under a grain of 2 levels each way, as a scan has. */
     private fun picture(width: Int, height: Int, gray: Boolean, alpha: Boolean): Bitmap {
+        val grain = Random(1)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val row = IntArray(width)
         for (y in 0 until height) {
             for (x in 0 until width) {
-                val v = (x * 255 / width + y * 64 / height) and 0xFF
+                val g = grain.nextInt(-2, 3)
+                val v = (((x * 255 / width + y * 64 / height) and 0xFF) + g).coerceIn(0, 255)
                 val a = if (alpha) (y * 255 / height) else 255
-                row[x] = if (gray) Color.argb(a, v, v, v) else Color.argb(a, v, (y * 255 / height), ((x + y) / 7) and 0xFF)
+                row[x] = if (gray) Color.argb(a, v, v, v) else Color.argb(a, v, (y * 255 / height + g).coerceIn(0, 255), ((((x + y) / 7) and 0xFF) + g).coerceIn(0, 255))
             }
             bitmap.setPixels(row, 0, width, 0, y, width, 1)
         }
@@ -307,6 +333,9 @@ class CompactCheckService : Service() {
 
     private companion object {
         const val TAG = "CompactCheck"
+
+        /** Timed decodes of each file. */
+        private const val DECODES = 5
         private const val LOG_EVERY_MS = 5_000L
         private const val POLL_MS = 100L
         const val CHANNEL = "compact_check"

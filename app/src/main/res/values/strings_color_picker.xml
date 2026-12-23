@@ -5,7 +5,7 @@
     <string name="color_picker_offered">Recent and theme colors</string>
     <string name="color_picker_hex">Hex code</string>
     <string name="color_picker_hex_helper">Like #4F46E5 or #F0A</string>
-    <string name="color_picker_hex_error">Use 6 hex digits (0–9, A–F), like #4F46E5</string>
+    <string name="color_picker_hex_error">Use 6 or 3 hex digits (0–9, A–F), like #4F46E5 or #F0A</string>
     <string name="color_picker_selected">Selected</string>
     <string name="color_picker_contrast">Contrast %1$s:1</string>
     <string name="color_picker_contrast_low">Contrast %1$s:1, low</string>

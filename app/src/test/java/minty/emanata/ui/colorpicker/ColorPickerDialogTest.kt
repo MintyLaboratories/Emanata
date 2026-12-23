@@ -108,7 +108,7 @@ class ColorPickerDialogTest {
     fun aBadCharacterIsFlaggedAndOkKeepsTheDialogOpen() {
         open()
         hex().text = "#12G"
-        assertEquals("Use 6 hex digits (0–9, A–F), like #4F46E5", hexLayout().error)
+        assertEquals("Use 6 or 3 hex digits (0–9, A–F), like #4F46E5 or #F0A", hexLayout().error)
         assertEquals(indigo, swatches().color)
         ok()
         assertNotNull(shown())

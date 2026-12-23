@@ -1,9 +1,11 @@
 package minty.emanata.ui
 
 import android.Manifest
+import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.graphics.drawable.BitmapDrawable
+import android.os.Bundle
 import android.os.Environment
 import android.os.Looper
 import android.view.View
@@ -578,12 +580,47 @@ class ListActivitySearchTest {
         val picked = setOf(book.name, inner[1].name, inner[2].name)
         fun selected() = controller.get().selection.entries.map { it.name }.toSet()
         assertEquals(picked, selected())
+        // Held from the start: a screen made anew may search before the test has it.
+        context.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityCreated(activity: Activity, state: Bundle?) = (activity as? ListActivity)?.holdSearch() ?: Unit
+            override fun onActivityStarted(activity: Activity) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivityStopped(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
         controller.recreate()
         // Turned again before its subfolders are searched.
         controller.recreate()
+        fun bar() = controller.get().findViewById<MaterialToolbar>(R.id.selection_bar)
+        fun move() = controller.get().findViewById<View>(R.id.selection_move)
+        fun count(n: Int) = context.resources.getQuantityString(R.plurals.selected_count, n, n)
         controller.get().settle()
+        // All count, and nothing is done to a part of them.
+        assertEquals(setOf(book.name), selected())
+        assertEquals(View.VISIBLE, bar().visibility)
+        assertEquals(count(3), bar().title)
+        assertEquals(context.getString(R.string.selection_waiting), bar().subtitle)
+        assertFalse(move().isEnabled)
+        move().performClick()
+        assertEquals(count(3), bar().title)
+        // With the one listed let go, a tap still selects.
+        fun tapBook() = controller.get().findViewById<RecyclerView>(R.id.recycler).run {
+            val at = (adapter as BookAdapter).positionOf(book.absolutePath)
+            idleUntil("the row laid out") { findViewHolderForAdapterPosition(at) != null }
+            findViewHolderForAdapterPosition(at)!!.itemView.performClick()
+        }
+        tapBook()
+        assertEquals(count(2), bar().title)
+        tapBook()
+        assertEquals(count(3), bar().title)
+        assertNull(shadowOf(controller.get()).nextStartedActivity)
+        searchGo.countDown()
         searched()
         assertEquals(picked, selected())
+        assertEquals(count(3), bar().title)
+        assertTrue(move().isEnabled)
     }
 
     @Test

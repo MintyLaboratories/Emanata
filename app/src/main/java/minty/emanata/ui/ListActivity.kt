@@ -1886,7 +1886,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         shown.addAll(passing.sortedWith(comparator).map { withFacts(it, hidden) })
         // What is still listed stays selected, as listed now.
         val selecting = selection.active
-        selection.retain(shown, more = moreToList())
+        if (listing > 0) selection.retain(shown, more = moreToList())
         filterChip.visibility = if (filter.isActive) View.VISIBLE else View.GONE
         if (resort) scheduleFacts(sort.keys + filter.keys)
         adapter.titlePrefix = setPrefix.takeIf { mode == TAB_BROWSE && query.isBlank() }
@@ -2257,7 +2257,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         SelectionActions.Bar.MORE -> R.id.selection_more
     }
 
-    /** The bar as it applies to the selection in this tab. */
+    /** The bar as it applies to the selection in this tab; all off until everything selected is listed. */
     private fun barState(): SelectionActions.BarState = SelectionActions.bar(
         bookmarks = mode == TAB_BOOKMARKS,
         entries = selection.entries,
@@ -2265,7 +2265,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         copyable = ::canCopy,
         shareable = ::canShare,
         more = moreItems()
-    )
+    ).let { if (selection.waiting) it.copy(enabled = emptySet()) else it }
 
     /** The ⋮ menu's items for the selection, in the order Settings gives. */
     private fun moreItems(): List<MoreAction> = SelectionActions.more(
@@ -2287,7 +2287,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (active) {
             val n = selection.size
             selectionBar.title = resources.getQuantityString(R.plurals.selected_count, n, n)
-            selectionBar.subtitle = selection.totalSize { folderSizes[it.path] }?.let { FileUtils.formatSize(this, it) }
+            selectionBar.subtitle =
+                if (selection.waiting) getString(R.string.selection_waiting)
+                else selection.totalSize { folderSizes[it.path] }?.let { FileUtils.formatSize(this, it) }
             labelBar(state!!.unfavorite)
             for ((bar, view) in barViews) {
                 view.visibility = if (bar in state.shown) View.VISIBLE else View.GONE
@@ -2307,7 +2309,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun updateFab(state: SelectionActions.BarState? = null) {
         val bar = state ?: SelectionActions.BarState(emptySet(), emptySet(), false)
         // Shown in an empty folder too: the button never comes and goes with the list.
-        val shows = SelectionActions.fab(selection.size, prefs.listQuickFab, prefs.fabOne, prefs.fabMany, bar)
+        val shows = if (selection.waiting) null else SelectionActions.fab(selection.size, prefs.listQuickFab, prefs.fabOne, prefs.fabMany, bar)
         fabShows = shows
         if (shows != SelectionActions.Fab.GRID_LIST) viewRing.close()
         // Only the grid/list button opens the view ring; TalkBack names what its long press does.
@@ -2451,11 +2453,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Runs bar button [bar] on the selection. Move and Copy pick it all up at once, Delete
      * asks once for all (in Bookmarks it removes the bookmarks), Share is one share action;
-     * the selection ends as each goes ahead.
+     * the selection ends as each goes ahead. Nothing runs on a part of it ([Selection.waiting]).
      */
     private fun onBarAction(bar: SelectionActions.Bar) {
         val entries = selection.entries
-        if (entries.isEmpty()) return
+        if (entries.isEmpty() || selection.waiting) return
         when (bar) {
             SelectionActions.Bar.MOVE, SelectionActions.Bar.COPY -> {
                 endSelection()
@@ -3839,8 +3841,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** True when the search takes in subfolders: "search subfolders" is on, in Browse, with a text long enough. */
     private fun searchesSubfolders(): Boolean = prefs.deepSearch && mode == TAB_BROWSE && query.trim().length >= 2
 
-    /** True before the first listing, and until the search open, or about to open again, has looked through the subfolders. */
-    private fun moreToList(): Boolean = listing == 0 || deepResults == null && (searchToReopen != null || searchesSubfolders())
+    /** True until the search open, or about to open again, has looked through the subfolders. */
+    private fun moreToList(): Boolean = deepResults == null && (searchToReopen != null || searchesSubfolders())
 
     /** Finds the matches for a text below a folder (blocking); tests stand in a held one. */
     internal var searchBelow: (root: File, text: String, alive: () -> Boolean) -> List<BookEntry> = ::deepSearch

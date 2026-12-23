@@ -12,29 +12,33 @@ import minty.emanata.util.Formats
 class Selection {
     private val items = LinkedHashMap<String, BookEntry>()
 
-    /** Rows to select once listed again, as after the screen was made anew. */
+    /** Rows to select once anything is listed again, as after the screen was made anew. */
+    private var restored: Set<String> = emptySet()
+
+    /** Rows selected that the listing under way has yet to show. */
     private var pending: Set<String> = emptySet()
 
+    /** The items selected, less those still to be listed ([waiting]). */
     val entries: List<BookEntry> get() = items.values.toList()
 
-    val size: Int get() = items.size
+    /** How many are selected, those still to be listed too. */
+    val size: Int get() = items.size + pending.size
 
     /** True while anything is selected. */
-    val active: Boolean get() = items.isNotEmpty()
+    val active: Boolean get() = size > 0
+
+    /** True while some of what is selected is still to be listed: [entries] lacks it. */
+    val waiting: Boolean get() = pending.isNotEmpty()
 
     /** The rows selected, those not listed yet too, to [restore] later. */
-    val keys: List<String> get() = (items.keys + pending).toList()
+    val keys: List<String> get() = (items.keys + pending + restored).toList()
 
     operator fun contains(entry: BookEntry): Boolean = RowChanges.keyOf(entry) in items
 
     /** Selects [entry], or lets it go when it was; true when it is selected now. */
     fun toggle(entry: BookEntry): Boolean {
         val key = RowChanges.keyOf(entry)
-        if (items.remove(key) != null) {
-            // The last one let go ends the selection, rows not listed yet included.
-            if (items.isEmpty()) pending = emptySet()
-            return false
-        }
+        if (items.remove(key) != null) return false
         items[key] = entry
         return true
     }
@@ -47,11 +51,12 @@ class Selection {
     fun clear() {
         items.clear()
         pending = emptySet()
+        restored = emptySet()
     }
 
-    /** Selects the rows [keys] as soon as they are listed ([retain]). */
+    /** Selects the rows [keys] with the next listing ([retain]); until then nothing counts as selected. */
     fun restore(keys: Collection<String>) {
-        pending = keys.toSet()
+        restored = keys.toSet()
     }
 
     /**
@@ -63,8 +68,10 @@ class Selection {
         val now = listed.associateBy { RowChanges.keyOf(it) }
         val kept = LinkedHashMap<String, BookEntry>()
         for (key in items.keys) now[key]?.let { kept[key] = it }
-        for (key in pending) now[key]?.let { kept.getOrPut(key) { it } }
-        pending = if (more) pending - kept.keys else emptySet()
+        val due = pending + restored
+        for (key in due) now[key]?.let { kept.getOrPut(key) { it } }
+        pending = if (more) due - kept.keys else emptySet()
+        restored = emptySet()
         items.clear()
         items.putAll(kept)
     }

@@ -9,6 +9,7 @@ Long-press an item in Browse, Favorites, History or Bookmarks to select it. Its 
 - While selecting, a tap selects or lets go of an item instead of opening it.
 - Letting go of the last one, **X** or Back leaves selection.
 - The toolbar gives way to **n selected** with their total size (when every size is known) and **Select all**.
+- After the device is turned during a [subfolder search](library.md#search), the actions stay off until everything selected is found again.
 
 ### Action bar
 

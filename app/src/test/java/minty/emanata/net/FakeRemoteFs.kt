@@ -53,6 +53,14 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         return block().also { step(what, true) }
     }
 
+    /** The longest name files can be given, in bytes. */
+    @Volatile
+    var nameBytes = Int.MAX_VALUE
+
+    private fun checkName(path: String) {
+        if (path.substringAfterLast('/').toByteArray().size > nameBytes) throw java.io.IOException("Name too long: $path")
+    }
+
     /** Fails each write after this many bytes as a dropped network would, going [offline]; never when negative. */
     @Volatile
     var dropWritesAfter = -1L
@@ -161,6 +169,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun create(path: String, input: java.io.InputStream, length: Long) = stepped("create $path") {
         checkWrite(Change.CREATE)
+        checkName(path)
         val f = at(path)
         if (!f.createNewFile()) throw ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
         val limit = dropWritesAfter
@@ -182,6 +191,7 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
 
     override fun rename(from: String, to: String) = stepped("rename $from $to") {
         checkWrite(Change.RENAME)
+        checkName(to)
         if (at(to).exists()) throw ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $to")
         if (!at(from).renameTo(at(to))) throw java.io.IOException("Could not rename $from")
     }

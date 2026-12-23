@@ -358,6 +358,30 @@ class ShareUploadTest {
         assertTrue(journal.entries().isEmpty())
     }
 
+    /** What sets a book aside needs a longer name than the book has: tried first, for every longer book. */
+    @Test
+    fun aNameTooLongToSetTheBookAsideIsKnownBeforehand() {
+        fake.nameBytes = 255
+        val upload = upload()
+        val made = ArrayList<String>()
+        fake.step = { what, done -> if (done && what.startsWith("create")) made += what }
+        assertTrue(upload.check(SHELF, "あ".repeat(76) + ".cbz", 7_000, replaces = true))
+        assertTrue(upload.check(SHELF, "Book.cbz", 7_000, replaces = true))
+        assertEquals("a shorter name is not tried", 1, made.size)
+        assertThrows(java.io.IOException::class.java) { upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000, replaces = true) }
+        assertEquals(2, made.size)
+        // Beside the book it fits.
+        assertTrue(upload.check(SHELF, "あ".repeat(77) + ".cbz", 7_000))
+        assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
+        assertTrue(journal.entries().isEmpty())
+        // As long as the name it is then set aside under.
+        val name = "あ".repeat(76) + ".cbz"
+        File(share, "Shelf/$name").writeBytes(old)
+        val over = Remotes.stat("$SHELF/$name")!!.let { ShareUpload.Original(it.size, it.modified) }
+        upload.stage(local, SHELF, name).commit(over)
+        assertArrayEquals(new, bytes(name))
+    }
+
     @Test
     fun aFolderIsTriedOnce() {
         val upload = upload()

@@ -298,12 +298,14 @@ class Transfer(
         /** True when [name] may be a side name ([sweep]): cheap, for listings. */
         fun isSideName(name: String): Boolean = name.startsWith('.') && (name.endsWith(".$PART") || name.endsWith(".$OLD") || name.endsWith(".$KEPT"))
 
+        /** [name]'s side name of [kind], made at [stamp]. */
+        internal fun sideName(name: String, kind: String, stamp: String): String = ".$name.$stamp.$kind"
+
         /** A name for [name]'s copy under way or its setting aside in [dir], hidden, free in [space], and kept from [sweep] until [release]. */
         internal fun claimSideName(space: FileSpace, dir: String, name: String, kind: String, stamp: String): String {
-            val stem = ".$name.$stamp"
             var i = 0
             while (true) {
-                val path = child(dir, if (i == 0) "$stem.$kind" else "$stem-$i.$kind")
+                val path = child(dir, sideName(name, kind, if (i == 0) stamp else "$stamp-$i"))
                 if (space.stat(path) == null) {
                     synchronized(inUse) { inUse += path }
                     return path

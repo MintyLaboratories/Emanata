@@ -665,6 +665,26 @@ class FileJobsShareTest {
         assertEquals(listOf(name), names())
     }
 
+    /** Too long to be set aside under: known before anything is fetched, though a book before it fits. */
+    @Test
+    fun aNameTooLongToReplaceIsKnownBeforeAnythingIsFetched() {
+        fake.nameBytes = 255
+        val first = book("Book.cbz")
+        val long = book("あ".repeat(77) + ".cbz")
+        val before = on("あ".repeat(77) + ".cbz").readBytes()
+        idOf(long)
+        val opened = ArrayList<String>()
+        fake.step = { what, done -> if (done && what.startsWith("create") && "あ" in what) opened += what }
+        val outcome = run(first, long, inPlace = true) as FileWork.Outcome.Failed
+        assertEquals(1, outcome.done)
+        assertEquals("only the empty file", 1, opened.size)
+        assertArrayEquals(before, on("あ".repeat(77) + ".cbz").readBytes())
+        assertEquals(2, names().size)
+        assertEquals(emptyList<String>(), converted())
+        assertTidy()
+        assertEquals(1, (run(long) as FileWork.Outcome.Done).count)
+    }
+
     @Test
     fun progressGrowsFromFetchToUpload() {
         val path = book("Book.cbz")

@@ -85,7 +85,7 @@ class BookDelivery(
         val dir = Transfer.parentOf(book)
         refused[dir]?.let { throw it }
         val deletable = try {
-            upload.check(dir, Transfer.nameOf(book), bytes.coerceAtLeast(0))
+            upload.check(dir, Transfer.nameOf(book), bytes.coerceAtLeast(0), replaces = inPlace && isOver(book))
         } catch (e: IOException) {
             if (e is ChangeRefused && e.why == ChangeRefused.Why.READ_ONLY || e is RemoteException && e.reason == RemoteException.Reason.DENIED) refused[dir] = e
             throw e
@@ -136,7 +136,7 @@ class BookDelivery(
         staged = null
         val dir = Transfer.parentOf(book)
         val name = Transfer.nameOf(book)
-        val over = inPlace && Formats.ext(name) in Formats.ZIP
+        val over = inPlace && isOver(book)
         val taken = if (over) HashSet() else FileSpaces.of(dir).list(dir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
         fun free() = FlatNames.output(name, suffix) { it.lowercase(Locale.ROOT) in taken }
         val staged = upload.stage(made, dir, if (over) name else free()).also { this.staged = it }
@@ -169,6 +169,9 @@ class BookDelivery(
             hears.stoppable(true)
         }
     }
+
+    /** Whether the new file of [book], in its place, takes its very name: a ZIP book's does. */
+    private fun isOver(book: String): Boolean = Formats.ext(Transfer.nameOf(book)) in Formats.ZIP
 
     /** Deletes [book], whose new file is in place beside it, unless it is no longer [original]; true when it is gone. */
     private fun remove(book: String, original: ShareUpload.Original): Boolean {

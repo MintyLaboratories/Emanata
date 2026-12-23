@@ -32,20 +32,32 @@ class ShareUpload(
     /** A book on a share as it was when it was read, its CRC-32 where known: the one a new file may replace. */
     data class Original(val size: Long, val modified: Long, val crc: Long? = null)
 
-    /** The folders [check] tried, and whether they let files be deleted. */
-    private val deletes = HashMap<String, Boolean>()
+    /** A folder [check] tried: whether it lets files be deleted, and the longest name tried there, in characters and in bytes. */
+    private class Tried(val deletes: Boolean, val chars: Int, val bytes: Int)
+
+    /** The folders [check] tried. */
+    private val folders = HashMap<String, Tried>()
 
     /**
      * Fails when folder [dir] would not take a book [name] of [bytes], before anything is read
      * or converted for it: once per folder, an empty file is made there, renamed and deleted,
-     * and leftovers of earlier uploads are put right. True when files there can be deleted too,
-     * which replacing a book takes.
+     * and leftovers of earlier uploads are put right. With [replaces] that file gets a name as
+     * long as the book there is set aside under, and is made again for a longer one. True when
+     * files there can be deleted too, which replacing a book takes.
      */
-    fun check(dir: String, name: String, bytes: Long): Boolean {
+    fun check(dir: String, name: String, bytes: Long, replaces: Boolean = false): Boolean {
         val space = spaceOf(dir)
-        val deletable = deletes.getOrPut(dir) {
-            recover(journal, space, dir, now = now())
-            probe(space, dir, name)
+        val renamed = if (replaces) asLongAsAside(name) else name
+        val nameBytes = renamed.toByteArray().size
+        val before = folders[dir]
+        if (before == null) recover(journal, space, dir, now = now())
+        val fits = before != null && (!replaces || !before.deletes || renamed.length <= before.chars && nameBytes <= before.bytes)
+        val deletable = if (fits) {
+            before.deletes
+        } else {
+            probe(space, dir, name, renamed).also {
+                folders[dir] = Tried(it, maxOf(renamed.length, before?.chars ?: 0), maxOf(nameBytes, before?.bytes ?: 0))
+            }
         }
         val free = try {
             space.free(dir)
@@ -60,11 +72,18 @@ class ShareUpload(
         return deletable
     }
 
-    private fun probe(space: FileSpace, dir: String, name: String): Boolean {
+    /** [name] made as long, with [HiddenNames.UPLOAD], as the name [Staged.commit] sets it aside under. */
+    private fun asLongAsAside(name: String): String {
+        val more = Transfer.sideName(name, Transfer.KEPT, now().toString(36)).length - HiddenNames.UPLOAD.length - name.length
+        val stem = name.substringBeforeLast('.')
+        return stem + "-".repeat(more) + name.removePrefix(stem)
+    }
+
+    private fun probe(space: FileSpace, dir: String, name: String, renamed: String): Boolean {
         val made = create(space, dir, name, UploadJournal.Content.EMPTY) { path -> space.create(path, ByteArray(0).inputStream(), 0, 0) }
         var moved: UploadJournal.Entry? = null
         try {
-            val second = claim(space, dir, name, UploadJournal.Content.EMPTY).also { moved = it }
+            val second = claim(space, dir, renamed, UploadJournal.Content.EMPTY).also { moved = it }
             if (!space.rename(made.part, second.part)) throw IOException("Could not rename ${made.part}")
             drop(made)
             return try {
@@ -164,7 +183,7 @@ class ShareUpload(
                 return target
             }
             val aside = try {
-                if (deletes[dir] == false) throw ChangeRefused(ChangeRefused.Why.NO_DELETE)
+                if (folders[dir]?.deletes == false) throw ChangeRefused(ChangeRefused.Why.NO_DELETE)
                 checkOriginal(target, over, name)
                 checkSize(space, entry.part, entry.content.length, name)
                 Transfer.claimSideName(space, dir, name, Transfer.KEPT, now().toString(36))

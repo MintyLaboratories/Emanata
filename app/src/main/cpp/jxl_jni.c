@@ -1,5 +1,5 @@
 // JNI binding over libjxl for minty.emanata.compact.LibJxl: lossless JPEG
-// transcoding and the JPEG's reconstruction, lossless encoding of pixels, decoding,
+// transcoding and the JPEG's reconstruction, lossless encoding of pixels, lossy encoding of a bitmap, decoding,
 // rectangles of an image decoded into a bitmap, and what a file's header tells. libjxl
 // is not built here: jxl-coder ships it whole (libjxl.so, exporting the public C API),
 // so it is opened at run time and compiled against the headers of the same release
@@ -21,6 +21,7 @@
 #include <jxl/encode.h>
 #include <jxl/parallel_runner.h>
 
+#include "jxl_lossy.h"
 #include "jxl_page.h"
 #include "jxl_runner.h"
 
@@ -447,9 +448,10 @@ EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nDecode(JNIEnv * env
 }
 
 // `pixels` (`channels` interleaved samples of `bits`, 8 or 16 little-endian; 2 and 4 with
-// alpha last) as a lossless JPEG XL at `effort`, in `profile` (nProfile's), else sRGB; null when it fails.
+// alpha last) as a lossless JPEG XL at `effort` and faster-decoding tier `tier` (0-4), in `profile`
+// (nProfile's), else sRGB; null when it fails.
 EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nEncode(
-    JNIEnv * env, jclass clazz, jbyteArray pixels, jint width, jint height, jint channels, jint bits, jbyteArray profile, jint effort)
+    JNIEnv * env, jclass clazz, jbyteArray pixels, jint width, jint height, jint channels, jint bits, jbyteArray profile, jint effort, jint tier)
 {
     (void)clazz;
     if (!ready() || width <= 0 || height <= 0 || channels < 1 || channels > 4 || (bits != 8 && bits != 16)) {
@@ -504,6 +506,7 @@ EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nEncode(
         const JxlPixelFormat format = { (uint32_t)channels, bits == 16 ? JXL_TYPE_UINT16 : JXL_TYPE_UINT8, JXL_LITTLE_ENDIAN, 0 };
         ok = settings != NULL && J(JxlEncoderSetFrameLossless)(settings, JXL_TRUE) == JXL_ENC_SUCCESS &&
              J(JxlEncoderFrameSettingsSetOption)(settings, JXL_ENC_FRAME_SETTING_EFFORT, effort) == JXL_ENC_SUCCESS &&
+             J(JxlEncoderFrameSettingsSetOption)(settings, JXL_ENC_FRAME_SETTING_DECODING_SPEED, tier) == JXL_ENC_SUCCESS &&
              J(JxlEncoderAddImageFrame)(settings, &format, in.data, in.size) == JXL_ENC_SUCCESS;
     }
     if (ok) {
@@ -518,6 +521,51 @@ EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nEncode(
     }
     free(out.data);
     return result;
+}
+
+// Locks `bitmap`, RGBA_8888, as an image to read; false when it is another kind or gone.
+static int lockImage(JNIEnv * env, jobject bitmap, jl_image * image)
+{
+    AndroidBitmapInfo info;
+    void * pixels = NULL;
+    if (AndroidBitmap_getInfo(env, bitmap, &info) != ANDROID_BITMAP_RESULT_SUCCESS || info.format != ANDROID_BITMAP_FORMAT_RGBA_8888 ||
+        AndroidBitmap_lockPixels(env, bitmap, &pixels) != ANDROID_BITMAP_RESULT_SUCCESS) {
+        return 0;
+    }
+    image->pixels = pixels;
+    image->width = info.width;
+    image->height = info.height;
+    image->stride = info.stride;
+    return 1;
+}
+
+// `bitmap`, opaque RGBA_8888, as a lossy JPEG XL (jl_encode); null when it fails.
+EXPORT jbyteArray JNICALL Java_minty_emanata_compact_LibJxl_nEncodeLossy(
+    JNIEnv * env, jclass clazz, jobject bitmap, jboolean gray, jint quality, jint effort, jint tier)
+{
+    (void)clazz;
+    jl_image image;
+    if (!lockImage(env, bitmap, &image)) return NULL;
+    size_t size = 0;
+    uint8_t * jxl = jl_encode(jl_coder(), &image, gray, (float)quality, effort, tier, &size);
+    AndroidBitmap_unlockPixels(env, bitmap);
+    jbyteArray result = jxl != NULL ? toJava(env, jxl, size) : NULL;
+    free(jxl);
+    return result;
+}
+
+// The mean difference of `jxl`'s decoded samples from those of `bitmap`, RGBA_8888 (jl_difference);
+// negative when it does not decode or is another size.
+EXPORT jdouble JNICALL Java_minty_emanata_compact_LibJxl_nDifference(JNIEnv * env, jclass clazz, jbyteArray jxl, jobject bitmap)
+{
+    (void)clazz;
+    jl_image image;
+    if (!lockImage(env, bitmap, &image)) return -1;
+    Input in = { 0 };
+    const double difference = borrow(env, jxl, &in) ? jl_difference(jl_coder(), (const uint8_t *)in.data, in.size, &image) : -1;
+    giveBack(env, &in);
+    AndroidBitmap_unlockPixels(env, bitmap);
+    return difference;
 }
 
 // Calls a Kotlin LibJxl.Stop's stop() from a page or region decode, on the thread that started it.

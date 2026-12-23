@@ -49,8 +49,8 @@ data class JxlInfo(
 }
 
 /**
- * What compaction needs of libjxl: the byte-exact JPEG transcode and its reverse,
- * lossless encoding, decoding, and a file's header. Samples are interleaved, 16-bit
+ * What making pages anew needs of libjxl: the byte-exact JPEG transcode and its reverse,
+ * lossless and lossy encoding, decoding, and a file's header. Samples are interleaved, 16-bit
  * ones little-endian. Every call is single-threaded and returns null when it fails. On
  * the device this is [LibJxl]; JVM tests stand in their own.
  */
@@ -80,9 +80,24 @@ interface JxlCodec {
 
     /**
      * Lossless JPEG XL of [pixels]: [channels] samples of [bits] per pixel (2 and 4 end
-     * with alpha), in [profile] ([JxlCodec.profile]), sRGB when null, at [effort] (1-9).
+     * with alpha), in [profile] ([JxlCodec.profile]), sRGB when null, at [effort] (1-9) and
+     * libjxl's faster-decoding [tier] (0-4: higher decodes faster and takes more space; no
+     * effect at effort 1).
      */
-    fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray?
+    fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int = 0): ByteArray?
+
+    /**
+     * Lossy JPEG XL of [page], ARGB_8888 taken as opaque and in sRGB: one gray channel with
+     * [gray], else color, at [quality] (1-99, libjxl's scale), [effort] (1-9) and
+     * faster-decoding [tier] (0-4). [LossyJxl] checks what it makes.
+     */
+    fun encodeLossy(page: Bitmap, gray: Boolean, quality: Int, effort: Int, tier: Int): ByteArray?
+
+    /**
+     * The mean difference of [jxl]'s color samples, decoded whole, from those of [page]
+     * (ARGB_8888), in levels of 255; null when it does not decode whole or is another size.
+     */
+    fun difference(jxl: ByteArray, page: Bitmap): Double?
 
     companion object {
         /** The first byte of a [profile] holding an ICC profile, which follows it (`PROFILE_ICC` in jxl_jni.c). */
@@ -130,8 +145,12 @@ object LibJxl : JxlCodec {
 
     override fun decode(jxl: ByteArray, channels: Int, bits: Int, srgb: Boolean): ByteArray? = nDecode(jxl, channels, bits, srgb)
 
-    override fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray? =
-        nEncode(pixels, width, height, channels, bits, profile, effort)
+    override fun encode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int): ByteArray? =
+        nEncode(pixels, width, height, channels, bits, profile, effort, tier)
+
+    override fun encodeLossy(page: Bitmap, gray: Boolean, quality: Int, effort: Int, tier: Int): ByteArray? = nEncodeLossy(page, gray, quality, effort, tier)
+
+    override fun difference(jxl: ByteArray, page: Bitmap): Double? = nDifference(jxl, page).takeIf { it >= 0 }
 
     /**
      * Decodes [jxl], shown [width] x [height], in sRGB into [out]: its rectangle [left]..[right]
@@ -230,5 +249,11 @@ object LibJxl : JxlCodec {
     ): Int
 
     @JvmStatic
-    private external fun nEncode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int): ByteArray?
+    private external fun nEncode(pixels: ByteArray, width: Int, height: Int, channels: Int, bits: Int, profile: ByteArray?, effort: Int, tier: Int): ByteArray?
+
+    @JvmStatic
+    private external fun nEncodeLossy(page: Bitmap, gray: Boolean, quality: Int, effort: Int, tier: Int): ByteArray?
+
+    @JvmStatic
+    private external fun nDifference(jxl: ByteArray, page: Bitmap): Double
 }

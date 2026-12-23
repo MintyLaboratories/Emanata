@@ -82,6 +82,7 @@ Unit tests: `./gradlew testDebugUnitTest` (JVM, Robolectric 4.18.1). A class run
 Native logic that needs no Android has host tests in `app/src/test/cpp`, built with CMake and a C compiler on Linux or WSL. They cover:
 
 - the JPEG XL thread pool,
+- the lossy JPEG XL encoder, only where pkg-config finds libjxl 0.12,
 - the GPU resampler's chunk order,
 - RCAS's plain C path,
 - libarchive's RAR readers on the CC0 RAR test files.

@@ -20,6 +20,7 @@ import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
+import minty.emanata.util.listed
 
 /**
  * The "Search sites" setting: a checkbox per site to offer it, its name and URL (a tap edits or
@@ -29,7 +30,7 @@ object SearchSitesDialog {
 
     /** The enabled sites' names, e.g. "AniList, Goodreads"; "None" without any. */
     fun summary(context: Context, prefs: Prefs): String =
-        prefs.searchSites.enabled.joinToString(", ") { it.name }.ifEmpty { context.getString(R.string.toolbar_buttons_none) }
+        prefs.searchSites.enabled.listed(context) { it.name }.ifEmpty { context.getString(R.string.toolbar_buttons_none) }
 
     /** Shows the setting; [onDismiss] runs when it closes. */
     fun show(context: Context, prefs: Prefs, onDismiss: () -> Unit = {}): AlertDialog {

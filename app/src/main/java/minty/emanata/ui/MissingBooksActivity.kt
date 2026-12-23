@@ -20,6 +20,7 @@ import minty.emanata.data.Crumbs
 import minty.emanata.data.MissingBooks
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.util.listed
 import java.io.File
 
 /**
@@ -88,7 +89,7 @@ class MissingBooksActivity : ThemedActivity() {
         progress.visibility = View.GONE
         val lines = ArrayList<String>()
         if (found.missing.isNotEmpty()) lines += resources.getQuantityString(R.plurals.missing_found, found.missing.size, found.missing.size)
-        if (!found.complete) lines += getString(R.string.missing_skipped, found.skipped.joinToString(", "))
+        if (!found.complete) lines += getString(R.string.missing_skipped, found.skipped.listed(this))
         summary.text = lines.joinToString("\n")
         summary.visibility = if (lines.isEmpty()) View.GONE else View.VISIBLE
         empty.setText(R.string.missing_none)

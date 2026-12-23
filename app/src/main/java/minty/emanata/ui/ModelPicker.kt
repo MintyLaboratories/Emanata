@@ -27,7 +27,8 @@ import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
-import java.text.NumberFormat
+import minty.emanata.util.Locales
+import minty.emanata.util.listed
 import java.util.EnumMap
 import kotlin.math.roundToInt
 
@@ -132,7 +133,7 @@ class ModelPicker(
         run.run()
     }
 
-    private fun stars(halves: Int): String = NumberFormat.getInstance().apply { maximumFractionDigits = 1 }.format(halves / 2.0)
+    private fun stars(halves: Int): String = Locales.decimal(context.resources, halves / 2.0, 1)
 
     /** What a screen reader says of rating [halves] under [label]. */
     private fun said(label: String, halves: Int): String =
@@ -238,8 +239,8 @@ class ModelPicker(
             if (row.models.isNotEmpty()) speedLine.visibility = if (halves == null) View.GONE else View.VISIBLE
             if (row.family) levelName.text = row.levelNames[level]
             val speedSaid = halves?.let { said(context.getString(R.string.ai_rating_speed), it) }
-            val levelSaid = if (row.family) "${context.getString(R.string.ai_model_level)} ${row.levelNames[level]}" else null
-            main.contentDescription = listOfNotNull(title, levelSaid, speedSaid).joinToString(", ")
+            val levelSaid = if (row.family) context.getString(R.string.ai_model_level_said, row.levelNames[level]) else null
+            main.contentDescription = listOfNotNull(title, levelSaid, speedSaid).listed(context)
             bindDetails()
         }
 

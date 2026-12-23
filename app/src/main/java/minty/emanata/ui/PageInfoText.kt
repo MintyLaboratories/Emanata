@@ -8,6 +8,7 @@ import minty.emanata.ai.PageClass
 import minty.emanata.ai.PageLimits
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.PageFormat
+import minty.emanata.util.listed
 
 /** Page info's words for a page's format, e.g. "AVIF, lossy, layered, 3 layers", and for what AI did with it. */
 object PageInfoText {
@@ -24,7 +25,7 @@ object PageInfoText {
         if (format.progressive) parts += context.getString(R.string.page_format_progressive)
         if (format.animated) parts += context.getString(R.string.page_format_animated)
         if (format.layers > 0) parts += context.resources.getQuantityString(R.plurals.page_format_layers, format.layers, format.layers)
-        return parts.joinToString(", ")
+        return parts.listed(context)
     }
 
     /** The format's usual name. */
@@ -50,32 +51,30 @@ object PageInfoText {
     fun ai(context: Context, note: AiNote): String {
         val lines = ArrayList<String>()
         note.percent?.let { pct ->
-            val how = note.pageClass?.takeIf { note.printed }?.let { context.getString(R.string.page_info_ai_printed, className(context, it)) }
+            val how = note.pageClass?.takeIf { note.printed }?.let { context.getString(printedAs(it)) }
                 ?: context.getString(R.string.page_info_ai_fit)
             lines += context.getString(R.string.page_info_ai_read, Math.round(pct).toInt(), how)
         }
-        if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.joinToString(", "))
+        if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.listed(context))
         val capMp = (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt()
-        if (note.half.isNotEmpty()) lines += context.getString(R.string.page_info_ai_half, capMp, note.half.joinToString(", "))
-        if (note.skipped.isNotEmpty()) lines += context.getString(R.string.page_info_ai_skipped, capMp, note.skipped.joinToString(", "))
+        if (note.half.isNotEmpty()) lines += context.getString(R.string.page_info_ai_half, capMp, note.half.listed(context))
+        if (note.skipped.isNotEmpty()) lines += context.getString(R.string.page_info_ai_skipped, capMp, note.skipped.listed(context))
         if (note.fallback.isNotEmpty() && note.fallbackName != null) {
-            lines += context.getString(R.string.page_info_ai_fallback, note.fallbackName, capMp, note.fallback.joinToString(", "))
+            lines += context.getString(R.string.page_info_ai_fallback, note.fallbackName, capMp, note.fallback.listed(context))
         }
-        if (note.shrunk.isNotEmpty()) lines += context.getString(R.string.page_info_ai_shrunk, capMp, note.shrunk.joinToString(", "))
+        if (note.shrunk.isNotEmpty()) lines += context.getString(R.string.page_info_ai_shrunk, capMp, note.shrunk.listed(context))
         note.why?.let(::plainReason)?.let { lines += context.getString(R.string.page_info_ai_plain, context.getString(it, capMp)) }
         if (lines.isEmpty()) lines += context.getString(R.string.page_info_ai_done)
         return lines.joinToString("\n")
     }
 
-    /** A page class's name, as in "printed size of a US comic". */
-    fun className(context: Context, c: PageClass): String = context.getString(
-        when (c) {
-            PageClass.MANGA -> R.string.page_class_manga
-            PageClass.WEB -> R.string.page_class_web
-            PageClass.FRANCO_BELGIAN -> R.string.page_class_album
-            PageClass.US -> R.string.page_class_us
-        }
-    )
+    /** That a page was read at its printed size as [c]: "printed size of a US comic". */
+    private fun printedAs(c: PageClass): Int = when (c) {
+        PageClass.MANGA -> R.string.page_info_ai_printed_manga
+        PageClass.WEB -> R.string.page_info_ai_printed_web
+        PageClass.FRANCO_BELGIAN -> R.string.page_info_ai_printed_album
+        PageClass.US -> R.string.page_info_ai_printed_us
+    }
 
     /** Why a page shows without AI, in words; null where the models not needed say it ([Fallback.UNNEEDED]). */
     private fun plainReason(why: Fallback): Int? = when (why) {

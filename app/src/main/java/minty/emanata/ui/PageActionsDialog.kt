@@ -5,6 +5,7 @@ import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
 import minty.emanata.data.PageAction
 import minty.emanata.data.Prefs
+import minty.emanata.util.listed
 
 /** The "Page menu" setting: which rows the reader's page long-press menu offers, and in what order ([OrderDialog]). */
 object PageActionsDialog {
@@ -27,7 +28,7 @@ object PageActionsDialog {
 
     /** The rows offered, in order, e.g. "Hide this page, Page info"; "None" without any. */
     fun summary(context: Context, prefs: Prefs): String =
-        prefs.pageActions.visible.joinToString(", ") { context.getString(labelOf(it)) }
+        prefs.pageActions.visible.listed(context) { context.getString(labelOf(it)) }
             .ifEmpty { context.getString(R.string.toolbar_buttons_none) }
 
     /** Shows the setting; [onDismiss] runs when it closes. */

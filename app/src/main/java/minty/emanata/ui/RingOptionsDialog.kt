@@ -5,6 +5,7 @@ import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.data.RingOption
+import minty.emanata.util.listed
 
 /**
  * The "View ring options" setting: a checkbox per action to put it on the ring, 3 to 6 in
@@ -16,7 +17,7 @@ object RingOptionsDialog {
     /** The options shown, in order, e.g. "Smaller, Larger, Details". */
     fun summary(context: Context, prefs: Prefs): String {
         val labels = RingLabels(context)
-        return prefs.ringOptions.visible.joinToString(", ") { labels.settingName(it) }
+        return prefs.ringOptions.visible.listed(context) { labels.settingName(it) }
     }
 
     /** Shows the setting; [onDismiss] runs when it closes. */

@@ -54,7 +54,7 @@ class AboutActivity : ThemedActivity() {
         }
         addRow(
             feedback, getString(R.string.about_submit_translation),
-            getString(R.string.about_submit_translation_summary, language)
+            getString(R.string.about_submit_translation_summary, locale.getDisplayName(locale))
         ) { open(Feedback.translationUrl(feedbackEnv(), locale.toLanguageTag(), language)) }
 
         val notices = findViewById<LinearLayout>(R.id.about_notices)

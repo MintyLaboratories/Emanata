@@ -17,6 +17,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
+import minty.emanata.util.listed
 
 /**
  * One tab's sort as a popup: "Sort by" and "Then by" side by side (stacked on
@@ -185,10 +186,7 @@ object SortDialog {
                 isEnabled = enabled
                 alpha = if (enabled) 1f else DISABLED_ALPHA
                 isSelected = selected
-                contentDescription = buildString {
-                    append(context.getString(label))
-                    if (level != null) append(", ").append(context.getString(directionOf(level)))
-                }
+                contentDescription = listOfNotNull(context.getString(label), level?.let { context.getString(directionOf(it)) }).listed(context)
             }
             if (selected) {
                 row.background = GradientDrawable().apply {

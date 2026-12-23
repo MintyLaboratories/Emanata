@@ -19,7 +19,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
-import java.util.Locale
+import minty.emanata.util.Locales
 import kotlin.math.roundToInt
 
 /**
@@ -218,7 +218,7 @@ class ColorPickerDialog : DialogFragment() {
         if (!args.containsKey(ARG_CONTRAST)) return
         val ratio = PickerColors.contrast(color, args.getInt(ARG_CONTRAST))
         // Rounded down, so 4.49 never shows as a passing 4.5.
-        val shown = String.format(Locale.getDefault(), "%.1f", Math.floor(ratio * 10) / 10)
+        val shown = Locales.decimal(resources, Math.floor(ratio * 10) / 10, 1, fixed = true)
         val low = ratio < PickerColors.AA_TEXT
         contrastText.text = getString(if (low) R.string.color_picker_contrast_low else R.string.color_picker_contrast, shown)
         contrastText.setTextColor(

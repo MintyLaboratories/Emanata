@@ -6,6 +6,7 @@ import minty.emanata.R
 import minty.emanata.data.FabAction
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Prefs
+import minty.emanata.util.listed
 
 /**
  * The "Selection menu" setting: which items the selection's ⋮ menu offers, and in what
@@ -65,7 +66,7 @@ object MoreActionsDialog {
 
     /** The items offered, in order, e.g. "Mark as read, Show in folder"; "None" without any. */
     fun summary(context: Context, prefs: Prefs): String =
-        prefs.moreActions.visible.joinToString(", ") { label(context, it) }
+        prefs.moreActions.visible.listed(context) { label(context, it) }
             .ifEmpty { context.getString(R.string.toolbar_buttons_none) }
 
     /** Shows the setting; [onDismiss] runs when it closes. */

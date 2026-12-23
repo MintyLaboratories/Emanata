@@ -62,6 +62,7 @@ class GridPicker @JvmOverloads constructor(
     private val labelHeight = LABEL_DP * density
     private val corner = 4 * density
     private val autoText = context.getString(R.string.grid_size_auto)
+    private val autoMark = context.getString(R.string.grid_size_auto_mark)
 
     private val primary = MaterialColors.getColor(this, androidx.appcompat.R.attr.colorPrimary)
     private val outline = MaterialColors.getColor(this, com.google.android.material.R.attr.colorOutline)
@@ -130,7 +131,7 @@ class GridPicker @JvmOverloads constructor(
             // The first column and row stand for Auto.
             if (c == 0 || r == 0) {
                 markPaint.color = if (on) primary else onSurfaceVariant
-                canvas.drawText(AUTO_MARK, rect.centerX(), rect.centerY() - markY, markPaint)
+                canvas.drawText(autoMark, rect.centerX(), rect.centerY() - markY, markPaint)
             }
         }
         val label = GridPick.label(shownColumns, shownRows, autoText)
@@ -177,6 +178,5 @@ class GridPicker @JvmOverloads constructor(
         const val CELL_DP = 48f
         const val GAP_DP = 4f
         const val LABEL_DP = 40f
-        const val AUTO_MARK = "A"
     }
 }

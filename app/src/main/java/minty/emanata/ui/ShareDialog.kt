@@ -31,6 +31,7 @@ import minty.emanata.net.SpeedMeter
 import minty.emanata.net.SharePath
 import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.listed
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -272,7 +273,7 @@ class ShareDialog : DialogFragment() {
             val parts = listOfNotNull(
                 estimate.bytesPerSecond?.let { context.getString(R.string.share_speed_rate, Formatter.formatShortFileSize(context, it)) },
                 estimate.firstByteMs?.let { context.getString(R.string.share_speed_first_byte, it.toInt()) }
-            ).joinToString(", ")
+            ).listed(context)
             return context.getString(if (estimate.slow) R.string.share_speed_measured_slow else R.string.share_speed_measured_fast, parts)
         }
 

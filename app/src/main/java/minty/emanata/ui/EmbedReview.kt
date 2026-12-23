@@ -42,6 +42,7 @@ import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.NameCharset
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
+import minty.emanata.util.listed
 import java.io.File
 import java.util.concurrent.CancellationException
 
@@ -250,7 +251,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
             best.alone.size.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.embed_spreads_alone, it, it) },
             best.pairedWithNext.size.takeIf { it > 0 }?.let { res.getQuantityString(R.plurals.embed_spreads_paired, it, it) }
         )
-        if (parts.isNotEmpty()) spreads.text = activity.getString(R.string.embed_spreads, parts.joinToString(", "))
+        if (parts.isNotEmpty()) spreads.text = activity.getString(R.string.embed_spreads, parts.listed(activity))
         show(parts.isNotEmpty(), spreads, view.findViewById(R.id.embed_spreads_source))
         val fields = view.findViewById<TextView>(R.id.embed_fields)
         fields.text = activity.getString(R.string.embed_fields, proposal.fields.joinToString("\n") { (k, v) -> activity.getString(R.string.embed_field, k, v) })

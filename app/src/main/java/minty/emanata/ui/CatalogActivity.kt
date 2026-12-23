@@ -52,8 +52,8 @@ import minty.emanata.net.ShareKind
 import minty.emanata.net.WebClient
 import minty.emanata.reader.HiddenPages
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.Locales
 import java.io.File
-import java.text.NumberFormat
 
 /**
  * Browses an online catalog ([Remotes.isCatalog]): a grid of covers, its tops to switch
@@ -513,7 +513,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val facets = model.top.facets
         val labels = facets.map { f ->
             val name = if (f.group.isEmpty()) f.title else getString(R.string.catalog_facet, f.group, f.title)
-            if (f.items >= 0) getString(R.string.catalog_facet_count, name, NumberFormat.getIntegerInstance().format(f.items)) else name
+            if (f.items >= 0) getString(R.string.catalog_facet_count, name, Locales.count(resources, f.items)) else name
         }
         val dialog = AlertDialog.Builder(this).setTitle(R.string.catalog_facets).setNegativeButton(R.string.cancel, null)
             .setAdapter(ArrayAdapter(this, android.R.layout.simple_list_item_checked, labels)) { _, which ->

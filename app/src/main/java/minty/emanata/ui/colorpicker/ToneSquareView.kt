@@ -17,7 +17,7 @@ import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
-import java.util.Locale
+import minty.emanata.util.Locales
 import kotlin.math.roundToInt
 
 /**
@@ -107,7 +107,7 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
     fun stateText(): String = context.getString(
         R.string.color_picker_tone_state,
         (lightness * 100).roundToInt(),
-        String.format(Locale.getDefault(), "%.2f", chroma)
+        Locales.decimal(resources, chroma.toDouble(), 2, fixed = true)
     )
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

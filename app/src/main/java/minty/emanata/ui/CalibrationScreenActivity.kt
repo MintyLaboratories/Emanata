@@ -293,7 +293,7 @@ class CalibrationScreenActivity : ThemedActivity() {
                 title.setText(R.string.calibration_failed_title)
                 val why = getString(if (control.lastEnd?.hot == true) R.string.calibration_failed_hot else R.string.calibration_failed_busy)
                 val after = getString(if (control.calibrated) R.string.calibration_kept_previous else R.string.calibration_kept_defaults)
-                text.text = "$why $after"
+                text.text = getString(R.string.two_sentences, why, after)
             }
             State.DONE -> {
                 title.setText(R.string.calibration_done_title)

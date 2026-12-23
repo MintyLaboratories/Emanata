@@ -1,6 +1,7 @@
 package minty.emanata.data
 
 import minty.emanata.reader.TapZones
+import minty.emanata.util.Languages
 import org.json.JSONObject
 
 /**
@@ -61,7 +62,7 @@ object UpstreamBackup {
             }
         }
         (values["pref_locale"] as? String)?.let { tag ->
-            prefs.localeTag = if (tag == "en") "en-US" else tag.takeIf { it in Prefs.LOCALES } ?: "system"
+            prefs.localeTag = if (tag == "en") "en-US" else tag.takeIf { t -> Languages.shipped.any { it.tag == t } } ?: Languages.SYSTEM
         }
     }
 

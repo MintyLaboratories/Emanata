@@ -22,6 +22,7 @@ import minty.emanata.reader.ScaleFilter
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
+import minty.emanata.util.Languages
 
 /**
  * Central settings access. Everything that must survive across chapters, screens
@@ -81,8 +82,9 @@ class Prefs(context: Context) {
         get() = bool(KEY_PURE_BLACK, false)
         set(v) = put(KEY_PURE_BLACK, v)
 
+    /** The app's language: [Languages.SYSTEM] or a language's tag. Read and set through [minty.emanata.util.Locales]. */
     var localeTag: String
-        get() = str(KEY_LOCALE, "system")
+        get() = str(KEY_LOCALE, Languages.SYSTEM)
         set(v) = put(KEY_LOCALE, v)
 
     /** What archive file names are read in: [NameCharset.AUTO] or a charset's name. */
@@ -1054,9 +1056,6 @@ class Prefs(context: Context) {
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,
             KEY_METERED_NONE, KEY_METERED_START, KEY_MODEL_ASK
         ) + ChainKind.entries.flatMap { kind -> AiStep.entries.map { aiKey(it, kind) } + fallbackKey(kind) } + TABS.flatMap { tab -> VIEW_FIELDS.map { viewKey(tab, it) } + SORT_FIELDS.map { sortKey(tab, it) } }
-
-        /** The Language setting's values (`locale_values`). */
-        internal val LOCALES = listOf("system", "en-US")
 
         /** Puts each of [values] into [e]: a string, boolean or int is written, null removes its key, other types are ignored. */
         internal fun write(e: SharedPreferences.Editor, values: Map<String, Any?>) {

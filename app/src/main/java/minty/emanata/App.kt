@@ -58,7 +58,7 @@ class App : Application() {
         AppCompatDelegate.setDefaultNightMode(prefs.nightMode)
         PureBlack.register(this)
         LiveTheme.register(this)
-        Locales.apply(prefs.localeTag)
+        Locales.start(this, prefs)
         ShareSpeeds.init(this)
         Remotes.init(this)
         Metered.init(this)

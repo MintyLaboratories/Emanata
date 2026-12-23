@@ -127,6 +127,17 @@ class ReaderAiUpscaleTest {
         assertTrue("no processed page kept", kept.listFiles().orEmpty().isEmpty())
     }
 
+    @Test
+    fun aPageTellsHowLongItsModelsTook() {
+        install(two)
+        runMs = 700
+        var holds = 3
+        // Held for a reader three times, ten seconds each.
+        val made = ai.upscale(png(60, 90), UpscaleChain(listOf(two)), { (holds-- > 0).also { if (it) now += 10_000 } }, { false }) as Upscaled.Made
+        assertTrue("held", holds < 0)
+        assertTrue("${made.ms}", made.ms in 700L..9_999L)
+    }
+
     /** What the reader's own chain of [picks] makes of [page] at full size: its zoom detail. */
     private fun asRead(page: ByteArray, picks: AiPicks, w: Int, h: Int, scale: Int): IntArray {
         val book = object : PageSource {

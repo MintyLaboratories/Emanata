@@ -21,6 +21,9 @@ class FakeUpscaler : PageUpscaler {
     /** Pages made. */
     var made = 0
     var closed = 0
+
+    /** Milliseconds each page says it took. */
+    var takes = 0L
     var letGos = 0
 
     /** What becomes of a page in place of its enlargement; null for that. */
@@ -39,7 +42,7 @@ class FakeUpscaler : PageUpscaler {
         val px = IntArray(page.width * page.height).also { page.getPixels(it, 0, page.width, 0, 0, page.width, page.height) }
         val out = IntArray(px.size * s * s) { px[it / (page.width * s) / s * page.width + it % (page.width * s) / s] }
         made++
-        return Upscaled.Made(Bitmap.createBitmap(page.width * s, page.height * s, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, width, 0, 0, width, height) }, false)
+        return Upscaled.Made(Bitmap.createBitmap(page.width * s, page.height * s, Bitmap.Config.ARGB_8888).apply { setPixels(out, 0, width, 0, 0, width, height) }, false, takes)
     }
 
     override fun letGo() {

@@ -29,7 +29,26 @@ data class UpscaleChain(val models: List<AiModel>, val over: Oversize = Oversize
      * Whether a [width] x [height] page comes out larger, by the rule of the output cap
      * ([AiPages.wholeSteps]): false for one kept as it is. Reads nothing.
      */
-    fun enlarges(width: Int, height: Int): Boolean = AiPages.wholeSteps(models.map { ChainModel.of(it, over) { false } }, width, height) != null
+    fun enlarges(width: Int, height: Int): Boolean = AiPages.wholeSteps(seen(), width, height) != null
+
+    /** What a [width] x [height] page goes through, by the same rule; null for one kept as it is. Reads nothing. */
+    fun runOf(width: Int, height: Int): UpscaleRun? {
+        val seen = seen()
+        val steps = AiPages.wholeSteps(seen, width, height) ?: return null
+        var size = intArrayOf(width, height)
+        val runs = steps.map { s ->
+            val m = AiPages.alternateOf(models, seen, s) ?: models[s.index]
+            size = AiPages.outputSize(size[0], size[1], m.scale, PageLimits.DEFAULT_MAX_OUTPUT_PIXELS)
+            m to s.pixels
+        }
+        return UpscaleRun(runs, size[0].toLong() * size[1], steps.any { it.shrunk })
+    }
+
+    /** What may run in place of [models] on pages near the output cap: their 2x choices and the fallback. */
+    val alternates: List<AiModel>
+        get() = models.filter { it.scale > 1 }.mapNotNull(ModelCatalog::twoX) + listOfNotNull((over as? Oversize.TwoX)?.model)
+
+    private fun seen() = models.map { ChainModel.of(it, over) { false } }
 
     companion object {
         /** [picks]' models, with the fallback set for books of [kind] ([Oversize.of]). */
@@ -37,10 +56,23 @@ data class UpscaleChain(val models: List<AiModel>, val over: Oversize = Oversize
     }
 }
 
+/**
+ * What one page goes through to be enlarged ([UpscaleChain.runOf]): each model that really runs
+ * with the pixels it takes in ([steps]), and the pixels of the page made ([output]), reduced to
+ * the output cap when [shrunk].
+ */
+class UpscaleRun(val steps: List<Pair<AiModel, Long>>, val output: Long, val shrunk: Boolean) {
+    /** Names what runs: pages with the same key take alike per pixel, and come out alike. */
+    val key: String get() = steps.joinToString("+") { it.first.id } + if (shrunk) ".shrunk" else ""
+
+    /** The models' milliseconds together, each one's for a page of [ReaderAi.REFERENCE_MP] being [pageMs]. */
+    fun ms(pageMs: (AiModel) -> Long): Double = steps.sumOf { (m, pixels) -> pageMs(m) * (pixels / 1e6 / ReaderAi.REFERENCE_MP) }
+}
+
 /** What became of a page given to [ReaderAi.upscale]. */
 sealed interface Upscaled {
-    /** Made: [bitmap], the last model's output at its full size, gray when [gray]; whoever takes it frees it. */
-    class Made(val bitmap: Bitmap, val gray: Boolean) : Upscaled
+    /** Made: [bitmap], the last model's output at its full size, gray when [gray]; whoever takes it frees it. Its decode and models took [ms], time held for a reader aside. */
+    class Made(val bitmap: Bitmap, val gray: Boolean, val ms: Long = 0) : Upscaled
 
     /** This page is never made, for [why]: too large, see-through, or not readable. It stays as it is. */
     class Kept(val why: Fallback) : Upscaled

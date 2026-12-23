@@ -697,7 +697,7 @@ class ReaderAi internal constructor(
     /**
      * The models that run and their sessions, [running] and [opened] for [chain] (seen as
      * [chainModels]) with, at each of [steps] whose own output would pass the output cap, its 2x
-     * choice or the fallback 2x model in place ([alternateOf]), opened too: [needed] hears each
+     * choice or the fallback 2x model in place ([AiPages.alternateOf]), opened too: [needed] hears each
      * first, and one that does not open goes to [failed]. [page] names the page in the log.
      */
     private inline fun openStandIns(
@@ -708,7 +708,7 @@ class ReaderAi internal constructor(
         val runs = running.toMutableList()
         val sessions = opened.toMutableList()
         for (s in steps) {
-            alternateOf(chain, chainModels, s)?.let { alt ->
+            AiPages.alternateOf(chain, chainModels, s)?.let { alt ->
                 needed(alt)
                 runs[s.index] = alt
                 sessions[s.index] = session(alt, canceled, held, opening) ?: failed(alt)
@@ -797,6 +797,7 @@ class ReaderAi internal constructor(
         fun unopened(m: AiModel) = if (m.id !in sessions) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
         val opened = openAll(chain.models, running, canceled, held, {}) { return unopened(it) }
         val whole = Target()
+        val decoding = clock()
         val page = try {
             Urgency.later { Cancellation.during(canceled) { source.loadPage(0, inputOf(whole, size)) } }
         } catch (e: CancellationException) {
@@ -804,6 +805,7 @@ class ReaderAi internal constructor(
         } catch (e: Exception) {
             return Upscaled.Kept(Fallback.UNREADABLE)
         }
+        val decodeMs = clock() - decoding
         try {
             // Reduced by its decoder, or not the image its header tells.
             if (page.width != size[0] || page.height != size[1]) return Upscaled.Kept(Fallback.TOO_LARGE)
@@ -812,7 +814,7 @@ class ReaderAi internal constructor(
             val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
             val out = run.bitmap
             return when {
-                out != null -> Upscaled.Made(out, run.gray)
+                out != null -> Upscaled.Made(out, run.gray, decodeMs + run.ms)
                 run.fallback == Fallback.PAUSED -> Upscaled.Paused
                 run.fallback == Fallback.TRANSLUCENT -> Upscaled.Kept(Fallback.TRANSLUCENT)
                 else -> Upscaled.Failed(run.fallback ?: Fallback.FAILED)
@@ -868,21 +870,11 @@ class ReaderAi internal constructor(
 
     /** The models that run in place of [chain]'s at its [steps]: 2x choices ([ChainStep.half]) and fallbacks ([ChainStep.fallback]). */
     private fun alternatesOf(chain: List<AiModel>, models: List<ChainModel>, steps: List<ChainStep>): List<AiModel> =
-        steps.mapNotNull { alternateOf(chain, models, it) }
+        steps.mapNotNull { AiPages.alternateOf(chain, models, it) }
 
-    /** [running], what runs for each model of [chain] (seen as [models]), with what runs in its place at each of [steps] ([alternateOf]). */
+    /** [running], what runs for each model of [chain] (seen as [models]), with what runs in its place at each of [steps] ([AiPages.alternateOf]). */
     private fun standIns(chain: List<AiModel>, models: List<ChainModel>, running: List<AiModel>, steps: List<ChainStep>): List<AiModel> =
-        running.toMutableList().also { runs -> for (s in steps) alternateOf(chain, models, s)?.let { runs[s.index] = it } }
-
-    /**
-     * What runs step [s] in place of its model of [chain] (seen as [models]): its 2x choice
-     * ([ModelCatalog.twoX]) or the fallback 2x model ([Oversize.TwoX]); null for the model itself.
-     */
-    private fun alternateOf(chain: List<AiModel>, models: List<ChainModel>, s: ChainStep): AiModel? = when {
-        s.half -> ModelCatalog.twoX(chain[s.index])
-        s.fallback -> (models.getOrNull(s.index)?.over as? Oversize.TwoX)?.model
-        else -> null
-    }
+        running.toMutableList().also { runs -> for (s in steps) AiPages.alternateOf(chain, models, s)?.let { runs[s.index] = it } }
 
     /** The page put off while a model of [needed] is not downloaded, the downloads of all those missing started ([download], then listed in [started]); null when all are. */
     private fun missing(needed: List<AiModel>): AiOutcome? {

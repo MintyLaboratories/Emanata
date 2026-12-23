@@ -150,7 +150,8 @@ class AiRendered(val bitmap: Bitmap, val run: PageRun)
  * A page through a chain ([AiPages.chain]): [bitmap] when it finished, else why not
  * ([fallback]); [ran] models in [ms]. [early]: it fell back as [Fallback.TIMEOUT] before any
  * model ran, its expected time past the limit. [detail]: the last model's output at full size,
- * when asked for ([AiPages.chain]'s `keepBytes`); the caller frees it. [gray]: the page was
+ * when asked for ([AiPages.chain]'s `keepBytes`); the caller frees it. For a page at the last
+ * model's full size [ms] is the models' own time, time held aside. [gray]: the page was
  * found gray, and so is [bitmap].
  */
 class ChainRun(
@@ -368,7 +369,7 @@ internal object AiPages {
                 val whole = page
                 // The caller's from here.
                 page = src
-                return ChainRun(whole, null, ran, clock() - start, gray = gray == true)
+                return ChainRun(whole, null, ran, spent, gray = gray == true)
             }
             val sx = page.width.toDouble() / srcW
             val sy = page.height.toDouble() / srcH
@@ -551,6 +552,16 @@ internal object AiPages {
     fun wholeSteps(models: List<ChainModel>, width: Int, height: Int, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): List<ChainStep>? {
         if (width <= 0 || height <= 0 || width.toLong() * height > maxOutput) return null
         return stepsOf(models.indices.toList(), models, width, height, maxOutput).takeIf { all -> all.any { models[it.index].scale > 1 } }
+    }
+
+    /**
+     * What runs step [s] in place of its model of [chain] (seen as [models]): its 2x choice
+     * ([ModelCatalog.twoX]) or the fallback 2x model ([Oversize.TwoX]); null for the model itself.
+     */
+    fun alternateOf(chain: List<AiModel>, models: List<ChainModel>, s: ChainStep): AiModel? = when {
+        s.half -> ModelCatalog.twoX(chain[s.index])
+        s.fallback -> (models.getOrNull(s.index)?.over as? Oversize.TwoX)?.model
+        else -> null
     }
 
     /** [plan] for a source [scale] times larger. */

@@ -97,6 +97,18 @@ Native logic that needs no Android has host tests in `app/src/test/cpp`, built w
 cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 ```
 
+### Live share tests
+
+`LiveSharesTest` writes to real servers through the app's SMB and WebDAV clients: files of any size, taken, odd and overlong names, read-only, no-delete, full and encrypted shares, links, books open elsewhere, and a book replaced or moved while the connection is cut, or the server killed or frozen, at every step. It skips unless `EMANATA_LIVE_SHARES` names servers. With Docker running, this starts them in containers, reached on 127.0.0.1 only, runs it (about 15 minutes) and removes them:
+
+```bash
+tools/live-shares/run.sh          # or the servers named: samba oldsamba apache nginx rclone
+```
+
+- `run.sh start` leaves the servers running and prints `EMANATA_LIVE_SHARES`; `run.sh stop` removes them.
+- Servers: Samba (`oldsamba` over SMB 2.0.2 alone), Apache mod_dav, nginx with its dav-ext module, and rclone.
+- `LiveServer` takes no address but 127.0.0.1. What the servers print about refusals is in the test report's standard output.
+
 ### Lint
 
 `./gradlew lintDebug` runs every check and fails on errors; the report is `app/build/reports/lint-results-debug.html`. CI runs it after the tests.

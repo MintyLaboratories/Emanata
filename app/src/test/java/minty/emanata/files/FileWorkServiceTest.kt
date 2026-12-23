@@ -72,7 +72,7 @@ class FileWorkServiceTest {
     }
 
     @Test
-    fun aHeatPauseKeepsTheDeviceAwakeHoweverLongAndBatterySaverLetsItSleep() {
+    fun aPauseThatEndsByItselfKeepsTheDeviceAwakeHoweverLongAndOthersLetItSleep() {
         val pauses = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<FileWork.Pause>>()
         val id = FileWork.start(FileWork.Kind.COMPACT, "big.cbz") { p ->
             while (true) p.paused(pauses.take().orElse(null) ?: break)
@@ -99,6 +99,14 @@ class FileWorkServiceTest {
         assertTrue("taken anew", acquired() >= before + 5)
         assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
 
+        // The reader's last AI page ends it, with the screen perhaps off by then.
+        pause(FileWork.Pause.READER)
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(3 * FileWorkService.WAKE_MS))
+        assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
+
+        pause(FileWork.Pause.BOOK_OPEN)
+        assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
         pause(FileWork.Pause.SAVER)
         assertTrue(text(), text().endsWith("Paused while battery saver is on"))
         assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)

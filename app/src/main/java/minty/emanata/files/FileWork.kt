@@ -32,8 +32,8 @@ object FileWork {
         /** Battery saver is on. */
         SAVER(false),
 
-        /** The reader's AI pages go first. */
-        READER(false),
+        /** The reader's AI pages go first. It ends by itself soon after the last one. */
+        READER(true),
 
         /** The book its work is for is open in the reader: done, it takes its place once that closes. */
         BOOK_OPEN(false),

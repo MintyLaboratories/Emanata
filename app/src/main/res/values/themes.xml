@@ -116,6 +116,22 @@
         <item name="shapeAppearanceMediumComponent">@style/Shape.Emanata.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/Shape.Emanata.Large</item>
 
+        <!-- The font of every text style, regular and medium (UiFont). -->
+        <item name="uiFont">sans-serif</item>
+        <item name="uiFontMedium">sans-serif-medium</item>
+        <item name="android:textAppearance">@style/TextAppearance.Emanata.Platform</item>
+        <item name="android:textAppearanceSmall">@style/TextAppearance.Emanata.Platform.Small</item>
+        <item name="android:textAppearanceMedium">@style/TextAppearance.Emanata.Platform.Medium</item>
+        <item name="android:textAppearanceLarge">@style/TextAppearance.Emanata.Platform.Large</item>
+        <item name="android:textAppearanceInverse">@style/TextAppearance.Emanata.Platform.Inverse</item>
+        <item name="android:textAppearanceSmallInverse">@style/TextAppearance.Emanata.Platform.Small.Inverse</item>
+        <item name="android:textAppearanceMediumInverse">@style/TextAppearance.Emanata.Platform.Medium.Inverse</item>
+        <item name="android:textAppearanceLargeInverse">@style/TextAppearance.Emanata.Platform.Large.Inverse</item>
+        <item name="android:textAppearanceLargePopupMenu">@style/TextAppearance.Emanata.Platform.PopupMenu.Large</item>
+        <item name="android:textAppearanceSmallPopupMenu">@style/TextAppearance.Emanata.Platform.PopupMenu.Small</item>
+        <item name="actionMenuTextAppearance">@style/TextAppearance.Emanata.Platform.ActionMenu</item>
+        <item name="android:spinnerDropDownItemStyle">@style/Widget.Emanata.DropDownItem</item>
+
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
@@ -133,6 +149,12 @@
 
     <!-- Pure black in dark mode (Prefs.pureBlack): applied in dark mode only; its roles are in values-night. -->
     <style name="ThemeOverlay.Emanata.PureBlack" parent="" />
+
+    <!-- The narrow font (Prefs.uiFont): UiFont lays it over a screen's theme. -->
+    <style name="ThemeOverlay.Emanata.Narrow" parent="">
+        <item name="uiFont">@font/narrow</item>
+        <item name="uiFontMedium">@font/narrow_medium</item>
+    </style>
 
     <!-- No window of its own: only a dialog or a toast shows. -->
     <style name="Theme.Emanata.Clear" parent="Theme.Emanata">

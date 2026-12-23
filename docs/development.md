@@ -65,7 +65,8 @@ app/src/main/java/minty/emanata/
                              ModelsActivity (AI models),
                              CropActivity + CropView, PagesActivity + ThumbAdapter,
                              ZoomImageView, PageAdapter, BookAdapter
-  util/                      Formats, NaturalOrder, FileUtils/Locales
+  util/                      Formats, NaturalOrder, FileUtils, Languages (those
+                             offered) + Locales (the app's, its numbers and lists)
 ```
 
 ## Building
@@ -194,7 +195,7 @@ Time with it, not the debug build, which is debuggable and runs the app's own co
 
 ### JVM benchmarks
 
-Unit-test classes named `*Bench` time app code on the PC JVM (`DeJpegBench` under Robolectric's native graphics). They skip unless `EMANATA_BENCH` is set:
+Unit-test classes named `*Bench` time app code on the PC JVM (`DeJpegBench` and `PixelArtBench` under Robolectric's native graphics). They skip unless `EMANATA_BENCH` is set:
 
 ```bash
 EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun
@@ -202,6 +203,7 @@ EMANATA_BENCH=1 ./gradlew testDebugUnitTest --tests '*Bench' --rerun
 
 - `DeJpegBench`: the Quick filter's variants, interleaved per round, at 1 and 4 threads; `EMANATA_BENCH_PAGE=<file.jpg>` adds a real page. Writes `app/build/dejpeg-bench.txt`.
 - `DescreenPlanBench`: `QuickDescreen.uploadsAhead` per call. Writes `app/build/descreen-plan-bench.txt`.
+- `PixelArtBench`: xBRZ 2× and 4× on a 1000 x 1500 page, at 1 and 4 threads. Writes `app/build/pixel-art-bench.txt`.
 - `RemoteChannelBench`: time and bytes allocated per read through `RemoteChannel` from a file in memory: a whole-file read, pages read through the channel or through streams, and streams over kept runs. Writes `app/build/remote-channel-bench.txt`.
 - They compare code paths relative to each other; ART on a device is slower in absolute terms. Read medians, and rerun on a quiet machine before trusting a difference under 5 %.
 

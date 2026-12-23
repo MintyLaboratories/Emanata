@@ -300,7 +300,7 @@ class ListActivitySharesTest {
         idle()
         val offer = ShadowDialog.getLatestDialog() as AlertDialog
         val labels = (0 until offer.listView.adapter.count).map { offer.listView.adapter.getItem(it).toString() }
-        assertEquals(listOf("Network share…", "From another app…"), labels)
+        assertEquals(listOf("Network share…", "From another app…", "Internet Archive"), labels)
         val at = labels.indexOf(context.getString(kind))
         offer.listView.performItemClick(null, at, at.toLong())
         idle()

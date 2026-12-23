@@ -29,8 +29,8 @@ import java.util.concurrent.locks.ReentrantLock
  * ([DavUrl.isPrivate]); redirects are followed, never between the two nor to plain
  * HTTP elsewhere, and the sign-in never
  * goes to another host. Idle connections close after [IDLE_MS]. Closing the share or
- * a file cancels its requests, bodies still coming included, and never waits. Ranges
- * ask for the version first read (If-Range): a file changed meanwhile fails to read.
+ * a file cancels its requests, bodies still coming included, and never waits. Every
+ * range is checked to be of the version first read: a file changed meanwhile fails to read.
  */
 class DavFs(
     private val share: Share,
@@ -360,11 +360,11 @@ class DavFs(
         private val rangeless: Boolean
 
         /**
-         * The version the first answer named (a strong ETag, else Last-Modified), sent as
-         * If-Range with later ranges: a file changed since then fails instead of mixing.
+         * The version the first answer named, by its ETag and Last-Modified: later ranges of
+         * another fail instead of mixing. Only a strong ETag is also sent as If-Range: servers
+         * answer another one, or the date of a file just written, with the whole file.
          */
-        private var version: String? = null
-
+        private var version = Version(null, null)
 
         init {
             val answer = get(0, HEAD_BYTES - 1L)
@@ -377,7 +377,7 @@ class DavFs(
                         if (range == null || range.first != 0L || range.second >= HEAD_BYTES) throw IOException("Unasked range from ${share.name}")
                         length = if (range.third >= 0) range.third else knownLength()
                         head = readBody(response, (range.second + 1).toInt())
-                        version = response.header("ETag")?.takeIf { !it.startsWith("W/") } ?: response.header("Last-Modified")
+                        version = Version(response.header("ETag"), response.header("Last-Modified"))
                         ranges = true
                         rangeless = false
                     }
@@ -445,11 +445,13 @@ class DavFs(
             ahead = if (position == lastEnd) minOf(maxOf(ahead * 2, count), MAX_AHEAD_BYTES) else count
             val end = minOf(length, position + maxOf(ahead, count)) - 1
             try {
-                get(position, end, version).use { answer ->
+                get(position, end, version.strong).use { answer ->
                     val response = answer.response
-                    if (response.code == 200 && version != null) throw IOException("Changed on ${share.name}: $path")
+                    if (response.code == 200 && version.strong != null) throw IOException("Changed on ${share.name}: $path")
                     if (response.code != 206) throw failure(response)
                     val range = contentRange(response)
+                    val same = version.holds(Version(response.header("ETag"), response.header("Last-Modified")))
+                    if (!same || range != null && range.third >= 0 && range.third != length) throw IOException("Changed on ${share.name}: $path")
                     if (range == null || range.first != position || range.second > end) throw IOException("Unasked range from ${share.name}")
                     run = readBody(response, (range.second - range.first + 1).toInt())
                     runStart = position
@@ -540,6 +542,17 @@ class DavFs(
             head = ByteArray(0)
             run = ByteArray(0)
         }
+    }
+
+    /** One version of a file, by the headers it came with. */
+    private class Version(private val tag: String?, private val modified: String?) {
+        /** Its ETag, where that is strong. */
+        val strong: String? = tag?.takeIf { !it.startsWith("W/") }
+
+        /** False when [other] tells of another version; what either leaves out tells nothing. */
+        fun holds(other: Version): Boolean =
+            (tag == null || other.tag == null || tag.removePrefix("W/") == other.tag.removePrefix("W/")) &&
+                (modified == null || other.modified == null || modified == other.modified)
     }
 
     companion object {

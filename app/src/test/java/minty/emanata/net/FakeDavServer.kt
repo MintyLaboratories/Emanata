@@ -32,6 +32,13 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     @Volatile
     var ranges = true
 
+    /**
+     * Acts as Apache does for files written within the last minute: ETags are weak, and any
+     * If-Range is answered with the whole file.
+     */
+    @Volatile
+    var freshFiles = false
+
     /** Whether listings tell file sizes. */
     @Volatile
     var sizes = true
@@ -185,17 +192,19 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     private fun get(request: RecordedRequest, file: File): MockResponse {
         if (!file.isFile) return MockResponse().setResponseCode(404)
         val length = file.length()
-        val etag = "\"$length-${file.lastModified()}\""
+        val etag = (if (freshFiles) "W/" else "") + "\"$length-${file.lastModified()}\""
+        val modified = HTTP_DATE.format(Instant.ofEpochMilli(file.lastModified()))
         // A range of another version than If-Range names: the whole file instead.
-        val range = request.getHeader("Range")?.takeIf { ranges && request.getHeader("If-Range").let { it == null || it == etag } }
+        val range = request.getHeader("Range")?.takeIf { ranges && request.getHeader("If-Range").let { it == null || it == etag && !freshFiles } }
             ?.removePrefix("bytes=")?.split('-')
-        if (range == null) return paced(MockResponse().setResponseCode(200).setHeader("ETag", etag).setBody(slice(file, 0, length)))
+        if (range == null) return paced(MockResponse().setResponseCode(200).setHeader("ETag", etag).setHeader("Last-Modified", modified).setBody(slice(file, 0, length)))
         val from = range[0].toLong()
         if (from >= length) return MockResponse().setResponseCode(416).setHeader("Content-Range", "bytes */$length")
         val to = minOf(range[1].toLongOrNull() ?: (length - 1), length - 1)
         return paced(
             MockResponse().setResponseCode(206)
                 .setHeader("ETag", etag)
+                .setHeader("Last-Modified", modified)
                 .setHeader("Content-Range", "bytes $from-$to/$length")
                 .setBody(slice(file, from, to - from + 1))
         )

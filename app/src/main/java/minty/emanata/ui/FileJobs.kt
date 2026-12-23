@@ -312,8 +312,9 @@ internal class FileJobs(
             }
             done++
             unsettled -= source
-            // What was kept for a replaced item goes with it.
-            if (plan.replace) library.removePathsUnder(target)
+            val left = source.takeIf { !move || result.sourceLeft }
+            // Where this fails, all that is kept stays.
+            attempt { if (plan.replace) replaced(target, left) else if (left != null) index(target, left) }
             if (move) {
                 if (result.sourceLeft) {
                     sourceLeft = true
@@ -324,6 +325,41 @@ internal class FileJobs(
             }
         }
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, sourceLeft, gone, done))
+    }
+
+    /**
+     * Forgets what was kept for the item that was at [target], where another is now, copied from
+     * [source] or moved there (null); books that are there again keep theirs.
+     */
+    private fun replaced(target: String, source: String?) {
+        val noted = library.sizes()
+        val sizes = library.seenUnder(target).map { noted[it] }
+        BookIds.removed(target)
+        index(target, source) { size -> sizes.any { it == null || size < 0 || it == size } }
+        library.replacedUnder(target)
+    }
+
+    /**
+     * Has the Book ID index know the books at [target], just put there, so that what is kept for a
+     * book stays when another copy of it goes: by their [source], the item they are copies of,
+     * else read; on a share only those of a size that [mayMatter]. Blocking.
+     */
+    private fun index(target: String, source: String?, mayMatter: (Long) -> Boolean = { false }) {
+        val space = FileSpaces.of(target)
+        fun visit(path: String, node: Node) {
+            if (space.isLink(path, node)) return
+            if (node.isDirectory) return space.list(path).forEach { visit(Transfer.child(path, it.name), it) }
+            if (!Formats.isOpenable(node.name)) return
+            val file = Remotes.file(path)
+            if (file !is RemoteFile) {
+                BookIds.find(file)
+                return
+            }
+            val from = source?.let { it + path.removePrefix(target).replace('/', if (Remotes.isRemote(it)) '/' else File.separatorChar) }
+            val known = from != null && BookIds.copied(Remotes.file(from), path, node.size, node.modified)
+            if (!known && mayMatter(node.size)) BookIds.of(file)
+        }
+        space.stat(target)?.let { visit(target, it) }
     }
 
     /**

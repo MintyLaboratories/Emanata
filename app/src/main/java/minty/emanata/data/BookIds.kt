@@ -230,6 +230,17 @@ object BookIds {
         return id
     }
 
+    /**
+     * Remembers the file at [path], of [size] bytes modified at [modified], just copied from [source],
+     * by [source]'s ID: the one known, else read now where [source] is on the device. False when
+     * neither tells. Blocking.
+     */
+    fun copied(source: File, path: String, size: Long, modified: Long): Boolean {
+        val id = known(source) ?: (if (source is RemoteFile) null else find(source)) ?: return false
+        kept(path, size, modified, id)
+        return true
+    }
+
     /** What [of] throws for a book on a share that sends files only whole, not fetched yet. */
     class NotInPlaceException(path: String) : IOException("Not readable in place: $path")
 
@@ -297,6 +308,9 @@ object BookIds {
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
         index()?.elsewhere(ids, root) { Remotes.isRemote(it) || File(it).isFile }.orEmpty()
 
+    /** For each of [ids], a path it was last found at that is [root], a file or folder, or below it. IDs without one are left out. Blocking. */
+    fun within(ids: Set<BookId>, root: String): Map<BookId, String> = index()?.within(ids, root).orEmpty()
+
     /** For each of [ids], the path of a copy on the device that is still there. Blocking. */
     fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP) { File(it).isFile }.orEmpty()
 
@@ -306,9 +320,9 @@ object BookIds {
     /** The size each of [ids] was last found at, where the index has it. Blocking. */
     fun sizesOf(ids: Set<BookId>): Map<BookId, Long> = index()?.sizesOf(ids).orEmpty()
 
-    /** Forgets every ID found; each file is hashed again when next asked for. Blocking. */
-    fun clear() {
-        index()?.clear()
+    /** Forgets every ID found but [keep]; each file is hashed again when next asked for. Blocking. */
+    fun clear(keep: Set<BookId> = emptySet()) {
+        index()?.clear(keep)
         synchronized(unindexed) { unindexed.clear() }
     }
 

@@ -124,6 +124,9 @@ class BookCachesTest {
         BookFactsCache(context).put(a, BookFacts(10, 0))
         val book = File(tmp.newFolder("Shelf"), "one.cbz").apply { writeBytes(ByteArray(300)) }
         bookId(book)
+        val kept = File(book.parentFile, "kept.cbz").apply { writeBytes(ByteArray(400)) }
+        val keptId = bookId(kept)
+        library.setRead(BookRef(keptId, kept.path), true)
         for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache))) fileOf(dir, a)
         assertTrue(BookCaches.bytes(context) >= 7 * 4096)
         BookCaches.clear(context)
@@ -132,6 +135,8 @@ class BookCachesTest {
         }
         assertNull(BookFactsCache(context).get(a))
         assertNull(BookIds.known(book.path, book.length(), book.lastModified()))
+        // Where a book the library keeps data for is stays known: another copy of it may be deleted.
+        assertEquals(keptId, BookIds.known(kept.path, kept.length(), kept.lastModified()))
         assertTrue(library.isRead(a))
     }
 }

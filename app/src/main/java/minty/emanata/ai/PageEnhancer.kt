@@ -602,8 +602,17 @@ class ReaderAi internal constructor(
         }
         missing(chain + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
         if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
-        // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
-        if (planned != null) onModels()
+        if (planned != null) {
+            // A page its models would take too long for opens none of them: told from its size, as the chain tells it before it runs.
+            val steps = if (tables != null) planned else planned.filter { it.index !in jpegOnly }
+            val runs = standIns(chain, chainModels, running, steps)
+            if (steps.sumOf { (rateOf(runs[it.index]) * it.pixels / 1e6).toLong() } > limitsFor(runs, steps).timeoutMs) {
+                forgetSome(runs)
+                return AiOutcome.Skipped(Fallback.TIMEOUT)
+            }
+            // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
+            onModels()
+        }
         val opened = chain.mapIndexed { i, m ->
             if (m is BuiltInModel) return@mapIndexed null
             val run = running[i]
@@ -763,6 +772,10 @@ class ReaderAi internal constructor(
     /** The models that run in place of [chain]'s at its [steps]: 2x choices ([ChainStep.half]) and fallbacks ([ChainStep.fallback]). */
     private fun alternatesOf(chain: List<AiModel>, models: List<ChainModel>, steps: List<ChainStep>): List<AiModel> =
         steps.mapNotNull { alternateOf(chain, models, it) }
+
+    /** [running], what runs for each model of [chain] (seen as [models]), with what runs in its place at each of [steps] ([alternateOf]). */
+    private fun standIns(chain: List<AiModel>, models: List<ChainModel>, running: List<AiModel>, steps: List<ChainStep>): List<AiModel> =
+        running.toMutableList().also { runs -> for (s in steps) alternateOf(chain, models, s)?.let { runs[s.index] = it } }
 
     /**
      * What runs step [s] in place of its model of [chain] (seen as [models]): its 2x choice

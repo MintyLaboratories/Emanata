@@ -1724,6 +1724,27 @@ class ReaderAiTest {
         assertEquals("not averaged with the cheaper page", 1_000, ai.pageMs(b))
     }
 
+    @Test
+    fun aPageItsModelsWouldTakeTooLongForOpensNoneOfThem() {
+        val slow = listOf("opencomic-ai-descreen-hard-compact-v2", "opencomic-ai-artifact-removal-compact-v2").map { ModelCatalog.byId(it)!! }
+        assertEquals("a step each", 2, slow.map { it.step }.distinct().size)
+        prefs.setAiModel(AiStep.UPSCALE, null)
+        slow.forEach {
+            prefs.setAiModel(it.step, it.id)
+            install(it)
+        }
+        ai.refresh()
+        // 23 MP: each model alone fits the longest time a page gets, both do not.
+        val b = bookOf(4_000, 5_750)
+        var started = 0
+        val out = ai.enhance(b, 0, Target(4_000, 5_750), 4_000, 5_750, models = { started++ }) { false }
+        assertEquals(Fallback.TIMEOUT, (out as AiOutcome.Skipped).why)
+        assertEquals("not decoded", 0, b.loads.get())
+        assertTrue("no model opened", runtime.asked.isEmpty())
+        assertEquals("nor shown as working", 0, started)
+        assertEquals(Fallback.TIMEOUT, ai.note(b, 0)!!.why)
+    }
+
     /** A page of a 600 x 900 book shown larger than it is. */
     private val enlarged = Target(800, 1200)
 

@@ -167,7 +167,7 @@ The item finished when the processed version of each page that needed a run show
 A page's time is 30 s. For a slower chain it is 2.5x the catalog's cool time for its input, up to 120 s. The factor covers warmth and the background priority of the AI thread. Every step shares this time, descreen included.
 
 - Each model keeps back what the models after it are expected to take.
-- A chain expected to run past its time at the rates measured on the device falls back before any model runs.
+- A chain expected to run past its time at the rates measured on the device falls back before any model opens, and before the page is decoded, where the page's size is known.
 - A run cut short after four tiles, or half of them if fewer, counts as its whole input: its first tile once, the rest at their pace. One cut shorter teaches nothing.
 - A page the reader turns past is such a run too. So a model slower than its catalog time is known as slow even while no page finishes, and the skip-ahead starts far enough ahead.
 - Those rates drift back toward the catalog's with each such page.

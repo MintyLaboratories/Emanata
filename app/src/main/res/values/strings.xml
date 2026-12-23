@@ -1919,6 +1919,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_rating_stars">%1$s: %2$s of 5 stars</string>
     <!-- Said by accessibility services. %1$s: a rating's name. -->
     <string name="ai_rating_worse_stars">%1$s: makes it worse</string>
+    <!-- Said by accessibility services. %1$s: ai_rating_stars or ai_rating_worse_stars; %2$s: what the rating means, as "Keeps the original colors". -->
+    <string name="ai_rating_explained">%1$s. %2$s</string>
     <!-- Above the ratings. %1$s: the strongest level's name. -->
     <string name="ai_ratings_up_to">Offers up to, at %1$s:</string>
     <!-- Here and below, %1$s: an AI model. -->

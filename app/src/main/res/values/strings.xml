@@ -725,15 +725,20 @@
     <string name="write_back_why_password">Enter the share\'s password again first</string>
     <!-- %1$s: a folder on the device. -->
     <string name="convert_saved_in">New files of books on shares go to %1$s; the books there stay as they are</string>
+    <!-- %1$s: a folder on the device. -->
+    <string name="convert_saved_in_packed">CBZs of folders on shares go to %1$s; the folders there stay as they are</string>
     <string name="convert_blocked">Convert blocked on a metered connection. See Settings › Network</string>
     <string name="convert_large_title">Large convert on a metered connection</string>
-    <string name="convert_large_msg">Fetching these books and writing back what goes to a share may use %1$s of this metered connection.</string>
+    <string name="convert_large_msg">Fetching these items and writing back what goes to a share may use %1$s of this metered connection.</string>
     <string name="convert_large_go">Convert anyway</string>
     <string name="embed_metadata">Embed metadata</string>
     <string name="embed_review">Review…</string>
     <string name="embed_metadata_hint">Writes the reading direction, thumbnail and spread choices into each new file\'s ComicInfo.xml. A detected direction you don\'t review is marked unconfirmed.</string>
     <string name="embed_title">Embed metadata</string>
     <string name="embed_title_of">Embed metadata (%1$d of %2$d)</string>
+    <!-- %1$s: the book's size, as "120 MB". -->
+    <string name="embed_share_note">On a share: the whole book (%1$s) is fetched, then uploaded in its place.</string>
+    <string name="embed_reading">Reading %1$s…</string>
     <string name="embed_direction">Reading direction</string>
     <string name="embed_direction_none">Don\'t embed a direction</string>
     <string name="embed_source_detected">detected from %1$s</string>
@@ -900,6 +905,8 @@
     </plurals>
     <string name="pack_message_one">The folder becomes a CBZ of its images beside it. It is removed once the CBZ is checked.</string>
     <string name="pack_message">Each folder becomes a CBZ of its images beside it. The folder is removed once the CBZ is checked.</string>
+    <string name="pack_message_away_one">The folder becomes a CBZ of its images.</string>
+    <string name="pack_message_away">Each folder becomes a CBZ of its images.</string>
     <string name="pack_why_subfolders">Holds folders</string>
     <string name="pack_why_other_files">Holds files other than images</string>
     <string name="pack_why_no_images">Holds no images</string>

@@ -132,6 +132,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
+import minty.emanata.net.WriteBack
 import minty.emanata.reader.BookFactsReader
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
@@ -2188,7 +2189,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selection.entries,
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
-            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canEmbed,
+            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
             packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
@@ -2627,10 +2628,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (rebuilds.isNotEmpty()) {
                 // What each takes, told here: the checks of what is there keep to the main thread.
                 val taken = rebuilds.associateWith { action ->
-                    entries.filter {
-                        if (action == MoreAction.EMBED_METADATA) canEmbed(it)
-                        else canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name))
-                    }
+                    entries.filter { canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name)) }
                 }
                 val alone = entries.none { it.isDir }
                 val found = withContext(AppDispatchers.io) { rebuildBlocks(taken, alone, hash) }
@@ -2648,6 +2646,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Why each rebuild (Compact, Make compatible, Repack as CBZ) cannot run on the items it
      * [taken], or null where it can: none of them can be written where it is ("read-only");
+     * for Embed metadata, which replaces books, none on its share either;
      * or, books [alone] selected, each one's mark says it had that done already. Blocking I/O.
      */
     private fun rebuildBlocks(taken: Map<MoreAction, List<BookEntry>>, alone: Boolean, hash: Xxh3): Map<MoreAction, String?> {
@@ -2667,11 +2666,18 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return taken.mapValues { (action, items) ->
             when {
                 items.isNotEmpty() && items.none { writable(it) } -> getString(R.string.rebuild_why_read_only)
+                action == MoreAction.EMBED_METADATA -> embedWhy(items)?.let { getString(WriteBackRow.textOf(it)) }
                 action == MoreAction.COMPACT -> done(items)?.takeIf { d -> d.all { it.compactedBy != null } }?.let { getString(R.string.rebuild_why_compacted, it.first().compactedBy) }
                 action == MoreAction.MAKE_COMPATIBLE -> done(items)?.takeIf { d -> d.all { it.compatible } }?.let { getString(R.string.rebuild_why_compatible) }
                 else -> null
             }
         }
+    }
+
+    /** Why none of [items] can be replaced, which Embed metadata takes: each is on a share that cannot be written ([WriteBack.why]). */
+    private fun embedWhy(items: List<BookEntry>): WriteBack.Why? {
+        val whys = items.map { item -> Remotes.idOf(item.path)?.let(Remotes::share)?.let(WriteBack::why) }
+        return whys.firstOrNull()?.takeIf { null !in whys }
     }
 
     /** True when the new file of [entry]'s rebuild can be written: in the folder itself, or beside the book; for one on a share always, if only to the device. Blocking. */
@@ -2736,7 +2742,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
             MoreAction.MAKE_COMPATIBLE -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPATIBLE)
             MoreAction.REPACK_CBZ -> rebuild(entries.filter { canRebuild(it) && (it.isDir || SelectionActions.repackable(it.name)) }, FileJobs.Rebuild.REPACK)
-            MoreAction.EMBED_METADATA -> books(entries.filter(::canEmbed)) { paths -> fileActions.embed(paths) { endSelection() } }
+            MoreAction.EMBED_METADATA -> books(entries.filter(::canRebuild)) { paths -> fileActions.embed(paths) { endSelection() } }
             MoreAction.PACK, MoreAction.PACK_COMPACTED ->
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
@@ -2797,16 +2803,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * True when [entry] is what Compact and Make compatible take, on the device or a share:
+     * True when [entry] is what Compact, Make compatible and Embed metadata take, on the device or a share:
      * a changeable archive, or a folder, which gives every book inside it.
      */
     private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
 
-    /** True when [entry] is what Embed metadata takes: as [canRebuild], on the device only. */
-    private fun canEmbed(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
-
-    /** True when [entry] is a folder Pack may take: on the device and changeable. */
-    private fun canPack(entry: BookEntry): Boolean = entry.isDir && !Remotes.isRemote(entry.path) && canChangeFiles(entry)
+    /** True when [entry] is a folder Pack may take, on the device or a share. */
+    private fun canPack(entry: BookEntry): Boolean = entry.isDir && canChangeFiles(entry)
 
     /**
      * Rebuilds as [how] says the books among [entries] and every book inside the folders

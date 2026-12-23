@@ -141,10 +141,6 @@ class SelectionTest {
         for (name in listOf("a.cbz", "a.cbr", "a.cb7")) assertTrue(name, MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book(name)), all, any))
         assertTrue(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(folder("Sub")), all, any))
         assertFalse(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book("a.cbz")), all, facts))
-        // Not where nothing is written in place, though it can be rebuilt (a share's).
-        val there = SelectionActions.MoreFacts(true, { true }, { true }, { true }, rebuildable = { true }, embeddable = { it.name == "here.cbz" })
-        assertFalse(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book("a.cbz")), all, there))
-        assertTrue(MoreAction.EMBED_METADATA in SelectionActions.more(listOf(book("a.cbz"), book("here.cbz")), all, there))
     }
 
     @Test

@@ -5,6 +5,7 @@ import android.os.Environment
 import android.os.Looper
 import android.text.format.Formatter
 import android.view.View
+import android.widget.RadioButton
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
@@ -12,6 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
+import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.files.ConvertRates
@@ -23,6 +26,7 @@ import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
+import minty.emanata.reader.ComicInfo
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.testing.idleUntil
@@ -45,6 +49,7 @@ import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
+import kotlin.random.Random
 
 /** The Convert sheet for books on shares: Write back, what it does to In place and the time, a metered connection, and where new files went. */
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +65,7 @@ class FileActionsShareConvertTest {
     private lateinit var controller: ActivityController<AboutActivity>
     private lateinit var actions: FileActions
     private lateinit var shared: File
+    private lateinit var fake: FakeRemoteFs
     private lateinit var output: File
     private val saved = ArrayList<Pair<String, String>>()
 
@@ -80,7 +86,7 @@ class FileActionsShareConvertTest {
         val docs = FakeRemoteFs.share().copy(id = "d1", path = DocTree("content://provider/tree/books"))
         store.put(FakeRemoteFs.share())
         store.put(docs)
-        val fake = FakeRemoteFs(shared)
+        fake = FakeRemoteFs(shared)
         Remotes.serve({ store.all() }) { fake }
         controller = Robolectric.buildActivity(AboutActivity::class.java).create()
         actions = FileActions(controller.get(), Library(context), prefs, { "Device" }, {}, {}, onSaved = { text, path -> saved += text to path })
@@ -247,6 +253,197 @@ class FileActionsShareConvertTest {
         settle()
         assertEquals(1, confirmed)
         assertTrue(File(output, "!Converted/Book.cbz").isFile)
+    }
+
+    // ------------------------------------------------------------------ pack
+
+    /** A folder of two images on the share. */
+    private fun folder(name: String = "Loose"): File {
+        File(shared, name).mkdirs()
+        for (i in 1..2) File(shared, "$name/$i.jpg").writeBytes(ByteArray(400_000) { (it * i).toByte() })
+        return Remotes.file("/net/s1/$name")
+    }
+
+    private fun AlertDialog.message() = findViewById<TextView>(android.R.id.message)!!.text.toString()
+
+    private fun AlertDialog.savedIn() = findViewById<TextView>(R.id.convert_saved_in)!!
+
+    /** The Pack sheet for [folders]. */
+    private fun packSheet(vararg folders: File, compacted: Boolean = false): AlertDialog {
+        actions.pack(folders.toList(), compacted)
+        return shown()!!
+    }
+
+    @Test
+    fun packSaysWhetherTheFolderGoesAsTheBoxIs() {
+        val sheet = packSheet(folder(), compacted = true)
+        val warning = "\n\n" + context.getString(R.string.compact_warning)
+        assertEquals("The folder becomes a CBZ of its images.$warning", sheet.message())
+        assertEquals("CBZs of folders on shares go to Device / Comics / Converted; the folders there stay as they are", sheet.savedIn().text.toString())
+        assertEquals(View.VISIBLE, sheet.savedIn().visibility)
+        assertEquals("In place is not for Pack", View.GONE, sheet.inPlace().visibility)
+        sheet.back().isChecked = true
+        assertEquals("The folder becomes a CBZ of its images beside it. It is removed once the CBZ is checked.$warning", sheet.message())
+        assertEquals(View.GONE, sheet.savedIn().visibility)
+        sheet.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        // One that goes among them: said as before.
+        val here = tmp.newFolder("Here").also { File(it, "1.jpg").writeBytes(ByteArray(5) { 1 }) }
+        val both = packSheet(folder(), here)
+        assertEquals(context.getString(R.string.pack_message), both.message())
+        both.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+    }
+
+    @Test
+    fun tickedPackWritesBackAndTheFolderGoes() {
+        folder()
+        // Asked about, as it goes with the folder.
+        File(shared, "Loose/.cover.jpg").writeBytes(byteArrayOf(1))
+        val sheet = packSheet(folder())
+        sheet.back().isChecked = true
+        sheet.go()
+        idleUntil("asked about unusual files") { shown() != null }
+        assertEquals(context.getString(R.string.pack_unusual_message, ".cover.jpg (hidden)"), shown()!!.message())
+        shown()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        settle()
+        assertEquals(listOf("Book.cbr", "Loose.cbz", "Other.cbr"), names())
+        assertTrue(store.get("s1")!!.writeBack)
+        assertEquals("Packed 1 folder", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun untickedPackAsksNothingOfWhatStaysAndLeadsToTheCbz() {
+        folder()
+        File(shared, "Loose/.cover.jpg").writeBytes(byteArrayOf(1))
+        // Taken beside the folder: not where this one goes.
+        File(shared, "Loose.cbz").writeBytes(byteArrayOf(5))
+        packSheet(folder()).go()
+        settle()
+        assertNull(shown())
+        assertEquals(listOf("Book.cbr", "Loose", "Loose.cbz", "Other.cbr"), names())
+        val made = File(output, "!Converted/Loose.cbz")
+        assertTrue(made.isFile)
+        assertEquals(listOf("Packed 1 folder; 1 new file is in Device / Comics / Converted" to made.absolutePath), saved)
+    }
+
+    @Test
+    fun aNameTakenIsAskedAboutWhereTheCbzGoes() {
+        val folder = folder()
+        val made = File(output, "!Converted/Loose.cbz").apply { parentFile!!.mkdirs(); writeBytes(byteArrayOf(5)) }
+        packSheet(folder).go()
+        idleUntil("asked about the name on the device") { shown() != null }
+        shown()!!.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        settle()
+        assertEquals(1L, made.length())
+        assertTrue(File(output, "!Converted/Loose (2).cbz").isFile)
+        // On the share the same way, and there it is replaced.
+        File(shared, "Loose.cbz").writeBytes(byteArrayOf(5))
+        val sheet = packSheet(folder)
+        sheet.back().isChecked = true
+        sheet.go()
+        idleUntil("asked about the name on the share") { shown() != null }
+        shown()!!.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        settle()
+        assertEquals(listOf("Book.cbr", "Loose.cbz", "Other.cbr"), names())
+        assertTrue(File(shared, "Loose.cbz").length() > 800_000)
+    }
+
+    @Test
+    fun packWeighsTheFolderOnAMeteredConnection() {
+        metered(true)
+        prefs.meteredWarnMb = 1
+        val folder = folder()
+        val sheet = packSheet(folder)
+        sheet.back().isChecked = true
+        sheet.go()
+        idleUntil("asked") { shown() != null }
+        assertEquals(context.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(context, 2_400_000)), shown()!!.message())
+        shown()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        idle()
+        assertTrue(FileWork.operations.value.isEmpty())
+        prefs.meteredStart = MeteredStart.BLOCK
+        ShadowDialog.reset()
+        actions.pack(listOf(folder), compacted = false)
+        assertNull(shown())
+        assertEquals(context.getString(R.string.convert_blocked), ShadowToast.getTextOfLatestToast())
+    }
+
+    // ------------------------------------------------------------------ embed
+
+    /** A CBZ of three pages on the share, with ComicBookInfo in its comment. */
+    private fun cbz(): String {
+        java.util.zip.ZipOutputStream(File(shared, "Book.cbz").outputStream()).use { zip ->
+            repeat(3) {
+                zip.putNextEntry(java.util.zip.ZipEntry("0${it + 1}.jpg"))
+                zip.write(Random(it).nextBytes(400_000))
+                zip.closeEntry()
+            }
+            zip.setComment("""{"ComicBookInfo/1.0": {"series": "From CBI"}}""")
+        }
+        return "/net/s1/Book.cbz"
+    }
+
+    private fun awaitEmbed(): AlertDialog {
+        idleUntil("the Embed dialog shown") { shown()?.findViewById<View>(R.id.embed_direction) != null }
+        return shown()!!
+    }
+
+    private fun embedded() = java.util.zip.ZipFile(File(shared, "Book.cbz")).use { z -> z.getEntry("ComicInfo.xml")?.let { ComicInfo.parse(z.getInputStream(it).readBytes()) } }
+
+    /** Read in place where its server lets it be, else fetched whole: its pages and fields are offered either way. */
+    @Test
+    fun embedShowsAShareBooksValuesAndWhatItTakes() {
+        for (seekable in listOf(true, false)) {
+            fake.seekable = seekable
+            val path = cbz()
+            Library(context).setCoverPage(BookRef(BookIds.peek(File(shared, "Book.cbz")), path), 2)
+            actions.embed(listOf(path))
+            val dialog = awaitEmbed()
+            val note = dialog.findViewById<TextView>(R.id.embed_share_note)!!
+            assertEquals(View.VISIBLE, note.visibility)
+            val size = Formatter.formatShortFileSize(context, File(shared, "Book.cbz").length())
+            assertEquals("On a share: the whole book ($size) is fetched, then uploaded in its place.", note.text.toString())
+            assertEquals("$seekable", context.getString(R.string.embed_cover, 3), dialog.findViewById<TextView>(R.id.embed_cover)!!.text.toString())
+            assertTrue("$seekable", "From CBI" in dialog.findViewById<TextView>(R.id.embed_fields)!!.text)
+            dialog.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
+            dialog.go()
+            settle()
+            assertEquals("Embedded metadata in 1 book", ShadowToast.getTextOfLatestToast())
+            assertEquals(ComicInfo.Manga.YES_RTL, embedded()!!.manga)
+            assertEquals("03.jpg", embedded()!!.emanata!!.cover)
+            assertEquals(listOf("Book.cbr", "Book.cbz", "Other.cbr"), names())
+        }
+    }
+
+    @Test
+    fun inAConvertSheetReviewSaysNothingOfTheTrip() {
+        val sheet = sheet(cbz())
+        sheet.findViewById<View>(R.id.convert_embed_review)!!.performClick()
+        val dialog = awaitEmbed()
+        assertEquals(View.GONE, dialog.findViewById<View>(R.id.embed_share_note)!!.visibility)
+        assertTrue("From CBI" in dialog.findViewById<TextView>(R.id.embed_fields)!!.text)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+    }
+
+    /** Asked before the dialog: the book may have to be fetched to fill it in. */
+    @Test
+    fun embedWeighsTheTripOnAMeteredConnectionFirst() {
+        val path = cbz()
+        val size = File(shared, "Book.cbz").length()
+        metered(true)
+        prefs.meteredWarnMb = 1
+        actions.embed(listOf(path))
+        idleUntil("asked") { shown() != null }
+        assertEquals(context.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(context, size * 3)), shown()!!.message())
+        shown()!!.go()
+        awaitEmbed().go()
+        settle()
+        assertTrue(embedded() != null)
+        prefs.meteredStart = MeteredStart.BLOCK
+        ShadowDialog.reset()
+        actions.embed(listOf(path))
+        idle()
+        assertNull(shown())
+        assertEquals(context.getString(R.string.convert_blocked), ShadowToast.getTextOfLatestToast())
     }
 
     /** Tells the outcome of work with [summary]. */

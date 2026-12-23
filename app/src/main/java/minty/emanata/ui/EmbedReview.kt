@@ -1,14 +1,18 @@
 package minty.emanata.ui
 
 import android.content.Context
+import android.text.format.Formatter
 import android.view.View
 import android.widget.RadioGroup
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -24,6 +28,8 @@ import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbedAnswers
 import minty.emanata.meta.EmbedChoices
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.RemoteCache
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveKind
@@ -41,7 +47,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
      * What the Embed dialog offers for one book or folder: the [best] values, pages named by
      * entry name; [names], the book's pages in book order; [embedded] when its direction was
      * read in from the file; [detected], how detection found it; [fields] converted from
-     * ComicBookInfo in its comment; [folder] for a folder of loose images.
+     * ComicBookInfo in its comment; [folder] for a folder of loose images; [bytes], a book's size.
      */
     data class Proposal(
         val path: String,
@@ -50,7 +56,8 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val names: List<String> = emptyList(),
         val embedded: Boolean = false,
         val detected: DirectionDetection.Detected? = null,
-        val fields: List<Pair<String, String>> = emptyList()
+        val fields: List<Pair<String, String>> = emptyList(),
+        val bytes: Long = 0
     )
 
     /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]). */
@@ -60,13 +67,17 @@ internal class EmbedSources(context: Context, private val library: Library, priv
     /** What the folder of loose images at [path] embeds as it is packed ([EmbedChoices.ofFolder]). */
     fun folder(path: String): BookMetadata = EmbedChoices.ofFolder(library, path, layoutFolder(path))
 
-    /** What the Embed dialog offers for the book, or with [folder] the folder of loose images, at [path]. Blocking. */
-    fun proposal(path: String, folder: Boolean): Proposal {
+    /**
+     * What the Embed dialog offers for the book, or with [folder] the folder of loose images, at
+     * [path]; [asked] once the user agreed to fetch it over a metered connection ([whole]). Blocking, while [alive].
+     */
+    fun proposal(path: String, folder: Boolean, asked: Boolean = false, alive: () -> Boolean = { true }): Proposal {
         if (folder) return Proposal(path, folder(path), folder = true)
-        val file = Remotes.file(path)
-        val id = BookIds.find(file)
+        val book = Remotes.file(path)
+        val file = whole(book, asked, alive) ?: book
+        val id = BookIds.find(book)
         val names = runCatching {
-            ArchiveReader.open(file, NameCharset.forBook(file, prefs.charset))?.use { r ->
+            ArchiveReader.open(file, NameCharset.forBook(id, prefs.charset))?.use { r ->
                 val entries = r.entries
                 Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it].path }
             }
@@ -74,8 +85,21 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val detected = detected(id)
         val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected)
         val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
-        val fields = if (file !is RemoteFile && file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
-        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields)
+        val zip = file is RemoteFile || file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP
+        val fields = if (zip) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
+        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields, bytes = book.length())
+    }
+
+    /**
+     * The local copy of [book], fetched now, where its server sends files only whole; null
+     * elsewhere, when it cannot be fetched, and when that is to be asked first and was not.
+     */
+    private fun whole(book: File, asked: Boolean, alive: () -> Boolean): File? {
+        if (book !is RemoteFile) return null
+        return runCatching {
+            val goes = asked || !Remotes.overNetwork(book.path) || NetPolicy.startNow(book.length(), prefs.netRules) == NetPolicy.Start.RUN
+            if (Remotes.seekable(book.path) || !goes) null else RemoteCache.fetch(book, app.cacheDir, canceled = { !alive() })
+        }.getOrNull()
     }
 
     /** The folder whose layout the reader applies to what is at [path]: its folder with "Per-folder layout" on, else none. */
@@ -92,9 +116,10 @@ internal class EmbedSources(context: Context, private val library: Library, priv
  * The Embed dialog: for each book (or folder of loose images) in turn, the values "Embed
  * metadata" writes, pre-filled with the best ones, each saying where it comes from. The user
  * changes them or confirms as they are; confirmed values are vetted ([EmbedAnswers]). "Use
- * these answers for the rest" gives the books after it the same answers, unseen.
+ * these answers for the rest" gives the books after it the same answers, unseen. With
+ * [rewrites], for books written themselves, it says that one on a share travels here and back.
  */
-internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources) {
+internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources, private val rewrites: Boolean = false) {
     /**
      * Steps through [paths] (folders with [folders]); [done] hears what was confirmed, by path,
      * when the last is answered or the dialog is canceled (those confirmed before it kept).
@@ -104,12 +129,18 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
         fun step(i: Int) {
             if (i >= paths.size) return done(confirmed)
             activity.lifecycleScope.launch {
-                val proposal = withContext(AppDispatchers.io) { sources.proposal(paths[i], folders) }
+                // Most books take a moment; one its server sends only whole, long enough to say so.
+                val slow = launch {
+                    delay(SLOW_MS)
+                    Toast.makeText(activity, activity.getString(R.string.embed_reading, File(paths[i]).name), Toast.LENGTH_SHORT).show()
+                }
+                val proposal = withContext(AppDispatchers.io) { sources.proposal(paths[i], folders, rewrites) { isActive } }
+                slow.cancel()
                 ask(proposal, i, paths.size, { done(confirmed) }) { answer, rest ->
                     confirmed[proposal.path] = EmbedAnswers.confirmed(proposal.best, answer)
                     if (!rest || i + 1 >= paths.size) return@ask step(i + 1)
                     activity.lifecycleScope.launch {
-                        val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, folders) } }
+                        val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, folders, rewrites) { isActive } } }
                         for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
                         done(confirmed)
                     }
@@ -123,6 +154,9 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
     private fun ask(proposal: EmbedSources.Proposal, index: Int, count: Int, canceled: () -> Unit, answered: (EmbedAnswers.Answer, Boolean) -> Unit) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_embed, null)
         view.findViewById<TextView>(R.id.embed_book).text = File(proposal.path).name
+        val note = view.findViewById<TextView>(R.id.embed_share_note)
+        note.text = activity.getString(R.string.embed_share_note, Formatter.formatShortFileSize(activity, proposal.bytes))
+        show(rewrites && Remotes.isRemote(proposal.path), note)
         val best = proposal.best
         val offered = best.direction?.dir
         view.findViewById<TextView>(R.id.embed_direction_source).text = offered?.let {
@@ -192,6 +226,9 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
     }
 
     private companion object {
+        /** How long reading a book may take unsaid. */
+        const val SLOW_MS = 1_500L
+
         fun label(dir: ReadingDirection): Int = when (dir) {
             ReadingDirection.LTR -> R.string.reading_ltr
             ReadingDirection.RTL -> R.string.reading_rtl

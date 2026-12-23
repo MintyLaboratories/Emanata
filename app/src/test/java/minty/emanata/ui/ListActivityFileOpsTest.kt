@@ -36,6 +36,7 @@ import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
@@ -1396,14 +1397,48 @@ class ListActivityFileOpsTest {
     }
 
     @Test
-    fun booksAndFoldersOnAShareAreOfferedConvertButNeitherPackNorEmbed() {
-        browseShare()
-        for ((path, repack) in listOf("/net/s1/Solid.cbr" to true, "/net/s1/marked.cbz" to false, "/net/s1/Series" to true)) {
+    fun booksAndFoldersOnAShareAreOfferedAllOfConvert() {
+        val (files, _) = browseShare()
+        File(files, "Loose").mkdirs()
+        File(files, "Loose/1.jpg").writeBytes(byteArrayOf(1, 2))
+        for ((path, repack, pack) in listOf(
+            Triple("/net/s1/Solid.cbr", true, false), Triple("/net/s1/marked.cbz", false, false), Triple("/net/s1/Series", true, true), Triple("/net/s1/Loose", true, true)
+        )) {
             val activity = launch()
             activity.select(path)
-            assertEquals(path, listOfNotNull(MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.REPACK_CBZ.takeIf { repack }), activity.moreItems().filter { it in MoreAction.CONVERT_GROUP })
-            // Never "read-only": a new file can go to the device.
+            assertEquals(
+                path,
+                setOfNotNull(
+                    MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA, MoreAction.REPACK_CBZ.takeIf { repack },
+                    MoreAction.PACK.takeIf { pack }, MoreAction.PACK_COMPACTED.takeIf { pack }
+                ),
+                activity.moreItems().filter { it in MoreAction.CONVERT_GROUP }.toSet()
+            )
+            // Never "read-only": a new file can go to the device, and this share can be written.
             assertTrue(path, activity.moreRow(MoreAction.MAKE_COMPATIBLE).isEnabled)
+            assertTrue(path, activity.moreRow(MoreAction.EMBED_METADATA).isEnabled)
+            // A folder of books is no folder of images.
+            if (pack) assertEquals(path, path.endsWith("Loose"), activity.moreRow(MoreAction.PACK).isEnabled)
+        }
+    }
+
+    /** A book there can be converted onto the device, but not replaced. */
+    @Test
+    fun embedIsOffSayingWhyWhereAShareCannotBeWritten() {
+        val (_, fake) = browseShare()
+        val whys = listOf(
+            FakeRemoteFs.share().copy(path = DocTree("content://provider/tree/books")) to R.string.write_back_why_app_folder,
+            FakeRemoteFs.share().copy(passwordLost = true) to R.string.write_back_why_password
+        )
+        for ((share, why) in whys) {
+            Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+            val activity = launch()
+            activity.select("/net/s1/marked.cbz")
+            Remotes.serve(listOf(share)) { fake }
+            val embed = activity.moreItem(MoreAction.EMBED_METADATA)
+            assertFalse(embed.isEnabled)
+            assertEquals(activity.getString(why), embed.findViewById<android.widget.TextView>(R.id.more_action_reason).text.toString())
+            assertTrue(activity.moreRow(MoreAction.MAKE_COMPATIBLE).isEnabled)
         }
     }
 

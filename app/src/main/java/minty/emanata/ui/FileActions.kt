@@ -185,9 +185,7 @@ internal class FileActions(
      */
     fun rebuild(paths: List<String>, how: FileJobs.Rebuild, onConfirmed: () -> Unit = {}) {
         val first = paths.firstOrNull() ?: return
-        if (paths.any(Remotes::overNetwork) && NetPolicy.startNow(0, prefs.netRules) == NetPolicy.Start.BLOCK) {
-            return toast(activity.getString(R.string.convert_blocked), long = true)
-        }
+        if (blocked(paths)) return
         val (one, many) = when (how) {
             FileJobs.Rebuild.COMPACT -> R.string.compact_title_one to R.plurals.compact_title
             FileJobs.Rebuild.COMPATIBLE -> R.string.compatible_title_one to R.plurals.compatible_title
@@ -258,15 +256,15 @@ internal class FileActions(
     /**
      * Runs [go], which converts the books at [paths], those on the shares [back] names written
      * back, asking first when what that moves over a metered connection weighs more than
-     * [NetRules.largeBytes] (Convert anyway / Cancel, which runs [canceled]): each book there
-     * once, and one written back twice more, uploaded and read back.
+     * [NetRules.largeBytes] (Convert anyway / Cancel, which runs [canceled]): each book, or
+     * folder to pack, there once, and one written back twice more, uploaded and read back.
      */
     private fun weighed(paths: List<String>, back: Set<String>, canceled: () -> Unit, go: () -> Unit) {
         val rules = prefs.netRules
         val shared = paths.filter(Remotes::overNetwork)
         if (shared.isEmpty() || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go()
         launchPlan {
-            val bytes = withContext(AppDispatchers.io) { shared.sumOf { Remotes.file(it).length() * if (Remotes.idOf(it) in back) WRITTEN_BACK_TRIPS else 1 } }
+            val bytes = withContext(AppDispatchers.io) { shared.sumOf { bytesOf(Remotes.file(it)) * if (Remotes.idOf(it) in back) WRITTEN_BACK_TRIPS else 1 } }
             if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go()
             AlertDialog.Builder(activity)
                 .setTitle(R.string.convert_large_title)
@@ -278,6 +276,16 @@ internal class FileActions(
         }
     }
 
+    /** The bytes of [item]: a book's, or those of the files right in a folder. */
+    private fun bytesOf(item: File): Long = if (item.isDirectory) item.listFiles()?.sumOf { it.length() } ?: 0 else item.length()
+
+    /** True when nothing converted from [paths] may be fetched on this connection; said then. */
+    private fun blocked(paths: List<String>): Boolean {
+        val blocked = paths.any(Remotes::overNetwork) && NetPolicy.startNow(0, prefs.netRules) == NetPolicy.Start.BLOCK
+        if (blocked) toast(activity.getString(R.string.convert_blocked), long = true)
+        return blocked
+    }
+
     /** Hands books' data on its way to new files on share [id] over, now that it answers ([FileJobs.recoverOn]). Blocking. */
     fun recoverOn(id: String) = jobs.recoverOn(id)
 
@@ -286,7 +294,9 @@ internal class FileActions(
     /**
      * "Convert › Embed metadata" for the books at [paths]: the ZIP ones step through the Embed
      * dialog, and those confirmed are written in place ([FileJobs.embedInPlace]); the others
-     * (CBR, CB7, CBT) are pointed to Repack as CBZ, whose sheet embeds. [onConfirmed] runs as
+     * (CBR, CB7, CBT) are pointed to Repack as CBZ, whose sheet embeds. One on a share is fetched
+     * and uploaded whole, over a metered connection as "Actions I start on metered connections"
+     * says, asked before the dialog reads any ([weighed]). [onConfirmed] runs as
      * anything is queued or offered.
      */
     fun embed(paths: List<String>, onConfirmed: () -> Unit = {}) {
@@ -301,15 +311,18 @@ internal class FileActions(
                 .show()
         }
         if (zips.isEmpty()) return pointToRepack()
-        EmbedReview(activity, sources).show(zips, folders = false) { confirmed ->
-            if (confirmed.isNotEmpty()) {
-                onConfirmed()
-                val jobs = this.jobs
-                val queued = zips.filter { it in confirmed }
-                val chosen = jobs.look(queued)
-                start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p) }
+        if (blocked(zips)) return
+        weighed(zips, zips.mapNotNullTo(HashSet()) { Remotes.idOf(it) }, canceled = {}) {
+            EmbedReview(activity, sources, rewrites = true).show(zips, folders = false) { confirmed ->
+                if (confirmed.isNotEmpty()) {
+                    onConfirmed()
+                    val jobs = this.jobs
+                    val queued = zips.filter { it in confirmed }
+                    val chosen = jobs.look(queued)
+                    start(FileWork.Kind.EMBED, File(queued.first()).name, queued.size) { p -> jobs.embedInPlace(queued, confirmed, chosen, p) }
+                }
+                pointToRepack()
             }
-            pointToRepack()
         }
     }
 
@@ -318,41 +331,65 @@ internal class FileActions(
     /**
      * Packs [folders], each holding images only, into a `.cbz` beside it once confirmed: its
      * images as they are, or with [compacted] made smaller losslessly (warned as Compact is),
-     * saying how long it takes ([TimeText]), with Embed metadata and Review ([EmbedRow]).
+     * saying how long it takes ([TimeText]), with Embed metadata and Review ([EmbedRow]). For
+     * folders on shares it offers Write back to share ([WriteBackRow]): without it a folder there
+     * stays, its `.cbz` going to the device; over a metered connection it asks as [rebuild] does.
      * Asks once for all holding unusual files ([PackFolders.isUnusual]) whether to pack them
      * too, and once for all whose `.cbz` name is taken: Replace, Keep both, or Skip them. One
      * queued operation, a folder at a time; [onConfirmed] runs as the dialog is confirmed.
      */
     fun pack(folders: List<File>, compacted: Boolean, onConfirmed: () -> Unit = {}) {
         val first = folders.firstOrNull() ?: return
+        val paths = folders.map { it.absolutePath }
+        if (blocked(paths)) return
         val title = if (folders.size == 1) activity.getString(R.string.pack_title_one, first.name)
         else activity.resources.getQuantityString(R.plurals.pack_title, folders.size, folders.size)
-        val message = activity.getString(if (folders.size == 1) R.string.pack_message_one else R.string.pack_message) +
-            if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
         val view = compactOptions(activity, prefs, skipHidden = false, inPlace = false)
-        val embed = EmbedRow(activity, view, prefs, sources, folders.map { it.absolutePath }, folders = true)
+        val embed = EmbedRow(activity, view, prefs, sources, paths, folders = true)
         // Folders are listed for it only while the dialog shows.
         val asked = AtomicBoolean(true)
-        TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(folders.map { it.absolutePath }, compacted) { asked.get() })
-        AlertDialog.Builder(activity)
+        val plans = jobs.folderPlans(paths, compacted) { asked.get() }
+        val savedIn = if (paths.any(Remotes::isRemote)) FolderPicker.describe(activity, OutputLocation.place(prefs).dir.path).toString() else ""
+        var changed: () -> Unit = {}
+        val writeBack = WriteBackRow(view, paths, ShareStore(activity), savedIn, R.string.convert_saved_in_packed) { changed() }
+        fun message(): String {
+            val away = paths.all { stays(it, writeBack.writeBack()) }
+            val text = if (folders.size == 1) if (away) R.string.pack_message_away_one else R.string.pack_message_one
+            else if (away) R.string.pack_message_away else R.string.pack_message
+            return activity.getString(text) + if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
+        }
+        fun tellTime() = TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(plans, compacted, writeBack.writeBack()))
+        var telling = tellTime()
+        val dialog = AlertDialog.Builder(activity)
             .setTitle(title)
-            .setMessage(message)
+            .setMessage(message())
             .setView(view)
             .setPositiveButton(if (compacted) R.string.more_pack_compacted else R.string.more_pack) { _, _ ->
                 asked.set(false)
-                onConfirmed()
+                val back = writeBack.confirm()
                 val embedding = embed.confirmed()
-                launchPlan { planPack(folders, compacted, embedding) }
+                weighed(paths, back, canceled = {}) {
+                    onConfirmed()
+                    launchPlan { planPack(folders, compacted, embedding, back) }
+                }
             }
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
             .setOnCancelListener { asked.set(false) }
             .show()
+        changed = {
+            telling.cancel()
+            telling = tellTime()
+            dialog.setMessage(message())
+        }
     }
 
-    /** Packs [folders], asking first about their unusual files, then about the `.cbz` names taken beside them. */
-    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?) {
-        val unusual = withContext(AppDispatchers.io) { folders.associateWith { PackFolders.of(it).unusual } }
-        if (unusual.values.all { it.isEmpty() }) return planPack(folders, compacted, embed, unusual, false)
+    /** True when the folder at [path] is on a share not among [back], so packing it leaves it there and puts its `.cbz` on the device. */
+    private fun stays(path: String, back: Set<String>): Boolean = Remotes.idOf(path)?.let { it !in back } == true
+
+    /** Packs [folders], asking first about the unusual files of those that then go, then about the `.cbz` names taken where they are to be; those on the shares [back] names are written back. */
+    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?, back: Set<String>) {
+        val unusual = withContext(AppDispatchers.io) { folders.associateWith { if (stays(it.path, back)) emptyList() else PackFolders.of(it).unusual } }
+        if (unusual.values.all { it.isEmpty() }) return planPack(folders, compacted, embed, back, unusual, false)
         val list = withContext(AppDispatchers.io) {
             unusual.filterValues { it.isNotEmpty() }.entries.joinToString("\n") { (dir, files) ->
                 val names = files.joinToString(", ") { unusualLabel(it) }
@@ -362,8 +399,8 @@ internal class FileActions(
         AlertDialog.Builder(activity)
             .setTitle(R.string.pack_unusual_title)
             .setMessage(activity.getString(R.string.pack_unusual_message, list))
-            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, true) } }
-            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { planPack(folders, compacted, embed, unusual, false) } }
+            .setPositiveButton(R.string.pack_unusual_yes) { _, _ -> launchPlan { planPack(folders, compacted, embed, back, unusual, true) } }
+            .setNegativeButton(R.string.pack_unusual_no) { _, _ -> launchPlan { planPack(folders, compacted, embed, back, unusual, false) } }
             .setNeutralButton(R.string.cancel, null)
             .show()
     }
@@ -375,17 +412,20 @@ internal class FileActions(
         else -> activity.getString(R.string.pack_unusual_hidden, file.name)
     }
 
-    /** Packs [folders] with their [unusual] files when [unusualToo], asking first about the `.cbz` names taken beside them. */
-    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?, unusual: Map<File, List<File>>, unusualToo: Boolean) {
+    /** Packs [folders] with their [unusual] files when [unusualToo], asking first about the `.cbz` names taken where they are to be. */
+    private suspend fun planPack(folders: List<File>, compacted: Boolean, embed: FileJobs.Embed?, back: Set<String>, unusual: Map<File, List<File>>, unusualToo: Boolean) {
         fun plan(dir: File, name: String, replace: Boolean = false, over: Node? = null) =
-            FileJobs.PackPlan(dir.absolutePath, name, replace, over, unusual[dir].orEmpty().map { it.name }, unusualToo)
-        val there = withContext(AppDispatchers.io) {
-            folders.associateWith { FileSpaces.of(it.absolutePath).stat(Transfer.child(it.parent ?: "", packName(it))) }
+            FileJobs.PackPlan(dir.absolutePath, name, replace, over, unusual[dir].orEmpty().map { it.name }, unusualToo && unusual[dir].orEmpty().isNotEmpty())
+        // What has [name] where the `.cbz` of [dir] is to be; nothing when a share does not tell, as the packing then does.
+        fun at(dir: File, name: String): Node? {
+            val into = if (stays(dir.path, back)) OutputLocation.place(prefs).dir.path else dir.parent ?: ""
+            return runCatching { FileSpaces.of(into).stat(Transfer.child(into, name)) }.getOrNull()
         }
+        val there = withContext(AppDispatchers.io) { folders.associateWith { at(it, packName(it)) } }
         val plans = folders.filter { there[it] == null }.map { plan(it, packName(it)) }
         val clashes = folders.filter { there[it] != null }
-        if (clashes.isEmpty()) return startPack(plans, compacted, embed)
-        fun keepBoth(dir: File) = Transfer.keepBothName(packName(dir), false) { File(dir.parentFile, it).exists() }
+        if (clashes.isEmpty()) return startPack(plans, compacted, embed, back)
+        fun keepBoth(dir: File) = Transfer.keepBothName(packName(dir), false) { at(dir, it) != null }
         AlertDialog.Builder(activity).apply {
             setTitle(
                 if (clashes.size == 1) activity.getString(R.string.clash_title, packName(clashes[0]))
@@ -394,25 +434,25 @@ internal class FileActions(
             // A folder of that name is never replaced: it would go, with everything in it.
             if (clashes.none { there[it]?.isDirectory == true }) {
                 setPositiveButton(R.string.clash_replace) { _, _ ->
-                    startPack(plans + clashes.map { plan(it, packName(it), replace = true, over = there[it]) }, compacted, embed)
+                    startPack(plans + clashes.map { plan(it, packName(it), replace = true, over = there[it]) }, compacted, embed, back)
                 }
             }
             setNeutralButton(R.string.clash_keep_both) { _, _ ->
                 launchPlan {
                     val kept = withContext(AppDispatchers.io) { clashes.map { plan(it, keepBoth(it)) } }
-                    startPack(plans + kept, compacted, embed)
+                    startPack(plans + kept, compacted, embed, back)
                 }
             }
-            setNegativeButton(R.string.clash_skip) { _, _ -> startPack(plans, compacted, embed) }
+            setNegativeButton(R.string.clash_skip) { _, _ -> startPack(plans, compacted, embed, back) }
         }.show()
     }
 
-    /** Queues packing as [plans] say, in the order the folders were selected. */
-    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed?) {
+    /** Queues packing as [plans] say, in the order the folders were selected, those on the shares [back] names written back. */
+    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed?, back: Set<String>) {
         val first = plans.firstOrNull() ?: return
         val jobs = this.jobs
         val chosen = jobs.look(plans.map { it.folder })
-        start(FileWork.Kind.PACK, File(first.folder).name, plans.size) { p -> jobs.pack(plans, compacted, chosen, p, embed) }
+        start(FileWork.Kind.PACK, File(first.folder).name, plans.size) { p -> jobs.pack(plans, compacted, chosen, p, embed, back) }
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */

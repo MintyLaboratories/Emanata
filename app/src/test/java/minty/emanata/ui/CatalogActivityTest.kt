@@ -9,8 +9,10 @@ import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.chip.ChipGroup
 import minty.emanata.R
 import minty.emanata.catalog.CatalogBook
@@ -183,6 +185,25 @@ class CatalogActivityTest {
         assertNull(foot())
         assertEquals(listOf("1", "2", "3"), archive.queries.filter { "mediatype:texts" in it.first }.map { it.second })
         assertEquals("120 items", screen.supportActionBar?.subtitle)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp")
+    fun aRowScrolledUpToStaysWhileCoversComeIn() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        items(50)
+        launch()
+        val layout = grid.layoutManager as GridLayoutManager
+        grid.scrollToPosition(49)
+        settle()
+        val at = 5 * layout.spanCount
+        assertTrue("${layout.findFirstVisibleItemPosition()}", layout.findFirstVisibleItemPosition() > at)
+        grid.scrollToPosition(at)
+        repeat(10) {
+            grid.requestLayout()
+            settle()
+        }
+        assertEquals(at, layout.findFirstVisibleItemPosition())
     }
 
     @Test

@@ -185,7 +185,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         adapter = CatalogAdapter(lifecycleScope, CatalogThumbs(cacheDir, model.share), ::open, ::menu, model::retry)
         adapter.coverWidth = metrics.widthPixels / columns
         adapter.coverHeight = adapter.coverWidth * 3 / 2
-        layout = GridLayoutManager(this, columns).apply {
+        layout = SteadyGridLayoutManager(this, columns).apply {
             // Covers are asked for only by cells on the screen.
             isItemPrefetchEnabled = false
             spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {

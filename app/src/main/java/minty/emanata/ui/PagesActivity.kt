@@ -6,7 +6,6 @@ import android.view.View
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.net.Remotes
@@ -54,7 +53,7 @@ class PagesActivity : ThemedActivity() {
         val progress = findViewById<ProgressBar>(R.id.pages_progress)
         recycler = findViewById(R.id.pages_recycler)
         val widthDp = resources.displayMetrics.widthPixels / resources.displayMetrics.density
-        recycler.layoutManager = GridLayoutManager(this, (widthDp / 110f).toInt().coerceIn(3, 6))
+        recycler.layoutManager = SteadyGridLayoutManager(this, (widthDp / 110f).toInt().coerceIn(3, 6))
         progress.visibility = View.VISIBLE
 
         val prefs = Prefs(this)

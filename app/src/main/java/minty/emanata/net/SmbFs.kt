@@ -909,7 +909,8 @@ class SmbFs(private val share: Share) : RemoteFs {
                 NtStatus.STATUS_NETWORK_SESSION_EXPIRED, NtStatus.STATUS_FILE_CLOSED -> Dropped(e)
                 NtStatus.STATUS_DISK_FULL -> Known(ChangeRefused(ChangeRefused.Why.FULL, e.message))
                 NtStatus.STATUS_SHARING_VIOLATION -> Known(ChangeRefused(ChangeRefused.Why.IN_USE, e.message))
-                NtStatus.STATUS_OBJECT_NAME_COLLISION -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
+                // A folder where a new file was to go counts as a taken name too.
+                NtStatus.STATUS_OBJECT_NAME_COLLISION, NtStatus.STATUS_FILE_IS_A_DIRECTORY -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
                 NtStatus.STATUS_OBJECT_NAME_INVALID, NtStatus.STATUS_NAME_TOO_LONG -> Known(ChangeRefused(ChangeRefused.Why.BAD_NAME, e.message))
                 else -> Known(IOException(e.message, e))
             }

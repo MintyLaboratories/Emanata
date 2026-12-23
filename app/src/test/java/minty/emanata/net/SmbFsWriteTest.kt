@@ -95,6 +95,13 @@ class SmbFsWriteTest {
         assertEquals(listOf("A.cbz", "b.cbz"), dir.list()!!.sorted())
     }
 
+    @Test
+    fun aFileNeverTakesAFoldersPlace() {
+        fs.mkdir("Shelf")
+        assertEquals(ChangeRefused.Why.TAKEN, assertThrows(ChangeRefused::class.java) { create("Shelf", ByteArray(5)) }.why)
+        assertTrue(File(dir, "Shelf").isDirectory)
+    }
+
     /** On a server with streams, `a.cbz: 1` would be written into `a.cbz`, listed nowhere. */
     @Test
     fun namesTheShareCannotHoldAreNeverSent() {

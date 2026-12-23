@@ -82,10 +82,12 @@ internal class FakeSmbFiles(private val dir: File) {
         val existed = file.exists()
         when {
             !existed && disposition == FILE_OPEN -> return Reply(NOT_FOUND)
-            existed && disposition == FILE_CREATE -> return Reply(COLLISION)
+            // As Samba answers a new file where a folder is.
+            existed && disposition == FILE_CREATE -> return Reply(if (file.isDirectory && !wantsDir) IS_A_DIRECTORY else COLLISION)
             !existed && file.parentFile?.isDirectory != true -> return Reply(PATH_NOT_FOUND)
             !existed -> if (wantsDir) file.mkdir() else file.createNewFile()
             wantsDir && !file.isDirectory -> return Reply(NOT_A_DIRECTORY)
+            options and NON_DIRECTORY_FILE != 0 && file.isDirectory -> return Reply(IS_A_DIRECTORY)
         }
         val id = nextId.getAndIncrement()
         open[id] = Open(file, options and DELETE_ON_CLOSE != 0)
@@ -222,6 +224,7 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val FILE_OPEN = 1
         private const val FILE_CREATE = 2
         private const val DIRECTORY_FILE = 0x1
+        private const val NON_DIRECTORY_FILE = 0x40
         private const val DELETE_ON_CLOSE = 0x1000
 
         private const val FILE_SYSTEM = 2
@@ -234,6 +237,7 @@ internal class FakeSmbFiles(private val dir: File) {
         const val ACCESS_DENIED = 0xC0000022L
         const val DISK_FULL = 0xC000007FL
         const val NAME_INVALID = 0xC0000033L
+        const val IS_A_DIRECTORY = 0xC00000BAL
         private const val NOT_FOUND = 0xC0000034L
         private const val PATH_NOT_FOUND = 0xC000003AL
         private const val NOT_FOUND_FILE = 0xC000000FL

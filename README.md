@@ -58,7 +58,6 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 <!-- Screenshot: docs/img/file-tools.png: the Convert actions for a selected book. -->
 
 - Move, copy, rename, delete and share, on the device and on SMB and WebDAV shares.
-- On Android 10, the app can only read the device's files, not change them or add any.
 - Compact: make books smaller without changing a pixel.
 - Make compatible: convert pages to formats every reader opens. Some may lose a little quality.
 - Repack CBR, CB7 and CBT as CBZ. Pack folders of images into CBZ.
@@ -94,8 +93,8 @@ Books that need a password do not open, nor does EPUB. More: [Formats and render
 | Permission | Why |
 |---|---|
 | `MANAGE_EXTERNAL_STORAGE` ("All files access", Android 11+) | Open, move, rename, delete and convert comics in any folder, on SD cards and USB drives |
-| `READ_EXTERNAL_STORAGE` (Android 8–10) | Open comics; the only file access on Android 10 |
-| `WRITE_EXTERNAL_STORAGE` (Android 8–9) | Move, rename, delete and convert comics |
+| `READ_EXTERNAL_STORAGE` (Android 8–10) | Open comics |
+| `WRITE_EXTERNAL_STORAGE` (Android 8–10) | Move, rename, delete and convert comics |
 | `INTERNET` | Everything under [Network use](#network-use) |
 | `ACCESS_NETWORK_STATE` | Tell whether a connection is metered, or gone |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Go on with file operations, and let other apps read books you share with them, while Emanata is in the background |

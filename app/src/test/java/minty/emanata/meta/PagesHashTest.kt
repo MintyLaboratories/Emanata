@@ -32,6 +32,17 @@ class PagesHashTest {
         assertEquals(Xxh3Port.hash(bytes, bytes.size), PagesHash.of(entries, Xxh3Port))
     }
 
+    /** Hashes stored in books depend on this order: a change to it needs a new version. */
+    @Test
+    fun theOrderOfPagesIsPartOfTheVersion() {
+        val entries = listOf(
+            entry("B.jpg", 102, 2), entry("a.jpg", 101, 1), entry("sub/1.jpg", 103, 3), entry("x-156.jpg", 156, 4_000_000_000),
+            entry("x-156-157.jpg", 157, 5), entry("10.jpg", 110, 10), entry("9.jpg", 109, 9)
+        )
+        assertEquals(listOf("9.jpg", "10.jpg", "a.jpg", "B.jpg", "sub/1.jpg", "x-156.jpg", "x-156-157.jpg"), PagesHash.pages(entries).map { it.path })
+        for (version in PagesHash.KNOWN) assertEquals("55d19e1c3ddef71a", PagesHash.hex(PagesHash.of(entries, Xxh3Port, version)!!))
+    }
+
     @Test
     fun namesAreHashedAsUtf8() {
         val bytes = "ページ.jpg\u000010\u00007\u0000".toByteArray(Charsets.UTF_8)

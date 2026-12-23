@@ -42,6 +42,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     /** The books with pages apart whose file was refused, and when: not asked for again just to find out ([seekable]) for [REFUSED_NS]. */
     private val refusals = ConcurrentHashMap<String, Pair<RemoteException, Long>>()
 
+    /** Where the page of each folder's list read last goes on, and the last book kept up to there: the page read from there comes right after it. */
+    private val readTo = ConcurrentHashMap<String, Pair<String, String?>>()
+
     /** Counts the lists kept: what was told of books before may be out of date. */
     @Volatile
     var relisted = 0
@@ -56,9 +59,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         val page = catalog.page(ref, next)
         val folder = page.folder ?: return page.also {
             // A later page without books: the list goes on after it all the same.
-            if (next != null) synchronized(store) { kept(ref)?.takeIf { it.next == next }?.let { store.put(it.copy(next = page.next)) } }
+            if (next != null) synchronized(store) { kept(ref)?.takeIf { it.next == next || readTo[it.key]?.first == next }?.let { keep(it.copy(books = emptyList(), whole = false), page.next, next) } }
         }
-        val books = synchronized(store) { keep(folder, page.next, first = next == null) }
+        val books = synchronized(store) { keep(folder, page.next, next) }
         val byIdentity = books.associateBy { it.identity }
         return page.copy(
             folder = folder.copy(books = books),
@@ -66,21 +69,37 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         )
     }
 
-    /** Keeps [folder], one page of its list, the [first] or a later one, with what is kept of the others; [goesOn] is where the list goes on after it. Its books under their names. */
-    private fun keep(folder: CatalogFolder, goesOn: String?, first: Boolean): List<CatalogBook> {
+    /**
+     * Keeps [folder], the page of its list read from [from] on (null: the first), with what is kept
+     * of the others; [goesOn] is where the list goes on after it. Its books under their names.
+     *
+     * The page takes the place it has in the list: the books kept before it stay before it, and
+     * those after it, down to the last one it names itself, are no longer listed there. Those further
+     * on stay as they were listed before, until they are again.
+     */
+    private fun keep(folder: CatalogFolder, goesOn: String?, from: String?): List<CatalogBook> {
         val kept = store.get(folder.key)
         val listed = kept?.books.orEmpty()
         val known = listed + kept?.past.orEmpty()
         // A new book may not get the name of one forgotten.
         val books = named(folder.books, known, plain = kept?.forgot != true)
         val now = books.associateBy { it.identity }
-        val all = when {
-            folder.whole -> books
-            // Its first page leads; what comes after is as it was listed before, until it is again.
-            first -> books + listed.filter { it.identity !in now }
-            else -> listed.mapTo(HashSet()) { it.identity }.let { before -> listed.map { now[it.identity] ?: it } + books.filter { it.identity !in before } }
+        val places = HashMap<String, Int>()
+        listed.forEachIndexed { i, book -> places[book.identity] = i }
+        val read = readTo[folder.key]?.takeIf { it.first == from }
+        val start = when {
+            from == null || read != null && read.second == null -> 0
+            read != null -> places[read.second]?.plus(1) ?: listed.size
+            kept?.next == from -> listed.size
+            else -> books.mapNotNull { places[it.identity] }.minOrNull() ?: listed.size
         }
-        val next = if (kept == null || kept.whole || all.lastOrNull()?.identity in now) goesOn else kept.next
+        val end = if (goesOn == null) listed.size else books.asReversed().firstNotNullOfOrNull { b -> places[b.identity]?.takeIf { it >= start } }?.plus(1) ?: start
+        val before = listed.take(start).filter { it.identity !in now }
+        val after = listed.drop(end).filter { it.identity !in now }
+        val all = before + books + after
+        val next = if (after.isEmpty() || kept?.whole == true) goesOn else kept?.next
+        if (readTo.size >= MAX_LANDED) readTo.clear()
+        if (goesOn == null) readTo -= folder.key else readTo[folder.key] = goesOn to (before + books).lastOrNull()?.identity
         val past = if (catalog.refOf(folder.key) != null) emptyList() else all.mapTo(HashSet()) { it.identity }.let { still -> known.filter { it.identity !in still } }
         store.put(folder.copy(books = all, next = next, past = past, forgot = kept?.forgot == true))
         relisted++

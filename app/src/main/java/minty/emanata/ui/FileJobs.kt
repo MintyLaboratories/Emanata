@@ -173,9 +173,9 @@ internal class FileJobs(
         return if (same(chosen.getOrNull(), now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
     }
 
-    /** True when [was] and [now] look like the same item, unchanged. */
+    /** True when [was] and [now] look like the same item, unchanged; a size not known then may be now. */
     private fun same(was: Node?, now: Node?): Boolean =
-        was != null && now != null && was.isDirectory == now.isDirectory && was.size == now.size && was.modified == now.modified
+        was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
 
     /**
      * [plan] as things are now in [targetDir], whose names [taken] (lowercase) holds once
@@ -361,9 +361,23 @@ internal class FileJobs(
         book.fresh()?.let { BookIds.ofCopy(book, it.size, it.modified, copy) }
         val ref = BookRef(id, copy.path)
         if (old == null || old == id || !library.hasData(old)) return library.seen(ref)
-        val pages = runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0)
-        val count = pages.takeIf { it > 0 } ?: listed.takeIf { it > 0 } ?: return
-        library.carryOver(old, ref, IntArray(maxOf(count, listed)) { if (it < count) it else -1 }, count, merge = true)
+        carryOnline(old, ref, listed) { runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0) }
+    }
+
+    /**
+     * Hands catalog book [book], opened with [count] pages and the ID [id] of its own file, what was
+     * kept for it under the ID standing for it ([BookIds.standIn]) while that file was refused. Blocking.
+     */
+    fun fileReadable(book: RemoteFile, id: BookId, count: Int) {
+        val old = BookIds.standIn(book)
+        if (old == null || old == id || !library.hasData(old)) return
+        carryOnline(old, BookRef(id, book.path), Remotes.pageCount(book.path)) { count }
+    }
+
+    /** Hands [to], which has the pages [count] tells (0: not known), what was kept for the same book read online as [old], of [listed] pages: page by page, joining what it had. */
+    private fun carryOnline(old: BookId, to: BookRef, listed: Int, count: () -> Int) {
+        val pages = count().takeIf { it > 0 } ?: listed.takeIf { it > 0 } ?: return
+        library.carryOver(old, to, IntArray(maxOf(pages, listed)) { if (it < pages) it else -1 }, pages, merge = true)
     }
 
     /** What a rebuild makes of each book, the operation it runs as, the word naming a new file beside it, the mark it leaves, and its action as rates know it. */

@@ -272,7 +272,7 @@ internal class FileActions(
         val shared = paths.filter(Remotes::overNetwork)
         if (shared.isEmpty() || NetPolicy.startNow(Long.MAX_VALUE, rules) != NetPolicy.Start.ASK) return go()
         launchPlan {
-            val bytes = withContext(AppDispatchers.io) { shared.sumOf { Remotes.file(it).length() * if (Remotes.idOf(it) in back) WRITTEN_BACK_TRIPS else 1 } }
+            val bytes = withContext(AppDispatchers.io) { shared.sumOf { weightOf(it) * if (Remotes.idOf(it) in back) WRITTEN_BACK_TRIPS else 1 } }
             if (NetPolicy.startNow(bytes, rules) != NetPolicy.Start.ASK) return@launchPlan go()
             AlertDialog.Builder(activity)
                 .setTitle(R.string.convert_large_title)
@@ -283,6 +283,9 @@ internal class FileActions(
                 .show()
         }
     }
+
+    /** What the file at [path] weighs on a metered connection, asked of its share when not known ([RemoteFile.weight]). Blocking. */
+    private fun weightOf(path: String): Long = Remotes.file(path).let { if (it is RemoteFile) it.weight() else it.length() }
 
     /** Hands books' data on its way to new files on share [id] over, now that it answers ([FileJobs.recoverOn]). Blocking. */
     fun recoverOn(id: String) = jobs.recoverOn(id)
@@ -520,7 +523,7 @@ internal class FileActions(
                 val twins = there.keys.map { it.name.lowercase(Locale.ROOT) }.distinct().size < there.size
                 val names = if (there.values.all { it == null } && !twins) emptySet() else space.list(targetDir).map { it.name.lowercase(Locale.ROOT) }.toSet()
                 // Within one space a move renames and a copy is the server's own: nothing crosses the connection.
-                val bytes = if (weigh == null) 0L else sources.filter { (_, from) -> !from.sameAs(space) }.sumOf { (item, from, node) -> Transfer.bytesOf(from, item.path, node) }
+                val bytes = if (weigh == null) 0L else sources.filter { (_, from) -> !from.sameAs(space) }.sumOf { (item, from, node) -> Transfer.bytesOf(from, item.path, node, ::weightOf) }
                 Triple(there, names, bytes)
             }
         }

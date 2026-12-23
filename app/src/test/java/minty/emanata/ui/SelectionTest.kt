@@ -86,6 +86,8 @@ class SelectionTest {
         // One that cannot change keeps every file operation from all.
         val stuck = SelectionActions.bar(false, listOf(book("a.cbz"), book("gone.cbz")), { it.name != "gone.cbz" }, { true }, emptyList())
         assertEquals(setOf(Bar.SHARE, Bar.FAVORITE), stuck.enabled)
+        val online = SelectionActions.bar(false, listOf(book("a.cbz")), { false }, { true }, emptyList(), copyable = { true })
+        assertEquals(setOf(SelectionActions.Bar.COPY, SelectionActions.Bar.SHARE, SelectionActions.Bar.FAVORITE), online.enabled)
         val marks = SelectionActions.bar(true, listOf(book("a.cbz", page = 1)), { false }, { true }, emptyList())
         assertEquals(setOf(Bar.DELETE, Bar.SHARE, Bar.FAVORITE, Bar.MORE), marks.shown)
         assertEquals(setOf(Bar.DELETE, Bar.SHARE, Bar.FAVORITE), marks.enabled)

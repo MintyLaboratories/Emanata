@@ -18,6 +18,8 @@ import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.MeteredUse
+import minty.emanata.net.RemoteFs
+import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
 import minty.emanata.testing.idleUntil
 import org.junit.After
@@ -184,6 +186,31 @@ class FileActionsMeteredTest {
         paste("/net/d1/Large.cbz")
         pasted()
         assertTrue(File(dest, "Large.cbz").exists())
+    }
+
+    @Test
+    fun booksListedWithoutASizeAreAskedForIt() {
+        val fake = FakeRemoteFs(shared)
+        fun RemoteStat.unsized() = if (isDirectory) this else copy(size = -1, about = if (name == "Listed.cbz") 3_000_000 else -1)
+        Remotes.serve(listOf(FakeRemoteFs.share())) {
+            object : RemoteFs by fake {
+                override fun stat(path: String) = fake.stat(path)?.unsized()
+                override fun list(path: String) = fake.list(path).map { it.unsized() }
+            }
+        }
+        val folder = File(shared, "Series").apply { mkdir() }
+        File(folder, "Listed.cbz").writeBytes(ByteArray(10))
+        RandomAccessFile(File(folder, "Told.cbz"), "rw").use { it.setLength(600_000) }
+        paste("/net/s1/Large.cbz", "/net/s1/Series")
+        idleUntil("asked") { shown() != null }
+        // As listed where told, else as the file itself tells.
+        val size = Formatter.formatShortFileSize(context, 5_600_000)
+        assertEquals(context.resources.getQuantityString(R.plurals.paste_large_many_msg, 2, 2, size), shown()!!.findViewById<TextView>(android.R.id.message)!!.text.toString())
+        shown()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        FileClipboard.clear()
+        paste("/net/s1/Small.cbz")
+        pasted()
+        assertTrue(File(dest, "Small.cbz").exists())
     }
 
     @Test

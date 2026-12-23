@@ -70,6 +70,7 @@ import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.RebuildTargets
 import minty.emanata.data.BookEntry
+import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.Bookmark
 import minty.emanata.data.Crumb
@@ -1794,7 +1795,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Sort and filter values as found so far: folder totals and what books' contents told. */
     private fun values(hidden: Map<BookId, Int>) =
-        EntryValues(folderSizes, prefs.detectDirection, { e -> idOf(e)?.let { hidden[it] } ?: 0 }) { e -> if (e.isDir) null else factsCache.get(idOf(e)) }
+        EntryValues(folderSizes, prefs.detectDirection, { e -> idOf(e)?.let { hidden[it] } ?: 0 }) { e -> if (e.isDir) null else factsOf(e, idOf(e)) }
 
     /** The Book ID of file [e]: as listed, else as found since ([BookIds.known]); null while unknown. */
     private fun idOf(e: BookEntry): BookId? = e.id ?: if (e.isDir) null else BookIds.known(e.path, e.size, e.lastModified)
@@ -1861,11 +1862,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun withFacts(entry: BookEntry, hidden: Map<BookId, Int>): BookEntry {
         if (entry.isDir) return entry
         val id = idOf(entry) ?: return entry
-        val facts = factsCache.get(id) ?: return entry
+        val facts = factsOf(entry, id) ?: return entry
         var out = entry
         if (entry.pages <= 0 && facts.pages > 0) out = out.copy(pages = facts.shownPages(hidden[id] ?: 0))
         return out.withDetectedDirection(facts, prefs.detectDirection)
     }
+
+    /** The facts known of [entry], book [id]; those only a catalog lists serve the book read online alone. */
+    private fun factsOf(entry: BookEntry, id: BookId?): BookFacts? = if (Remotes.isCatalog(entry.path)) factsCache.listed(id) else factsCache.get(id)
 
     /**
      * Finds the values [keys] need that are not known yet, in the background: page
@@ -1885,7 +1889,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val work = FactsWork(listing, needFacts, needSizes)
         if (factsJob?.isActive == true && factsWork?.covers(work) == true) return
         val entries = allEntries.toList()
-        fun unknown(e: BookEntry) = factsCache.get(idOf(e)) == null && factsFailed[e.path] != e.size
+        fun unknown(e: BookEntry) = factsOf(e, idOf(e)) == null && factsFailed[e.path] != e.size
         val candidates = if (!needFacts) emptyList() else entries.filter {
             !it.isDir && it.type != EntryType.IMAGE && it.size > 0 && (!factsCache.isLoaded || unknown(it))
         }
@@ -2182,6 +2186,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         bookmarks = mode == TAB_BOOKMARKS,
         entries = selection.entries,
         changeable = ::canChangeFiles,
+        copyable = ::canCopy,
         shareable = ::canShare,
         more = moreItems()
     )
@@ -2805,7 +2810,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * True when [entry] is what Compact and Make compatible take, on the device or a share:
      * a changeable archive, or a folder, which gives every book inside it.
      */
-    private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
+    private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canCopy(entry)
 
     /** True when [entry] is what Embed metadata and Upscale take: as [canRebuild], on the device only. */
     private fun canEmbed(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
@@ -2871,7 +2876,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** True when [entry] can be shared: a file or folder that can be changed, or in Bookmarks a book still there. */
     private fun canShare(entry: BookEntry): Boolean {
         if (entry.presence == Presence.MISSING) return false
-        if (mode != TAB_BOOKMARKS) return canChangeFiles(entry)
+        if (mode != TAB_BOOKMARKS) return canCopy(entry)
         if (Remotes.isRemote(entry.path)) return !Remotes.isOrphan(entry.path)
         return isThere(entry)
     }
@@ -2883,11 +2888,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun isThere(entry: BookEntry): Boolean = mode == TAB_BROWSE || present.getOrPut(entry.path) { entry.file.exists() }
 
+    /** True when [entry] can be renamed, deleted and moved: as [canCopy], but nothing in an online catalog. */
+    private fun canChangeFiles(entry: BookEntry): Boolean = !Remotes.isCatalog(entry.path) && canCopy(entry)
+
     /**
-     * True when [entry] can be renamed, deleted, moved and copied: a file or folder on the
-     * device or a share, listed in Browse, Favorites or History, never a location itself.
+     * True when [entry] can be copied: a file or folder on the device or a share, listed in
+     * Browse, Favorites or History, never a location itself.
      */
-    private fun canChangeFiles(entry: BookEntry): Boolean {
+    private fun canCopy(entry: BookEntry): Boolean {
         if (mode == TAB_BOOKMARKS || entry.presence == Presence.MISSING) return false
         val path = entry.path
         if (roots.any { it.path == path }) return false

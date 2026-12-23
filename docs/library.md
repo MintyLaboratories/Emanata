@@ -31,7 +31,7 @@ Browse local storage by folder, in list and grid layouts.
 
 ### Search
 
-- Search is incremental, within the current folder. An open search stays open, with its text, when the screen turns.
+- Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
 - **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
@@ -40,7 +40,7 @@ Browse local storage by folder, in list and grid layouts.
   4. it holds all your words, in any order.
 - For 2 to 4, case, accents, apostrophes and full-width forms are ignored, and `_`, punctuation and symbols count as spaces: `Zorp Tales - 01` finds `[Grp] Zorp_Tales_-_01.cbz`. A word may be part of a longer one: `tale` finds `Tales`, `01` finds `v01`.
 - While you search, better matches list first; within each, the tab's sort applies.
-- The button at the start of the search field picks where to search: **Files** (the list) or an enabled [search site](settings.md#search-sites). It shows only while a site is enabled, and is back on Files each time search opens.
+- The button at the start of the search field picks where to search: **Files** (the list) or an enabled [search site](settings.md#search-sites). It shows only while a site is enabled, and is back on Files each time you open the search.
 - For a site, typing leaves the list alone; the keyboard's search key opens the site's results.
 
 ## Sort and filter

@@ -764,4 +764,28 @@ class ViewerActivitySpreadsTest {
         assertEquals(7, viewer.items())
         assertEquals("1 / 7", viewer.indicator())
     }
+
+    @Test
+    fun aSpreadLearnedLaterLeavesTheScreensReadAsTheyWere() {
+        prefs.twoPage = TwoPage.ON
+        prefs.joinSpreads = false
+        // The wide 020 votes even once its size is learned; until then 001 opens the pairs.
+        val viewer = launch(solidBook(numbered(0, 20) + numbered(22, 30), setOf("Tale 001-020")))
+        assertEquals(16, viewer.items())
+        viewer.next()
+        idleUntil("the wide page learned", step = { idleFor(100) }) { viewer.items() == 17 }
+        // [001|002] on screen stays, so 003 shows alone before [004|005].
+        assertEquals("2 / 30", viewer.indicator())
+        viewer.next()
+        assertEquals("4 / 30", viewer.indicator())
+        viewer.next()
+        assertEquals("5 / 30", viewer.indicator())
+        repeat(2) { viewer.previous() }
+        assertEquals("2 / 30", viewer.indicator())
+    }
+
+    private fun ViewerActivity.previous() {
+        findViewById<View>(R.id.btn_prev_page).performClick()
+        idle()
+    }
 }

@@ -2600,7 +2600,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Lays the book out with what changed on its own since the layout was made: seams
      * found, pages the reader reached ([visitedPages]), sizes learned ([layoutStale]).
-     * Once the reader turned a page ([seamsSettling]) in a layout that reads seams, the
+     * Once the reader turned a page ([seamsSettling]) in a layout that pairs pages or reads seams, the
      * screen shown and those before it keep their pages ([PageLayout.keeping]), but for
      * one pairing a page now known to be wide; only the pages after it re-pair, and not
      * during a swipe or a zoom, which waits for the next call. A layout the reader asks
@@ -2617,7 +2617,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             updateSpreadRotation()
             return
         }
-        if (seamsSettling || !seamsUsed()) return attach(fresh = false)
+        if (seamsSettling || !seamsUsed() && !spread) return attach(fresh = false)
         val count = source?.pageCount ?: return
         val a = analysis ?: return
         if (pager.scrollState != ViewPager2.SCROLL_STATE_IDLE || adapter?.zoomed() == true) {

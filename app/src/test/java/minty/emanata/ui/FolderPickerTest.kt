@@ -29,9 +29,12 @@ import minty.emanata.data.ComicFolders
 import minty.emanata.data.Library
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.files.DeviceSpace
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.ChangeRefused
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.FakeRemoteFs.Change
 import minty.emanata.net.Metered
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
@@ -87,6 +90,7 @@ class FolderPickerTest {
         Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         ComicFolders.maxListings = ComicFolders.MAX_LISTINGS
         ComicFolders.beforeLook = null
+        DeviceSpace.canWrite = { it.canWrite() }
     }
 
     /** Waits until a dialog other than [shown] opens: each list of folders is read on the IO pool. Returns it. */
@@ -734,6 +738,26 @@ class FolderPickerTest {
         dialog.makeFolder(picker, "Other")
         idleUntil("the failure note") { ShadowToast.getTextOfLatestToast() == "Operation failed" }
         assertEquals(listOf("Share A", "Series", "Fresh"), dialog.crumbs())
+
+        fake.refuses[Change.MKDIR] = ChangeRefused.Why.READ_ONLY
+        dialog.makeFolder(picker, "Other")
+        idleUntil("the read-only note") { ShadowToast.getTextOfLatestToast() == "The share takes no changes" }
+    }
+
+    @Test
+    fun newInAReadOnlyLocationSaysSo() {
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope) {}
+        picker.browseFrom(root.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage")
+        DeviceSpace.canWrite = { false }
+        ShadowToast.reset()
+        // Too long for any file system, so making it fails.
+        val name = "b".repeat(300)
+        dialog.makeFolder(picker, name)
+        idleUntil("the read-only note") { ShadowToast.getTextOfLatestToast() == "$name is in a read-only location" }
+        assertEquals(listOf("Storage"), dialog.crumbs())
     }
 
     @Test

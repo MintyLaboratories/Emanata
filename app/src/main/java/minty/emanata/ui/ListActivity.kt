@@ -3281,10 +3281,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
                 val path = dir.absolutePath
                 lifecycleScope.launch {
-                    val created = withContext(AppDispatchers.io) {
-                        runCatching { FileSpaces.of(path).mkdir(Transfer.child(path, name)) }.isSuccess
+                    val error = withContext(AppDispatchers.io) {
+                        runCatching { FileSpaces.of(path).mkdir(Transfer.child(path, name)) }.exceptionOrNull()
                     }
-                    toast(if (created) R.string.folder_created else R.string.error_open)
+                    toast(if (error == null) getString(R.string.folder_created) else FolderBrowser.newFolderFailure(this@ListActivity, error))
                     refreshCurrent()
                 }
             }

@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.charset.Charset
 import java.util.zip.ZipEntry
+import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
 /**
@@ -16,6 +17,8 @@ import java.util.zip.ZipFile
  * or as their Unicode Path extra fields give them, as [ChannelZipReader] reads them.
  * [ZipFile] streams entries one read at a time across threads; a stored entry is read whole
  * instead ([readWhole]), at its place in the file, where threads never wait for each other.
+ * A zip with two entries of one name does not open, whatever the platform makes of it:
+ * [ZipFile] finds entries by name, so one would be read twice.
  */
 class ZipReader(file: File, charsetName: String) : ArchiveReader {
     /** The file, for reads at a place ([readWhole]), which take no lock. */
@@ -38,6 +41,10 @@ class ZipReader(file: File, charsetName: String) : ArchiveReader {
     private val places: List<ZipNames.Entry?>?
 
     init {
+        if (stored.distinctBy { String(it.bytes, Charsets.ISO_8859_1) }.size < stored.size) {
+            runCatching { channel.close() }
+            throw ZipException("Two entries of one name")
+        }
         // With every name known as stored, ZipFile reads them byte for byte (it skips Unicode
         // Path extra fields, and fails on names its charset does not decode); they are decoded here.
         var byBytes = if (stored.isEmpty()) null else runCatching { ZipFile(file, Charsets.ISO_8859_1) }.getOrNull()

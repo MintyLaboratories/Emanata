@@ -25,7 +25,8 @@ import java.util.zip.ZipException
  * on which its streams serialize their reads, and the channel hears of their data as it is
  * about to be read whole. Names are read as UTF-8, which never fails, or
  * as their Unicode Path extra fields give them, and those not given as Unicode again in
- * the charset [charsetName] gives ([NameCharset.resolve]), as [ZipReader] reads them.
+ * the charset [charsetName] gives ([NameCharset.resolve]), as [ZipReader] reads them. A zip
+ * with an encrypted entry does not open. Also reads the files [ZipReader] cannot ([ArchiveReader.open]).
  */
 class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: String) : ArchiveReader {
     /** The share's file, told of each entry about to be read whole. */
@@ -47,6 +48,7 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
     init {
         try {
             native = zip.entries.asSequence().filter { !it.isDirectory }.toList()
+            if (native.any { it.generalPurposeBit.usesEncryption() }) throw ZipException("Encrypted zip")
             // Skipping local headers, Commons Compress leaves Unicode Path extra fields unread.
             val unicode = native.map { unicodePath(it) }
             nameCharset = NameCharset.resolve(charsetName, {

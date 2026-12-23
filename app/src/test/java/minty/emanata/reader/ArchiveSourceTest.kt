@@ -1,6 +1,9 @@
 package minty.emanata.reader
 
 import minty.emanata.reader.Fixtures.entry
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -9,8 +12,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
+import java.util.zip.CRC32
+import java.util.zip.ZipEntry
 import kotlin.random.Random
 import org.junit.Assert.assertThrows
 
@@ -271,4 +277,55 @@ class ArchiveSourceTest {
             assertThrows(IOException::class.java) { src.sides(0) }
         }
     }
+
+    /** A zip of [entries], those with a method but the usual ones stored by it, as BZIP2 (12). */
+    private fun zipOf(name: String, vararg entries: Pair<String, Int>): File {
+        val f = File(tmp.root, name)
+        ZipArchiveOutputStream(f).use { zip ->
+            for ((i, entry) in entries.withIndex()) {
+                val (path, method) = entry
+                val content = "$path $i".toByteArray()
+                val e = ZipArchiveEntry(path).apply { this.method = method }
+                if (method == BZIP2) {
+                    val packed = ByteArrayOutputStream().also { out -> BZip2CompressorOutputStream(out).use { it.write(content) } }.toByteArray()
+                    e.size = content.size.toLong()
+                    e.compressedSize = packed.size.toLong()
+                    e.crc = CRC32().apply { update(content) }.value
+                    zip.addRawArchiveEntry(e, packed.inputStream())
+                } else {
+                    zip.putArchiveEntry(e)
+                    zip.write(content)
+                    zip.closeArchiveEntry()
+                }
+            }
+        }
+        return f
+    }
+
+    @Test
+    fun zipsThePlatformRefusesForOneEntryOpen() {
+        val deflated = ZipEntry.DEFLATED
+        val zips = listOf(
+            zipOf("bzip2.cbz", "1.jpg" to deflated, "2.jpg" to BZIP2, "3.jpg" to deflated),
+            zipOf("twice.cbz", "1.jpg" to deflated, "2.jpg" to deflated, "2.jpg" to deflated),
+            zipOf("paths.cbz", "../1.jpg" to deflated, "/2.jpg" to deflated, "3.jpg" to deflated)
+        )
+        for (f in zips) open(f).use { src ->
+            assertEquals(f.name, 3, src.pageCount)
+            assertEquals(f.name, setOf("0", "1", "2"), (0 until 3).map { src.text(it).substringAfterLast(' ') }.toSet())
+        }
+    }
+
+    @Test
+    fun aZipWithAnEncryptedEntryDoesNotOpen() {
+        val f = zipOf("locked.cbz", "1.jpg" to ZipEntry.DEFLATED, "2.jpg" to ZipEntry.DEFLATED)
+        val bytes = f.readBytes()
+        val name = String(bytes, Charsets.ISO_8859_1)
+        // The flags of the last entry, in its local header and in the directory.
+        bytes[name.lastIndexOf("PK\u0003\u0004") + 6] = 1
+        bytes[name.lastIndexOf("PK\u0001\u0002") + 8] = 1
+        f.writeBytes(bytes)
+        assertThrows(IOException::class.java) { ArchiveReader.open(f, "UTF-8") }
+    }
+
 }

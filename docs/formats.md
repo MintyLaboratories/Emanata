@@ -11,7 +11,7 @@ Which files open, how pages decode and how they are scaled.
 | jxl | `ImageSource` | libjxl as jxl-coder ships it, through our JNI binding (`jxl_page.c`); jxl-coder itself for images without an sRGB rendering |
 | tif/tiff | `ImageSource` | built-in `Tiff` (strips/tiles; none, PackBits, LZW, Deflate; JPEG via the platform) |
 | jp2/j2k/jpx | `ImageSource` | OpenJPEG 2.5.4 as JP2ForAndroid bundles it (`Jp2`) |
-| zip / cbz | `ArchiveSource` + `ZipReader` | `java.util.zip` |
+| zip / cbz | `ArchiveSource` + `ZipReader`, else `ChannelZipReader` | `java.util.zip`, else Apache Commons Compress (see [ZIP](#zip)) |
 | rar / cbr | `ArchiveSource` + `RarReader` | libarchive, built from source from a pinned commit of its fork that reads solid RAR 4 (RAR 4 and 5; see [RAR limits](#rar-limits)) |
 | 7z / cb7 | `ArchiveSource` + `SevenZipReader` | Apache Commons Compress |
 | tar / cbt | `ArchiveSource` + `TarReader` | Apache Commons Compress |
@@ -24,6 +24,10 @@ Books that need a password do not open, whatever their format.
 - The archive backend is picked from the file's magic bytes (`ArchiveKind`). The extension decides only when the magic bytes match nothing.
 - Every image, in an archive or not, decodes through `Decoders`, which picks the decoder from the magic bytes (`ImageKind`).
 - PNG, JPEG XL, TIFF and JPEG 2000 sizes come from the header alone (`ImageHeaders`, `Tiff`, `Jp2`).
+
+### ZIP
+
+Android refuses a whole ZIP for a single entry: a name starting with `/` or holding `..` (Android 14 and later), a name stored twice, a compression method other than deflate. Such books open through `ChannelZipReader`, as books on shares do.
 
 ### RAR limits
 

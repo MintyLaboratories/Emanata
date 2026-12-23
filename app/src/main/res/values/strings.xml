@@ -2112,7 +2112,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_background_own">Your picture</string>
     <string name="theme_background_add">Add a picture…</string>
     <string name="theme_background_adding">Adding the picture…</string>
-    <string name="theme_background_failed">Could not use that picture. JPEG, PNG, WebP, AVIF and JPEG XL work.</string>
+    <string name="theme_background_failed">Could not use that picture: too large, or not a JPEG, PNG, WebP, AVIF or JPEG XL.</string>
     <string name="theme_background_opacity">Opacity · %1$d %%</string>
     <string name="theme_background_opacity_name">Opacity</string>
     <string name="theme_background_fit">Size</string>

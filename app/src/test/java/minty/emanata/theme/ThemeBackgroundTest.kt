@@ -22,6 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Base64
 
 /** Themes' backgrounds: what built-ins come with, what the user changes, and how both are stored, exported and backed up. */
 @RunWith(RobolectricTestRunner::class)
@@ -164,9 +165,11 @@ class ThemeBackgroundTest {
         assertEquals(ThemeBackground(image, 33, BackgroundFit.TILE), ThemeStore(context).background())
         assertArrayEquals(bytes, BackgroundImages(context).bytes(image.name))
         assertNull(BackgroundImages(context).file(unused.name))
-        // What is no picture in it is left out; the rest restores.
+        // What is no picture in it, or larger than any copy, is left out; the rest restores.
         val odd = JSONObject(backup)
-        odd.getJSONArray("backgrounds").put("####").put(7).put("aGVsbG8=")
+        val large = Bitmap.createBitmap(BackgroundImages.MAX_SIDE + 1, 4, Bitmap.Config.ARGB_8888)
+        val png = ByteArrayOutputStream().also { large.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        odd.getJSONArray("backgrounds").put("####").put(7).put("aGVsbG8=").put(Base64.getEncoder().encodeToString(png))
         folder.deleteRecursively()
         assertTrue(Backup.import(context, odd.toString()))
         assertEquals(listOf(image.name + ".webp"), folder.list()!!.toList())

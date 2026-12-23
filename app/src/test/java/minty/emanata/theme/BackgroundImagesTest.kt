@@ -61,8 +61,8 @@ class BackgroundImagesTest {
         return out.array()
     }
 
-    /** A whole black PNG of [w] x [h], one bit a pixel: small, whatever its size. */
-    private fun blackPng(w: Int, h: Int): ByteArray {
+    /** A black PNG of [w] x [h], one bit a pixel: small, whatever its size. */
+    private fun blackPng(w: Int, h: Int, interlaced: Boolean = false): ByteArray {
         val out = ByteArrayOutputStream()
         fun chunk(name: String, data: ByteArray) {
             val body = name.toByteArray(Charsets.US_ASCII) + data
@@ -70,7 +70,7 @@ class BackgroundImagesTest {
             out.write(ByteBuffer.allocate(8 + body.size).putInt(data.size).put(body).putInt(crc).array())
         }
         out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-        chunk("IHDR", ByteBuffer.allocate(13).putInt(w).putInt(h).put(byteArrayOf(1, 0, 0, 0, 0)).array())
+        chunk("IHDR", ByteBuffer.allocate(13).putInt(w).putInt(h).put(byteArrayOf(1, 0, 0, 0, if (interlaced) 1 else 0)).array())
         val rows = ByteArrayOutputStream()
         java.util.zip.DeflaterOutputStream(rows).use { z -> ByteArray(1 + (w + 7) / 8).let { row -> repeat(h) { z.write(row) } } }
         chunk("IDAT", rows.toByteArray())
@@ -112,6 +112,32 @@ class BackgroundImagesTest {
         assertFalse(dir.exists())
         assertEquals(BackgroundImages.MAX_SIDE to 3072, size(images.file(images.keep(blackPng(10_000, 8_000))!!)!!))
         assertNull(images.keep(blackPng(20, 20).also { ByteBuffer.wrap(it).putInt(16, Int.MAX_VALUE) }))
+    }
+
+    @Test
+    fun aPictureItsDecoderHoldsWholeHasALowerLimit() {
+        assertNotNull(images.keep(blackPng(3_000, 2_000, interlaced = true)))
+        assertNull(images.keep(blackPng(8_000, 6_000, interlaced = true)))
+        assertNotNull(images.keep(blackPng(8_000, 6_000)))
+        val small = picture(60, 40)
+        assertEquals(BackgroundImages.MAX_ROWS_PIXELS, BackgroundImages.maxPixels(encoded(small, Bitmap.CompressFormat.JPEG)))
+        assertEquals(BackgroundImages.MAX_ROWS_PIXELS, BackgroundImages.maxPixels(encoded(small, Bitmap.CompressFormat.PNG)))
+        @Suppress("DEPRECATION")
+        assertEquals(BackgroundImages.MAX_WHOLE_PIXELS, BackgroundImages.maxPixels(encoded(small, Bitmap.CompressFormat.WEBP)))
+        val progressive = encoded(small, Bitmap.CompressFormat.JPEG).also { b ->
+            val at = (0 until b.size - 1).first { b[it] == 0xFF.toByte() && b[it + 1] == 0xC0.toByte() }
+            b[at + 1] = 0xC2.toByte()
+        }
+        assertEquals(BackgroundImages.MAX_WHOLE_PIXELS, BackgroundImages.maxPixels(progressive))
+    }
+
+    @Test
+    fun aCopyFromAThemeFileOrBackupIsNoLargerThanOneMadeHere() {
+        val most = BackgroundImages.MAX_SIDE
+        assertNotNull(images.keepCopy(blackPng(most, 100)))
+        assertNull(images.keepCopy(blackPng(most + 1, 100)))
+        assertNull(images.keepCopy(blackPng(100, most + 1)))
+        assertNotNull(images.keep(blackPng(most + 1, 100)))
     }
 
     @Test

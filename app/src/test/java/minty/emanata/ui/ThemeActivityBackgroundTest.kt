@@ -86,8 +86,8 @@ class ThemeActivityBackgroundTest {
 
     private fun ThemeActivity.shown(id: Int) = findViewById<View>(id).isShown
 
-    private fun png(): ByteArray {
-        val b = Bitmap.createBitmap(90, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
+    private fun png(width: Int = 90): ByteArray {
+        val b = Bitmap.createBitmap(width, 60, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
         return ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
@@ -215,11 +215,14 @@ class ThemeActivityBackgroundTest {
     @Test
     fun aThemeFileNamingAPictureItLacksComesWithoutOne() {
         val theme = store.find(ThemePresets.INK)!!.copy(name = "Shared", background = ThemeBackground(BackgroundImage.File("0".repeat(32)), 50))
-        val screen = open()
-        screen.findViewById<View>(R.id.theme_import).performClick()
-        screen.answer(ThemeJson.export(theme).toByteArray())
-        idleUntil("the theme imported") { store.customs().isNotEmpty() }
-        assertNull(store.customs().single().background)
+        // Nothing in it, and a picture larger than any this app writes.
+        for ((n, picture) in listOf(null, png(BackgroundImages.MAX_SIDE + 1)).withIndex()) {
+            val screen = open()
+            screen.findViewById<View>(R.id.theme_import).performClick()
+            screen.answer(ThemeJson.export(theme, picture).toByteArray())
+            idleUntil("the theme imported") { store.customs().size > n }
+            assertNull(store.customs().last().background)
+        }
     }
 
     @Test

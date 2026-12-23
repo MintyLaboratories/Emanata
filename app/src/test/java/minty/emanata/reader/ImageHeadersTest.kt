@@ -143,6 +143,28 @@ class ImageHeadersTest {
     }
 
     @Test
+    fun jpegByRowsWhenOneSequentialScanHoldsAllComponents() {
+        // The scan header's component count follows its marker and length.
+        fun scanOf(components: Int, sof: Int = 0xC0) = jpeg(640, 480, sof = sof).also { it[it.size - 10] = components.toByte() }
+        assertTrue(ImageHeaders.jpegByRows(scanOf(3)))
+        assertTrue(ImageHeaders.jpegByRows(scanOf(3, sof = 0xC1)))
+        assertFalse(ImageHeaders.jpegByRows(scanOf(3, sof = 0xC2)))
+        // One scan a component.
+        assertFalse(ImageHeaders.jpegByRows(scanOf(1)))
+        assertFalse(ImageHeaders.jpegByRows(scanOf(3).copyOf(60)))
+        assertFalse(ImageHeaders.jpegByRows(ByteArray(8)))
+    }
+
+    @Test
+    fun pngInterlacedFromIhdr() {
+        fun image(interlace: Int) = png(40, 60).copyOf(33).also { it[28] = interlace.toByte() }
+        assertFalse(ImageHeaders.pngInterlaced(image(0)))
+        assertTrue(ImageHeaders.pngInterlaced(image(1)))
+        assertTrue(ImageHeaders.pngInterlaced(image(0).copyOf(28)))
+        assertTrue(ImageHeaders.pngInterlaced(ByteArray(40)))
+    }
+
+    @Test
     fun jpegSizeFromFrameHeader() {
         assertArrayEquals(intArrayOf(1988, 3056), ImageHeaders.jpegSize(jpeg(1988, 3056)))
         assertArrayEquals(intArrayOf(640, 480), ImageHeaders.jpegSize(jpeg(640, 480, sof = 0xC2)))

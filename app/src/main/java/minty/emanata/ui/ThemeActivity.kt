@@ -103,7 +103,7 @@ class ThemeActivity : ThemedActivity() {
     private fun imported(text: String): ThemePreset? {
         val preset = ThemeJson.import(text, "") ?: return null
         val background = preset.background?.takeIf { it.image is BackgroundImage.File } ?: return preset
-        val name = ThemeJson.picture(text)?.let(BackgroundImages(this)::keep)
+        val name = ThemeJson.picture(text)?.let(BackgroundImages(this)::keepCopy)
         return preset.copy(background = name?.let { background.copy(image = BackgroundImage.File(it)) })
     }
 

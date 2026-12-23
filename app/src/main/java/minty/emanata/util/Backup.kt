@@ -115,7 +115,7 @@ object Backup {
     private fun importPictures(images: BackgroundImages, rows: JSONArray) {
         for (i in 0 until rows.length()) {
             val bytes = (rows.opt(i) as? String)?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } ?: continue
-            images.keep(bytes)
+            images.keepCopy(bytes)
         }
     }
 

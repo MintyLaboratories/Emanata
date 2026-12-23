@@ -7,6 +7,7 @@ import android.util.Log
 import minty.emanata.reader.BitmapUtils
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.Fit
+import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Target
 import java.io.ByteArrayOutputStream
@@ -33,12 +34,17 @@ class BackgroundImages(private val dir: File) {
 
     /**
      * Keeps a copy of the picture in [bytes] and returns its name; null when it is no JPEG, PNG, WebP,
-     * AVIF or JPEG XL, does not decode, or has more than [MAX_SOURCE_PIXELS]. Blocking.
+     * AVIF or JPEG XL, does not decode, or has more than [maxPixels]. Blocking.
      */
-    fun keep(bytes: ByteArray): String? = attempt {
+    fun keep(bytes: ByteArray): String? = keep(bytes, Int.MAX_VALUE)
+
+    /** Keeps the copy [bytes] of a theme file or backup as [keep] does; null when it is larger than any copy. */
+    fun keepCopy(bytes: ByteArray): String? = keep(bytes, MAX_SIDE)
+
+    private fun keep(bytes: ByteArray, maxSide: Int): String? = attempt {
         if (ImageKind.sniff(bytes) !in KINDS) return null
         val size = Decoders.size(bytes) ?: return null
-        if (size[0] <= 0 || size[1] <= 0 || size[0].toLong() * size[1] > MAX_SOURCE_PIXELS) return null
+        if (size[0] !in 1..maxSide || size[1] !in 1..maxSide || size[0].toLong() * size[1] > maxPixels(bytes)) return null
         val picture = Decoders.decode(bytes, Target(MAX_SIDE, MAX_SIDE, Fit.SHRINK, linear = true, capPixels = MAX_DECODED_PIXELS))
         try {
             // A copy this app made comes back as it was, not encoded once more.
@@ -115,8 +121,21 @@ class BackgroundImages(private val dir: File) {
         /** Largest kept copy; a theme file carries it as text. */
         const val MAX_BYTES = 2 * 1024 * 1024
 
-        /** Largest picture taken: a 200-megapixel photo. */
-        const val MAX_SOURCE_PIXELS = 210_000_000L
+        /** Largest picture taken that decodes a few rows at a time: a 200-megapixel photo. */
+        const val MAX_ROWS_PIXELS = 210_000_000L
+
+        /** Largest picture taken that its decoder holds whole, at up to 8 bytes a pixel, however small it comes out. */
+        const val MAX_WHOLE_PIXELS = 40_000_000L
+
+        /** The most pixels the picture in [bytes] may have, by how it decodes. */
+        internal fun maxPixels(bytes: ByteArray): Long {
+            val byRows = when (ImageKind.sniff(bytes)) {
+                ImageKind.JPEG -> ImageHeaders.jpegByRows(bytes)
+                ImageKind.PNG -> !ImageHeaders.pngInterlaced(bytes)
+                else -> false
+            }
+            return if (byRows) MAX_ROWS_PIXELS else MAX_WHOLE_PIXELS
+        }
 
         /** Most pixels a picture is decoded to (128 MB); a larger one is sampled down as it decodes, to no less than a quarter of it. */
         private const val MAX_DECODED_PIXELS = 32_000_000L

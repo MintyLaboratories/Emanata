@@ -2,7 +2,7 @@ package minty.emanata.files
 
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
@@ -65,7 +65,8 @@ class DeviceSpaceTest {
     fun otherFailuresKeepTheirOwnReason() {
         for ((name, change) in changes()) {
             val e = assertThrows(name.take(20), IOException::class.java) { change() }
-            assertFalse(name.take(20), e is FileProblem)
+            assertNotEquals(name.take(20), FileProblem.Kind.READ_ONLY, (e as? FileProblem)?.kind)
+            if (e is FileProblem) assertEquals(name, e.name)
         }
     }
 }

@@ -104,7 +104,7 @@ class DirectionOffersTest {
         assertNull("nothing was changed", list.note())
         DirectionOffers.changed(book)
         back()
-        assertEquals("The file “Book.cbz” still says “Left-to-right”", list.note())
+        assertEquals("The file “Book.cbz” still says “Left to right”", list.note())
         list.window.decorView.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
         idleUntil("the Embed dialog") { ShadowDialog.getLatestDialog()?.findViewById<View>(R.id.embed_direction) != null }
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
@@ -139,7 +139,7 @@ class DirectionOffersTest {
         backRecreated()
         val list = controller.get()
         assertNotSame(first, list)
-        assertEquals("The file “Book.cbz” still says “Left-to-right”", list.note())
+        assertEquals("The file “Book.cbz” still says “Left to right”", list.note())
         assertTrue(DirectionOffers.pending().isEmpty())
     }
 

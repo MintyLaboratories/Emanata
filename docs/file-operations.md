@@ -68,13 +68,13 @@ What the floating button does depends on the selection:
 
 | Selection | Button | Color (theme role) |
 | --- | --- | --- |
-| Nothing | The list/grid toggle (if shown) | Primary container |
+| Nothing | The grid/list button (if shown) | Primary container |
 | One item | **Open** (continues a book, enters a folder) | Secondary container |
 | Several items | **Move** | Tertiary container |
 
 - Settings → **Button with one / several items selected** picks another action or none.
 - Each action has its own icon and color from the theme's roles. Besides those above: Copy is secondary, Delete is error container.
-- Settings → **Grid/list button tap** makes the toggle's tap any view ring action instead. The button then shows that action's icon, grayed at its end. Folders first and Sections toggle the layout outside their tab.
+- Settings → **Grid/list button tap** makes its tap any view ring action instead. The button then shows that action's icon, grayed at its end. Folders first and Sections toggle the layout outside their tab.
 - Without the button, its settings are grayed.
 
 ### Several items
@@ -90,7 +90,7 @@ File operations work on the device and on shares: SMB through smbj, WebDAV throu
 
 ## View ring
 
-A long press on the list/grid toggle fans round buttons on a quarter arc, from the button toward the screen's inside (mirrored when left-handed). Each is labeled with its setting and what a tap does, as "current→next", the current part muted.
+A long press on the grid/list button fans round buttons on a quarter arc, from the button toward the screen's inside (mirrored when left-handed). Each is labeled with its setting and what a tap does, as "current→next", the current part muted.
 
 ### Options
 
@@ -430,7 +430,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - Written back, whether the share takes a new file and lets files be deleted is known before anything is fetched.
 - The folder is listed again once its files are here. Changed meanwhile, it is left alone.
 - The CBZ is uploaded, read back and compared before it gets its name. Only then does the folder go, file by file, each only while its size and time are as they were when it was read, then each folder once empty. OS litter goes too.
-- A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. The message names either and says that what is left is still there; the CBZ is complete.
+- A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. The message names either and says that what's left is still there; the CBZ is complete.
 - A CBZ that can't be written back goes to the Converted folder. The folder on the share and everything kept for it stay as they were.
 - On SMB, a folder that is a link is not packed and written back, nor one with a linked folder in it. A linked folder inside a dot-folder is left out and keeps the folder. A linked image is packed, and only the link goes. A WebDAV server does not tell links.
 - Should the app stop while the folder goes, the CBZ is there and the rest of the folder stays.

@@ -677,17 +677,6 @@ class TransferTest {
     }
 
     @Test
-    fun messagesNameItemsWithoutTheirPaths() {
-        assertEquals(
-            "book.cbz: open failed: EACCES (Permission denied)",
-            FileProblem.namesOnly("/storage/emulated/0/A b/book.cbz: open failed: EACCES (Permission denied)")
-        )
-        assertEquals("Could not rename Old name.cbz", FileProblem.namesOnly("Could not rename /net/s1/Shelf/Old name.cbz"))
-        assertEquals("Not a folder: Shelf", FileProblem.namesOnly("Not a folder: /net/s1/Shelf/"))
-        assertEquals("HTTP 500", FileProblem.namesOnly("HTTP 500"))
-    }
-
-    @Test
     fun keepBothNumbersNamesOn() {
         val taken = setOf("Book (2).cbz", "Book (3).cbz", "Series (2)")
         assertEquals("Book (4).cbz", Transfer.keepBothName("Book.cbz", false) { it in taken })

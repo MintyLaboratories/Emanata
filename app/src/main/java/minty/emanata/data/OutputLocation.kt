@@ -1,8 +1,8 @@
 package minty.emanata.data
 
 import android.os.Environment
+import minty.emanata.files.FileProblem
 import java.io.File
-import java.io.IOException
 
 /**
  * Where new books go that cannot go beside the books they are made from: folder [FOLDER]
@@ -29,7 +29,7 @@ object OutputLocation {
         if (made(place.dir)) return place
         val instead = Place(File(start(prefs, device), FOLDER), fellBack = true)
         if (instead.dir != place.dir && made(instead.dir)) return instead
-        throw IOException("Could not make ${place.dir.name}")
+        throw FileProblem(FileProblem.Kind.NOT_MADE, place.dir.name)
     }
 
     /** True when new files can be written into folder [dir]. */

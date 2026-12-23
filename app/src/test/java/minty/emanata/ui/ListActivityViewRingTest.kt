@@ -389,7 +389,7 @@ class ListActivityViewRingTest {
         val favorites = launch(tab = 1)
         favorites.openRing()
         assertEquals(6, favorites.ringShows().size)
-        assertEquals("Title lines\nDouble line→Bounce", favorites.labelOf(RingOption.TITLE_LINES))
+        assertEquals("Title lines\n2 lines→Bounce", favorites.labelOf(RingOption.TITLE_LINES))
         favorites.tap(RingOption.TITLE_LINES)
         assertEquals(TitleDisplay.BOUNCE, prefs.titleDisplay)
         assertEquals("Title lines\nBounce→Marquee", favorites.labelOf(RingOption.TITLE_LINES))

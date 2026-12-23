@@ -23,11 +23,14 @@ import com.google.android.material.slider.Slider
 import minty.emanata.R
 import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiStep
+import minty.emanata.ai.JpegLevelModel
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelRatings
 import minty.emanata.ai.PageTimes
 import minty.emanata.ai.RatingCategory
 import minty.emanata.util.Locales
+import minty.emanata.util.asSentence
 import minty.emanata.util.listed
 import java.util.EnumMap
 import kotlin.math.roundToInt
@@ -168,7 +171,9 @@ class ModelPicker(
 
         val chosen: Boolean get() = if (row.models.isEmpty()) picked == null else row.indexOf(picked) >= 0
 
-        private val title: String = if (row.models.any { ModelCatalog.isDefault(it.id) }) context.getString(R.string.ai_model_default, row.name) else row.name
+        private val rowName: String = row.models.singleOrNull()?.let { ModelNames.short(context, it) } ?: row.name
+
+        private val title: String = if (row.models.any { ModelCatalog.isDefault(it.id) }) context.getString(R.string.ai_model_default, rowName) else rowName
 
         init {
             // Rows share view ids, so a rebuilt dialog's saved view state would cross between them (a slider getting another's level); the picker restores its own.
@@ -197,8 +202,8 @@ class ModelPicker(
                 levelBox.visibility = View.VISIBLE
                 slider.valueTo = row.models.lastIndex.toFloat()
                 slider.value = level.toFloat()
-                slider.setLabelFormatter { row.levelNames[it.roundToInt().coerceIn(row.levelNames.indices)] }
-                slider.contentDescription = context.getString(R.string.ai_model_level_of, row.name)
+                slider.setLabelFormatter { nameOf(it.roundToInt().coerceIn(row.levelNames.indices)) }
+                slider.contentDescription = context.getString(R.string.ai_model_level_of, rowName)
                 slider.addOnChangeListener { _, value, fromUser ->
                     level = value.roundToInt()
                     bindLevel()
@@ -222,6 +227,9 @@ class ModelPicker(
             bindChecked()
         }
 
+        /** The name of the family's [i]th level: "4x16", "2", or that the app picks it. */
+        private fun nameOf(i: Int): String = if (row.models[i] is JpegLevelModel) context.getString(R.string.ai_level_auto) else row.levelNames[i]
+
         /** Picks the level shown, unless it is picked already. */
         private fun pickLevel() {
             val id = model?.id ?: return
@@ -237,9 +245,9 @@ class ModelPicker(
             val halves = if (row.models.isEmpty()) null else row.speed(level, fastest, pageMs)
             speed.halves = halves ?: 0
             if (row.models.isNotEmpty()) speedLine.visibility = if (halves == null) View.GONE else View.VISIBLE
-            if (row.family) levelName.text = row.levelNames[level]
+            if (row.family) levelName.text = nameOf(level)
             val speedSaid = halves?.let { said(context.getString(R.string.ai_rating_speed), it) }
-            val levelSaid = if (row.family) context.getString(R.string.ai_model_level_said, row.levelNames[level]) else null
+            val levelSaid = if (row.family) context.getString(R.string.ai_model_level_said, nameOf(level)) else null
             main.contentDescription = listOfNotNull(title, levelSaid, speedSaid).listed(context)
             bindDetails()
         }
@@ -247,12 +255,12 @@ class ModelPicker(
         /** The details under the row, shown while expanded; the info button says which way it goes. */
         private fun bindDetails() {
             if (row.models.isEmpty()) return
-            info.contentDescription = context.getString(if (expanded) R.string.ai_model_less_info else R.string.ai_model_more_info, row.name)
+            info.contentDescription = context.getString(if (expanded) R.string.ai_model_less_info else R.string.ai_model_more_info, rowName)
             TooltipCompat.setTooltipText(info, info.contentDescription)
             details.visibility = if (expanded) View.VISIBLE else View.GONE
             if (!expanded) return
             val m = model ?: return
-            fullName.text = context.getString(R.string.ai_model_entry, m.name, ModelText.size(context, m.bytes))
+            fullName.text = context.getString(R.string.ai_model_entry, ModelNames.full(context, m), ModelText.size(context, m.bytes))
             ratings.removeAllViews()
             // The level's own speed, then what the family offers at its largest level, or the model's ratings.
             row.speed(level, fastest, pageMs)?.let { ratings.addView(ratingRow(context.getString(R.string.ai_rating_speed), null, it)) }
@@ -305,7 +313,7 @@ class ModelPicker(
             })
             val padding = context.resources.getDimensionPixelSize(R.dimen.ai_model_rating_padding)
             setPadding(0, padding, 0, padding)
-            contentDescription = said(label, halves).let { if (hint == null) it else context.getString(R.string.ai_rating_explained, it, hint) }
+            contentDescription = said(label, halves).let { if (hint == null) it else context.getString(R.string.ai_rating_explained, it, hint.asSentence(context)) }
             ViewCompat.setScreenReaderFocusable(this, true)
             for (i in 0 until childCount) getChildAt(i).importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             if (hint != null) TooltipCompat.setTooltipText(this, hint)

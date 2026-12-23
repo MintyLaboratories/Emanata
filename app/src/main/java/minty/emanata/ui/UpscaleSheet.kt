@@ -32,6 +32,7 @@ import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileWork
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
+import minty.emanata.util.asSentence
 import java.io.File
 
 /**
@@ -236,7 +237,7 @@ internal class UpscaleSheet(
             if (waits != null) {
                 val why = (ModelDownloads.state.value.states[waits.id] as? DownloadState.Failed)?.failure
                 val text = why?.takeIf { it != DownloadFailure.UNCONFIRMED }?.let { ModelText.failure(activity, it) } ?: activity.getString(R.string.upscale_model_missing)
-                return Toast.makeText(activity, activity.getString(R.string.upscale_not_started, text), Toast.LENGTH_LONG).show()
+                return Toast.makeText(activity, activity.getString(R.string.upscale_not_started, text.asSentence(activity)), Toast.LENGTH_LONG).show()
             }
             prefs.upscaleQuality = choice.with.quality
             prefs.upscaleEffort = choice.with.effort

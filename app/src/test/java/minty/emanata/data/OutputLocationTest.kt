@@ -3,6 +3,7 @@ package minty.emanata.data
 import android.app.Application
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.files.FileProblem
 import minty.emanata.ui.LibraryOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +18,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
-import java.io.IOException
 
 /** Where converted books go that cannot go beside their original, and how that folder is shown. */
 @RunWith(RobolectricTestRunner::class)
@@ -85,7 +85,8 @@ class OutputLocationTest {
         assertTrue(output(device).isDirectory)
         output(device).delete()
         output(device).writeText("a file")
-        assertThrows(IOException::class.java) { OutputLocation.make(prefs, device) }
+        val problem = assertThrows(FileProblem::class.java) { OutputLocation.make(prefs, device) }
+        assertEquals(FileProblem.Kind.NOT_MADE to OutputLocation.FOLDER, problem.kind to problem.name)
     }
 
     @Test

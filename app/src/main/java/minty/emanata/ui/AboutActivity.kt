@@ -61,7 +61,7 @@ class AboutActivity : ThemedActivity() {
         for (n in Notices.all) addRow(notices, n.name, n.license) { showNotice(n) }
 
         val models = findViewById<LinearLayout>(R.id.about_models)
-        for (n in Notices.models) addRow(models, n.name, n.license) { showNotice(n) }
+        for (n in Notices.models(this)) addRow(models, n.name, n.license) { showNotice(n) }
     }
 
     /** [notice]'s note and license texts, with a button to its project page. */

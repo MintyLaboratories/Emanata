@@ -19,22 +19,17 @@ import kotlinx.coroutines.withContext
 import minty.emanata.catalog.CatalogDownloads
 import minty.emanata.R
 import minty.emanata.compact.FlatNames
-import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.PackFolders
-import minty.emanata.compact.UpscaleStopped
 import minty.emanata.data.Library
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileClipboard
-import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
 import minty.emanata.files.Node
 import minty.emanata.files.Transfer
-import minty.emanata.net.ChangeRefused
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
-import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
@@ -42,6 +37,7 @@ import minty.emanata.net.WriteBack
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.asSentence
 import minty.emanata.util.listed
 import java.io.File
 import java.util.Locale
@@ -408,7 +404,8 @@ internal class FileActions(
             val away = paths.all { stays(it, writeBack.writeBack()) }
             val text = if (folders.size == 1) if (away) R.string.pack_message_away_one else R.string.pack_message_one
             else if (away) R.string.pack_message_away else R.string.pack_message
-            return activity.getString(text) + if (compacted) "\n\n" + activity.getString(R.string.compact_warning) else ""
+            if (!compacted) return activity.getString(text)
+            return listOf(text, R.string.compact_warning).joinToString("\n\n") { activity.getString(it).asSentence(activity) }
         }
         fun tellTime() = TimeText.show(view.findViewById(R.id.convert_estimate), activity.lifecycleScope, jobs.forecastPack(plans, compacted, writeBack.writeBack()))
         var telling = tellTime()
@@ -877,6 +874,8 @@ internal class FileActions(
 
     /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
     private fun withPlaces(text: String, kind: FileWork.Kind, summary: FileWork.Summary): String {
+        // A reason's closing period goes after all of it.
+        if (text.last() in ".。") return withPlaces(text.dropLast(1), kind, summary).asSentence(activity)
         val res = activity.resources
         val kept = summary.originalsKept
         val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
@@ -914,7 +913,8 @@ internal class FileActions(
     private fun tellStopped(text: String, outcome: FileWork.Outcome.Failed) {
         val others = outcome.summary?.stopped.orEmpty().filter { it !== outcome.error }.map(::describe).distinct()
         val pages = outcome.summary?.let { pagesText(it, FileWork.Kind.UPSCALE) }
-        tellIn(R.string.upscale_stopped_title, (listOf(text) + others + listOfNotNull(pages)).joinToString("\n\n"))
+        val why = if (others.isEmpty() && pages == null) listOf(text) else (listOf(text) + others).map { it.asSentence(activity) }
+        tellIn(R.string.upscale_stopped_title, (why + listOfNotNull(pages)).joinToString("\n\n"))
     }
 
     private fun tellIn(title: Int, text: String) {
@@ -951,67 +951,7 @@ internal class FileActions(
     private fun counted(one: Int, many: Int, count: Int): String =
         if (count == 1) activity.getString(one) else activity.resources.getQuantityString(many, count, count)
 
-    /** [error] for the user: what went wrong, naming items without their paths. */
-    private fun describe(error: Throwable): String = when {
-        error is FileWork.NameTaken -> activity.getString(R.string.file_exists)
-        error is FileProblem -> activity.getString(
-            when (error.kind) {
-                FileProblem.Kind.HOLDS_SOURCE -> R.string.file_holds_source
-                FileProblem.Kind.LINK -> R.string.file_link
-                FileProblem.Kind.CHANGED -> R.string.file_changed
-                FileProblem.Kind.DIFFERS -> R.string.file_differs
-                FileProblem.Kind.INCOMPLETE -> R.string.file_incomplete
-                FileProblem.Kind.GONE -> R.string.file_gone
-                FileProblem.Kind.ALTERED -> R.string.file_altered
-                FileProblem.Kind.DAMAGED -> R.string.file_damaged
-                FileProblem.Kind.READ_ONLY -> R.string.file_in_read_only
-            },
-            error.name
-        )
-        error is InPlaceEmbed.Refused -> activity.getString(
-            when (error.why) {
-                InPlaceEmbed.Why.ENCRYPTED -> R.string.embed_refused_encrypted
-                InPlaceEmbed.Why.SPANNED -> R.string.embed_refused_spanned
-                else -> R.string.embed_refused_not_zip
-            },
-            error.book
-        )
-        error is ChangeRefused && error.why == ChangeRefused.Why.BAD_NAME && error.name != null -> activity.getString(R.string.file_bad_name, error.name)
-        error is UpscaleStopped -> activity.getString(
-            when (error.why) {
-                UpscaleStopped.Why.MODEL_FAILED -> R.string.upscale_model_failed
-                UpscaleStopped.Why.MODEL_MISSING -> R.string.upscale_model_missing
-                UpscaleStopped.Why.NO_UPSCALER -> R.string.upscale_no_model
-                UpscaleStopped.Why.NOT_ENCODED -> R.string.upscale_not_encoded
-                UpscaleStopped.Why.APP_STOPPED -> R.string.upscale_app_stopped
-            },
-            error.book
-        )
-        error is ChangeRefused -> activity.getString(
-            when (error.why) {
-                ChangeRefused.Why.READ_ONLY -> R.string.file_read_only
-                ChangeRefused.Why.FULL -> R.string.file_full
-                ChangeRefused.Why.TOO_LARGE -> R.string.file_too_large
-                ChangeRefused.Why.IN_USE -> R.string.file_in_use
-                ChangeRefused.Why.IN_READER -> R.string.file_in_reader
-                ChangeRefused.Why.TAKEN -> R.string.file_exists
-                ChangeRefused.Why.NO_DELETE -> R.string.file_no_delete
-                ChangeRefused.Why.BAD_NAME -> R.string.file_bad_name_any
-            }
-        )
-        error is RemoteException -> activity.getString(
-            when (error.reason) {
-                RemoteException.Reason.DENIED -> R.string.file_denied
-                RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
-                RemoteException.Reason.MISSING -> R.string.file_missing
-                RemoteException.Reason.METERED -> R.string.share_metered
-                RemoteException.Reason.BUSY -> R.string.catalog_busy
-                RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted
-                else -> R.string.share_unreachable
-            }
-        )
-        else -> FileProblem.namesOnly(error.message ?: error.javaClass.simpleName)
-    }
+    private fun describe(error: Throwable): String = FileProblemText.of(activity, error)
 
     private fun toast(text: String, long: Boolean = false) = Toast.makeText(activity, text, if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
 

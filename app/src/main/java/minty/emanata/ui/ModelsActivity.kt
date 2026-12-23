@@ -65,6 +65,7 @@ import minty.emanata.ai.UserModel
 import minty.emanata.ai.UserModels
 import minty.emanata.data.Prefs
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.asSentence
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -112,7 +113,7 @@ object ModelText {
     }
 
     /** What a model manager's row of [m] shows once tapped: its full name where its row shows a shorter one, then everything known of it ([info]). */
-    fun opened(context: Context, m: AiModel): String = if (m.name == ModelNames.short(m)) info(context, m) else m.name + "\n" + info(context, m)
+    fun opened(context: Context, m: AiModel): String = if (m.name == ModelNames.short(m)) info(context, m) else ModelNames.full(context, m) + "\n" + info(context, m)
 
     /** [m]'s page time on this device ([PageTimes.estimate]): the one every place that states a model's time shows. */
     fun pageMs(context: Context, m: AiModel): Long = PageTimes.of(context).estimate(m)
@@ -178,7 +179,7 @@ object ModelText {
      */
     fun choices(context: Context, step: AiStep, keepSimple: Boolean, current: String?): Pair<List<CharSequence>, List<String>> {
         val models = Models.offered(step, keepSimple, current, PageTimes.of(context)::estimate)
-        return (listOf<CharSequence>(context.getString(R.string.ai_none)) + models.map { ModelNames.short(it) }) to
+        return (listOf<CharSequence>(context.getString(R.string.ai_none)) + models.map { ModelNames.short(context, it) }) to
             (listOf(Prefs.AI_NONE) + models.map { it.id })
     }
 
@@ -189,7 +190,7 @@ object ModelText {
     fun fallbacks(context: Context, keepSimple: Boolean, current: String?): Pair<List<CharSequence>, List<String>> {
         val models = Models.offered(AiStep.UPSCALE, keepSimple, current, PageTimes.of(context)::estimate).filter { it.scale == 2 }
         val fixed = listOf<CharSequence>(context.getString(R.string.ai_fallback_none), context.getString(R.string.ai_fallback_main))
-        return (fixed + models.map { ModelNames.short(it) }) to (listOf(Prefs.AI_NONE, Prefs.AI_FALLBACK_MAIN) + models.map { it.id })
+        return (fixed + models.map { ModelNames.short(context, it) }) to (listOf(Prefs.AI_NONE, Prefs.AI_FALLBACK_MAIN) + models.map { it.id })
     }
 
     /** The fallback upscaler of each of [chains] that upscales and has one set in [prefs], a line each; null for none. */
@@ -198,7 +199,7 @@ object ModelText {
             val name = when (val over = Oversize.of(prefs, kind)) {
                 Oversize.Skip -> return@mapNotNull null
                 Oversize.Main -> context.getString(R.string.ai_fallback_main)
-                is Oversize.TwoX -> ModelNames.short(over.model)
+                is Oversize.TwoX -> ModelNames.short(context, over.model)
             }
             context.getString(R.string.ai_fallback_of, kind(context, kind), name)
         }.joinToString("\n").ifEmpty { null }
@@ -218,7 +219,7 @@ object ModelText {
 
     /** A step's choice [m] (null: none) by its short name ([ModelNames.short]), [installed] or in download [state]. */
     fun choice(context: Context, m: AiModel?, installed: Boolean, state: DownloadState?): String {
-        val name = m?.let(ModelNames::short) ?: return context.getString(R.string.ai_none)
+        val name = m?.let { ModelNames.short(context, it) } ?: return context.getString(R.string.ai_none)
         return when {
             installed -> name
             state is DownloadState.Running -> context.getString(R.string.ai_model_downloading, name, state.percent)
@@ -233,7 +234,7 @@ object ModelText {
 
     /** Why the reader could not open [m] ([why]), naming it by its short name ([ModelNames.short]). */
     fun refused(context: Context, m: AiModel, why: ModelRefusal): String = context.getString(
-        if (why == ModelRefusal.MEMORY) R.string.ai_model_short_of_memory else R.string.ai_model_does_not_open, ModelNames.short(m)
+        if (why == ModelRefusal.MEMORY) R.string.ai_model_short_of_memory else R.string.ai_model_does_not_open, ModelNames.short(context, m)
     )
 
     /** The name of [kind]'s default chain. */
@@ -252,7 +253,7 @@ object ModelText {
         saverPausesAi: Boolean = true
     ): String {
         val lines = listOf(context.getString(R.string.pref_ai_desc)) + chains.map { (kind, chain) ->
-            val names = if (chain.isEmpty()) context.getString(R.string.ai_none) else chain.joinToString(" → ", transform = ModelNames::short)
+            val names = if (chain.isEmpty()) context.getString(R.string.ai_none) else chain.joinToString(" → ") { ModelNames.short(context, it) }
             context.getString(R.string.ai_chain_of, kind(context, kind), names)
         }
         return (if (loads.values.any(AiChain::slow)) lines + slowNote(context, saverPausesAi) else lines).joinToString("\n")
@@ -269,8 +270,8 @@ object ModelText {
 
     /** Who made [m], from [source], its license, where it is from and where it downloads from; then, for a conversion made for the app, what it is. */
     fun attribution(context: Context, m: AiModel, source: ModelSource): String {
-        val info = context.getString(R.string.ai_model_info, details(context, m), source.author, source.license, source.url, source.repository)
-        return source.conversion?.let { "$info\n\n$it" } ?: info
+        val info = context.getString(R.string.ai_model_info, details(context, m), source.credits(context), source.license, source.url, source.repository)
+        return source.conversion?.let { info + "\n\n" + context.getString(it) } ?: info
     }
 
     /** What is known of imported model [m]: its details, that it is the user's, and its time here: as the reader learned it ([PageTimes.pageMs]), else as timed at import. */
@@ -308,7 +309,7 @@ object ModelText {
         if (files.installed) return CoverTextRow(title, details, context.getString(R.string.cover_text_in_use))
         return when (val d = files.state) {
             is DownloadState.Running -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_downloading, d.percent), progress = d.percent)
-            is DownloadState.Failed -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_failed, failure(context, d.failure)), download = true)
+            is DownloadState.Failed -> CoverTextRow(title, details, context.getString(R.string.cover_text_ppocr_failed, failure(context, d.failure).asSentence(context)), download = true)
             null -> CoverTextRow(
                 title, details,
                 context.getString(
@@ -492,7 +493,7 @@ class ModelsActivity : ThemedActivity() {
             val rowsBox = card.findViewById<LinearLayout>(R.id.card_rows)
             for (m in models) {
                 val row = layoutInflater.inflate(R.layout.item_model, rowsBox, false)
-                val name = ModelNames.short(m)
+                val name = ModelNames.short(this, m)
                 row.findViewById<TextView>(R.id.title).text = name
                 row.findViewById<TextView>(R.id.blurb).apply {
                     text = ModelText.blurb(this@ModelsActivity, m)

@@ -170,7 +170,7 @@ object SelectionActions {
     fun repackable(name: String): Boolean = Formats.isArchiveName(name) && Formats.ext(name) !in Formats.ZIP
 
     /**
-     * The floating button with [count] items selected: none selected, the list/grid toggle
+     * The floating button with [count] items selected: none selected, the grid/list button
      * when [gridToggle]; one, [one]; several, [many]; nothing for a choice that is off or
      * that the bar does not allow now ([bar]).
      */

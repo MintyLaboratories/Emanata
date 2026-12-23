@@ -237,7 +237,7 @@ class PageAdapterFailureTest {
 
     @Test
     fun placeholderHasPageShapeAndDraws() {
-        val d = ErrorPageDrawable(context, "Could not load the page", "a/very/long/path/to/page.jxl", "Could not decode this JXL image")
+        val d = ErrorPageDrawable(context, "Couldn't load the page", "a/very/long/path/to/page.jxl", "Couldn't decode this JXL image")
         assertTrue(d.intrinsicHeight > d.intrinsicWidth)
         val bitmap = Bitmap.createBitmap(200, 283, Bitmap.Config.ARGB_8888)
         d.setBounds(0, 0, 200, 283)

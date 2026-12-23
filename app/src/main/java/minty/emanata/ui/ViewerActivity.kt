@@ -4675,7 +4675,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (picks.isEmpty()) return listOf(getString(R.string.ai_scope_folder_empty_hint, ModelText.kind(this, kind)))
         val named = AiStep.entries.filter { it in picks }.listed(this) { step ->
             val m = Models.byId(picks[step])?.takeIf { it.step == step }
-            getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let(ModelNames::short) ?: getString(R.string.ai_none))
+            getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let { ModelNames.short(this, it) } ?: getString(R.string.ai_none))
         }
         return listOfNotNull(
             getString(R.string.ai_scope_folder_hint, named),
@@ -5041,7 +5041,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             library.setFolderAiPicks(folder, AiPicks().with(model.step, model.id))
             aiChanged()
         }
-        val name = ModelNames.short(model)
+        val name = ModelNames.short(this, model)
         if (prefs.aiSuggest == AiSuggest.AUTO) {
             use()
             note.show(getString(R.string.ai_suggest_used, name), listOf(
@@ -5738,7 +5738,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val held = if (enhances) heldFor(src) else emptyList()
             val ai = listOfNotNull(
                 (if (enhances) readerAi.note(src, page) else null)?.let { PageInfoText.ai(this@ViewerActivity, it) },
-                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.listed(this@ViewerActivity) { (it as? AiModel)?.let(ModelNames::short) ?: it.id }) }
+                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.listed(this@ViewerActivity) { (it as? AiModel)?.let { m -> ModelNames.short(this@ViewerActivity, m) } ?: it.id }) }
             )
             if (ai.isNotEmpty()) row(R.string.page_info_ai, ai.joinToString("\n"))
             AlertDialog.Builder(this@ViewerActivity)
@@ -5838,9 +5838,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val name = fileSafeName(page)
         holdProgress()
         lifecycleScope.launch {
+            var step = R.string.error_load
             val outcome = withContext(AppDispatchers.io) {
                 runCatching {
                     val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
+                    step = if (share) R.string.page_share_failed else R.string.page_save_failed
                     if (share) shareUri(bitmap, name) else {
                         pictures.save(bitmap, name)
                         null
@@ -5849,8 +5851,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             }
             releaseProgress()
             val uri = outcome.getOrNull()
+            val failure = outcome.exceptionOrNull()
             when {
-                outcome.isFailure -> toast(R.string.error_load)
+                failure != null -> toast(PictureSaver.failure(this@ViewerActivity, step, failure))
                 share && uri != null -> startActivity(
                     Intent.createChooser(
                         Intent(Intent.ACTION_SEND)
@@ -5871,7 +5874,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         dir.mkdirs()
         dir.listFiles()?.forEach { runCatching { it.delete() } } // keep only the latest shared page
         val out = File(dir, "$name.png")
-        out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        out.outputStream().use { bitmap.writePng(it) }
         return FileProvider.getUriForFile(this, "$packageName.files", out)
     }
 
@@ -5954,23 +5957,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val src = source ?: return
         holdProgress()
         lifecycleScope.launch {
-            val bitmap = withContext(AppDispatchers.io) {
-                try {
-                    src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
-                } catch (t: Throwable) {
-                    null
+            val outcome = withContext(AppDispatchers.io) {
+                runCatching {
+                    val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
+                    File(cacheDir, "crop_src.png").also { out -> out.outputStream().use { bitmap.writePng(it) } }
                 }
             }
-            val outFile = if (bitmap == null) null else withContext(AppDispatchers.io) {
-                runCatching {
-                    val out = File(cacheDir, "crop_src.png")
-                    out.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-                    out
-                }.getOrNull()
-            }
             releaseProgress()
-            if (outFile == null) {
-                toast(R.string.error_load)
+            val outFile = outcome.getOrElse {
+                toast(PictureSaver.failure(this@ViewerActivity, R.string.error_load, it))
                 return@launch
             }
             cropSource = outFile

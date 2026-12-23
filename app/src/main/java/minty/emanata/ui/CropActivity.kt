@@ -77,14 +77,14 @@ class CropActivity : ThemedActivity() {
         val rect: Rect = cropView.bitmapCropRect()
         progress.visibility = android.view.View.VISIBLE
         lifecycleScope.launch {
-            val saved = withContext(AppDispatchers.io) { runCatching { cropAndSave(current, rect) }.isSuccess }
+            val failure = withContext(AppDispatchers.io) { runCatching { cropAndSave(current, rect) }.exceptionOrNull() }
             progress.visibility = android.view.View.GONE
-            if (saved) {
+            if (failure == null) {
                 toast(R.string.page_saved)
                 setResult(RESULT_OK)
                 finish()
             } else {
-                toast(R.string.crop_failed)
+                Toast.makeText(this@CropActivity, PictureSaver.failure(this@CropActivity, R.string.crop_failed, failure), Toast.LENGTH_LONG).show()
             }
         }
     }

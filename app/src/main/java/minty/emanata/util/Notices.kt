@@ -1,6 +1,9 @@
 package minty.emanata.util
 
+import android.content.Context
+import minty.emanata.R
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.ModelSource
 
 /**
@@ -248,24 +251,20 @@ object Notices {
     /**
      * The AI models' sources ([ModelSource]), as notices: who made them, the license, which
      * catalog models come from each, downloaded unchanged on demand, and what a conversion made
-     * for the app is.
+     * for the app is; in [context]'s language.
      */
-    val models: List<Notice>
-        get() = ModelSource.entries.filter { it.models.isNotEmpty() }.map { s ->
-            Notice(
-                s.title, s.license, s.url, s.texts,
-                note = "By ${s.author}. Models: ${modelNames(s)}. Downloaded on demand, unchanged, " +
-                    "from ${s.repository} and run on this device only." + (s.conversion?.let { " $it" } ?: "")
-            )
-        }
+    fun models(context: Context): List<Notice> = ModelSource.entries.filter { it.models.isNotEmpty() }.map { s ->
+        val note = context.getString(R.string.about_models_note, s.credits(context), modelNames(context, s), s.repository)
+        Notice(s.title, s.license, s.url, s.texts, note = s.conversion?.let { context.getString(R.string.two_sentences, note, context.getString(it)) } ?: note)
+    }
 
     /** [s]'s models by name, a family with levels once, with their names. */
-    private fun modelNames(s: ModelSource): String = s.models.map { m ->
-        m.level?.let { "${it.familyName} (${it.names.joinToString("/")})" } ?: m.name
-    }.distinct().joinToString()
+    private fun modelNames(context: Context, s: ModelSource): String = s.models.map { m ->
+        m.level?.let { "${it.familyName} (${it.names.joinToString("/")})" } ?: ModelNames.full(context, m)
+    }.distinct().listed(context)
 
     /** Every license and NOTICE file the app, the notices and the AI models refer to. */
-    val textFiles: Set<String> get() = (appTexts + (all + models).flatMap { it.texts }).toSet()
+    val textFiles: Set<String> get() = (appTexts + all.flatMap { it.texts } + ModelSource.entries.flatMap { it.texts }).toSet()
 
     /** Every file of [notice] in order, each read by [read], separated by rules. */
     fun fullText(notice: Notice, read: (String) -> String): String =

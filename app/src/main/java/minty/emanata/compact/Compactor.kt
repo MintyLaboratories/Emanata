@@ -645,7 +645,7 @@ class Compactor(
     private fun place(out: File, book: File, target: File, remove: Boolean, replace: Boolean, keepBoth: ((File) -> File)?): File {
         if (target == book || replace) {
             Files.move(out.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-            if (remove && target != book && !book.delete() && book.exists()) throw IOException("Cannot remove ${book.name}")
+            if (remove && target != book && !book.delete() && book.exists()) throw FileProblem(FileProblem.Kind.NOT_DELETED, book.name)
             return target
         }
         val placed = try {
@@ -656,7 +656,7 @@ class Compactor(
             Files.move(out.toPath(), other.toPath())
             other
         }
-        if (remove && !book.delete() && book.exists()) throw IOException("Cannot remove ${book.name}")
+        if (remove && !book.delete() && book.exists()) throw FileProblem(FileProblem.Kind.NOT_DELETED, book.name)
         return placed
     }
 
@@ -675,7 +675,7 @@ class Compactor(
 
     /** Throws unless [entry] read as [size] bytes of [crc] is what its archive says it holds. */
     private fun checkRead(entry: ArchiveEntry, size: Long, crc: Long) {
-        if ((entry.size >= 0 && size != entry.size) || (entry.crc >= 0 && crc != entry.crc)) throw IOException("${entry.path} is damaged")
+        if ((entry.size >= 0 && size != entry.size) || (entry.crc >= 0 && crc != entry.crc)) throw FileProblem(FileProblem.Kind.BROKEN, entry.path.substringAfterLast('/'))
     }
 
     /** True for a file read whole to be converted: a page ([isImage]) of a size held in memory. */

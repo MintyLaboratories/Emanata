@@ -108,7 +108,7 @@ class ModelsActivityTest {
     /** The catalog's single models' rows and those after them: built-in filters and sets in levels left out, wherever their step puts them. */
     private fun rows(activity: ModelsActivity): List<View> = allRows(activity).filter { title(it) !in firstRows }
 
-    private val firstRows: Set<String> get() = (BuiltInModels.all + ModelCatalog.jpegLevels).map(ModelNames::short).toSet()
+    private val firstRows: Set<String> get() = (BuiltInModels.all + ModelCatalog.jpegLevels).map { ModelNames.short(context, it) }.toSet()
 
     private val builtIn: Set<String> get() = BuiltInModels.all.map(ModelNames::short).toSet()
 
@@ -140,7 +140,7 @@ class ModelsActivityTest {
         assertEquals(BuiltInModels.all.size + ModelCatalog.jpegLevels.size + ModelCatalog.all.size + ShaderCatalog.all.size, rows.size)
         for ((m, row) in all.zip(rows)) {
             assertEquals(View.VISIBLE, row.visibility)
-            assertEquals(ModelNames.short(m), row.findViewById<TextView>(R.id.title).text.toString())
+            assertEquals(ModelNames.short(context, m), row.findViewById<TextView>(R.id.title).text.toString())
             // Scale only: size and license show once the row is tapped.
             assertEquals("${m.scale}×", row.findViewById<TextView>(R.id.subtitle).text.toString())
             assertEquals(View.GONE, row.findViewById<View>(R.id.model_info).visibility)
@@ -204,7 +204,7 @@ class ModelsActivityTest {
         assertEquals(activity.getString(R.string.ai_download), row.findViewById<MaterialButton>(R.id.action).text.toString())
         row.performClick()
         val text = row.findViewById<TextView>(R.id.model_info_text).text.toString()
-        assertTrue(text, text.startsWith(m.name + "\n" + ModelText.details(activity, m)))
+        assertTrue(text, text.startsWith("waifu2x vgg_7 art, noise level by JPEG quality\n" + ModelText.details(activity, m)))
         assertTrue(text, text.contains("nagadomi") && text.contains(ModelCatalog.HOSTED_REPOSITORY) && text.contains(ModelText.size(activity, m.bytes)))
         assertEquals(View.VISIBLE, row.findViewById<View>(R.id.model_info_link).visibility)
     }

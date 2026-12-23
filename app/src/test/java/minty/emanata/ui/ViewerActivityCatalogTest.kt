@@ -224,6 +224,6 @@ class ViewerActivityCatalogTest {
         share.store.put(CatalogFolder("item-a", "Item A", listOf(CatalogBook("A.pdf", "A", "a", closed = Closed.LENDING)), Follows.BY_NAME))
         val screen = launch(CatalogShare.path("item-a", "A.pdf"))
         idleUntil("the reader closed") { screen.get().isFinishing }
-        assertEquals("Catalog does not let this book be read here: it is lent to members or private", ShadowToast.getTextOfLatestToast())
+        assertEquals("Catalog doesn't let this book be read here: it's lent to members or private", ShadowToast.getTextOfLatestToast())
     }
 }

@@ -71,7 +71,7 @@ class FileActionsRebuildTest {
         FileWork.start(FileWork.Kind.COMPATIBLE, "Book A.cbz", 2) { FileWork.Outcome.Failed(IOException("broken"), 1, 2, summary = summary) }
         settle()
         val part = reencoded(context.resources.getQuantityString(R.plurals.compatible_part, 2, 1, 2), 2)
-        assertEquals(context.getString(R.string.file_failed_part, part, "broken"), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_not_done)), ShadowToast.getTextOfLatestToast())
     }
 
     @Test
@@ -142,6 +142,17 @@ class FileActionsRebuildTest {
         assertEquals(context.getString(R.string.upscale_not_encoded, "B.cbz"), all[1])
         assertEquals(context.getString(R.string.unenlarged_broken), all[2])
         assertEquals("C.cbz: 7.png", all[3])
+        // Where new files went comes before the reason's closing period.
+        val placed = dialog(FileWork.Outcome.Failed(first, 0, 1, summary = FileWork.Summary(0, originalsKept = listOf("Z.cbz"))))
+        assertTrue(placed, placed.endsWith("pick another model; couldn't delete Z.cbz, so it's still there beside its new file."))
+        // One of a few words ends with a period beside others, not alone.
+        val short = UpscaleStopped(Why.MODEL_MISSING, "A.cbz")
+        val two = FileWork.Summary(0, stopped = listOf(short, UpscaleStopped(Why.NO_UPSCALER, "B.cbz")))
+        assertEquals(
+            listOf("Couldn't finish: An AI model isn't downloaded.", "No AI model that enlarges is chosen."),
+            dialog(FileWork.Outcome.Failed(short, 0, 2, summary = two)).split("\n\n")
+        )
+        assertEquals("Couldn't finish: An AI model isn't downloaded", dialog(FileWork.Outcome.Failed(short, 0, 1)))
         assertEquals(
             context.getString(R.string.file_canceled_part, "Upscaled 1 of 3 books"),
             upscaled(FileWork.Outcome.Canceled(1, 3, summary = FileWork.Summary(0)))
@@ -180,6 +191,6 @@ class FileActionsRebuildTest {
         FileWork.start(FileWork.Kind.COMPATIBLE, "Book A.cbz", 2) { FileWork.Outcome.Failed(IOException("broken"), 1, 2, summary = FileWork.Summary(0, infoKept = listOf("Book A.cbz"))) }
         settle()
         val part = infoKept(context.resources.getQuantityString(R.plurals.compatible_part, 2, 1, 2), listOf("Book A.cbz"))
-        assertEquals(context.getString(R.string.file_failed_part, part, "broken"), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.file_failed_part, part, context.getString(R.string.file_not_done)), ShadowToast.getTextOfLatestToast())
     }
 }

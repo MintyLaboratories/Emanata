@@ -205,7 +205,7 @@ class ReaderAiTest {
         assertEquals(90, made.bitmap.height)
         assertTrue("the model ran on the page", oneX.opened.any { (it as FakeModel).runs.get() > 0 })
         assertNull("nothing left out at fit", ai.note(b, 0)!!.why)
-        assertEquals(emptyList<String>(), ai.note(b, 0)!!.small)
+        assertEquals(emptyList<AiModel>(), ai.note(b, 0)!!.small)
         val back = ai.enhance(b, 0, Target(60, 90), 60, 90) { false } as AiOutcome.Done
         assertTrue("read back at fit too", back.stored)
         assertTrue(back.bitmap.sameAs(made.bitmap))
@@ -639,7 +639,7 @@ class ReaderAiTest {
         assertEquals("judged once decoded", 1, b.loads.get())
         val note = ai.note(b, 0)!!
         assertEquals(48.6, note.percent!!, 0.05)
-        assertEquals("the cleanup too, at the 50 % handle", listOf(cleanup, upscale).map(ModelNames::short), note.small)
+        assertEquals("the cleanup too, at the 50 % handle", listOf<AiModel>(cleanup, upscale), note.small)
     }
 
     @Test
@@ -655,7 +655,7 @@ class ReaderAiTest {
         assertEquals("judged once decoded", 1, b.loads.get())
         val note = ai.note(b, 0)!!
         assertEquals(53.8, note.percent!!, 0.5)
-        assertEquals("the cleanup runs at the 50 % handle", listOf(upscale).map(ModelNames::short), note.small)
+        assertEquals("the cleanup runs at the 50 % handle", listOf<AiModel>(upscale), note.small)
     }
 
     @Test
@@ -755,8 +755,7 @@ class ReaderAiTest {
         assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Skipped).why)
         val plain = ai.note(b, 0)!!
         assertEquals(400.0 / 6, plain.percent!!, 1e-9)
-        // Named as everywhere outside a model's details: by its short name.
-        assertEquals(AiNote(plain.percent, false, null, listOf("waifu2x 2×"), Fallback.UNNEEDED), plain)
+        assertEquals(AiNote(plain.percent, false, null, listOf(upscale), Fallback.UNNEEDED), plain)
         ai.close()
         ppi = 254.0
         ai = reader()
@@ -1487,7 +1486,7 @@ class ReaderAiTest {
         val two = ModelCatalog.twoX(four)!!
         assertEquals("opencomic-ai-upscale-2x-compact-v2", two.id)
         own[book] = AiPicks.NONE.with(AiStep.UPSCALE, four.id)
-        install(four)
+        // The 4x model itself is not downloaded, nor waited for.
         val scaled = ScaledRuntime()
         ai.close()
         ai = reader(runtime = scaled, limits = twoXCap)
@@ -1500,9 +1499,26 @@ class ReaderAiTest {
         val detail = made.detail!!
         assertEquals("the 2x output", 60L * 90 * 4, detail.byteCount)
         detail.release()
-        assertTrue(scaled.opened.toString(), "${two.id}.param" in scaled.opened)
-        assertEquals(listOf(ModelNames.short(four)), ai.note(b, 0)!!.half)
-        assertEquals(emptyList<String>(), ai.note(b, 0)!!.skipped)
+        assertEquals("not the model it replaces", setOf("${two.id}.param"), scaled.opened.toSet())
+        assertEquals(listOf<AiModel>(four), ai.note(b, 0)!!.half)
+        assertEquals(emptyList<AiModel>(), ai.note(b, 0)!!.skipped)
+    }
+
+    @Test
+    fun aPageDecodedSmallerThanItsHeaderToldRunsTheModelItselfAfterAll() {
+        val four = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
+        val two = ModelCatalog.twoX(four)!!
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, four.id)
+        install(four)
+        install(two)
+        val scaled = ScaledRuntime()
+        ai.close()
+        ai = reader(runtime = scaled, limits = twoXCap)
+        val b = object : PageSource by bookOf(15, 22) {
+            override fun pageSize(index: Int) = intArrayOf(30, 45)
+        }
+        assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
+        assertTrue(scaled.opened.toString(), "${four.id}.param" in scaled.opened)
     }
 
     /** A reader whose book runs LSDIR 4x, which has no 2x choice, its pages' 4x output past [twoXCap]; [scaled] opens its models. */
@@ -1524,8 +1540,8 @@ class ReaderAiTest {
         assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60, detailBytes = Long.MAX_VALUE) { false } as AiOutcome.Skipped).why)
         assertEquals("no model runs on a reduced input", emptyList<String>(), scaled.opened)
         val note = ai.note(b, 0)!!
-        assertEquals(listOf(ModelNames.short(lsdir)), note.skipped)
-        assertEquals("said once, as left out for the cap", emptyList<String>(), note.small)
+        assertEquals(listOf<AiModel>(lsdir), note.skipped)
+        assertEquals("said once, as left out for the cap", emptyList<AiModel>(), note.small)
     }
 
     @Test
@@ -1542,10 +1558,10 @@ class ReaderAiTest {
         val detail = made.detail!!
         assertEquals("the fallback's 2x output of the whole page", 60L * 90 * 4, detail.byteCount)
         detail.release()
-        assertEquals(setOf("${two.id}.param", "4xLSDIRCompactC3.param"), scaled.opened.toSet())
+        assertEquals("not the model it replaces", setOf("${two.id}.param"), scaled.opened.toSet())
         val note = ai.note(b, 0)!!
-        assertEquals(listOf(ModelNames.short(lsdir)), note.fallback)
-        assertEquals(ModelNames.short(two), note.fallbackName)
+        assertEquals(listOf<AiModel>(lsdir), note.fallback)
+        assertEquals(two, note.fallbackModel)
         assertEquals(setOf(lsdir.id, two.id), ai.runsFor(b.bookKey))
     }
 
@@ -1562,7 +1578,7 @@ class ReaderAiTest {
         assertEquals(60L * 90 * 4, detail.byteCount)
         detail.release()
         assertEquals(setOf("4xLSDIRCompactC3.param"), scaled.opened.toSet())
-        assertEquals(listOf(ModelNames.short(lsdir)), ai.note(b, 0)!!.shrunk)
+        assertEquals(listOf<AiModel>(lsdir), ai.note(b, 0)!!.shrunk)
     }
 
     /** A reader whose book runs a 4x model with a 2x choice past [twoXCap], that 2x's download in [failure] ([ModelDownloads.blocks]); returns the 4x and its 2x. */
@@ -1584,7 +1600,7 @@ class ReaderAiTest {
         assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Skipped).why)
         assertEquals("not asked for again", emptyList<String>(), downloads)
         assertEquals(emptySet<String>(), ai.started.value)
-        assertEquals(listOf(ModelNames.short(four)), ai.note(b, 0)!!.skipped)
+        assertEquals(listOf<AiModel>(four), ai.note(b, 0)!!.skipped)
     }
 
     @Test
@@ -1675,7 +1691,7 @@ class ReaderAiTest {
         val b = bookOf(80, 120)
         assertEquals(Fallback.UNNEEDED, (ai.enhance(b, 0, target, 40, 60) { false } as AiOutcome.Skipped).why)
         assertEquals("skipped before its decode", 0, b.loads.get())
-        assertEquals(listOf(ModelNames.short(descreen)), ai.note(b, 0)!!.small)
+        assertEquals(listOf<AiModel>(descreen), ai.note(b, 0)!!.small)
         thresholds = AiThresholds(cleanupPct = 45)
         assertTrue(ai.enhance(b, 0, target, 40, 60) { false } is AiOutcome.Done)
     }

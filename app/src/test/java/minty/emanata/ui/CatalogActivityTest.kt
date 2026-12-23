@@ -303,7 +303,7 @@ class CatalogActivityTest {
         archive.listed("item-1", "Item 1")
         web.status("archive.org", "/advancedsearch.php", 503)
         launch()
-        assertEquals("Catalog is not reachable", emptyText())
+        assertEquals("Catalog isn't reachable", emptyText())
         val good = FakeArchive(web)
         good.listed("item-1", "Item 1")
         screen.findViewById<View>(R.id.catalog_retry).performClick()

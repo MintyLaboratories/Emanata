@@ -607,7 +607,7 @@ class SettingsAiTest {
             assertEquals(listOf(Prefs.AI_NONE) + offered.map { it.id }, pref.entryValues.map { it.toString() })
             assertEquals(context.getString(R.string.ai_none), pref.entries[0].toString())
             // Each by its short name.
-            for ((i, m) in offered.withIndex()) assertEquals(ModelNames.short(m), pref.entries[i + 1].toString())
+            for ((i, m) in offered.withIndex()) assertEquals(ModelNames.short(context, m), pref.entries[i + 1].toString())
             assertFalse("needs AI processing on", pref.isEnabled)
         }
         fragment.findPreference<Preference>(Prefs.KEY_AI)!!.performClick()

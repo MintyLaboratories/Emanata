@@ -311,14 +311,17 @@ class FileActionsShareConvertTest {
 
     @Test
     fun packSaysWhetherTheFolderGoesAsTheBoxIs() {
+        val plain = packSheet(folder())
+        assertEquals("The folder becomes a CBZ of its images", plain.message())
+        plain.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         val sheet = packSheet(folder(), compacted = true)
-        val warning = "\n\n" + context.getString(R.string.compact_warning)
+        val warning = "\n\nPixel-perfect and reversible, but older readers may not open JPEG XL pages."
         assertEquals("The folder becomes a CBZ of its images.$warning", sheet.message())
         assertEquals("CBZs of folders on shares go to Device / Comics / Converted; the folders there stay as they are", sheet.savedIn().text.toString())
         assertEquals(View.VISIBLE, sheet.savedIn().visibility)
         assertEquals("In place is not for Pack", View.GONE, sheet.inPlace().visibility)
         sheet.back().isChecked = true
-        assertEquals("The folder becomes a CBZ of its images beside it. It is removed once the CBZ is checked.$warning", sheet.message())
+        assertEquals("The folder becomes a CBZ of its images beside it. It's removed once the CBZ is checked.$warning", sheet.message())
         assertEquals(View.GONE, sheet.savedIn().visibility)
         sheet.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         // One that goes among them: said as before.
@@ -436,7 +439,7 @@ class FileActionsShareConvertTest {
             val note = dialog.findViewById<TextView>(R.id.embed_share_note)!!
             assertEquals(View.VISIBLE, note.visibility)
             val size = Formatter.formatShortFileSize(context, File(shared, "Book.cbz").length())
-            assertEquals("On a share: the whole book ($size) is fetched, then uploaded in its place.", note.text.toString())
+            assertEquals("On a share: the whole book ($size) is fetched, then uploaded in its place", note.text.toString())
             assertEquals("$seekable", context.getString(R.string.embed_cover, 3), dialog.findViewById<TextView>(R.id.embed_cover)!!.text.toString())
             assertTrue("$seekable", "From CBI" in dialog.findViewById<TextView>(R.id.embed_fields)!!.text)
             dialog.findViewById<RadioButton>(R.id.embed_rtl)!!.isChecked = true
@@ -684,7 +687,7 @@ class FileActionsShareConvertTest {
         val files = listOf("$folder/A.cbz", "$folder/B.cbz", "$folder/C.cbz")
         val lost = minty.emanata.net.RemoteException(minty.emanata.net.RemoteException.Reason.UNREACHABLE)
         assertEquals(
-            "Could not finish: Not reachable; 1 new file couldn't be written back and is in Device / Comics / Converted",
+            "Couldn't finish: Not reachable; 1 new file couldn't be written back and is in Device / Comics / Converted",
             told(FileWork.Outcome.Failed(lost, 0, 1, summary = FileWork.Summary(0, onDevice = FileWork.OnDevice(folder, files.take(1), instead = 1))))
         )
         assertEquals(files[0], saved.single().second)
@@ -697,13 +700,13 @@ class FileActionsShareConvertTest {
             told(FileWork.Outcome.Done(files[0], summary = FileWork.Summary(0, onDevice = FileWork.OnDevice(folder, files.take(1), fellBack = true))))
         )
         assertEquals(
-            "Repacked 1 book as CBZ; couldn't delete Book.cbr, so it is still there beside its new file",
+            "Repacked 1 book as CBZ; couldn't delete Book.cbr, so it's still there beside its new file",
             told(FileWork.Outcome.Done("/net/s1/Book.cbz", summary = FileWork.Summary(0, originalsKept = listOf("Book.cbr"))))
         )
         // Folders, which may have gone in part.
         fun packed(vararg left: String) = told(FileWork.Outcome.Done("/net/s1/A.cbz", count = 2, summary = FileWork.Summary(0, originalsKept = left.toList())), FileWork.Kind.PACK)
-        assertEquals("Packed 2 folders; couldn't delete all of A, so what is left is still there beside its new file", packed("A"))
-        assertEquals("Packed 2 folders; couldn't delete all of 2 folders, so what is left is still there beside their new files: A, B", packed("A", "B"))
+        assertEquals("Packed 2 folders; couldn't delete all of A, so what's left is still there beside its new file", packed("A"))
+        assertEquals("Packed 2 folders; couldn't delete all of 2 folders, so what's left is still there beside their new files: A, B", packed("A", "B"))
     }
 
     private companion object {

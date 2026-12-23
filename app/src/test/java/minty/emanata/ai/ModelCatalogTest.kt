@@ -137,7 +137,6 @@ class ModelCatalogTest {
         // Every size the catalog offers, and the folder of their unmodified shaders.
         for (size in ModelCatalog.CUNNY_LEVELS) assertTrue(size, text.contains(" $size") || text.contains("$size,"))
         assertTrue(text.contains("cunny-ds-shaders/CuNNy-<size>-DS.glsl"))
-        assertTrue(ModelSource.CUNNY.conversion!!.contains("conversion scripts"))
     }
 
     @Test

@@ -168,7 +168,7 @@ class ThemeActivityBackgroundTest {
         repeat(30) { slider.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT)) }
         assertEquals(90f, slider.value)
         assertEquals(90, store.background()!!.opacity)
-        assertEquals("Opacity · 90 %", screen.findViewById<TextView>(R.id.theme_background_opacity_label).text.toString())
+        assertEquals("Opacity · 90%", screen.findViewById<TextView>(R.id.theme_background_opacity_label).text.toString())
         assertEquals(90, screen.pane(R.id.theme_preview_light).background!!.opacity)
         assertTrue("${card()} after $before", card() > before)
         assertNotNull(pane.findViewById<View>(R.id.preview_error).background)

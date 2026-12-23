@@ -33,10 +33,8 @@ import minty.emanata.data.Crumbs
 import minty.emanata.data.MissingFolder
 import minty.emanata.data.RemovalNotices
 import minty.emanata.data.StorageRoot
-import minty.emanata.files.FileProblem
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.Transfer
-import minty.emanata.net.ChangeRefused
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
@@ -481,11 +479,8 @@ class FolderBrowser(
         const val NEW_AT_ROOT = "Emanata"
 
         /** Why a new folder could not be made, [error] being what its space threw, for the user. */
-        fun newFolderFailure(context: Context, error: Throwable): String = when {
-            error is FileProblem && error.kind == FileProblem.Kind.READ_ONLY -> context.getString(R.string.file_in_read_only, error.name)
-            error is ChangeRefused && error.why == ChangeRefused.Why.READ_ONLY -> context.getString(R.string.file_read_only)
-            else -> context.getString(R.string.op_failed)
-        }
+        fun newFolderFailure(context: Context, error: Throwable): String =
+            FileProblemText.reason(context, error) ?: context.getString(R.string.new_folder_failed)
 
         /** The folders in [dir] by name, dot-folders left out; null when [dir] is gone. Throws when its share fails. Blocking. */
         fun foldersIn(dir: File): List<File>? {

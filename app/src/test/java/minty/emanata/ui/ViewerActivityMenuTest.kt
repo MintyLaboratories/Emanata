@@ -145,18 +145,18 @@ class ViewerActivityMenuTest {
         assertTrue(text, text.contains(book.name))
         assertTrue(text, text.contains("CBR (actually ZIP)"))
         assertTrue(text, text.contains("\n4\n"))
-        assertTrue(text, text.contains("Right-to-left (from ComicInfo)"))
+        assertTrue(text, text.contains("Right to left (from ComicInfo)"))
         assertTrue(text, text.contains("Series: Series C\nNumber: 1\nManga: YesAndRightToLeft"))
     }
 
     @Test
     fun bookInfoSaysWhenTheFolderSetTheDirection() {
         val viewer = launch(book(comicInfo = null))
-        assertTrue(viewer.bookInfo().contains("Left-to-right (default)"))
+        assertTrue(viewer.bookInfo().contains("Left to right (default)"))
         ReaderSheet(viewer).tap(R.id.btn_dir_rtl).dialog.dismiss()
         idle()
         val text = viewer.bookInfo()
-        assertTrue(text, text.contains("Right-to-left (set for this folder)"))
+        assertTrue(text, text.contains("Right to left (set for this folder)"))
         assertTrue(text, !text.contains(context.getString(R.string.info_comic_info)))
     }
 

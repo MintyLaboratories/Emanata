@@ -84,7 +84,7 @@ class SortDialogTest {
 
         // Size has no ties: Then by is automatic.
         root.row("Size").performClick()
-        assertNotNull(root.findText("Then by: Name (automatic)"))
+        assertNotNull(root.findText("Then by: Name (auto)"))
         assertEquals(Prefs.TAB_BROWSE.let { prefs.sort(it).by }, SortLevel(SortKey.SIZE))
     }
 }

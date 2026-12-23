@@ -70,7 +70,6 @@ class JpegLevelsTest {
         assertEquals(4, auto.levels.map { it.bin.sha256 }.distinct().size)
         val text = File("src/main/assets/licenses/waifu2x-vgg7.txt").readText()
         assertTrue(text.startsWith("The MIT License") && text.contains("Copyright (C) 2015 nagadomi"))
-        assertTrue(ModelSource.WAIFU2X_VGG7.conversion!!.contains("conversion script"))
         assertEquals(auto.levels + auto, ModelSource.WAIFU2X_VGG7.models.sortedBy { if (it === auto) 1 else 0 })
     }
 

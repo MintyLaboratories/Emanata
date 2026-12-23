@@ -402,7 +402,7 @@ class ListActivityFileOpsTest {
         assertFalse(activity.selection.active)
         // Queued; with no libjxl on the JVM it fails, leaving the book as it was.
         settle()
-        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.file_failed, "JPEG XL isn't available on this device"), ShadowToast.getTextOfLatestToast())
         assertArrayEquals(bytes, book.readBytes())
     }
 
@@ -595,7 +595,7 @@ class ListActivityFileOpsTest {
         idleUntil("queued") { launched.last().get().selection.entries.isEmpty() }
         // Beside: asked nothing of unusual files. No libjxl on the JVM: it fails, leaving everything as it was.
         settle()
-        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), latest().message())
+        assertEquals(context.getString(R.string.file_failed, "JPEG XL isn't available on this device"), latest().message())
         assertEquals(1, other.listFiles()!!.size)
     }
 
@@ -611,7 +611,7 @@ class ListActivityFileOpsTest {
         assertEquals(context.getString(R.string.pack_unusual_title), latest().title())
         assertTrue("nothing queued before the answer", FileWork.operations.value.isEmpty())
         latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-        idleUntil("queued and done") { latest().message() == context.getString(R.string.file_failed, "JPEG XL is not available") }
+        idleUntil("queued and done") { latest().message() == context.getString(R.string.file_failed, "JPEG XL isn't available on this device") }
         assertEquals(2, other.listFiles()!!.size)
         settle()
     }
@@ -1440,9 +1440,8 @@ class ListActivityFileOpsTest {
     fun aNewFolderInAReadOnlyLocationSaysSo() {
         val activity = launch()
         ShadowToast.reset()
-        // Taken, so making it fails.
         activity.makeFolder(other.name)
-        idleUntil("told it failed") { ShadowToast.getTextOfLatestToast() == "Operation failed" }
+        idleUntil("told it failed") { ShadowToast.getTextOfLatestToast() == "That name is already taken" }
         DeviceSpace.canWrite = { false }
         try {
             activity.makeFolder(other.name)

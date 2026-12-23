@@ -108,7 +108,7 @@ class ViewerActivityEmbeddedTest {
         val viewer = open(book)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
         assertEquals(FolderLayout.Direction("rtl"), library.bookLayout(bookId(book)))
-        assertEquals("Right-to-left (embedded in the book; the folder's is Left-to-right)", viewer.dirHint())
+        assertEquals("Right to left (embedded in the book; the folder's is Left to right)", viewer.dirHint())
     }
 
     @Test
@@ -119,7 +119,7 @@ class ViewerActivityEmbeddedTest {
         ReaderSheet(viewer).tap(R.id.btn_dir_ttb).dialog.dismiss()
         assertEquals(FolderLayout.Direction("ttb"), library.bookLayout(bookId(book)))
         assertEquals(FolderLayout.Direction("ltr"), library.folderLayout(dir.absolutePath))
-        assertEquals("Top-to-bottom (set for this book; the folder's is Left-to-right)", viewer.dirHint())
+        assertEquals("Top to bottom (set for this book; the folder's is Left to right)", viewer.dirHint())
         // Not read in again: the book keeps the reader's choice.
         open(book)
         assertEquals(FolderLayout.Direction("ttb"), library.bookLayout(bookId(book)))
@@ -130,7 +130,7 @@ class ViewerActivityEmbeddedTest {
         val unvetted = book("Series A 001.cbz", data(Direction(ReadingDirection.RTL, From.DETECTED, vetted = false)))
         val viewer = open(unvetted)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
-        assertEquals("Right-to-left (from the book's embedded data)", viewer.dirHint())
+        assertEquals("Right to left (from the book's embedded data)", viewer.dirHint())
         assertNull(library.bookLayout(bookId(unvetted)))
 
         library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("ltr"))
@@ -142,7 +142,7 @@ class ViewerActivityEmbeddedTest {
         val book = book("Series A 001.cbz", data(Direction(ReadingDirection.LTR, From.DETECTED, vetted = false)), "<Manga>YesAndRightToLeft</Manga>")
         val viewer = open(book)
         assertEquals(View.LAYOUT_DIRECTION_RTL, viewer.pagerDirection())
-        assertEquals("Right-to-left (from ComicInfo)", viewer.dirHint())
+        assertEquals("Right to left (from ComicInfo)", viewer.dirHint())
     }
 
     @Test
@@ -200,16 +200,16 @@ class ViewerActivityEmbeddedTest {
     @Test
     fun theBooksOwnDirectionNamesNoFolderWithoutOneOrWithTheSame() {
         val embedded = book("Series A 001.cbz", data(vettedRtl))
-        assertEquals("Right-to-left (embedded in the book)", open(embedded).dirHint())
+        assertEquals("Right to left (embedded in the book)", open(embedded).dirHint())
         library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("rtl"))
-        assertEquals("Right-to-left (embedded in the book)", open(embedded).dirHint())
+        assertEquals("Right to left (embedded in the book)", open(embedded).dirHint())
 
         library.setFolderLayout(dir.absolutePath, null)
         val own = book("Series A 002.cbz", null)
         library.setBookLayout(BookRef(bookId(own), own.absolutePath), FolderLayout.Direction("rtl"))
-        assertEquals("Right-to-left (set for this book)", open(own).dirHint())
+        assertEquals("Right to left (set for this book)", open(own).dirHint())
         library.setFolderLayout(dir.absolutePath, FolderLayout.Direction("rtl"))
-        assertEquals("Right-to-left (set for this book)", open(own).dirHint())
+        assertEquals("Right to left (set for this book)", open(own).dirHint())
     }
 
     @Test

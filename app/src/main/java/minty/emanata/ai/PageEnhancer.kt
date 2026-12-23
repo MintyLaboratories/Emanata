@@ -558,13 +558,13 @@ class ReaderAi internal constructor(
         val skipped = judged.skipped.filter { it in chain.indices }
         val ran = judged.steps?.mapTo(HashSet()) { it.index }
         // Upscalers left out for the output cap say so on a line of their own.
-        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran && i !in skipped }.map(ModelNames::short)
+        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran && i !in skipped }
         val steps = judged.steps.orEmpty()
-        fun named(which: (ChainStep) -> Boolean) = steps.filter(which).map { ModelNames.short(chain[it.index]) }
+        fun named(which: (ChainStep) -> Boolean) = steps.filter(which).map { chain[it.index] }
         val fallback = steps.firstOrNull { it.fallback }?.let { (judged.models.getOrNull(it.index)?.over as? Oversize.TwoX)?.model }
         return AiNote(
             sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half },
-            skipped.map { ModelNames.short(chain[it]) }, named { it.fallback }, fallback?.let(ModelNames::short), named { it.shrunk }
+            skipped.map { chain[it] }, named { it.fallback }, fallback, named { it.shrunk }
         )
     }
 
@@ -613,8 +613,8 @@ class ReaderAi internal constructor(
         val filterOnly = planned != null && planned.all { it.index in jpegOnly }
         var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
         val running = runningOf(chain, planned, header)
-        // Only what the page runs is waited for and opened; all of the chain while its plan is unknown.
-        val wanted = { i: Int -> planned == null || planned.any { it.index == i } }
+        // Only what the page runs is waited for and opened, a 2x stand-in without the model it stands in for; all of the chain while its plan is unknown.
+        val wanted = { i: Int -> planned == null || planned.any { it.index == i && AiPages.alternateOf(chain, chainModels, it) == null } }
         missing(chain.filterIndexed { i, _ -> wanted(i) } + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
         if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
         if (planned != null) {
@@ -710,8 +710,9 @@ class ReaderAi internal constructor(
     /**
      * The models that run and their sessions, [running] and [opened] for [chain] (seen as
      * [chainModels]) with, at each of [steps] whose own output would pass the output cap, its 2x
-     * choice or the fallback 2x model in place ([AiPages.alternateOf]), opened too unless built in: [needed] hears each
-     * first, and one that does not open goes to [failed]. [page] names the page in the log.
+     * choice or the fallback 2x model in place ([AiPages.alternateOf]), opened too unless built in, as is a model planned
+     * to be stood in for that runs after all: [needed] hears each first, and one that does not open goes to [failed].
+     * [page] names the page in the log.
      */
     private inline fun openStandIns(
         page: String, chain: List<AiModel>, chainModels: List<ChainModel>, running: List<AiModel>, opened: List<Session?>, steps: List<ChainStep>,
@@ -721,12 +722,14 @@ class ReaderAi internal constructor(
         val runs = running.toMutableList()
         val sessions = opened.toMutableList()
         for (s in steps) {
-            AiPages.alternateOf(chain, chainModels, s)?.let { alt ->
-                needed(alt)
-                runs[s.index] = alt
-                sessions[s.index] = if (alt is BuiltInModel) null else session(alt, canceled, held, opening) ?: failed(alt)
-                Log.i(TAG, "$page: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
+            val alt = AiPages.alternateOf(chain, chainModels, s)
+            val run = alt ?: runs[s.index]
+            if (alt != null || run !is BuiltInModel && sessions[s.index] == null) {
+                needed(run)
+                runs[s.index] = run
+                sessions[s.index] = if (run is BuiltInModel) null else session(run, canceled, held, opening) ?: failed(run)
             }
+            if (alt != null) Log.i(TAG, "$page: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
             if (s.shrunk) Log.i(TAG, "$page: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
         }
         return runs to sessions

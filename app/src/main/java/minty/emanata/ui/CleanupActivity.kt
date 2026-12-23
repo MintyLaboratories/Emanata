@@ -69,7 +69,8 @@ import java.util.concurrent.atomic.AtomicReference
  * which a two-finger spread peeks into, with every place a copy is. Books probably
  * alike in other files ([SimilarFinder]) follow side by side; both are found with progress
  * and a way to stop, and none of them is ever selected for you. In a share folder
- * ([Prefs.similarShares]) everything is read only and nothing can be deleted.
+ * ([Prefs.similarShares]) everything is read only and nothing can be deleted. The search and
+ * what is ticked go on through a rotation and a resized window, which the manifest leaves to this screen.
  */
 class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
 

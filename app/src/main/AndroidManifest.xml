@@ -125,6 +125,7 @@
 
         <activity
             android:name=".ui.CleanupActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"
             android:label="@string/menu_dupes" />
 
         <!-- Calibration runs behind it: Back does not leave while it runs. -->

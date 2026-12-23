@@ -22,6 +22,7 @@ import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.After
 import org.junit.Before
@@ -29,6 +30,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
@@ -176,5 +178,22 @@ class CleanupActivityTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertFalse(peek.isShowing)
         assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun turningTheDeviceKeepsWhatIsTicked() {
+        val intent = Intent(context, CleanupActivity::class.java)
+            .putExtra(CleanupActivity.EXTRA_MODE, CleanupActivity.MODE_DUPES)
+            .putExtra(CleanupActivity.EXTRA_ROOT, root.absolutePath)
+        val controller = Robolectric.buildActivity(CleanupActivity::class.java, intent).setup()
+        val activity = controller.get()
+        settle(activity)
+        activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
+        val said = activity.findViewById<MaterialButton>(R.id.cleanup_delete).text.toString()
+        RuntimeEnvironment.setQualifiers("+land")
+        controller.configurationChange()
+        assertSame(activity, controller.get())
+        val delete = controller.get().findViewById<MaterialButton>(R.id.cleanup_delete)
+        assertEquals(true to said, delete.isEnabled to delete.text.toString())
     }
 }

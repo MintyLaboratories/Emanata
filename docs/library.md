@@ -277,6 +277,7 @@ The library's tools: the duplicate file finder, a **largest files** list, readin
 The **duplicate file finder** lists bit-identical copies, SHA-256 verified.
 
 - Each is shown as one cover with every place a copy is.
+- What you ticked stays ticked when the screen turns.
 - Spread two fingers on it to peek.
 
 ### Similar books

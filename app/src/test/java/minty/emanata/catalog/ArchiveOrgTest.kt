@@ -106,10 +106,10 @@ class ArchiveOrgTest {
     @Test
     fun whatASearchWouldReadAsSyntaxIsGone() {
         assertEquals("what if x", ArchiveOrg.words(" \"What if?\": [X] ").lowercase())
-        assertEquals("tom and jerry or not to", ArchiveOrg.words("tom AND jerry OR NOT TO"))
-        assertEquals("spider man", ArchiveOrg.words("spider-man"))
+        assertEquals("red and blue or not to", ArchiveOrg.words("red AND blue OR NOT TO"))
+        assertEquals("night owl", ArchiveOrg.words("night-owl"))
         assertEquals("title secret", ArchiveOrg.words("title:secret)"))
-        assertEquals("d'art été ワンピース", ArchiveOrg.words("d'art (été) ワンピース~*"))
+        assertEquals("d'art été ページ", ArchiveOrg.words("d'art (été) ページ~*"))
         assertEquals("a\u0301b", ArchiveOrg.words("a\u0301b"))
         for (nothing in listOf("", "  ", "\"()\"", "'", "+-&&||!{}^~*?:\\/")) assertNull(nothing, catalog.search(comics, nothing))
         catalog.page(catalog.search(comics, "a) OR (b \\ \"c")!!)

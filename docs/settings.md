@@ -305,7 +305,7 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 
 ### Models by reading size
 
-**Models by reading size** (Settings → AI processing, advanced) skips AI on pages shown too small to gain from it. It is one slider with two handles on a page's reading size, given as a share of the page's pixel size (its side, of the part left after a crop): 100% is a page shown at its own pixel size. Models run on the page at full size, never reduced; pages over 32 MP are left without AI.
+**Models by reading size** (Settings → AI processing, advanced) skips AI on pages read too small to gain from it. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left without AI.
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|

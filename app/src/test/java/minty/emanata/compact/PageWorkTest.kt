@@ -2,6 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.IccProfiles
 import minty.emanata.testing.Jp2Streams
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -240,7 +241,7 @@ class PageWorkTest {
         assertEquals("webp", lossless.ext)
         assertFalse(lossless.reencoded)
         assertEquals("VP8L", String(lossless.bytes, 12, 4))
-        assertTrue(images.jp2Pixels(reversible)!!.same(images.decode(lossless.bytes)))
+        assertTrue(images.jp2Pixels(reversible, asStored = true)!!.same(images.decode(lossless.bytes)))
         // Irreversible (9/7), in COD or a COC: very-high-quality lossy WebP.
         for (page in listOf(Jp2Streams.codestream(30, 20, reversible = false), Jp2Streams.codestream(30, 20, cocLossy = 2))) {
             val lossy = work.compatible(page)!!
@@ -262,6 +263,49 @@ class PageWorkTest {
         assertThrows(PageWork.Unconverted::class.java) { work.compatible(reversible.copyOf(20)) }
         // Compact leaves them alone.
         assertNull(work.compact(reversible))
+    }
+
+    @Test
+    fun aJpeg2000ColorProfileGoesWithItsSamplesOrIsConverted() {
+        val adobe = IccProfiles.adobeRgb()
+        val page = Jp2Streams.file(Jp2Streams.codestream(30, 20), adobe)
+        // Reversible: the samples stored, the profile embedded.
+        val lossless = work.compatible(page)!!
+        assertEquals("webp", lossless.ext)
+        assertFalse(lossless.reencoded)
+        val text = String(lossless.bytes, Charsets.ISO_8859_1)
+        assertTrue(text.contains("ICCP") && text.contains(String(adobe, Charsets.ISO_8859_1)))
+        assertEquals(PageForm.OTHER, PageProbe.formOf(lossless.bytes))
+        // As PNG: color channels, which an RGB profile takes, though every pixel is gray.
+        val png = PageWork(jxl, FakeImages(losslessWebp = false)).compatible(page)!!
+        assertEquals("png", png.ext)
+        assertArrayEquals(adobe, PageProbe.pngIcc(png.bytes))
+        assertEquals(3, Png.decode(png.bytes)!!.channels)
+        assertEquals(images.jp2Sample, Png.decode(png.bytes)!!.data[0].toInt())
+        // A gray profile: a gray PNG.
+        val gray = work.compatible(Jp2Streams.file(Jp2Streams.codestream(30, 20, listOf(8)), IccProfiles.gray(256)))!!
+        assertEquals("png", gray.ext)
+        assertArrayEquals(IccProfiles.gray(256), PageProbe.pngIcc(gray.bytes))
+        assertEquals(1, Png.decode(gray.bytes)!!.channels)
+        // Irreversible: made sRGB, no profile. Here as PNG, whose samples can be read back.
+        val tall = Jp2Streams.file(Jp2Streams.codestream(2, PageWork.JPEG_MAX_SIDE + 1, reversible = false), adobe)
+        val lossy = work.compatible(tall)!!
+        assertNull(PageProbe.pngIcc(lossy.bytes))
+        assertEquals(images.jp2Srgb, Png.decode(lossy.bytes)!!.data[0].toInt())
+        // An sRGB profile goes without saying.
+        val plain = PageWork(jxl, FakeImages().apply { srgbProfiles = true }).compatible(page)!!
+        assertFalse(String(plain.bytes, Charsets.ISO_8859_1).contains("ICCP"))
+    }
+
+    @Test
+    fun aJpeg2000PageWhoseColorProfileCannotBeUsedStays() {
+        for (reversible in listOf(true, false)) {
+            val stream = Jp2Streams.codestream(30, 20, reversible = reversible)
+            for (icc in listOf(ByteArray(10), IccProfiles.adobeRgb().copyOf(200), IccProfiles.table("CMYK"), IccProfiles.gray(256))) {
+                assertThrows(PageWork.Unconverted::class.java) { work.compatible(Jp2Streams.file(stream, icc)) }
+            }
+            assertNotNull(work.compatible(Jp2Streams.file(stream)))
+        }
     }
 
     @Test

@@ -8,6 +8,7 @@ import minty.emanata.compact.PageWork
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.PlatformImages
 import minty.emanata.compact.Png
+import minty.emanata.reader.IccProfile
 import minty.emanata.reader.Jp2
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
@@ -250,17 +251,24 @@ class FakeImages(var losslessWebp: Boolean = true) : PlatformImages {
     var decodesIso = true
     var isoAlpha = false
 
-    /** JPEG 2000 pages it decodes: of their header's size, every sample [jp2Sample], opaque; others are taken as not decoding. */
+    /** JPEG 2000 pages it decodes: of their header's size, opaque, every sample [jp2Sample], or [jp2Srgb] when made sRGB from a profile of their own; others are taken as not decoding. */
     var decodesJp2 = true
     var jp2Sample = 0x40
+    var jp2Srgb = 0x50
+
+    /** Color profiles are sRGB's. */
+    var srgbProfiles = false
 
     /** JPEG qualities asked for, in order. */
     val jpegQualities = ArrayList<Int>()
 
-    override fun jp2Pixels(page: ByteArray): Pixels? {
+    override fun isSrgb(profile: IccProfile): Boolean = srgbProfiles
+
+    override fun jp2Pixels(page: ByteArray, asStored: Boolean): Pixels? {
         if (!decodesJp2) return null
         val header = Jp2.header(page) ?: return null
-        val data = ByteArray(header.width * header.height * 4) { if (it % 4 == 3) (-1).toByte() else jp2Sample.toByte() }
+        val sample = if (asStored || srgbProfiles || header.profile == null) jp2Sample else jp2Srgb
+        val data = ByteArray(header.width * header.height * 4) { if (it % 4 == 3) (-1).toByte() else sample.toByte() }
         return Pixels(header.width, header.height, 4, 8, data)
     }
 

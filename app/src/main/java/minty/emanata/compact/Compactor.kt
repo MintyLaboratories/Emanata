@@ -185,7 +185,8 @@ class Compactor(
          * The book rebuilt as [file], [before] and [after] bytes; book page `i` is now page
          * [moves]`[i]` of [pageCount] (-1: left out). [removed] is the book's file when it
          * went (in place, under another name); [reencoded] names the pages whose pixels
-         * changed, [failed] those kept as they were because they could not be made anew;
+         * changed, [failed] those kept as they were because they could not be made anew,
+         * [broken] those of them another try may make ([PageWork.Unconverted.broken]);
          * [infoKept] when its ComicInfo.xml could not be read and was copied as it was;
          * [copied] the book pages (by place, from 0) written byte for byte as read; [pages] the
          * new file's.
@@ -196,20 +197,25 @@ class Compactor(
             val after: Long,
             val moves: IntArray,
             val pageCount: Int,
-            val removed: File?,
+            removed: File?,
             val reencoded: List<String>,
             val failed: List<String> = emptyList(),
             val infoKept: Boolean = false,
             val copied: Set<Int> = emptySet(),
-            val pages: NewPages = NewPages(emptyList(), emptyList(), emptyList())
+            val pages: NewPages = NewPages(emptyList(), emptyList(), emptyList()),
+            val broken: List<String> = emptyList()
         ) : Result() {
+            /** The book's file, when it goes; a [Placer] may have it stay, before the swap. */
+            var removed: File? = removed
+                internal set
+
             /** Where the new file goes, then is: the target, or the free name it took when that one was taken meanwhile ([Request.keepBoth], or the [Placer]'s own). */
             var file: File = file
                 internal set
         }
 
-        /** Left as it was, for [why]; [failed] names the pages that could not be made anew. */
-        class Unchanged(val why: Why, val failed: List<String> = emptyList()) : Result()
+        /** Left as it was, for [why]; [failed] names the pages that could not be made anew, [broken] those of them another try may make. */
+        class Unchanged(val why: Why, val failed: List<String> = emptyList(), val broken: List<String> = emptyList()) : Result()
     }
 
     enum class Why {
@@ -225,12 +231,12 @@ class Compactor(
 
     /**
      * A file of the new archive, waiting in [scratch]; [failed] for a page kept because it
-     * could not be made anew; [width] and [height] its pixel size where read (-1: unknown);
+     * could not be made anew, [broken] when another try may; [width] and [height] its pixel size where read (-1: unknown);
      * [sides] what reads back its page's sides, if kept ([Request.sides]).
      */
     private class Piece(
         val file: File, val size: Long, val crc: Long, val made: PageWork.Made?, val failed: Boolean = false, val width: Int = -1, val height: Int = -1,
-        val sides: (() -> SpreadSeams.Sides?)? = null
+        val sides: (() -> SpreadSeams.Sides?)? = null, val broken: Boolean = false
     )
 
     /**
@@ -277,8 +283,9 @@ class Compactor(
             val converted = convertAll(request, reader, files, work, progress, total)
             closeReader()
             val failedAt = files.indices.filter { converted[it].failed }
+            val brokenAt = failedAt.filter { converted[it].broken }
             val pagesChanged = converted.any { it.made != null } || dropped.isNotEmpty() && !request.madeOnly
-            if (!request.always && !pagesChanged) return Result.Unchanged(Why.NOTHING, failedAt.map { FlatNames.baseName(files[it].path) })
+            if (!request.always && !pagesChanged) return Result.Unchanged(Why.NOTHING, failedAt.map { FlatNames.baseName(files[it].path) }, brokenAt.map { FlatNames.baseName(files[it].path) })
             // What is kept of dot-folders keeps its path: never a page, never flattened.
             val flat = files.indices.filter { !FlatNames.inDotFolder(files[it].path) }
             val flatNames = FlatNames.of(
@@ -321,9 +328,9 @@ class Compactor(
             val removed = if (request.inPlace && !over) book else null
             val reencoded = files.indices.filter { pieces[it].made?.reencoded == true }.map { names[it] }
             val copied = pages.indices.filterTo(HashSet()) { k -> files.indexOf(pages[k]).let { it >= 0 && converted[it].made == null } }
-            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept, copied, made)
+            val result = Result.Rebuilt(target, before, after, moves, newPages.size, removed, reencoded, failedAt.map { names[it] }, info.kept, copied, made, brokenAt.map { names[it] })
             request.placer.place(result, out) {
-                result.file = place(out, book, result.file, removed != null, request.replace, request.keepBoth)
+                result.file = place(out, book, result.file, result.removed != null, request.replace, request.keepBoth)
                 part = null
                 if (time > 0) result.file.setLastModified(time)
             }
@@ -411,6 +418,7 @@ class Compactor(
                 futures += pool.submit {
                     try {
                         var failed = false
+                        var broken = false
                         val made = if (!progress.alive || stop.get() != null) null else gate.pass {
                             shares.start(i)
                             try {
@@ -420,6 +428,7 @@ class Compactor(
                                 throw e
                             } catch (e: Exception) {
                                 failed = true
+                                broken = e is PageWork.Unconverted && e.broken
                                 null
                             } catch (e: OutOfMemoryError) {
                                 failed = true
@@ -437,7 +446,7 @@ class Compactor(
                         }
                         val size = runCatching { PageProbe.sizeOf(keep) }.getOrNull()
                         val sides = request.sides?.takeIf { progress.alive && stop.get() == null }?.let { runCatching { it(bytes) }.getOrNull() }
-                        pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1, sides)
+                        pieces[i] = Piece(own ?: file, keep.size.toLong(), crcOf(keep), made, failed, size?.get(0) ?: -1, size?.get(1) ?: -1, sides, broken)
                         advance(i)
                     } finally {
                         budget.give(taken)

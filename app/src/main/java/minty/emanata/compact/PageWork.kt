@@ -45,8 +45,8 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
     /** A page made anew: its [bytes] and extension [ext]; [reencoded] when its pixels changed slightly; [file] when it is kept there too until its book is written. */
     class Made(val bytes: ByteArray, val ext: String, val reencoded: Boolean = false, val file: File? = null)
 
-    /** A page that should have been made anew and could not: it stays as it is. */
-    class Unconverted(why: String) : Exception(why)
+    /** A page that should have been made anew and could not: it stays as it is. [broken] when what makes it failed on it, rather than a rule leaving it out: another try may go otherwise. */
+    class Unconverted(why: String, val broken: Boolean = false) : Exception(why)
 
     /**
      * About the memory (Java heap) making [page] anew takes at most: its bytes three times

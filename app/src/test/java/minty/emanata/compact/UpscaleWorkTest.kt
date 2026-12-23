@@ -161,22 +161,70 @@ class UpscaleWorkTest {
         assertEquals("opened anew", 1, ai.letGos)
         ai.answer = { Upscaled.Failed(Fallback.UNOPENED) }
         assertEquals(UpscaleStopped.Why.MODEL_FAILED, stops(work(quality = 50)))
-        // No memory for this one page: it alone is kept.
-        ai.answer = { throw OutOfMemoryError() }
-        assertThrows(PageWork.Unconverted::class.java) { work().make(FakeUpscaler.png(3)) }
+    }
+
+    /** [jxl], but [encode] in place of its lossy encoder for pages as large as [FakeUpscaler.png]'s. */
+    private fun encoder(encode: () -> ByteArray?) = object : JxlCodec by jxl {
+        override fun encodeLossy(page: Bitmap, gray: Boolean, quality: Int, effort: Int, tier: Int): ByteArray? =
+            if (page.width == 24) encode() else jxl.encodeLossy(page, gray, quality, effort, tier)
     }
 
     @Test
-    fun aPageThatCannotBeKeptOrFailsUnexpectedlyEndsTheBooksWork() {
+    fun aPageThatAloneFailsIsKeptAndTheOthersAreMade() {
+        val bad = FakeUpscaler.png(1)
+        val told = ArrayList<Int>()
+        fun gone(codec: JxlCodec = jxl, becomes: () -> Upscaled? = { null }) {
+            ai.becomes = { if (it.contentEquals(bad)) becomes() else null }
+            val work = UpscaleWork(ai, codec, pages, chain, made = { page, _, _ -> told += page.size }, clock = { now }, sleep = { now += it })
+            assertTrue(assertThrows(PageWork.Unconverted::class.java) { work.make(bad) }.broken)
+            assertTrue("nothing kept", pages.keys().isEmpty())
+            val other = FakeUpscaler.png(2, 20, 30)
+            assertEquals("jxl", work.make(other).ext)
+            assertEquals("the page asked for, not the one tried for the models", listOf(other.size), told)
+            told.clear()
+            pages.forget(work.keys)
+        }
+        gone { Upscaled.Failed(Fallback.FAILED) }
+        gone { Upscaled.Failed(Fallback.UNOPENED) }
+        gone { Upscaled.Failed(Fallback.TOO_LARGE) }
+        gone { throw OutOfMemoryError() }
+        gone { throw IllegalArgumentException("odd page") }
+        gone(encoder { null })
+        gone(encoder { throw OutOfMemoryError() })
+        gone(encoder { throw IllegalStateException("odd output") })
+        // Left out by rule: no other try would make it.
+        ai.becomes = { Upscaled.Kept(Fallback.TRANSLUCENT) }
+        assertFalse(assertThrows(PageWork.Unconverted::class.java) { work().make(bad) }.broken)
+    }
+
+    @Test
+    fun aPageOutOfMemoryIsTriedAgainOnceSomeMayBeFree() {
+        for (failing in listOf<() -> Upscaled>({ Upscaled.Failed(Fallback.TOO_LARGE) }, { throw OutOfMemoryError() })) {
+            told.clear()
+            val from = now
+            val first = ai.asked
+            ai.answer = { if (it == first) failing() else null }
+            work().make(FakeUpscaler.png(first + 1))
+            assertEquals(listOf(FileWork.Pause.MEMORY, null), told)
+            assertEquals(AiQueue.BACKOFF_MS, now - from)
+        }
+    }
+
+    @Test
+    fun aPageThatCannotBeKeptAndWhatFailsOnAnyPageEndTheBooksWork() {
         fun stop(work: UpscaleWork) = assertThrows(Compactor.Stop::class.java) { work.make(FakeUpscaler.png(1)) }.why
         pages = UpscaledPages(tmp.newFolder()) { 0 }
         assertEquals(ChangeRefused.Why.FULL, (stop(work()) as ChangeRefused).why)
         // No folder to write to.
         pages = UpscaledPages(tmp.newFile())
         assertTrue(stop(work()) is IOException)
+        // Whatever the page: said as the models' failure, the reason kept for the log.
         val odd = IllegalStateException("odd")
         ai.answer = { throw odd }
-        assertSame(odd, stop(work()))
+        val why = stop(UpscaleWork(ai, jxl, UpscaledPages(tmp.newFolder()), chain, book = "Book.cbz")) as UpscaleStopped
+        assertEquals(UpscaleStopped.Why.MODEL_FAILED, why.why)
+        assertEquals("Book.cbz", why.book)
+        assertSame(odd, why.cause)
         // Canceled: no reason to tell.
         ai.answer = { alive = false; throw CancellationException() }
         assertThrows(CancellationException::class.java) { work().make(FakeUpscaler.png(1)) }
@@ -202,9 +250,10 @@ class UpscaleWorkTest {
 
             var failing = 0..0
         }
-        val work = UpscaleWork(ai, short, pages, chain)
+        val work = UpscaleWork(ai, short, pages, chain, clock = { now }, sleep = { now += it })
         work.make(FakeUpscaler.png(1))
         assertEquals(1, ai.letGos)
+        assertEquals("once some may be free", AiQueue.BACKOFF_MS, now)
         tries = 0
         short.failing = 0..9
         assertEquals(UpscaleStopped.Why.NOT_ENCODED, (assertThrows(Compactor.Stop::class.java) { work.make(FakeUpscaler.png(2)) }.why as UpscaleStopped).why)
@@ -214,7 +263,7 @@ class UpscaleWorkTest {
     fun aPageTheEncoderMakesNothingOfTwiceEndsTheBooksWork() {
         jxl.failsLossy = true
         assertEquals(UpscaleStopped.Why.NOT_ENCODED, stops())
-        assertEquals(2, ai.made)
+        assertEquals("the page twice, then one known to be good", 4, ai.made)
         assertTrue(pages.keys().isEmpty())
     }
 
@@ -298,5 +347,17 @@ class UpscaleWorkTest {
         work().make(FakeUpscaler.png(1))
         assertEquals(listOf(FileWork.Pause.MEMORY, null), told)
         assertEquals(AiQueue.BACKOFF_MS, now)
+    }
+
+    @Test
+    fun memoryIsWaitedForAsLongAsItIsShort() {
+        val asked = ArrayList<Pair<Long, Int>>()
+        ai.answer = { n -> asked += now to ai.letGos; if (n < 40) Upscaled.NoMemory else null }
+        assertEquals("jxl", work().make(FakeUpscaler.png(1)).ext)
+        val waits = asked.zipWithNext { a, b -> b.first - a.first }
+        val base = AiQueue.BACKOFF_MS
+        assertEquals(listOf(base, 2 * base, 4 * base), waits.take(3))
+        assertTrue(waits.drop(3).all { it == AiQueue.MAX_BACKOFF_MS })
+        assertTrue("let go before each wait, to be asked afresh", asked.zipWithNext().all { (a, b) -> b.second > a.second })
     }
 }

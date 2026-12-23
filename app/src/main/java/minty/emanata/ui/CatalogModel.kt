@@ -67,7 +67,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var failure: Throwable? = null
             internal set
 
-        /** True when the last [MAX_BARREN] pages had nothing the app can read: the list goes on only as asked ([retry]). */
+        /** True when the last [MAX_BARREN] pages added nothing, for what the app can't read: the list goes on only as asked ([retry]). */
         var held = false
             internal set
 
@@ -327,7 +327,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
 
     /**
      * Adds the next page of [level], or its first unless [Level.forRest]; and while a page has
-     * only what the app can't read, the one after it, up to [MAX_BARREN]. The last one asked for.
+     * nothing new but what the app can't read, the one after it, up to [MAX_BARREN]. The last one asked for.
      */
     private suspend fun ask(level: Level): Result<FeedPage> {
         var barren = 0
@@ -393,9 +393,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         if (!more) level.facets = page.facets
         level.goesOn = page.ref ?: level.goesOn
         val adds = entries.size > before.size
-        // A list that names the same next page again, or the same entries, would never end.
+        // A list that names the same next page again, or the same entries and nothing left out, would never end.
         level.next = page.next?.takeIf { it != level.next || !more }
-            ?.takeIf { (adds || page.leftOut && page.entries.isEmpty()) && entries.size < CatalogStore.MAX_BOOKS }
+            ?.takeIf { (adds || page.leftOut) && entries.size < CatalogStore.MAX_BOOKS }
         level.cut = page.cut || (page.next != null && entries.size >= CatalogStore.MAX_BOOKS)
         return adds
     }
@@ -419,7 +419,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     private companion object {
         const val LEVELS = "levels"
 
-        /** The most pages in a row without anything the app can read that are asked for by themselves. */
+        /** The most pages in a row that add nothing and are asked for by themselves. */
         const val MAX_BARREN = 5
     }
 }

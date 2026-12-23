@@ -316,6 +316,33 @@ class CatalogOpdsScreenTest {
     }
 
     @Test
+    fun pagesRepeatingWhatIsListedAmongOtherBooksArePassedOver() {
+        val shelf = server.place("Shelf", "/shelf")
+        pages("/places", shelf + novel(1), shelf + novel(2), shelf + comic(3))
+        pages("/shifted", comic(1), comic(1) + novel(2), comic(3))
+        server.feed("", "Books", server.place("Places", "/places"), server.place("Shifted", "/shifted"), server.place("Same", "/same"))
+        web.on("books.example", "/opds/same") { r ->
+            val p = r.requestUrl!!.queryParameter("p")?.toInt() ?: 0
+            MockResponse().setBody(server.document("Same", comic(1) + novel(2), """<link rel="next" href="/opds/same?p=${p + 1}"/>"""))
+        }
+        add()
+        launch()
+        for ((list, all) in listOf("Places" to listOf("Shelf", "Book 3"), "Shifted" to listOf("Book 1", "Book 3"))) {
+            tap(list)
+            idleUntil("the last page of $list") { titles() == all }
+            settle()
+            assertNull(foot())
+            screen.onBackPressedDispatcher.onBackPressed()
+            settle()
+        }
+        // One of the same books forever stops to ask.
+        tap("Same")
+        idleUntil("its foot") { foot() == CatalogAdapter.Foot.HELD }
+        settle()
+        assertEquals(listOf("Book 1") to 6, titles() to asked("/opds/same"))
+    }
+
+    @Test
     fun aListOfOtherBooksIsGoneThroughAFewPagesAtATime() {
         pages("/novels", *Array(7) { novel(it) }, comic(7), *Array(6) { novel(it + 8) }, comic(14))
         server.feed("", "Books", server.place("Novels", "/novels"))

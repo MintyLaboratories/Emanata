@@ -33,7 +33,11 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 
 ### Start folder per location
 
-Long-press the device or a share in the Locations sheet to pick the folder it opens at. The default is its top. Picking that location then opens there.
+The device is one library, and so is each share and each folder from another app.
+
+- **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. SD cards and USB drives have none.
+- **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
+- **Add library…** adds a **Network share** or a folder **From another app**.
 
 ### Folder picker
 
@@ -66,7 +70,7 @@ A refused sign-in is never retried unasked.
 
 ### Adding a share
 
-"Add network share…" in the Locations sheet asks SMB or WebDAV, then takes a name, a path, a user and a password. Everything else is defaulted.
+**Add library…** → **Network share…** in the Locations sheet asks SMB or WebDAV, then takes a name, a path, a user and a password. Everything else is defaulted.
 
 | | SMB | WebDAV |
 |---|---|---|
@@ -157,7 +161,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 ## Folders from other apps
 
-"Add from another app…" in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
+**Add library…** → **From another app…** in the Locations sheet opens Android's own folder picker. Any app that offers folders there (a cloud drive, a file manager, a USB or SD card app) can serve one; the folder picked becomes a location with a grid icon, named as that app names it.
 
 - It is browsed and read like a share: crumbs, favorites, history, bookmarks, covers and the reader work the same.
 - It is read-only: rename, delete, move, copy and New folder say so.

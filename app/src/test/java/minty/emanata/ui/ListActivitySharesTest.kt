@@ -265,11 +265,23 @@ class ListActivitySharesTest {
         assertFalse(menu.findItem(R.id.menu_large).isVisible)
     }
 
+    /** Taps "Add library…" and picks [kind] from what it offers. */
+    private fun addLibrary(kind: Int) {
+        sheetList().findViewById<View>(R.id.location_add).performClick()
+        idle()
+        val offer = ShadowDialog.getLatestDialog() as AlertDialog
+        val labels = (0 until offer.listView.adapter.count).map { offer.listView.adapter.getItem(it).toString() }
+        assertEquals(listOf("Network share…", "From another app…"), labels)
+        val at = labels.indexOf(context.getString(kind))
+        offer.listView.performItemClick(null, at, at.toLong())
+        idle()
+    }
+
     @Test
     fun theFormAddsAShareAndSaysWhatIsWrongWithAPath() {
         val activity = launch()
         openSheet(activity)
-        sheetList().findViewById<View>(R.id.location_add).performClick()
+        addLibrary(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         // A share not added yet has no speed measured to show.
@@ -302,7 +314,7 @@ class ListActivitySharesTest {
     fun theFormAddsAWebDavShareAndEditsItAsOne() {
         val activity = launch()
         openSheet(activity)
-        sheetList().findViewById<View>(R.id.location_add).performClick()
+        addLibrary(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         val pathLayout = dialog.findViewById<TextInputLayout>(R.id.share_path_layout)!!
@@ -378,7 +390,7 @@ class ListActivitySharesTest {
             override fun seal(plain: ByteArray): ByteArray = throw java.security.GeneralSecurityException("keystore")
             override fun open(sealed: ByteArray): ByteArray = box.open(sealed)
         }
-        sheetList().findViewById<View>(R.id.location_add).performClick()
+        addLibrary(R.string.share_add)
         idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         dialog.findViewById<TextView>(R.id.share_path)!!.text = "nas.local/books"

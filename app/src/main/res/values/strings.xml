@@ -58,7 +58,8 @@
     <string name="choose_root">Locations</string>
     <string name="location_free">%1$s free of %2$s</string>
     <string name="location_removed">%1$s was removed</string>
-    <string name="share_add">Add network share…</string>
+    <string name="location_add_library">Add library…</string>
+    <string name="share_add">Network share…</string>
     <string name="share_add_title">Add network share</string>
     <string name="share_edit_title">Edit network share</string>
     <string name="share_name">Name</string>
@@ -130,7 +131,7 @@
     <string name="share_missing_named">%1$s is not on its host</string>
     <string name="share_metered">Blocked on a metered connection</string>
     <string name="share_metered_named">%1$s: blocked on a metered connection</string>
-    <string name="docs_add">Add from another app…</string>
+    <string name="docs_add">From another app…</string>
     <string name="docs_add_failed">That folder could not be added</string>
     <string name="docs_no_picker">No app here can pick a folder</string>
     <string name="docs_edit_title">Edit folder from another app</string>

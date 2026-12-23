@@ -42,11 +42,11 @@ import minty.emanata.util.AppDispatchers
 /**
  * The location picker the app icon crumb opens: every storage root with its icon (a
  * cloud for a WebDAV share, a grid for a folder another app serves), name and free
- * space, the current one highlighted (or a drive just plugged in), then "Add network
- * share…" and "Add from another app…" (the system's folder picker, [DocTrees]). A share
- * says "Not reachable" (or why it failed) instead of its free space; tapping it tries it
- * again, a long press edits or removes it, or sets its start folder
- * ([Prefs.locationStart]), as a long press on the device does.
+ * space, the current one highlighted (or a drive just plugged in), then "Add library…":
+ * a network share, or a folder from another app (the system's folder picker, [DocTrees]).
+ * A share says "Not reachable" (or why it failed) instead of its free space; tapping it
+ * tries it again, a long press edits or removes it, or sets its Location
+ * ([Prefs.locationStart]). A long press on the device sets its Location or renames it.
  * Tapping a root hands it to the [Host] activity. [update] redraws an open sheet as
  * drives and shares come and go; the sheet comes back after a rotation. Free space
  * is read off the main thread and kept ([LocationSpace]): a share's shows as kept and
@@ -160,7 +160,6 @@ class LocationSheet : BottomSheetDialogFragment() {
             container.addView(row)
         }
         container.addView(addRow(inflater, container))
-        container.addView(docsRow(inflater, container))
         cancelSpace()
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
@@ -197,32 +196,34 @@ class LocationSheet : BottomSheetDialogFragment() {
         detail.visibility = View.VISIBLE
     }
 
-    /** The "Add network share…" row. */
+    /** The "Add library…" row. */
     private fun addRow(inflater: LayoutInflater, container: LinearLayout): View {
         val row = inflater.inflate(R.layout.item_location, container, false)
         row.findViewById<ImageView>(R.id.location_icon).setImageResource(R.drawable.ic_add)
-        row.findViewById<TextView>(R.id.location_name).setText(R.string.share_add)
+        row.findViewById<TextView>(R.id.location_name).setText(R.string.location_add_library)
         row.findViewById<View>(R.id.location_detail).visibility = View.GONE
         row.id = R.id.location_add
-        row.setOnClickListener { activity?.let { ShareDialog.show(it, null) } }
+        row.setOnClickListener { addLibrary() }
         return row
     }
 
-    /** The "Add from another app…" row. */
-    private fun docsRow(inflater: LayoutInflater, container: LinearLayout): View {
-        val row = inflater.inflate(R.layout.item_location, container, false)
-        row.findViewById<ImageView>(R.id.location_icon).setImageResource(R.drawable.ic_apps)
-        row.findViewById<TextView>(R.id.location_name).setText(R.string.docs_add)
-        row.findViewById<View>(R.id.location_detail).visibility = View.GONE
-        row.id = R.id.location_add_docs
-        row.setOnClickListener {
-            try {
-                pickTree.launch(null)
-            } catch (e: ActivityNotFoundException) {
-                Toast.makeText(requireContext(), R.string.docs_no_picker, Toast.LENGTH_SHORT).show()
+    /** Asks what to add: a network share or a folder from another app. */
+    private fun addLibrary() {
+        AlertDialog.Builder(requireContext())
+            .setTitle(R.string.location_add_library)
+            .setItems(arrayOf(getString(R.string.share_add), getString(R.string.docs_add))) { _, which ->
+                if (which == 0) activity?.let { ShareDialog.show(it, null) } else pickFromApp()
             }
         }
         return row
+            .show()
+    }
+
+    private fun pickFromApp() {
+        try {
+            pickTree.launch(null)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(requireContext(), R.string.docs_no_picker, Toast.LENGTH_SHORT).show()
     }
 
     /** Adds the folder [tree] the system's picker gave, off the main thread, then tells the [Host]. */

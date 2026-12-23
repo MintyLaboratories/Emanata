@@ -481,6 +481,7 @@
     <string name="error_open">Cannot open this file</string>
     <string name="error_open_storage">Not enough free storage to open this book</string>
     <string name="grant_access">Grant access</string>
+    <string name="no_file_access">No access to files</string>
     <string name="all_files_access">Emanata needs access to all files to open comic folders anywhere on your device.</string>
     <string name="page_indicator">%1$d / %2$d</string>
     <string name="read_progress">%1$d / %2$d</string>

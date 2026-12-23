@@ -190,7 +190,7 @@
             android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle"
             android:visibility="gone" />
 
-        <!-- Lists a share that could not be reached again. -->
+        <!-- Lists a share that could not be reached again, or asks for storage access. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/empty_retry"
             style="@style/Widget.Material3.Button.TonalButton"

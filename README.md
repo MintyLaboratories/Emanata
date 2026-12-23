@@ -101,7 +101,7 @@ Books that need a password do not open, nor does EPUB. More: [Formats and render
 | `POST_NOTIFICATIONS` (Android 13+) | Show that work, with Cancel or Stop |
 | `WAKE_LOCK` | Keep the device awake during file operations |
 
-Emanata asks for file access on the first launch, and for notifications at the first file operation or share.
+Emanata asks for file access on the first launch (**Grant access** in Browse asks again), and for notifications at the first file operation or share.
 
 ## Network use
 

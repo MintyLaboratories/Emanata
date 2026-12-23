@@ -228,7 +228,7 @@ def run_check(check: str, args) -> dict:
     shell("am", "force-stop", bench.PACKAGE)
     shell("rm", "-f", f"{folder}/{UPSCALED}", f"{folder}/{COPY}")
     # Pages and runs a check that failed left behind.
-    shell("run-as", bench.PACKAGE, "rm", "-rf", "cache/upscaled-pages", "files/upscale-runs", check=False)
+    shell("run-as", bench.PACKAGE, "rm", "-rf", "no_backup/upscaled-pages", "files/upscale-runs", check=False)
     # The library in front: the app runs at its full pace.
     shell("am", "start", "-W", "--windowingMode", "1", "-n", LIBRARY)
     before = digest(book)

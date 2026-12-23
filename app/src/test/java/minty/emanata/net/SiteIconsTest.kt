@@ -125,7 +125,9 @@ class SiteIconsTest {
         pages["/favicon.ico"] = image("fav")
         pages["/"] = "<link rel=icon href=/a.png>".toByteArray()
         assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
-        assertArrayEquals(image("fav"), SiteIcons.fetch(dir, origin, ddg = true, decodes))
+        var decoded = 0
+        assertArrayEquals(image("fav"), SiteIcons.fetch(dir, origin, ddg = true, decodes = { decoded++; decodes(it) }))
+        assertEquals("decoded once", 1, decoded)
         assertEquals(listOf("/favicon.ico"), asked)
         assertArrayEquals(image("fav"), SiteIcons.kept(dir, origin))
         assertFalse(SiteIcons.wanted(dir, origin, ddg = true))

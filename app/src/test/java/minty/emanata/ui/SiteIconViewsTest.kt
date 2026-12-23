@@ -139,6 +139,24 @@ class SiteIconViewsTest {
     }
 
     @Test
+    fun aListClosedWhileAnotherOnesFetchRunsIsNotTold() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val open = CoroutineScope(AppDispatchers.main + Job())
+        val closing = CoroutineScope(AppDispatchers.main + Job())
+        var told = 0
+        var gone = 0
+        SiteIconViews.load(context, open, listOf(site), ddg = false) { told++ }
+        idleUntil("the favicon asked for") { synchronized(asked) { asked.isNotEmpty() } }
+        SiteIconViews.load(context, closing, listOf(site), ddg = false) { gone++ }
+        closing.cancel()
+        answer.countDown()
+        idleUntil("the icon loaded") { !SiteIconViews.busy }
+        assertEquals(1 to 0, told to gone)
+        assertEquals(listOf("/favicon.ico"), synchronized(asked) { asked.toList() })
+        open.cancel()
+    }
+
+    @Test
     fun aLoadStartedAgainForAnOpenListEndsWithoutAnIcon() {
         favicon = false
         val context = ApplicationProvider.getApplicationContext<Application>()

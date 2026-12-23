@@ -196,9 +196,11 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 | **Black** (default) | Black |
 | **White** | White |
 | **Theme** | The theme's background color |
+| **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
 
 - A change shows at once.
-- The night filter dims it with the page. The page filter and the color adjustments leave Black, White and Theme as they are.
+- The night filter dims it with the page. The page filter and the color adjustments change Page colors only.
+- Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
 - The crop screen stays black.
 
 ## Color

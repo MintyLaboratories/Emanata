@@ -2787,6 +2787,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         a.turned = spreadRotation.held >= 0
         a.filter = filter
         a.adjustments = adjustments
+        a.pageColors = applied.surround == Surround.PAGE
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
         a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
@@ -3723,12 +3724,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Fills the area around the pages as chosen ([Surround]), the system bars' strips included; what shows over a light one turns dark. */
     private fun applySurround() {
         val role = when (applied.surround) {
-            Surround.BLACK -> R.attr.colorReaderBackground
+            Surround.BLACK, Surround.PAGE -> R.attr.colorReaderBackground
             Surround.WHITE -> R.attr.colorReaderBackgroundWhite
             Surround.THEME -> com.google.android.material.R.attr.colorSurface
         }
         val color = MaterialColors.getColor(progress, role)
         findViewById<View>(R.id.viewer_root).setBackgroundColor(color)
+        adapter?.pageColors = applied.surround == Surround.PAGE
         // The window fits the system bars: their strips show its own background.
         window.setBackgroundDrawable(ColorDrawable(color))
         val light = MaterialColors.isColorLight(color)

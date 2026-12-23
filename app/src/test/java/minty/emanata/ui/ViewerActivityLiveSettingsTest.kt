@@ -157,6 +157,23 @@ class ViewerActivityLiveSettingsTest {
     }
 
     @Test
+    fun pageColorsReachThePagesShownAndNewOnes() {
+        prefs.surround = Surround.PAGE
+        val viewer = launch().get()
+        fun colored() = (viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter as PageAdapter).pageColors
+        assertTrue(colored())
+        assertEquals("black until the page is there", Color.BLACK, (viewer.findViewById<View>(R.id.viewer_root).background as ColorDrawable).color)
+        val shown = viewer.pages()
+        prefs.surround = Surround.BLACK
+        idle()
+        assertFalse(colored())
+        prefs.surround = Surround.PAGE
+        idle()
+        assertTrue(colored())
+        assertEquals("the same pages", shown, viewer.pages())
+    }
+
+    @Test
     fun aReaderOpenedWithAWhiteSurroundStartsWhite() {
         prefs.surround = Surround.WHITE
         assertEquals(Color.WHITE, (launch().get().findViewById<View>(R.id.viewer_root).background as ColorDrawable).color)

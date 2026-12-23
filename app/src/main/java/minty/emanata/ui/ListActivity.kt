@@ -547,7 +547,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         viewRing.onLongTap = ::onRingLongTap
         setUpSelection()
         placeButton()
-        fileActions = FileActions(this, library, prefs, ::locationName, ::fileWorkDone, {}, ::folderName)
+        fileActions = FileActions(this, library, prefs, ::locationName, ::fileWorkDone, {}, ::folderName, ::tellSaved)
         bookShare = BookShare(this, prefs) { adapter.shownCover(recycler, it.path) }
         updateFab()
         pathbar.visibility = if (prefs.listPathView) View.VISIBLE else View.GONE
@@ -1442,6 +1442,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun putRight(path: String, names: List<String>): Boolean {
         val space = FileSpaces.of(path)
         val uploads = Remotes.isRemote(path) && ShareUpload.recover(ShareUpload.journalIn(this), space, path, names)
+        // The share answers: books' data still on its way to new files there follows now.
+        Remotes.idOf(path)?.let(fileActions::recoverOn)
         return names.any(Transfer::isSideName) && Transfer.sweep(space, path, names) || uploads
     }
 
@@ -2145,7 +2147,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         selection.entries,
         prefs.moreActions.visible,
         SelectionActions.MoreFacts(
-            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild,
+            prefs.keepSimple, ::isBrowsedHere, { NameCharsetDialog.applies(it.name) }, ::canPeek, ::canRebuild, ::canEmbed,
             packable = ::canPack, inHistory = mode == TAB_HISTORY, inBookmarks = mode == TAB_BOOKMARKS
         )
     )
@@ -2583,7 +2585,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             }
             if (rebuilds.isNotEmpty()) {
                 // What each takes, told here: the checks of what is there keep to the main thread.
-                val taken = rebuilds.associateWith { action -> entries.filter { canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name)) } }
+                val taken = rebuilds.associateWith { action ->
+                    entries.filter {
+                        if (action == MoreAction.EMBED_METADATA) canEmbed(it)
+                        else canRebuild(it) && (action != MoreAction.REPACK_CBZ || it.isDir || SelectionActions.repackable(it.name))
+                    }
+                }
                 val alone = entries.none { it.isDir }
                 val found = withContext(AppDispatchers.io) { rebuildBlocks(taken, alone, hash) }
                 for (action in rebuilds) reasons[action] = found[action]
@@ -2604,9 +2611,18 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun rebuildBlocks(taken: Map<MoreAction, List<BookEntry>>, alone: Boolean, hash: Xxh3): Map<MoreAction, String?> {
         val marks = HashMap<String, OutputMarks.Done>()
-        // Marks are read for books alone, a few at most: each costs a read of the file's tail.
-        fun done(items: List<BookEntry>): List<OutputMarks.Done>? =
-            if (!alone || items.isEmpty() || items.size > MARK_CHECKS) null else items.map { marks.getOrPut(it.path) { OutputMarks.verified(it.file, hash) } }
+        val until = System.nanoTime() + SHARE_MARKS_MS * 1_000_000
+        // Marks are read for books alone, a few at most: each costs a read of the file's tail. On a
+        // share only where background hashing may read it, and not for long.
+        fun done(items: List<BookEntry>): List<OutputMarks.Done>? {
+            if (!alone || items.isEmpty() || items.size > MARK_CHECKS) return null
+            return items.map {
+                marks.getOrPut(it.path) {
+                    if (Remotes.isRemote(it.path) && (System.nanoTime() > until || !NetPolicy.mayAt(NetWork.HASHING, it.path))) return null
+                    OutputMarks.verified(it.file, hash)
+                }
+            }
+        }
         return taken.mapValues { (action, items) ->
             when {
                 items.isNotEmpty() && items.none { writable(it) } -> getString(R.string.rebuild_why_read_only)
@@ -2617,8 +2633,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /** True when the new file of [entry]'s rebuild can be written where it goes: in the folder itself, or beside the book. Blocking. */
-    private fun writable(entry: BookEntry): Boolean = (if (entry.isDir) entry.file else entry.file.parentFile)?.let(canWrite) == true
+    /** True when the new file of [entry]'s rebuild can be written: in the folder itself, or beside the book; for one on a share always, if only to the device. Blocking. */
+    private fun writable(entry: BookEntry): Boolean = Remotes.isRemote(entry.path) || (if (entry.isDir) entry.file else entry.file.parentFile)?.let(canWrite) == true
 
     /** Turns ⋮ menu item [tag] (a [MoreAction] or [MORE_CONVERT_TAG]) off saying [why] (nothing while it is not known), or on again when null; in the menu or its submenu. */
     private fun offMore(tag: Any, why: String?) {
@@ -2679,7 +2695,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             MoreAction.COMPACT -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPACT)
             MoreAction.MAKE_COMPATIBLE -> rebuild(entries.filter(::canRebuild), FileJobs.Rebuild.COMPATIBLE)
             MoreAction.REPACK_CBZ -> rebuild(entries.filter { canRebuild(it) && (it.isDir || SelectionActions.repackable(it.name)) }, FileJobs.Rebuild.REPACK)
-            MoreAction.EMBED_METADATA -> books(entries.filter(::canRebuild)) { paths -> fileActions.embed(paths) { endSelection() } }
+            MoreAction.EMBED_METADATA -> books(entries.filter(::canEmbed)) { paths -> fileActions.embed(paths) { endSelection() } }
             MoreAction.PACK, MoreAction.PACK_COMPACTED ->
                 fileActions.pack(entries.filter(::canPack).map { it.file }, compacted = action == MoreAction.PACK_COMPACTED) { endSelection() }
             MoreAction.REMOVE_FROM_HISTORY -> removeHistory(entries)
@@ -2740,11 +2756,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * True when [entry] is what Compact and Make compatible take, on the device and changeable:
-     * an archive, or a folder, which gives every book inside it.
+     * True when [entry] is what Compact and Make compatible take, on the device or a share:
+     * a changeable archive, or a folder, which gives every book inside it.
      */
-    private fun canRebuild(entry: BookEntry): Boolean =
-        (entry.isDir || Formats.isArchiveName(entry.name)) && !Remotes.isRemote(entry.path) && canChangeFiles(entry)
+    private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
+
+    /** True when [entry] is what Embed metadata takes: as [canRebuild], on the device only. */
+    private fun canEmbed(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
 
     /** True when [entry] is a folder Pack may take: on the device and changeable. */
     private fun canPack(entry: BookEntry): Boolean = entry.isDir && !Remotes.isRemote(entry.path) && canChangeFiles(entry)
@@ -2765,6 +2783,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         rebuildWalk = lifecycleScope.launch {
             val books = entries.filter { !it.isDir }.map { it.file }
             val folders = entries.filter { it.isDir }.map { it.file }
+            val unread = ArrayList<String>()
             val paths = if (folders.isEmpty()) {
                 books.map { it.absolutePath }
             } else {
@@ -2772,12 +2791,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders) { !isActive } }.filter(keep)
+                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders, { unread += it.name }) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }
             }
-            if (paths.isEmpty()) return@launch toast(R.string.rebuild_no_books)
+            if (unread.isNotEmpty()) toast(resources.getQuantityString(R.plurals.rebuild_unread, unread.size, unread.size, unread.first()))
+            else if (paths.isEmpty()) toast(R.string.rebuild_no_books)
+            if (paths.isEmpty()) return@launch
             then(paths)
         }
     }
@@ -2836,6 +2857,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val dir = currentDir
         if (mode != TAB_BROWSE || dir == null) return toast(R.string.paste_hint_browse)
         fileActions.paste(dir, id)
+    }
+
+    /** Says [text], what a job did, with Show for the new file at [path]. */
+    private fun tellSaved(text: String, path: String) {
+        Snackbar.make(recycler, text, Snackbar.LENGTH_LONG).setTextMaxLines(SAVED_LINES).setAction(R.string.saved_show) { openLocation(File(path)) }.show()
     }
 
     /** The name of the folder at [path] as its crumb shows it: a location's own name at its root. */
@@ -3892,6 +3918,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** Books selected beyond this are not read for their marks as the ⋮ menu opens; their rebuild still leaves alone those done. */
         private const val MARK_CHECKS = 50
+
+        /** How long the ⋮ menu reads marks of books on shares, at most: past it Convert's items stay on. */
+        private const val SHARE_MARKS_MS = 2_000L
+
+        /** The most lines of a message saying where new files went. */
+        private const val SAVED_LINES = 5
         private const val INCOMING_DIR = "incoming"
         private const val MAX_INCOMING_BYTES = 2L * 1024 * 1024 * 1024
         private const val DEEP_SEARCH_DELAY_MS = 300L

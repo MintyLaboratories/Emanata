@@ -4,6 +4,7 @@ import android.content.Context
 import android.view.View
 import android.widget.TextView
 import androidx.lifecycle.LifecycleCoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -45,12 +46,13 @@ internal object TimeText {
     /**
      * Shows in [line] that the time is being estimated, then how long the work [forecast]
      * gives takes once known, with the app in front and away ([ConvertRates.slowdown]); in
-     * [scope], so a screen gone hears nothing. Hidden when it cannot be estimated.
+     * [scope], so a screen gone hears nothing. Hidden when it cannot be estimated. Canceling
+     * what it returns stops it from telling.
      */
-    fun show(line: TextView, scope: LifecycleCoroutineScope, forecast: Future<List<Double>>) {
+    fun show(line: TextView, scope: LifecycleCoroutineScope, forecast: Future<List<Double>>): Job {
         line.setText(R.string.takes_estimating)
         line.visibility = View.VISIBLE
-        scope.launch {
+        return scope.launch {
             val seconds = withContext(AppDispatchers.io) { runCatching { forecast.get().sum() }.getOrNull() }
             if (seconds == null) line.visibility = View.GONE else line.text = takes(line.context, seconds, seconds * ConvertRates.slowdown())
         }

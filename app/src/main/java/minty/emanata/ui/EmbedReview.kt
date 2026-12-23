@@ -24,6 +24,8 @@ import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbedAnswers
 import minty.emanata.meta.EmbedChoices
+import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveKind
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.DirectionDetection
@@ -61,7 +63,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
     /** What the Embed dialog offers for the book, or with [folder] the folder of loose images, at [path]. Blocking. */
     fun proposal(path: String, folder: Boolean): Proposal {
         if (folder) return Proposal(path, folder(path), folder = true)
-        val file = File(path)
+        val file = Remotes.file(path)
         val id = BookIds.find(file)
         val names = runCatching {
             ArchiveReader.open(file, NameCharset.forBook(file, prefs.charset))?.use { r ->
@@ -72,7 +74,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val detected = detected(id)
         val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected)
         val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
-        val fields = if (file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
+        val fields = if (file !is RemoteFile && file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
         return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields)
     }
 

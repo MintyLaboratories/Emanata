@@ -30,6 +30,7 @@ import minty.emanata.testing.ref
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -222,6 +223,28 @@ class ViewerActivityRollOnTest {
             assertEquals(8, viewer.strip().adapter?.itemCount)
         } finally {
             controller.pause().stop().destroy()
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** Listed as the first book opened, replaced while that is read, and opened as the second is scrolled into. */
+    @Test
+    fun aNextChapterReplacedOnItsShareWhileReadingIsLaidInAsTheNewOne() {
+        val third = book(first.parentFile!!, "c.cbz", pages = 3, seed = 3)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(first.parentFile!!) }
+        try {
+            val viewer = launch(Remotes.file("/net/s1/a.cbz"))
+            idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+            val listed = Remotes.list("/net/s1").single { it.name == "c.cbz" }
+            val old = BookIds.of(listed)
+            library.setHiddenPages(BookRef(old, listed.path), setOf(1), 3)
+            book(third.parentFile!!, third.name, pages = 5, seed = 9)
+            viewer.scrollUntil("the third book open") { viewer.openPath() == "/net/s1/c.cbz" }
+            controller.pause().stop()
+            assertNull(library.historyFor(old))
+            assertEquals(5, library.historyFor(bookId(third))?.total)
+        } finally {
+            controller.destroy()
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }
     }

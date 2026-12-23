@@ -13,6 +13,13 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
+import minty.emanata.catalog.CatalogBook
+import minty.emanata.catalog.CatalogFolder
+import minty.emanata.catalog.CatalogFs
+import minty.emanata.catalog.CatalogShare
+import minty.emanata.catalog.CatalogStore
+import minty.emanata.catalog.FakeCatalog
+import minty.emanata.catalog.Follows
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
@@ -22,6 +29,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.DocTree
 import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.FakeWeb
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.RemoteCache
@@ -32,6 +40,8 @@ import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
 import minty.emanata.testing.awaitUntil
 import minty.emanata.testing.idleUntil
+import okhttp3.mockwebserver.MockResponse
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -463,6 +473,83 @@ class FileActionsShareConvertTest {
         assertEquals(context.getString(R.string.convert_large_msg, size), shown()!!.message())
         shown()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
         idle()
+    }
+
+    @Test
+    fun whatAServerListsWithoutSizesIsWeighedByWhatItSaysWhenAsked() {
+        fake.tellsSizes = false
+        val path = cbz()
+        val size = File(shared, "Book.cbz").length()
+        metered(true)
+        prefs.meteredWarnMb = 1
+        actions.embed(listOf(path))
+        idleUntil("asked about the book") { shown() != null }
+        assertEquals(context.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(context, size * 3)), shown()!!.message())
+        shown()!!.go()
+        val dialog = awaitEmbed()
+        assertEquals(context.getString(R.string.embed_share_note, Formatter.formatShortFileSize(context, size)), dialog.findViewById<TextView>(R.id.embed_share_note)!!.text.toString())
+        dialog.cancel(button = true)
+        val sheet = packSheet(folder())
+        sheet.back().isChecked = true
+        sheet.go()
+        idleUntil("asked about the folder") { shown()?.isShowing == true }
+        assertEquals(context.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(context, 2_400_000)), shown()!!.message())
+        shown()!!.cancel(button = true)
+        assertTrue(FileWork.operations.value.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ catalogs
+
+    /** A server that neither honors Range nor tells lengths, its CBZ listed as A of 5 MB, and as B without a size. */
+    private fun withCatalog(block: (listed: String, unlisted: String) -> Unit) = FakeWeb().use { web ->
+        cbz("Served.cbz")
+        val bytes = File(shared, "Served.cbz").readBytes()
+        web.text("books.example", "/list/f", "")
+        web.on("books.example", "/a.cbz") { MockResponse().setChunkedBody(Buffer().write(bytes), 64 * 1024) }
+        val address = web.https("books.example", "/a.cbz").toString()
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", address, about = 5_000_000), CatalogBook("b.cbz", "B", "b", address)), Follows.BY_NAME)
+        val fs = CatalogFs(catalog, CatalogStore(tmp.newFolder(), emptyList()))
+        Remotes.serve({ store.all() + CatalogShare.share() }) { if (it.id == CatalogShare.ID) fs else fake }
+        prefs.meteredWarnMb = 1
+        block(CatalogShare.path("f", "a.cbz"), CatalogShare.path("f", "b.cbz"))
+        settle()
+    }
+
+    private fun copies() = RemoteCache.dirIn(context.cacheDir).list().orEmpty().toList()
+
+    /** Whether Review in the Convert sheet of the book at [path] offers what is in its file. */
+    private fun reviewed(path: String): Boolean {
+        val sheet = sheet(path)
+        sheet.findViewById<View>(R.id.convert_embed_review)!!.performClick()
+        val dialog = awaitEmbed()
+        val read = dialog.findViewById<View>(R.id.embed_fields)!!.visibility == View.VISIBLE
+        dialog.cancel(button = true)
+        sheet.cancel(button = true)
+        return read
+    }
+
+    @Test
+    fun reviewFetchesNoBookThatWouldBeAskedAbout() = withCatalog { listed, unlisted ->
+        metered(true)
+        assertFalse(reviewed(listed))
+        assertFalse("its size not known", reviewed(unlisted))
+        assertEquals(emptyList<String>(), copies())
+        metered(false)
+        assertTrue(reviewed(listed))
+        assertEquals(1, copies().size)
+        metered(true)
+        assertTrue("its copy is kept", reviewed(listed))
+    }
+
+    @Test
+    fun aCatalogsBookIsWeighedByItsListedSize() = withCatalog { listed, _ ->
+        metered(true)
+        sheet(listed).go()
+        idleUntil("asked") { shown() != null }
+        assertEquals(context.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(context, 5_000_000)), shown()!!.message())
+        shown()!!.cancel(button = true)
+        assertTrue(FileWork.operations.value.isEmpty())
     }
 
     /** What tells how far reading books for the Embed dialog is, once that takes long. */

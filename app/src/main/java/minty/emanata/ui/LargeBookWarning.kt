@@ -66,7 +66,7 @@ object LargeBookWarning {
         looking += activity
         activity.lifecycleScope.launch {
             try {
-                val bytes = withContext(AppDispatchers.io) { sizeOf(book) }
+                val bytes = withContext(AppDispatchers.io) { book.weight() }
                 decide(activity, book, page, bytes, rules)
             } finally {
                 looking -= activity
@@ -77,9 +77,6 @@ object LargeBookWarning {
     /** True when [book] is on a share reached over the network ([Remotes.overNetwork]) and the connection is metered. */
     private fun meteredShare(book: RemoteFile): Boolean = Remotes.overNetwork(book.absolutePath) && Metered.now() == Metered.Verdict.METERED
 
-    /** [book]'s size, asked of its share when not known ([RemoteFile.bytesToFetch]); 0 when that fails. Off the main thread. */
-    private fun sizeOf(book: RemoteFile): Long = book.length().takeIf { it > 0 } ?: runCatching { book.bytesToFetch() }.getOrDefault(0)
-
     /**
      * True when opening [book] now would ask first or be blocked ([check]), so nothing opens it
      * unasked (the next chapter opened ahead waits to be reached). Off the main thread.
@@ -89,7 +86,7 @@ object LargeBookWarning {
         if (book !is RemoteFile || !meteredShare(book)) return false
         return when (NetPolicy.start(metered = true, bytes = 0, rules = rules)) {
             NetPolicy.Start.BLOCK -> true
-            else -> rules.started == MeteredStart.ASK && NetPolicy.start(metered = true, bytes = sizeOf(book), rules = rules) == NetPolicy.Start.ASK
+            else -> rules.started == MeteredStart.ASK && NetPolicy.start(metered = true, bytes = book.weight(), rules = rules) == NetPolicy.Start.ASK
         }
     }
 

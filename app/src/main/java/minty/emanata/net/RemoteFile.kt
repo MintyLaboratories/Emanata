@@ -54,6 +54,13 @@ class RemoteFile(
         return maxOf(stat.size, stat.about).takeIf { it >= 0 } ?: runCatching { Remotes.open(where).use { it.length } }.getOrDefault(0)
     }
 
+    /** The bytes the file takes to fetch as known now, if only as listed, else as asked for ([bytesToFetch]); 0 when nothing tells, and for a folder. Blocking. */
+    fun weight(): Long {
+        val stat = stat()
+        if (stat?.isDirectory == true) return 0
+        return stat?.let { maxOf(it.size, it.about) }?.takeIf { it >= 0 } ?: runCatching { bytesToFetch() }.getOrDefault(0)
+    }
+
     /** The folder's entries; throws when the share fails, where [listFiles] gives null. */
     fun entries(): List<RemoteFile> = Remotes.list(where)
 

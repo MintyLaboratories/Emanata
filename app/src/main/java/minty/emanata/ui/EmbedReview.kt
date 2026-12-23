@@ -98,19 +98,29 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
         val zip = file is RemoteFile || file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP
         val fields = if (zip) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
-        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields, bytes = book.length())
+        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields, bytes = if (asked && book is RemoteFile) book.weight() else book.length())
     }
 
     /**
-     * The local copy of [book], fetched now, where its server sends files only whole; null
-     * elsewhere, when it cannot be fetched, and when that is to be asked first and was not.
+     * The local copy of [book], fetched now, where its server sends files only whole; when that
+     * is to be asked first and was not ([unasked]), only one kept already. Null elsewhere, and when there is none.
      */
     private fun whole(book: File, asked: Boolean, alive: () -> Boolean, progress: (Long, Long) -> Unit): File? {
         if (book !is RemoteFile) return null
         return runCatching {
-            val goes = asked || !Remotes.overNetwork(book.path) || NetPolicy.startNow(book.length(), prefs.netRules) == NetPolicy.Start.RUN
-            if (Remotes.seekable(book.path) || !goes) null else RemoteCache.fetch(book, app.cacheDir, canceled = { !alive() }, progress)
+            when {
+                Remotes.seekable(book.path) -> null
+                asked || unasked(book) -> RemoteCache.fetch(book, app.cacheDir, canceled = { !alive() }, progress)
+                else -> RemoteCache.cached(book, app.cacheDir)
+            }
         }.getOrNull()
+    }
+
+    /** True when [book] may be fetched on this connection without a question; false for one whose size nothing tells where large ones are asked about. */
+    private fun unasked(book: RemoteFile): Boolean {
+        val rules = prefs.netRules
+        if (!Remotes.overNetwork(book.path) || NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.RUN) return true
+        return NetPolicy.startNow(book.weight().takeIf { it > 0 } ?: Long.MAX_VALUE, rules) == NetPolicy.Start.RUN
     }
 
     /** The folder whose layout the reader applies to what is at [path]: its folder with "Per-folder layout" on, else none. */

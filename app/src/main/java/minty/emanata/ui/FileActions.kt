@@ -284,8 +284,9 @@ internal class FileActions(
         }
     }
 
-    /** The bytes of [item]: a book's, or those of the files right in a folder. */
-    private fun bytesOf(item: File): Long = if (item.isDirectory) item.listFiles()?.sumOf { it.length() } ?: 0 else item.length()
+    /** The bytes fetching [item] takes ([RemoteFile.weight]): a book's, or those of the files right in a folder. Blocking. */
+    private fun bytesOf(item: File): Long =
+        (if (item.isDirectory) item.listFiles().orEmpty().asList() else listOf(item)).sumOf { if (it is RemoteFile) it.weight() else it.length() }
 
     /** True when the server of the book at [path] sends files only whole; false when it does not answer. Blocking. */
     private fun sentWhole(path: String): Boolean = runCatching { !Remotes.seekable(path) }.getOrDefault(false)

@@ -42,6 +42,7 @@ import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
+import minty.emanata.ui.OutcomeNotices
 import minty.emanata.ui.PureBlack
 import minty.emanata.ui.UpscaleRuns
 import minty.emanata.util.FileUtils
@@ -67,6 +68,7 @@ open class App : Application() {
         NetPolicy.rules = prefs.netRules
         Remotes.answerMs = prefs.networkTimeoutMs
         FileWork.onStart = { FileWorkService.start(this) }
+        FileWork.onUntold = { OutcomeNotices.untold(this, it) }
         FileWork.inFront = { Calibrator.inFront }
         FileWork.slowdown = ConvertRates::slowdown
         RemoteCache.limitBytes = prefs.networkCacheBytes

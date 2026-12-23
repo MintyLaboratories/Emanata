@@ -138,22 +138,12 @@ class FileWorkService : Service() {
         val status = operations.firstOrNull { it.running } ?: operations.firstOrNull { it.waiting }
         val more = operations.count { it.waiting && it.id != status?.id }
         val text = Locales.localized(this)
-        // Made again each time: only its name changes, to the app's language.
-        getSystemService(NotificationManager::class.java)
-            ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW))
-        val open = PendingIntent.getActivity(
-            this, 0, ListActivity.returning(this),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-        val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(iconOf(status?.kind))
+        val builder = builder(this, text, status?.kind)
             .setContentTitle(text.getString(titleOf(status?.kind)))
             .setContentText(status?.let { textOf(text, it, FileWork.clock()) })
             .setSubText(if (more > 0) text.resources.getQuantityString(R.plurals.file_more_waiting, more, more) else null)
-            .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
         val fraction = status?.fraction
@@ -200,6 +190,36 @@ class FileWorkService : Service() {
             else -> R.drawable.ic_content_copy
         }
 
+        /** A silent notification about an operation of [kind], in the language of [text]; tapping it opens the library. */
+        private fun builder(context: Context, text: Context, kind: FileWork.Kind?): NotificationCompat.Builder {
+            // Made again each time: only its name changes, to the app's language.
+            context.getSystemService(NotificationManager::class.java)
+                ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW))
+            val open = PendingIntent.getActivity(
+                context, 0, ListActivity.returning(context),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            )
+            return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(iconOf(kind)).setContentIntent(open).setSilent(true)
+        }
+
+        /** Shows under [tag] what an operation of [kind] came to, until dismissed, tapped or let go ([hideEnded]): [line], and all of it, [whole], once opened up. */
+        fun showEnded(context: Context, tag: String, kind: FileWork.Kind, title: String?, line: String, whole: String) {
+            val text = Locales.localized(context)
+            val notification = builder(context, text, kind)
+                .setContentTitle(title ?: text.getString(R.string.file_work_channel))
+                .setContentText(line)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(whole))
+                .setAutoCancel(true)
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .build()
+            context.getSystemService(NotificationManager::class.java)?.notify(tag, ENDED_ID, notification)
+        }
+
+        /** Takes down what [showEnded] shows under [tag]. */
+        fun hideEnded(context: Context, tag: String) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(tag, ENDED_ID)
+        }
+
         /** Operations that take a while even for one item: Cancel shows for them alone too. */
         private val LONG_KINDS = setOf(
             FileWork.Kind.COPY, FileWork.Kind.MOVE, FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.PACK, FileWork.Kind.REPACK, FileWork.Kind.EMBED,
@@ -208,6 +228,7 @@ class FileWorkService : Service() {
 
         private const val CHANNEL = "file_work"
         private const val NOTIFICATION_ID = 7301
+        private const val ENDED_ID = 7302
         private const val ACTION_CANCEL = "cancel"
         private const val WAKE_TAG = "emanata:file-work"
 

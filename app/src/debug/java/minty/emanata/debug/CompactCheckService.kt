@@ -42,6 +42,7 @@ import minty.emanata.reader.PageSizes
 import minty.emanata.reader.PreviewStore
 import minty.emanata.ui.FileActions
 import minty.emanata.ui.FileJobs
+import minty.emanata.ui.OutcomeNotices
 import minty.emanata.ui.TimeText
 import minty.emanata.ui.UpscaleBook
 import minty.emanata.util.Formats
@@ -327,6 +328,7 @@ class CompactCheckService : Service() {
             val outcome = status?.outcome
             if (status == null || outcome != null) {
                 FileWork.acknowledge(id)
+                OutcomeNotices.told(this, id)
                 log("actual $how: %.1f s, estimated %.1f s; %s".format((System.nanoTime() - started) / 1e9, plan.sum(), outcome?.javaClass?.simpleName ?: "told"))
                 break
             }
@@ -408,6 +410,7 @@ class CompactCheckService : Service() {
             val outcome = status?.outcome
             if (status == null || outcome != null) {
                 FileWork.acknowledge(id)
+                OutcomeNotices.told(this, id)
                 val why = (outcome as? FileWork.Outcome.Failed)?.error?.let { "${it.javaClass.simpleName}: ${it.message}" }
                 report("end", "outcome" to (outcome?.javaClass?.simpleName ?: "told"), "error" to why, "seconds" to ms(started) / 1000, "paused" to pausedMs / 1000)
                 return (outcome as? FileWork.Outcome.Done)?.path?.let(::File)

@@ -98,7 +98,7 @@ Books that need a password do not open, nor does EPUB. More: [Formats and render
 | `INTERNET` | Everything under [Network use](#network-use) |
 | `ACCESS_NETWORK_STATE` | Tell whether a connection is metered, or gone |
 | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` | Go on with file operations, and let other apps read books you share with them, while Emanata is in the background |
-| `POST_NOTIFICATIONS` (Android 13+) | Show that work, with Cancel or Stop |
+| `POST_NOTIFICATIONS` (Android 13+) | Show that work, with Cancel or Stop, and how it ended |
 | `WAKE_LOCK` | Keep the device awake during file operations |
 
 Emanata asks for file access on the first launch (**Grant access** in Browse asks again), and for notifications at the first file operation or share.

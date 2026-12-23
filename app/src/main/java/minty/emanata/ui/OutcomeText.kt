@@ -8,7 +8,8 @@ import minty.emanata.util.asSentence
 import minty.emanata.util.listed
 
 /**
- * What a file operation came to, in words, for the library screen that tells it ([FileActions]).
+ * What a file operation came to, in words: for the library screen that tells it ([FileActions]),
+ * and for telling it with none there ([OutcomeNotices]).
  */
 internal class OutcomeText(private val context: Context) {
     /** One thing told, under [title] if any: with one it takes a dialog that stays. */

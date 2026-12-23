@@ -106,7 +106,8 @@ internal class FileActions(
     init {
         activity.lifecycleScope.launch {
             activity.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                FileWork.operations.collect { follow(it) }
+                launch { tellLeft() }
+                FileWork.watch(::follow)
             }
         }
     }
@@ -744,6 +745,7 @@ internal class FileActions(
             }
             watching -= status.id
             FileWork.acknowledge(status.id)
+            OutcomeNotices.told(activity, status.id)
             tell(status, outcome)
             onClipChanged()
             onFinished(outcome)
@@ -767,6 +769,13 @@ internal class FileActions(
         else if (outcome is FileWork.Outcome.Failed || outcome.changed.isNotEmpty() || outcome.sourceLeft) tellWhole(main.text)
         else toast(main.text, long = main.text != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
         notes.drop(1).forEach(::tellIn)
+    }
+
+    /** Tells what operations came to that ended with no screen there, and the app after them ([OutcomeNotices.left]). */
+    private suspend fun tellLeft() {
+        for (left in withContext(AppDispatchers.io) { OutcomeNotices.left(activity) }) {
+            if (OutcomeNotices.take(activity, left)) left.notes.forEach { if (it.title == null) tellWhole(it.text) else tellIn(it) }
+        }
     }
 
     /** Tells [text] in a toast, or in a dialog where a toast would cut it: from Android 12 on one shows [TOAST_LINES] lines. */

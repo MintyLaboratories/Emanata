@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -9,6 +10,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.opengl.GLES30
 import android.util.Log
+import minty.emanata.App
 import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import org.junit.After
@@ -197,6 +199,25 @@ class GlesRunnerTest {
         awaitUntil("the failure to be told") { logged(Log.WARN).isNotEmpty() }
         assertEquals(listOf("not let go of: eglMakeCurrent 0x3006"), logged(Log.WARN))
         assertFalse("let go of" in logged(Log.INFO))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun theAppLetsGoOfTheContextOnceHiddenOrShortOfMemory() {
+        val gpu = GlesDescreen
+        // As the app starts, whatever an earlier test in this process left.
+        for (name in listOf("off", "ready")) ReflectionHelpers.setField(GlesRunner::class.java, gpu, name, null)
+        runners += gpu
+        for (level in listOf(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW, ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)) {
+            assertTrue(page(gpu))
+            App().onTrimMemory(level)
+            awaitUntil("the context to go at level $level") { destroyed.get() == made.get() }
+        }
+        assertTrue(page(gpu))
+        App().onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
+        // Runs after any release asked for, on the context there.
+        assertTrue(page(gpu))
+        assertEquals(4 to 3, made.get() to destroyed.get())
     }
 
     /** EGL that gives what is asked, counting contexts, but refuses the next [refused]; it answers once [gate] opens, and leaves a context current while [stuck]. */

@@ -15,6 +15,7 @@ import minty.emanata.ai.AiPicks
 import minty.emanata.ai.ChainKind
 import minty.emanata.compact.Handovers
 import minty.emanata.data.BookId
+import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -207,6 +208,22 @@ class ViewerActivityRollOnTest {
         assertEquals(6, fromShare(ShareSpeed.FAST, "the second book laid in behind") { (strip().adapter?.itemCount ?: 0) >= 6 })
         assertEquals(setOf(bookId(first), bookId(second)), library.favoriteBooks())
         assertTrue(jobs.handovers.entries().isEmpty())
+    }
+
+    /** Not as the old one, without the page hidden there. */
+    @Test
+    fun aBookReplacedOnItsShareSinceItWasListedOpensAsTheNewOne() {
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(first.parentFile!!) }
+        try {
+            for (listed in Remotes.list("/net/s1")) library.setHiddenPages(BookRef(BookIds.of(listed), listed.path), setOf(1), 3)
+            for ((i, file) in listOf(first, second).withIndex()) book(file.parentFile!!, file.name, pages = 4, seed = 5 + i)
+            val viewer = launch(Remotes.file("/net/s1/a.cbz"))
+            idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) > 4 }
+            assertEquals(8, viewer.strip().adapter?.itemCount)
+        } finally {
+            controller.pause().stop().destroy()
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     /** A book being uploaded is no next chapter. */

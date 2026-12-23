@@ -61,6 +61,20 @@ class RemoteCacheTest {
     }
 
     @Test
+    fun aFileReplacedSinceItWasListedIsNotFoundInTheCacheOnceAskedForAnew() {
+        Remotes.list("/net/s1")
+        val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir)
+        File(share, "2.cbr").writeBytes(ByteArray(5))
+        assertEquals("as last listed", copy, RemoteCache.cached(remote("2.cbr"), cacheDir))
+        // Unanswered, what is known stays.
+        fake.offline = true
+        assertEquals(copy, RemoteCache.cached(remote("2.cbr").apply { refresh() }, cacheDir))
+        fake.offline = false
+        Remotes.retry("s1")
+        assertNull(RemoteCache.cached(remote("2.cbr").apply { refresh() }, cacheDir))
+    }
+
+    @Test
     fun aCopyIsKeptByBookIdAndGoesWithIt() {
         val copy = RemoteCache.fetch(remote("2.cbr"), cacheDir)
         // The same book at another path finds the copy without fetching it again.

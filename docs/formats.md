@@ -65,7 +65,7 @@ Archives inside an archive open up to two levels deep. They sort by file name am
 - Inner archives over 1 GiB or past the per-book budget are skipped.
 - Covers copy only the inner archive holding the first page.
 - A copy that fails for lack of storage fails the whole open.
-- When an inner archive is skipped or can't be read, or a RAR's listing ends early, the reader says that pages may be missing as the book opens, and Book info says it below the number of pages.
+- When an inner archive is skipped or can't be read, or a RAR's listing ends early, the reader says that pages may be missing as the book opens or the long strip scrolls into it, and Book info says it below the number of pages.
 - Copies stop when the open is canceled.
 - The long-strip prefetch uses cached copies only.
 - At most four inner archives stay open per book; others reopen from their copies when read.

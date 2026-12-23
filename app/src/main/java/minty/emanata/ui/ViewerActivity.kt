@@ -1656,8 +1656,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (slice && !sliceSettled) detectSlicesLater(target, src, sliceSizes)
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
-            if (src.incomplete) toast(getString(R.string.book_incomplete))
+            sayIncomplete(src)
         }
+    }
+
+    /** Says that pages of [src], now the open book, may be missing, when they may ([PageSource.incomplete]). */
+    private fun sayIncomplete(src: PageSource) {
+        if (src.incomplete) toast(getString(R.string.book_incomplete))
     }
 
     /**
@@ -3171,6 +3176,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         prepareStripAhead()
         listOn(nextFile, next)
         suggestAi(nextFile, next)
+        sayIncomplete(next)
     }
 
     /** Trims the first [count] items, scrolled past, off the strip; the first one showing stays where it is. */

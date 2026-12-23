@@ -9,7 +9,6 @@ import minty.emanata.util.HiddenNames
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
-import java.util.IdentityHashMap
 
 /** The year a name gives as `(2014)`. */
 object Years {
@@ -151,11 +150,15 @@ class EntryValues(
         return facts(entry)?.direction ?: entry.direction
     }
 
-    /** These values frozen for [entries] and [keys], so later findings do not reorder a list already shown. */
+    /**
+     * These values frozen for [entries] and [keys], so later findings do not reorder a list already
+     * shown: an entry is known by its path and bookmark, as finding its ID or presence makes it anew.
+     */
     fun frozen(entries: Collection<BookEntry>, keys: Set<SortKey>): SortValues {
-        val table = IdentityHashMap<BookEntry, Map<SortKey, Long?>>(entries.size)
-        for (e in entries) table[e] = keys.associateWith { of(e, it) }
-        return SortValues { e, key -> if (key in keys) table[e]?.get(key) else of(e, key) }
+        fun row(e: BookEntry) = e.path to e.bookmarkPage
+        val table = HashMap<Pair<String, Int>, Map<SortKey, Long?>>(entries.size * 2)
+        for (e in entries) table[row(e)] = keys.associateWith { of(e, it) }
+        return SortValues { e, key -> if (key in keys) table[row(e)]?.get(key) else of(e, key) }
     }
 }
 

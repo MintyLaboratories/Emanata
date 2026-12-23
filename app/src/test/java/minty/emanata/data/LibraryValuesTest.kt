@@ -214,4 +214,13 @@ class LibraryValuesTest {
         assertFalse(free.directionSet)
         assertEquals(ReadingDirection.LTR.rank.toLong(), key(free))
     }
+
+    @Test
+    fun frozenValuesStayWithARowMadeAnew() {
+        val book = entry("a.cbz").copy(accessed = 5, bookmarkPage = 1)
+        val other = book.copy(accessed = 9, bookmarkPage = 2)
+        val frozen = EntryValues().frozen(listOf(book, other), setOf(SortKey.ACCESSED))
+        assertEquals(5L, frozen.of(book.copy(id = BookId(1), accessed = 7), SortKey.ACCESSED))
+        assertEquals("another bookmark in the same book", 9L, frozen.of(other.copy(id = BookId(1)), SortKey.ACCESSED))
+    }
 }

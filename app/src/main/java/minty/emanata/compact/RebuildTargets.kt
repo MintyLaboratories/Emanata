@@ -1,6 +1,7 @@
 package minty.emanata.compact
 
 import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
 import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
@@ -43,5 +44,8 @@ object RebuildTargets {
         }
     }
 
-    private fun isLink(f: File): Boolean = if (f is RemoteFile) f.stat()?.isLink == true else runCatching { java.nio.file.Files.isSymbolicLink(f.toPath()) }.getOrDefault(false)
+    /** A share's folder is asked itself: Samba lists a link to one as that folder. */
+    private fun isLink(f: File): Boolean = if (f is RemoteFile) {
+        f.stat()?.isLink == true || f.isDirectory && runCatching { Remotes.isLink(f.path) }.getOrDefault(false)
+    } else runCatching { java.nio.file.Files.isSymbolicLink(f.toPath()) }.getOrDefault(false)
 }

@@ -74,6 +74,21 @@ class RebuildTargetsTest {
         }
     }
 
+    /** As Samba lists links to folders. */
+    @Test
+    fun aFolderAShareCallsALinkOnlyWhenAskedIsLeftOut() {
+        file("Shelf/One.cbz")
+        file("Shelf/Link/Two.cbz")
+        val fake = FakeRemoteFs(tmp.root)
+        fake.links += "Shelf/Link"
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            assertEquals(listOf("/net/s1/Shelf/One.cbz"), RebuildTargets.of(emptyList(), listOf(Remotes.file("/net/s1/Shelf"))))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
     @Test
     fun anEmptyOrMissingFolderGivesNothing() {
         val empty = File(tmp.root, "Empty").apply { mkdirs() }

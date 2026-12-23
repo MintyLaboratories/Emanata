@@ -1,6 +1,5 @@
 package minty.emanata.ui
 
-import android.app.Activity
 import android.app.Application
 import android.content.res.Configuration
 import android.os.Environment
@@ -143,7 +142,7 @@ class OnboardingFormTest {
     }
 
     @Test
-    fun theLocationIsPickedOnTheDeviceAndHandedBack() {
+    fun theLocationIsPickedOnTheDeviceForTheLibraryToOpen() {
         val a = launch().get()
         a.tap(R.id.onboarding_choose)
         val picker = pickerAt("Storage")
@@ -153,16 +152,16 @@ class OnboardingFormTest {
         idle()
         assertEquals(File(device, "Comics").absolutePath, prefs.deviceLocation)
         assertEquals("Device / Comics", a.text(R.id.onboarding_folder))
-        assertEquals(Activity.RESULT_OK, shadowOf(a).resultCode)
+        assertTrue(prefs.locationPicked)
         a.tap(R.id.calibration_background)
         assertTrue(a.isFinishing)
     }
 
     @Test
-    fun withNoLocationPickedTheResultSaysSo() {
+    fun withNoLocationPickedTheLibraryIsToldNothing() {
         val a = launch().get()
         a.tap(R.id.calibration_cancel)
-        assertEquals(Activity.RESULT_CANCELED, shadowOf(a).resultCode)
+        assertFalse(prefs.locationPicked)
         assertTrue(prefs.onboarded)
         assertEquals(1, fake.canceled)
     }
@@ -249,12 +248,12 @@ class OnboardingFormTest {
         after.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         assertEquals("Device / Comics", a.text(R.id.onboarding_folder))
-        // Made again once more: no picker, and the pick is still handed back.
+        // Made again once more: no picker, and the pick still stands.
         c.recreate()
         idle()
         assertNull(c.get().form!!.picker)
         assertEquals("Device / Comics", c.get().text(R.id.onboarding_folder))
-        assertEquals(Activity.RESULT_OK, shadowOf(c.get()).resultCode)
+        assertTrue(prefs.locationPicked)
         assertEquals(1, fake.starts.size)
     }
 

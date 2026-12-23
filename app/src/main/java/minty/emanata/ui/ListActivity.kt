@@ -451,11 +451,6 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (result[Manifest.permission.READ_EXTERNAL_STORAGE] == true) startUp()
         }
 
-    /** The calibration screen; a Location picked on it opens here. */
-    private val calibrate = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == RESULT_OK && hasStorageAccess()) loadDirectory(deviceStart())
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
@@ -488,7 +483,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         stack.setLeftHanded(prefs.leftHanded)
         filterChip = findViewById(R.id.filter_chip)
-        calibration = CalibrationBanner(this, findViewById(R.id.calibration_banner), { calibrate.launch(CalibrationScreenActivity.intent(this)) }) {
+        calibration = CalibrationBanner(this, findViewById(R.id.calibration_banner), { startActivity(CalibrationScreenActivity.intent(this)) }) {
             hasWindowFocus() && hasStorageAccess() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         filterChip.setOnClickListener { TabDialogFragment.show(this, TabDialogFragment.Kind.FILTER, tabName()) }
@@ -633,6 +628,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     override fun onResume() {
         super.onResume()
         applyStatusBarSetting()
+        // A Location picked at first launch opens, whatever opened its screen.
+        if (prefs.locationPicked && started && hasStorageAccess()) {
+            prefs.locationPicked = false
+            loadDirectory(deviceStart())
+        }
         // A drive may have come or gone while stopped.
         val left = refreshRoots()
         showPluggedDrive()

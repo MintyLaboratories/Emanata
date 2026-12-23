@@ -42,7 +42,6 @@ import minty.emanata.reader.DeviceReadings
  *
  * On the first run the first launch's questions ([OnboardingForm]) show too: the screen then
  * stays after the run until Done, and any way out of it but the system's counts them as asked.
- * The result is OK once a Location was picked, for the library to open there.
  */
 class CalibrationScreenActivity : ThemedActivity() {
     enum class State { RUNNING, SAVER, HOT, LOW_BATTERY, FAILED, DONE }
@@ -77,9 +76,6 @@ class CalibrationScreenActivity : ThemedActivity() {
     internal var form: OnboardingForm? = null
         private set
 
-    /** True once a Location was picked in [form]. */
-    private var located = false
-
     /** The page holds still for a bias check (debuggable builds: `--ez still true`). */
     private var still = false
 
@@ -111,8 +107,7 @@ class CalibrationScreenActivity : ThemedActivity() {
         saverSettings = findViewById(R.id.calibration_saver_settings)
         close = findViewById(R.id.calibration_close)
         if (savedInstanceState?.getBoolean(STATE_FORM) ?: (!Prefs(this).onboarded && !control.calibrated)) {
-            form = OnboardingForm(this, findViewById(R.id.calibration_onboarding), savedInstanceState, ::located)
-            if (savedInstanceState?.getBoolean(STATE_LOCATED) == true) located()
+            form = OnboardingForm(this, findViewById(R.id.calibration_onboarding), savedInstanceState)
             if (savedInstanceState?.getBoolean(STATE_DONE) == true) state = State.DONE
         }
         if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) wide() else if (form != null) shareHeight()
@@ -144,11 +139,6 @@ class CalibrationScreenActivity : ThemedActivity() {
                 if (state != State.RUNNING) close()
             }
         })
-    }
-
-    private fun located() {
-        located = true
-        setResult(RESULT_OK)
     }
 
     /** Closes the screen out of a run; unless one just ended well, nothing more is offered this launch. */
@@ -187,7 +177,6 @@ class CalibrationScreenActivity : ThemedActivity() {
         outState.putBoolean(STATE_SAVER_ACCEPTED, saverAccepted)
         outState.putBoolean(STATE_STARTED, started)
         outState.putBoolean(STATE_FORM, form != null)
-        outState.putBoolean(STATE_LOCATED, located)
         outState.putBoolean(STATE_DONE, state == State.DONE)
         form?.save(outState)
     }
@@ -388,7 +377,6 @@ class CalibrationScreenActivity : ThemedActivity() {
         private const val STATE_SAVER_ACCEPTED = "saver_accepted"
         private const val STATE_STARTED = "started"
         private const val STATE_FORM = "form"
-        private const val STATE_LOCATED = "located"
         private const val STATE_DONE = "done"
 
         /** How much of a tall screen's height the text and questions take, against 1 for the page. */

@@ -771,6 +771,11 @@ class Prefs(context: Context) {
         get() = ui.getBoolean("onboarded", false)
         set(v) = ui.edit().putBoolean("onboarded", v).apply()
 
+    /** True from when the first launch's questions picked a Location until the library opens there. */
+    var locationPicked: Boolean
+        get() = ui.getBoolean("location_picked", false)
+        set(v) = ui.edit().putBoolean("location_picked", v).apply()
+
     val nightMode: Int
         get() = when (theme) {
             "light" -> AppCompatDelegate.MODE_NIGHT_NO

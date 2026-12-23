@@ -425,6 +425,28 @@ class RarReaderTest {
     }
 
     @Test
+    fun aSolidArchiveIsUnpackedOnceAroundAnOutage() {
+        val pages = Array(12) { entry("%02d.jpg".format(it), Random(it).nextBytes(LibArchive.BLOCK_BYTES)) }
+        val channel = Counting(FileChannel.open(file(Fixtures.rar5Bytes(*pages, solid = true)).toPath(), StandardOpenOption.READ))
+        val dir = tmp.newFolder()
+        ExtractingReader(RarReader.of(channel), dir).use { r ->
+            fun bytes(i: Int) = r.read(r.entries[i]) { it.readBytes() }
+            bytes(0)
+            channel.down = true
+            for (i in 1..4) assertThrows(IOException::class.java) { bytes(i) }
+            channel.down = false
+            assertArrayEquals(pages[8].second, bytes(8))
+            assertEquals((0..8).toSet(), dir.list()!!.map { it.toInt() }.toSet())
+            // Those behind come from their files; the next page unpacks no other again.
+            channel.read = 0
+            for (i in 1..8) assertArrayEquals(pages[i].second, bytes(i))
+            assertEquals(0L, channel.read)
+            assertArrayEquals(pages[9].second, bytes(9))
+            assertTrue("read ${channel.read} bytes", channel.read <= 2 * LibArchive.BLOCK_BYTES)
+        }
+    }
+
+    @Test
     fun anEntryThatEndsBeforeItsSizeFailsWhenRead() {
         // libarchive ends a compressed RAR 5 entry cut short without an error, as the engine here ends this one.
         for (solid in listOf(false, true)) {

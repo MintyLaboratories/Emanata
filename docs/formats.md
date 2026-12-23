@@ -40,6 +40,10 @@ A damaged header ends the listing: the pages before it can be read, and [Convert
 
 A RAR 5 file stored as a reference to an identical one ("Save identical files as references") or as a hard link reads as the file it refers to. In a solid archive that unpacks again from the start.
 
+### TAR
+
+A hard link (how tar stores a file's second name) reads as the file it names.
+
 ## Page order
 
 Pages sort naturally per path component (`NaturalOrder`):

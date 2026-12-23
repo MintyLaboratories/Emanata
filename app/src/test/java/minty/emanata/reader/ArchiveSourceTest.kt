@@ -1,6 +1,9 @@
 package minty.emanata.reader
 
 import minty.emanata.reader.Fixtures.entry
+import org.apache.commons.compress.archivers.tar.TarArchiveEntry
+import org.apache.commons.compress.archivers.tar.TarArchiveOutputStream
+import org.apache.commons.compress.archivers.tar.TarConstants
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry
 import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.compressors.bzip2.BZip2CompressorOutputStream
@@ -328,4 +331,29 @@ class ArchiveSourceTest {
         assertThrows(IOException::class.java) { ArchiveReader.open(f, "UTF-8") }
     }
 
+    @Test
+    fun aHardLinkInATarReadsAsTheFileItNames() {
+        val f = File(tmp.root, "linked.cbt")
+        TarArchiveOutputStream(f.outputStream()).use { tar ->
+            for (n in 1..4) {
+                val link = n == 3
+                val content = "page $n".toByteArray()
+                val e = if (link) TarArchiveEntry("./00$n.jpg", TarConstants.LF_LINK).apply { linkName = "./002.jpg" }
+                else TarArchiveEntry("./00$n.jpg").apply { size = content.size.toLong() }
+                tar.putArchiveEntry(e)
+                if (!link) tar.write(content)
+                tar.closeArchiveEntry()
+            }
+        }
+        for (charset in listOf("UTF-8", NameCharset.AUTO)) {
+            ArchiveSource(ArchiveReader.open(f, charset)!!).use { src ->
+                assertEquals(listOf("page 1", "page 2", "page 2", "page 4"), (0 until src.pageCount).map { src.text(it) })
+                assertEquals(listOf(6L, 6L, 6L, 6L), src.archiveEntries().map { it.size })
+            }
+        }
+    }
+
+    private companion object {
+        const val BZIP2 = 12
+    }
 }

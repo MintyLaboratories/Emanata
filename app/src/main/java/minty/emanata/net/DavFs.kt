@@ -11,17 +11,14 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
-import okio.BufferedSource
-import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.locks.ReentrantLock
 
 /**
  * A [Share] over WebDAV: PROPFIND lists folders and states files, and files are read
  * with HTTP Range requests, so a zip is read in place; reads that follow on from each
- * other fetch further ahead each time, up to [MAX_AHEAD_BYTES]. A server that ignores
+ * other fetch further ahead each time ([HttpFile]). A server that ignores
  * Range sends whole files: they are then read front to back only, and [seekable] says
  * so, for books to be fetched whole instead. Basic sign-in goes with each request when
  * a user or password is set; one turned down (401) is not tried again until the user
@@ -48,7 +45,7 @@ class DavFs(
 
     /** Requests whose answers are not read through yet, and files open: canceled and closed with the share. */
     private val calls = HashSet<Call>()
-    private val inputs = HashSet<DavInput>()
+    private val inputs = HashSet<HttpFile>()
 
     @Volatile
     private var timed: OkHttpClient? = null
@@ -74,7 +71,7 @@ class DavFs(
     private val direct: OkHttpClient
         get() = client.newBuilder().followRedirects(false).readTimeout(CHANGE_WAIT_MS, TimeUnit.MILLISECONDS).build()
 
-    /** Whether the server honors Range requests; null until a file larger than [HEAD_BYTES] was opened. */
+    /** Whether the server honors Range requests; null until a file larger than [HttpFile.HEAD_BYTES] was opened. */
     @Volatile
     private var ranges: Boolean? = null
 
@@ -98,7 +95,26 @@ class DavFs(
         null
     }
 
-    override fun open(path: String): RemoteInput = DavInput(path).also { input ->
+    /** What files on the share are read over ([HttpFile]). */
+    private val server = object : HttpFile.Server {
+        override val name: String get() = share.name
+
+        override val closed: Boolean get() = this@DavFs.closed
+
+        override fun send(request: Request.Builder, started: (Call) -> Unit): HttpAnswer = execute(signed(request).build(), started = started)
+
+        override fun failure(response: Response): IOException = this@DavFs.failure(response)
+
+        override fun rangesTold(at: HttpUrl, honored: Boolean) {
+            ranges = honored
+        }
+
+        override fun shut(file: HttpFile) {
+            synchronized(inputs) { inputs -= file }
+        }
+    }
+
+    override fun open(path: String): RemoteInput = HttpFile(server, urlOf(path, folder = false), path) { listedLength(path) }.also { input ->
         synchronized(inputs) {
             if (closed) {
                 input.close()
@@ -106,6 +122,12 @@ class DavFs(
             }
             inputs += input
         }
+    }
+
+    /** The length the server lists for the file at [path]. */
+    private fun listedLength(path: String): Long {
+        val stat = stat(path) ?: throw RemoteException(RemoteException.Reason.MISSING, path)
+        return stat.size.takeIf { it >= 0 } ?: throw IOException("Length unknown: $path")
     }
 
     override fun seekable(path: String): Boolean = ranges ?: open(path).use { ranges ?: true }
@@ -253,22 +275,16 @@ class DavFs(
         }
     }
 
-    private fun request(url: HttpUrl): Request.Builder =
-        Request.Builder().url(url).apply { auth?.let { header("Authorization", it) } }
+    private fun request(url: HttpUrl): Request.Builder = signed(Request.Builder().url(url))
 
-    /** A [response] whose [call] the share can cancel until the answer is closed. */
-    private inner class Answer(val call: Call, val response: Response) : Closeable {
-        override fun close() {
-            response.close()
-            synchronized(calls) { calls -= call }
-        }
-    }
+    /** [request] carrying the share's sign-in. */
+    private fun signed(request: Request.Builder): Request.Builder = request.apply { auth?.let { header("Authorization", it) } }
 
     /**
      * Runs [request], canceled when the share closes, its body included; [started]
      * hears the call first. A transport failure reads as unreachable.
      */
-    private fun execute(request: Request, via: OkHttpClient = client, started: (Call) -> Unit = {}): Answer {
+    private fun execute(request: Request, via: OkHttpClient = client, started: (Call) -> Unit = {}): HttpAnswer {
         val call = via.newCall(request)
         synchronized(calls) {
             if (closed) throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
@@ -277,7 +293,7 @@ class DavFs(
         var answered = false
         try {
             started(call)
-            return Answer(call, call.execute()).also { answered = true }
+            return HttpAnswer(call, call.execute()) { synchronized(calls) { calls -= call } }.also { answered = true }
         } catch (e: IOException) {
             if (closed) throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
             throw RemoteException(RemoteException.Reason.UNREACHABLE, e.message, e)
@@ -322,233 +338,7 @@ class DavFs(
         return path.substringBefore('?').substringBefore('#').split('/').filter { it.isNotEmpty() }.map { DavUrl.decode(it) ?: it }
     }
 
-    /**
-     * A file open for reading. Opening asks for its first [HEAD_BYTES], which tells its
-     * length and whether the server honors Range; with ranges, each read fetches what is
-     * asked, or further ahead when it follows on from the last; without, the whole
-     * file streams from its start, skipped forward to each read and started again for
-     * a read behind it. Reads take turns; [close] cancels the one under way, never waiting.
-     */
-    private inner class DavInput(private val path: String) : RemoteInput {
-        private val url = urlOf(path, folder = false)
-        override val length: Long
-
-        private val lock = ReentrantLock()
-
-        @Volatile
-        private var shut = false
-
-        /** The request a read waits on now, or the stream's; canceled by [close]. */
-        @Volatile
-        private var going: Call? = null
-
-        /** The file's first bytes, fetched on opening. */
-        private var head = ByteArray(0)
-
-        /** The bytes a ranged read fetched last, from [runStart]. */
-        private var run = ByteArray(0)
-        private var runStart = 0L
-
-        /** Where the last read ended, and how far the last fetch reached ahead. */
-        private var lastEnd = 0L
-        private var ahead = 0
-
-        /** Without ranges: the whole file streaming, at [streamAt]. */
-        @Volatile
-        private var stream: Answer? = null
-        private var streamAt = 0L
-        private val rangeless: Boolean
-
-        /**
-         * The version the first answer named (a strong ETag, else Last-Modified), sent as
-         * If-Range with later ranges: a file changed since then fails instead of mixing.
-         */
-        private var version: String? = null
-
-
-        init {
-            val answer = get(0, HEAD_BYTES - 1L)
-            val response = answer.response
-            var keep = false
-            try {
-                when (response.code) {
-                    206 -> {
-                        val range = contentRange(response)
-                        if (range == null || range.first != 0L || range.second >= HEAD_BYTES) throw IOException("Unasked range from ${share.name}")
-                        length = if (range.third >= 0) range.third else knownLength()
-                        head = readBody(response, (range.second + 1).toInt())
-                        version = response.header("ETag")?.takeIf { !it.startsWith("W/") } ?: response.header("Last-Modified")
-                        ranges = true
-                        rangeless = false
-                    }
-                    200 -> {
-                        length = response.body?.contentLength()?.takeIf { it >= 0 } ?: knownLength()
-                        if (length <= HEAD_BYTES) {
-                            // A small file may come whole either way: it tells nothing of ranges, and it is all here.
-                            head = readBody(response, length.toInt())
-                            rangeless = false
-                        } else {
-                            ranges = false
-                            rangeless = true
-                            stream = answer
-                            keep = true
-                        }
-                    }
-                    416 -> {
-                        length = contentRange(response)?.third?.takeIf { it >= 0 } ?: knownLength()
-                        rangeless = false
-                    }
-                    else -> throw failure(response)
-                }
-            } finally {
-                if (!keep) answer.close()
-            }
-        }
-
-        /** The length the server lists, when the answer did not tell it. */
-        private fun knownLength(): Long {
-            val stat = stat(path) ?: throw RemoteException(RemoteException.Reason.MISSING, path)
-            return stat.size.takeIf { it >= 0 } ?: throw IOException("Length unknown: $path")
-        }
-
-        override fun read(position: Long, buffer: ByteArray, offset: Int, count: Int): Int {
-            lock.lock()
-            try {
-                if (shut) throw closedFailure()
-                if (position >= length || count <= 0) return if (count <= 0) 0 else -1
-                val wanted = minOf(count.toLong(), length - position).toInt()
-                val n = copy(head, 0, position, buffer, offset, wanted).takeIf { it > 0 }
-                    ?: copy(run, runStart, position, buffer, offset, wanted).takeIf { it > 0 }
-                    ?: if (rangeless) streamed(position, buffer, offset, wanted) else ranged(position, buffer, offset, wanted)
-                if (n > 0) lastEnd = position + n
-                return n
-            } finally {
-                if (shut) release()
-                lock.unlock()
-            }
-        }
-
-        /** What reading a closed file throws: the share's closing, or this file's. */
-        private fun closedFailure(): IOException =
-            if (closed) RemoteException(RemoteException.Reason.UNKNOWN_SHARE) else IOException("Closed: $path")
-
-        /** Copies what [bytes], from [start] in the file, hold at [position]; 0 when they hold nothing there. */
-        private fun copy(bytes: ByteArray, start: Long, position: Long, out: ByteArray, offset: Int, count: Int): Int {
-            val at = position - start
-            if (at < 0 || at >= bytes.size) return 0
-            val n = minOf(count.toLong(), bytes.size - at).toInt()
-            System.arraycopy(bytes, at.toInt(), out, offset, n)
-            return n
-        }
-
-        private fun ranged(position: Long, out: ByteArray, offset: Int, count: Int): Int {
-            ahead = if (position == lastEnd) minOf(maxOf(ahead * 2, count), MAX_AHEAD_BYTES) else count
-            val end = minOf(length, position + maxOf(ahead, count)) - 1
-            try {
-                get(position, end, version).use { answer ->
-                    val response = answer.response
-                    if (response.code == 200 && version != null) throw IOException("Changed on ${share.name}: $path")
-                    if (response.code != 206) throw failure(response)
-                    val range = contentRange(response)
-                    if (range == null || range.first != position || range.second > end) throw IOException("Unasked range from ${share.name}")
-                    run = readBody(response, (range.second - range.first + 1).toInt())
-                    runStart = position
-                }
-            } finally {
-                going = null
-            }
-            return copy(run, runStart, position, out, offset, count).takeIf { it > 0 } ?: -1
-        }
-
-        private fun streamed(position: Long, out: ByteArray, offset: Int, count: Int): Int {
-            if (stream == null || position < streamAt) {
-                stream?.close()
-                stream = null
-                val answer = get(0, -1)
-                if (answer.response.code != 200) {
-                    answer.close()
-                    throw failure(answer.response)
-                }
-                stream = answer
-                streamAt = 0
-            }
-            val source: BufferedSource = stream!!.response.body?.source() ?: throw IOException("Empty answer")
-            try {
-                if (position > streamAt) {
-                    source.skip(position - streamAt)
-                    streamAt = position
-                }
-                val n = source.read(out, offset, count)
-                if (n > 0) streamAt += n
-                return n
-            } catch (e: IOException) {
-                stream?.close()
-                stream = null
-                if (shut || closed) throw closedFailure()
-                throw RemoteException(RemoteException.Reason.UNREACHABLE, e.message, e)
-            }
-        }
-
-        /**
-         * GET of bytes [from] to [to] (inclusive), only from [ifRange]'s version when given;
-         * the whole file when [to] is negative. Cancelable by [close].
-         */
-        private fun get(from: Long, to: Long, ifRange: String? = null): Answer {
-            val r = request(url).get().header("Accept-Encoding", "identity")
-            if (to >= 0) r.header("Range", "bytes=$from-$to")
-            if (to >= 0 && ifRange != null) r.header("If-Range", ifRange)
-            try {
-                return execute(r.build()) { call ->
-                    going = call
-                    if (shut) call.cancel()
-                }
-            } catch (e: IOException) {
-                if (shut) throw closedFailure()
-                throw e
-            }
-        }
-
-        /** Exactly [size] bytes of [response]'s body. */
-        private fun readBody(response: Response, size: Int): ByteArray {
-            val source = response.body?.source() ?: throw IOException("Empty answer")
-            return try {
-                source.readByteArray(size.toLong())
-            } catch (e: IOException) {
-                if (shut || closed) throw closedFailure()
-                throw RemoteException(RemoteException.Reason.UNREACHABLE, e.message, e)
-            }
-        }
-
-        /** Cancels the request under way; what the file holds goes now, or as the read under way ends. */
-        override fun close() {
-            shut = true
-            going?.cancel()
-            stream?.call?.cancel()
-            synchronized(inputs) { inputs -= this }
-            if (lock.tryLock()) {
-                try {
-                    release()
-                } finally {
-                    lock.unlock()
-                }
-            }
-        }
-
-        private fun release() {
-            stream?.close()
-            stream = null
-            head = ByteArray(0)
-            run = ByteArray(0)
-        }
-    }
-
     companion object {
-        /** What opening a file fetches at once: its length and the server's Range support come with it. */
-        const val HEAD_BYTES = 64 * 1024
-
-        /** The most a read fetches ahead of what was asked. */
-        const val MAX_AHEAD_BYTES = 4 shl 20
-
         /** How long a connection stays open unused. */
         const val IDLE_MS = 60_000L
 
@@ -573,22 +363,6 @@ class DavFs(
 
         /** How long a COPY of [size] bytes may take to be answered. */
         internal fun copyWaitMs(size: Long): Long = CHANGE_WAIT_MS + size / SLOWEST_COPY_BYTES_PER_MS
-
-        /** First, last and total bytes of a `Content-Range: bytes a-b/total` (total -1 when `*`), or of `bytes *\/total` (first and last -1). */
-        internal fun contentRange(response: Response): Triple<Long, Long, Long>? = parseContentRange(response.header("Content-Range"))
-
-        internal fun parseContentRange(value: String?): Triple<Long, Long, Long>? {
-            val v = value?.trim() ?: return null
-            if (!v.startsWith("bytes ", ignoreCase = true)) return null
-            val spec = v.substring(6).trim()
-            val total = spec.substringAfter('/', "").trim().let { if (it == "*") -1L else it.toLongOrNull() ?: return null }
-            val span = spec.substringBefore('/').trim()
-            if (span == "*") return Triple(-1L, -1L, total)
-            val first = span.substringBefore('-').toLongOrNull() ?: return null
-            val last = span.substringAfter('-', "").toLongOrNull() ?: return null
-            if (first < 0 || last < first || (total >= 0 && last >= total)) return null
-            return Triple(first, last, total)
-        }
 
         /** The client every share derives its own from ([client]); tests too, keeping its redirect rules. */
         internal val sharedClient: OkHttpClient by lazy {

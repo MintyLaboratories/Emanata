@@ -29,7 +29,7 @@ class LossyJxlTest {
         assertEquals(1, jxl.info(lossy.encode(page, gray = true)!!)!!.colorChannels)
         assertEquals(listOf(90, 90), jxl.qualities)
         assertEquals(listOf(7, 7), jxl.efforts)
-        assertEquals(listOf(LossyJxl.TIER, LossyJxl.TIER), jxl.tiers)
+        assertEquals(listOf(0, 0), jxl.tiers)
     }
 
     @Test

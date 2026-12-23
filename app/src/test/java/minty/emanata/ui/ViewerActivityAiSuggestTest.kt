@@ -461,6 +461,18 @@ class ViewerActivityAiSuggestTest {
     }
 
     @Test
+    fun itFollowsTheBarBeforeIt() {
+        val c = open(book(), focus = false)
+        val viewer = c.get()
+        viewer.note.show("Another", emptyList())
+        c.windowFocusChanged(true)
+        idle()
+        assertEquals("Another", said(viewer))
+        pass(ReaderNote.SHOW_MS)
+        assertEquals(asked, said(viewer))
+    }
+
+    @Test
     fun itWaitsForAnotherBarAndForTheSheet() {
         val c = open(book(), focus = false)
         val viewer = c.get()

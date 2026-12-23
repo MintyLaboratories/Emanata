@@ -14,13 +14,32 @@ internal sealed class NameModel {
 
     /** The natural logarithm of the probability of [name], a file or folder name. */
     fun score(name: String): Double {
+        val words = Words(name)
         var sum = 0.0
-        for (i in name.indices) sum += ln(if (name[i].code < 0x80) plain(name[i]) else foreign(name, i))
+        for (i in name.indices) sum += ln(if (name[i].code < 0x80) plain(name[i]) else foreign(name, i, words))
         return sum
     }
 
-    /** The probability of the character at [i] of [s], which is beyond ASCII. */
-    protected abstract fun foreign(s: String, i: Int): Double
+    /** The probability of the character at [i] of [s], which is beyond ASCII; [words] are those of [s]. */
+    protected abstract fun foreign(s: String, i: Int, words: Words): Double
+
+    /** The word, a run of letters, around the letter at [i] of [s]. */
+    protected class Word(s: String, i: Int) {
+        val first = wordStart(s, i)
+        val end = wordEnd(s, i)
+        val text = s.substring(first, end)
+        val lower = text.lowercase()
+        val capitals = text.none { it.isLowerCase() }
+        val consonants = text.none(Cyrillic::isVowel)
+    }
+
+    /** The words of [s], the last one asked for kept, as its letters are read in order. */
+    protected class Words(private val s: String) {
+        private var last: Word? = null
+
+        /** The word around the letter at [i]. */
+        fun at(i: Int): Word = last?.takeIf { i in it.first until it.end } ?: Word(s, i).also { last = it }
+    }
 
     /** That of an ASCII character; those that are never part of a two-byte character are left out of the sum. */
     private fun plain(c: Char): Double = when {
@@ -48,15 +67,16 @@ internal sealed class NameModel {
         /** Words of two letters whose first is accented. */
         private val SHORT = setOf("ÇA", "Ça", "ça", "él", "és", "Às", "às", "år", "än", "är", "Öl", "Øl", "én")
 
-        override fun foreign(s: String, i: Int): Double {
+        override fun foreign(s: String, i: Int, words: Words): Double {
             val c = s[i]
             val base = LETTERS[c.lowercaseChar()] ?: return symbol(s, i)
-            val first = wordStart(s, i)
-            val word = s.substring(first, wordEnd(s, i))
+            val around = words.at(i)
+            val first = around.first
+            val word = around.text
             val at = i - first
-            val lower = word.lowercase()
+            val lower = around.lower
             var p = base
-            val capitals = word.length > 1 && word.none { it.isLowerCase() }
+            val capitals = word.length > 1 && around.capitals
             when {
                 c.isUpperCase() -> p *= if (capitals) 0.5 else if (at == 0) 0.3 else 0.001
                 // A small letter before a capital, or after two.
@@ -162,9 +182,9 @@ internal sealed class NameModel {
 
         private const val VOWELS = "оеаиуяыюэёіїє"
 
-        private fun isVowel(c: Char) = c.lowercaseChar() in VOWELS
+        fun isVowel(c: Char): Boolean = c.lowercaseChar() in VOWELS
 
-        override fun foreign(s: String, i: Int): Double {
+        override fun foreign(s: String, i: Int, words: Words): Double {
             val c = s[i]
             val before = s.getOrElse(i - 1) { ' ' }
             val after = s.getOrElse(i + 1) { ' ' }
@@ -174,19 +194,18 @@ internal sealed class NameModel {
             if (c.isUpperCase() && before.isLowerCase()) p *= RARE
             if (c.isLowerCase() && after.isUpperCase()) p *= RARE
             if (c.isLowerCase() && before.isUpperCase() && s.getOrElse(i - 2) { ' ' }.isUpperCase()) p *= RARE
-            val first = wordStart(s, i)
-            val word = s.substring(first, wordEnd(s, i))
-            val capitals = word.none { it.isLowerCase() }
-            val abbreviation = word.none(::isVowel)
+            val word = words.at(i)
+            val first = word.first
+            val abbreviation = word.consonants
             // Two vowels or three consonants together.
             if (i > first && !abbreviation && isVowel(c) == isVowel(before) && (isVowel(c) || (i > first + 1 && !isVowel(s[i - 2])))) p *= 0.2
             if (i > first) return p
             // Once a word: a single letter, only consonants, two letters and capitals are rare.
             return p * when {
-                word.length == 1 -> 3e-4
-                abbreviation -> if (capitals) 4e-3 else 1e-3
-                word.length == 2 -> 0.03
-                capitals -> 0.2
+                word.text.length == 1 -> 3e-4
+                abbreviation -> if (word.capitals) 4e-3 else 1e-3
+                word.text.length == 2 -> 0.03
+                word.capitals -> 0.2
                 else -> 1.0
             }
         }
@@ -197,7 +216,7 @@ internal sealed class NameModel {
      * each of the [listed], and by its bytes ([others]) that of any other character.
      */
     class EastAsian(private val charset: Charset, private val listed: Map<Char, Double>, private val others: (Int, Int) -> Double) : NameModel() {
-        override fun foreign(s: String, i: Int): Double {
+        override fun foreign(s: String, i: Int, words: Words): Double {
             val c = s[i]
             if (c in HALF_WIDTH) return if (s.getOrElse(i - 1) { ' ' } in HALF_WIDTH) 0.01 else 1e-6
             var p = listed[c] ?: rest(c)

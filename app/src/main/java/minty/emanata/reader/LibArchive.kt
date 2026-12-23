@@ -75,11 +75,23 @@ internal object LibArchive : ArchiveEngine {
      * owner. A small [chunk] keeps a channel on a share from fetching a page's worth for a header.
      */
     class ChannelSource(private val channel: SeekableByteChannel, @Volatile var chunk: Int = BLOCK_BYTES) : Source {
+        /** True once [channel] itself failed: what stopped the read then is not the archive. */
+        @Volatile
+        var failed = false
+            private set
+
+        private inline fun <T> asking(call: () -> T): T = try {
+            call()
+        } catch (e: IOException) {
+            failed = true
+            throw e
+        }
+
         override fun read(buffer: ByteBuffer): Int {
             buffer.clear()
             buffer.limit(minOf(buffer.capacity(), chunk.coerceAtLeast(1)))
             while (true) {
-                val n = channel.read(buffer)
+                val n = asking { channel.read(buffer) }
                 if (n != 0) return n
                 // A blocking channel returns 0 only when the buffer is full; it never is here.
                 if (!buffer.hasRemaining()) return 0
@@ -89,20 +101,20 @@ internal object LibArchive : ArchiveEngine {
         override fun seek(offset: Long, whence: Int): Long {
             val target = when (whence) {
                 SEEK_SET -> offset
-                SEEK_CUR -> channel.position() + offset
-                SEEK_END -> channel.size() + offset
+                SEEK_CUR -> asking { channel.position() } + offset
+                SEEK_END -> asking { channel.size() } + offset
                 else -> throw IOException("Bad whence: $whence")
             }
             if (target < 0) throw IOException("Seek before the start: $target")
-            channel.position(target)
+            asking { channel.position(target) }
             return target
         }
 
-        override fun skip(bytes: Long): Long {
+        override fun skip(bytes: Long): Long = asking {
             val at = channel.position()
             val n = bytes.coerceIn(0, (channel.size() - at).coerceAtLeast(0))
             channel.position(at + n)
-            return n
+            n
         }
     }
 

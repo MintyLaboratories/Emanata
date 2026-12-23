@@ -226,15 +226,33 @@ class FileJobsRepackTest {
         assertLeftAlone(Fixtures.rar5Bytes(*pages, volume = true, restOf = { if (it == 0) 40_000 else null }))
     }
 
-    /** [bytes], a book of which two entries are listed, is refused as damaged and stays. */
-    private fun assertLeftAlone(bytes: ByteArray) {
+    /** A page whose data is damaged, or that ends before its size: the message names it. */
+    @Test
+    fun aRarWithADamagedPageIsLeftAloneAndThePageNamed() {
+        val pages = arrayOf(entry("01.jpg", jpeg(1)), entry("a/02.jpg", jpeg(2)), entry("a/03.jpg", jpeg(3)))
+        fun damaged(bytes: ByteArray) = bytes.also {
+            val at = String(it, Charsets.ISO_8859_1).indexOf(String(jpeg(2), Charsets.ISO_8859_1))
+            it[at + 1000] = (it[at + 1000] + 1).toByte()
+        }
+        val books = listOf(false, true).flatMap { solid ->
+            listOf(
+                damaged(Fixtures.rar4Bytes(*pages, solid = solid)),
+                damaged(Fixtures.rar5Bytes(*pages, solid = solid)),
+                Fixtures.rar5Bytes(*pages, solid = solid, declared = { if (it == 1) jpeg(2).size + 1 else null })
+            )
+        }
+        for (bytes in books) assertLeftAlone(bytes, listed = 3, FileProblem.Kind.BROKEN, "02.jpg")
+    }
+
+    /** [bytes], a book of which [listed] entries are listed, is refused as [kind] naming [name], and stays. */
+    private fun assertLeftAlone(bytes: ByteArray, listed: Int = 2, kind: FileProblem.Kind = FileProblem.Kind.DAMAGED, name: String = "Book.cbr") {
         val book = File(tmp.root, "Book.cbr").apply { writeBytes(bytes) }
-        assertEquals(2, ArchiveReader.open(book, "UTF-8")!!.use { it.entries.size })
+        assertEquals(listed, ArchiveReader.open(book, "UTF-8")!!.use { it.entries.size })
         for (how in listOf(FileJobs.Rebuild.REPACK, FileJobs.Rebuild.COMPACT, FileJobs.Rebuild.COMPATIBLE)) {
             for (inPlace in listOf(true, false)) {
                 val error = (run(book, how, inPlace) as FileWork.Outcome.Failed).error as FileProblem
-                assertEquals(FileProblem.Kind.DAMAGED, error.kind)
-                assertEquals("Book.cbr", error.name)
+                assertEquals(kind, error.kind)
+                assertEquals(name, error.name)
             }
         }
         assertEquals(listOf("Book.cbr"), tmp.root.list()!!.toList())

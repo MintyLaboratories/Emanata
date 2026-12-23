@@ -1,5 +1,6 @@
 package minty.emanata.reader
 
+import minty.emanata.files.FileProblem
 import minty.emanata.net.RemoteChannel
 import java.io.File
 import java.io.IOException
@@ -39,6 +40,8 @@ internal class RefusedRar(message: String) : IOException(message)
  * - One volume of a set is [incomplete] too: the others hold the rest of the pages, one of them
  *   possibly split between two volumes. libarchive passes over the end of one begun in the volume before.
  * - An entry that ends before its size fails: libarchive ends a RAR 5 one cut short without an error.
+ * - A damaged entry fails as [FileProblem.Kind.BROKEN]; what [channel] throws goes up as it is, and so does
+ *   what libarchive says it cannot unpack.
  * - Reads are serialized, first come, first served: a libarchive handle is used by one thread
  *   at a time. Closing never waits: it closes the channel, so a read under way fails, and that
  *   read frees its handle when it ends.
@@ -199,7 +202,7 @@ class RarReader private constructor(
             moveTo(ordinal, stored[entry.index])
             source?.chunk = chunk
             try {
-                block(EntryStream(handle, generation, entry.size))
+                block(EntryStream(handle, generation, entry))
             } finally {
                 // Not solid: the next read opens a handle of its own; this one's memory goes now.
                 // Closed meanwhile: close() did not wait for this read, so its handle goes here.
@@ -259,7 +262,7 @@ class RarReader private constructor(
     /** Moves the handle to the next header, checking it holds [path] when it is header [ordinal]. */
     private fun step(ordinal: Int, path: String) {
         val meta = LongArray(LibArchive.META_COUNT)
-        val name = native { engine.next(handle, meta) } ?: run {
+        val name = native(path) { engine.next(handle, meta) } ?: run {
             drop()
             throw IOException("Entry $ordinal missing")
         }
@@ -273,12 +276,16 @@ class RarReader private constructor(
     /** The header reached is not the one listed there. */
     private class Misplaced(message: String) : IOException(message)
 
-    /** Runs a native [call], letting go of the handle when it fails: libarchive reads no further after an error. */
-    private inline fun <T> native(call: () -> T): T = try {
-        call()
-    } catch (t: Throwable) {
-        drop()
-        throw t
+    /** Runs a native [call] on the way to or in the entry at [path], letting go of the handle when it fails: libarchive reads no further after an error. */
+    private inline fun <T> native(path: String, call: () -> T): T {
+        val from = source
+        try {
+            return call()
+        } catch (t: Throwable) {
+            drop()
+            val damaged = t is IOException && from?.failed == false && !NOT_DAMAGE.containsMatchIn(t.message.orEmpty())
+            throw if (damaged) FileProblem(FileProblem.Kind.BROKEN, path.substringAfterLast('/')).apply { initCause(t) } else t
+        }
     }
 
     /** Closes the handle; the next read opens one anew. */
@@ -288,8 +295,8 @@ class RarReader private constructor(
         source = null
     }
 
-    /** The current entry's data, [size] bytes (-1 unknown), on handle [h], while it is the one opened [opened]th. */
-    private inner class EntryStream(private val h: Long, private val opened: Int, private val size: Long) : InputStream() {
+    /** The data of [entry], the current one, on handle [h], while it is the one opened [opened]th. */
+    private inner class EntryStream(private val h: Long, private val opened: Int, private val entry: ArchiveEntry) : InputStream() {
         private var given = 0L
 
         override fun read(): Int {
@@ -301,9 +308,9 @@ class RarReader private constructor(
             Objects.checkFromIndexSize(off, len, b.size)
             if (len == 0) return 0
             if (handle == 0L || generation != opened) throw IOException("Entry no longer open")
-            return native {
+            return native(entry.path) {
                 val n = engine.read(h, b, off, len)
-                if (n < 0 && given < size) throw IOException("Entry ends at $given of $size bytes")
+                if (n < 0 && given < entry.size) throw IOException("Entry ends at $given of ${entry.size} bytes")
                 n.also { if (it > 0) given += it }
             }
         }
@@ -349,6 +356,9 @@ class RarReader private constructor(
 
         /** libarchive's error for a RAR 5 file header declaring a dictionary over 64 MiB (rar5.c). */
         private const val DICT_REFUSED = "Declared dictionary size is not supported"
+
+        /** In libarchive's errors for a method it does not know, or memory it could not get. */
+        private val NOT_DAMAGE = Regex("support|allocate", RegexOption.IGNORE_CASE)
 
         /** [Spliced] view failures, each followed by a walk that found the entry, before views stop. */
         private const val MAX_VIEW_FAILURES = 2

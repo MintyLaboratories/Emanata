@@ -8,6 +8,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.FileInputStream
 import java.io.IOException
 
 /** Changes the device's storage refuses say when the folder is read-only, as an SD card's before Android 11. */
@@ -26,15 +27,29 @@ class DeviceSpaceTest {
         val dir = tmp.newFolder()
         val full = File(dir, "Full").apply { mkdirs() }
         File(full, "a.cbz").writeText("a")
+        val held = File(dir, "Held").apply { mkdirs() }
+        val inside = File(held, "b.cbz").apply { writeText("b") }
         val taken = File(dir, "Taken").apply { writeText("t") }
         // A name no file system takes.
         val bad = File(dir, "b".repeat(5000))
         return mapOf(
             full.name to { DeviceSpace.remove(full.path) },
+            held.name to { undeletable(inside) { DeviceSpace.delete(held.path) } },
             taken.name to { DeviceSpace.mkdir(taken.path) },
             bad.name to { DeviceSpace.create(bad.path, "b".byteInputStream(), 1, 0) },
             "Book.cbz" to { DeviceSpace.rename(File(dir, "Book.cbz").path, File(dir, "New.cbz").path) }
         )
+    }
+
+    /** Runs [block] while [file] cannot be deleted: open, which some systems refuse, in a folder without write access, which others do. */
+    private fun undeletable(file: File, block: () -> Unit) = FileInputStream(file).use {
+        val dir = file.parentFile!!
+        dir.setWritable(false)
+        try {
+            block()
+        } finally {
+            dir.setWritable(true)
+        }
     }
 
     @Test

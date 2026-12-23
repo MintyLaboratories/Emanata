@@ -53,9 +53,12 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val fields: List<Pair<String, String>> = emptyList()
     )
 
-    /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]). */
-    fun book(path: String, id: BookId?, names: List<String>): BookMetadata =
-        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id))
+    /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]); [facts] are read now unless given. */
+    fun book(path: String, id: BookId?, names: List<String>, facts: BookFactsCache = facts()): BookMetadata =
+        EmbedChoices.best(library, id, layoutFolder(path), names, detected(id, facts))
+
+    /** What is known of the books opened or looked at before, as read now. Blocking. */
+    fun facts(): BookFactsCache = BookFactsCache(app).apply { load() }
 
     /** What the folder of loose images at [path] embeds as it is packed ([EmbedChoices.ofFolder]). */
     fun folder(path: String): BookMetadata = EmbedChoices.ofFolder(library, path, layoutFolder(path))
@@ -82,8 +85,8 @@ internal class EmbedSources(context: Context, private val library: Library, priv
     private fun layoutFolder(path: String): String? = if (prefs.perSeries) File(path).parent else null
 
     /** The reading direction found for book [id] when it was last opened or looked at; null when none was. */
-    private fun detected(id: BookId?): DirectionDetection.Detected? {
-        val facts = BookFactsCache(app).apply { load() }.get(id) ?: return null
+    private fun detected(id: BookId?, cache: BookFactsCache = facts()): DirectionDetection.Detected? {
+        val facts = cache.get(id) ?: return null
         return facts.slices?.found ?: facts.detected
     }
 }

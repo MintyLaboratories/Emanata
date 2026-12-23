@@ -69,6 +69,12 @@ object FileWork {
     ) {
         /** How many pages [failed]. */
         val failedPages: Int get() = failed.values.sumOf { it.size }
+
+        /** This and [other], of other books on the device, as one. */
+        operator fun plus(other: Summary) = Summary(
+            saved + other.saved, unchanged + other.unchanged, reencoded + other.reencoded, failed + other.failed, nested + other.nested,
+            keptBoth + other.keptBoth, already + other.already, infoKept + other.infoKept, onDevice ?: other.onDevice, originalsKept + other.originalsKept
+        )
     }
 
     /**
@@ -125,6 +131,26 @@ object FileWork {
             override val gone: List<String> = emptyList(),
             val summary: Summary? = null
         ) : Outcome()
+
+        companion object {
+            /** What an operation on [count] items came to whose work on some was [first], not canceled, and then [then] on the others. */
+            fun both(first: Outcome, then: Outcome, count: Int): Outcome {
+                val gone = first.gone + then.gone
+                val summary = listOfNotNull(first.rebuilt, then.rebuilt).reduceOrNull(Summary::plus)
+                // A failure counts what was left as it was among what was done.
+                fun done(outcome: Outcome) = when (outcome) {
+                    is Done -> outcome.count + (outcome.summary?.unchanged ?: 0)
+                    is Canceled -> outcome.done
+                    is Failed -> outcome.done
+                }
+                val failure = (first as? Failed ?: then as? Failed)?.error
+                return when {
+                    then is Canceled -> Canceled((first as? Done)?.count.let { it ?: done(first) } + then.done, count, gone, summary)
+                    failure != null -> Failed(failure, done(first) + done(then), count, gone, summary)
+                    else -> Done((then as Done).path ?: (first as Done).path, gone = gone, count = (first as Done).count + then.count, summary = summary)
+                }
+            }
+        }
     }
 
     /**

@@ -214,9 +214,9 @@ class ArchiveSource(
         val path = pages.getOrNull(index)?.path ?: return null
         if (!quick.worthReading(path)) return null
         val bytes = readPage(index) { Decoders.quickBytes(it) }
-        quick.found(path, bytes != null)
         if (bytes != null) ReadProbes.current?.decodedAside("preview")
-        return bytes?.let { Decoders.preview(it) }
+        // A JPEG 2000 page tells only once read whether it has one ([Jp2.preview]).
+        return bytes?.let { Decoders.preview(it) }.also { quick.found(path, it != null) }
     }
 
     /** Read only for a page named as AVIF, the one format with layers that decode on their own. */

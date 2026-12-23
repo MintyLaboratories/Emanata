@@ -395,26 +395,34 @@ class Jp2Test {
         for (levels in 0..1) assertNull(Decoders.preview(Jp2Streams.codestream(2000, 3000, levels = levels)))
         assertNull(Decoders.preview(Jp2Streams.codestream(8000, 12000, levels = 2)))
         assertEquals("nothing decoded", 0, calls.size)
-        // A book of such pages is not read for them again.
+        // A book whose pages turn out so is not read for more: page 2's is not asked for after page 1's.
         val flat = Jp2Streams.codestream(2000, 3000, levels = 0)
-        val book = Fixtures.zip(File(temp.root, "flat.cbz"), entry("001.jp2", flat), entry("002.jp2", flat))
-        val pages = PageSources.open(book, "UTF-8", File(temp.root, "cache"))
-        val inline = java.util.concurrent.Executor { it.run() }
-        val store = PreviewStore(File(temp.root, "flat-previews"), inline)
-        PreviewingSource(pages, store, "book").use { source ->
+        val book = Fixtures.zip(File(temp.root, "flat.cbz"), entry("001.jp2", flat), entry("002.jp2", Jp2Streams.codestream(2000, 3000)))
+        fun open() = PageSources.open(book, "UTF-8", File(temp.root, "cache"))
+        open().use { source ->
             assertNull(source.loadPreview(0))
-            assertEquals(0, calls.size)
-            // Loading the page leaves its preview, a cover too, which no quick one would replace.
-            source.loadPage(0, Target(capPixels = 16_000_000L))
-            assertEquals(171 to 256, source.loadPreview(0)!!.let { it.width to it.height })
+            assertNull(source.loadPreview(1))
         }
-        val one = Jp2Streams.codestream(2000, 3000, levels = 1)
-        val cover = Fixtures.zip(File(temp.root, "one.cbz"), entry("001.jp2", one))
-        PreviewingSource(PageSources.open(cover, "UTF-8", File(temp.root, "cache")), store, "one").use { source ->
-            source.loadPage(0, Thumbs.coverTarget(200, 300, Target(capPixels = 16_000_000L)))
-            assertEquals(1, calls.last().second)
-            assertEquals(171 to 256, source.keptPreview(0)!!.let { it.width to it.height })
+        assertEquals(0, calls.size)
+        open().use { assertEquals(171 to 256, it.loadPreview(1)!!.let { p -> p.width to p.height }) }
+    }
+
+    @Test
+    fun coversOfPagesWithoutAQuickPreviewLeaveOne() {
+        val page = Jp2Streams.codestream(2000, 3000, levels = 1)
+        val pages = object : PageSource {
+            override val pageCount get() = 1
+            override fun loadPage(index: Int, target: Target): Bitmap = Decoders.decode(page, target)
+            override fun loadPreview(index: Int): Bitmap? = Decoders.preview(page)
+            override fun pageName(index: Int) = "001.jp2"
+            override fun close() = Unit
         }
+        val store = PreviewStore(File(temp.root, "previews"), { it.run() })
+        val source = PreviewingSource(pages, store, "book")
+        assertNull(source.loadPreview(0))
+        source.loadPage(0, Thumbs.coverTarget(200, 300, Target(capPixels = 16_000_000L))).also { assertEquals(1000 to 1500, it.width to it.height) }
+        assertEquals(1, calls.last().second)
+        assertEquals(171 to 256, source.keptPreview(0)!!.let { it.width to it.height })
     }
 
     @Test

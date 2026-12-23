@@ -27,7 +27,7 @@ set(MAIN "${CMAKE_CURRENT_LIST_DIR}/../../main/cpp")
 find_package(Threads REQUIRED)
 
 enable_testing()
-add_executable(jxl_runner_test jxl_runner_test.c "${MAIN}/jxl_runner.c")
+add_executable(jxl_runner_test jxl_runner_test.c "${MAIN}/jxl_runner.c" "${MAIN}/core_ledger.c")
 target_include_directories(jxl_runner_test PRIVATE "${MAIN}" "${MAIN}/jxl_headers" "${libjxl_SOURCE_DIR}/lib/include")
 target_compile_options(jxl_runner_test PRIVATE -Wall -Wextra -Werror)
 target_link_libraries(jxl_runner_test PRIVATE Threads::Threads)

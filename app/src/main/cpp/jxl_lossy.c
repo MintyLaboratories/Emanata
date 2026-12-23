@@ -156,6 +156,10 @@ uint8_t * jl_encode(const jl_api * api, const jl_image * image, int gray, float 
         JxlEncoderFrameSettings * settings = api->JxlEncoderFrameSettingsCreate(enc, NULL);
         ok = settings != NULL && api->JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_EFFORT, effort) == JXL_ENC_SUCCESS &&
              api->JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_DECODING_SPEED, tier) == JXL_ENC_SUCCESS &&
+             // Pieces at every quality and effort. libjxl's defaults encode the page whole at effort 8 and up,
+             // or a distance of 3 and up, and halve it at a distance of 10 and up.
+             api->JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_BUFFERING, 2) == JXL_ENC_SUCCESS &&
+             api->JxlEncoderFrameSettingsSetOption(settings, JXL_ENC_FRAME_SETTING_RESAMPLING, 1) == JXL_ENC_SUCCESS &&
              api->JxlEncoderSetFrameDistance(settings, api->JxlEncoderDistanceFromQuality(quality)) == JXL_ENC_SUCCESS &&
              api->JxlEncoderAddChunkedFrame(settings, JXL_TRUE, input) == JXL_ENC_SUCCESS;
     }

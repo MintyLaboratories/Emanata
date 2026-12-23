@@ -537,7 +537,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - Efforts: JPEG transcode and lossless 7, recompressing files already JPEG XL 9.
 - Lossless pages use libjxl's faster-decoding tier 1: about 36% less decode time for 2.6% more size on three comic pages. Very smooth pages grow more, and stay PNG when the JPEG XL is no smaller. JPEG transcodes stay at tier 0, where tier 1 gained too little.
 - `LossyJxl` encodes a bitmap as lossy JPEG XL (XYB, sRGB, no alpha, gray or color) at quality 90 and effort 7, for upscaled pages. No action uses it yet.
-  - The pixels are read from the bitmap a piece at a time, so the page is never copied whole.
+  - The pixels are read from the bitmap a piece at a time, at every quality and effort. The encoder needs about 260-310 MB besides a page of 10 megapixels and 330-390 MB besides one of 32 (libjxl 0.12 on a PC, one thread).
   - A file is kept only once it decodes back whole at the page's size.
   - It stays at faster-decoding tier 0. On 21 synthetic pages of 3000x4500 (libjxl 0.12 on a PC, one thread), tier 1 decoded 8% faster for 3.7% more size. Tier 2 decoded 23% faster for 2.8% more, but it turns off the edge-preserving filter at this quality.
 

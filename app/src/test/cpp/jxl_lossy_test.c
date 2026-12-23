@@ -1,13 +1,17 @@
 // Host tests of jxl_lossy.c against a real libjxl: pages decode back close to what they
 // were, in color and gray, small and in several pieces, with rows further apart than their
-// pixels; files say what they hold; wrong arguments, other sizes and cut files give nothing.
+// pixels; files say what they hold; every quality and effort reads the page in pieces;
+// wrong arguments, other sizes and cut files give nothing.
 
+#include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/resource.h>
+#include <sys/wait.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "jxl_lossy.h"
 
@@ -92,6 +96,38 @@ static void round_trip(const jl_api * api, uint32_t w, uint32_t h, int gray)
     free((void *)image.pixels);
 }
 
+static long peak_mb(void)
+{
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    return usage.ru_maxrss / 1024;
+}
+
+// Encodes a color page of its own in a child process: the peak memory above the page, in MB,
+// must stay under `limit`. A child, as a process's peak never falls.
+static void memory_stays_under(const jl_api * api, uint32_t w, uint32_t h, int quality, int effort, long limit)
+{
+    fflush(NULL);
+    const pid_t child = fork();
+    CHECK(child >= 0);
+    if (child < 0) return;
+    if (child == 0) {
+        const jl_image image = drawn(w, h, 0);
+        const long before = peak_mb();
+        size_t size = 0;
+        const double t = seconds();
+        uint8_t * jxl = jl_encode(api, &image, 0, (float)quality, effort, 0, &size);
+        const double took = seconds() - t;
+        const long above = peak_mb() - before;
+        printf("%ux%u quality %d effort %d: %zu bytes in %.2f s, %ld MB above the page\n", w, h, quality, effort, size, took, above);
+        fflush(NULL);
+        _exit(jxl != NULL && above < limit ? 0 : 1);
+    }
+    int status = 0;
+    CHECK(waitpid(child, &status, 0) == child);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
 static void quality_and_tier_reach_the_encoder(const jl_api * api)
 {
     const jl_image image = drawn(600, 700, 0);
@@ -148,6 +184,17 @@ int main(int argc, char ** argv)
         round_trip(api, (uint32_t)atoi(argv[1]), (uint32_t)atoi(argv[2]), strcmp(argv[3], "gray") == 0);
         return failures > 0;
     }
+    if (argc == 5) {
+        // A color page of a size at a quality and effort: its time and memory alone.
+        memory_stays_under(api, (uint32_t)atoi(argv[1]), (uint32_t)atoi(argv[2]), atoi(argv[3]), atoi(argv[4]), LONG_MAX);
+        return failures > 0;
+    }
+    // Encoded whole, these take 780-2,700 MB.
+    memory_stays_under(api, 2500, 4100, 90, 7, 500);
+    memory_stays_under(api, 2500, 4100, 90, 8, 500);
+    memory_stays_under(api, 2500, 4100, 90, 9, 500);
+    memory_stays_under(api, 2500, 4100, 60, 7, 500);
+    memory_stays_under(api, 4600, 6900, 10, 7, 500);
     round_trip(api, 40, 30, 0);
     round_trip(api, 1, 1, 1);
     // Several pieces of 2048 x 2048, the last of each row and column partial.

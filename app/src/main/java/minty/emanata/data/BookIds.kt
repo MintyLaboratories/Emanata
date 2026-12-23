@@ -120,7 +120,8 @@ object BookIds {
 
     /**
      * The ID of [file]: known, else read and hashed now. Blocking; throws when it cannot be
-     * read, as on a share sending files only whole before the book is fetched.
+     * read, as on a share sending files only whole before the book is fetched. A catalog may let
+     * a book's pages be read but not its file: that one stands by what its catalog calls it.
      */
     @Throws(IOException::class)
     fun of(file: File): BookId {
@@ -128,12 +129,18 @@ object BookIds {
         val (size, modified) = statOf(file) ?: throw FileNotFoundException(path)
         load()
         known(path, size, modified)?.let { return it }
-        // Reading even its ends from such a share would stream the whole file, maybe twice.
-        if (file is RemoteFile && !inPlace(file)) {
-            val identity = Remotes.identity(file.path) ?: throw NotInPlaceException(path)
-            return kept(path, size, modified, parseKey(identity) ?: ofIdentity(identity))
+        return try {
+            // Reading even its ends from such a share would stream the whole file, maybe twice.
+            if (file is RemoteFile && !Remotes.seekable(path)) kept(path, size, modified, byCatalog(file) ?: throw NotInPlaceException(path))
+            else hashed(file, size, modified)
+        } catch (e: RemoteException) {
+            (file as? RemoteFile)?.let { refused(it, e) } ?: throw e
         }
-        val key = "$path|$size|$modified"
+    }
+
+    /** Hashes [file], listed at [size] and [modified], or waits for whoever is at it. */
+    private fun hashed(file: File, size: Long, modified: Long): BookId {
+        val key = "${file.absolutePath}|$size|$modified"
         val mine = FutureTask { hashNow(file, size, modified) }
         val task = hashing.putIfAbsent(key, mine) ?: mine
         if (task === mine) {
@@ -160,16 +167,22 @@ object BookIds {
     @Throws(IOException::class)
     fun peek(file: File): BookId = BookIdBytes.idOf(bytesOf(file, file.lastModified()), hash())
 
+    /** The ID of catalog book [file] as its catalog tells it ([Remotes.identity]): its file's own once a copy told, else one standing for it; null when it tells none. */
+    private fun byCatalog(file: RemoteFile): BookId? = Remotes.identity(file.path)?.let { parseKey(it) ?: ofIdentity(it) }
+
     /**
-     * True when the ends of share file [file] can be read. A catalog may let its pages be read
-     * but not the file, which then stands by what the catalog calls it ([Remotes.identity]).
+     * The ID of catalog book [file] while its file alone is refused, with [e]: the last one found
+     * for it, else [byCatalog]'s; null when [e] is about more than that, or its catalog tells
+     * none. The refusal may pass, so this is kept for [last] only: [of] asks for the file again.
      */
-    private fun inPlace(file: RemoteFile): Boolean = try {
-        Remotes.seekable(file.path)
-    } catch (e: RemoteException) {
-        if ((e.reason != RemoteException.Reason.DENIED && e.reason != RemoteException.Reason.MISSING) || Remotes.identity(file.path) == null) throw e
-        false
+    private fun refused(file: RemoteFile, e: RemoteException): BookId? {
+        if (e.lasting || e.reason != RemoteException.Reason.DENIED && e.reason != RemoteException.Reason.MISSING) return null
+        val id = byCatalog(file) ?: return null
+        return last(file.path) ?: kept(file.path, REFUSED, 0, id)
     }
+
+    /** The size an ID found for a refused file is kept under: no file has it. */
+    private const val REFUSED = -2L
 
     /** The ID standing for a catalog book whose file is not read, by what its catalog calls it. A copy of the file has another. */
     private fun ofIdentity(identity: String): BookId = "$IDENTITY$identity".toByteArray(Charsets.UTF_8).let { BookId(hash().hash(it, it.size)) }

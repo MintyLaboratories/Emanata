@@ -39,6 +39,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     private var rangesAtHome: Boolean? = null
     private val ranges = ConcurrentHashMap<String, Boolean>()
 
+    /** The books with pages apart whose file was refused, and when: not asked for again just to find out ([seekable]) for [REFUSED_NS]. */
+    private val refusals = ConcurrentHashMap<String, Pair<RemoteException, Long>>()
+
     /** Counts the lists kept: what was told of books before may be out of date. */
     @Volatile
     var relisted = 0
@@ -136,13 +139,24 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     private fun openNow(path: String): HttpFile {
         val book = readable(path)
-        val file = file(book.original ?: throw missing(path), path, book.size)
+        val file = try {
+            file(book.original ?: throw missing(path), path, book.size)
+        } catch (e: RemoteException) {
+            if (book.pages != null && !e.lasting && (e.reason == RemoteException.Reason.DENIED || e.reason == RemoteException.Reason.MISSING)) {
+                if (refusals.size >= MAX_LANDED) refusals.clear()
+                refusals[path] = e to System.nanoTime()
+            }
+            throw e
+        }
+        refusals -= path
         file.ranged?.let { honored -> if (catalog.web.isHome(file.landed)) rangesAtHome = honored else ranges[path] = honored }
         store.sized(path.substringBefore('/'), book.name, file.length)
         return file
     }
 
     override fun seekable(path: String): Boolean {
+        refusals[path]?.let { (e, at) -> if (System.nanoTime() - at < REFUSED_NS) throw RemoteException(e.reason, e.message, e) else refusals -= path }
+        if (keptBook(path)?.let { it.original == null && it.closed == null } == true) return false
         fun known() = ranges[path] ?: rangesAtHome
         known()?.let { return it }
         val file = try {
@@ -217,6 +231,8 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     private fun unknown(path: String) =
         if (catalog.refOf(path.substringBefore('/')) != null) missing(path) else RemoteException(RemoteException.Reason.UNLISTED, path)
 
+    override fun retry() = refusals.clear()
+
     /** Catalogs tell nothing of their space. */
     override fun space(): Pair<Long, Long>? = null
 
@@ -228,6 +244,9 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     companion object {
         private const val MAX_LANDED = 256
         private const val APART_CHARS = 8
+
+        /** How long a book's file refused counts as refused: 1 min. */
+        private const val REFUSED_NS = 60_000_000_000L
 
         /** How long a file opened by [seekable] is kept for its reader: 30 s. */
         private const val OPENED_NS = 30_000_000_000L

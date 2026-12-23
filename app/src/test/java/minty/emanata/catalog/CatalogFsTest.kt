@@ -1,6 +1,7 @@
 package minty.emanata.catalog
 
 import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import minty.emanata.catalog.CatalogShare.Companion.path
 import minty.emanata.data.BookIds
 import minty.emanata.data.Presence
@@ -292,6 +293,71 @@ class CatalogFsTest {
         // Nor once some of those known are listed again.
         relist(*many.take(10).toTypedArray())
         assertNotEquals(forgotten, relist(CatalogBook(forgotten, "B", "urn:new")).single())
+    }
+
+    /** The app started anew: what was found out of the catalog's server is forgotten, what is kept of its books is not. */
+    private fun startAnew() {
+        share.close()
+        share = CatalogShare(FakeCatalog(web).also { it.keysTell = catalog.keysTell }, File(tmp.root, "store"))
+    }
+
+    @Test
+    fun aPassingRefusalGivesABookNoLastingId() {
+        servePages(from = 30)
+        val file = zip(4)
+        BookIds.init(ApplicationProvider.getApplicationContext())
+        try {
+            keep(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), pages = each))
+            for (code in listOf(401, 403, 404)) {
+                web.file("books.example", "/a.cbz", file)
+                startAnew()
+                val real = BookIds.of(remote("a.cbz"))
+                BookIds.clear()
+                startAnew()
+                web.status("books.example", "/a.cbz", code)
+                val meanwhile = BookIds.of(remote("a.cbz"))
+                assertEquals(BookIds.standIn(remote("a.cbz")), meanwhile)
+                assertEquals("known by it for now", meanwhile, BookIds.last(path("f", "a.cbz")))
+                web.asked.clear()
+                assertEquals(meanwhile, BookIds.of(remote("a.cbz")))
+                assertEquals("refused a moment ago", 0, asked("/a.cbz"))
+                // Answering again, it is found out at once when the user retries, else a little later or after a start.
+                web.file("books.example", "/a.cbz", file)
+                if (code == 404) startAnew() else Remotes.retry(CatalogShare.ID)
+                assertEquals("after $code", real, BookIds.of(remote("a.cbz")))
+                // Refused while its list tells another time, it stays the book it was.
+                web.status("books.example", "/a.cbz", code)
+                keep(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), modified = code.toLong(), pages = each))
+                startAnew()
+                assertEquals(real, BookIds.of(remote("a.cbz")))
+                BookIds.clear()
+            }
+        } finally {
+            BookIds.close()
+        }
+    }
+
+    @Test
+    fun aRefusedSignInGivesNoId() {
+        share.close()
+        val signedIn = FakeCatalog(web, "ann", "pw")
+        share = CatalogShare(signedIn, File(tmp.root, "store"))
+        web.status("books.example", "/a.cbz", 401)
+        keep(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), pages = each))
+        assertTrue(reasonOf { BookIds.of(remote("a.cbz")) }.lasting)
+        signedIn.close()
+    }
+
+    @Test
+    fun aRefusedBookHasAnIdWhateverOthersOfItsServerTold() {
+        servePages()
+        web.file("books.example", "/a.cbz", zip(4))
+        web.status("books.example", "/b.cbz", 403)
+        keep(CatalogBook("a.cbz", "A", "a", url("/a.cbz")), CatalogBook("b.cbz", "B", "b", url("/b.cbz"), pages = each))
+        open("a.cbz").close()
+        assertEquals(BookIds.standIn(remote("b.cbz")), BookIds.of(remote("b.cbz")))
+        reads("b.cbz", image(0))
+        assertEquals("asked for once", 1, asked("/b.cbz"))
     }
 
     @Test

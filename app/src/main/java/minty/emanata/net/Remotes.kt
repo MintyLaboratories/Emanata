@@ -12,6 +12,7 @@ import minty.emanata.catalog.Catalogs
 import minty.emanata.data.BookId
 import minty.emanata.util.Timing
 import java.io.File
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.nio.channels.Channels
 import kotlin.coroutines.CoroutineContext
@@ -531,9 +532,31 @@ object Remotes {
 
     /**
      * Opens the file at [path] as a stream read to its end, as a copy reads it: in growing
-     * runs from [STREAM_START_BYTES], the next fetched while one is read ([RemoteChannel]).
+     * runs from [STREAM_START_BYTES], the next fetched while one is read ([RemoteChannel]); one
+     * whose length is not told, as it comes ([stream]).
      */
-    fun wholeStream(path: String): InputStream = Channels.newInputStream(RemoteChannel(open(path), minBlock = STREAM_START_BYTES, toEnd = true))
+    fun wholeStream(path: String): InputStream = try {
+        Channels.newInputStream(RemoteChannel(open(path), minBlock = STREAM_START_BYTES, toEnd = true))
+    } catch (e: LengthUnknown) {
+        stream(path)
+    }
+
+    /** The file at [path] as its share sends it, from its start to its end: for one whose length is not told ([LengthUnknown]). Blocked as [call] blocks. */
+    fun stream(path: String): InputStream {
+        val id = idOf(path)
+        val input = Timing.span("share stream") { call(path) { fs -> asked { fs.stream(relOf(path)) } } }
+        return object : FilterInputStream(input) {
+            override fun read(): Int {
+                blockIfMetered(id!!)
+                return super.read()
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                blockIfMetered(id!!)
+                return super.read(b, off, len)
+            }
+        }
+    }
 
     /** The whole file at [path], asked for at once ([RemoteInput.readFully]); for small files such as loose images. */
     fun readBytes(path: String): ByteArray = open(path).use { input ->

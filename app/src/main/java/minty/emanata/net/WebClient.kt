@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.Closeable
+import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -211,6 +212,25 @@ class WebClient(
             val body = response.body ?: throw IOException("Empty answer")
             if (body.contentLength() > max) throw TooLong(max)
             block(Body(response.request.url, body.contentType()?.toString().orEmpty(), Capped(body.byteStream(), max, response.request.url)))
+        }
+    }
+
+    /**
+     * What [url] answers, as a stream of any length read as it comes. The server closes it itself
+     * at its end; one broken off before fails. Reading holds none of the turns requests take.
+     */
+    fun stream(url: HttpUrl): InputStream {
+        val answer = send(Request.Builder().url(url).header("Accept-Encoding", "identity")) {}
+        var kept = false
+        try {
+            if (!answer.response.isSuccessful) throw failure(answer.response)
+            val body = answer.response.body ?: throw IOException("Empty answer")
+            answer.kept()
+            return object : FilterInputStream(Capped(body.byteStream(), Long.MAX_VALUE, answer.response.request.url)) {
+                override fun close() = answer.close()
+            }.also { kept = true }
+        } finally {
+            if (!kept) answer.close()
         }
     }
 

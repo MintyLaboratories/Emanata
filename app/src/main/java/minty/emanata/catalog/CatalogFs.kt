@@ -2,6 +2,7 @@ package minty.emanata.catalog
 
 import minty.emanata.data.BookId
 import minty.emanata.net.HttpFile
+import minty.emanata.net.LengthUnknown
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFs
 import minty.emanata.net.RemoteInput
@@ -12,6 +13,7 @@ import minty.emanata.util.Hashes
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.io.IOException
+import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 
@@ -117,10 +119,19 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     override fun seekable(path: String): Boolean {
         fun known() = ranges[path] ?: rangesAtHome
         known()?.let { return it }
-        val file = openNow(path)
+        val file = try {
+            openNow(path)
+        } catch (e: LengthUnknown) {
+            // Sent whole, without a word of its length, though part of it was asked for.
+            val home = readable(path).original?.let(::addressOf)?.let { catalog.web.isHome(catalog.web.atHome(it)) } == true
+            if (home) rangesAtHome = false else ranges[path] = false
+            return false
+        }
         if (file.ranged == false) file.close() else opened.getAndSet(Triple(path, file, System.nanoTime()))?.second?.close()
         return known() ?: true
     }
+
+    override fun stream(path: String): InputStream = catalog.web.stream(addressOf(readable(path).original ?: throw missing(path)))
 
     override fun pages(path: String): RemotePages? {
         val book = readable(path)
@@ -161,7 +172,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
     /** The file at [address], [listed] bytes long when its server does not say (-1: not known, so it fails). */
     private fun file(address: String, path: String, listed: Long): HttpFile {
         val file = HttpFile(catalog.web, addressOf(address), path, keepsAddress = true, start = landed[address] ?: addressOf(address)) {
-            listed.takeIf { it >= 0 } ?: throw IOException("Length unknown: $path")
+            listed.takeIf { it >= 0 } ?: throw LengthUnknown(path)
         }
         if (landed.size >= MAX_LANDED) landed.clear()
         landed[address] = file.landed

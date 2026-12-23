@@ -22,6 +22,9 @@ class HttpAnswer(val call: Call, val response: Response, private val onKept: () 
     }
 }
 
+/** What opening a file throws when neither its answer nor its listing tells its length: it can only be read as a stream, to the end its server gives it. */
+class LengthUnknown(path: String) : IOException("Length unknown: $path")
+
 /**
  * A file open for reading. Opening asks for its first [HEAD_BYTES], which tells its
  * length and whether the server honors Range; with ranges, each read fetches what is

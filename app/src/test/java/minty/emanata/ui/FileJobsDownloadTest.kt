@@ -177,6 +177,21 @@ class FileJobsDownloadTest {
     }
 
     @Test
+    fun aFileWhoseLengthIsNotToldIsDownloadedToItsEnd() {
+        val zip = Fixtures.zipBytes(entry("1.jpg", image(1)), entry("2.jpg", ByteArray(3_000_000) { it.toByte() }))
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), about = 12)), Follows.BY_NAME)
+        serve(catalog)
+        web.on("books.example", "/a.cbz") { MockResponse().setChunkedBody(Buffer().write(zip), 9000).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY) }
+        assertTrue(download(CatalogShare.path("f", "a.cbz")) is FileWork.Outcome.Failed)
+        assertFalse(dir.exists())
+        web.on("books.example", "/a.cbz") { MockResponse().setChunkedBody(Buffer().write(zip), 9000) }
+        Remotes.retry(CatalogShare.ID)
+        assertTrue(download(CatalogShare.path("f", "a.cbz")) is FileWork.Outcome.Done)
+        assertArrayEquals(zip, File(dir, "a.cbz").readBytes())
+    }
+
+    @Test
     fun replaceKeepsWhatIsThereUntilTheNewOneIsWhole() {
         web.file("books.example", "/a.cbz", image(1), ranges = false)
         val catalog = FakeCatalog(web)

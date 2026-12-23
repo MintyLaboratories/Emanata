@@ -14,6 +14,7 @@ import minty.emanata.net.WebClient
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.PageSources
 import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
 import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -191,6 +192,25 @@ class OpdsCatalogTest {
         val id = BookIds.of(fileOf(list, "B1.cbz"))
         assertNotEquals(id, BookIds.of(fileOf(list, "B2.cbz")))
         assertEquals(id, BookIds.standIn(fileOf(list, "B1.cbz")))
+    }
+
+    @Test
+    fun aFileWhoseLengthIsNotToldIsStillReadAndFetched() {
+        // As Komga sends files of version 2.0: in chunks, whatever part is asked for.
+        for (i in 1..3) web.on("books.example", "/f/$i.cbz") { MockResponse().setChunkedBody(Buffer().write(zip(4, from = 10 * i)), 5000) }
+        server.pages("/p/1", 4, from = 10)
+        val list = series(server.book("urn:1", "B1", server.file("/f/1.cbz"), server.stream("/p/1/{pageNumber}")), server.book("urn:2", "B2", server.file("/f/2.cbz")), server.book("urn:3", "B3", server.file("/f/3.cbz")))
+        open(list, "B1.cbz").use { assertArrayEquals(image(13), it.pageBytes(3)) }
+        assertEquals(BookIds.standIn(fileOf(list, "B1.cbz")), BookIds.of(fileOf(list, "B1.cbz")))
+        assertEquals("asked for once to find out", 1, asked("/f/1.cbz"))
+        // Without pages of its own, it is fetched whole, and known by its contents then.
+        open(list, "B2.cbz").use { assertArrayEquals(image(23), it.pageBytes(3)) }
+        val copy = File(tmp.root, "copy.cbz").apply { writeBytes(zip(4, from = 20)) }
+        assertEquals(BookIds.of(copy), BookIds.of(fileOf(list, "B2.cbz")))
+        // Broken off, it is no book.
+        web.on("books.example", "/f/3.cbz") { MockResponse().setChunkedBody(Buffer().write(zip(4)), 5000).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY) }
+        assertThrows(RemoteException::class.java) { open(list, "B3.cbz") }
+        assertTrue(cacheDir.walkTopDown().none { it.name.endsWith(".part") })
     }
 
     @Test

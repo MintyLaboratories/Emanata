@@ -19,6 +19,9 @@ interface RemoteFs : Closeable {
     /** Opens the file [path] for reading at any position. */
     fun open(path: String): RemoteInput
 
+    /** Reads file [path] from its start to its end, one cut off failing: for one [open] fails for with [LengthUnknown]. */
+    fun stream(path: String): InputStream = throw LengthUnknown(path)
+
     /**
      * False when [path] can be read only front to back, so a read behind or far ahead
      * fetches it again from its start: books there are fetched whole instead.

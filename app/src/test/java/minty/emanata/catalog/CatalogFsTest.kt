@@ -249,8 +249,7 @@ class CatalogFsTest {
     fun aFileOfUnknownLengthIsNotCutAtItsListedSize() {
         web.on("books.example", "/a.cbt") { MockResponse().setChunkedBody(Buffer().write(ByteArray(200_000)), 4096) }
         keep(CatalogBook("a.cbt", "A", "a", url("/a.cbt"), about = 100_000))
-        assertThrows(IOException::class.java) { RemoteCache.fetch(remote("a.cbt"), cacheDir) }
-        assertEquals(0, RemoteCache.dirIn(cacheDir).list().orEmpty().size)
+        assertEquals(200_000L, RemoteCache.fetch(remote("a.cbt"), cacheDir).length())
     }
 
     @Test

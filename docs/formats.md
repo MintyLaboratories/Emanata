@@ -44,6 +44,10 @@ A RAR 5 file stored as a reference to an identical one ("Save identical files as
 
 A hard link (how tar stores a file's second name) reads as the file it names.
 
+### File names
+
+Names in a ZIP or TAR not marked as Unicode are read as UTF-8 where they all decode as it, else in the charset their characters fit best (`NameCharset`). An accented letter and the plain one after it also decode as one Chinese, Japanese or Korean character, so one or two of these among plain letters, and rare ones, count less than an accent.
+
 ## Page order
 
 Pages sort naturally per path component (`NaturalOrder`):

@@ -80,8 +80,10 @@ class PixelArtTest {
 
     @Test
     fun aLongPageScaledInStripsHasNoSeams() {
-        // Several strips on several threads, their edges amid lines.
-        val art = art(W, 1500)
+        // Several strips on several threads; four colors anywhere, so that a rule reads across every strip's edge.
+        val random = Random(4)
+        val colors = intArrayOf(Color.rgb(240, 200, 40), Color.rgb(200, 30, 60), Color.rgb(20, 40, 160), Color.rgb(230, 240, 250))
+        val art = page(W, 1500) { _, _ -> colors[random.nextInt(4)] }
         for ((k, scale) in listOf(1 to 2, 2 to 2)) {
             val page = blown(art, k)
             val out = PixelArt.scale(page, page.width * scale, page.height * scale, gray = false, threads = 4)

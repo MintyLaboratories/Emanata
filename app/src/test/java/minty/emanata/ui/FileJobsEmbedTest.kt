@@ -313,7 +313,7 @@ class FileJobsEmbedTest {
         assertEquals(false, first(File(tmp.root, "Book (repacked).cbz")))
     }
 
-    /** Stores a verdict for the seam after each page of [names] in [book] but the last. */
+    /** Stores a verdict for every seam between [names] in [book] but the last, which stays unchecked. */
     private fun storeSeams(book: File, names: List<String>) {
         val found = PageSeams.Found(names.size)
         for (i in 0 until names.size - 2) found.set(i, Verdict(Seam.MATCH, 0.8), Verdict(Seam.NO_MATCH, 0.4))

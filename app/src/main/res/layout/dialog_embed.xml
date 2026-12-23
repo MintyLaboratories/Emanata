@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Embed dialog: the book, its reading direction with where it was found, its cover and spread choices, and fields converted from ComicBookInfo. -->
+<!-- The Embed dialog: the book, its reading direction with where it was found, its thumbnail and spread choices, and fields converted from ComicBookInfo. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">

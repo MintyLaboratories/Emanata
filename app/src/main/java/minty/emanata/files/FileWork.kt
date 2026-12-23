@@ -31,8 +31,8 @@ object FileWork {
      * as they were, as they could not be made anew); [already] of those unchanged had it done
      * before, as their mark says. For Pack, the new files [keptBoth]: named anew, as their
      * name was taken. [infoKept] names the new files whose ComicInfo.xml could not be read,
-     * copied as it was. [onDevice] tells of books on shares whose new files went to the device;
-     * [originalsKept] names those left beside their new file, which could not be deleted.
+     * copied as it was. [onDevice] tells of books, and folders packed, on shares whose new files went
+     * to the device; [originalsKept] names those left beside their new file, which could not be deleted.
      */
     data class Summary(
         val saved: Long,

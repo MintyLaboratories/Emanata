@@ -2142,9 +2142,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun setup(src: PageSource) {
         val requested = intent.getIntExtra(EXTRA_PAGE, -1)
-        val id = bookId
-        val saved = id?.let { library.pageFor(it) } ?: 0
-        val start = startOf(src.pageCount, id)
+        val start = startOf(src.pageCount, bookId)
         // Used once: a later reopen sets it again, and anything else starts from history.
         intent.removeExtra(EXTRA_PAGE)
         currentIndex = start.page.coerceIn(0, src.pageCount - 1)
@@ -2173,17 +2171,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
         // Recorded on opening, so the library's "Recent" row follows at once.
         saveHistory()
-        if (start.ask) askStartPage(saved, src.pageCount)
+        if (start.ask) askStartPage(start.page, src.pageCount)
     }
 
     /**
      * Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked
-     * for (0 or more), else as its history says. For [KEPT_PAGE] it never asks, and a book
-     * left at its end starts over ([HistoryItem.place]).
+     * for (0 or more), else as its history says, one left at its end starting over
+     * ([HistoryItem.place]). For [KEPT_PAGE] it never asks.
      */
     private fun startOf(count: Int, id: BookId?, requested: Int = intent.getIntExtra(EXTRA_PAGE, -1)): ResumeMode.Start {
-        val item = id?.let { library.historyFor(it) }
-        val saved = (if (requested == KEPT_PAGE) item?.place else item?.page) ?: 0
+        val saved = id?.let { library.historyFor(it) }?.place ?: 0
         val start = prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
         return if (requested == KEPT_PAGE) start.copy(ask = false) else start
     }

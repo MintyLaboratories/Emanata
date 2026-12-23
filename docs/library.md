@@ -254,13 +254,13 @@ The model:
   - **Custom:** a library's Location, or any folder through **Other folder…**. A library picked here is followed when its Location changes.
   - A folder that is gone opens its nearest parent. A removed share opens the last folder seen.
 - **Resume reading at startup:** Ask (default), Yes or No.
-- As the app starts, Ask offers to reopen the book read last at its page.
+- As the app starts, Ask offers to reopen the book read last at its page, or at its first page when it was left on its last.
 - Ticking *Don't ask again* turns the answer into Yes or No.
 - A finished or dropped book is not offered.
 
 ### Opening a book
 
-Opening a book resumes at the last page unless it was finished and not left partway since, however it is opened: from the library, or from another app by path or `content://`.
+Opening a book resumes at the page you left it on, however it is opened: from the library, or from another app by path or `content://`. It starts over when it was finished and not left partway since, or was left on its last page.
 
 ### Files from other apps
 

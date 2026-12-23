@@ -898,7 +898,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * As the app starts, reopens the book read last where it was left, asking first unless
+     * As the app starts, reopens the book read last where it was left ([HistoryItem.place]), asking first unless
      * the setting says always: Yes / No, with "Don't ask again" making the answer the
      * setting ([ResumeMode.afterAnswer]). Nothing is offered for a finished or dropped book,
      * nor for one that is gone.
@@ -910,7 +910,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (library.isFinished(last.id) || library.isDropped(last.id) || Remotes.isOrphan(last.path)) return
         val file = Remotes.file(last.path, askNetwork = false)
         if (!file.exists()) return
-        val page = last.page.coerceAtLeast(0)
+        val page = last.place.coerceAtLeast(0)
         if (mode == ResumeMode.YES) {
             openViewer(file, page)
             return

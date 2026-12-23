@@ -162,4 +162,16 @@ class ListActivityStartupResumeTest {
         answer(offered()!!, yes = true)
         assertEquals(book.absolutePath, controller.opened().getStringExtra(ViewerActivity.EXTRA_PATH))
     }
+
+    @Test
+    fun aFinishedBookMarkedUnreadIsOfferedFromItsFirstPage() {
+        library.addHistory(library.historyFor(bookId(book))!!.copy(page = 9))
+        val asked = start()
+        val message = offered()!!.findViewById<TextView>(android.R.id.message)!!.text.toString()
+        assertEquals(book.name + "\n" + context.getString(R.string.resume_progress, 1, 10, 10), message)
+        answer(offered()!!, yes = true)
+        assertEquals(0, asked.opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+        prefs.startupResume = ResumeMode.YES
+        assertEquals(0, start().opened().getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
 }

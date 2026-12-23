@@ -210,7 +210,7 @@ class ViewerActivityCatalogTest {
         // The right to download was given since.
         web.file("books.example", "/a.cbz", Fixtures.zipBytes(*pages))
         Remotes.retry(CatalogShare.ID)
-        read { history()!!.let { it.id != standIn || it.time > before } }
+        read { history()?.let { it.id != standIn || it.time > before } == true }
         val now = history()!!
         assertNotEquals(standIn, now.id)
         assertEquals("it opens where it was left", 1, now.page)

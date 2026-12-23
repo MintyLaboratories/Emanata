@@ -22,6 +22,7 @@ import minty.emanata.reader.ScaleFilter
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.TallPages
 import minty.emanata.reader.TapZones
+import minty.emanata.theme.UiFont
 
 /**
  * Central settings access. Everything that must survive across chapters, screens
@@ -80,6 +81,11 @@ class Prefs(context: Context) {
     var pureBlack: Boolean
         get() = bool(KEY_PURE_BLACK, false)
         set(v) = put(KEY_PURE_BLACK, v)
+
+    /** The font the user picked for the app's text; null, none stored, leaves it to the device ([UiFont.of]). */
+    var uiFont: UiFont?
+        get() = UiFont.ofKey(sp.getString(KEY_UI_FONT, null))
+        set(v) = put(KEY_UI_FONT, v?.key)
 
     var localeTag: String
         get() = str(KEY_LOCALE, "system")
@@ -896,6 +902,7 @@ class Prefs(context: Context) {
         private const val KEY_THEME_BACKGROUNDS = "pref_theme_backgrounds"
         /** Not `pref_`: Reset all settings keeps the user's own themes. */
         const val KEY_THEME_CUSTOMS = "theme_customs"
+        const val KEY_UI_FONT = "pref_ui_font"
         private const val KEY_LOCALE = "pref_locale"
         private const val KEY_CHARSET = "pref_name_charset"
         private const val KEY_FULLSCREEN = "pref_fullscreen"
@@ -1039,7 +1046,7 @@ class Prefs(context: Context) {
         fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
 
         private val KNOWN_KEYS = setOf(
-            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
+            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_PURE_BLACK, KEY_UI_FONT, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
             KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,

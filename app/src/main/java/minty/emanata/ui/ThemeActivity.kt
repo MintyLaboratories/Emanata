@@ -288,6 +288,7 @@ class ThemeActivity : ThemedActivity() {
         val base = ThemeResources.inMode(this, dark)
         if (LiveTheme.supported) LiveTheme.loaderFor(this, colors)?.let { base.resources.addLoaders(it) }
         return ContextThemeWrapper(base, R.style.Theme_Emanata).apply {
+            uiFont.applyTo(theme)
             if (dark && prefs.pureBlack) theme.applyStyle(R.style.ThemeOverlay_Emanata_PureBlack, true)
         }
     }

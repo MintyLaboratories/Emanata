@@ -15,6 +15,14 @@
             app:key="pref_pure_black"
             app:summary="@string/pref_pure_black_desc"
             app:title="@string/pref_pure_black" />
+        <!-- Not persistent: until one is picked, the screen decides (Prefs.uiFont). -->
+        <ListPreference
+            app:entries="@array/ui_font_entries"
+            app:entryValues="@array/ui_font_values"
+            app:key="pref_ui_font"
+            app:persistent="false"
+            app:title="@string/pref_ui_font"
+            app:useSimpleSummaryProvider="true" />
         <ListPreference
             app:defaultValue="system"
             app:entries="@array/locale_entries"

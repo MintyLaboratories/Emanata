@@ -20,6 +20,7 @@ import com.google.android.material.tabs.TabLayout
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
 import minty.emanata.compact.OutputMarks
+import minty.emanata.compact.RebuildTargets
 import minty.emanata.data.BookIds
 import minty.emanata.data.FabAction
 import minty.emanata.data.Bookmark
@@ -56,7 +57,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 
 /** Selecting items, the selection bar's file operations, the Paste button, and the library following what they change. */
@@ -421,10 +424,18 @@ class ListActivityFileOpsTest {
             activity.bar(R.id.selection_more).performClick()
             activity.moreRow(MoreAction.COMPACT).performClick()
         }
-        // The search's end waits on the main thread, which these taps hold.
-        tap()
-        assertEquals(View.VISIBLE, spinner.visibility)
-        tap()
+        val release = CountDownLatch(1)
+        activity.rebuildTargets = { books, folders, stopped ->
+            release.await(10, TimeUnit.SECONDS)
+            RebuildTargets.of(books, folders, stopped)
+        }
+        try {
+            tap()
+            assertEquals(View.VISIBLE, spinner.visibility)
+            tap()
+        } finally {
+            release.countDown()
+        }
         awaitDialog("the folder searched and Compact asked")
         idle()
         assertEquals(View.GONE, spinner.visibility)

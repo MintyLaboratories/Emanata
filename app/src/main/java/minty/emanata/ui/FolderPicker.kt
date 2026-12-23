@@ -56,6 +56,20 @@ class FolderPicker(
         }
     }
 
+    /** Lists each library's Location (the device's first, then the shares'), handed to [onLibrary], then "Other folder…" to browse for one. */
+    fun showLibraries(onLibrary: (StorageRoot) -> Unit) {
+        val prefs = Prefs(context)
+        val libraries = roots.filter { it.kind == StorageRoot.Kind.DEVICE || it.kind == StorageRoot.Kind.SHARE }
+        val labels = libraries.map { root -> Crumbs.of(prefs.locationStart(root.path), roots).joinToString(" / ") { it.label } }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pref_startup_location)
+            .setItems((labels + context.getString(R.string.picker_other_folder)).toTypedArray()) { _, which ->
+                libraries.getOrNull(which)?.let(onLibrary) ?: browse(Remotes.file(roots.first().path))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
     /** Browses for a folder from [path] ([FolderBrowser]), without the favorites and roots first. */
     fun browseFrom(path: String) = browse(Remotes.file(path))
 

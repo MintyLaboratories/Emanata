@@ -2,9 +2,12 @@ package minty.emanata.data
 
 import android.app.Application
 import android.content.Context
+import android.os.Environment
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,14 +30,17 @@ class PrefsStartupTest {
     private fun ui() = context.getSharedPreferences("ui", Context.MODE_PRIVATE)
 
     @Test
-    fun defaultsToLastSeenOnBrowse() {
+    fun defaultsToTheDevicesLocationOnBrowse() {
         val prefs = Prefs(context)
-        assertEquals(StartupLocation.LAST, prefs.startupLocation)
+        assertEquals(StartupLocation.DEVICE, prefs.startupLocation)
+        // The settings screen writes the same default.
+        PreferenceManager.setDefaultValues(context, R.xml.settings, true)
+        assertEquals(StartupLocation.DEVICE, prefs.startupLocation)
         assertEquals(Prefs.TAB_BROWSE, prefs.startupTab)
     }
 
     @Test
-    fun startFoldersFollowAFolderMovedOrRenamed() {
+    fun locationsFollowAFolderMovedOrRenamed() {
         val prefs = Prefs(context)
         prefs.setStartupFolder("/net/s1/Series/Arc")
         prefs.setLocationStart("/net/s1", "/net/s1/Series/Arc")
@@ -51,7 +57,7 @@ class PrefsStartupTest {
     }
 
     @Test
-    fun eachLocationKeepsItsOwnStartFolder() {
+    fun eachLibraryKeepsItsOwnLocation() {
         val prefs = Prefs(context)
         assertEquals("/storage/emulated/0", prefs.locationStart("/storage/emulated/0"))
         prefs.setLocationStart("/storage/emulated/0", "/storage/emulated/0/Comics")
@@ -69,6 +75,25 @@ class PrefsStartupTest {
     }
 
     @Test
+    fun theDevicesLocationAndNameAreBackedUp() {
+        val prefs = Prefs(context)
+        val root = Environment.getExternalStorageDirectory().absolutePath
+        assertNull(prefs.deviceLocation)
+        assertNull(prefs.deviceName)
+        prefs.setLocationStart(root, "$root/Comics")
+        prefs.deviceName = " Slate "
+        assertEquals("$root/Comics", prefs.deviceLocation)
+        assertEquals("Slate", prefs.deviceName)
+        val saved = prefs.exportAll()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        prefs.importAll(saved)
+        assertEquals("$root/Comics", prefs.deviceLocation)
+        assertEquals("Slate", prefs.deviceName)
+        prefs.deviceName = "  "
+        assertNull(prefs.deviceName)
+    }
+
+    @Test
     fun theStartupResumeAsksByDefault() {
         assertEquals(ResumeMode.ASK, Prefs(context).startupResume)
     }
@@ -79,6 +104,42 @@ class PrefsStartupTest {
         prefs.setStartupFolder("/x")
         assertEquals(StartupLocation.CUSTOM, prefs.startupLocation)
         assertEquals("/x", prefs.startupPath)
+        assertNull(prefs.startupLibrary)
+    }
+
+    @Test
+    fun aStartupLibraryFollowsItsLocationWhileAFolderStays() {
+        val prefs = Prefs(context)
+        prefs.setStartupLibrary("/net/s1")
+        assertEquals(StartupLocation.CUSTOM, prefs.startupLocation)
+        assertEquals("/net/s1", prefs.startupPath)
+        prefs.setLocationStart("/net/s1", "/net/s1/Series")
+        assertEquals("/net/s1/Series", prefs.startupPath)
+        // The library's top picked as a folder stays the top.
+        prefs.setStartupFolder("/net/s1")
+        assertEquals("/net/s1", prefs.startupPath)
+        assertNull(prefs.startupLibrary)
+        prefs.setStartupLibrary("/net/s1")
+        assertEquals("/net/s1", prefs.exportAll()["pref_startup_library"])
+        assertNull(prefs.exportAll()["pref_startup_path"])
+    }
+
+    @Test
+    fun aRestoredStartupFolderOrLibraryReplacesTheOther() {
+        val prefs = Prefs(context)
+        prefs.setStartupFolder("/x")
+        val folder = prefs.exportAll()
+        prefs.setStartupLibrary("/net/s1")
+        val library = prefs.exportAll()
+        prefs.importAll(folder)
+        assertNull(prefs.startupLibrary)
+        assertEquals("/x", prefs.startupPath)
+        prefs.importAll(library)
+        assertEquals("/net/s1", prefs.startupPath)
+        assertNull(prefs.exportAll()["pref_startup_path"])
+        // A backup with neither leaves the choice alone.
+        prefs.importAll(mapOf("pref_startup_tab" to Prefs.TAB_HISTORY))
+        assertEquals("/net/s1", prefs.startupLibrary)
     }
 
     @Test

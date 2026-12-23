@@ -116,10 +116,22 @@ class ListActivityDocsTest {
         }
     }
 
-    /** Taps "Add from another app…" and answers the system's folder picker with the provider's folder. */
+    /** Taps "Add library…" and picks [kind] from what it offers. */
+    private fun addLibrary(kind: Int) {
+        sheetList().findViewById<View>(R.id.location_add).performClick()
+        idle()
+        val offer = ShadowDialog.getLatestDialog() as AlertDialog
+        val labels = (0 until offer.listView.adapter.count).map { offer.listView.adapter.getItem(it).toString() }
+        assertEquals(listOf("Network share…", "From another app…"), labels)
+        val at = labels.indexOf(context.getString(kind))
+        offer.listView.performItemClick(null, at, at.toLong())
+        idle()
+    }
+
+    /** Adds a folder from another app and answers the system's folder picker with the provider's folder. */
     private fun addFromAnotherApp(activity: ListActivity) {
         openSheet(activity)
-        sheetList().findViewById<View>(R.id.location_add_docs).performClick()
+        addLibrary(R.string.docs_add)
         idle()
         val asked = shadowOf(activity).nextStartedActivityForResult
         assertEquals(Intent.ACTION_OPEN_DOCUMENT_TREE, asked.intent.action)
@@ -235,7 +247,7 @@ class ListActivityDocsTest {
         val activity = launch()
         openSheet(activity)
         shadowOf(context).checkActivities(true)
-        sheetList().findViewById<View>(R.id.location_add_docs).performClick()
+        addLibrary(R.string.docs_add)
         idle()
         assertEquals(activity.getString(R.string.docs_no_picker), ShadowToast.getTextOfLatestToast())
         assertTrue(ShareStore(context).all().isEmpty())

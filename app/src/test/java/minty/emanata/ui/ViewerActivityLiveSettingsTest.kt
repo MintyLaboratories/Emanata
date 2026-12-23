@@ -4,6 +4,8 @@ import android.app.Application
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
 import android.os.Looper
 import android.os.SystemClock
@@ -11,16 +13,20 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.widget.ProgressBar
 import android.widget.SeekBar
+import androidx.core.view.WindowCompat
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.OfflineDownloads
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.Surround
 import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.NameCharset
@@ -119,6 +125,58 @@ class ViewerActivityLiveSettingsTest {
         change()
         start().resume()
         idle()
+    }
+
+    @Test
+    fun theSurroundChangesInPlace() {
+        val c = launch()
+        val viewer = c.get()
+        val root = viewer.findViewById<View>(R.id.viewer_root)
+        val progress = viewer.findViewById<ProgressBar>(R.id.viewer_progress)
+        val shown = viewer.pages()
+        val spinner = progress.indeterminateTintList
+        fun check(color: Int) {
+            assertEquals(color, (root.background as ColorDrawable).color)
+            assertEquals("the system bars' strips", color, (viewer.window.decorView.background as ColorDrawable).color)
+            val light = MaterialColors.isColorLight(color)
+            val bars = WindowCompat.getInsetsController(viewer.window, viewer.window.decorView)
+            assertEquals(light, bars.isAppearanceLightStatusBars)
+            assertEquals(light, bars.isAppearanceLightNavigationBars)
+            assertEquals(if (light) Color.BLACK else spinner?.defaultColor, progress.indeterminateTintList?.defaultColor)
+            assertEquals("the same pages", shown, viewer.pages())
+        }
+        check(Color.BLACK)
+        prefs.surround = Surround.WHITE
+        idle()
+        check(Color.WHITE)
+        c.away { prefs.surround = Surround.THEME }
+        check(MaterialColors.getColor(root, com.google.android.material.R.attr.colorSurface))
+        prefs.surround = Surround.BLACK
+        idle()
+        check(Color.BLACK)
+    }
+
+    @Test
+    fun pageColorsReachThePagesShownAndNewOnes() {
+        prefs.surround = Surround.PAGE
+        val viewer = launch().get()
+        fun colored() = (viewer.findViewById<ViewPager2>(R.id.viewer_pager).adapter as PageAdapter).pageColors
+        assertTrue(colored())
+        assertEquals("black until the page is there", Color.BLACK, (viewer.findViewById<View>(R.id.viewer_root).background as ColorDrawable).color)
+        val shown = viewer.pages()
+        prefs.surround = Surround.BLACK
+        idle()
+        assertFalse(colored())
+        prefs.surround = Surround.PAGE
+        idle()
+        assertTrue(colored())
+        assertEquals("the same pages", shown, viewer.pages())
+    }
+
+    @Test
+    fun aReaderOpenedWithAWhiteSurroundStartsWhite() {
+        prefs.surround = Surround.WHITE
+        assertEquals(Color.WHITE, (launch().get().findViewById<View>(R.id.viewer_root).background as ColorDrawable).color)
     }
 
     private fun descendants(v: View): List<View> =

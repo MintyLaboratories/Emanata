@@ -26,6 +26,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -397,6 +398,78 @@ class PageAdapter(
     private fun applyLook() {
         look = Look.of(filter, adjustments)
         images.forEach { it.look = look }
+        turnable.forEach(::fillAround)
+    }
+
+    /** In paged reading, fills the room around the pages with their own edges' colors ([PageSurround]). */
+    var pageColors = false
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value) {
+                for (holder in turnable) for (image in holder.images) {
+                    val bitmap = (image.drawable as? BitmapDrawable)?.bitmap ?: continue
+                    (image.detailSource as? SlotDetail)?.let { learnEdges(it.key, bitmap) }
+                }
+            } else {
+                edges.clear()
+            }
+            turnable.forEach(::fillAround)
+        }
+
+    /** The edge colors of the pages decoded, by [detailKey]: found once each. */
+    private val edges = HashMap<PageKey, PageSurround.Edges>()
+
+    /** Pages whose [edges] are being found. */
+    private val edging = HashSet<PageKey>()
+
+    /** True while any page's edge colors are being found. */
+    internal val findingEdges: Boolean get() = edging.isNotEmpty()
+
+    /** Finds the edge colors of [key]'s page, off the main thread, from [bitmap], made for it, unless known; the items showing it then fill with them. */
+    private fun learnEdges(key: PageKey, bitmap: Bitmap) {
+        if (!pageColors || mode != Mode.PAGED || released) return
+        val page = detailKey(key)
+        if (page in edges || !edging.add(page)) return
+        val chapter = strip.chapterOf(key.page)
+        scope.launch {
+            val found = try {
+                withContext(AppDispatchers.io) { runCatching { edgesOf(chapter.value.source, key.page - chapter.first, key, bitmap) }.getOrNull() }
+            } finally {
+                edging -= page
+            }
+            if (found == null || !pageColors) return@launch
+            edges[page] = found
+            turnable.forEach(::fillAround)
+        }
+    }
+
+    /**
+     * The edge colors of page [index] of [source] as [key] shows it: [bitmap]'s, or, while that
+     * is on the GPU, its small preview's, which is stored a moment after the decode; read back
+     * from the GPU only when none comes.
+     */
+    private suspend fun edgesOf(source: PageSource, index: Int, key: PageKey, bitmap: Bitmap): PageSurround.Edges {
+        if (!BitmapUtils.isHardware(bitmap)) return PageSurround.sample(bitmap)
+        val shown = key.target.copy(box = key.target.box ?: bounds[key.page]?.box)
+        for (wait in EDGE_WAITS_MS) {
+            previewOf(source, index, quick = false)?.let { return PageSurround.sample(previewPart(it, shown)) }
+            delay(wait)
+        }
+        val soft = BitmapUtils.readBack(bitmap)
+        return try {
+            PageSurround.sample(soft)
+        } finally {
+            soft.recycle()
+        }
+    }
+
+    /** Fills the room around [holder]'s pages as [pageColors] says, with the [edges] found so far. */
+    private fun fillAround(holder: PageHolder) {
+        val surround = holder.surround ?: return
+        surround.show(holder.images.indices.map { slot ->
+            if (!pageColors || holder.shown[slot] == NO_PAGE) null else (holder.images[slot].detailSource as? SlotDetail)?.let { edges[detailKey(it.key)] }
+        }, look)
     }
 
     internal class Pending(val key: PageKey, val standIn: CompletableDeferred<Bitmap?>) {
@@ -591,6 +664,9 @@ class PageAdapter(
 
         /** True where an image shows its page's small preview ([previewOf]), until anything better. */
         val rough = BooleanArray(images.size)
+
+        /** What fills the room around the pages in paged reading, with [pageColors]. */
+        internal val surround = if (turner == null) null else PageSurround(container as ViewGroup, images, joined).also { container.background = it }
     }
 
     override fun getItemCount(): Int = strip.itemCount
@@ -892,6 +968,7 @@ class PageAdapter(
             if (holder.images.size > 1) holder.images[slot].visibility = if (part == null) View.GONE else View.VISIBLE
             bindImage(holder, slot, part)
         }
+        fillAround(holder)
         // The first pages shown go first: reading ahead waits until they are measured and decoded.
         if (!shownOnce && (holder.decodes.any { it != null && it.deferred.isActive } || parts.any { it != null && it.page in measuring })) {
             prefetchFrom = position
@@ -966,6 +1043,7 @@ class PageAdapter(
             stopWaiting(holder, i)
             clearImage(holder, i)
         }
+        fillAround(holder)
     }
 
     /** An item scrolled off screen gives up its pages' full detail. */
@@ -1438,6 +1516,8 @@ class PageAdapter(
         }
         ReadProbes.current?.shown(image, key.page, exact = true)
         timing.done(image)
+        learnEdges(key, bitmap)
+        fillAround(holder)
     }
 
     /**
@@ -1453,6 +1533,8 @@ class PageAdapter(
         image.detailSource = slotDetail(holder, key, bitmap)
         holder.shown[slot] = key.code
         holder.rough[slot] = false
+        learnEdges(key, bitmap)
+        fillAround(holder)
         if (!exact) ReadProbes.current?.shown(image, key.page, exact = false)
     }
 
@@ -1480,6 +1562,7 @@ class PageAdapter(
         image.setFitMode(fitOf(pageOf[image] ?: NO_PAGE))
         holder.shown[slot] = NO_PAGE
         holder.rough[slot] = false
+        fillAround(holder)
         ReadProbes.current?.shown(image, pageOf[image] ?: NO_PAGE, exact = true)
     }
 
@@ -1580,6 +1663,8 @@ class PageAdapter(
                 if (pending[key] === entry) pending.remove(key)
                 if (BuildConfig.TRACES && error != null) Log.d(AHEAD_TAG, "page $pageIndex decode stopped")
                 if (error == null) {
+                    // A page read ahead slides in with its surround.
+                    cache.get(key)?.let { learnEdges(key, it) }
                     onLoaded?.invoke(pageIndex)
                     ReadProbes.current?.decoded(pageIndex)
                     // A page decoded afresh shows plain: it is processed again.
@@ -2253,6 +2338,9 @@ class PageAdapter(
 
         /** How long [PageAdapter.home] holds after the screen turns back, should no layout at it follow. */
         private const val HOME_WAIT_MS = 1_500L
+
+        /** How long to wait after each look for a page's stored preview before the next ([edgesOf]). */
+        private val EDGE_WAITS_MS = longArrayOf(50, 200, 600)
 
         /** Share of a screen a tall page scrolls by at a time ([scrollTall]). */
         const val TALL_STEP = 0.9f

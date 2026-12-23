@@ -314,6 +314,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Whether a folder can be written; tests stand in read-only ones. Blocking. */
     internal var canWrite: (File) -> Boolean = { it.canWrite() }
 
+    /** Finds the books in folders to rebuild ([RebuildTargets.of]); tests stand in a slow one. Blocking. */
+    internal var rebuildTargets: (List<File>, List<File>, () -> Boolean) -> List<String> = RebuildTargets::of
+
     /** A drive plugged in that the location picker has not shown yet. */
     private var pluggedDrive: String? = null
     private var mode = TAB_BROWSE
@@ -347,9 +350,19 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Search sits in the ⋮ menu, its toolbar button hidden. */
     private var searchInMenu = false
 
-    /** The search open before a recreate: its text and the site it searched (null: Files); opened again with the menu. */
+    /** The buttons the menu was built with ([onCreateOptionsMenu]). */
+    private var menuButtons: List<ToolbarButton> = emptyList()
+
+    /** Where the open search began: its tab, and in Browse its folder (null: none yet, the first opened is it). It closes anywhere else. */
+    private var searchedAt: Pair<Int, String?>? = null
+
+    /**
+     * The search open before a recreate or a rebuilt menu: its text, the site it searched (null:
+     * Files) and whether it was being typed in; opened again with the menu.
+     */
     private var searchToReopen: String? = null
     private var siteToReopen: String? = null
+    private var typingToReopen = false
 
     /** The library's search field, and the button at its start picking where it searches. */
     internal var searchView: SearchView? = null
@@ -474,7 +487,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
         stack.setLeftHanded(prefs.leftHanded)
         filterChip = findViewById(R.id.filter_chip)
-        calibration = CalibrationBanner(this, findViewById(R.id.calibration_banner)) {
+        calibration = CalibrationBanner(this, findViewById(R.id.calibration_banner), { startActivity(CalibrationScreenActivity.intent(this)) }) {
             hasWindowFocus() && hasStorageAccess() && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
         }
         filterChip.setOnClickListener { TabDialogFragment.show(this, TabDialogFragment.Kind.FILTER, tabName()) }
@@ -583,6 +596,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         restored = savedInstanceState
         searchToReopen = savedInstanceState?.getString(STATE_SEARCH)
         siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
+        typingToReopen = savedInstanceState?.getBoolean(STATE_SEARCH_TYPING) == true
+        if (savedInstanceState != null && searchToReopen != null) {
+            searchedAt = searchPlace(savedInstanceState.getInt(STATE_MODE), savedInstanceState.getString(STATE_DIR))
+        }
         // What another app hands in is shown on Browse, not on the startup tab; a
         // recreate restores the screen instead of handling it again.
         savedInstanceState?.let(backdrop::restore) ?: backdrop.handle(intent)
@@ -610,6 +627,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         if (searching) {
             outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
             searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
+            outState.putBoolean(STATE_SEARCH_TYPING, searchView?.hasFocus() == true)
         }
         backdrop.save(outState)
     }
@@ -617,6 +635,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     override fun onResume() {
         super.onResume()
         applyStatusBarSetting()
+        // A Location picked at first launch opens, whatever opened its screen.
+        if (prefs.locationPicked && started && hasStorageAccess()) {
+            prefs.locationPicked = false
+            loadDirectory(deviceStart())
+        }
         // A drive may have come or gone while stopped.
         val left = refreshRoots()
         showPluggedDrive()
@@ -880,6 +903,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun startDirectory(): File {
         val path = StartupLocation.resolve(
             choice = prefs.startupLocation,
+            device = prefs.deviceLocation,
             custom = prefs.startupPath,
             last = prefs.lastPath,
             shown = { LibraryOrder.favorites(this, prefs, roots).map { it.path } },
@@ -965,10 +989,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun locationName(path: String): String =
         StorageRoot.of(path, roots)?.name
             ?: Remotes.idOf(path)?.let { Remotes.share(it)?.name.orEmpty() }
-            ?: getString(R.string.root_device)
+            ?: StorageRoots.deviceName(this)
 
     /**
-     * Opens the device's start folder instead of [dir], whose share has not answered, saying
+     * Opens the device's Location instead of [dir], whose share has not answered, saying
      * so when [say], and goes on asking the share ([keepTrying]).
      */
     private fun startOnDevice(dir: RemoteFile, attempt: Deferred<Result<List<RemoteFile>>>, say: Boolean) {
@@ -1035,7 +1059,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             Snackbar.make(recycler, getString(refused, name), Snackbar.LENGTH_LONG).show()
             return
         }
-        // A start folder gone is said by browsing it.
+        // A Location gone is said by browsing it.
         Snackbar.make(recycler, getString(R.string.share_answering, name), Snackbar.LENGTH_LONG)
             .setAction(R.string.share_open) { loadDirectory(dir, prelisted = answer.getOrNull()) }
             .show()
@@ -1380,8 +1404,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Before showing tab [tab] (Browse at [dir]): covers still loading for another tab or
      * folder are dropped, so those of the view about to show come first, and the selection ends.
+     * A search open elsewhere closes; the tab or folder listed again keeps its own, and
+     * the first folder opened takes one begun before it.
      */
     private fun switchingTo(tab: Int, dir: File? = null) {
+        searchedAt?.let { (searched, folder) ->
+            if (searched != tab || (folder != null && folder != dir?.absolutePath)) closeSearch()
+            else searchedAt = searchPlace(tab, dir?.absolutePath)
+        }
         if (mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)) {
             adapter.cancelCovers()
             endSelection()
@@ -1920,11 +1950,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * Keeps a "Recent" row at the top of the browse list, pointing at the folder of
      * the last chapter that was read. Chapters are almost always just numbered, so
      * the folder name is what identifies the series — and tapping the row jumps
-     * straight back to it.
+     * straight back to it. That folder itself shows no row.
      */
     private fun updateRecentHeader() {
         val show = mode == TAB_BROWSE && query.isBlank()
-        val dir = if (show) RecentRow.folderOf(library.history()) else null
+        val dir = if (show) RecentRow.folderOf(library.history())?.takeIf { it != currentDir?.absolutePath } else null
+        // A row coming above a list at its top is scrolled into view with it.
+        val atTop = adapter.header == null && (recycler.findViewHolderForAdapterPosition(0)?.itemView?.top ?: -1) >= 0
         adapter.header = dir?.let {
             BookAdapter.Header(
                 title = getString(R.string.recent),
@@ -1933,6 +1965,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 onClick = { loadDirectory(Remotes.file(it)) }
             )
         }
+        if (atTop && dir != null) recycler.scrollToPosition(0)
         // Grid rows share the height the header and section headers leave.
         if (view.grid && view.rows > 0) updateCellSize()
     }
@@ -2763,7 +2796,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders) { !isActive } }.filter(keep)
+                    withContext(AppDispatchers.io) { rebuildTargets(books, folders) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }
@@ -3099,7 +3132,11 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /** Opens [file] at [page] in the reader; a large book on a share over a metered connection asks first ([LargeBookWarning]). */
-    private fun openViewer(file: File, page: Int) = LargeBookWarning.check(this, file, page)
+    private fun openViewer(file: File, page: Int) {
+        // Back from the book, an open search shows its results, not the keyboard.
+        if (searching) searchView?.clearFocus()
+        LargeBookWarning.check(this, file, page)
+    }
 
     override fun openConfirmed(path: String, page: Int) {
         val intent = Intent(this, ViewerActivity::class.java)
@@ -3312,7 +3349,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         super.onNewIntent(intent)
         setIntent(intent)
         backdrop.handle(intent)
-        handleIncoming(intent)?.let { loadDirectory(it) }
+        handleIncoming(intent)?.let {
+            closeSearch()
+            loadDirectory(it)
+        }
         handleDropDelete(intent)
     }
 
@@ -3336,11 +3376,28 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     // ------------------------------------------------------------------ menu
 
+    /** Rebuilding the menu closes an open search: its menu is updated in place, and rebuilt around it only for other toolbar buttons. */
+    override fun invalidateOptionsMenu() {
+        val menu = menu
+        if (!searching || menu == null) return super.invalidateOptionsMenu()
+        if (prefs.toolbarButtons.visible != menuButtons) {
+            searchToReopen = searchView?.query?.toString().orEmpty()
+            siteToReopen = searchSite?.name
+            typingToReopen = searchView?.hasFocus() == true
+            return super.invalidateOptionsMenu()
+        }
+        onPrepareOptionsMenu(menu)
+        // The sites may have changed in Settings: one no longer enabled gives way to the files.
+        val site = searchSite?.let { prefs.searchSites.enabled(it.name) }
+        if (site != searchSite || (searchPicker?.visibility == View.VISIBLE) == prefs.searchSites.enabled.isEmpty()) searchIn(site)
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.menu_list, menu)
         this.menu = menu
         searching = false
         val buttons = prefs.toolbarButtons.visible
+        menuButtons = buttons
         // Without its button, Search opens the same field from the menu, first in it (the XML items come after).
         searchInMenu = ToolbarButton.SEARCH !in buttons
         for ((order, button) in buttons.withIndex()) addToolbarButton(menu, button, order)
@@ -3349,16 +3406,30 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return true
     }
 
-    /** Opens the search the screen had before a recreate, with its text and target. */
+    /** [searchedAt] for a search on [tab], in folder [dir] when browsing. */
+    private fun searchPlace(tab: Int, dir: String?): Pair<Int, String?> = tab to dir.takeIf { tab == TAB_BROWSE }
+
+    /** Closes the search, one still waiting to open again too. */
+    private fun closeSearch() {
+        searchedAt = null
+        searchToReopen = null
+        menu?.findItem(R.id.menu_search)?.collapseActionView()
+    }
+
+    /** Opens the search the screen had before a recreate or a rebuilt menu, with its text and target; the keyboard only while it was typed in. */
     private fun reopenSearch(menu: Menu) {
         val text = searchToReopen ?: return
         val site = siteToReopen?.let { prefs.searchSites.enabled(it) }
         searchToReopen = null
         siteToReopen = null
         val item = menu.findItem(R.id.menu_search) ?: return
+        // Expanding takes the folder shown now, not yet the one searched before a recreate.
+        val place = searchedAt
         item.expandActionView()
+        if (place != null) searchedAt = place
         searchIn(site)
         searchView?.setQuery(text, false)
+        if (!typingToReopen) searchView?.clearFocus()
     }
 
     /** Adds [button] to the toolbar at [order] among the buttons; Search to the menu while [searchInMenu]. */
@@ -3385,6 +3456,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
                 searching = true
+                searchedAt = searchPlace(mode, currentDir?.absolutePath)
                 searchIn(null)
                 updateToolbarButtons()
                 return true
@@ -3392,6 +3464,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
             override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
                 searching = false
+                searchedAt = null
                 searchPopup?.dismiss()
                 updateToolbarButtons()
                 return true
@@ -3794,7 +3867,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override val locationRoots: List<StorageRoot> get() = roots
 
-    /** Opens [root] at its start folder ([Prefs.locationStart]); [loadDirectory] climbs out of one that is gone. */
+    /** Opens [root] at its Location ([Prefs.locationStart]); [loadDirectory] climbs out of one that is gone. */
     override fun onLocationPicked(root: StorageRoot) {
         Remotes.idOf(root.path)?.let { Remotes.retry(it) }
         loadDirectory(Remotes.file(prefs.locationStart(root.path)))
@@ -3802,6 +3875,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     override fun onSharesChanged() {
         refreshRoots()
+        // It may name what was renamed.
+        if (started && mode == TAB_BROWSE) updateRecentHeader()
         // Covers follow a share's "Load thumbnails".
         adapter.notifyDataSetChanged()
     }
@@ -3872,6 +3947,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private const val STATE_SELECTED = "selected"
         private const val STATE_SEARCH = "search"
         private const val STATE_SEARCH_SITE = "search_site"
+        private const val STATE_SEARCH_TYPING = "search_typing"
 
         /** How faint a button or ⋮ menu item the selection cannot use now shows. */
         private const val DISABLED_ALPHA = 0.38f

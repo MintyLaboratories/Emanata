@@ -56,6 +56,9 @@ class Look(val matrix: FloatArray?, val invert: Boolean, val adjustments: Adjust
     /** True when only the [matrix], if any, applies: no OKLab stage is needed. */
     val plain: Boolean get() = !invert && adjustments.neutral
 
+    /** The filter without the adjustments, an invert as an RGB one: all that shows where the GPU cannot run the look. */
+    fun filterAlone(): Look = Look(if (invert) Filters.matrix(Filters.INVERT) else matrix, false, Adjustments.NEUTRAL)
+
     /** The matrix's color rows as `[r, g, b, offset]` with the offset in 0..1, for R, G and B. */
     fun rows(): Array<FloatArray> {
         val m = matrix ?: IDENTITY

@@ -180,6 +180,12 @@
             app:showSeekBarValue="true"
             app:title="@string/pref_page_spacing" />
         <ListPreference
+            app:defaultValue="black"
+            app:entries="@array/surround_entries"
+            app:entryValues="@array/surround_values"
+            app:key="pref_surround"
+            app:title="@string/pref_surround" />
+        <ListPreference
             app:defaultValue="off"
             app:entries="@array/two_page_entries"
             app:entryValues="@array/two_page_values"
@@ -545,7 +551,7 @@
             app:title="@string/pref_startup_tab"
             app:useSimpleSummaryProvider="true" />
         <ListPreference
-            app:defaultValue="last"
+            app:defaultValue="device"
             app:entries="@array/startup_location_entries"
             app:entryValues="@array/startup_location_values"
             app:key="pref_startup_location"

@@ -543,6 +543,23 @@ class ZoomImageView @JvmOverloads constructor(
 
     private fun contentH(): Float = ownH()
 
+    /**
+     * Puts into [out] what the page covers of this view at its fitted scale, any zoom covering
+     * more; with a [follower], both pages. False without a page, and for a follower.
+     */
+    internal fun fittedRect(out: RectF): Boolean {
+        val w = contentW()
+        val h = contentH()
+        if (leader != null || w <= 0f || h <= 0f || width <= 0 || height <= 0) return false
+        val scale = if (fitMode == FitMode.STRETCH) 0f else fitScale(fitMode, w, h)
+        val shownW = if (scale == 0f) width.toFloat() else minOf(w * scale, width.toFloat())
+        val shownH = if (scale == 0f) height.toFloat() else minOf(h * scale, height.toFloat())
+        val left = (width - shownW) * alignX
+        val top = (height - shownH) / 2f
+        out.set(left, top, left + shownW, top + shownH)
+        return true
+    }
+
     /** Lays the [follower] out again after its page changed: fitted anew, unless zoomed in. */
     private fun partnerChanged() {
         if (zoomed) {

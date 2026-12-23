@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import android.view.View
+import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -127,6 +128,12 @@ class ViewerActivityRollOnTest {
         assertEquals(second.absolutePath, library.historyFor(b)?.path)
         assertEquals(first.absolutePath, library.pathOf(a))
         assertEquals(second.absolutePath, library.pathOf(b))
+    }
+
+    @Test
+    fun theToolbarNamesTheBookScrolledInto() {
+        val viewer = rollOn()
+        assertEquals("b", viewer.findViewById<Toolbar>(R.id.viewer_toolbar).title.toString())
     }
 
     @Test

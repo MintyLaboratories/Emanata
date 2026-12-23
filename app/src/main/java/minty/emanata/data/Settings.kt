@@ -117,6 +117,7 @@ data class ReaderSettings(
     val spreads: SpreadDisplay = SpreadDisplay.MERGE,
     val coverAlone: Boolean = true,
     val widePages: WidePages = WidePages.IMAGE,
+    val surround: Surround = Surround.BLACK,
     /** Which way a wide page's picture is turned ([WidePages.IMAGE]). */
     val leftHanded: Boolean = false,
     val joinSpreads: Boolean = true,
@@ -166,6 +167,7 @@ data class ReaderSettings(
             spreads = p.spreads,
             coverAlone = p.coverAlone,
             widePages = p.widePages,
+            surround = p.surround,
             leftHanded = p.leftHanded,
             joinSpreads = p.joinSpreads,
             hideTags = p.hideScannerTags,

@@ -16,12 +16,14 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.StartupLocation
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteException
@@ -56,7 +58,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import javax.crypto.spec.SecretKeySpec
 
-/** Each location opens at its own start folder; a startup folder on a share slow to answer is waited for, or gives way to the device's. */
+/** Each library opens at its own Location; a startup folder on a share slow to answer is waited for, or gives way to the device's. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [29])
 class ListActivityStartFolderTest {
@@ -79,6 +81,7 @@ class ListActivityStartFolderTest {
         for (name in listOf("ui", "library", "favorite_kinds", "shares")) context.getSharedPreferences(name, 0).edit().clear().commit()
         prefs = Prefs(context)
         prefs.startupResume = ResumeMode.NO
+        prefs.startupLocation = StartupLocation.LAST
         device = Environment.getExternalStorageDirectory()
         comics = File(device, "Comics").apply { mkdirs() }
         File(device, "attic").mkdirs()
@@ -190,7 +193,7 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun theDeviceOpensAtItsStartFolder() {
+    fun theDeviceOpensAtItsLocation() {
         prefs.setLocationStart(device.absolutePath, comics.absolutePath)
         val activity = launch()
         location(activity, "Device").performClick()
@@ -199,7 +202,50 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun aDeviceStartFolderNowGoneSaysSoRatherThanEmpty() {
+    fun aSearchOpenedBeforeTheFirstFolderStaysThereAndClosesInTheNext() {
+        prefs.lastPath = "/net/s1"
+        fake.slow = CountDownLatch(1)
+        val screen = startWaiting()
+        val attempt = screen.get().attempt()
+        fun search() = screen.get().findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_search)
+        search().expandActionView()
+        screen.get().searchView!!.setQuery("loose", false)
+        fake.slow!!.countDown()
+        answered(attempt)
+        screen.get().awaitListed()
+        idleUntil("the search's results") { screen.get().titles() == listOf("Loose.cbz") }
+        assertTrue(search().isActionViewExpanded)
+        location(screen.get(), "Device").performClick()
+        screen.get().awaitListed()
+        assertFalse(search().isActionViewExpanded)
+        assertEquals(listOf("attic", "Comics"), screen.get().titles())
+    }
+
+    @Test
+    fun aSearchWhoseFolderWentDuringARecreateClosesInTheStartupFolder() {
+        val screen = start()
+        screen.get().awaitListed()
+        fun search() = screen.get().findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_search)
+        search().expandActionView()
+        screen.get().searchView!!.setQuery("nothing", false)
+        File(device, "attic").delete()
+        prefs.setStartupFolder("/net/s1")
+        fake.slow = CountDownLatch(1)
+        screen.recreate()
+        idleUntil("the startup share asked") { startup(screen.get()).attempt != null }
+        idle()
+        assertTrue("open again before any folder", search().isActionViewExpanded)
+        val attempt = screen.get().attempt()
+        fake.slow!!.countDown()
+        answered(attempt)
+        screen.get().awaitListed()
+        assertEquals(listOf("Share A"), screen.get().crumbs())
+        assertFalse(search().isActionViewExpanded)
+        assertEquals(listOf("Series", "Loose.cbz"), screen.get().titles())
+    }
+
+    @Test
+    fun aDeviceLocationNowGoneSaysSoRatherThanEmpty() {
         prefs.setLocationStart(device.absolutePath, comics.absolutePath)
         prefs.lastPath = null
         comics.delete()
@@ -216,7 +262,7 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun aShareOpensAtItsStartFolder() {
+    fun aShareOpensAtItsLocation() {
         prefs.setLocationStart("/net/s1", "/net/s1/Series")
         val activity = launch()
         location(activity, "Share A").performClick()
@@ -226,12 +272,12 @@ class ListActivityStartFolderTest {
     }
 
     @Test
-    fun theStartFolderIsPickedFromTheLocationsLongPress() {
+    fun aLibrarysLocationIsPickedByLongPressAndClearedAtItsTop() {
         val activity = launch()
         location(activity, "Device").performLongClick()
         idle()
         val menu = ShadowDialog.getLatestDialog() as AlertDialog
-        assertEquals(activity.getString(R.string.location_start_folder), menu.listView.adapter.getItem(0).toString())
+        assertEquals(listOf("Location…", "Rename…"), menu.items())
         shadowOf(menu.listView).performItemClick(0)
         // The folders of the device's top; into Comics, then OK.
         val picker = dialogAfter("the device's folders", menu)
@@ -248,10 +294,69 @@ class ListActivityStartFolderTest {
         picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         idle()
         assertEquals(comics.absolutePath, prefs.locationStart(device.absolutePath))
+        assertEquals("Opens at Device / Comics", ShadowToast.getTextOfLatestToast())
+        // The menu names it now, and choosing the top clears it.
+        (sheet().first { it.findViewById<TextView>(R.id.location_name).text == "Device" }).performLongClick()
+        idle()
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        assertEquals("Location: Comics", again.items().first())
+        shadowOf(again.listView).performItemClick(0)
+        val second = dialogAfter("the Location's folders", again)
+        val shownNow = second.findViewById<CrumbBar>(R.id.picker_crumbs)!!
+        idleUntil("the folders in Comics again") { shownNow.crumbs.map { it.label } == listOf("Storage", "Comics") }
+        second.findViewById<View>(R.id.picker_home)!!.performClick()
+        idleUntil("the device's top") { shownNow.crumbs.map { it.label } == listOf("Storage") }
+        second.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertNull(prefs.deviceLocation)
+    }
+
+    private fun AlertDialog.items() = (0 until listView.adapter.count).map { listView.adapter.getItem(it).toString() }
+
+    /** The rows of the Locations sheet open now. */
+    private fun sheet(): List<View> {
+        val list = ShadowDialog.getShownDialogs().last { it.isShowing && it.findViewById<View>(R.id.locations_list) != null }
+            .findViewById<LinearLayout>(R.id.locations_list)
+        return (0 until list.childCount).map { list.getChildAt(it) }
     }
 
     @Test
-    fun anUnreachableShareKeepsItsStartFolderAndSaysWhy() {
+    fun theDeviceIsRenamedEverywhereAndABlankNameRestoresIt() {
+        val book = File(device, "One.cbz").apply { writeBytes(ByteArray(10)) }
+        Library(context).addHistory(HistoryItem(book.absolutePath, book.name, 3, 20, 1L, bookId(book)))
+        prefs.lastPath = comics.absolutePath
+        val activity = launch()
+        fun subtitle() = activity.findViewById<RecyclerView>(R.id.recycler).let { (it.adapter as BookAdapter).header?.subtitle }
+        fun rename(to: String, now: String) {
+            location(activity, now).performLongClick()
+            idle()
+            val menu = ShadowDialog.getLatestDialog() as AlertDialog
+            shadowOf(menu.listView).performItemClick(1)
+            idle()
+            val ask = ShadowDialog.getLatestDialog() as AlertDialog
+            val input = ask.findViewById<TextView>(R.id.location_name)!!
+            assertEquals("Device", input.hint.toString())
+            assertEquals(if (now == "Device") "" else now, input.text.toString())
+            input.text = to
+            ask.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+            idle()
+        }
+        assertEquals("Device", subtitle())
+        rename(" Slate ", now = "Device")
+        assertEquals(listOf("Slate", "Comics"), activity.crumbs())
+        assertEquals("Slate", sheet().first().findViewById<TextView>(R.id.location_name).text.toString())
+        assertEquals("Slate", subtitle())
+        assertEquals("Slate / Comics", FolderPicker.describe(context, comics.absolutePath).toString())
+        ShadowDialog.getShownDialogs().last { it.isShowing }.dismiss()
+        idle()
+        rename("  ", now = "Slate")
+        assertNull(prefs.deviceName)
+        assertEquals(listOf("Device", "Comics"), activity.crumbs())
+        assertEquals("Device", subtitle())
+    }
+
+    @Test
+    fun anUnreachableShareKeepsItsLocationAndSaysWhy() {
         prefs.setLocationStart("/net/s1", "/net/s1/Series")
         val activity = launch()
         fake.offline = true
@@ -260,8 +365,8 @@ class ListActivityStartFolderTest {
         val menu = ShadowDialog.getLatestDialog() as AlertDialog
         ShadowToast.reset()
         shadowOf(menu.listView).performItemClick(1)
-        // The picker shows the start folder empty, saying why; Cancel keeps it.
-        val picker = dialogAfter("the share's start folder", menu)
+        // The picker shows the Location empty, saying why; Cancel keeps it.
+        val picker = dialogAfter("the share's Location", menu)
         val empty = picker.findViewById<TextView>(R.id.picker_empty)!!
         assertEquals(activity.getString(R.string.share_unreachable_named, "Share A"), empty.text.toString())
         assertEquals(View.VISIBLE, empty.visibility)
@@ -281,6 +386,28 @@ class ListActivityStartFolderTest {
 
     /** Moves the main thread's clock on by [ms], running what falls due. */
     private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test
+    fun aSharePickedAsTheStartupLibraryIsWaitedForThenOpensAtItsLocation() {
+        prefs.setLocationStart("/net/s1", "/net/s1/Series")
+        prefs.setStartupLibrary("/net/s1")
+        fake.slow = CountDownLatch(1)
+        val activity = startWaiting().get()
+        val attempt = activity.attempt()
+        idleFor(ListActivity.SHARE_DIALOG_MS + 100)
+        assertTrue(waitDialog(activity) != null)
+        fake.slow!!.countDown()
+        answered(attempt)
+        activity.awaitListed()
+        assertEquals(listOf("Share A", "Series"), activity.crumbs())
+    }
+
+    @Test
+    fun aStartupLibraryWhoseShareIsGoneOpensTheLastFolderSeen() {
+        prefs.setStartupLibrary("/net/s1")
+        Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        assertEquals(listOf("Device", "attic"), launch().crumbs())
+    }
 
     @Test
     fun aStartupShareSlowToAnswerAsksToWaitThenWaitsTheWholeTimeout() {

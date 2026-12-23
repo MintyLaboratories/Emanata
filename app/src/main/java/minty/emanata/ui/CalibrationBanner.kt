@@ -17,6 +17,8 @@ import minty.emanata.reader.DeviceReadings
 class CalibrationBanner(
     private val activity: Activity,
     private val banner: View,
+    /** Opens the calibration screen. */
+    private val open: () -> Unit,
     private val ready: () -> Boolean
 ) {
     private val control: CalibrationControl get() = CalibrationScreenActivity.control
@@ -27,7 +29,7 @@ class CalibrationBanner(
     init {
         banner.findViewById<View>(R.id.calibration_banner_start).setOnClickListener {
             banner.visibility = View.GONE
-            activity.startActivity(CalibrationScreenActivity.intent(activity))
+            open()
         }
         banner.findViewById<View>(R.id.calibration_banner_later).setOnClickListener {
             control.decline()
@@ -54,7 +56,7 @@ class CalibrationBanner(
         val offer = control.offer(readings().saverOn)
         if (offer == CalibrationOffer.SCREEN && ready()) {
             control.shown()
-            activity.startActivity(CalibrationScreenActivity.intent(activity))
+            open()
         }
         if (offer == CalibrationOffer.BANNER) text.text = activity.getString(R.string.calibration_banner, control.estimateSeconds())
         banner.visibility = if (offer == CalibrationOffer.BANNER) View.VISIBLE else View.GONE

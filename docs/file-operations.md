@@ -245,7 +245,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and start folders follow a folder moved or renamed.
+- Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
 - A deleted item's favorites, history and bookmarks go with it.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless an identical copy elsewhere keeps them.
 
@@ -487,9 +487,15 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 ```
 
 - `dir`: `ltr`, `rtl` or `ttb`; `from`: `book`, `folder` or `detected`; a direction without `vetted="true"` is unconfirmed.
-- `first`: the book's own **First page alone (this book)**, `alone` or `paired`; absent when the book follows the setting. Kept only while the pages hash matches.
+- `first`: the book's own **First page alone (this book)**, `alone` or `paired`; absent when the book follows the setting, and when the file starts with a hidden page (the choice is for the first page shown). Kept only while the pages hash matches.
 - Pages are named by their entry names. `em:Img` gives the byte size of each page another record names; `em:Pair`'s `b` is the page after `a` when written. `em:Seam` holds a seam check's verdicts, reading left to right and right to left.
 - `pages`: XXH3-64 (seed 0), as 16 lowercase hex digits, of the book's pages in natural order of their paths, each written as its path in UTF-8, NUL, its uncompressed size in decimal, NUL, its CRC-32 in decimal, NUL. All of it comes from the archive's directory.
+- That natural order is fixed per `v` too:
+  - Paths compare folder by folder (`/` and `\` both separate), a shorter path before a longer one it starts.
+  - File names compare without their extension first (`x-156.jpg` before `x-156-157.jpg`), then by it.
+  - Runs of the digits 0-9 compare as numbers, leading zeros ignored (`9` before `10`).
+  - Other characters compare by UTF-16 code unit, lowercased, after NFC (`a` before `B`); a name that ends first comes first.
+  - Paths equal by all of this compare as they are, by UTF-16 code unit.
 - Which entries are pages is fixed per `v`: an image or archive extension, not empty, not hidden nor under a hidden or `__MACOSX` folder. `v="1"`: `jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `avif`, `heic`, `heif`, `jxl`, `tif`, `tiff`, `zip`, `cbz`, `rar`, `cbr`, `7z`, `cb7`, `tar`, `cbt`; `v="2"` adds `jp2`, `j2k`, `jpx`.
 - So recompressing the archive, storing its entries in another order, or editing its ComicInfo.xml, comment or other files leaves the data whole. Changing, renaming, adding or removing a page breaks the binding: then a page's data holds only while its name and byte size still match, pairs and seams only while both pages match and stay next to each other, and the direction always. Two pages of the same size swapped pass this check.
 - Without CRC-32s (TAR, and RAR or 7z as read today) the name and size check always decides.

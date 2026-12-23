@@ -767,9 +767,9 @@ internal class FileJobs(
     private fun stamp() = Compactor.Stamp("Emanata " + BuildConfig.VERSION_NAME, LocalDate.now().toString())
 
     /**
-     * The seam verdicts stored for [book] whose pages are [names] (book order, none hidden),
-     * between each page and the next, both directions checked; none when they were stored for
-     * another page list. Blocking.
+     * The seam verdicts stored for [book] whose pages are [names] (book order, hidden ones
+     * included), between each page and the next, both directions checked; none when they were
+     * stored for another page list, as while some pages are hidden. Blocking.
      */
     private fun knownSeams(book: File, names: List<String>): List<EmanataData.Seam> {
         val found = runCatching { PageSeams(PageSeams.dirIn(app.cacheDir)).read(PreviewStore.bookId(book), names) }.getOrNull() ?: return emptyList()
@@ -891,7 +891,7 @@ internal class FileJobs(
         return items.size
     }
 
-    /** Re-points everything kept for [old] and inside it to [new]: the library, start folders and the picks waiting. */
+    /** Re-points everything kept for [old] and inside it to [new]: the library, the Locations and the picks waiting. */
     private fun followMove(old: String, new: String) {
         library.replacePath(old, new)
         prefs.followPath(old, new)

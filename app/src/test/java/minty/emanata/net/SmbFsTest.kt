@@ -4,6 +4,7 @@ import minty.emanata.testing.Waits
 import minty.emanata.testing.awaitUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -146,6 +147,24 @@ class SmbFsTest {
                 socket.close()
                 awaitUntil("the listing to fail") { !listing.isAlive }
                 assertTrue("failed with ${failure.get()}", failure.get() is RemoteException)
+            }
+        } finally {
+            Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS
+        }
+    }
+
+    @Test(timeout = Waits.LIVENESS_MS)
+    fun aConnectionTheServerEndedIsMadeAnewAtOnce() {
+        // Outlasts the test's timeout: waiting for an answer on the ended connection fails the test.
+        Remotes.answerMs = Waits.LIVENESS_MS * 2
+        try {
+            FakeSmbServer(listOf(FakeSmbServer.SMB_2_1), sessions = { FakeSmbServer.Answer() }).use { server ->
+                val fs = SmbFs(share(server.port))
+                assertNull(fs.stat("probe"))
+                server.hangUp()
+                assertNull(fs.stat("probe"))
+                assertEquals(2, server.connections.get())
+                fs.close()
             }
         } finally {
             Remotes.answerMs = Remotes.DEFAULT_ANSWER_MS

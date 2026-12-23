@@ -15,7 +15,6 @@ import com.hierynomus.mssmb2.SMBApiException
 import com.hierynomus.mssmb2.messages.SMB2Echo
 import com.hierynomus.mssmb2.messages.SMB2ReadRequest
 import com.hierynomus.mssmb2.messages.SMB2ReadResponse
-import com.hierynomus.protocol.commons.socket.ProxySocketFactory
 import com.hierynomus.security.bc.BCSecurityProvider
 import com.hierynomus.smbj.SMBClient
 import com.hierynomus.smbj.SmbConfig
@@ -988,10 +987,11 @@ class SmbFs(private val share: Share) : RemoteFs {
                 .withSecurityProvider(BCSecurityProvider())
                 // SPNEGO/Kerberos needs javax.security.auth.kerberos and org.ietf.jgss, absent on Android.
                 .withAuthenticators(NtlmAuthenticator.Factory())
-                .withSocketFactory(ProxySocketFactory(answerMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()))
+                .withSocketFactory(EndingSockets(answerMs.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()))
                 .withTimeout(answerMs, TimeUnit.MILLISECONDS)
                 // No socket timeout: SMBJ's reader would take a quiet connection for a dead one
-                // and drop it; answers are timed per request, and echoes find a dead link.
+                // and drop it; answers are timed per request, echoes find a dead link, and one the
+                // server ended closes itself.
                 .withSoTimeout(0, TimeUnit.SECONDS)
                 .withSigningRequired(false)
                 .withEncryptData(false)

@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.testing.Waits
 import java.io.DataInputStream
 import java.io.EOFException
 import java.net.InetAddress
@@ -9,6 +10,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
@@ -20,7 +23,8 @@ import kotlin.concurrent.thread
  * says, connects [share] for the users [trees] lets in, and answers every file open
  * "not found". It negotiates with [securityMode] (1 signing enabled, 3 required), yet
  * nothing is signed or checked: it tells how a client gets through sign-in, not whether
- * its keys are right. [events] lists what happened, in order.
+ * its keys are right. [events] lists what happened, in order. [hangUp] ends connections as a
+ * server going away does behind a link that hides it.
  */
 internal class FakeSmbServer(
     private val dialects: List<Int>,
@@ -37,6 +41,9 @@ internal class FakeSmbServer(
     val connections = AtomicInteger()
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val sockets = CopyOnWriteArrayList<Socket>()
+
+    /** The connections hung up on ([hangUp]), each open until the client is heard from on it. */
+    private val hungUp = ConcurrentHashMap<Socket, CountDownLatch>()
     private val nextSession = AtomicLong(0x1000)
     private val nextTree = AtomicInteger(1)
 
@@ -63,6 +70,18 @@ internal class FakeSmbServer(
         sockets.forEach { runCatching { it.close() } }
     }
 
+    /**
+     * Ends the server's side of every connection now open: the client reads the end of the
+     * stream, while what it sends is taken and never answered, nor refused with a reset.
+     * Returns once each client sent something after that or closed its side.
+     */
+    fun hangUp() {
+        val now = sockets.filter { !it.isClosed }.associateWith { CountDownLatch(1) }
+        hungUp += now
+        now.keys.forEach { it.shutdownOutput() }
+        for (heard in now.values) check(heard.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)) { "The client did not notice the hang-up" }
+    }
+
     private fun serve(socket: Socket) {
         val input = DataInputStream(socket.getInputStream())
         val output = socket.getOutputStream()
@@ -71,6 +90,10 @@ internal class FakeSmbServer(
                 val frame = input.readInt()
                 val data = ByteArray(frame and 0xFFFFFF)
                 input.readFully(data)
+                hungUp[socket]?.let {
+                    it.countDown()
+                    continue
+                }
                 val reply = answer(ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)) ?: break
                 val out = ByteBuffer.allocate(4 + reply.size).order(ByteOrder.BIG_ENDIAN).putInt(reply.size).put(reply)
                 output.write(out.array())
@@ -80,6 +103,7 @@ internal class FakeSmbServer(
         } catch (_: java.io.IOException) {
         } finally {
             runCatching { socket.close() }
+            hungUp[socket]?.countDown()
         }
     }
 

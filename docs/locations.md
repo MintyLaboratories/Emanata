@@ -144,7 +144,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 
 - A connection stays signed in for 10 minutes unused, or 30 while a book on it is open.
 - It is echoed every 2 minutes so the server and network keep it.
-- A connection that dropped is made again silently.
+- A connection that dropped, or that the server ended (as when it restarts), is made again silently.
 - Coming back to a share within that time signs in no more.
 
 ### Passwords and backups

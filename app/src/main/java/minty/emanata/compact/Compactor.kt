@@ -266,6 +266,7 @@ class Compactor(
         val all = reader.entries
         // Taken now: in place, the book goes or is replaced. A folder's is its newest file's.
         val time = if (book.isDirectory) all.maxOfOrNull { e -> reader.looseFile(e)?.lastModified() ?: 0L } ?: 0L else book.lastModified()
+        val comment = sourceComment(book)
         val before = if (book.isDirectory) all.sumOf { it.size.coerceAtLeast(0) } else book.length()
         if (all.any { Formats.isArchiveName(it.path) && !FlatNames.isJunk(it.path) }) return Result.Unchanged(Why.NESTED)
         val kept = all.filter { !FlatNames.isJunk(it.path) || (request.dotFolders && FlatNames.inDotFolder(it.path)) }
@@ -314,7 +315,7 @@ class Compactor(
             val moves = PageMoves.of(oldKeys.mapIndexed { i, n -> n ?: "\u0000$i" }, newPages)
             val pieces = converted.toMutableList()
             val made = NewPages(newPages, newOrder.map { i -> converted[i].let { if (it.width > 0 && it.height > 0) intArrayOf(it.width, it.height) else null } }, newOrder.map { converted[it].sides })
-            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, sourceComment(book), work, made)
+            val info = withComicInfo(request, names, pieces, files, newOrder, pages, all, comment, work, made)
             val written = info.order.map { names[it] }
             val writtenPieces = info.order.map { pieces[it] }
             val out = partIn(dir, book.name)

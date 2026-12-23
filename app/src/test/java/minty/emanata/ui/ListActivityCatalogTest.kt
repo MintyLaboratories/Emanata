@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
@@ -30,6 +31,7 @@ import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -89,6 +91,17 @@ class ListActivityCatalogTest {
     private fun ListActivity.recycler() = findViewById<RecyclerView>(R.id.recycler).apply {
         measure(0, 0)
         layout(0, 0, 1000, 2000)
+    }
+
+    @Test
+    fun nothingThatChangesItsFileIsOffered() {
+        val activity = launch()
+        activity.recycler().findViewHolderForAdapterPosition((activity.recycler().adapter as BookAdapter).positionOf(path))!!.itemView.performLongClick()
+        activity.settle()
+        fun on(id: Int) = activity.findViewById<View>(id).isEnabled
+        assertEquals(listOf(false, false, false), listOf(R.id.selection_move, R.id.selection_delete, R.id.selection_rename).map(::on))
+        assertEquals(listOf(true, true), listOf(R.id.selection_copy, R.id.selection_share).map(::on))
+        assertFalse(DropDialog.mayDelete(context, path, emptyList()))
     }
 
     @Test

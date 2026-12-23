@@ -2186,6 +2186,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         bookmarks = mode == TAB_BOOKMARKS,
         entries = selection.entries,
         changeable = ::canChangeFiles,
+        copyable = ::canCopy,
         shareable = ::canShare,
         more = moreItems()
     )
@@ -2809,7 +2810,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * True when [entry] is what Compact and Make compatible take, on the device or a share:
      * a changeable archive, or a folder, which gives every book inside it.
      */
-    private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canChangeFiles(entry)
+    private fun canRebuild(entry: BookEntry): Boolean = (entry.isDir || Formats.isArchiveName(entry.name)) && canCopy(entry)
 
     /** True when [entry] is what Embed metadata and Upscale take: as [canRebuild], on the device only. */
     private fun canEmbed(entry: BookEntry): Boolean = !Remotes.isRemote(entry.path) && canRebuild(entry)
@@ -2875,7 +2876,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** True when [entry] can be shared: a file or folder that can be changed, or in Bookmarks a book still there. */
     private fun canShare(entry: BookEntry): Boolean {
         if (entry.presence == Presence.MISSING) return false
-        if (mode != TAB_BOOKMARKS) return canChangeFiles(entry)
+        if (mode != TAB_BOOKMARKS) return canCopy(entry)
         if (Remotes.isRemote(entry.path)) return !Remotes.isOrphan(entry.path)
         return isThere(entry)
     }
@@ -2887,11 +2888,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun isThere(entry: BookEntry): Boolean = mode == TAB_BROWSE || present.getOrPut(entry.path) { entry.file.exists() }
 
+    /** True when [entry] can be renamed, deleted and moved: as [canCopy], but nothing in an online catalog. */
+    private fun canChangeFiles(entry: BookEntry): Boolean = !Remotes.isCatalog(entry.path) && canCopy(entry)
+
     /**
-     * True when [entry] can be renamed, deleted, moved and copied: a file or folder on the
-     * device or a share, listed in Browse, Favorites or History, never a location itself.
+     * True when [entry] can be copied: a file or folder on the device or a share, listed in
+     * Browse, Favorites or History, never a location itself.
      */
-    private fun canChangeFiles(entry: BookEntry): Boolean {
+    private fun canCopy(entry: BookEntry): Boolean {
         if (mode == TAB_BOOKMARKS || entry.presence == Presence.MISSING) return false
         val path = entry.path
         if (roots.any { it.path == path }) return false

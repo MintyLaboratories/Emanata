@@ -110,6 +110,18 @@ class NoticesTest {
     }
 
     @Test
+    fun xbrzKeepsItsCopyrightAndLicense() {
+        val copyright = "Copyright (C) Zenju (zenju AT gmx DOT de) - All Rights Reserved"
+        val port = File("src/main/java/minty/emanata/ai/Xbrz.kt").readText()
+        assertTrue(port.substringBefore("package ").let { it.contains(copyright) && it.contains("GNU General Public License, version 3") && it.contains("changed in 2026") })
+        val notice = Notices.all.single { it.name == "xBRZ" }
+        assertEquals(listOf("xbrz.txt", "gpl-3.0.txt"), notice.texts)
+        assertTrue(File(assetDir, "xbrz.txt").readText().contains(copyright))
+        val row = thirdParty.lines().single { it.startsWith("| [xBRZ](${notice.url}) 1.9") }
+        assertTrue(row, row.endsWith("| GPL-3.0 |"))
+    }
+
+    @Test
     fun libarchivesCommitIsTheOneBuilt() {
         val pin = File("src/main/cpp/LibarchivePin.cmake").readText()
         val commit = checkNotNull(Regex("""set\(LIBARCHIVE_COMMIT ([0-9a-f]{40})\)""").find(pin)) { "no commit pinned" }.groupValues[1]

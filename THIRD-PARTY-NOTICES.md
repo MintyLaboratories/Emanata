@@ -44,6 +44,7 @@ Third-party components, bundled or downloaded, keep their own licenses. The app 
 | Rust crates novtb, pic-scale, pxfm (in jxl-coder) | BSD-3-Clause or Apache-2.0 |
 | LLVM libc++abi, libunwind (in jxl-coder); libc++, libc++abi, OpenMP runtime (in the ncnn library) | Apache-2.0 with LLVM Exceptions |
 | [AMD FidelityFX Super Resolution 1](https://github.com/GPUOpen-Effects/FidelityFX-FSR): its RCAS sharpening pass, written anew from AMD's reference | MIT |
+| [xBRZ](https://sourceforge.net/projects/xbrz/) 1.9 by Zenju, translated to Kotlin and changed (`Xbrz.kt`); it names version 3 of the GPL only, so the app as a whole is distributed under that version | GPL-3.0 |
 | [ZXing](https://github.com/zxing/zxing) (`core`) | Apache-2.0 |
 | [SMBJ](https://github.com/hierynomus/smbj), ASN-One | Apache-2.0 |
 | [Bouncy Castle](https://www.bouncycastle.org/) (`bcprov`) | MIT (Bouncy Castle Licence) |

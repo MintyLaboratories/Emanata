@@ -58,7 +58,7 @@
         android:focusable="false"
         android:visibility="gone" />
 
-    <com.google.android.material.appbar.MaterialToolbar
+    <minty.emanata.ui.FitToolbar
         android:id="@+id/viewer_toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"

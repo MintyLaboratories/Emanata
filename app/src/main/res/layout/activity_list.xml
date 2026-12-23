@@ -13,7 +13,7 @@
         android:fitsSystemWindows="true"
         app:liftOnScroll="true">
 
-        <com.google.android.material.appbar.MaterialToolbar
+        <minty.emanata.ui.FitToolbar
             android:id="@+id/toolbar"
             style="@style/Widget.Emanata.Toolbar"
             android:layout_width="match_parent"
@@ -21,7 +21,7 @@
             app:title="@string/app_name" />
 
         <!-- In the toolbar's place while items are selected: X, "n selected" with their size, Select all. -->
-        <com.google.android.material.appbar.MaterialToolbar
+        <minty.emanata.ui.FitToolbar
             android:id="@+id/selection_bar"
             style="@style/Widget.Emanata.Toolbar"
             android:layout_width="match_parent"

@@ -686,6 +686,7 @@
     <string name="file_incomplete">The copy of %1$s came out incomplete; the original was kept</string>
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
+    <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <string name="file_full">Not enough space there</string>

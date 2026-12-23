@@ -1088,6 +1088,7 @@ internal class FileJobs(
                 target = if (inPlace) null else upscaling?.beside(book),
                 always = how == Rebuild.REPACK, madeOnly = upscaling != null, mustConvert = { upscaling != null || how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
                 meter = meter ?: upscaling!!.meter(container),
+                name = File(path).name,
                 embed = embed?.let { e ->
                     embedding(Remotes.file(path)) { names -> (e.reviewed[path] ?: sources.book(path, id, names)).also { metadata = it } }
                 },

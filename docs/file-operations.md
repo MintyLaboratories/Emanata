@@ -675,6 +675,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 - Each file read is checked against the CRC-32 its archive stores (zip; RAR and 7z check their own).
 - Every entry of the new file is read back and checked against its CRC-32 before it takes its place.
+- A RAR whose listing ends at a damaged header is left alone, in place or not, and the message says so: the pages past it would be missing.
 - The new file keeps the book's modification time.
 
 ### Messages

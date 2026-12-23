@@ -24,7 +24,10 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         GONE,
 
         /** Changed, or another item in its place, by the time its operation's turn came. */
-        ALTERED
+        ALTERED,
+
+        /** Not all it holds can be listed. */
+        DAMAGED
     }
 
     companion object {

@@ -283,6 +283,8 @@
     <string name="rebuild_why_upscaled">Already upscaled</string>
     <string name="toolbar_button_favorite">Favorite</string>
     <string name="toolbar_button_drag">Drag to reorder</string>
+    <string name="order_move_up">Move up</string>
+    <string name="order_move_down">Move down</string>
     <string name="pref_search_sites">Search sites</string>
     <string name="search_sites_note">Checked sites are offered when searching. Tap a site to edit it.</string>
     <string name="search_sites_add">Add site</string>

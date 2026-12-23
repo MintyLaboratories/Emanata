@@ -1,15 +1,11 @@
 package minty.emanata.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import androidx.appcompat.app.AlertDialog
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 
@@ -36,29 +32,8 @@ internal object OrderDialog {
 
     /** Shows [items] under [title] and [note], in a list with id [listId]; [onDismiss] runs when it closes. */
     fun show(context: Context, title: Int, listId: Int, items: Items, onDismiss: () -> Unit = {}, note: String? = null): AlertDialog {
-        val list = RecyclerView(context).apply {
-            id = listId
-            layoutManager = LinearLayoutManager(context)
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
         val adapter = Rows(items)
-        list.adapter = adapter
-        val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
-                adapter.move(from.bindingAdapterPosition, to.bindingAdapterPosition)
-                return true
-            }
-
-            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
-                // Rows are only dragged.
-            }
-
-            override fun isLongPressDragEnabled() = false
-        })
-        helper.attachToRecyclerView(list)
-        adapter.onHandleDown = { helper.startDrag(it) }
-        val pad = (context.resources.displayMetrics.density * 8).toInt()
-        list.setPadding(0, pad, 0, 0)
+        val list = adapter.order.list(context, listId, adapter)
         return AlertDialog.Builder(context)
             .setTitle(title)
             .apply { if (note != null) setMessage(note) }
@@ -74,7 +49,8 @@ internal object OrderDialog {
     }
 
     private class Rows(private val items: Items) : RecyclerView.Adapter<Holder>() {
-        var onHandleDown: ((RecyclerView.ViewHolder) -> Unit)? = null
+        /** Moves the rows by their handles. */
+        val order = RowOrder(::move)
 
         fun move(from: Int, to: Int) {
             if (items.move(from, to)) notifyItemMoved(from, to)
@@ -85,7 +61,6 @@ internal object OrderDialog {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_toolbar_button, parent, false))
 
-        @SuppressLint("ClickableViewAccessibility")
         override fun onBindViewHolder(holder: Holder, position: Int) {
             holder.shown.setOnCheckedChangeListener(null)
             holder.shown.text = items.label(position)
@@ -97,10 +72,7 @@ internal object OrderDialog {
                     box.post { holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let { notifyItemChanged(it) } }
                 }
             }
-            holder.handle.setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) onHandleDown?.invoke(holder)
-                false
-            }
+            order.bind(holder, holder.handle)
         }
     }
 }

@@ -65,7 +65,7 @@ After a restore or Clear library data, a book open under Settings opens again at
 **Search sites** (in Library) lists the websites you can search for a book. Each site has a name and a URL in which `{q}` stands for what you search for, for example `https://example.com/search?q={q}`.
 
 - The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
-- Tap a site to edit or delete it; drag its handle to reorder; **Add site** adds one at the end.
+- Tap a site to edit or delete it; drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, as in every list with handles); **Add site** adds one at the end.
 - The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked), with no user name before an `@` (in `https://comics.example@other.example/`, the site asked is `other.example`). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
 - The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
 - **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.

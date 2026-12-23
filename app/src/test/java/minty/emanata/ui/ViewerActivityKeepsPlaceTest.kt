@@ -227,7 +227,9 @@ class ViewerActivityKeepsPlaceTest {
         viewer.withoutPrefetch()
         var grown = 0
         while (viewer.placed().keys.min() > 2) {
-            viewer.strip().scrollBy(0, -150)
+            // Up, and a little back down.
+            viewer.strip().scrollBy(0, -170)
+            viewer.strip().scrollBy(0, 20)
             val short = (0 until viewer.strip().childCount).count { viewer.strip().getChildAt(it).height < 1280 }
             val read = viewer.placed()
             viewer.settle()
@@ -236,6 +238,42 @@ class ViewerActivityKeepsPlaceTest {
             assertTrue(viewer.placed().values.all { it.second == 1280 })
         }
         assertTrue("no page came in short", grown > 0)
+    }
+
+    /** Loads the strip's first page, laid out short and partly above the screen: it grows from its top. */
+    private fun ViewerActivity.assertFirstGrowsDownward() {
+        val item = strip().getChildAt(0)
+        val page = strip().getChildAdapterPosition(item)
+        val top = item.top
+        assertEquals("page $page laid out short", 320, item.height)
+        assertTrue("page $page partly above: $top", top < 0)
+        settle()
+        assertEquals("page $page", top to 1280, placed()[page])
+    }
+
+    @Test
+    fun aPageScrolledDownIntoLoadsWithoutSkippingAhead() {
+        strips()
+        prefs.preload = 2
+        val viewer = launch(book("a.cbz", listOf(100) + List(9) { 400 }))
+        viewer.withoutPrefetch()
+        // Outruns the pages read ahead, then goes a little back up.
+        viewer.strip().scrollBy(0, 4260)
+        viewer.strip().scrollBy(0, -20)
+        viewer.assertFirstGrowsDownward()
+    }
+
+    @Test
+    fun aPageScrolledUpToItsTopThenDownLoadsWithoutSkippingAhead() {
+        strips()
+        prefs.preload = 2
+        val viewer = launch(book("a.cbz", listOf(100) + List(9) { 400 }), page = 9)
+        viewer.withoutPrefetch()
+        val list = viewer.strip()
+        fun short() = (0 until list.childCount).map { list.getChildAt(it) }.any { it.height == 320 && it.top >= 0 }
+        while (!short() && list.canScrollVertically(-1)) list.scrollBy(0, -20)
+        list.scrollBy(0, 60)
+        viewer.assertFirstGrowsDownward()
     }
 
     /** Lays the strip out [w] x [h], as a turn of the screen does, until page 1 shows [tall] px tall. */

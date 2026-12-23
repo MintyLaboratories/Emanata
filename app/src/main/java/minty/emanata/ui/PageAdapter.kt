@@ -127,7 +127,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * A continuous column may hold more than one chapter ([append]), with
  * [dropTo]/[dropAfter] trimming chapters off either end; pages are addressed by
  * their absolute number in the strip, so the cache survives trims untouched. A page
- * above those read that loads at another height than it was given grows upward, and
+ * scrolled up to that loads at another height than it was given grows upward, and
  * a new width keeps the list as far down the page at its top as it was.
  */
 class PageAdapter(
@@ -729,16 +729,23 @@ class PageAdapter(
         /** True where an image shows its page's small preview ([previewOf]), until anything better. */
         val rough = BooleanArray(images.size)
 
+        /** True for an item of a column scrolled up to, come in over the list's top, until its own top shows. */
+        var fromAbove = false
+
         /** What fills the room around the pages in paged reading, with [pageColors]. */
         internal val surround = if (turner == null) null else PageSurround(container as ViewGroup, images, joined).also { container.background = it }
     }
 
     override fun getItemCount(): Int = strip.itemCount
 
-    /** Lets the images of a continuous column render their bands around what shows as it scrolls. */
+    /** As a continuous column scrolls, lets its images render their bands around what shows, and notes the items whose top shows. */
     private val bandScroll = object : RecyclerView.OnScrollListener() {
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
             for (image in images) if (image.isAttachedToWindow) image.updateBands()
+            for (i in 0 until recyclerView.childCount) {
+                val item = recyclerView.getChildAt(i)
+                if (item.top >= 0) (recyclerView.getChildViewHolder(item) as? PageHolder)?.fromAbove = false
+            }
         }
     }
 
@@ -945,6 +952,7 @@ class PageAdapter(
     /** An item attached again shows its pages processed since ([showProcessed]) and lands its tall page as [landings] says, before it shows. */
     override fun onViewAttachedToWindow(holder: PageHolder) {
         super.onViewAttachedToWindow(holder)
+        holder.fromAbove = recycler?.let { it.childCount > 1 && it.getChildAt(0) === holder.itemView } == true
         showProcessed(holder)
         if (landings.isEmpty()) return
         for (image in holder.images) {
@@ -2332,15 +2340,16 @@ class PageAdapter(
     }
 
     /**
-     * Before [holder]'s item takes [height]: one that starts above the list and ends inside it keeps
-     * its end where it is, so the pages below it, being read, stay put.
+     * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) that ends inside
+     * the list keeps its end where it is, so the pages below it, being read, stay put. One reached
+     * from the page before keeps its top, so none of it is skipped.
      */
     private fun keepEnd(holder: PageHolder, height: Int) {
         val list = recycler ?: return
         val item = holder.itemView
         val position = holder.bindingAdapterPosition
         if (position == RecyclerView.NO_POSITION || !item.isAttachedToWindow || item.height == height) return
-        if (item.top >= 0 || item.bottom !in 1 until list.height) return
+        if (!holder.fromAbove || item.top >= 0 || item.bottom !in 1 until list.height) return
         (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom - height)
     }
 

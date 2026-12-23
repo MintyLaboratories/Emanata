@@ -118,8 +118,8 @@ object BookCaches {
     }
 
     /**
-     * Gives book [new], whose pages show what those of book [old] ([oldNames]) did at other
-     * sizes, page `i` as page [moves]`[i]` of [newNames], what still holds of them: the seams
+     * Gives book [new], whose pages show what those of book [old] ([oldNames]) did in other
+     * formats or sizes, page `i` as page [moves]`[i]` of [newNames], what still holds of them: the seams
      * and the pages seen; with [facts] the book's facts too, when no page was left out. [old] keeps it all. Blocking.
      */
     fun carryPictures(context: Context, old: BookId, oldNames: List<String>, new: BookId, newNames: List<String>, moves: IntArray, facts: Boolean) {
@@ -132,13 +132,15 @@ object BookCaches {
     /**
      * Keeps for book [id] what is known of its [pages] from making them: their sizes and seams,
      * those across the pages [hidden] in it (its scanner tags too with [tags]) as well, so that a
-     * reader need not read the pages for them. Blocking.
+     * reader need not read the pages for them. A size kept already stays. Blocking.
      */
     fun keep(context: Context, id: BookId, pages: NewPages, hidden: Set<Int>, tags: Boolean) {
         val cacheDir = context.applicationContext.cacheDir
         fun stored(source: PageSource) = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), keyOf(id), source)
         val all = stored(pages)
-        all.writeSizes(pages.sizes.toTypedArray())
+        val sizes = all.readSizes()
+        for ((i, size) in pages.sizes.withIndex()) if (sizes[i] == null) sizes[i] = size
+        all.writeSizes(sizes)
         val seams = all.readSeams()
         val ltr = pages.seams.of(rightToLeft = false)
         val rtl = pages.seams.of(rightToLeft = true)

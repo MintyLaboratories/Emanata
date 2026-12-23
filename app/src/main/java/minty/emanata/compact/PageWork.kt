@@ -2,6 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.Jp2
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.reader.Tiff
 import java.io.File
 
@@ -73,8 +74,44 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         return 3 * p.channels * 2
     }
 
+    /** The page last made anew on each thread, or tried, and its sides, where its pixels were decoded for it. */
+    private val seen = ThreadLocal<Pair<ByteArray, SpreadSeams.Sides>?>()
+
+    /**
+     * For [Compactor.Request.sides]: the sides of [page], just given to [compact] or [compatible]
+     * on this thread, whether or not it was made anew. Known where that decoded its pixels in sRGB,
+     * all opaque at the sides; nothing is decoded for them.
+     */
+    fun sides(page: ByteArray): () -> SpreadSeams.Sides? {
+        val found = seen.get()?.takeIf { it.first === page }?.second
+        seen.remove()
+        return { found }
+    }
+
+    /** [pixels], those of [page] in sRGB, looked at for its [sides]. */
+    private fun Pixels.seenIn(page: ByteArray): Pixels {
+        if (bits != 8) return this
+        val color = channels >= 3
+        val alpha = channels % 2 == 0
+        var opaque = true
+        val sides = SpreadSeams.sidesOf(width, height) { x, columns, out ->
+            var o = 0
+            for (y in 0 until height) for (column in x until x + columns) {
+                val i = (y * width + column) * channels
+                val r = data[i].toInt() and 0xFF
+                val g = if (color) data[i + 1].toInt() and 0xFF else r
+                val b = if (color) data[i + 2].toInt() and 0xFF else r
+                if (alpha && data[i + channels - 1] != (-1).toByte()) opaque = false
+                out[o++] = (0xFF shl 24) or (r shl 16) or (g shl 8) or b
+            }
+        }
+        if (sides != null && opaque) seen.set(page to sides)
+        return this
+    }
+
     /** [page] made smaller without changing a pixel; null to keep it. */
     fun compact(page: ByteArray): Made? {
+        seen.remove()
         val made = when (PageProbe.formOf(page)) {
             PageForm.JPEG -> transcode(page, EFFORT_TRANSCODE)
             PageForm.LOSSLESS -> losslessIn(page)
@@ -94,6 +131,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      * page. Throws [Unconverted] for one it cannot make so, an animation among them.
      */
     fun compatible(page: ByteArray): Made? {
+        seen.remove()
         when (ImageKind.sniff(page)) {
             ImageKind.JXL -> Unit
             ImageKind.TIFF -> return tiffOut(page)
@@ -124,7 +162,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
      */
     private fun jp2Out(page: ByteArray): Made {
         val header = Jp2.header(page) ?: throw Unconverted("Unreadable JPEG 2000")
-        val pixels = images.jp2Pixels(page) ?: throw Unconverted("JPEG 2000 not decoded")
+        val pixels = images.jp2Pixels(page)?.seenIn(page) ?: throw Unconverted("JPEG 2000 not decoded")
         if (header.lossy) return lossy(pixels, null) ?: throw Unconverted("JPEG 2000 not converted")
         val made = losslessWebp(pixels, null) ?: png(reduced(pixels), null) ?: throw Unconverted("JPEG 2000 not converted")
         return if (header.deepest > 8) Made(made.bytes, made.ext, reencoded = true) else made
@@ -132,7 +170,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
 
     private fun isoPixels(page: ByteArray): Pixels {
         if (PageProbe.isoSequence(page)) throw Unconverted("Animated image")
-        return images.isoPixels(page) ?: throw Unconverted("Image not decoded")
+        return images.isoPixels(page)?.seenIn(page) ?: throw Unconverted("Image not decoded")
     }
 
     /** The JPEG [jpeg] transcoded at [effort], kept once it rebuilds byte for byte. */
@@ -155,7 +193,9 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         if (!info.lossless || (info.bits != 8 && info.bits != 16) || (info.alphaBits != 0 && info.alphaBits != info.bits)) return null
         val data = jxl.decode(page, info.channels, info.bits) ?: return null
         val profile = jxl.profile(page) ?: return null
-        val made = lossless(Pixels(info.width, info.height, info.channels, info.bits, data), profile, EFFORT_RECOMPRESS) ?: return null
+        val pixels = Pixels(info.width, info.height, info.channels, info.bits, data)
+        if (info.srgb) pixels.seenIn(page)
+        val made = lossless(pixels, profile, EFFORT_RECOMPRESS) ?: return null
         val icc = jxl.iccOfPixels(page) ?: return null
         return made.takeIf { jxl.iccOfPixels(it.bytes)?.contentEquals(icc) == true }
     }
@@ -169,6 +209,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         val bits = info.sampleBits
         if (bits == 8) {
             val rgba = jxl.decode(page, 4, 8)?.let { Pixels(info.width, info.height, 4, 8, it) } ?: return null
+            if (info.srgb) rgba.seenIn(page)
             losslessWebp(rgba, icc)?.let { return it }
         }
         val pixels = jxl.decode(page, info.channels, bits)?.let { Pixels(info.width, info.height, info.channels, bits, it) } ?: return null
@@ -196,7 +237,9 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
             if (!info.srgb) icc = jxl.iccOfPixels(page) ?: return null
             jxl.decode(page, 4, 8)
         } ?: return null
-        return lossy(Pixels(info.width, info.height, 4, 8, data), icc)
+        val pixels = Pixels(info.width, info.height, 4, 8, data)
+        if (icc == null) pixels.seenIn(page)
+        return lossy(pixels, icc)
     }
 
     /**
@@ -251,6 +294,7 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
         val icc = Tiff.icc(input)?.takeIf { iccSpace(it) == if (p.isGray) ICC_GRAY else ICC_RGB }
         if (p.sixteenBit) return tiff16(input, p)?.let { png(it, icc, p.significantBits) } ?: throw Unconverted("TIFF not converted")
         val rgba = tiff(page) ?: throw Unconverted("TIFF not decoded")
+        if (Tiff.icc(input) == null) rgba.seenIn(page)
         val webp = if (icc == null || !p.isGray) losslessWebp(rgba, icc) else null
         val made = webp ?: png(reduced(rgba, allowGray = icc == null || p.isGray), icc) ?: throw Unconverted("TIFF not converted")
         return if (Tiff.samplesExact(input)) made else Made(made.bytes, made.ext, reencoded = true)
@@ -275,7 +319,8 @@ class PageWork(private val jxl: JxlCodec, private val images: PlatformImages) {
 
     /** A lossless page's pixels as stored; null unless decoded exactly. */
     private fun exactPixels(page: ByteArray): Pixels? =
-        if (ImageKind.sniff(page) == ImageKind.TIFF) tiff(page) else images.decode(page)
+        if (ImageKind.sniff(page) != ImageKind.TIFF) images.decode(page)?.seenIn(page)
+        else tiff(page)?.also { if (Tiff.icc(Tiff.ByteInput(page)) == null) it.seenIn(page) }
 
     /** A TIFF that decodes exactly ([Tiff.exact]) as RGBA. */
     private fun tiff(page: ByteArray): Pixels? = try {

@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import minty.emanata.reader.SpreadSeams
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.Jp2Streams
@@ -368,5 +369,48 @@ class PageWorkTest {
         assertEquals("VP8 ", String(made.bytes, 12, 4))
         // Its size as in its frame.
         assertEquals(40, ByteBuffer.wrap(made.bytes, 26, 2).order(ByteOrder.LITTLE_ENDIAN).short.toInt())
+    }
+
+    /** The sides [work] kept of [page] after [make] had it; null where it saw none. */
+    private fun sidesAfter(page: ByteArray, make: (ByteArray) -> PageWork.Made?) = runCatching { make(page) }.let { work.sides(page)() }
+
+    private fun assertSides(expected: Pixels, found: SpreadSeams.Sides?) {
+        val argb = IntArray(expected.width * expected.height) { i ->
+            fun sample(c: Int) = expected.data[i * expected.channels + if (expected.channels < 3) 0 else c].toInt() and 0xFF
+            (0xFF shl 24) or (sample(0) shl 16) or (sample(1) shl 8) or sample(2)
+        }
+        val sides = SpreadSeams.sides(argb, expected.width, expected.height)!!
+        for ((a, b) in listOf(sides.left to found!!.left, sides.right to found.right)) for ((x, y) in a.bands.zip(b.bands)) assertArrayEquals(x, y, 0f)
+    }
+
+    @Test
+    fun aPageDecodedToBeMadeAnewGivesItsSides() {
+        val color = pixels(3) { it * 7 }
+        assertSides(color, sidesAfter(Png.encode(color), work::compact))
+        val gray = pixels(1) { it * 3 }
+        assertSides(gray, sidesAfter(Png.encode(gray), work::compact))
+        // One already JPEG XL, encoded again; a lossy and a lossless one made compatible.
+        assertSides(color, sidesAfter(jxl.encode(color.data, 40, 30, 3, 8, null, PageWork.EFFORT_LOSSLESS, 0), work::compact))
+        assertSides(color, sidesAfter(jxl.encode(color.data, 40, 30, 3, 8, null, PageWork.EFFORT_LOSSLESS, 0), work::compatible))
+        val opaque = rgba(gray = false, alpha = false)
+        assertSides(opaque, sidesAfter(jxl.lossy(opaque), work::compatible))
+    }
+
+    @Test
+    fun aPageNotDecodedOrNotAsItShowsGivesNoSides() {
+        val color = pixels(3) { it * 7 }
+        assertNull("transcoded from its bytes", sidesAfter(jpeg, work::compact))
+        assertNull("the JPEG it holds", sidesAfter(jxl.transcode(jpeg, 7), work::compatible))
+        assertNull("in a color profile", sidesAfter(Png.encode(color, "a profile".toByteArray()), work::compact))
+        assertNull("not in sRGB", sidesAfter(jxl.encode(color.data, 40, 30, 3, 8, "a profile".toByteArray(), PageWork.EFFORT_LOSSLESS, 0), work::compatible))
+        assertNull("seen through", sidesAfter(Png.encode(rgba(gray = false, alpha = true)), work::compact))
+        assertNull("left alone", sidesAfter(Png.encode(color), work::compatible))
+        // Told once, and only for the page last looked at.
+        val page = Png.encode(color)
+        work.compact(page)
+        assertNull(work.sides(page.copyOf())())
+        work.compact(page)
+        work.compact(jpeg)
+        assertNull(work.sides(page)())
     }
 }

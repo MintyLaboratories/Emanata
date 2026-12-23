@@ -170,7 +170,7 @@ class FileJobsCachesTest {
     }
 
     @Test
-    fun compactingDropsOnlyWhatWasCachedForTheReencodedPage() {
+    fun compactingKeepsWhatHoldsOfAReencodedPagesPicture() {
         val old = listOf("1.jpg", "2.gif", "3.gif")
         val book = stored("Book.cbz", "1.jpg" to jpeg(1), "2.gif" to gif(2), "3.gif" to gif(3))
         val id = bookId(book)
@@ -184,9 +184,9 @@ class FileJobsCachesTest {
         assertArrayEquals(size(1), read[1])
         assertArrayEquals(size(2), read[2])
         val found = seams.read(key(now), names)!!
-        assertFalse(found.checked(0))
-        assertTrue(found.checked(1))
-        assertEquals(BitSet().apply { set(1, 3) }, seams.readSeen(key(now), names))
+        // It shows the same picture: its seams, and that it was seen, hold.
+        assertTrue(found.checked(0) && found.checked(1))
+        assertEquals(BitSet().apply { set(0, 3) }, seams.readSeen(key(now), names))
         assertFalse(hasPreview(now, 0, names[0]))
         assertTrue(hasPreview(now, 2, names[2]))
         // Not every page the same: the facts are read anew.

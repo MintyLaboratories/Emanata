@@ -921,6 +921,14 @@ internal class FileJobs(
             Rebuild.REPACK, Rebuild.UPSCALE -> null
         }
 
+        /** True when pages may be made anew: each still shows its picture. */
+        private val remade = upscaling != null || pages != null
+
+        /** Gives the new file of book [id], book [newId], what holds of the pictures its pages show still, with [facts] the book's too; only caches, so nothing fails for it. */
+        private fun carryPictures(id: BookId, newId: BookId, result: Compactor.Result.Rebuilt, facts: Boolean) {
+            if (remade && id != newId) runCatching { BookCaches.carryPictures(app, id, pageNames(listed), newId, result.pages.names, result.moves, facts) }
+        }
+
         /** The files of the current book as its reader lists them, kept once the compactor opens it. */
         private var listed: List<ArchiveEntry> = emptyList()
 
@@ -960,17 +968,13 @@ internal class FileJobs(
                     // Kept on the device until the data has followed, should the app stop in between.
                     val handover = id?.takeIf { it != newId }
                         ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same, noAi = upscaling != null)) }
-                    // The new pages show the same pictures. What is embedded may tell another direction than the book's facts.
-                    if (upscaling != null && id != null) runCatching {
-                        BookCaches.carryPictures(app, id, pageNames(listed), newId, result.pages.names, result.moves, facts = embed == null)
-                    }
+                    // What is embedded may tell another direction than the book's facts.
+                    if (id != null) carryPictures(id, newId, result, facts = upscaling != null && embed == null)
                     upscaling?.placing(target, newId)
                     swap()
                     follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
-                    if (upscaling != null) {
-                        library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
-                        keepPages(newId, result)
-                    }
+                    if (upscaling != null) library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
+                    if (remade) keepPages(newId, result)
                     handover?.let(handovers::remove)
                 }
                 if (upscaling != null) upscaling.place(book, result, ::put) else OpenBooks.unlessOpen(path, ::put)
@@ -1050,7 +1054,9 @@ internal class FileJobs(
                         throw e
                     }
                     try {
+                        carryPictures(id, newId, result, facts = false)
                         follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
+                        if (remade) keepPages(newId, result)
                         handover?.let(handovers::remove)
                     } catch (e: Exception) {
                         // The new file is in place: its data follows at the next recovery.
@@ -1096,7 +1102,7 @@ internal class FileJobs(
                 },
                 carry = stamp(), growth = upscaling?.growth ?: Compactor.GROWTH, ready = upscaling?.ready ?: 0,
                 weigh = upscaling?.weigh, convertShare = if (upscaling != null) UPSCALE_SHARE else Compactor.CONVERT_SHARE,
-                sides = upscaling?.let { it::sides }
+                sides = upscaling?.let { it::sides } ?: pages?.let { it::sides }
             )
             val open = {
                 (ArchiveReader.open(book, NameCharset.forBook(id, prefs.charset)) ?: throw IOException("Not an archive: ${File(path).name}"))
@@ -1244,10 +1250,8 @@ internal class FileJobs(
                                 }
                                 val book = BookRef(newId, result.file.absolutePath)
                                 library.carryFolder(plan.folder, byPage.toList(), book, result.pageCount, shared, keep = keep)
-                                if (upscaling != null) {
-                                    library.setAiPicks(book, AiPicks.NONE)
-                                    keepPages(newId, result)
-                                }
+                                if (upscaling != null) library.setAiPicks(book, AiPicks.NONE)
+                                if (upscaling != null || pages != null) keepPages(newId, result)
                             }
                         }
                         // Neither an image nor the file replaced open meanwhile: the reader waits.
@@ -1267,7 +1271,7 @@ internal class FileJobs(
                         embed = embed?.let { e ->
                             embedding(null) { e.reviewed[plan.folder] ?: sources.folder(plan.folder) }
                         },
-                        carry = stamp(), sides = upscaling?.let { it::sides }
+                        carry = stamp(), sides = upscaling?.let { it::sides } ?: pages?.let { it::sides }
                     )
                     val began = System.nanoTime()
                     val result = when (val made = compactor.run(request, { FolderReader(files, dir) }, progress)) {
@@ -1314,7 +1318,7 @@ internal class FileJobs(
             ?: FileWork.Outcome.Done(last, gone = gone, count = done, summary = summary())
     }
 
-    /** Keeps what is known of the pages of upscaled book [id] from making them ([result]), its hidden ones as the library has them now: only caches, so nothing fails for them. */
+    /** Keeps what is known of the pages of new book [id] from making them ([result]), its hidden ones as the library has them now: only caches, so nothing fails for them. */
     private fun keepPages(id: BookId, result: Compactor.Result.Rebuilt) {
         runCatching { BookCaches.keep(app, id, result.pages, library.hiddenPages(id), prefs.hideScannerTags) }
     }

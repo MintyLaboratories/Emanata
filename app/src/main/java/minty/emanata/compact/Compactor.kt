@@ -122,8 +122,9 @@ class Compactor(
         /** How much of the whole work converting is, in percent. */
         val convertShare: Int = CONVERT_SHARE,
         /**
-         * Given where [convert] keeps each page's picture: takes the sides of a page as read, and
-         * gives what reads them back. The seams between the new pages are told from them
+         * Given where [convert] keeps each page's picture: takes the sides of a page as read, right
+         * after [convert] had it and on the same thread, and gives what reads them back (null where
+         * they are not known). The seams between the new pages are told from them
          * ([NewPages.seams]) and embedded with [embed].
          */
         val sides: ((ByteArray) -> () -> SpreadSeams.Sides?)? = null

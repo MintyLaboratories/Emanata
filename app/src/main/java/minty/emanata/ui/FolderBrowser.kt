@@ -222,18 +222,20 @@ class FolderBrowser(
     /**
      * Lists the roots again: the volume list shows them, and `..` comes or goes at the phone
      * storage root. A folder shown or being read on a volume now gone gives way to the phone
-     * storage root, saying so.
+     * storage root, saying so unless the screen below just did ([RemovalNotices]).
      */
     private fun volumesChanged() {
         val before = roots
         roots = listRoots()
+        RemovalNotices.forget(roots)
         if (roots == before) return
         val at = heading.takeIf { reading?.isActive == true } ?: shown
         val gone = at?.let { StorageRoot.removed(it.absolutePath, before, roots) }
         when {
             gone != null -> {
-                Toast.makeText(context, context.getString(R.string.location_removed, gone.name), Toast.LENGTH_SHORT).show()
-                RemovalNotices.told(gone)
+                if (RemovalNotices.toTell(gone)) {
+                    Toast.makeText(context, context.getString(R.string.location_removed, gone.name), Toast.LENGTH_SHORT).show()
+                }
                 newFolderDialog?.dismiss()
                 open(Remotes.file(storage))
             }

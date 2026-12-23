@@ -24,6 +24,20 @@ class StorageRootTest {
     }
 
     @Test
+    fun aRemovalIsToldOnceUntilTheDriveIsBack() {
+        RemovalNotices.forget(roots)
+        assertTrue(RemovalNotices.toTell(card, now = 1_000))
+        assertFalse(RemovalNotices.toTell(card, now = 1_000))
+        assertTrue(RemovalNotices.toTell(card, now = 2_000))
+        RemovalNotices.forget(listOf(device))
+        assertFalse(RemovalNotices.toTell(card, now = 3_000))
+        assertTrue(RemovalNotices.toTell(card, now = 4_000))
+        RemovalNotices.forget(roots)
+        assertTrue("plugged in and pulled out again", RemovalNotices.toTell(card, now = 5_000))
+        RemovalNotices.forget(roots)
+    }
+
+    @Test
     fun containsOnlyWholeFolders() {
         assertTrue(device.contains("/storage/emulated/0"))
         assertTrue(device.contains("/storage/emulated/0/Comics"))

@@ -301,12 +301,21 @@ class TransferTest {
             val e = assertThrows(ChangeRefused::class.java) { change() }
             assertEquals("Wait", e.name)
         }
+        // Inside a folder, however deep.
+        write(File(device, "Series/001.jpg"), 10)
+        for (move in listOf(true, false)) {
+            assertEquals("Wait", assertThrows(ChangeRefused::class.java) { Transfer().run(p("Series"), "/net/s1", "Series", move = move, replace = false) }.name)
+        }
         assertEquals(emptyList<String>(), made)
-        // Inside a folder: found on the way, the copy deleted.
-        assertEquals("Wait", assertThrows(ChangeRefused::class.java) { Transfer().run(p("Series"), "/net/s1", "Series", move = true, replace = false) }.name)
         assertEquals(listOf("a.cbz"), names(shareDir))
         assertTrue(File(device, "Wait/001.jpg").isFile)
         assertTrue(File(device, "Series/Wait").isDirectory)
+        assertTrue(File(device, "Series/001.jpg").isFile)
+        // A link is left out of the copy, whatever its name.
+        File(shareDir, "Linked/Wait").mkdirs()
+        fake.links += "Linked/Wait"
+        Transfer().run("/net/s1/Linked", "/net/s1", "Copy", move = false, replace = false)
+        assertEquals(emptyList<String>(), names(File(shareDir, "Copy")))
     }
 
     @Test

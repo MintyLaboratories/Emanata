@@ -50,7 +50,7 @@ Names in a ZIP or TAR not marked as Unicode are read as UTF-8 where they all dec
 
 - Each charset has a model of its script (`NameModel`): how often each character is used, and which ones stand side by side.
 - An accented letter and the plain one after it also decode as one Chinese, Japanese or Korean character. The models weigh the two readings: common characters win, rare ones lose to a likely word.
-- All names of the archive count together, each once, whatever its numbers.
+- All names of the archive count together, each once, whatever its numbers. A stray name in another charset does not decide for the rest.
 - The device's language adds a little, enough to settle near ties.
 - One short name can fit two charsets. **Filename charset** sets the right one by hand.
 

@@ -38,29 +38,27 @@ object NameCharset {
 
     /**
      * The charset, of those the setting offers, in which the names of [text] together are likeliest
-     * ([NameModel]), or null when none reads them. Each folder or file name counts once, whatever its
-     * numbers. The one of the device's [language] starts ahead, by less than a few characters tell.
+     * ([NameModel]), or null when none reads any. Each folder or file name counts once, whatever its
+     * numbers, and may be in another charset than the rest: it takes at most [STRAY] from one that reads
+     * it badly or not at all. The charset of the device's [language] starts ahead, by less than a few
+     * characters tell.
      */
     fun guess(text: ByteArray, language: String = Locale.getDefault().language): String? {
         // Byte for byte: '/' and digits are never part of a two-byte character here.
         val names = String(text, Charsets.ISO_8859_1).split('\n', '/')
             .filter { n -> n.any { it.code >= 0x80 } }
-            .mapTo(LinkedHashSet()) { it.replace(DIGITS, "0") }
-        if (names.isEmpty()) return null
-        val bytes = names.joinToString("\n").toByteArray(Charsets.ISO_8859_1)
-        var best: String? = null
-        var bestScore = Double.NEGATIVE_INFINITY
-        for (name in GUESSES) {
-            val charset = charset(name) ?: continue
-            val decoded = decode(bytes, charset) ?: continue
-            val model = NameModel.of(name, charset)
-            val score = decoded.splitToSequence('\n').take(SCORED).sumOf { model.score(it) } + if (language in LANGUAGES[name].orEmpty()) PRIOR else 0.0
-            if (score > bestScore) {
-                best = name
-                bestScore = score
-            }
+            .mapTo(LinkedHashSet()) { it.replace(DIGITS, "0").take(LONGEST) }
+        val charsets = GUESSES.mapNotNull { name -> charset(name)?.let { name to it } }
+        val totals = DoubleArray(charsets.size) { if (language in LANGUAGES[charsets[it].first].orEmpty()) PRIOR else 0.0 }
+        var read = false
+        for (name in names.take(SCORED)) {
+            val bytes = name.toByteArray(Charsets.ISO_8859_1)
+            val scores = charsets.map { (id, charset) -> decode(bytes, charset)?.let { NameModel.of(id, charset).score(it) } }
+            val best = scores.filterNotNull().maxOrNull() ?: continue
+            read = true
+            for (i in totals.indices) totals[i] += maxOf(scores[i] ?: Double.NEGATIVE_INFINITY, best - STRAY)
         }
-        return best
+        return if (read) charsets[totals.indices.maxBy { totals[it] }].first else null
     }
 
     /** The charsets [guess] tries; the earlier wins a tie. */
@@ -75,8 +73,14 @@ object NameCharset {
     /** What the device's language adds to the logarithm of a charset's probability: 7 to 1. */
     private const val PRIOR = 2.0
 
+    /** The most one name takes from the logarithm of a charset's probability: 22,000 to 1. */
+    private const val STRAY = 10.0
+
     /** How many names are scored: far more than tell the charset. */
     private const val SCORED = 500
+
+    /** How many bytes of a name are scored: more than file systems allow. */
+    private const val LONGEST = 512
 
     private val DIGITS = Regex("[0-9]+")
 
@@ -87,7 +91,7 @@ object NameCharset {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(text)).toString()
-                .takeIf { s -> s.none { it.code == 0xFFFD || (it.code < 0x20 && it != '\n') } }
+                .takeIf { s -> s.none { it.code == 0xFFFD || it.code < 0x20 } }
         } catch (e: CharacterCodingException) {
             null
         }

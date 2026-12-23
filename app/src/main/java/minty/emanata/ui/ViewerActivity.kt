@@ -415,6 +415,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var pageSeams = PageSeams.Found(0)
     private var seamsJob: Job? = null
 
+    /** The seams whose pages could not be read when checked (a share gone): tried again when the reader decodes both pages, or the book is next opened. */
+    private val seamsMissed = HashSet<Int>()
+
     /** The seams the layout reads: [pageSeams] as they were when last shown ([relayout]). */
     private var shownSeams = PageSeams.Found(0)
 
@@ -2258,6 +2261,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         spreadChoices = shownChoices(library.spreadOverrides(id))
         analysis = known.analysis
         pageSeams = known.seams
+        seamsMissed.clear()
         shownSeams = pageSeams
         seamsSettling = true
         openedPage = -1
@@ -2597,7 +2601,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val read = { i: Int -> src.decodedSides(i) == null || src.decodedSides(i + 1) == null }
         // Those with both sides decoded first (the sort keeps the order within each).
         val pages = PageSeams.unchecked(a, pageSeams, currentIndex, SEAM_WINDOW, cheap)
-            .filter { (all || it in hiding) && ready(it) && ready(it + 1) }.sortedBy(read)
+            .filter { (all || it in hiding) && ready(it) && ready(it + 1) && (it !in seamsMissed || !read(it)) }.sortedBy(read)
         if (pages.isEmpty()) return
         val found = pageSeams.copy()
         val checked = object : PageSource by src {
@@ -2613,15 +2617,17 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     while (true) adapter?.takeIf { it.decoding }?.awaitIdle() ?: break
                 }
                 if (source !== src) return@launch
+                val missed = HashSet<Int>()
                 val done = withContext(AppDispatchers.background) {
                     val job = coroutineContext.job
                     // A page found to decode whole for its sides ends the batch: the rest wait for decodes.
                     val dear = { strips && src.dearSides }
-                    Traces.section({ "seam check ${next.size} pages" }) { PageSeams.check(checked, next, found, dear) { !job.isActive } }.also { ok ->
+                    Traces.section({ "seam check ${next.size} pages" }) { PageSeams.check(checked, next, found, dear, missed) { !job.isActive } }.also { ok ->
                         if (ok) store.writeSeams(found)
                     }
                 }
                 if (!done || source !== src || file != book) return@launch
+                seamsMissed += missed
                 pageSeams = found.copy()
                 relayout()
                 at += next.size

@@ -165,8 +165,8 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 
 - Seams are checked in the background at low priority, nearest the page on screen first, from the reader's own decodes.
 - Beyond those, only baseline JPEG pages are checked, as their strips decode alone. A progressive JPEG decodes every scan for any strip, so such a book waits for the reader's decodes too.
-- Seams are kept per book.
-- Once you turn a page, a seam found later never re-pairs the pages you are on.
+- Seams are kept per book. Pages that can't be read, as when a share is gone, are tried again on the next open.
+- Once you turn a page, a seam found later never re-pairs the pages you are on. Nothing changes while a page is zoomed in or swiped.
 - A single strong match re-pairs its run only within a few pages of one you have had on screen, in this or an earlier session. Pages seen are kept beside the seams.
 
 ### Wide pages in portrait

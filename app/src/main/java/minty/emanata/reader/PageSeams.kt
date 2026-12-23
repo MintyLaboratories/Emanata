@@ -245,8 +245,9 @@ class PageSeams(val dir: File) {
 
         /**
          * Checks the seams after [pages] into [found], reading each page's sides from [source]
-         * once for both of its seams, until [canceled]; a page whose sides cannot be read leaves
-         * its seams unknown. Returns false when canceled first. Once [enough] says so, before
+         * once for both of its seams, until [canceled]; a page whose sides do not decode leaves
+         * its seams unknown, one whose bytes cannot be read now (a share gone) leaves them
+         * unchecked, added to [missed]. Returns false when canceled first. Once [enough] says so, before
          * a page is read, it ends early as finished, the seams left unchecked for later. Blocking.
          */
         fun check(
@@ -254,12 +255,15 @@ class PageSeams(val dir: File) {
             pages: List<Int>,
             found: Found,
             enough: () -> Boolean = { false },
+            missed: MutableSet<Int> = HashSet(),
             canceled: () -> Boolean = { false }
         ): Boolean {
             val kept = object : LinkedHashMap<Int, SpreadSeams.Sides?>(8, 0.75f, true) {
                 override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, SpreadSeams.Sides?>?) = size > KEPT_SIDES
             }
-            fun sides(i: Int) = if (kept.containsKey(i)) kept[i] else runCatching { source.sides(i) }.getOrNull().also { kept[i] = it }
+            val unread = HashSet<Int>()
+            fun sides(i: Int) = if (kept.containsKey(i)) kept[i] else runCatching { source.sides(i) }
+                .onFailure { if (it is IOException && it !is DecodeException) unread += i }.getOrNull().also { kept[i] = it }
             for (i in pages) {
                 if (canceled()) return false
                 if (!kept.containsKey(i) && enough()) return true
@@ -267,7 +271,11 @@ class PageSeams(val dir: File) {
                 if (canceled()) return false
                 if (!kept.containsKey(i + 1) && enough()) return true
                 val b = sides(i + 1)
-                if (a == null || b == null) {
+                // A source closed meanwhile has no sides either.
+                if (canceled()) return false
+                if (i in unread || i + 1 in unread) {
+                    missed += i
+                } else if (a == null || b == null) {
                     found.set(i, SpreadSeams.Verdict.UNKNOWN, SpreadSeams.Verdict.UNKNOWN)
                 } else {
                     found.set(i, SpreadSeams.verdict(a, b, rtl = false), SpreadSeams.verdict(a, b, rtl = true))

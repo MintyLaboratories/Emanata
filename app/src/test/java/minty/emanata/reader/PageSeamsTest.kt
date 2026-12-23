@@ -1,6 +1,7 @@
 package minty.emanata.reader
 
 import android.graphics.Bitmap
+import java.io.IOException
 import minty.emanata.reader.SpreadSeams.Seam
 import minty.emanata.reader.SpreadSeams.Verdict
 import org.junit.Assert.assertEquals
@@ -197,6 +198,47 @@ class PageSeamsTest {
     fun checkingStopsWhenCanceled() {
         val found = PageSeams.Found(3)
         assertFalse(PageSeams.check(Sided(listOf(null, null, null)), listOf(0, 1), found) { true })
+        assertFalse(found.checked(0))
+    }
+
+    @Test
+    fun aPageThatCannotBeReadNowLeavesItsSeamsUnchecked() {
+        val art = SyntheticArt.art(200, 600, 5)
+        val source = object : PageSource {
+            var gone = true
+            override val pageCount = 5
+            override fun loadPage(index: Int, target: Target): Bitmap = throw UnsupportedOperationException()
+            override fun sides(index: Int): SpreadSeams.Sides? = when {
+                index == 2 && gone -> throw IOException("synthetic: the share is gone")
+                index == 4 -> throw DecodeException("synthetic: no image")
+                else -> SpreadSeams.sides(art, 200, 600)
+            }
+            override fun close() {}
+        }
+        val found = PageSeams.Found(5)
+        val missed = HashSet<Int>()
+        assertTrue(PageSeams.check(source, listOf(0, 1, 2, 3), found, missed = missed))
+        assertEquals(setOf(1, 2), missed)
+        // A page that does not decode is settled: unknown for good.
+        assertEquals(listOf(true, false, false, true), (0..3).map(found::checked))
+        assertEquals(Seam.UNKNOWN, found.of(rightToLeft = false)[3]!!.seam)
+        source.gone = false
+        missed.clear()
+        assertTrue(PageSeams.check(source, listOf(1, 2), found, missed = missed))
+        assertTrue(missed.isEmpty() && (0..3).all(found::checked))
+    }
+
+    @Test
+    fun aSourceClosedInMidCheckSettlesNothing() {
+        var closed = false
+        val source = object : PageSource {
+            override val pageCount = 2
+            override fun loadPage(index: Int, target: Target): Bitmap = throw UnsupportedOperationException()
+            override fun sides(index: Int): SpreadSeams.Sides? = null.also { closed = index == 1 }
+            override fun close() {}
+        }
+        val found = PageSeams.Found(2)
+        assertFalse(PageSeams.check(source, listOf(0), found) { closed })
         assertFalse(found.checked(0))
     }
 }

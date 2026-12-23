@@ -79,7 +79,8 @@ interface PageSource : Closeable {
 
     /**
      * The left and right [SpreadSeams.Sides] of page [index], decoded as thin strips where
-     * its format allows ([Decoders.sides]); null when it cannot be read. Blocking.
+     * its format allows ([Decoders.sides]); null when they do not decode. Throws an
+     * [java.io.IOException] when the page's bytes cannot be read. Blocking.
      */
     fun sides(index: Int): SpreadSeams.Sides? = null
 

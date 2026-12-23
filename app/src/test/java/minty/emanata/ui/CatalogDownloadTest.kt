@@ -99,7 +99,7 @@ class CatalogDownloadTest {
     }
 
     private fun settle() {
-        idleUntil("the catalog listed") { !screen.model.top.loading && screen.copyJob?.isActive != true }
+        idleUntil("the catalog listed") { !screen.model.top.loading && screen.copyJob?.isActive != true && (grid.adapter as CatalogAdapter).shown }
         shadowOf(Looper.getMainLooper()).idle()
     }
 

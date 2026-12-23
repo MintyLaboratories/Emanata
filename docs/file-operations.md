@@ -17,7 +17,7 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 
 **Move**, **Copy**, **Delete**, **Share**, **Rename**, **Favorite**, **⋮**
 
-- On a phone the buttons narrow to fit the screen, and their names shrink with them.
+- The buttons widen to fit their names. On a narrow screen they narrow and the names shrink, or are left out.
 - **Rename** stays in place, grayed, with more than one selected.
 - **Favorite** adds them all, or removes them all when each already is one.
 - Bookmarks offer no Move, Copy or Rename, and their Delete is **Remove** (the bookmarks, never the books).
@@ -29,7 +29,8 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 | Action | Applies to |
 | --- | --- |
 | Continue reading | One folder: its book in progress, else the next unread |
-| Mark as read, Mark as unread | |
+| Mark as read, Mark as unread | Books |
+| [Drop…, Undrop](library.md#drop) | Books |
 | Mark all as read / unread | Folders |
 | Set as startup folder | One folder |
 | Show in folder | Except from that folder itself |
@@ -37,6 +38,7 @@ A floating bar sits at the bottom center. Its icons are in the theme's primary c
 | Search… | One book or folder: its query, editable, searched in Files or on an enabled search site |
 | Filename charset | One book, advanced |
 | **Convert ›** | A submenu holding every action that writes a book anew; a lone one shows as itself |
+| Remove from history, Remove bookmark | In their own tab |
 | Peek | Off by default |
 
 Settings → **Selection menu (⋮)** shows, hides and reorders them like the toolbar buttons.
@@ -158,7 +160,6 @@ Several items share at once: their titles one per line, their covers and the boo
 - A share's book is never downloaded or copied first. The app picked reads it on demand through a proxy file descriptor, any size.
 - While it may still read, a Sharing… notification (with Stop) keeps the app running; tapping it opens the library. It goes once no shared file was read for 2 minutes.
 - Links stay valid for the books of the 20 latest shares (all books of one share together), and while a file is open.
-- The first Share or file operation asks once to show notifications.
 
 Books other apps send or open with this app are taken in every type it shares them as.
 
@@ -258,7 +259,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Several items also stop between two.
 - Operations go on when the device turns, and in the background. A notification shows the one under way and how many wait. Tapping it opens the library, closing the book or screen over it.
 - The queue ends with the app. Only [Upscale](#stopping-and-going-on) goes on when it opens again.
-- Android 13+ asks once to allow notifications, as the first operation starts.
+- Android 13+ asks once to allow notifications, at the first operation or Share.
 
 ### What follows an item
 
@@ -312,7 +313,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### The dialog
 
-- It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages."
+- It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages".
 - **Skip hidden pages** (off each time) leaves out the pages hidden with Hide this page. That part can't be reversed.
 - **Embed metadata** and **Review…**: see [Embed metadata](#embed-metadata).
 

@@ -548,8 +548,6 @@ Three Artifact removal choices, one classical filter that cleans JPEG block edge
 | Emanata Quick Manga | Quick and effective manga JPEG cleanup | Emanata Quick, then the level stretch (step 7) |
 | Emanata Quick Smooth | Quick and thorough JPEG cleanup for simple yet heavily artifacted sources | Step 2's output taken everywhere; step 3 left out |
 
-A pick of the former single choice, Quick JPEG cleanup, is Emanata Quick.
-
 ### Which pages
 
 - JPEG pages only: the file's header (its DQT and frame header) is read before the decode. Other pages skip the filter, before they are decoded when nothing else of the chain runs.

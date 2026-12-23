@@ -33,7 +33,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Search
 
 - Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
-- **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches. What you delete, rename or mark there shows at once.
+- **Search subfolders** (menu) looks below the current folder too, 8 levels deep, from two characters on, and lists the 500 best matches. What you delete, rename or mark there shows at once.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
   2. it holds your words side by side, in order;
@@ -181,9 +181,7 @@ The front is picked in this order:
 2. Else the half whose title is clearly taller.
 
 - Once a book's reading direction is known, its title also confirms the barcode's front.
-- Titles are found by the text detector, once per cover. Its model downloads the first time such a cover needs it.
 - When neither tells, the whole cover shows, fitted over a blurred copy of itself.
-- While the detector's model is missing, such a cover is made again once the model arrives.
 
 ### Cover text detector
 
@@ -197,9 +195,8 @@ The model:
 
 - The detector is not in the app. Its 2.4 MB model downloads the first time a cover needs it.
 - This is an automatic download that the **Skip on metered connections** setting can hold back. While **AI model downloads** asks before each download (the default), it waits for Download in Models instead.
-- Until the model is there, a wraparound cover without a barcode shows whole and is made again once it arrives.
-- Settings → AI processing → **Models** shows whether its model is there or downloading, with a Download button while it is not.
-- Tapping its row shows its size, license and source.
+- Until it is there, a wraparound cover without a barcode shows whole; it is made again once the model arrives.
+- Settings → AI processing → **Models** shows its state, with a Download button while it is missing. Tapping its row shows its size, license and source.
 
 ## Peek
 
@@ -241,7 +238,7 @@ The model:
 - Every history entry shows its **parent folder below the name**, so bare chapters like "Chapter 1" stay recognizable.
 - Tapping a history entry opens the book as **Resume where I left off** says.
 - Selected, the floating button continues it and ⋮ offers **Show in folder**.
-- The History tab's menu holds **Clear history**.
+- The History tab's menu holds **Clear all history…** and, while files are missing, **Clear missing from history…**. Favorites and Bookmarks have the same for theirs.
 
 ## Startup and resuming
 
@@ -256,11 +253,11 @@ The model:
 - **Resume reading at startup:** Ask (default), Yes or No.
 - As the app starts, Ask offers to reopen the book read last at its page, or at its first page when it was left on its last.
 - Ticking *Don't ask again* turns the answer into Yes or No.
-- A finished or dropped book is not offered.
+- A dropped book is not offered, nor a finished one unless left partway since.
 
 ### Opening a book
 
-Opening a book resumes at the page you left it on, however it is opened: from the library, or from another app by path or `content://`. It starts over when it was finished and not left partway since, or was left on its last page.
+A book opens as [Resume where I left off](reader.md#resume-where-i-left-off) says, from the library as from another app (by path or `content://`).
 
 ### Files from other apps
 

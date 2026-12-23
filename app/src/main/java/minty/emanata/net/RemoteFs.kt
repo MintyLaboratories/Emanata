@@ -1,5 +1,6 @@
 package minty.emanata.net
 
+import minty.emanata.data.BookId
 import java.io.Closeable
 import java.io.IOException
 import java.io.InputStream
@@ -35,10 +36,14 @@ interface RemoteFs : Closeable {
 
     /**
      * What the share calls the book [path] whatever its address, for one whose pages come apart
-     * from its file: stands for its contents where the file itself cannot be read. Null for any
-     * other. Asks nothing.
+     * from its file: stands for its contents where the file itself cannot be read; the ID of
+     * its file as [minty.emanata.data.BookIds.keyOf] writes it once a copy told ([copied]). Null
+     * for any other. Asks nothing.
      */
     fun identity(path: String): String? = null
+
+    /** Notes that the file of book [path] has Book ID [id], as a copy of it told ([identity]). */
+    fun copied(path: String, id: BookId) {}
 
     /** The books read on from one to the next around book [path], in order; null when they are its folder's by name. Asks nothing. */
     fun siblings(path: String): List<String>? = null

@@ -157,6 +157,19 @@
     <string name="catalog_private">Private</string>
     <string name="catalog_lent_msg">This book is only lent, to signed-in members on the web. It cannot be read here.</string>
     <string name="catalog_private_msg">The files of this book are not public.</string>
+    <string name="catalog_download">Download</string>
+    <string name="catalog_downloaded">Downloaded</string>
+    <!-- Opens a book from its catalog although a copy of it is on the device. -->
+    <string name="catalog_read_online">Read online</string>
+    <string name="catalog_looking_up">Looking for the book…</string>
+    <string name="catalog_download_which">Several books are here: long-press one to download it</string>
+    <!-- How lists show the folder "!Downloaded", where books of online catalogs go; the folder keeps its name on storage. -->
+    <string name="downloaded_folder">Downloaded</string>
+    <string name="download_blocked">Download blocked on a metered connection. See Settings › Network</string>
+    <string name="download_large_title">Large download on a metered connection</string>
+    <string name="download_large_msg">%1$s is %2$s. Downloading it on this metered connection may use that much data.</string>
+    <string name="download_large_go">Download anyway</string>
+    <string name="download_twice">%1$s is being downloaded already</string>
     <string name="catalog_share_link">Share link</string>
     <string name="catalog_open_browser">Open in browser</string>
     <string name="catalog_closed">Not free to read here</string>

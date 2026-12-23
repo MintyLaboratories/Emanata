@@ -65,6 +65,15 @@ class CatalogAdapter(
     /** True for the foot at [position], which takes a whole row. */
     fun isFoot(position: Int): Boolean = position in 0 until itemCount && getItem(position).foot != null
 
+    /** Whether a copy of a book is on the device. */
+    private var copied: (CatalogEntry.Book) -> Boolean = { false }
+
+    /** Marks the books [copied] tells of as downloaded. */
+    fun markCopies(copied: (CatalogEntry.Book) -> Boolean) {
+        this.copied = copied
+        notifyItemRangeChanged(0, itemCount, MARKS)
+    }
+
     /** Asks for the covers not shown yet again: the network rules, or the network, may have changed. */
     fun retryCovers() = notifyItemRangeChanged(0, itemCount, COVERS)
 
@@ -85,9 +94,7 @@ class CatalogAdapter(
         holder.title.text = entry.title
         holder.detail.text = detailOf(holder.itemView, entry)
         holder.detail.isVisible = holder.detail.text.isNotEmpty()
-        val closed = (entry as? CatalogEntry.Book)?.book?.closed
-        holder.closed.isVisible = closed != null
-        if (closed != null) holder.closed.setText(if (closed == Closed.LENDING) R.string.catalog_lent else R.string.catalog_private)
+        bindMark(holder, entry)
         holder.placeholder.setImageResource(if (entry is CatalogEntry.Place && entry.items >= 0) R.drawable.ic_folder else R.drawable.ic_auto_stories)
         holder.itemView.setOnClickListener { onOpen(entry) }
         holder.itemView.setOnLongClickListener {
@@ -99,7 +106,22 @@ class CatalogAdapter(
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: List<Any>) {
         if (payloads.isEmpty()) return onBindViewHolder(holder, position)
-        if (holder is Cell && holder.job?.isActive != true && holder.cover.drawable == null) getItem(position).entry?.let { bindCover(holder, it) }
+        if (holder is Cell && MARKS in payloads) getItem(position).entry?.let { bindMark(holder, it) }
+        if (holder is Cell && COVERS in payloads && holder.job?.isActive != true && holder.cover.drawable == null) getItem(position).entry?.let { bindCover(holder, it) }
+    }
+
+    /** Says over the cover that a book is downloaded, or why it cannot be read. */
+    private fun bindMark(holder: Cell, entry: CatalogEntry) {
+        val book = entry as? CatalogEntry.Book
+        val mark = when {
+            book == null -> null
+            copied(book) -> R.string.catalog_downloaded
+            book.book.closed == Closed.LENDING -> R.string.catalog_lent
+            book.book.closed == Closed.PRIVATE -> R.string.catalog_private
+            else -> null
+        }
+        holder.closed.isVisible = mark != null
+        if (mark != null) holder.closed.setText(mark)
     }
 
     private fun bindCover(holder: Cell, entry: CatalogEntry) {
@@ -142,6 +164,7 @@ class CatalogAdapter(
 
     companion object {
         private val COVERS = Any()
+        private val MARKS = Any()
 
         /** "12 items", the number written as the language writes it. */
         fun countOf(view: View, count: Long): String =

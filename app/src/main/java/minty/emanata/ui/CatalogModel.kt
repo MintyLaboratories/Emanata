@@ -17,6 +17,7 @@ import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogStore
 import minty.emanata.catalog.FeedPage
+import minty.emanata.data.BookIds
 import minty.emanata.net.Remotes
 import minty.emanata.util.AppDispatchers
 import org.json.JSONArray
@@ -86,8 +87,27 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
     /** Counts changes of what is shown. */
     val changes = MutableStateFlow(0L)
 
-    /** A book to open: [entry], at page [page] (-1: where it was left). */
-    class Opening(val entry: CatalogEntry.Book, val page: Int = -1)
+    /** A book to open: [entry], at page [page] (-1: where it was left), from its [copy] on the device when there is one. */
+    class Opening(val entry: CatalogEntry.Book, val page: Int, val copy: String?)
+
+    /** What looking for an item's book to download came to ([lookFor]). */
+    sealed interface Looked {
+        /** The one [entry] it has. */
+        class One(val entry: CatalogEntry.Book) : Looked
+
+        /** Several, or none to be had: its list, at [place], shows them. */
+        class Listed(val place: CatalogEntry.Place) : Looked
+
+        class Failed(val error: Throwable) : Looked
+    }
+
+    /** What an item asked about ([lookFor]) holds, until the screen took it. */
+    val looked = MutableStateFlow<Looked?>(null)
+
+    private var looking: Job? = null
+
+    /** True while an item is asked for its book ([lookFor]). */
+    val isLooking: Boolean get() = looking?.isActive == true
 
     /** The book to open, until the screen took it: the only one of an item, or the one a shared link names. */
     val opening = MutableStateFlow<Opening?>(null)
@@ -127,6 +147,34 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         top.link = null
         save()
         changed()
+    }
+
+    /** Asks item [place] for its only book, to be downloaded, and tells what it holds ([looked]). */
+    fun lookFor(place: CatalogEntry.Place) {
+        looking?.cancel()
+        looking = viewModelScope.launch {
+            val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(place.ref) }.folder } }
+            looking = null
+            looked.value = asked.fold({ folder ->
+                val book = folder?.books?.singleOrNull()?.takeIf { it.downloadable }
+                if (book != null) Looked.One(CatalogEntry.Book(folder.key, book)) else Looked.Listed(place)
+            }) { Looked.Failed(it) }
+            changed()
+        }
+        changed()
+    }
+
+    /** Stops looking for what [lookFor] asks for. */
+    fun stopLooking() {
+        looking?.cancel()
+        looking = null
+        changed()
+    }
+
+    /** The path of the copy on the device of the book at [path] in the app; null when none is known. Blocking. */
+    private fun copyOf(path: String): String? {
+        BookIds.load()
+        return BookIds.last(path)?.let { BookIds.onDevice(setOf(it))[it] }
     }
 
     private fun <T> catalog(block: (Catalog) -> T?): T? = Remotes.keptIn(share) { block(it.catalog) }
@@ -232,12 +280,12 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
                 return@launch
             }
             val asked = withContext(AppDispatchers.io) { runCatching { Remotes.catalog(share) { it.page(ref, if (more) level.next else null) } } }
-            level.loading = false
             asked.onSuccess { page ->
                 add(level, page, more)
                 val folder = page.folder
                 if (!opened && page.alone && level.key == null && folder != null) openOnly(level, folder)
             }.onFailure { level.failure = it }
+            level.loading = false
             changed()
             asked.getOrNull()?.let { page -> findLinked(level, page.folder, sure = true) }
         }
@@ -255,24 +303,29 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         if (level.link !== link || level !in levels) return
         val book = found?.book
         if (book == null && !sure) return
+        val opened = book?.let { opened(CatalogEntry.Book(folder.key, it), found.page ?: -1) }
+        if (level.link !== link || level !in levels) return
         level.link = null
         save()
-        if (book != null) opening.value = Opening(CatalogEntry.Book(folder.key, book), found.page ?: -1)
+        if (opened != null) opening.value = opened
         changed()
     }
 
     private fun entriesOf(folder: CatalogFolder) = folder.books.map { CatalogEntry.Book(folder.key, it) }
 
     /** Opens the only book of [folder], the item [level] was opened for, in its place; false when it has others, or that one is closed. */
-    private fun openOnly(level: Level, folder: CatalogFolder): Boolean {
+    private suspend fun openOnly(level: Level, folder: CatalogFolder): Boolean {
         val book = folder.books.singleOrNull()?.takeIf { it.closed == null } ?: return false
+        val found = opened(CatalogEntry.Book(folder.key, book), -1)
         if (levels.size <= 1 || top !== level) return false
         // Its list goes on being refreshed, for the next time.
         levels.removeAt(levels.lastIndex)
         save()
-        opening.value = Opening(CatalogEntry.Book(folder.key, book))
+        opening.value = found
         return true
     }
+
+    private suspend fun opened(entry: CatalogEntry.Book, page: Int) = Opening(entry, page, withContext(AppDispatchers.io) { copyOf(pathOf(entry)) })
 
     private fun add(level: Level, page: FeedPage, more: Boolean) {
         val before = if (more) level.entries.orEmpty() else emptyList()

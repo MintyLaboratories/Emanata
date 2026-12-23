@@ -73,7 +73,7 @@ class ArchiveOrg(
     private fun items(title: String?, where: String, at: Int): FeedPage {
         val (total, found) = results("${where}mediatype:texts AND NOT access-restricted-item:true", ROWS, at)
         val entries = found.map { d ->
-            CatalogEntry.Place(ITEM + d.getValue("identifier"), titleOf(d), coverOf(d), listOfNotNull(d["creator"]?.let(::clean), d["year"]).joinToString(" · ").ifEmpty { null })
+            CatalogEntry.Place(ITEM + d.getValue("identifier"), titleOf(d), coverOf(d), listOfNotNull(d["creator"]?.let(::clean), d["year"]).joinToString(" · ").ifEmpty { null }, item = true)
         }
         val last = at.toLong() * ROWS >= minOf(total, MAX_RESULTS.toLong()) || found.isEmpty()
         return FeedPage(title, entries, next = if (last) null else "${at + 1}", total = total, cut = last && total > MAX_RESULTS)

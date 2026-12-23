@@ -201,7 +201,7 @@ An online catalog is browsed on its own screen, and its books open in the reader
 - An item that holds one book opens it. One with several lists them; there the search field filters them by title.
 - An item opened before shows its books at once, while they are asked for again.
 - Items only lent to the Archive's members are left out. One reached another way says **Lent only**; its page opens in the browser.
-- Long-press an item or a book to open it, share its link, or open its page in the browser.
+- Long-press an item or a book to open it, [download](#downloading) it, share its link, or open its page in the browser.
 - Show in folder and the **Recent** row open a catalog's folder on this screen too. Back returns to where you were.
 
 ### Opening a shared link
@@ -228,10 +228,21 @@ Share an archive.org link from a browser or any other app to **Open Internet Arc
 - The next chapter is the next book of the item, by name.
 - Everything is read-only.
 
+### Downloading
+
+Long-press a book → **Download** puts the server's own file on the device: the CBZ, CBR or PDF as uploaded, not the page images it is read from online. An item of one book has it too; one of several opens its list to pick from.
+
+- Books go to `!Downloaded` in the device's [Location](#libraries), shown as **Downloaded**. A book of several that belong together goes to a folder there named after its item.
+- Characters that SD cards and drives refuse in names become `_`.
+- It is queued like a [copy](file-operations.md#operation-stack), with the same notification and Cancel, and goes on with the screen closed. A name already there asks: Replace, Keep both or Skip.
+- A download cut off or canceled leaves nothing behind.
+- A downloaded book says **Downloaded** on its cover and opens from the device. Long-press it → **Read online** opens it from the server.
+- It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
+
 ### Network use
 
 - At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
-- Covers follow **Skip on metered connections**, and opening a book **Actions I start on metered connections**, as for shares.
+- Covers follow **Skip on metered connections**, and opening or downloading a book **Actions I start on metered connections**, as for shares.
 - The covers take at most 64 MB of the cache.
 - Backups remember that the Internet Archive was added. "Forget missing books" leaves books of online catalogs alone.
 
@@ -271,10 +282,10 @@ Find duplicate files counts reading share files as hashing.
 
 ### Actions I start on metered connections
 
-What opening a book on a share, a paste to or from a share, converting books on a share, Download and Compare do on a metered connection:
+What opening a book on a share, a paste to or from a share, downloading a book of an online catalog, converting books on a share, Download and Compare do on a metered connection:
 
 - **Block**: they don't run, and say so.
-- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
+- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste, a book's download or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
 
 Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.

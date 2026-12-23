@@ -26,25 +26,33 @@ import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import minty.emanata.R
 import minty.emanata.catalog.ArchiveLink
+import minty.emanata.catalog.CatalogDownloads
 import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogRoot
 import minty.emanata.catalog.CatalogThumbs
 import minty.emanata.catalog.Closed
 import minty.emanata.data.BookIds
 import minty.emanata.data.Library
+import minty.emanata.data.Prefs
+import minty.emanata.data.StorageRoot
+import minty.emanata.data.StorageRoots
 import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.reader.HiddenPages
+import minty.emanata.util.AppDispatchers
+import java.io.File
 
 /**
  * Browses an online catalog ([Remotes.isCatalog]): a grid of covers, its tops to switch
  * between, a search, and, in a folder of books, a filter by name. The list goes on as it is
  * scrolled. A place opens its own list, an item of one book that book; a book opens in the
- * reader ([LargeBookWarning] first). Back leaves a list for the one before, and the first one
+ * reader ([LargeBookWarning] first), from its copy on the device when it was downloaded. Back leaves a list for the one before, and the first one
  * for the screen that opened it. What is browsed is kept by [CatalogModel]. The network is asked
  * only through [Remotes], so its rules hold here too.
  */
@@ -59,7 +67,18 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
     private lateinit var adapter: CatalogAdapter
     private lateinit var progress: View
     private lateinit var empty: View
+    private lateinit var files: FileActions
     private var searchItem: MenuItem? = null
+
+    /** The copies on the device of the books listed, by the books' paths. */
+    private var copies: Map<String, String> = emptyMap()
+
+    @VisibleForTesting
+    internal var copyJob: Job? = null
+        private set
+
+    /** What [copies] was last looked up for. */
+    private var copiesOf: List<CatalogEntry>? = null
     private var note: Snackbar? = null
 
     /** Whether the search field, as made last, filters a folder of books. */
@@ -86,7 +105,9 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         empty = findViewById(R.id.catalog_empty)
         grid = findViewById(R.id.catalog_grid)
         findViewById<View>(R.id.catalog_retry).setOnClickListener { model.retry() }
-        findViewById<View>(R.id.catalog_pending_cancel).setOnClickListener { model.stopFollowing() }
+        findViewById<View>(R.id.catalog_pending_cancel).setOnClickListener { if (model.isLooking) model.stopLooking() else model.stopFollowing() }
+        val prefs = Prefs(this)
+        files = FileActions(this, Library(this), prefs, { it }, { findCopies() }, {}, { StorageRoot.folderName(it, StorageRoots.list(this)) }, ::tellSaved)
         highlight = intent.getStringExtra(EXTRA_HIGHLIGHT).takeIf { savedInstanceState == null }
         setUpGrid()
         setUpTops()
@@ -96,6 +117,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch { model.changes.collect { render() } }
+                launch { model.looked.collect { found -> if (found != null) takeLooked(found) } }
                 launch { model.opening.collect { found -> if (found != null) openFound(found) } }
             }
         }
@@ -111,7 +133,27 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
 
     override fun onStart() {
         super.onStart()
-        if (Remotes.share(model.share) == null) finish() else if (::adapter.isInitialized) adapter.retryCovers()
+        if (Remotes.share(model.share) == null) finish() else if (::adapter.isInitialized) {
+            adapter.retryCovers()
+            findCopies()
+        }
+    }
+
+    /** Looks which of the books listed have a copy on the device, off the main thread, and marks them. */
+    private fun findCopies() {
+        val paths = model.top.entries.orEmpty().mapNotNull { (it as? CatalogEntry.Book)?.let(model::pathOf) }
+        copyJob?.cancel()
+        copyJob = lifecycleScope.launch {
+            val found = withContext(AppDispatchers.io) {
+                BookIds.load()
+                val ids = paths.mapNotNull { path -> BookIds.last(path)?.let { path to it } }
+                val copies = if (ids.isEmpty()) emptyMap() else BookIds.onDevice(ids.mapTo(HashSet()) { it.second })
+                ids.mapNotNull { (path, id) -> copies[id]?.let { path to it } }.toMap()
+            }
+            if (found == copies) return@launch
+            copies = found
+            adapter.markCopies { entry -> model.pathOf(entry) in found }
+        }
     }
 
     override fun onStop() {
@@ -198,8 +240,12 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
             grid.post(::goOn)
         }
         progress.isVisible = level.loading && level.entries == null
-        findViewById<View>(R.id.catalog_pending).isVisible = model.following
-        findViewById<TextView>(R.id.catalog_pending_text).setText(R.string.catalog_following)
+        findViewById<View>(R.id.catalog_pending).isVisible = model.following || model.isLooking
+        findViewById<TextView>(R.id.catalog_pending_text).setText(if (model.isLooking) R.string.catalog_looking_up else R.string.catalog_following)
+        if (level.entries !== copiesOf) {
+            copiesOf = level.entries
+            findCopies()
+        }
         renderEmpty(level, entries)
         renderNote(level)
     }
@@ -252,20 +298,55 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
                 keepScroll()
                 model.open(entry)
             }
-            is CatalogEntry.Book -> open(entry, -1)
+            is CatalogEntry.Book -> open(entry, -1, copies[model.pathOf(entry)])
         }
     }
 
-    /** Opens the book [entry] at page [page] of all its pages (-1: where it was left), or says why it cannot be read. */
-    private fun open(entry: CatalogEntry.Book, page: Int) {
+    /**
+     * Opens the book [entry] at page [page] of all its pages (-1: where it was left), from its
+     * [copy] on the device when it has one, or says why it cannot be read.
+     */
+    private fun open(entry: CatalogEntry.Book, page: Int, copy: String?) {
         val why = entry.book.closed
-        if (why == null) read(model.pathOf(entry), page) else sayClosed(entry, why)
+        if (why == null || copy != null) read(copy ?: model.pathOf(entry), page) else sayClosed(entry, why)
     }
 
     /** Opens the only book of an item in the item's place, or the one a shared link names. */
     private fun openFound(found: CatalogModel.Opening) {
         model.opening.value = null
-        open(found.entry, found.page)
+        open(found.entry, found.page, found.copy)
+    }
+
+    /** Downloads the book looked for ([CatalogModel.lookFor]), or shows the item's list to pick one from. */
+    private fun takeLooked(found: CatalogModel.Looked) {
+        model.looked.value = null
+        when (found) {
+            is CatalogModel.Looked.One -> download(found.entry)
+            is CatalogModel.Looked.Listed -> {
+                Toast.makeText(this, R.string.catalog_download_which, Toast.LENGTH_LONG).show()
+                open(found.place)
+            }
+            is CatalogModel.Looked.Failed -> Toast.makeText(this, textOf(found.error), Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun download(entry: CatalogEntry.Book) {
+        lifecycleScope.launch {
+            val folder = withContext(AppDispatchers.io) { Remotes.keptIn(model.share) { it.keptFolder(entry.folder) } }
+            val dir = CatalogDownloads.folderOf(CatalogDownloads.top(Prefs(this@CatalogActivity)), folder)
+            files.download(model.pathOf(entry), dir, CatalogDownloads.nameOf(entry.book))
+        }
+    }
+
+    /** Says [text], what a job did, with Show for the new file at [path]. */
+    private fun tellSaved(text: String, path: String) {
+        Snackbar.make(grid, text, Snackbar.LENGTH_LONG).setTextMaxLines(4).setAction(R.string.saved_show) {
+            val file = File(path)
+            startActivity(
+                Intent(this, ListActivity::class.java).setData(Uri.fromFile(file.parentFile)).putExtra(ListActivity.EXTRA_HIGHLIGHT, path)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            )
+        }.show()
     }
 
     private fun read(path: String, page: Int) {
@@ -298,11 +379,20 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host {
         }
     }
 
-    /** Open, and where the catalog has public addresses, Share link and Open in browser. */
+    /**
+     * Open and Download, or Read online where a copy is on the device already; and where the
+     * catalog has public addresses, Share link and Open in browser.
+     */
     private fun menu(entry: CatalogEntry) {
         val link = linkOf(entry)
         val actions = ArrayList<Pair<Int, () -> Unit>>()
         actions += R.string.share_open to { open(entry) }
+        when (entry) {
+            is CatalogEntry.Book ->
+                if (model.pathOf(entry) in copies) actions += R.string.catalog_read_online to { open(entry, -1, copy = null) }
+                else if (entry.book.downloadable) actions += R.string.catalog_download to { download(entry) }
+            is CatalogEntry.Place -> if (entry.item) actions += R.string.catalog_download to { model.lookFor(entry) }
+        }
         if (link != null) {
             actions += R.string.catalog_share_link to { ShareIntents.of(link, emptyList())?.let { startActivity(Intent.createChooser(it, null)) } }
             actions += R.string.catalog_open_browser to { browse(link) }

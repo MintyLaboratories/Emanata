@@ -39,7 +39,8 @@ sealed interface BookPages {
  * One book as its catalog tells of it: [name], its file name, unique in its folder, whose
  * ending says what the file is; [identity], what the catalog calls it, whatever its address.
  * [original] is the file's address; its size is [size] once sure (-1 before), [about] as only
- * listed. [closed] says why it cannot be read.
+ * listed. [closed] says why it cannot be read. [fileId] is its file's Book ID, in hex, where a
+ * copy of it told.
  */
 data class CatalogBook(
     val name: String,
@@ -51,8 +52,12 @@ data class CatalogBook(
     val modified: Long = 0,
     val pages: BookPages? = null,
     val cover: String? = null,
-    val closed: Closed? = null
-)
+    val closed: Closed? = null,
+    val fileId: String? = null
+) {
+    /** True when its file can be had. */
+    val downloadable: Boolean get() = original != null && closed == null
+}
 
 /** What follows a book when it ends. */
 enum class Follows {
@@ -66,8 +71,11 @@ enum class Follows {
     AS_LISTED
 }
 
-/** Books listed together, shown as folder [key] (a name for paths) of the catalog, called [title]. */
-data class CatalogFolder(val key: String, val title: String, val books: List<CatalogBook>, val follows: Follows)
+/**
+ * Books listed together, shown as folder [key] (a name for paths) of the catalog, called [title].
+ * Unless [whole], its list goes on: these are some of its books.
+ */
+data class CatalogFolder(val key: String, val title: String, val books: List<CatalogBook>, val follows: Follows, val whole: Boolean = true)
 
 /** One item of a list. */
 sealed interface CatalogEntry {
@@ -76,9 +84,13 @@ sealed interface CatalogEntry {
     /** The address of its cover; null without one. */
     val cover: String?
 
-    /** Somewhere to go on browsing, at [ref]; [detail] tells more of it, [items] how many it holds (-1: not told). */
+    /**
+     * Somewhere to go on browsing, at [ref]; [detail] tells more of it, [items] how many it holds
+     * (-1: not told). An [item] is an entry of books, mostly of one.
+     */
     data class Place(
-        val ref: String, override val title: String, override val cover: String? = null, val detail: String? = null, val items: Long = -1
+        val ref: String, override val title: String, override val cover: String? = null, val detail: String? = null, val items: Long = -1,
+        val item: Boolean = false
     ) : CatalogEntry
 
     /** A [book] of folder [folder]. */

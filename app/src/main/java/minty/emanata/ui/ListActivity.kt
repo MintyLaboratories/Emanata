@@ -3397,7 +3397,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         backdrop.handle(intent)
         handleIncoming(intent)?.let {
             closeSearch()
-            loadDirectory(it)
+            loadDirectory(it, highlight = intent.getStringExtra(EXTRA_HIGHLIGHT))
         }
         handleDropDelete(intent)
     }
@@ -3960,6 +3960,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         private fun listShare(dir: RemoteFile): Result<List<RemoteFile>> = runCatching { dir.entries() }
 
         private const val TAG = "ListActivity"
+
+        /** The path of the file to show in the folder handed in, on a screen already there. */
+        const val EXTRA_HIGHLIGHT = "highlight"
 
         /** The token of a book the reader dropped, to delete once confirmed ([handOffDropDelete], [handleDropDelete]). */
         const val EXTRA_DROP_DELETE = "drop_delete"

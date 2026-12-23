@@ -1,5 +1,6 @@
 package minty.emanata.catalog
 
+import minty.emanata.data.BookId
 import minty.emanata.net.HttpFile
 import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFs
@@ -96,8 +97,11 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     override fun pageCount(path: String): Int = keptBook(path)?.pages?.count ?: -1
 
-    override fun identity(path: String): String? =
-        keptBook(path)?.takeIf { it.pages != null }?.let { listOf(catalog.web.site.host, catalog.web.site.port, it.identity, it.pages!!.count).joinToString("\n") }
+    override fun identity(path: String): String? = keptBook(path)?.takeIf { it.pages != null }?.let { book ->
+        book.fileId?.let { "id:$it" } ?: listOf(catalog.web.site.host, catalog.web.site.port, book.identity, book.pages!!.count).joinToString("\n")
+    }
+
+    override fun copied(path: String, id: BookId) = store.copied(path.substringBefore('/'), path.substringAfter('/'), id)
 
     override fun siblings(path: String): List<String>? {
         val key = path.substringBefore('/')

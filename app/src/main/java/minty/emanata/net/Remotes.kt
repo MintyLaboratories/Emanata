@@ -9,6 +9,7 @@ import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.asContextElement
 import minty.emanata.catalog.CatalogFs
 import minty.emanata.catalog.Catalogs
+import minty.emanata.data.BookId
 import minty.emanata.util.Timing
 import java.io.File
 import java.io.InputStream
@@ -490,6 +491,11 @@ object Remotes {
 
     /** What stands for the contents of the book at [path] where its file cannot be read ([RemoteFs.identity]). Asks nothing. */
     fun identity(path: String): String? = quietly(path) { it.identity(relOf(path)) }
+
+    /** Notes that the file of catalog book [path] has Book ID [id], as a copy of it told ([RemoteFs.copied]). */
+    fun copied(path: String, id: BookId) {
+        quietly(path) { it.copied(relOf(path), id) }
+    }
 
     /** The books read on from one to the next around the one at [path] ([RemoteFs.siblings]). Asks nothing. */
     fun siblings(path: String): List<String>? = quietly(path) { fs -> fs.siblings(relOf(path)) }?.map { rootOf(idOf(path)!!) + "/" + it }

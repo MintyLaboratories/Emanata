@@ -1,0 +1,293 @@
+package minty.emanata.ui
+
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.catalog.BookPages
+import minty.emanata.catalog.Catalog
+import minty.emanata.catalog.CatalogBook
+import minty.emanata.catalog.CatalogFolder
+import minty.emanata.catalog.CatalogShare
+import minty.emanata.catalog.CatalogStore
+import minty.emanata.catalog.FakeArchive
+import minty.emanata.catalog.FakeCatalog
+import minty.emanata.catalog.Follows
+import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
+import minty.emanata.data.Bookmark
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
+import minty.emanata.data.Prefs
+import minty.emanata.files.FileClipboard
+import minty.emanata.files.FileProblem
+import minty.emanata.files.FileWork
+import minty.emanata.files.Node
+import minty.emanata.net.ChangeRefused
+import minty.emanata.net.FakeWeb
+import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFile
+import minty.emanata.net.Remotes
+import minty.emanata.reader.Fixtures
+import minty.emanata.reader.Fixtures.entry
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.SocketPolicy
+import okio.Buffer
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import kotlin.random.Random
+
+/** Books of online catalogs downloaded: the server's own file, whole or not at all, one book with what was read online. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class FileJobsDownloadTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var library: Library
+    private lateinit var jobs: FileJobs
+    private lateinit var dir: File
+    private val web = FakeWeb()
+    private var share: CatalogShare? = null
+
+    private class Heard : FileWork.Progress {
+        var on = true
+        override val alive get() = on
+        val reports = ArrayList<Pair<Long, Long>>()
+
+        override fun report(done: Long, total: Long) {
+            reports += done to total
+        }
+
+        override fun stoppable(can: Boolean) = Unit
+        override fun item(name: String, index: Int, count: Int) = Unit
+    }
+
+    @Before
+    fun setUp() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        context.getSharedPreferences("library", 0).edit().clear().commit()
+        library = Library(context)
+        jobs = FileJobs(context, library, Prefs(context))
+        dir = File(tmp.root, "!Downloaded/Series")
+    }
+
+    @After
+    fun tearDown() {
+        share?.close()
+        web.close()
+    }
+
+    private fun serve(catalog: Catalog): CatalogShare {
+        web.text("books.example", "/list/f", "")
+        return CatalogShare(catalog, tmp.newFolder()).also { share = it }
+    }
+
+    private fun download(path: String, name: String = File(path).name, replace: Boolean = false, over: Node? = null, heard: Heard = Heard()): FileWork.Outcome =
+        jobs.download(FileJobs.Plan(FileClipboard.Item(path, false), name, replace, over), dir.path, heard)
+
+    private fun failure(outcome: FileWork.Outcome) = (outcome as FileWork.Outcome.Failed).error
+
+    private fun image(i: Int) = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), i.toByte()) + Random(i).nextBytes(20_000)
+
+    private fun url(path: String) = web.https("books.example", path).toString()
+
+    /** Folder `f` of one book, `a.cbz` at [bytes], sent whole only, its pages served one by one. */
+    private fun streamed(bytes: ByteArray, pages: Int, modified: Long = 0): FakeCatalog {
+        web.file("books.example", "/a.cbz", bytes, ranges = false)
+        repeat(pages) { i -> web.file("books.example", "/p/$i", image(i)) }
+        return FakeCatalog(web).also { catalog ->
+            catalog.folders["f"] = CatalogFolder(
+                "f", "Folder", listOf(CatalogBook("a.cbz", "A", "urn:a", url("/a.cbz"), modified = modified, pages = BookPages.Each(url("/p/") + "{pageNumber}", "jpg", pages))), Follows.BY_NAME
+            )
+        }
+    }
+
+    @Test
+    fun theFileIsTheServersOwnNotItsPages() {
+        val archive = FakeArchive(web)
+        val pdf = archive.pdf("One.pdf")
+        val cbz = archive.cbz("Two.cbz")
+        archive.item("item-a", "Item A", pdf, cbz)
+        serve(archive.catalog)
+        val heard = Heard()
+        val done = download(CatalogShare.path("item-a", "One.pdf"), heard = heard) as FileWork.Outcome.Done
+        val copy = File(dir, "One.pdf")
+        assertArrayEquals(pdf.bytes, copy.readBytes())
+        assertEquals(copy.path, done.path)
+        assertEquals(FileWork.OnDevice(dir.path, listOf(copy.path)), done.summary!!.onDevice)
+        assertEquals(pdf.bytes.size.toLong().let { it to it }, heard.reports.last())
+        download(CatalogShare.path("item-a", "Two.cbz"))
+        assertArrayEquals(cbz.bytes, File(dir, "Two.cbz").readBytes())
+        assertEquals("nothing left beside them", setOf("One.pdf", "Two.cbz"), dir.list()!!.toSet())
+        assertTrue(web.asked.none { it.path.endsWith("_jp2.zip") })
+    }
+
+    @Test
+    fun aConnectionLostMidwayLeavesNothing() {
+        val archive = FakeArchive(web)
+        val pdf = archive.pdf("One.pdf")
+        archive.item("item-a", "Item A", pdf)
+        serve(archive.catalog)
+        val whole = web.answerOf("node1.archive.org", "/9/items/item-a/One.pdf")
+        web.on("node1.archive.org", "/9/items/item-a/One.pdf") { request ->
+            if (request.getHeader("Range")!!.startsWith("bytes=0-")) whole(request) else whole(request).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+        }
+        assertTrue("${failure(download(CatalogShare.path("item-a", "One.pdf")))}", failure(download(CatalogShare.path("item-a", "One.pdf"))) is RemoteException)
+        assertFalse("nor the folders made for it", File(tmp.root, "!Downloaded").exists())
+        // In a folder that holds others, they stay.
+        dir.mkdirs()
+        File(dir, "Other.cbz").writeText("other")
+        Remotes.retry(CatalogShare.ID)
+        assertTrue(download(CatalogShare.path("item-a", "One.pdf")) is FileWork.Outcome.Failed)
+        assertEquals(listOf("Other.cbz"), dir.list()!!.toList())
+    }
+
+    @Test
+    fun aSizeOtherThanTheArchivesFails() {
+        val archive = FakeArchive(web)
+        archive.item("item-a", "Item A", archive.cbz("Two.cbz"))
+        archive.serve("item-a", "Two.cbz", archive.cbz("Two.cbz", count = 4).bytes)
+        serve(archive.catalog)
+        assertEquals(FileProblem.Kind.CHANGED, (failure(download(CatalogShare.path("item-a", "Two.cbz"))) as FileProblem).kind)
+        assertFalse(dir.exists())
+    }
+
+    @Test
+    fun aSizeOnlyListedIsNotReliedOn() {
+        val zip = Fixtures.zipBytes(entry("1.jpg", image(1)), entry("2.jpg", image(2)))
+        web.file("books.example", "/a.cbz", zip)
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), about = 12)), Follows.BY_NAME)
+        serve(catalog)
+        assertTrue(download(CatalogShare.path("f", "a.cbz")) is FileWork.Outcome.Done)
+        assertArrayEquals(zip, File(dir, "a.cbz").readBytes())
+    }
+
+    @Test
+    fun replaceKeepsWhatIsThereUntilTheNewOneIsWhole() {
+        web.file("books.example", "/a.cbz", image(1), ranges = false)
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"))), Follows.BY_NAME)
+        serve(catalog)
+        dir.mkdirs()
+        val there = File(dir, "a.cbz").apply { writeText("old") }
+        fun node() = Node("a.cbz", false, there.length(), there.lastModified())
+        // Planned as free, but taken by its turn: both stay.
+        assertEquals(File(dir, "a (2).cbz").path, (download(CatalogShare.path("f", "a.cbz")) as FileWork.Outcome.Done).path)
+        assertEquals("old", there.readText())
+        web.on("books.example", "/a.cbz") { MockResponse().setBody(Buffer().write(image(2))).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY) }
+        assertTrue(download(CatalogShare.path("f", "a.cbz"), replace = true, over = node()) is FileWork.Outcome.Failed)
+        assertEquals("old", there.readText())
+        web.file("books.example", "/a.cbz", image(2), ranges = false)
+        Remotes.retry(CatalogShare.ID)
+        assertTrue(download(CatalogShare.path("f", "a.cbz"), replace = true, over = node()) is FileWork.Outcome.Done)
+        assertArrayEquals(image(2), there.readBytes())
+    }
+
+    @Test
+    fun canceledItLeavesNothing() {
+        val archive = FakeArchive(web)
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"))
+        serve(archive.catalog)
+        val outcome = download(CatalogShare.path("item-a", "One.pdf"), heard = Heard().apply { on = false })
+        assertTrue("$outcome", outcome is FileWork.Outcome.Canceled)
+        assertFalse(dir.exists())
+    }
+
+    @Test
+    fun aBookThatDoesNotFitIsNotStarted() {
+        web.file("books.example", "/a.cbz", image(1))
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), about = Long.MAX_VALUE / 2)), Follows.BY_NAME)
+        serve(catalog)
+        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { download(CatalogShare.path("f", "a.cbz")) }.why)
+        assertFalse(dir.exists())
+        assertEquals(0, web.paths("books.example").count { it == "/a.cbz" })
+    }
+
+    @Test
+    fun whatWasReadOnlineGoesOnInTheCopyAndOnline() {
+        val zip = Fixtures.zipBytes(*Array(8) { entry("p%02d.jpg".format(it), image(it)) })
+        val catalog = streamed(zip, pages = 8)
+        val store = serve(catalog).store
+        val path = CatalogShare.path("f", "a.cbz")
+        val online = BookIds.of(Remotes.file(path))
+        // Read to page 5, a bookmark on page 2.
+        library.addHistory(HistoryItem(path, "a.cbz", 5, 8, 1000L, online))
+        library.addBookmark(Bookmark(path, "a.cbz", 2, "", 1000L, online))
+        assertTrue(download(path) is FileWork.Outcome.Done)
+        val copy = File(dir, "a.cbz")
+        val id = BookIds.of(copy)
+        assertNotEquals(online, id)
+        assertEquals(5, library.pageFor(id))
+        assertEquals(copy.path, library.pathOf(id))
+        assertEquals(listOf(2), library.bookmarksFor(id).map { it.page })
+        assertFalse(library.hasData(online))
+        assertEquals(copy.path, BookIds.onDevice(setOf(id))[id])
+        // Online it is the same book from now on: listed again, changed at the server, and after the cache was cleared.
+        assertEquals(id, BookIds.of(Remotes.file(path)))
+        store.put(catalog.folders.getValue("f").let { f -> f.copy(books = f.books.map { it.copy(modified = 99) }) })
+        BookIds.clear()
+        Remotes.forgetStat(path)
+        assertEquals(id, BookIds.of(Remotes.file(path)))
+        assertNull(BookIds.standIn(Remotes.file(path) as RemoteFile))
+    }
+
+    @Test
+    fun aCopyReadBeforeKeepsWhatItHadToo() {
+        val zip = Fixtures.zipBytes(*Array(4) { entry("p%02d.jpg".format(it), image(it)) })
+        serve(streamed(zip, pages = 6))
+        val path = CatalogShare.path("f", "a.cbz")
+        val online = BookIds.of(Remotes.file(path))
+        library.addHistory(HistoryItem(path, "a.cbz", 1, 6, 1000L, online))
+        library.addBookmark(Bookmark(path, "a.cbz", 5, "", 1000L, online))
+        library.addBookmark(Bookmark(path, "a.cbz", 3, "", 1000L, online))
+        val before = File(tmp.root, "before.cbz").apply { writeBytes(zip) }
+        val id = BookIds.of(before)
+        library.addHistory(HistoryItem(before.path, "before.cbz", 2, 4, 900L, id))
+        library.setRead(BookRef(id, before.path), true)
+        download(path)
+        assertEquals("the page further on", 2, library.pageFor(id))
+        assertTrue(library.isRead(id))
+        assertEquals("a page the file does not have goes", listOf(3), library.bookmarksFor(id).map { it.page })
+    }
+
+    @Test
+    fun aBookReadInPlaceIsTheSameBookAnyway() {
+        val zip = Fixtures.zipBytes(entry("1.jpg", image(1)), entry("2.jpg", image(2)))
+        web.file("books.example", "/a.cbz", zip)
+        val catalog = FakeCatalog(web)
+        catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"))), Follows.BY_NAME)
+        serve(catalog)
+        val path = CatalogShare.path("f", "a.cbz")
+        val online = BookIds.of(Remotes.file(path))
+        library.addHistory(HistoryItem(path, "a.cbz", 1, 2, 1000L, online))
+        download(path)
+        assertEquals(online, BookIds.of(File(dir, "a.cbz")))
+        assertEquals("History leads to the copy", File(dir, "a.cbz").path, library.pathOf(online))
+    }
+
+    @Test
+    fun theFilesOwnIdIsKeptOnlyForTheSameBook() {
+        val store = CatalogStore(tmp.newFolder())
+        val book = CatalogBook("a.cbz", "A", "urn:a", url("/a.cbz"), pages = BookPages.Each(url("/p/{pageNumber}"), "jpg", 3))
+        store.put(CatalogFolder("f", "F", listOf(book), Follows.BY_NAME))
+        store.copied("f", "a.cbz", minty.emanata.data.BookId(77))
+        assertEquals(minty.emanata.data.BookId(77).hex, store.get("f")!!.books.single().fileId)
+        store.put(CatalogFolder("f", "F", listOf(book.copy(identity = "urn:b")), Follows.BY_NAME))
+        assertNull(store.get("f")!!.books.single().fileId)
+    }
+}

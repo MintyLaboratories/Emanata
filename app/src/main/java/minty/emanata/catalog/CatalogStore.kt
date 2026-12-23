@@ -1,5 +1,6 @@
 package minty.emanata.catalog
 
+import minty.emanata.data.BookId
 import minty.emanata.util.CacheFiles
 import minty.emanata.util.Hashes
 import org.json.JSONArray
@@ -28,13 +29,14 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
         return found
     }
 
-    /** Keeps [folder], its first [MAX_BOOKS] books, in place of what was kept of it: sizes found out before stay for books not changed since. */
+    /** Keeps [folder], its first [MAX_BOOKS] books, in place of what was kept of it: sizes found out before stay for books not changed since, and Book IDs of their files for those of the same identity. */
     @Synchronized
     fun put(folder: CatalogFolder) {
-        val sizes = get(folder.key)?.books.orEmpty().filter { it.size >= 0 }.associateBy { it.name }
+        val known = get(folder.key)?.books.orEmpty().associateBy { it.name }
         val books = folder.books.take(MAX_BOOKS).map { b ->
-            val before = sizes[b.name]?.takeIf { b.size < 0 && it.original == b.original && it.about == b.about && it.modified == b.modified }
-            if (before != null) b.copy(size = before.size) else b
+            val before = known[b.name] ?: return@map b
+            val same = before.original == b.original && before.about == b.about && before.modified == b.modified
+            b.copy(size = if (b.size < 0 && same) before.size else b.size, fileId = b.fileId ?: before.fileId?.takeIf { before.identity == b.identity })
         }
         val kept = folder.copy(books = books)
         if (kept == memory[folder.key]) return
@@ -43,11 +45,16 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
     }
 
     /** Keeps [size] as that of book [name] of folder [key], as opening it told. */
+    fun sized(key: String, name: String, size: Long) = edit(key, name) { it.copy(size = size) }
+
+    /** Keeps [id] as the Book ID of the file of book [name] of folder [key], as a copy of it told. */
+    fun copied(key: String, name: String, id: BookId) = edit(key, name) { it.copy(fileId = id.hex) }
+
     @Synchronized
-    fun sized(key: String, name: String, size: Long) {
+    private fun edit(key: String, name: String, change: (CatalogBook) -> CatalogBook) {
         val folder = get(key) ?: return
-        if (folder.books.none { it.name == name && it.size != size }) return
-        write(folder.copy(books = folder.books.map { if (it.name == name) it.copy(size = size) else it }))
+        val books = folder.books.map { if (it.name == name) change(it) else it }
+        if (books != folder.books) write(folder.copy(books = books))
     }
 
     private fun write(folder: CatalogFolder) {
@@ -87,12 +94,12 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
     }
 
     private fun json(folder: CatalogFolder) = JSONObject()
-        .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name)
+        .put("key", folder.key).put("title", veiled(folder.title)).put("follows", folder.follows.name).put("whole", folder.whole)
         .put("books", JSONArray().also { out -> folder.books.forEach { out.put(json(it)) } })
 
     private fun json(b: CatalogBook) = JSONObject().put("name", b.name).put("title", veiled(b.title)).put("id", veiled(b.identity))
         .putOpt("original", b.original?.let(::veiled)).put("size", b.size).put("about", b.about).put("modified", b.modified)
-        .putOpt("cover", b.cover?.let(::veiled)).putOpt("closed", b.closed?.name)
+        .putOpt("cover", b.cover?.let(::veiled)).putOpt("closed", b.closed?.name).putOpt("fileId", b.fileId)
         .putOpt("pages", when (val p = b.pages) {
             is BookPages.Zip -> JSONObject().put("zip", veiled(p.url)).put("size", p.size).put("count", p.count)
             is BookPages.Each -> JSONObject().put("each", veiled(p.template)).put("ext", p.ext).put("count", p.count)
@@ -101,7 +108,7 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
 
     private fun read(o: JSONObject): CatalogFolder {
         val books = o.getJSONArray("books")
-        return CatalogFolder(o.getString("key"), unveiled(o.getString("title")), List(books.length()) { book(books.getJSONObject(it)) }, Follows.valueOf(o.getString("follows")))
+        return CatalogFolder(o.getString("key"), unveiled(o.getString("title")), List(books.length()) { book(books.getJSONObject(it)) }, Follows.valueOf(o.getString("follows")), o.getBoolean("whole"))
     }
 
     private fun book(o: JSONObject) = CatalogBook(
@@ -110,7 +117,7 @@ class CatalogStore(private val dir: File, private val secrets: List<String> = em
         o.optJSONObject("pages")?.let { p ->
             p.text("zip")?.let { BookPages.Zip(it, p.getLong("size"), p.getInt("count")) } ?: BookPages.Each(p.text("each")!!, p.getString("ext"), p.getInt("count"))
         },
-        o.text("cover"), o.text("closed")?.let { Closed.valueOf(it) }
+        o.text("cover"), o.text("closed")?.let { Closed.valueOf(it) }, o.text("fileId")
     )
 
     private fun JSONObject.text(key: String): String? = if (has(key)) unveiled(getString(key)) else null

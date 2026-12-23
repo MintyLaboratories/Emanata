@@ -131,7 +131,7 @@ object BookIds {
         // Reading even its ends from such a share would stream the whole file, maybe twice.
         if (file is RemoteFile && !inPlace(file)) {
             val identity = Remotes.identity(file.path) ?: throw NotInPlaceException(path)
-            return kept(path, size, modified, ofIdentity(identity))
+            return kept(path, size, modified, parseKey(identity) ?: ofIdentity(identity))
         }
         val key = "$path|$size|$modified"
         val mine = FutureTask { hashNow(file, size, modified) }
@@ -173,6 +173,12 @@ object BookIds {
 
     /** The ID standing for a catalog book whose file is not read, by what its catalog calls it. A copy of the file has another. */
     private fun ofIdentity(identity: String): BookId = "$IDENTITY$identity".toByteArray(Charsets.UTF_8).let { BookId(hash().hash(it, it.size)) }
+
+    /**
+     * The ID that stands for catalog book [file] while none of its file was read ([ofIdentity]);
+     * null for a book whose file's own ID is known to its catalog, or that needs none.
+     */
+    fun standIn(file: RemoteFile): BookId? = Remotes.identity(file.path)?.takeIf { parseKey(it) == null }?.let(::ofIdentity)
 
     private const val IDENTITY = "catalog book\n"
 
@@ -277,6 +283,9 @@ object BookIds {
      */
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
         index()?.elsewhere(ids, root) { Remotes.isRemote(it) || File(it).isFile }.orEmpty()
+
+    /** For each of [ids], the path of a copy on the device that is still there. Blocking. */
+    fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP) { File(it).isFile }.orEmpty()
 
     /** The size the file at [path] had when found to be book [id]; null when not known now. Never blocks. */
     fun sizeAt(path: String, id: BookId): Long? = index()?.sizeAt(path, id)

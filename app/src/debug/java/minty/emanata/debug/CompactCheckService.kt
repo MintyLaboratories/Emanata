@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.os.Debug
 import android.os.IBinder
 import android.util.Log
 import androidx.core.app.NotificationCompat
@@ -20,6 +21,7 @@ import minty.emanata.compact.CompactWorkers
 import minty.emanata.compact.FlatNames
 import minty.emanata.compact.JxlVersion
 import minty.emanata.compact.LibJxl
+import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.PageWork
 import minty.emanata.compact.Pixels
 import minty.emanata.compact.Png
@@ -33,6 +35,8 @@ import minty.emanata.ui.TimeText
 import minty.emanata.util.Formats
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import java.util.zip.ZipFile
 import kotlin.concurrent.thread
 import kotlin.random.Random
@@ -43,7 +47,8 @@ import kotlin.random.Random
  *
  * `adb shell am start-foreground-service -n <package>/minty.emanata.debug.CompactCheckService --es do <what> ...`
  *
- * - `selftest`: libjxl through the JNI binding, and each page route on made-up pages;
+ * - `selftest`: libjxl through the JNI binding, each page route on made-up pages, and what lossless
+ *   and lossy encoding take in time, size and memory;
  * - `extract --es path <book> --es out <dir>`: every page of a book into a folder, by its file name;
  * - `rebuild --es path <book or folder> [--ez compatible true] [--ez inplace true]`: Compact
  *   (or Make compatible) each book as the ⋮ menu does, timed one by one;
@@ -142,6 +147,10 @@ class CompactCheckService : Service() {
         log("repack keeps the JPEG: ${jpegBack?.contentEquals(jpeg)}")
 
         for (inGray in listOf(false, true)) lossless(picture(2000, 3000, inGray, alpha = false))
+        for (inGray in listOf(false, true)) {
+            lossy(picture(3000, 4500, inGray, alpha = false), inGray)
+            lossy(picture(4600, 6900, inGray, alpha = false), inGray)
+        }
     }
 
     /** What libjxl's faster-decoding tier costs and gains on a lossless page. */
@@ -162,6 +171,36 @@ class CompactCheckService : Service() {
         }
         val sizes = files.withIndex().joinToString { (i, f) -> "tier ${f.first} ${f.second.size} bytes in ${times[i].sorted()[DECODES / 2]} ms" }
         log("lossless ${pixels.width}x${pixels.height}x${pixels.channels}, decoded on one thread: $sizes; same pixels: $same")
+    }
+
+    /** An upscaled page's encode at a few efforts: time, size, the native memory it takes on top of the page, and how far it decodes from the page. */
+    private fun lossy(page: Bitmap, gray: Boolean) {
+        for (effort in listOf(5, LossyJxl.EFFORT)) {
+            val before = Debug.getNativeHeapAllocatedSize()
+            val peak = AtomicLong()
+            val watching = AtomicBoolean(true)
+            val watcher = thread(name = "compact-check-memory") {
+                while (watching.get()) {
+                    peak.accumulateAndGet(Debug.getNativeHeapAllocatedSize() - before, ::maxOf)
+                    Thread.sleep(MEMORY_EVERY_MS)
+                }
+            }
+            var t = System.nanoTime()
+            val jxl = LibJxl.encodeLossy(page, gray, LossyJxl.QUALITY, effort, LossyJxl.TIER)
+            val encoded = ms(t)
+            watching.set(false)
+            watcher.join()
+            t = System.nanoTime()
+            val difference = jxl?.let { LibJxl.difference(it, page) }
+            val info = jxl?.let { LibJxl.info(it) }
+            log(
+                "lossy ${if (gray) "gray" else "color"} ${page.width}x${page.height} effort $effort: ${jxl?.size} bytes in $encoded ms, " +
+                    "native peak ${peak.get() / 1_000_000} MB, decoded ${info?.width}x${info?.height}x${info?.channels} in ${ms(t)} ms, mean difference %.2f".format(difference ?: -1.0)
+            )
+        }
+        val t = System.nanoTime()
+        log("  as Upscale keeps it: ${LossyJxl(LibJxl).encode(page, gray)?.size} bytes in ${ms(t)} ms")
+        page.recycle()
     }
 
     /** A made-up page: slopes under a grain of 2 levels each way, as a scan has. */
@@ -336,6 +375,9 @@ class CompactCheckService : Service() {
 
         /** Timed decodes of each file. */
         private const val DECODES = 5
+
+        /** How often the native heap is read while a page encodes. */
+        private const val MEMORY_EVERY_MS = 10L
         private const val LOG_EVERY_MS = 5_000L
         private const val POLL_MS = 100L
         const val CHANNEL = "compact_check"

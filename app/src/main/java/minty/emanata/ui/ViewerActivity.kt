@@ -543,6 +543,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Where [reopen] or a recreated reader asked the book to open again, until an open of it lands there. */
     private var carry: Carry? = null
 
+    /** The page picked in the Pages grid while the book was still opening, which it then opens at; -1 for none. */
+    private var pickedPage = -1
+
     /** Gathers Book info's facts; a tap while it runs is ignored. */
     private var bookInfoJob: Job? = null
 
@@ -673,7 +676,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == RESULT_OK) {
                 val page = result.data?.getIntExtra(PagesActivity.EXTRA_RESULT_PAGE, -1) ?: -1
-                if (page >= 0) goTo(page)
+                // A reader rebuilt behind the grid is still opening: the book opens there.
+                when {
+                    page < 0 -> Unit
+                    source == null -> pickedPage = page
+                    else -> goTo(page)
+                }
             }
         }
 
@@ -826,6 +834,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pickedPage = -1
         stopAutoScroll()
         flushStats()
         saveHistory()
@@ -1588,6 +1597,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (carried != null) {
                 carry = null
                 landing?.let { intent.putExtra(EXTRA_PAGE, it) }
+            }
+            if (pickedPage >= 0) {
+                intent.putExtra(EXTRA_PAGE, pickedPage)
+                pickedPage = -1
             }
             if (progressHolds == 0) progress.visibility = View.GONE
             fetched.visibility = View.GONE

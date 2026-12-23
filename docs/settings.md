@@ -56,9 +56,22 @@ After a restore or Clear library data, a book open under Settings opens again at
   - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance and the background image only.
 - **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
 - **Per-app language:** system or English (Simplified, en-US).
-- **Archive filename charset:** UTF-8, CP949, Shift_JIS, GBK or Windows-1251. An open book stays on its page when the new names reorder its pages.
+- **Archive filename charset** (advanced): Auto (default), UTF-8, CP437, Windows-1252, Windows-1251, CP949, Shift_JIS, GBK or Big5. An open book stays on its page when the new names reorder its pages.
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
-- **File-list options:** title display, status bar, breadcrumb, quick button.
+- **Titles:** [Title display and Shorten repeated prefixes](library.md#title-display).
+- **Show path bar**, **Show status bar in the library** and **Show the list/grid button** (all on).
+- **Buttons and menus:** [Toolbar buttons](library.md#toolbar-buttons), the [list/grid button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
+- **Handedness** (right by default): the side the floating button is on.
+
+### Library
+
+- [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
+- **Show hidden files** (off).
+- **Show page thumbnails** (on): covers in lists and grids. Off, icons show.
+- [Suggest repacking solid archives](file-operations.md#solid-archives).
+- [Cover shape, Thumbnail fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
+- **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
+- [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 
 ### Search sites
 
@@ -80,14 +93,33 @@ After a restore or Clear library data, a book open under Settings opens again at
 ## Reading defaults
 
 - Default reading direction, layout, fit, filter and page gap, and what shows [around the page](reader.md#around-the-page).
-- Default adjustments (brightness, contrast, saturation) for every book.
+- **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
+- **Two-page spread** (off), **Spreads** (Merge), **Join spreads by their edges** (on) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
+- **Auto-crop margins** (off).
+- **Per-folder layout** (on): a folder keeps its own direction, or whole layout.
+- **Preload pages:** off, 1, 2 (default), 4 or 6 pages ahead.
+- **Default adjustments** (brightness, contrast, saturation) for every book.
 
 ### Linear-light scaling
 
 **Linear-light scaling** (off by default) shrinks pages and covers in linear light, so halftones and screentones keep their brightness. Thin dark lines come out lighter. Enlarging stays in sRGB.
 
+### Scaling
+
+All advanced:
+
+- **Scaling** of pages at rest, of zoom, and of thumbnails and covers: Hermite, Bicubic, Lanczos3 (default) or Lanczos6.
+- **Anti-ringing** when enlarging (0 %) and when shrinking (50 %): holds back the halos sharp filters leave beside hard edges.
+- **[Sharpen after scaling](formats.md#sharpen-after-scaling)** (0 %).
+
+### Tall page threshold
+
+**Tall page threshold** (advanced, 1.20 by default): how much taller than the screen's shape a page must be to count as [tall](reader.md#tall-pages).
+
 ## Reader
 
+- **Start in fullscreen** (on).
+- **Keep the screen on while reading** (off).
 - Resume where I left off: ask, yes or no.
 - **First page alone** (on by default): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
 - Open the next chapter automatically when a chapter ends.
@@ -97,8 +129,8 @@ After a restore or Clear library data, a book open under Settings opens again at
 ### Gestures
 
 - Tap zone layout (or off), width (5 to 33 % of the screen, 15 % by default; grayed while off) and right-to-left mirroring.
-- Volume keys.
-- Brightness drag.
+- **Use volume keys to turn pages** (off).
+- **Swipe vertically to change brightness** (on).
 - Double-tap zoom, and **Double-tap to zoom anywhere** (advanced, off): taps in turn zones wait for a possible second tap, which zooms.
 - **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
@@ -115,6 +147,21 @@ Every Clear or Reset asks first.
 "Everything kept about your books and folders" is: favorites, read and Dropped marks, history, bookmarks, hidden pages, books' and folders' own settings, and tall-page answers.
 
 Also available: clear history, clear bookmarks and reset all settings. Resetting settings keeps per-book adjustments and reading progress.
+
+## Network
+
+[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Include network shares in similar search** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
+
+## Battery
+
+Each acts only while Android's battery saver is on. All are on by default.
+
+| Setting | While battery saver is on |
+|---|---|
+| **Covers from the first layer only** | Covers of layered images stay at their quick first layer |
+| **Read fewer pages ahead** | At most one screen is prepared ahead, and nothing is fetched ahead from the network |
+| **Pause background scans** | Page sizes, folder facts and seams beyond nearby pages wait |
+| **Pause AI processing** | No new pages are processed. Pages processed before still show |
 
 ## AI processing
 
@@ -431,7 +478,7 @@ The first calibration's screen also asks:
 
 ## About
 
-About shows the version, source, upstream credit, the license, feedback buttons, third-party licenses, and the AI models' authors and licenses.
+About shows the version, source, upstream credit, the license, feedback buttons, a tip link (Ko-fi, in your browser), third-party licenses, and the AI models' authors and licenses.
 
 **Feedback on GitHub** opens a new issue in your browser, prefilled; edit anything before submitting:
 

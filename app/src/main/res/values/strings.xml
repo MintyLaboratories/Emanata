@@ -795,6 +795,8 @@
     <string name="file_incomplete">The copy of %1$s came out incomplete; the original was kept</string>
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
+    <!-- Metadata was being written into the book when the app stopped. %1$s: the book. -->
+    <string name="file_unrestored">%1$s still has to be put back as it was before an embed that stopped; try again later</string>
     <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <!-- %1$s: the file or folder that could not be changed or made. -->
     <string name="file_in_read_only">%1$s is in a read-only location</string>

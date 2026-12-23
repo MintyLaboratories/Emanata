@@ -169,7 +169,7 @@ class InPlaceEmbed(
         val book = plan.book
         if (book.length() != plan.length || book.lastModified() != plan.modified) throw FileProblem(FileProblem.Kind.ALTERED, book.name)
         // A write stopped earlier is undone first ([recover]): another on top would be undone with it.
-        if (waiting(journals, book)) throw IOException("${book.name} waits to be put back")
+        if (waiting(journals, book)) throw FileProblem(FileProblem.Kind.UNRESTORED, book.name)
         val saved = RandomAccessFile(book, "r").use { raf ->
             Saved(book.absolutePath, plan.modified, plan.length, plan.from, guard(raf, plan.from, emptyList()), regions(raf, plan))
         }

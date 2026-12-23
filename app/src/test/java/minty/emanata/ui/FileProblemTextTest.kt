@@ -56,6 +56,8 @@ class FileProblemTextTest {
     @Test
     fun itemsAreNamedAndUnknownFailuresToldInGeneralWords() {
         assertEquals("Book.cbz couldn't be deleted", text(FileProblem(FileProblem.Kind.NOT_DELETED, "Book.cbz")))
+        assertEquals("!Converted couldn't be made", text(FileProblem(FileProblem.Kind.NOT_MADE, "!Converted")))
+        assertEquals("Book.cbz still has to be put back as it was before an embed that stopped; try again later", text(FileProblem(FileProblem.Kind.UNRESTORED, "Book.cbz")))
         assertEquals("p01.png is damaged", text(FileProblem(FileProblem.Kind.BROKEN, "p01.png")))
         assertEquals("That name is already taken", text(FileWork.NameTaken("Book.cbz")))
         assertEquals("JPEG XL isn't available on this device", text(NoJpegXl()))

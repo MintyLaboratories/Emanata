@@ -2,6 +2,7 @@ package minty.emanata.compact
 
 import minty.emanata.data.BookIdBytes
 import minty.emanata.data.ReadingDirection
+import minty.emanata.files.FileProblem
 import minty.emanata.meta.BookMetadata
 import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ComicInfo
@@ -346,7 +347,8 @@ class InPlaceEmbedTest {
         val original = book.readBytes()
         val e = embedder { if (it == InPlaceEmbed.Step.SAVED) throw Crash() }
         assertThrows(Crash::class.java) { embed(book, e) }
-        assertThrows(IOException::class.java) { embed(book) }
+        val problem = assertThrows(FileProblem::class.java) { embed(book) }
+        assertEquals(FileProblem.Kind.UNRESTORED to "Book.cbz", problem.kind to problem.name)
         assertArrayEquals(original, book.readBytes())
         assertEquals(1, journals.listFiles()!!.size)
         InPlaceEmbed.recover(journals)

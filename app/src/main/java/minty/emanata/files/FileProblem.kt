@@ -26,6 +26,9 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         /** Changed, or another item in its place, by the time its operation's turn came. */
         ALTERED,
 
+        /** A write into it stopped midway, and it could not be put back as it was yet. */
+        UNRESTORED,
+
         /** Not all it holds can be listed. */
         DAMAGED,
 

@@ -46,7 +46,13 @@ A hard link (how tar stores a file's second name) reads as the file it names.
 
 ### File names
 
-Names in a ZIP or TAR not marked as Unicode are read as UTF-8 where they all decode as it, else in the charset their characters fit best (`NameCharset`). An accented letter and the plain one after it also decode as one Chinese, Japanese or Korean character, so one or two of these among plain letters, and rare ones, count less than an accent. A typographic apostrophe in a word and a dash between spaces or digits count as an accent.
+Names in a ZIP or TAR not marked as Unicode are read as UTF-8 where they all decode as it, else in the charset that makes them likeliest (`NameCharset.guess`):
+
+- Each charset has a model of its script (`NameModel`): how often each character is used, and which ones stand side by side.
+- An accented letter and the plain one after it also decode as one Chinese, Japanese or Korean character. The models weigh the two readings: common characters win, rare ones lose to a likely word.
+- All names of the archive count together, each once, whatever its numbers. A stray name in another charset does not decide for the rest.
+- The device's language adds a little, enough to settle near ties.
+- One short name can fit two charsets. **Filename charset** sets the right one by hand.
 
 ## Page order
 

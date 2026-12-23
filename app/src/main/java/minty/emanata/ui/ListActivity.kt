@@ -2970,10 +2970,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }.show()
     }
 
-    /** True when [entry] can be shared: a file or folder that can be changed, or in Bookmarks a book still there. */
+    /** True when [entry] can be shared, if only its title and cover: an item ([isItem]), or in Bookmarks a book still there. */
     private fun canShare(entry: BookEntry): Boolean {
         if (entry.presence == Presence.MISSING) return false
-        if (mode != TAB_BOOKMARKS) return canCopy(entry)
+        if (mode != TAB_BOOKMARKS) return isItem(entry)
         if (Remotes.isRemote(entry.path)) return !Remotes.isOrphan(entry.path)
         return isThere(entry)
     }
@@ -2988,11 +2988,14 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** True when [entry] can be renamed, deleted and moved: as [canCopy], but nothing in an online catalog. */
     private fun canChangeFiles(entry: BookEntry): Boolean = !Remotes.isCatalog(entry.path) && canCopy(entry)
 
+    /** True when [entry] can be copied, and so converted: an item ([isItem]) with a file, which an online book of pages only has not. */
+    private fun canCopy(entry: BookEntry): Boolean = isItem(entry) && Remotes.hasFile(entry.path)
+
     /**
      * True when [entry] can be copied: a file or folder on the device or a share, listed in
      * Browse, Favorites or History, never a location itself.
      */
-    private fun canCopy(entry: BookEntry): Boolean {
+    private fun isItem(entry: BookEntry): Boolean {
         if (mode == TAB_BOOKMARKS || entry.presence == Presence.MISSING) return false
         val path = entry.path
         if (roots.any { it.path == path }) return false

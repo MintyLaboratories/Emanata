@@ -269,6 +269,7 @@ Long-press a book → **Download** puts the server's own file on the device: the
 - Characters that SD cards and drives refuse in names become `_`.
 - It is queued like a [copy](file-operations.md#operation-stack), with the same notification and Cancel, and goes on with the screen closed. A name already there asks: Replace, Keep both or Skip.
 - A download cut off or canceled leaves nothing behind.
+- A book the server gives only as pages has no file: it can't be downloaded, copied or converted, and Share sends its title and cover.
 - A downloaded book says **Downloaded** on its cover and opens from the device. Long-press it → **Read online** opens it from the server.
 - It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
 

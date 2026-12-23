@@ -591,15 +591,7 @@ class ReaderAi internal constructor(
         // A page only JPEG filters would run on and that is no such JPEG is skipped before other models download.
         val filterOnly = planned != null && planned.all { it.index in jpegOnly }
         var tables = if (filterOnly) (if (whole) header.value else null) ?: return AiOutcome.Skipped(Fallback.UNNEEDED) else null
-        // What runs for each model: a model in levels, the level of the page's quality (opened as the others are where it
-        // does not run on this page: its usual level, the header unread).
-        val running = chain.mapIndexed { i, m ->
-            when {
-                m !is JpegLevelModel -> m
-                planned != null && planned.none { it.index == i } -> m.levels[m.otherLevel]
-                else -> m.levelFor(header.value)
-            }
-        }
+        val running = runningOf(chain, planned, header)
         missing(chain + alternatesOf(chain, chainModels, planned.orEmpty()))?.let { return it }
         if (!filterOnly && whole && jpegOnly.isNotEmpty() && (planned == null || planned.any { it.index in jpegOnly })) tables = header.value
         if (planned != null) {
@@ -613,12 +605,7 @@ class ReaderAi internal constructor(
             // Models planned from the page's size run from here (but on a page drawn in bands): the decode below is theirs.
             onModels()
         }
-        val opened = chain.mapIndexed { i, m ->
-            if (m is BuiltInModel) return@mapIndexed null
-            val run = running[i]
-            val files: (() -> ModelFiles?)? = if (m is JpegLevelModel && run is CatalogModel) ({ models.files(m, run) }) else null
-            session(run, canceled, held, onModels, files) ?: return unopened(run)
-        }
+        val opened = openAll(chain, running, canceled, held, onModels) { return unopened(it) }
         putOffAside = false
         // Nobody waits on it: decoded and resampled on the budget of pages read ahead.
         // An auto-crop found here gives the input's source: the crop in the page's own pixels.
@@ -650,65 +637,17 @@ class ReaderAi internal constructor(
                     }
                 // Judged by size: a filter skipped for the page's format is no model left out for its size.
                 judged.steps = sized
-                val jpeg = tables
-                val steps = if (jpeg != null) sized else sized.filter { it.index !in jpegOnly }
+                val steps = if (tables != null) sized else sized.filter { it.index !in jpegOnly }
                 if (steps.isEmpty()) return AiOutcome.Skipped(Fallback.UNNEEDED)
-                val filters = filtering.mapNotNull { i ->
-                    val variant = (chain[i] as BuiltInModel).variant
-                    when {
-                        chain[i] == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { page, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(page, threads, stop, descreen) } }
-                        jpeg != null && variant != null -> i to PageFilter { page, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(page, jpeg, gray, threads, stop, variant) } }
-                        else -> null
-                    }
-                }.toMap()
-                // The models that run each step: a step's 2x choice or the fallback 2x model where its own output would pass the cap.
-                val runs = running.toMutableList()
-                val runSessions = opened.toMutableList()
-                for (s in steps) {
-                    alternateOf(chain, chainModels, s)?.let { alt ->
-                        missing(listOf(alt))?.let { return it }
-                        runs[s.index] = alt
-                        runSessions[s.index] = session(alt, canceled, held, onModels) ?: return unopened(alt)
-                        Log.i(TAG, "page $index: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
-                    }
-                    if (s.shrunk) Log.i(TAG, "page $index: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
-                }
+                val (runs, runSessions) = openStandIns("page $index", chain, chainModels, running, opened, steps, canceled, held, onModels, { missing(listOf(it))?.let { put -> return put } }) { return unopened(it) }
                 onModels()
-                val inW = readable.width
-                val inH = readable.height
-                // A model's work on a step's input: a page run in pieces counts their overlaps.
-                val work = { i: Int, px: Long -> runSessions[i]?.workPixels(px, inW, inH) ?: px }
-                val expect = { i: Int, px: Long -> (rateOf(runs[i]) * work(i, px) / 1e6).toLong() }
-                var learned = false
-                val run = try {
-                    Urgency.later {
-                        AiPages.chain(
-                            runSessions, readable, shownPlan, target.scaling, target.linear, limitsFor(runs, steps) { work(it.index, it.pixels) }, canceled, gate, clock, hold = held,
-                            expect = expect,
-                            onStep = { i, px, stats ->
-                                learned = learn(runs[i], work(i, px), stats) || learned
-                                runSessions[i]?.heard(stats)
-                            },
-                            // Never heard as a page by the session: a turn cut it, not its tile size.
-                            onCut = { i, px, stats -> learned = learn(runs[i], work(i, px), stats) || learned },
-                            steps = steps, keepBytes = detailBytes, filters = filters, consume = true
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    // Turned past before it was done: its time by its models' pace, so work starts further ahead of the reader.
-                    if (learned) learnPage(chain, chainModels, steps, decodeMs + steps.sumOf { expect(it.index, it.pixels) })
-                    throw e
-                }
+                val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, ::limitsFor)
                 val out = run.bitmap ?: return when (run.fallback) {
                     Fallback.PAUSED -> {
                         putOffAside = saving()
                         AiOutcome.Later
                     }
-                    else -> {
-                        if (run.early) forgetSome(runs)
-                        if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { s -> runSessions[s.index]?.let { shrink(runs[s.index], it) } }
-                        AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
-                    }
+                    else -> AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
                 }
                 val shown = immutable(out)
                 // A page made again for its detail is on disk already, unless it was let go of since.
@@ -722,6 +661,157 @@ class ReaderAi internal constructor(
             }
         } finally {
             input.recycle()
+        }
+    }
+
+    /**
+     * What runs for each model of [chain] on a page whose file has the tables [header] reads: a
+     * model in levels as the level of the page's quality, but where it is not [planned] to run
+     * (null: unknown) as its usual level, the header unread; it is opened as the others are.
+     */
+    private fun runningOf(chain: List<AiModel>, planned: List<ChainStep>?, header: Lazy<JpegTables?>): List<AiModel> = chain.mapIndexed { i, m ->
+        when {
+            m !is JpegLevelModel -> m
+            planned != null && planned.none { it.index == i } -> m.levels[m.otherLevel]
+            else -> m.levelFor(header.value)
+        }
+    }
+
+    /** The sessions of [running], what runs for each model of [chain], opened where they are not ([session]); null for a built-in filter. The first that does not open goes to [failed]. */
+    private inline fun openAll(
+        chain: List<AiModel>, running: List<AiModel>, noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, failed: (AiModel) -> Nothing
+    ): List<Session?> = chain.mapIndexed { i, m ->
+        if (m is BuiltInModel) return@mapIndexed null
+        val run = running[i]
+        val files: (() -> ModelFiles?)? = if (m is JpegLevelModel && run is CatalogModel) ({ models.files(m, run) }) else null
+        session(run, canceled, held, opening, files) ?: failed(run)
+    }
+
+    /**
+     * The models that run and their sessions, [running] and [opened] for [chain] (seen as
+     * [chainModels]) with, at each of [steps] whose own output would pass the output cap, its 2x
+     * choice or the fallback 2x model in place ([alternateOf]), opened too: [needed] hears each
+     * first, and one that does not open goes to [failed]. [page] names the page in the log.
+     */
+    private inline fun openStandIns(
+        page: String, chain: List<AiModel>, chainModels: List<ChainModel>, running: List<AiModel>, opened: List<Session?>, steps: List<ChainStep>,
+        noinline canceled: () -> Boolean, noinline held: () -> Boolean, noinline opening: () -> Unit, needed: (AiModel) -> Unit, failed: (AiModel) -> Nothing
+    ): Pair<List<AiModel>, List<Session?>> {
+        val cap = limits.maxOutputPixels
+        val runs = running.toMutableList()
+        val sessions = opened.toMutableList()
+        for (s in steps) {
+            alternateOf(chain, chainModels, s)?.let { alt ->
+                needed(alt)
+                runs[s.index] = alt
+                sessions[s.index] = session(alt, canceled, held, opening) ?: failed(alt)
+                Log.i(TAG, "$page: ${alt.id} in place of ${chain[s.index].id}, output capped at $cap px")
+            }
+            if (s.shrunk) Log.i(TAG, "$page: ${runs[s.index].id} on the whole page, its output reduced to $cap px")
+        }
+        return runs to sessions
+    }
+
+    /** A [chain] (seen as [models]) ready for a page: what [runs] for each model, its session, and the [tables] of the page's file for the JPEG filters (null: they do not run). */
+    private class Ready(val chain: List<AiModel>, val models: List<ChainModel>, val runs: List<AiModel>, val sessions: List<Session?>, val tables: JpegTables?)
+
+    /**
+     * [page] through the [steps] of [ready]'s chain ([AiPages.chain]), recycled once replaced;
+     * resampled as [plan] and [target] say, or the last model's whole output with a null [plan].
+     * [limits] gives its time from the models that run, the steps and each step's work in pixels.
+     * Learns the models' speed, and from a page [canceled] after a few tiles the whole page's,
+     * its decode having taken [decodeMs].
+     */
+    private fun runSteps(
+        ready: Ready, steps: List<ChainStep>, page: Bitmap, plan: Plan?, target: Target, canceled: () -> Boolean, held: () -> Boolean, decodeMs: Long, detailBytes: Long,
+        limits: (List<AiModel>, List<ChainStep>, (ChainStep) -> Long) -> PageLimits
+    ): ChainRun {
+        val runs = ready.runs
+        val sessions = ready.sessions
+        val jpeg = ready.tables
+        val filters = ready.chain.withIndex().mapNotNull { (i, m) ->
+            val variant = (m as? BuiltInModel)?.variant
+            when {
+                m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen) } }
+                jpeg != null && variant != null -> i to PageFilter { p, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(p, jpeg, gray, threads, stop, variant) } }
+                else -> null
+            }
+        }.toMap()
+        val inW = page.width
+        val inH = page.height
+        // A model's work on a step's input: a page run in pieces counts their overlaps.
+        val work = { i: Int, px: Long -> sessions[i]?.workPixels(px, inW, inH) ?: px }
+        val expect = { i: Int, px: Long -> (rateOf(runs[i]) * work(i, px) / 1e6).toLong() }
+        var learned = false
+        val run = try {
+            Urgency.later {
+                AiPages.chain(
+                    sessions, page, plan, target.scaling, target.linear, limits(runs, steps) { work(it.index, it.pixels) }, canceled, gate, clock, hold = held,
+                    expect = expect,
+                    onStep = { i, px, stats ->
+                        learned = learn(runs[i], work(i, px), stats) || learned
+                        sessions[i]?.heard(stats)
+                    },
+                    // Never heard as a page by the session: a turn cut it, not its tile size.
+                    onCut = { i, px, stats -> learned = learn(runs[i], work(i, px), stats) || learned },
+                    steps = steps, keepBytes = detailBytes, filters = filters, consume = true
+                )
+            }
+        } catch (e: CancellationException) {
+            // Turned past before it was done: its time by its models' pace, so work starts further ahead of the reader.
+            if (learned) learnPage(ready.chain, ready.models, steps, decodeMs + steps.sumOf { expect(it.index, it.pixels) })
+            throw e
+        }
+        if (run.early) forgetSome(runs)
+        if (run.fallback == Fallback.FAILED) steps.getOrNull(run.ran)?.let { s -> sessions[s.index]?.let { shrink(runs[s.index], it) } }
+        return run
+    }
+
+    /**
+     * The page the image [file] holds through every model of [chain], as a book made anew keeps
+     * it: the last one's output at its full size, never resampled, kept on disk or judged by the
+     * size it shows at. The output cap's rules hold ([AiPages.wholeSteps]), and the page's time is
+     * [WHOLE_PAGE_MS]. Models open and stay open as for pages read; none is downloaded. Waits
+     * between tiles while [held]; throws [CancellationException] once [canceled]. Worker thread.
+     */
+    internal fun upscale(file: ByteArray, chain: UpscaleChain, held: () -> Boolean, canceled: () -> Boolean): Upscaled {
+        val source = BytesPage(file)
+        val size = runCatching { source.pageSize(0) }.getOrNull() ?: return Upscaled.Kept(Fallback.UNREADABLE)
+        val seen = chain.models.map { ChainModel.of(it, chain.over) { false } }
+        val planned = AiPages.wholeSteps(seen, size[0], size[1], limits.maxOutputPixels) ?: return Upscaled.Kept(Fallback.TOO_LARGE)
+        if (gate() != null) return Upscaled.Paused
+        val absent = (chain.models + alternatesOf(chain.models, seen, planned)).filter { !models.installed(it) }
+        if (absent.isNotEmpty()) return Upscaled.Missing(absent)
+        val header = lazy { tablesOf(source, 0) }
+        val running = runningOf(chain.models, planned, header)
+        fun jpegOnly(s: ChainStep) = (chain.models[s.index] as? BuiltInModel)?.jpegOnly == true
+        val tables = if (planned.any(::jpegOnly)) header.value else null
+        val steps = if (tables != null) planned else planned.filterNot(::jpegOnly)
+        fun unopened(m: AiModel) = if (m.id !in sessions) Upscaled.NoMemory else Upscaled.Failed(Fallback.UNOPENED)
+        val opened = openAll(chain.models, running, canceled, held, {}) { return unopened(it) }
+        val whole = Target()
+        val page = try {
+            Urgency.later { Cancellation.during(canceled) { source.loadPage(0, inputOf(whole, size)) } }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Upscaled.Kept(Fallback.UNREADABLE)
+        }
+        try {
+            // Reduced by its decoder, or not the image its header tells.
+            if (page.width != size[0] || page.height != size[1]) return Upscaled.Kept(Fallback.TOO_LARGE)
+            if (page.config != Bitmap.Config.ARGB_8888) return Upscaled.Kept(Fallback.UNREADABLE)
+            val (runs, runSessions) = openStandIns("page to keep", chain.models, seen, running, opened, steps, canceled, held, {}, {}) { return unopened(it) }
+            val run = runSteps(Ready(chain.models, seen, runs, runSessions, tables), steps, page, null, whole, canceled, held, 0, 0) { _, _, _ -> limits.copy(timeoutMs = WHOLE_PAGE_MS) }
+            val out = run.bitmap
+            return when {
+                out != null -> Upscaled.Made(out, run.gray)
+                run.fallback == Fallback.PAUSED -> Upscaled.Paused
+                run.fallback == Fallback.TRANSLUCENT -> Upscaled.Kept(Fallback.TRANSLUCENT)
+                else -> Upscaled.Failed(run.fallback ?: Fallback.FAILED)
+            }
+        } finally {
+            page.recycle()
         }
     }
 
@@ -1058,6 +1148,9 @@ class ReaderAi internal constructor(
 
         /** The longest a page may take, however slow its chain. */
         const val MAX_TIMEOUT_MS = 120_000L
+
+        /** The longest a page of a book made anew ([upscale]) may take: nobody waits on it, so only a model that hardly moves is cut. */
+        const val WHOLE_PAGE_MS = 60 * 60_000L
 
         /** Times in a row a model refused for memory is tried, the first included, before its pages show without it: one retry. */
         const val MEMORY_TRIES = 2

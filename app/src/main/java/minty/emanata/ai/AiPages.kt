@@ -150,9 +150,12 @@ class AiRendered(val bitmap: Bitmap, val run: PageRun)
  * A page through a chain ([AiPages.chain]): [bitmap] when it finished, else why not
  * ([fallback]); [ran] models in [ms]. [early]: it fell back as [Fallback.TIMEOUT] before any
  * model ran, its expected time past the limit. [detail]: the last model's output at full size,
- * when asked for ([AiPages.chain]'s `keepBytes`); the caller frees it.
+ * when asked for ([AiPages.chain]'s `keepBytes`); the caller frees it. [gray]: the page was
+ * found gray, and so is [bitmap].
  */
-class ChainRun(val bitmap: Bitmap?, val fallback: Fallback?, val ran: Int, val ms: Long, val early: Boolean = false, val detail: Bitmap? = null)
+class ChainRun(
+    val bitmap: Bitmap?, val fallback: Fallback?, val ran: Int, val ms: Long, val early: Boolean = false, val detail: Bitmap? = null, val gray: Boolean = false
+)
 
 /**
  * A model of a chain that runs on a whole page at once, not in tiles ([AiPages.chain]): [apply]
@@ -258,7 +261,8 @@ internal object AiPages {
     /**
      * [src] through [sessions]' models in turn (where [filters] has one for its index, that
      * filter instead, on the whole page; null sessions are such), then resampled as [plan] (in [src]'s pixels)
-     * and [scaling] say, never sharpened ([Scaling.unsharpened]); no bitmap when the chain falls back ([ChainRun.fallback]), when
+     * and [scaling] say, never sharpened ([Scaling.unsharpened]), or with a null [plan] the last
+     * model's output as it is, at its full size; no bitmap when the chain falls back ([ChainRun.fallback]), when
      * nothing else is made: the page shows as it would without AI. Only the models of [steps]
      * run (by default: an upscaler where the page shows larger than its input to it, and every
      * 1x model); the chain falls back as [Fallback.UNNEEDED] when
@@ -281,7 +285,7 @@ internal object AiPages {
     fun chain(
         sessions: List<Session?>,
         src: Bitmap,
-        plan: Plan,
+        plan: Plan?,
         scaling: Scaling = Scaling.DEFAULT,
         linear: Boolean = false,
         limits: PageLimits = PageLimits(),
@@ -292,10 +296,10 @@ internal object AiPages {
         expect: (index: Int, pixels: Long) -> Long = { _, _ -> 0L },
         onStep: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
         onCut: (index: Int, pixels: Long, stats: RunStats) -> Unit = { _, _, _ -> },
-        steps: List<ChainStep> = steps(
-            sessions.map { ChainModel(AiStep.ARTIFACTS, it?.geometry?.scale ?: 1) }, src.width, src.height, plan,
-            AiThresholds(cleanupPct = AiThresholds.ALWAYS), maxOutput = limits.maxOutputPixels
-        ),
+        steps: List<ChainStep> = sessions.map { ChainModel(AiStep.ARTIFACTS, it?.geometry?.scale ?: 1) }.let { models ->
+            if (plan == null) stepsOf(models.indices.toList(), models, src.width, src.height, limits.maxOutputPixels)
+            else steps(models, src.width, src.height, plan, AiThresholds(cleanupPct = AiThresholds.ALWAYS), maxOutput = limits.maxOutputPixels)
+        },
         keepBytes: Long = 0,
         filters: Map<Int, PageFilter> = emptyMap(),
         consume: Boolean = false
@@ -351,10 +355,16 @@ internal object AiPages {
                 ran++
             }
             if (ran == 0) return ChainRun(null, Fallback.UNNEEDED, 0, clock() - start)
+            if (plan == null) {
+                val whole = page
+                // The caller's from here.
+                page = src
+                return ChainRun(whole, null, ran, clock() - start, gray = gray == true)
+            }
             val sx = page.width.toDouble() / srcW
             val sy = page.height.toDouble() / srcH
             val out = Cancellation.during(canceled) { BitmapUtils.resample(page, scaled(plan, sx, sy), linear, scaling.unsharpened) }
-            if (keepBytes <= 0 || page === src) return ChainRun(out, null, ran, clock() - start)
+            if (keepBytes <= 0 || page === src) return ChainRun(out, null, ran, clock() - start, gray = gray == true)
             val full = page
             // Owned by [reduced] from here: it hands back the output or frees it.
             page = src
@@ -364,7 +374,7 @@ internal object AiPages {
                 out.recycle()
                 throw t
             }
-            return ChainRun(out, null, ran, clock() - start, detail = detail)
+            return ChainRun(out, null, ran, clock() - start, detail = detail, gray = gray == true)
         } finally {
             if (page !== src) page.recycle()
         }
@@ -522,6 +532,16 @@ internal object AiPages {
     fun stepsOf(run: List<Int>, models: List<ChainModel>, width: Int, height: Int, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): List<ChainStep> {
         val ran = run.toSet()
         return walk(models, width, height, maxOutput, null) { i, _, _ -> i in ran }
+    }
+
+    /**
+     * Every one of [models] as the steps of a chain on a whole [width] x [height] page kept at
+     * its full output ([ReaderAi.upscale]), kept within [maxOutput] as [steps] keeps them; null
+     * when none left enlarges the page, or it is past [maxOutput] itself: it stays as it is.
+     */
+    fun wholeSteps(models: List<ChainModel>, width: Int, height: Int, maxOutput: Long = PageLimits.DEFAULT_MAX_OUTPUT_PIXELS): List<ChainStep>? {
+        if (width <= 0 || height <= 0 || width.toLong() * height > maxOutput) return null
+        return stepsOf(models.indices.toList(), models, width, height, maxOutput).takeIf { all -> all.any { models[it.index].scale > 1 } }
     }
 
     /** [plan] for a source [scale] times larger. */

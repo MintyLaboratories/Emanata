@@ -178,8 +178,8 @@ object Decoders {
 
         /**
          * Called instead of [decoded] for a JPEG 2000 cover that skipped resolution levels
-         * for its box ([Jp2.coverLevels]): a preview resampled from it sits off its place on
-         * the page, so the quick one ([preview], placed by [Jp2.window]) makes it.
+         * for its box ([Jp2.coverLevels]) and has a quick preview: one resampled from the cover
+         * sits off its place on the page, so the quick one ([preview], placed by [Jp2.window]) makes it.
          */
         fun coarse() = Unit
     }
@@ -840,7 +840,7 @@ object Decoders {
 
     /**
      * The preview ([Previews.TARGET]) of [bytes], decoded at reduced size, or null when
-     * its format has no quick path. Throws [DecodeException] when it does not decode.
+     * its format has no quick path, or this image none ([Jp2.preview]). Throws [DecodeException] when it does not decode.
      */
     fun preview(bytes: ByteArray): Bitmap? = Calibrator.working { Traces.section("quick preview") { quick(bytes) } }
 

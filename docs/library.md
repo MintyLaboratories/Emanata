@@ -214,7 +214,7 @@ The model:
 
 - Page grids show each page's **preview** at once, then the exact page in its place.
 - Previews (256 px) are kept on disk whenever a page is decoded, for any reason.
-- A page never decoded gets a quick one where its format allows: JPEG at 1/8 scale, WebP scaled while decoding, JPEG 2000 from its coarsest resolution level that still covers the preview, AVIF from an embedded thumbnail or a layered file's small first layer.
+- A page never decoded gets a quick one where its format allows: JPEG at 1/8 scale, WebP scaled while decoding, JPEG 2000 from its coarsest resolution level that still covers the preview (none where the file has too few levels for that to be quick), AVIF from an embedded thumbnail or a layered file's small first layer.
 - A layered AVIF page shows its first layer while the full page decodes.
 - Folder peeks reuse the library's covers and make missing ones nearest the middle of the view first.
 - From list view, folder peeks use covers at the size the grid last drew them.

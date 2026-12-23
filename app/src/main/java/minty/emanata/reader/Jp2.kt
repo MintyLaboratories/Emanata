@@ -70,7 +70,7 @@ object Jp2 {
      * component under 8 bits per sample: the library's JNI then returns an uninitialized
      * image and crashes the app. With a [coverW] x [coverH] cover box ([Target.coverWidth]),
      * it skips at least the levels [coverLevels] allows, calling [coverSkips] first when
-     * that is more than the cap alone would.
+     * that is more than the cap alone would and a [preview] can be made.
      */
     fun decode(bytes: ByteArray, capPixels: Long, coverW: Int = 0, coverH: Int = 0, coverSkips: () -> Unit = {}): Bitmap {
         val header = decodable(bytes)
@@ -80,7 +80,7 @@ object Jp2 {
         val w = reduced(header.width, reduce)
         val h = reduced(header.height, reduce)
         if (w.toLong() * h > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
-        if (reduce > capped) coverSkips()
+        if (reduce > capped && previewLevel(header, Previews.sizeOf(header.width, header.height)) != null) coverSkips()
         return whole(bytes, reduce)
     }
 
@@ -89,17 +89,17 @@ object Jp2 {
      * still covers it ([levelsCovering]), more levels skipped past [heapPixels]: OpenJPEG then
      * skips the finer levels' code-blocks and wavelet steps, so a 2000 x 3000 page decodes in
      * a fraction of the time of a whole decode. The level is resampled as [window] places it
-     * on the image. Throws [DecodeException] as [decode] does; a cut file does not decode
-     * (OpenJPEG's strict mode, its default, refuses a codestream that ends early).
+     * on the image. Null, with nothing decoded, when the image has too few levels for that to
+     * be quick ([previewLevel]). Throws [DecodeException] as [decode] does; a cut file does not
+     * decode (OpenJPEG's strict mode, its default, refuses a codestream that ends early).
      */
-    fun preview(bytes: ByteArray): Bitmap {
+    fun preview(bytes: ByteArray): Bitmap? {
         val header = decodable(bytes)
         val size = Previews.sizeOf(header.width, header.height)
-        var reduce = levelsCovering(header.width, header.height, size[0], size[1]).coerceAtMost(header.levels)
+        var reduce = previewLevel(header, size) ?: return null
         val heap = heapPixels()
-        fun pixels(r: Int) = reduced(header.width, r).toLong() * reduced(header.height, r)
-        while (reduce < header.levels && pixels(reduce) > heap) reduce++
-        if (pixels(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
+        while (reduce < header.levels && header.pixelsAt(reduce) > heap) reduce++
+        if (header.pixelsAt(reduce) > heap) throw DecodeException("JP2 image is too large (${header.width} x ${header.height})")
         val level = whole(bytes, reduce)
         if (level.width == header.width && level.height == header.height && size[0] == header.width && size[1] == header.height) return level
         try {
@@ -108,6 +108,22 @@ object Jp2 {
             level.recycle()
         }
     }
+
+    /**
+     * Levels a [size] preview of the image of [header] skips: the most that still cover it, as
+     * far as the image has them; null when what is left holds over [MAX_PREVIEW_RATIO] times
+     * the preview's pixels, so that its preview costs about what the page does.
+     */
+    private fun previewLevel(header: Header, size: IntArray): Int? {
+        val reduce = levelsCovering(header.width, header.height, size[0], size[1]).coerceAtMost(header.levels)
+        return reduce.takeIf { header.pixelsAt(it) <= MAX_PREVIEW_RATIO * size[0] * size[1] }
+    }
+
+    /** Pixels the image holds with [reduce] levels skipped. */
+    private fun Header.pixelsAt(reduce: Int): Long = reduced(width, reduce).toLong() * reduced(height, reduce)
+
+    /** Most pixels a preview is decoded from, times its own: the coarsest level covering it holds under 4 times. */
+    private const val MAX_PREVIEW_RATIO = 16L
 
     /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read or has a component under 8 bits. */
     private fun decodable(bytes: ByteArray): Header {
@@ -143,7 +159,7 @@ object Jp2 {
      * sits on the image's pixel `n * 2^k`, not at the middle of the `2^k` pixels it stands
      * for, so the image starts `(2^k - 1) / 2` image pixels, `(2^k - 1) / 2^(k+1)` level
      * pixels, into the level: resampling the level as if it were a box average would move
-     * the image that much left and up (3.5 pixels of the page at 3 levels).
+     * the image that much right and down (3.5 pixels of the page at 3 levels).
      */
     internal fun window(w: Int, h: Int, levelW: Int, levelH: Int): Resampler.Window? {
         val k = (0..30).firstOrNull { reduced(w, it) == levelW && reduced(h, it) == levelH } ?: return null

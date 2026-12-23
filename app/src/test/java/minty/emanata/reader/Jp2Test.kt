@@ -375,7 +375,7 @@ class Jp2Test {
         // Fewer levels than would cover the preview: all of them.
         assertEquals(2, levelFor(Jp2Streams.codestream(2000, 3000, levels = 2)))
         // One resolution level: nothing to skip.
-        assertEquals(0, levelFor(Jp2Streams.codestream(2000, 3000, levels = 0)))
+        assertEquals(0, levelFor(Jp2Streams.codestream(600, 900, levels = 0)))
         // Odd sides, rounded up as OpenJPEG does: 2041 / 8 = 255.1 makes 256, the preview's height.
         assertEquals(3, levelFor(Jp2Streams.codestream(1361, 2041)))
         // 2040 / 8 = 255, a pixel short.
@@ -387,6 +387,34 @@ class Jp2Test {
         assertEquals(0, levelFor(small))
         // 16 bits per sample go through (the library cuts them to 8).
         assertEquals(3, levelFor(Jp2Streams.codestream(2000, 3000, bits = listOf(16))))
+    }
+
+    @Test
+    fun aPageOfTooFewLevelsHasNoQuickPreview() {
+        // 2000 x 3000 with one level leaves 1000 x 1500: 34 times the preview's pixels.
+        for (levels in 0..1) assertNull(Decoders.preview(Jp2Streams.codestream(2000, 3000, levels = levels)))
+        assertNull(Decoders.preview(Jp2Streams.codestream(8000, 12000, levels = 2)))
+        assertEquals("nothing decoded", 0, calls.size)
+        // A book of such pages is not read for them again.
+        val flat = Jp2Streams.codestream(2000, 3000, levels = 0)
+        val book = Fixtures.zip(File(temp.root, "flat.cbz"), entry("001.jp2", flat), entry("002.jp2", flat))
+        val pages = PageSources.open(book, "UTF-8", File(temp.root, "cache"))
+        val inline = java.util.concurrent.Executor { it.run() }
+        val store = PreviewStore(File(temp.root, "flat-previews"), inline)
+        PreviewingSource(pages, store, "book").use { source ->
+            assertNull(source.loadPreview(0))
+            assertEquals(0, calls.size)
+            // Loading the page leaves its preview, a cover too, which no quick one would replace.
+            source.loadPage(0, Target(capPixels = 16_000_000L))
+            assertEquals(171 to 256, source.loadPreview(0)!!.let { it.width to it.height })
+        }
+        val one = Jp2Streams.codestream(2000, 3000, levels = 1)
+        val cover = Fixtures.zip(File(temp.root, "one.cbz"), entry("001.jp2", one))
+        PreviewingSource(PageSources.open(cover, "UTF-8", File(temp.root, "cache")), store, "one").use { source ->
+            source.loadPage(0, Thumbs.coverTarget(200, 300, Target(capPixels = 16_000_000L)))
+            assertEquals(1, calls.last().second)
+            assertEquals(171 to 256, source.keptPreview(0)!!.let { it.width to it.height })
+        }
     }
 
     @Test
@@ -421,7 +449,7 @@ class Jp2Test {
         assertEquals("Not a valid JP2 image", decodeFailure { Decoders.preview(jp2.copyOf(60)) }.message)
         assertEquals("JP2 images under 8 bits per sample are not supported", decodeFailure { Decoders.preview(withDepth(j2k, 0, 4)) }.message)
         Jp2.heapPixels = { 10 }
-        assertTrue(decodeFailure { Decoders.preview(Jp2Streams.codestream(2000, 3000, levels = 1)) }.message!!.contains("too large"))
+        assertTrue(decodeFailure { Decoders.preview(Jp2Streams.codestream(2000, 3000, levels = 3)) }.message!!.contains("too large"))
         // Past the heap budget at the covering level, more levels are skipped.
         Jp2.heapPixels = { 40_000 }
         Decoders.preview(Jp2Streams.codestream(2000, 3000))

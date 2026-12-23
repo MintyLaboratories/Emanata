@@ -62,8 +62,16 @@ class CropView @JvmOverloads constructor(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
+        val before = RectF(displayRect)
         computeMatrix()
-        resetCrop()
+        if (before.isEmpty) resetCrop() else carryCrop(before)
+    }
+
+    /** Keeps the crop on the same part of the image, shown at [before] until now. */
+    private fun carryCrop(before: RectF) {
+        activeHandle = HANDLE_NONE
+        Matrix().apply { setRectToRect(before, displayRect, Matrix.ScaleToFit.FILL) }.mapRect(cropRect)
+        invalidate()
     }
 
     private fun computeMatrix() {

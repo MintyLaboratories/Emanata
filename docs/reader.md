@@ -323,6 +323,7 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Only a book with a saved position asks. A finished book opens at the first page.
 - A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.
 - Chapters opened explicitly (history's Continue reading, bookmark, chapter drawer, next-chapter) never ask.
+- A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No. One left on its last page, as one marked unread to read again, starts over.
 
 Per-book reading position is stored in history.
 
@@ -350,7 +351,7 @@ In a book with chapters, the bottom bar names the one on screen. The top bar nam
 
 - Reaching the last page rolls straight into the next chapter, and the end-of-chapter card is skipped entirely.
 - The card still appears when the setting is off, or on the last chapter of a folder.
-- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off.
+- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off. A begun book isn't laid in: it opens where you left it once you go on past the end.
 - A swipe opens the next chapter only from the end of this one, and not when it panned a zoomed page.
 
 ### Previous chapter on repeated back

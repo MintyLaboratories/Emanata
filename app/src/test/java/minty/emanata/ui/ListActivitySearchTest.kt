@@ -512,6 +512,35 @@ class ListActivitySearchTest {
     }
 
     @Test
+    fun comingBackKeepsWhatWasFoundInSubfoldersAndSelected() {
+        val inner = List(3) { File(folder, "Zorp Tales 1$it.cbz").apply { writeBytes(ByteArray(0)) } }
+        prefs.deepSearch = true
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        val activity = controller.get().also { it.settle() }
+        fun searched(done: () -> Boolean) =
+            idleUntil("subfolders searched", step = { shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100)) }, done = done)
+        activity.openSearch()
+        activity.searchView!!.setQuery("zorp tales", false)
+        searched { activity.listed().size == 4 }
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
+        val at = (recycler.adapter as BookAdapter).positionOf(inner[2].absolutePath)
+        idleUntil("the row laid out") { recycler.findViewHolderForAdapterPosition(at) != null }
+        recycler.findViewHolderForAdapterPosition(at)!!.itemView.performLongClick()
+        assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
+
+        controller.pause().stop()
+        // Gone meanwhile, a result leaves at once; one new is found once the folder is searched again.
+        inner[0].delete()
+        File(folder, "Zorp Tales 19.cbz").writeBytes(ByteArray(0))
+        controller.start().resume()
+        activity.settle()
+        assertEquals(3, activity.listed().size)
+        assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
+        searched { activity.listed().size == 4 }
+        assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
+    }
+
+    @Test
     fun searchingSubfoldersKeepsTheBestMatchesNotTheFirstFound() {
         // More weak matches than are kept, in a folder walked before the literal one.
         val weak = File(dir, "a weak").apply { mkdirs() }

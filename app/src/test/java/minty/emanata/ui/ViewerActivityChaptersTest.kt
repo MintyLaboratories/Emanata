@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.bookId
 import minty.emanata.testing.ref
 import android.app.Application
 import android.content.Context
@@ -15,9 +16,11 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.material.sidesheet.SideSheetDialog
 import minty.emanata.R
+import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -27,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.io.File
 import java.util.zip.ZipEntry
@@ -164,5 +168,70 @@ class ViewerActivityChaptersTest {
         idle()
         assertFalse(dialog.isShowing)
         assertEquals(second.absolutePath, shadowOf(viewer).nextStartedActivity.getStringExtra(ViewerActivity.EXTRA_PATH))
+    }
+
+    /** Opens what [viewer] asked for in place, as Android does, and waits until it shows. */
+    private fun follow(controller: ActivityController<ViewerActivity>) {
+        val viewer = controller.get()
+        controller.newIntent(shadowOf(viewer).nextStartedActivity)
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        idleUntil("the book open") { progress.visibility != View.VISIBLE }
+        idle()
+    }
+
+    @Test
+    fun aBegunBookReachedFromAnotherOpensWhereItWasLeftUnasked() {
+        val library = Library(context)
+        val shelf = tmp.newFolder("shelf")
+        val first = book("Book 01.cbz", listOf("01.png", "02.png"), shelf)
+        val second = book("Book 02.cbz", (1..9).map { "0$it.png" }, shelf)
+        val left = { library.pageFor(bookId(second)) }
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 5, 9, 1L, bookId(second)))
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, first.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        idleUntil("the book open") { progress.visibility != View.VISIBLE }
+
+        viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+        follow(controller)
+        assertEquals(5 to 5, viewer.page() to left())
+        assertNull(latestDialogOrNullOf(viewer))
+
+        viewer.findViewById<View>(R.id.btn_prev_chapter).performClick()
+        follow(controller)
+        val (_, list) = viewer.openDrawer()
+        list.row(2).performClick()
+        idle()
+        follow(controller)
+        assertEquals(5 to 5, viewer.page() to left())
+
+        // Finished, it starts over.
+        library.setRead(ref(second), true)
+        viewer.findViewById<View>(R.id.btn_prev_chapter).performClick()
+        follow(controller)
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 8, 9, 1L, bookId(second)))
+        viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+        follow(controller)
+        assertEquals(0, viewer.page())
+    }
+
+    @Test
+    fun aFinishedBookMarkedUnreadStartsOverFromAnother() {
+        val library = Library(context)
+        val shelf = tmp.newFolder("shelf")
+        val first = book("Book 01.cbz", listOf("01.png", "02.png"), shelf)
+        val second = book("Book 02.cbz", (1..9).map { "0$it.png" }, shelf)
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 8, 9, 1L, bookId(second)))
+        library.setRead(ref(second), true)
+        library.setRead(ref(second), false)
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, first.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        idleUntil("the book open") { progress.visibility != View.VISIBLE }
+        viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+        follow(controller)
+        assertEquals(0 to false, viewer.page() to library.isRead(bookId(second)))
     }
 }

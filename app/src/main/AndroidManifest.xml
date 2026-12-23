@@ -103,7 +103,7 @@
             android:name=".ui.CropActivity"
             android:label="@string/crop_title"
             android:theme="@style/Theme.Emanata.Viewer"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout|uiMode" />
 
         <activity
             android:name=".ui.CatalogActivity"
@@ -125,6 +125,7 @@
 
         <activity
             android:name=".ui.CleanupActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout"
             android:label="@string/menu_dupes" />
 
         <!-- Calibration runs behind it: Back does not leave while it runs. -->

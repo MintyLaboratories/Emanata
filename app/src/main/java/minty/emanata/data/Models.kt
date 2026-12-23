@@ -50,7 +50,9 @@ data class BookEntry(
     /** In Favorites, History and Bookmarks: whether it is where it was last seen. */
     val presence: Presence = Presence.PRESENT,
     /** For files: marked Dropped ([Library.setDropped]). */
-    val dropped: Boolean = false
+    val dropped: Boolean = false,
+    /** In Favorites, History and Bookmarks: a book, listed by its [id]; several may have been last seen at one path. */
+    val byId: Boolean = false
 ) {
     val path: String get() = file.absolutePath
 }
@@ -72,6 +74,9 @@ data class HistoryItem(
     val again: Boolean = false
 ) {
     val ref: BookRef get() = BookRef(id, path)
+
+    /** The page to read on from: [page], or the first once the last was reached. */
+    val place: Int get() = if (total > 0 && page >= total - 1) 0 else page
 }
 
 /** A bookmark on [page] of book [id], last seen at [path] (as [name]). */

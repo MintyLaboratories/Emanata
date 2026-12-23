@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
@@ -33,6 +34,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1235,6 +1237,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             val instead = nearestFolder(missing)?.let { Remotes.file(it) } ?: Environment.getExternalStorageDirectory()
             if (instead.absolutePath != missing && instead.isDirectory) return loadDirectory(instead, noted = true)
         }
+        // Listed again, a folder keeps what was found below it until that is searched again.
+        val again = mode == TAB_BROWSE && currentDir?.absolutePath == dir.absolutePath
         switchingTo(TAB_BROWSE, dir)
         val entering = Remotes.idOf(dir.absolutePath)?.takeIf { it != currentDir?.absolutePath?.let(Remotes::idOf) }
         mode = TAB_BROWSE
@@ -1242,7 +1246,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         currentDir = dir
         trail = ForwardCrumbs.next(trail, dir.absolutePath)
         deepJob?.cancel()
-        deepResults = null
+        if (!again) deepResults = null
         prefs.lastPath = dir.absolutePath
         adapter.highlightPath = highlight
         selectTab(TAB_BROWSE)
@@ -1256,6 +1260,15 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         showProgress(true)
         Timing.mark("browse start, share=${dir is RemoteFile}")
         launchListing {
+            val found = deepResults
+            if (found != null) {
+                val now = withContext(AppDispatchers.io) { foundNow(found) }
+                // Another text typed meanwhile starts its own search.
+                if (deepResults === found) {
+                    deepResults = now
+                    applyFilterAndSort(resort = false)
+                }
+            }
             val remote = dir as? RemoteFile
             // A share's folder listed before shows at once as it was, while it is listed again.
             val kept = if (remote != null && prelisted == null) withContext(AppDispatchers.io) { runCatching { keptListing(remote) }.getOrNull() } else null
@@ -1290,6 +1303,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 progress.visibility = View.GONE
                 listError = failure
                 setPrefix = null
+                deepResults = null
                 displayEntries(emptyList())
                 return@launchListing
             }
@@ -1572,7 +1586,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 .let { if (id != null) snap.withId(it, id) else it }
                 .let { if (id == null && !it.isDir) it.copy(isDir = true, type = EntryType.FOLDER, favorite = true) else it }
                 .let { LibraryOrder.labeled(it, label, roots) }
-                .copy(presence = presence)
+                .copy(presence = presence, byId = id != null)
             val kind = when {
                 !entry.isDir -> FavoriteKind.COMIC
                 Remotes.isRemote(path) -> kindCache.peek(path)
@@ -1725,7 +1739,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             direction = snap.directionOf(item.path, isDir = false, item.id),
             directionSet = snap.isDirectionSet(item.path, isDir = false, item.id),
             subtitle = where?.ifEmpty { null },
-            presence = presence
+            presence = presence,
+            byId = true
         )
     }
 
@@ -1755,7 +1770,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             direction = snap.directionOf(bookmark.path, isDir = false, bookmark.id),
             directionSet = snap.isDirectionSet(bookmark.path, isDir = false, bookmark.id),
             subtitle = getString(R.string.page_number, bookmark.page + 1),
-            presence = presence
+            presence = presence,
+            byId = true
         )
     }
 
@@ -2596,7 +2612,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * place; a lone one shows as itself. Pack and Pack compacted stay off until every
      * folder selected is found to hold images only ([PackFolders]), else say why; the
      * rebuilds turn off, saying why, where no book can be written or each one's mark says
-     * it had that done already ([OutputMarks]).
+     * it had that done already ([OutputMarks]). A list taller than the room above the button scrolls.
      */
     private fun showMore() {
         hideMore()
@@ -2616,12 +2632,21 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             addView(main)
             addView(sub)
         }
+        val scroll = ScrollView(this).apply { addView(box) }
         val gap = resources.getDimensionPixelSize(R.dimen.space_2)
+        val at = IntArray(2).also(anchor::getLocationInWindow)
+        val top = ViewCompat.getRootWindowInsets(anchor)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
+        val room = (at[1] - top - gap).coerceAtLeast(anchor.height)
         lateinit var popup: PopupWindow
+        fun fit() {
+            box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            popup.width = box.measuredWidth
+            popup.height = minOf(box.measuredHeight, room)
+        }
         // A list shown makes the menu another size: it still ends above the button.
         fun refit() {
-            box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            if (popup.isShowing) popup.update(anchor, (anchor.width - box.measuredWidth) / 2, -(anchor.height + box.measuredHeight + gap), box.measuredWidth, box.measuredHeight)
+            fit()
+            if (popup.isShowing) popup.update(anchor, (anchor.width - popup.width) / 2, -(anchor.height + popup.height + gap), popup.width, popup.height)
         }
         fun row(into: ViewGroup, tag: Any, icon: Int, label: String, onTap: () -> Unit) {
             val item = layoutInflater.inflate(R.layout.item_more_action, into, false)
@@ -2637,6 +2662,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         fun swap(toSub: Boolean) {
             main.visibility = if (toSub) View.GONE else View.VISIBLE
             sub.visibility = if (toSub) View.VISIBLE else View.GONE
+            scroll.scrollTo(0, 0)
             refit()
         }
         val group = actions.filter { it in MoreAction.CONVERT_GROUP }.takeIf { it.size >= 2 }.orEmpty()
@@ -2662,8 +2688,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         moreSub = sub
         val packs = actions.filter { it == MoreAction.PACK || it == MoreAction.PACK_COMPACTED }
         for (action in packs) offMore(action, "")
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        popup = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup = PopupWindow(scroll, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        fit()
         val elevation = resources.displayMetrics.density * MORE_ELEVATION_DP
         popup.setBackgroundDrawable(
             MaterialShapeDrawable().apply {
@@ -2674,7 +2700,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         popup.elevation = elevation
         popup.isOutsideTouchable = true
         popup.setOnDismissListener { if (morePopup === popup) morePopup = null }
-        popup.showAsDropDown(anchor, (anchor.width - box.measuredWidth) / 2, -(anchor.height + box.measuredHeight + gap))
+        popup.showAsDropDown(anchor, (anchor.width - popup.width) / 2, -(anchor.height + popup.height + gap))
         morePopup = popup
         val rebuilds = actions.filter { it in MoreAction.REBUILDS }
         if (packs.isEmpty() && rebuilds.isEmpty()) return
@@ -3019,6 +3045,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val path = (outcome as? FileWork.Outcome.Done)?.path
         // Forward crumbs never lead into what is gone, even after a canceled or failed operation.
         outcome.gone.forEach { trail = MissingFolder.trailAfter(trail, it) }
+        followInResults(outcome)
         val dir = currentDir
         if (mode == TAB_BROWSE && dir != null) {
             loadDirectory(dir, highlight = path?.takeIf { Transfer.parentOf(it) == dir.absolutePath })
@@ -3402,7 +3429,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
             }
             out
-        } catch (e: java.io.IOException) {
+        } catch (e: Exception) {
+            // Not only I/O: the other app may have given no access, and its provider may throw anything.
+            Log.w(TAG, "a document handed in cannot be read", e)
             out.delete()
             null
         }
@@ -3418,8 +3447,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * What to read next in [dir]: the most recently read book if it is unfinished, else the
-     * first unread book after it, else the first unread book. A dropped book counts as read.
+     * What to read next in [dir], and the page to read on from ([HistoryItem.place]): the most
+     * recently read book if it is unfinished, else the first unread book after it, else the
+     * first unread book. A dropped book counts as read.
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = dir.listFiles()
@@ -3432,15 +3462,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Books never seen have no history, no read mark and no Dropped mark.
         val ids = books.associateWith { BookIds.known(it) }
         fun isRead(f: File) = ids[f]?.let { it in done } == true
+        fun pageOf(f: File) = ids[f]?.let { history[it] }?.place ?: 0
         val last = books.filter { ids[it] in history }
             .maxByOrNull { history.getValue(ids.getValue(it)!!).time }
         if (last != null) {
-            val page = history.getValue(ids.getValue(last)!!).page
+            val page = pageOf(last)
             if (page > 0 && !isRead(last)) return last to page
             books.drop(books.indexOf(last) + 1).firstOrNull { !isRead(it) }
-                ?.let { return it to 0 }
+                ?.let { return it to pageOf(it) }
         }
-        return books.firstOrNull { !isRead(it) }?.let { it to 0 }
+        return books.firstOrNull { !isRead(it) }?.let { it to pageOf(it) }
     }
 
     /** Marks the books directly in [dir] read or unread once confirmed; either replaces their read marks. */
@@ -3819,6 +3850,37 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
+    /**
+     * Subfolder results [found] as they are now: read again from the device, less what is gone. On a
+     * share, which is not asked, only what the library keeps for them is. Blocking.
+     */
+    private fun foundNow(found: List<BookEntry>): List<BookEntry> {
+        val snap = snapshot()
+        return found.mapNotNull { e ->
+            when {
+                e.file is RemoteFile -> snap.renewed(e, idOf(e))
+                e.file.exists() -> entryFor(e.file, snap).copy(subtitle = e.subtitle)
+                else -> null
+            }
+        }
+    }
+
+    /** Takes what [outcome] removed out of the subfolder results; an item renamed in its folder stays, under its new name. */
+    private fun followInResults(outcome: FileWork.Outcome) {
+        val target = (outcome as? FileWork.Outcome.Done)?.path
+        val renamed = outcome.gone.singleOrNull()?.takeIf { target != null && Transfer.parentOf(it) == Transfer.parentOf(target) }
+        deepResults = deepResults?.mapNotNull { e ->
+            when {
+                // A folder on a share may have become a book: it is found again by the search.
+                target != null && e.path == renamed && !(e.isDir && e.file is RemoteFile) -> Remotes.file(target).let {
+                    e.copy(file = it, name = it.name, type = if (e.isDir) e.type else Formats.typeOf(it.name), label = null)
+                }
+                outcome.gone.any { Transfer.isWithin(e.path, it) } -> null
+                else -> e
+            }
+        }
+    }
+
     /** The [DEEP_SEARCH_LIMIT] best matches for [text] below [root] ([NameMatch.best]), books and folders. */
     private fun deepSearch(root: File, text: String, alive: () -> Boolean): List<BookEntry> {
         val showHidden = prefs.showHidden
@@ -4096,6 +4158,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
         /** The path of the file to show in the folder handed in, on a screen already there. */
         const val EXTRA_HIGHLIGHT = "highlight"
+
+        /** Opens the library from outside its task: the one already there, closing the screens over it, else as the launcher does. */
+        fun returning(context: Context): Intent = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClass(context, ListActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
         /** The token of a book the reader dropped, to delete once confirmed ([handOffDropDelete], [handleDropDelete]). */
         const val EXTRA_DROP_DELETE = "drop_delete"

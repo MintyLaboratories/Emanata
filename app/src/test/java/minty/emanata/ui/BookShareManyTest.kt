@@ -214,4 +214,19 @@ class BookShareManyTest {
         // The file choice stays for books.
         assertTrue(Prefs(context).shareChoice.file)
     }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun whatDoesNotFitInALowWindowScrolls() {
+        share.show(List(7) { book("book $it.cbz", 10) })
+        idle()
+        val row = (ShadowDialog.getLatestDialog() as AlertDialog).findViewById<View>(R.id.share_file_row)!!
+        val content = row.parent as View
+        val scroll = content.parent as View
+        idleUntil("the dialog laid out") { scroll.height > 0 }
+        assertTrue("${row.height}", row.height >= 48 * context.resources.displayMetrics.density)
+        assertTrue(scroll.canScrollVertically(1))
+        scroll.scrollBy(0, content.height)
+        assertTrue(row.bottom - scroll.scrollY <= scroll.height)
+    }
 }

@@ -17,6 +17,7 @@ import minty.emanata.compact.Handovers
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
+import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
@@ -278,5 +279,30 @@ class ViewerActivityRollOnTest {
         // Read-ahead is decided as the open lays the book out: once all the open started is done, none comes.
         assertEquals(3, fromShare(ShareSpeed.SLOW, "all the open started done") { openSettled() })
         assertEquals(6, fromShare(ShareSpeed.FAST, "the second book laid in behind") { (strip().adapter?.itemCount ?: 0) >= 6 })
+    }
+
+    @Test
+    fun aBegunNextChapterIsNotLaidInAndKeepsItsPlace() {
+        Prefs(context).resumeMode = ResumeMode.ASK
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 1, 3, 1L, bookId(second)))
+        val viewer = launch(first)
+        idleUntil("all the open started done") { viewer.openSettled() }
+        assertEquals(3, viewer.strip().adapter?.itemCount)
+        // Reached, it opens there instead.
+        repeat(3) {
+            viewer.findViewById<View>(R.id.btn_next_page).performClick()
+            idle()
+        }
+        val opened = shadowOf(viewer).nextStartedActivity
+        assertEquals(second.absolutePath, opened.getStringExtra(ViewerActivity.EXTRA_PATH))
+        assertEquals(ViewerActivity.KEPT_PAGE, opened.getIntExtra(ViewerActivity.EXTRA_PAGE, 0))
+        assertEquals(1, library.pageFor(bookId(second)))
+    }
+
+    @Test
+    fun anUnreadNextChapterLeftAtItsEndIsLaidIn() {
+        Prefs(context).resumeMode = ResumeMode.YES
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 2, 3, 1L, bookId(second)))
+        rollOn()
     }
 }

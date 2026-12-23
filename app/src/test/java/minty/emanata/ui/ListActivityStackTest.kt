@@ -92,13 +92,41 @@ class ListActivityStackTest {
     @Test
     fun theButtonAndItsStackSitOnTheHandedSide() {
         val activity = launch()
-        for (id in listOf(R.id.fab, R.id.operation_stack)) assertEquals(Gravity.BOTTOM or Gravity.END, gravity(activity, id))
+        for (id in listOf(R.id.fab, R.id.operation_stack)) assertEquals(Gravity.BOTTOM or Gravity.RIGHT, gravity(activity, id))
         Prefs(context).leftHanded = true
         idle()
-        for (id in listOf(R.id.fab, R.id.operation_stack)) assertEquals(Gravity.BOTTOM or Gravity.START, gravity(activity, id))
+        for (id in listOf(R.id.fab, R.id.operation_stack)) assertEquals(Gravity.BOTTOM or Gravity.LEFT, gravity(activity, id))
         Prefs(context).leftHanded = false
         idle()
-        assertEquals(Gravity.BOTTOM or Gravity.END, gravity(activity, R.id.operation_stack))
+        assertEquals(Gravity.BOTTOM or Gravity.RIGHT, gravity(activity, R.id.operation_stack))
+    }
+
+    /** In a mirrored layout too the sides are the hands', and a card opens beside its bubble. */
+    @Test
+    @Config(qualifiers = "ar-rXB-ldrtl-w900dp-h1400dp-mdpi")
+    fun aMirroredLayoutKeepsTheHandedSide() {
+        val activity = launch()
+        val go = Semaphore(0)
+        held(go)
+        idle()
+        val fab = activity.findViewById<View>(R.id.fab)
+        for (left in listOf(false, true)) {
+            Prefs(context).leftHanded = left
+            idle()
+            idleUntil("the button on its side") { fab.right > 0 && (fab.left < 450) == left }
+            val button = activity.stack.buttons().single().second
+            val bubble = button.parent as View
+            button.performClick()
+            idle()
+            val card = activity.stack.cardView()!!
+            val x = (card.rootView.layoutParams as android.view.WindowManager.LayoutParams).x
+            val at = IntArray(2).also(bubble::getLocationInWindow)[0]
+            assertTrue("card $x wide ${card.width}, bubble $at", if (left) x >= at + bubble.width else x + card.width <= at)
+            button.performClick()
+            idle()
+        }
+        go.release()
+        waitFor("every operation done") { FileWork.operations.value.isEmpty() }
     }
 
     @Test

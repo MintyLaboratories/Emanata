@@ -23,8 +23,14 @@ object RowChanges {
         return true
     }
 
-    /** What tells rows apart: the path, and for a bookmark its page (a book can have several). */
-    fun keyOf(entry: BookEntry): String = if (entry.bookmarkPage >= 0) entry.path + "#" + entry.bookmarkPage else entry.path
+    /**
+     * What tells rows apart: the path, for a row listed by its book's ID ([BookEntry.byId])
+     * that too, and for a bookmark its page (a book can have several).
+     */
+    fun keyOf(entry: BookEntry): String {
+        val book = if (entry.byId) entry.path + "|" + entry.id?.hex else entry.path
+        return if (entry.bookmarkPage >= 0) book + "#" + entry.bookmarkPage else book
+    }
 
     /** A stable, non-negative row id for [entry] (64-bit FNV-1a of its [keyOf]). */
     fun idOf(entry: BookEntry): Long {

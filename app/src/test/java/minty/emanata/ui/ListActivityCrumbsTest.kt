@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.view.View
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -246,6 +247,27 @@ class ListActivityCrumbsTest {
         val list = ShadowDialog.getLatestDialog().findViewById<LinearLayout>(R.id.locations_list)
         assertFalse(list.getChildAt(0).isActivated)
         assertTrue(list.getChildAt(1).isActivated)
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun moreLocationsThanFitScroll() {
+        val controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        controller.get().settle()
+        val activity = controller.get()
+        val drives = (1..5).map { StorageRoot(File(root.parentFile, "1A2B-000$it").absolutePath, "Drive $it", StorageRoot.Kind.USB) }
+        activity.refreshRoots(StorageRoots.list(activity) + drives)
+        activity.settle()
+        val list = ShadowDialog.getLatestDialog().findViewById<LinearLayout>(R.id.locations_list)
+        val scroll = list.parent as View
+        idleUntil("the sheet laid out") { scroll.height > 0 }
+        // Each drive and "Add library…" at its full height, reached by scrolling.
+        val rows = (0 until list.childCount).map { list.getChildAt(it) }
+        assertEquals(7, rows.size)
+        assertTrue(rows.map { it.height }.toString(), rows.all { it.height >= it.minimumHeight && it.height > 0 })
+        assertTrue(scroll.canScrollVertically(1))
+        scroll.scrollBy(0, list.height)
+        assertTrue(list.height - scroll.scrollY <= scroll.height)
     }
 
     @Test

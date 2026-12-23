@@ -492,6 +492,40 @@ class ListActivityDropTest {
     }
 
     @Test
+    fun continueReadingOpensTheNextBookWhereItWasLeft() {
+        library.setRead(ref(one), true)
+        library.setDropped(listOf(ref(tagged)), true)
+        library.addHistory(HistoryItem(three.absolutePath, three.name, 4, 9, 3L, bookId(three)))
+        library.addHistory(HistoryItem(one.absolutePath, one.name, 1, 2, 5L, bookId(one)))
+        val activity = launch()
+        shadowOf(activity).clickMenuItem(R.id.menu_continue)
+        var started: android.content.Intent? = null
+        idleUntil("the next book opened") {
+            started = started ?: shadowOf(activity).nextStartedActivity
+            started != null
+        }
+        assertEquals(three.absolutePath, started!!.getStringExtra(ViewerActivity.EXTRA_PATH))
+        assertEquals(4, started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
+
+    @Test
+    fun continueReadingStartsBooksLeftAtTheirEndOver() {
+        // Both finished, then marked unread; the one read last is passed over for the next.
+        library.setDropped(listOf(ref(tagged)), true)
+        library.addHistory(HistoryItem(three.absolutePath, three.name, 8, 9, 3L, bookId(three)))
+        library.addHistory(HistoryItem(one.absolutePath, one.name, 1, 2, 5L, bookId(one)))
+        val activity = launch()
+        shadowOf(activity).clickMenuItem(R.id.menu_continue)
+        var started: android.content.Intent? = null
+        idleUntil("the next book opened") {
+            started = started ?: shadowOf(activity).nextStartedActivity
+            started != null
+        }
+        assertEquals(three.absolutePath, started!!.getStringExtra(ViewerActivity.EXTRA_PATH))
+        assertEquals(0, started!!.getIntExtra(ViewerActivity.EXTRA_PAGE, -1))
+    }
+
+    @Test
     fun theHistoryTabShowsDroppedBooksTooAndOldMenuOrdersGetTheItems() {
         // An order saved before Drop existed: Drop and Undrop come after Mark as unread.
         PreferenceManager.getDefaultSharedPreferences(context).edit().putString("pref_more_actions", "mark_read,mark_unread,book_info").commit()

@@ -27,13 +27,13 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Folder rows
 
 - Folder rows show "N items · M read". A folder whose items are all read gets the read badge.
-- **Continue reading** jumps to the next unfinished book in a folder, passing over dropped ones.
+- **Continue reading** jumps to the next unfinished book in a folder, where you left it, passing over dropped ones. One left on its last page starts over.
 - A whole folder can be marked read or unread.
 
 ### Search
 
 - Search is incremental, within the current folder. An open search stays open, with its text and target, when the screen turns, when its folder is listed again and when you come back from a book. Opening another folder or tab closes it.
-- **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches.
+- **Search subfolders** (menu) looks below the current folder, not just in it, 8 levels deep, and lists the 500 best matches. What you delete, rename or mark there shows at once.
 - A name matches when, best first:
   1. it holds what you typed, as typed (case ignored);
   2. it holds your words side by side, in order;
@@ -237,6 +237,7 @@ The model:
 ### History
 
 - Reading history offers jump-back to the last page read.
+- A book whose file changed is a book of its own: both versions are listed, also in Favorites and Bookmarks.
 - Every history entry shows its **parent folder below the name**, so bare chapters like "Chapter 1" stay recognizable.
 - Tapping a history entry opens the book as **Resume where I left off** says.
 - Selected, the floating button continues it and ⋮ offers **Show in folder**.
@@ -277,6 +278,7 @@ The **duplicate file finder** lists bit-identical copies, SHA-256 verified.
 
 - Each is shown as one cover with every place a copy is.
 - **Keep one of each** selects all copies but the first. It never selects images: folders of images that are chapters share blank and credits pages, and each needs its own.
+- What you ticked stays ticked when the screen turns.
 - Spread two fingers on it to peek.
 
 ### Similar books

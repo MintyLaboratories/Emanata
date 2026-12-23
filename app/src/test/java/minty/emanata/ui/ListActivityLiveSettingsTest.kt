@@ -207,14 +207,14 @@ class ListActivityLiveSettingsTest {
         val list = launch()
         val fab = list.get().findViewById<FloatingActionButton>(R.id.fab)
         fun side() = (fab.layoutParams as CoordinatorLayout.LayoutParams).gravity and Gravity.RELATIVE_HORIZONTAL_GRAVITY_MASK
-        assertEquals(Gravity.END, side())
+        assertEquals(Gravity.RIGHT, side())
         muteSettingsFeed(ApplicationProvider.getApplicationContext())
         list.pause().stop()
         // Applied only from what changed, never by checking the screen.
         prefs.leftHanded = true
         list.start().resume()
         idle()
-        assertEquals(Gravity.START, side())
+        assertEquals(Gravity.LEFT, side())
     }
 
     @Test

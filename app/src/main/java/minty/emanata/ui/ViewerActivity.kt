@@ -667,7 +667,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var cropSource: File? = null
 
     private val cropLauncher =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { deleteCropSource() }
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { runCatching { cropFile().delete() } }
 
     private val pictures = PictureSaver(this)
 
@@ -1041,6 +1041,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seenPages.clear()
         if (source != null) library.addReading(seconds, pages)
     }
+
+    /** The page being cropped; also after a restore, which forgets [cropSource]. */
+    private fun cropFile() = File(cacheDir, "crop_src.png")
 
     private fun deleteCropSource() {
         cropSource?.let { runCatching { it.delete() } }
@@ -2173,11 +2176,20 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (start.ask) askStartPage(saved, src.pageCount)
     }
 
-    /** Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked for (not -1), else as its history says. */
+    /**
+     * Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked
+     * for (0 or more), else as its history says. For [KEPT_PAGE] it never asks, and a book
+     * left at its end starts over ([HistoryItem.place]).
+     */
     private fun startOf(count: Int, id: BookId?, requested: Int = intent.getIntExtra(EXTRA_PAGE, -1)): ResumeMode.Start {
-        val saved = id?.let { library.pageFor(it) } ?: 0
-        return prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
+        val item = id?.let { library.historyFor(it) }
+        val saved = (if (requested == KEPT_PAGE) item?.place else item?.page) ?: 0
+        val start = prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
+        return if (requested == KEPT_PAGE) start.copy(ask = false) else start
     }
+
+    /** True when book [id], reached from another chapter, opens past its first page. */
+    private fun resumes(id: BookId?): Boolean = id != null && startOf(library.pageFor(id) + 1, id, KEPT_PAGE).page > 0
 
     /**
      * The index in [src], [target] opened with names read in [charset], of the book page
@@ -3053,7 +3065,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * they are laid in behind the current chapter's, and scrolling simply reaches
      * them, exactly like scrolling between two pages of one archive. Not on a share
      * where read-ahead is skipped now ([NetPolicy]), nor a book opening would ask about or
-     * block on a metered connection ([LargeBookWarning]): those open when reached.
+     * block on a metered connection ([LargeBookWarning]), nor one begun before ([resumes]):
+     * those open when reached.
      */
     private fun prepareStripAhead() {
         if (mode == MODE_PAGED || !prefs.autoNext) {
@@ -3076,6 +3089,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 whenReady(next)
                 val job = coroutineContext.job
                 id = BookIds.find(next)
+                if (resumes(id)) return@withContext null to false
                 val s = runCatching {
                     val raw = PageSources.open(next, prefs.charset, cacheDir, canceled = { !job.isActive }, copyNested = false)
                     hiding((id ?: BookIds.known(next)).also { id = it }, raw)
@@ -3356,7 +3370,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             trimStrip(stripBase)
             vertical.scrollToPosition(0)
         } else {
-            openChapter(next, 0)
+            openChapter(next)
         }
     }
 
@@ -3529,10 +3543,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun saveHistory() {
         val book = book() ?: return
         val count = source?.pageCount ?: return
+        val atEnd = layout.isLastItem(shownItem(), count)
         // Left partway though marked read: it is being read again, and resumes there.
-        val again = currentIndex > 0 && !layout.isLastItem(shownItem(), count) && library.isRead(book.id)
+        val again = currentIndex > 0 && !atEnd && library.isRead(book.id)
+        // Two pages shown together at the end count as its last ([HistoryItem.place]).
+        val page = if (atEnd) (count - 1).coerceAtLeast(0) else currentIndex
         library.addHistory(
-            HistoryItem(book.path, keptName(book), currentIndex, count, System.currentTimeMillis(), book.id, again)
+            HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again)
         )
     }
 
@@ -3556,7 +3573,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             toast(R.string.no_next_chapter)
             return
         }
-        openChapter(next, 0)
+        openChapter(next)
     }
 
     private fun openPrevChapter() {
@@ -3565,14 +3582,14 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             toast(R.string.no_prev_chapter)
             return
         }
-        openChapter(prev, 0)
+        openChapter(prev)
     }
 
     /**
-     * Opens [target] at [page] in place; a large book on a share over a metered connection asks first
+     * Opens [target] in place, at [page] or where it was left; a large book on a share over a metered connection asks first
      * ([LargeBookWarning]). Opened by auto-scroll ([scrolling]), it goes on there.
      */
-    private fun openChapter(target: File, page: Int, scrolling: Boolean = false) {
+    private fun openChapter(target: File, page: Int = KEPT_PAGE, scrolling: Boolean = false) {
         autoScrollInto = if (scrolling) target.absolutePath else null
         LargeBookWarning.check(this, target, page)
     }
@@ -5321,7 +5338,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun finishAutoScroll() {
         val next = nextChapter()
         stopAutoScroll()
-        if (prefs.autoNext && next != null) openChapter(next, 0, scrolling = true)
+        if (prefs.autoNext && next != null) openChapter(next, scrolling = true)
     }
 
     private fun setAutoCrop(enabled: Boolean) {
@@ -5488,7 +5505,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             },
             onFile = { f ->
                 dialog.dismiss()
-                if (f.absolutePath != file?.absolutePath) openChapter(f, 0)
+                if (f.absolutePath != file?.absolutePath) openChapter(f)
             }
         )
         // Two rows of context above the current chapter.
@@ -5973,7 +5990,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val outcome = withContext(AppDispatchers.io) {
                 runCatching {
                     val bitmap = src.loadPage(page, Target(EXPORT_W, EXPORT_H, Fit.SHRINK))
-                    File(cacheDir, "crop_src.png").also { out -> out.outputStream().use { bitmap.writePng(it) } }
+                    cropFile().also { out -> out.outputStream().use { bitmap.writePng(it) } }
                 }
             }
             releaseProgress()
@@ -6066,6 +6083,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** Seams checked before the first layout with them, then between layouts. */
         private const val SEAM_FIRST = 4
         private const val SEAM_BATCH = 24
+
+        /** As a start page: where the book was left, as "Resume where I left off" says, but without asking; the first page when that was its end. */
+        internal const val KEPT_PAGE = -2
 
         /** A start page past any book's end: opens it at its last page. */
         private const val LAST_PAGE = Int.MAX_VALUE

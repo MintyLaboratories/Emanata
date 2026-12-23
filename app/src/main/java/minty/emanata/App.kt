@@ -132,14 +132,12 @@ open class App : Application() {
         runCatching { ModelImports.tidyAtStart(ModelStore.of(this)) }.onSuccess { job -> background("model-tidy") { runBlocking { job.join() } } }
         background("cache-cleanup") {
             runCatching {
-                // Only files that are clearly stale: a document another app just handed us
-                // may be copied into the cache while this thread runs.
+                // Only files that are clearly stale: one may be written while this thread runs.
                 val cutoff = System.currentTimeMillis() - STALE_MS
                 for (dir in TEMP_DIRS) {
                     File(cacheDir, dir).listFiles()?.filter { it.lastModified() < cutoff }
                         ?.forEach { FileUtils.deleteTree(it) }
                 }
-                File(cacheDir, "crop_src.png").takeIf { it.lastModified() < cutoff }?.delete()
                 Thumbs.trim(this)
                 PreviewStore.trim(PreviewStore.dirIn(cacheDir))
                 ProcessedStore.trimIn(cacheDir, { Library(this) })
@@ -161,8 +159,12 @@ open class App : Application() {
         @Volatile
         internal var startGate: (String) -> Unit = {}
 
-        /** Files shared out of the reader and documents copied in from other apps. */
-        private val TEMP_DIRS = listOf("shared", "incoming", "pictures", "cropped")
+        /**
+         * Files shared out of the reader. Not those a screen restored after the app was
+         * stopped still reads, one of each at most: the document copied in from another app
+         * ("incoming") and the picture being cropped.
+         */
+        private val TEMP_DIRS = listOf("shared", "pictures", "cropped")
         private const val STALE_MS = 10L * 60 * 1000
     }
 }

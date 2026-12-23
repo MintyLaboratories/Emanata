@@ -183,4 +183,18 @@ class FileWorkServiceTest {
         val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
         assertTrue(shadowOf(service).isStoppedBySelf)
     }
+
+    @Test
+    fun tappingTheNotificationReturnsToTheLibraryOpen() {
+        val go = Semaphore(0)
+        FileWork.start(FileWork.Kind.COPY, "big.cbz") {
+            go.acquire()
+            FileWork.Outcome.Done(null)
+        }
+        val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertReturnsToTheLibrary(shadowOf(service).lastForegroundNotification!!)
+        go.release()
+        idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+    }
 }

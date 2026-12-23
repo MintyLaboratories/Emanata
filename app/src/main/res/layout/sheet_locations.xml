@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The location picker: every storage root, the current one highlighted. -->
+<!-- The location picker: every storage root, the current one highlighted; they scroll where they do not all fit. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
@@ -15,10 +15,15 @@
         android:text="@string/choose_root"
         android:textAppearance="@style/TextAppearance.Emanata.AppTitle" />
 
-    <LinearLayout
-        android:id="@+id/locations_list"
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/space_3" />
+        android:layout_height="wrap_content">
+
+        <LinearLayout
+            android:id="@+id/locations_list"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="@dimen/space_3" />
+    </androidx.core.widget.NestedScrollView>
 </LinearLayout>

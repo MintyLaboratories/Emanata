@@ -57,4 +57,10 @@ class SharingServiceTest {
         assertFalse(SharingService.idle(1_000, 1_000 + SharingService.IDLE_MS - 1))
         assertTrue(SharingService.idle(1_000, 1_000 + SharingService.IDLE_MS))
     }
+
+    @Test
+    fun tappingTheNotificationReturnsToTheLibraryOpen() {
+        val service = Robolectric.buildService(SharingService::class.java, Intent(context, SharingService::class.java)).create().startCommand(0, 1).get()
+        assertReturnsToTheLibrary(shadowOf(service).lastForegroundNotification!!)
+    }
 }

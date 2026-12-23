@@ -10,6 +10,9 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.testing.idleUntil
+import minty.emanata.data.BookId
+import minty.emanata.data.BookRef
+import minty.emanata.data.Bookmark
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.MoreAction
@@ -96,5 +99,30 @@ class ListActivityHistoryTest {
         assertEquals(book.absolutePath, started.getStringExtra(ViewerActivity.EXTRA_PATH))
         assertEquals(-1, started.getIntExtra(ViewerActivity.EXTRA_PAGE, 0))
         assertFalse(activity.selection.active)
+    }
+
+    /** The file changed under its name and was read again, its old version's data kept: each version has its row. */
+    @Test
+    fun versionsOfABookAtOnePathAreSelectedOnTheirOwn() {
+        val library = Library(context)
+        val old = BookId(7)
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 2, 10, 2L, old))
+        for (id in listOf(old, bookId(book))) {
+            library.setFavorite(BookRef(id, book.absolutePath), true)
+            library.addBookmark(Bookmark(book.absolutePath, book.name, 3, "", 5L, id))
+        }
+        for (tab in listOf(Prefs.TAB_HISTORY, Prefs.TAB_FAVORITES, Prefs.TAB_BOOKMARKS)) {
+            Prefs(context).startupTab = tab
+            val (activity, recycler) = launch()
+            val rows = { (0 until recycler.adapter!!.itemCount).filter { (recycler.adapter as BookAdapter).entryAt(it) != null } }
+            assertEquals(tab, 2, rows().size)
+            recycler.findViewHolderForAdapterPosition(rows()[0])!!.itemView.performLongClick()
+            activity.settle()
+            recycler.layout(0, 0, 1000, 2000)
+            assertEquals(tab, 1, activity.selection.size)
+            val adapter = recycler.adapter as BookAdapter
+            assertFalse(tab, adapter.entryAt(rows()[1])!! in activity.selection)
+            assertEquals(tab, 2, rows().map { adapter.getItemId(it) }.toSet().size)
+        }
     }
 }

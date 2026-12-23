@@ -160,6 +160,16 @@ class BookAdapterRefreshTest {
         assertTrue(!RowChanges.sameRows(listOf(a.copy(bookmarkPage = 1)), listOf(a.copy(bookmarkPage = 2))))
     }
 
+    @Test
+    fun rowsListedByIdDifferAtOnePathOthersKeepTheirsAsTheirIdIsFound() {
+        val a = book("a.cbz")
+        assertEquals(RowChanges.idOf(a), RowChanges.idOf(a.copy(id = BookId(1))))
+        val one = a.copy(id = BookId(1), byId = true)
+        val two = a.copy(id = BookId(2), byId = true)
+        assertNotEquals(RowChanges.idOf(one), RowChanges.idOf(two))
+        assertNotEquals(RowChanges.idOf(one.copy(bookmarkPage = 1)), RowChanges.idOf(two.copy(bookmarkPage = 1)))
+    }
+
     /** Covers made once [release] opens. */
     private class Gated : CoverSource {
         val release = CountDownLatch(1)

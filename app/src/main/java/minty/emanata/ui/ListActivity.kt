@@ -1572,7 +1572,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 .let { if (id != null) snap.withId(it, id) else it }
                 .let { if (id == null && !it.isDir) it.copy(isDir = true, type = EntryType.FOLDER, favorite = true) else it }
                 .let { LibraryOrder.labeled(it, label, roots) }
-                .copy(presence = presence)
+                .copy(presence = presence, byId = id != null)
             val kind = when {
                 !entry.isDir -> FavoriteKind.COMIC
                 Remotes.isRemote(path) -> kindCache.peek(path)
@@ -1725,7 +1725,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             direction = snap.directionOf(item.path, isDir = false, item.id),
             directionSet = snap.isDirectionSet(item.path, isDir = false, item.id),
             subtitle = where?.ifEmpty { null },
-            presence = presence
+            presence = presence,
+            byId = true
         )
     }
 
@@ -1755,7 +1756,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             direction = snap.directionOf(bookmark.path, isDir = false, bookmark.id),
             directionSet = snap.isDirectionSet(bookmark.path, isDir = false, bookmark.id),
             subtitle = getString(R.string.page_number, bookmark.page + 1),
-            presence = presence
+            presence = presence,
+            byId = true
         )
     }
 

@@ -29,6 +29,9 @@ class PageSeams(val dir: File) {
         /** The seam after each page read [rightToLeft] or not, null where not checked. */
         fun of(rightToLeft: Boolean): List<SpreadSeams.Verdict?> = (if (rightToLeft) rtl else ltr).toList()
 
+        /** After each page but the last, whether the picture runs on into the next, read either way; null where not checked. */
+        fun runsOn(): List<Boolean?> = ltr.indices.map { i -> ltr[i]?.let { it.match || rtl[i]?.match == true } }
+
         /** True when the seam after page [i] was checked. */
         fun checked(i: Int): Boolean = ltr.getOrNull(i) != null
 

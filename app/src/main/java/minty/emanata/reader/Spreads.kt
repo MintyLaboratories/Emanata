@@ -156,7 +156,9 @@ object Spreads {
      * holds the pages the reader has had on screen: a lone seam match settles a run only
      * within [NEAR] pages of one of them. Pages in [alone] (tall ones, and those the reader
      * chose to show alone) never share a screen. Each page in [paired] shares one with the
-     * next, as the reader chose. [inserted] says what becomes of inserted pages; with
+     * next, as the reader chose. [inserted] says what becomes of inserted pages; to hide them,
+     * [runsOn] tells after each page whether the picture runs on into the next, read either way
+     * (null where not checked), and those in [staying] are never left out. With
      * [pairVariants] variant covers in a row share screens two by two, whatever their numbers.
      */
     data class Options(
@@ -166,7 +168,9 @@ object Spreads {
         val alone: Set<Int> = emptySet(),
         val paired: Set<Int> = emptySet(),
         val inserted: InsertedPages = InsertedPages.ALONE,
-        val pairVariants: Boolean = false
+        val pairVariants: Boolean = false,
+        val runsOn: List<Boolean?> = emptyList(),
+        val staying: Set<Int> = emptySet()
     ) {
         /** True when the picture runs on from page [i] into the next. */
         fun joins(i: Int): Boolean = seams.getOrNull(i)?.match == true
@@ -505,14 +509,29 @@ object Spreads {
     fun pair(analysis: Analysis, options: Options = Options()): List<IntArray> = arranged(analysis, options, ::pairs)
 
     /**
-     * The inserted pages paged reading leaves out ([InsertedPages.HIDE]): those beside a page of
-     * the same number, none of whose picture runs on into a page next to it.
+     * The inserted pages paged reading leaves out ([InsertedPages.HIDE]): those of known size
+     * beside a page of the same number, once both seams with the pages next to them were checked
+     * and neither runs on ([Options.runsOn]); a wide page beside one is no half of its picture.
      */
-    fun leftOut(analysis: Analysis, options: Options): Set<Int> =
-        if (options.inserted != InsertedPages.HIDE) emptySet()
-        else analysis.pages.indices.filterTo(HashSet()) { i ->
-            analysis.pages[i].let { it.kind == Kind.INSERTED && it.doubles } && !options.joins(i) && !options.joins(i - 1)
+    fun leftOut(analysis: Analysis, options: Options): Set<Int> {
+        if (options.inserted != InsertedPages.HIDE) return emptySet()
+        fun apart(i: Int) = i < 0 || i + 1 >= analysis.size || analysis.wide(i) || analysis.wide(i + 1) || options.runsOn.getOrNull(i) == false
+        return analysis.pages.indices.filterTo(HashSet()) { i ->
+            mayHide(analysis.pages[i]) && analysis.pages[i].aspect > 0 && i !in options.staying && apart(i - 1) && apart(i)
         }
+    }
+
+    /** The first pages of the seams that decide what [leftOut] leaves out: those on both sides of each page it may. */
+    fun besideInserted(analysis: Analysis): Set<Int> {
+        val out = HashSet<Int>()
+        for ((i, p) in analysis.pages.withIndex()) if (mayHide(p)) {
+            if (i > 0) out += i - 1
+            if (i + 1 < analysis.size) out += i
+        }
+        return out
+    }
+
+    private fun mayHide(p: Page) = p.kind == Kind.INSERTED && p.doubles
 
     /** The screens [lay] makes of the pages as [Options.inserted] has them. */
     private fun arranged(analysis: Analysis, options: Options, lay: (Analysis, Options) -> List<IntArray>): List<IntArray> {

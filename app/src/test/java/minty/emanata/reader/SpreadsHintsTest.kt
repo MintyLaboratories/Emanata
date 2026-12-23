@@ -266,7 +266,9 @@ class SpreadsHintsTest {
 
     // -------------------------------------------------------------- inserted pages
 
-    private fun inserted(how: InsertedPages, seams: List<SpreadSeams.Verdict?> = emptyList()) = Spreads.Options(inserted = how, seams = seams)
+    /** [how] inserted pages show, the picture running on after the pages [runsOn] says, else checked and not. */
+    private fun inserted(how: InsertedPages, vararg runsOn: Pair<Int, Boolean?>) =
+        Spreads.Options(inserted = how, runsOn = MutableList<Boolean?>(40) { false }.also { for ((i, on) in runsOn) it[i] = on })
 
     private val dry = book(*numbers(0..6), "003b")
 
@@ -303,36 +305,59 @@ class SpreadsHintsTest {
     @Test
     fun aHiddenInsertedPageIsLeftOutAndItsNeighborsPair() {
         val hide = inserted(InsertedPages.HIDE)
-        assertEquals("[000][001|002][003|004][005|006]", dry.screens(options = hide))
-        assertEquals(setOf(4), Spreads.leftOut(Spreads.classify(dry), hide))
-        assertEquals("[000][001][002][003][004][005][006]", dry.shown(Spreads.merge(Spreads.classify(dry), hide)))
+        val sizes = dry.sizes()
+        val a = Spreads.classify(dry, sizes)
+        assertEquals("[000][001|002][003|004][005|006]", dry.screens(sizes, options = hide))
+        assertEquals(setOf(4), Spreads.leftOut(a, hide))
+        assertEquals(setOf(3, 4), Spreads.besideInserted(a))
+        assertEquals("[000][001][002][003][004][005][006]", dry.shown(Spreads.merge(a, hide)))
         // The reader's choices keep to their pages.
-        assertEquals("[000][001|002][003|004][005][006]", dry.screens(options = hide.copy(alone = setOf(6))))
-        assertEquals("[000][001|002][003][004|005][006]", dry.screens(options = hide.copy(paired = setOf(5))))
+        assertEquals("[000][001|002][003|004][005][006]", dry.screens(sizes, options = hide.copy(alone = setOf(6))))
+        assertEquals("[000][001|002][003][004|005][006]", dry.screens(sizes, options = hide.copy(paired = setOf(5))))
     }
 
     @Test
     fun pagesWithoutAPlainOneOfTheirNumberAreNeverHidden() {
         val paths = book("000", "001", "002", "003a", "003b", "004", "005", "006")
-        assertEquals("[000][001|002][003a][003b][004][005|006]", paths.screens(options = inserted(InsertedPages.HIDE)))
+        assertEquals("[000][001|002][003a][003b][004][005|006]", paths.screens(paths.sizes(), options = inserted(InsertedPages.HIDE)))
+        assertEquals(emptySet<Int>(), Spreads.besideInserted(Spreads.classify(paths)))
         assertEquals("[000][001|002][003a|003b][004|005][006]", paths.screens(options = inserted(InsertedPages.NORMAL)))
     }
 
     @Test
-    fun anInsertedPageThatRunsOnFromItsNeighborIsNeverHidden() {
-        val match = SpreadSeams.Verdict(SpreadSeams.Seam.MATCH, 0.9)
-        for (seam in listOf(3, 4)) {
-            val seams = List(dry.size) { if (it == seam) match else null }
-            val views = Spreads.pair(Spreads.classify(dry), inserted(InsertedPages.HIDE, seams))
-            assertEquals(dry.indices.toList(), views.flatMap { it.toList() })
+    fun anInsertedPageIsHiddenOnlyOnceBothNeighborsAreKnownApart() {
+        val sizes = dry.sizes()
+        fun hidden(options: Spreads.Options, sizes: List<IntArray?>) = Spreads.leftOut(Spreads.classify(dry, sizes), options)
+        for (seam in listOf(3, 4)) for (on in listOf(true, null)) {
+            val hide = inserted(InsertedPages.HIDE, seam to on)
+            assertEquals("$seam $on", emptySet<Int>(), hidden(hide, sizes))
+            assertEquals(dry.indices.toList(), Spreads.pair(Spreads.classify(dry, sizes), hide).flatMap { it.toList() })
         }
+        val hide = inserted(InsertedPages.HIDE)
+        assertEquals("its size may make it a spread", emptySet<Int>(), hidden(hide, dry.sizes("003b" to null)))
+        assertEquals("a spread itself", emptySet<Int>(), hidden(hide, dry.sizes("003b" to twoPages)))
+        assertEquals("on screen", emptySet<Int>(), hidden(hide.copy(staying = setOf(4)), sizes))
+        // No half of a spread in one file, whose seam is never checked.
+        assertEquals(setOf(4), hidden(inserted(InsertedPages.HIDE, 4 to null), dry.sizes("004" to twoPages)))
+        // The last page has one neighbor.
+        val last = book(*numbers(0..6), "006b")
+        assertEquals(setOf(7), Spreads.leftOut(Spreads.classify(last, last.sizes()), inserted(InsertedPages.HIDE, 7 to null)))
+        assertEquals(setOf(6), Spreads.besideInserted(Spreads.classify(last)))
+    }
+
+    @Test
+    fun twoInsertedPagesThatAreOnePictureBothStay() {
+        val paths = book(*numbers(0..6), "003b", "003c")
+        val a = Spreads.classify(paths, paths.sizes())
+        assertEquals(emptySet<Int>(), Spreads.leftOut(a, inserted(InsertedPages.HIDE, 4 to true)))
+        assertEquals(setOf(4, 5), Spreads.leftOut(a, inserted(InsertedPages.HIDE)))
     }
 
     @Test
     fun coversAndBooksOfSuffixedPagesHoldNoInsertedPages() {
         val covers = book("000a", "000b", "000c", *numbers(1..6))
         val suffixed = (1..8).map { "$prefix%03ds.jpg".format(it) }
-        for (paths in listOf(covers, suffixed)) for (how in InsertedPages.entries) assertEquals(paths.screens(), paths.screens(options = inserted(how)))
+        for (paths in listOf(covers, suffixed)) for (how in InsertedPages.entries) assertEquals(paths.screens(paths.sizes()), paths.screens(paths.sizes(), options = inserted(how)))
     }
 
     // -------------------------------------------------------------- variant covers
@@ -413,7 +438,8 @@ class SpreadsHintsTest {
             val a = Spreads.classify(paths, paths.map { sizes.random(random) }, marks)
             fun some() = paths.indices.filterTo(HashSet()) { random.nextInt(12) == 0 }
             val options = Spreads.Options(
-                random.nextBoolean(), paths.map { seam.random(random) }, some(), some(), some(), InsertedPages.entries.random(random), random.nextBoolean()
+                random.nextBoolean(), paths.map { seam.random(random) }, some(), some(), some(), InsertedPages.entries.random(random), random.nextBoolean(),
+                paths.map { listOf(null, true, false, false).random(random) }, some()
             )
             val expected = paths.indices - Spreads.leftOut(a, options)
             for (views in listOf(Spreads.pair(a, options), Spreads.merge(a, options))) {

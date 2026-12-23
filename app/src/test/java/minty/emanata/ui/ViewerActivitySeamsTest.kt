@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
+import minty.emanata.data.InsertedPages
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.data.SpreadDisplay
@@ -95,9 +96,10 @@ class ViewerActivitySeamsTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun launch(book: File): ViewerActivity {
+    private fun launch(book: File, page: Int = 0): ViewerActivity {
         val intent = Intent(ApplicationProvider.getApplicationContext(), ViewerActivity::class.java)
             .putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)
+        if (page > 0) intent.putExtra(ViewerActivity.EXTRA_PAGE, page)
         val viewer = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
         val progress = viewer.findViewById<View>(R.id.viewer_progress)
         await("the book open") { progress.visibility != View.VISIBLE }
@@ -167,6 +169,72 @@ class ViewerActivitySeamsTest {
         assertEquals(7, viewer.items())
         val seams = File(ApplicationProvider.getApplicationContext<Application>().cacheDir, "page-seams-by-id")
         assertTrue(seams.listFiles().isNullOrEmpty())
+    }
+
+    /**
+     * Pages 000 to 006 and 003b after 003, the two of them the [halves] of one picture or not;
+     * other pictures for another [seed], so that one book tells nothing of the next.
+     */
+    private fun insertedBook(halves: Boolean, png: Boolean, seed: Long): File {
+        val art = SyntheticArt.art(width * 2, height, seed = 77)
+        val names = listOf("000", "001", "002", "003", "003b", "004", "005", "006")
+        val ext = if (png) "png" else "jpg"
+        val entries = names.mapIndexed { i, name ->
+            val page = when {
+                halves && name == "003" -> SyntheticArt.columns(art, width * 2, 0, width)
+                halves && name == "003b" -> SyntheticArt.columns(art, width * 2, width, width * 2)
+                else -> SyntheticArt.art(width, height, seed = 100 * seed + i)
+            }
+            Fixtures.entry("Tale 001-$name.$ext", encoded(page, png))
+        }
+        return Fixtures.zip(File(dir, "Tale $seed.cbz"), *entries.toTypedArray())
+    }
+
+    /** The items a book hiding inserted pages settles at, once read to its end and back. */
+    private fun itemsHiding(book: File): Int {
+        val viewer = launch(book)
+        viewer.settle(release = true)
+        repeat(8) { viewer.next() }
+        viewer.settle()
+        return viewer.items().also { viewer.finish() }
+    }
+
+    @Test
+    fun anInsertedPageIsHiddenUnlessItIsHalfOfAPicture() {
+        prefs.insertedPages = InsertedPages.HIDE
+        var seed = 0L
+        fun check(how: String) {
+            for (png in listOf(false, true)) {
+                assertEquals("$how, png $png: half of a picture", 8, itemsHiding(insertedBook(halves = true, png, ++seed)))
+                assertEquals("$how, png $png: a page of its own", 7, itemsHiding(insertedBook(halves = false, png, ++seed)))
+            }
+        }
+        check("merged")
+        prefs.joinSpreads = false
+        check("seams not joined")
+        prefs.joinSpreads = true
+        prefs.spreads = SpreadDisplay.SPLIT
+        check("split")
+    }
+
+    @Test
+    fun anInsertedPageOnScreenIsNotTakenAway() {
+        prefs.insertedPages = InsertedPages.HIDE
+        for ((seed, how) in listOf(SpreadDisplay.MERGE, SpreadDisplay.SPLIT).withIndex()) {
+            prefs.spreads = how
+            val book = insertedBook(halves = false, png = false, seed = 50L + seed)
+            val viewer = launch(book, page = 4)
+            viewer.settle(release = true)
+            assertEquals("$how", "5 / 8", viewer.indicator())
+            viewer.next()
+            viewer.settle()
+            assertEquals("$how", "6 / 8", viewer.indicator())
+            viewer.previous()
+            assertEquals("$how", "5 / 8", viewer.indicator())
+            viewer.finish()
+            // Known apart from its neighbors, it is out from the start the next time.
+            assertEquals("$how", 7, launch(book).items())
+        }
     }
 
     @Test

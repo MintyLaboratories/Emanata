@@ -126,10 +126,11 @@ Three advanced settings (Settings → Reader), for paged reading:
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Inserted pages (like 156b)** | Show alone | *Pair like other pages* counts them, so the pages after them move on by one. *Hide* leaves out those whose number has a page of its own (`156` beside `156b`), unless the picture runs on into a neighbor. |
+| **Inserted pages (like 156b)** | Show alone | *Pair like other pages* counts them, so the pages after them move on by one. *Hide* leaves out those whose number has a page of its own (`156` beside `156b`), once their edges were compared with both neighbors and the picture runs on into neither. |
 | **Pair variant covers** | Off | Two-page reading shows variant covers two at a time. The first cover stays alone. |
 | **Wraparound covers: front only** | Off | A cover as large as two pages, front and back in one image, shows only its front: the right half, or the left one read right to left. Only pages numbered 0, named or marked as covers, or lettered like variants (`001a`). Paging left or right only. |
 
+- *Hide* compares edges even with **Join spreads by their edges** off or a book's seams ignored. Until that is done, and in a solid archive until the pages around it were read, the page shows. One on screen, or already passed, stays until the book is opened again.
 - Hidden inserted pages still count in page numbers of two-page reading, and show in the page grid. Continuous reading shows them.
 
 ### Merge or Split
@@ -144,7 +145,7 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 - In two-page mode such a pair shares a screen even when page numbers would pair it otherwise. The seams of that run decide; your own choices come first (*Show alone*, *Pair with next*, and **First page alone (this book)** for the first page).
 - Its gutter is never cropped.
 - **Join spreads by their edges** (on by default, also in the reader sheet) turns this off.
-- **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no seam checks, pairing or joining.
+- **Ignore seams in this book** (reader sheet, two-page or Merge) turns it off for one book: no pairing or joining, and no seam checks but those hiding [inserted pages](#covers-and-inserted-pages) needs.
 
 #### How seams are matched
 

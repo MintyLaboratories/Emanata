@@ -721,12 +721,13 @@ class ViewerActivitySpreadsTest {
         prefs.twoPage = TwoPage.ON
         val viewer = launch(withInserted())
         assertEquals("[1][2 3][4][5][6][7 8]", viewer.screens())
-        repeat(3) { viewer.next() }
-        assertEquals("5 / 8", viewer.indicator())
         prefs.insertedPages = InsertedPages.HIDE
         // The pages around it share the screen in its place.
         idleUntil("the page left out") { viewer.items() == 4 }
+        repeat(2) { viewer.next() }
         assertEquals("4 / 8", viewer.indicator())
+        viewer.next()
+        assertEquals("7 / 8", viewer.indicator())
         prefs.insertedPages = InsertedPages.NORMAL
         idleUntil("the page paired") { viewer.items() == 5 }
         assertEquals("[1][2 3][4 5][6 7][8]", viewer.screens())
@@ -737,7 +738,7 @@ class ViewerActivitySpreadsTest {
         prefs.insertedPages = InsertedPages.HIDE
         val book = withInserted()
         val viewer = launch(book)
-        assertEquals(7, viewer.items())
+        idleUntil("the page left out") { viewer.items() == 7 }
         repeat(6) { viewer.next() }
         assertEquals("7 / 7", viewer.indicator())
         assertTrue("read to its end", Library(context).isRead(bookId(book)))

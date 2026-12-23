@@ -103,6 +103,7 @@ import minty.emanata.data.Crumbs
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.FolderReads
 import minty.emanata.data.HistoryItem
+import minty.emanata.data.InsertedPages
 import minty.emanata.data.Library
 import minty.emanata.data.Likeness
 import minty.emanata.data.LikenessStore
@@ -399,7 +400,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var learnJob: Job? = null
     private var learnRound = 0
 
-    /** True when the open book's seams are never checked, nor pair, merge or join its pages. */
+    /** True when the open book's seams never pair, merge or join its pages, nor are checked for that. */
     private var ignoreSeams = false
 
     /** The open book's own "First page alone" ([Library.firstPageAlone]); null when it follows the setting. */
@@ -1268,6 +1269,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         // Built into the seek strip's previews.
         if (s.thumbScaling != old.thumbScaling || s.linearLight != old.linearLight) dropSeekPreviews()
         if (rebuild) attach()
+        // Those to hide wait for their seams, which this layout may not read otherwise.
+        if (s.insertedPages != old.insertedPages) checkSeams()
         if (rebuild || s.autoNext != old.autoNext) {
             if (s.autoNext) prepareStripAhead() else dropStripAhead()
             shown = true
@@ -2476,16 +2479,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * mode, or each page with spreads in one file split in halves ([SpreadDisplay.SPLIT]),
      * left or right, or with spreads in two files shown as one ([SpreadDisplay.MERGE]);
      * otherwise a page an item. Seams shown so far ([shownSeams]) settle pairs and merges.
-     * Inserted pages the reader hides ([Prefs.insertedPages]) are in no item; left or right, a
-     * wraparound cover may show by its front alone ([Prefs.coverFronts]).
+     * Inserted pages the reader hides ([Prefs.insertedPages]) are in no item, but those [staying];
+     * left or right, a wraparound cover may show by its front alone ([Prefs.coverFronts]).
      */
-    private fun buildLayout(choices: SpreadOverrides = spreadChoices): PageLayout {
+    private fun buildLayout(choices: SpreadOverrides = spreadChoices, staying: Set<Int> = emptySet()): PageLayout {
         val rtl = readingDir == "rtl"
         val a = analysis
         if (mode != MODE_PAGED || a == null) return PageLayout(spread, rtl)
         visit(currentIndex)
         shownVisits = visitedPages.cardinality()
-        val options = spreadOptions(choices)
+        val options = spreadOptions(choices, staying)
         val laid = lay(a, options, Spreads.leftOut(a, options), rtl)
         return if (prefs.coverFronts && !topToBottom()) laid.showingFronts(a.wraparounds(), a.size) else laid
     }
@@ -2505,11 +2508,32 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         return if (leftOut.isEmpty()) PageLayout(false, rtl) else PageLayout.split(a.size, rtl, leftOut) { false }
     }
 
+    /**
+     * The pages a layout changing on its own ([relayout]) leaves in though the reader hides
+     * inserted ones: those on screen and, once a page was turned ([seamsSettling]), before it.
+     */
+    private fun staying(): Set<Int> {
+        val count = source?.pageCount ?: 0
+        if (prefs.insertedPages != InsertedPages.HIDE || count == 0) return emptySet()
+        val item = layout.itemOf(currentIndex)
+        val first = if (seamsSettling) layout.firstPage(item) else 0
+        return (first..layout.slots(item, count).max()).filterTo(HashSet()) { layout.shownPage(it) == it }
+    }
+
+    /** The first pages of the seams that decide which inserted pages the reader hides; none unless hidden here. */
+    private fun hidingSeams(): Set<Int> {
+        val a = analysis
+        return if (a == null || mode != MODE_PAGED || prefs.insertedPages != InsertedPages.HIDE) emptySet() else Spreads.besideInserted(a)
+    }
+
     /** The spread engine's options for the open book with its spread [choices] (counted in pages shown) and the seams shown so far. */
-    private fun spreadOptions(choices: SpreadOverrides): Spreads.Options {
+    private fun spreadOptions(choices: SpreadOverrides, staying: Set<Int>): Spreads.Options {
         val visited = visitedPages.stream().boxed().collect(Collectors.toSet())
         val seams = if (seamsRead()) shownSeams.of(readingDir == "rtl") else emptyList()
-        return Spreads.Options(firstAlone(), seams, visited, tallPages + choices.alone, choices.paired, prefs.insertedPages, prefs.pairVariants)
+        val inserted = prefs.insertedPages
+        // Read even where pages neither pair nor join by them: a page is hidden only once they tell.
+        val runsOn = if (inserted == InsertedPages.HIDE) shownSeams.runsOn() else emptyList()
+        return Spreads.Options(firstAlone(), seams, visited, tallPages + choices.alone, choices.paired, inserted, prefs.pairVariants, runsOn, staying)
     }
 
     /** True when the open book shows its first page alone: its own choice, else "First page alone" ([Prefs.coverAlone]). */
@@ -2544,23 +2568,29 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * page of a solid archive, wait for the reader to decode them ([onLoaded][PageAdapter]): never
      * a second decode of a page. A book whose JPEG pages decode whole for their sides
      * ([PageSource.dearSides]: progressive) stops being read for them after the first round.
+     * The seams beside inserted pages to hide ([hidingSeams]) are checked whatever the layout reads,
+     * and those few pages read for them in any format where each is read alone.
      */
     private fun checkSeams() {
         val src = source ?: return
         val book = file ?: return
         val a = analysis ?: return
         val store = pageStore ?: return
-        if (!scansReleased || seamsJob?.isActive == true || !seamsUsed() || src.isVector) return
+        if (!scansReleased || seamsJob?.isActive == true || src.isVector) return
+        val hiding = hidingSeams()
+        val all = seamsUsed()
+        if (!all && hiding.isEmpty()) return
         val names = pageNames
         val far = !applied.thrift.pausedScans && !sharedHeld(book)
         // Pages are read for their sides until one decodes whole for them: the job then ends and the next waits for decodes.
         val strips = !src.dearSides
-        val readable = { i: Int -> strips && src.cheapSizes && Decoders.cheapSidesNamed(names.getOrNull(i)) }
+        val readable = { i: Int -> src.cheapSizes && (strips && Decoders.cheapSidesNamed(names.getOrNull(i)) || i in hiding || i - 1 in hiding) }
         val cheap = { i: Int -> far && readable(i) }
         val ready = { i: Int -> readable(i) || src.decodedSides(i) != null }
         val read = { i: Int -> src.decodedSides(i) == null || src.decodedSides(i + 1) == null }
         // Those with both sides decoded first (the sort keeps the order within each).
-        val pages = PageSeams.unchecked(a, pageSeams, currentIndex, SEAM_WINDOW, cheap).filter { ready(it) && ready(it + 1) }.sortedBy(read)
+        val pages = PageSeams.unchecked(a, pageSeams, currentIndex, SEAM_WINDOW, cheap)
+            .filter { (all || it in hiding) && ready(it) && ready(it + 1) }.sortedBy(read)
         if (pages.isEmpty()) return
         val found = pageSeams.copy()
         val checked = object : PageSource by src {
@@ -2603,8 +2633,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * Once the reader turned a page ([seamsSettling]) in a layout that pairs pages or reads seams, the
      * screen shown and those before it keep their pages ([PageLayout.keeping]), but for
      * one pairing a page now known to be wide; only the pages after it re-pair, and not
-     * during a swipe or a zoom, which waits for the next call. A layout the reader asks
-     * for takes them all ([attach]).
+     * during a swipe or a zoom, which waits for the next call. No inserted page to hide goes
+     * from them either ([staying]). A layout the reader asks for takes them all ([attach]).
      */
     private fun relayout() {
         if (!layoutStale && shownSeams === pageSeams && shownVisits == visitedPages.cardinality()) return
@@ -2612,7 +2642,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val visits = shownVisits
         shownSeams = pageSeams
         layoutStale = false
-        val next = buildLayout()
+        val next = buildLayout(staying = staying())
         if (next.sameAs(layout)) {
             updateSpreadRotation()
             return
@@ -2844,7 +2874,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
         spread = useSpread()
         shownCrop = cropOn()
-        layout = laid ?: buildLayout()
+        layout = laid ?: buildLayout(staying = if (fresh) emptySet() else staying())
         // A page left out of the layout: the one shown in its place.
         currentIndex = layout.shownPage(currentIndex)
         val ahead = pagesAhead()

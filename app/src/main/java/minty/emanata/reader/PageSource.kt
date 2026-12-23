@@ -106,6 +106,9 @@ interface PageSource : Closeable {
      */
     fun comicInfo(cheapOnly: Boolean = false): ComicInfo? = null
 
+    /** True when [comicInfo] with `cheapOnly` is known to ask no share for anything: read before, at hand, or there is none. */
+    fun comicInfoAtHand(): Boolean = true
+
     /** True when [comicInfo] with `cheapOnly` skips a file it would read; with [ownOnly] only the ComicInfo.xml counts, which alone holds Emanata data. */
     fun comicInfoCostly(ownOnly: Boolean = false): Boolean = false
 

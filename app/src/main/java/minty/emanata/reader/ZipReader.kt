@@ -31,6 +31,8 @@ class ZipReader(file: File, charsetName: String) : ArchiveReader {
 
     override val nameCharset: Charset = NameCharset.resolve(charsetName, { stored })
 
+    override fun atHand(entry: ArchiveEntry): Boolean = true
+
     private val zip: ZipFile
 
     private val native: List<ZipEntry>

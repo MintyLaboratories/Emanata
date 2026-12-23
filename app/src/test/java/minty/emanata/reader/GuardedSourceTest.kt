@@ -76,6 +76,7 @@ class GuardedSourceTest {
         assertNull(guarded.pageSize(0))
         assertEquals(0, inner.reads)
         assertNull(guarded.pageHead(7))
+        assertFalse(guarded.comicInfoAtHand())
     }
 
     /** A source whose detail renders wait for [proceed]; renders throw instead of making bitmaps. */

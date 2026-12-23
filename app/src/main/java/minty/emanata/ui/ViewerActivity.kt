@@ -2291,14 +2291,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * The page names of [src], the sizes, seams and pages seen stored for them, what its
      * ComicInfo says of them where that is cheap to read, and their [Spreads.classify], with the
      * sizes of the pages the book opens on at [opening] read first ([sizeOpening]), so a spread
-     * there is laid out as one from the start. On a share, a ComicInfo may take a request of its own:
-     * a book opening as a [strip], or with every size known, does not wait for it. Blocking.
+     * there is laid out as one from the start. On a share, a book opening as a [strip], or with
+     * every size known, does not wait for a ComicInfo that may take a request of its own. Blocking.
      */
     private suspend fun knownSizes(book: File, src: PageSource, opening: Int = -1, strip: Boolean = false): KnownPages {
         val store = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), src)
         val sizes = store.readSizes()
         if (opening >= 0) Traces.section("open: sizes of the first pages") { sizeOpening(src, sizes, opening) }
-        val marks = if (opening >= 0 && book is RemoteFile && (strip || sizes.none { it == null })) null else PageMarks.read(src)
+        val later = opening >= 0 && book is RemoteFile && (strip || sizes.none { it == null }) && !src.comicInfoAtHand()
+        val marks = if (later) null else PageMarks.read(src)
         return KnownPages(store, sizes, marks, classify(store.names, sizes, marks.orEmpty()), store.readSeams(), withContext(seenIo) { store.readSeen() })
     }
 

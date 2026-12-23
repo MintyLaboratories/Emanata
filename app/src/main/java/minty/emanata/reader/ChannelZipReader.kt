@@ -97,10 +97,19 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
         return openAtPlace(remote, e, entry.path, most = max.toLong() + DEFLATE_SLACK_BYTES).use { BitmapUtils.readHead(it, max) }
     }
 
+    /** On a share, once the channel keeps all [openAtPlace] reads for [entry], as it does the zip's end from opening it. */
+    override fun atHand(entry: ArchiveEntry): Boolean {
+        val e = native[entry.index]
+        return remote == null || atPlace(e) && remote.keeps(e.localHeaderOffset, headGuess(e) + LOCAL_SLACK_BYTES + e.compressedSize)
+    }
+
     /** True when [e] is read at its place ([openAtPlace]): stored or deflated, not encrypted, where the directory says. */
     private fun atPlace(e: ZipArchiveEntry): Boolean =
         (e.method == ZipEntry.STORED || e.method == ZipEntry.DEFLATED) && !e.generalPurposeBit.usesEncryption() &&
             e.localHeaderOffset >= 0 && e.compressedSize >= 0
+
+    /** How long [e]'s local header is, its name and extra field as long as the directory's. */
+    private fun headGuess(e: ZipArchiveEntry): Int = LOCAL_BYTES + (e.rawName?.size ?: 0) + e.centralDirectoryExtra.size
 
     /**
      * [e]'s data read at its place on the share ([RemoteChannel.streamAt]), its local header
@@ -113,7 +122,7 @@ class ChannelZipReader(private val channel: SeekableByteChannel, charsetName: St
         val length = minOf(e.compressedSize, most)
         // The local name and extra field are as long as the directory's, or a little longer (Info-ZIP's
         // timestamps): header and data in one fetch, the stream reaching LOCAL_SLACK_BYTES past the guess.
-        val guess = LOCAL_BYTES + (e.rawName?.size ?: 0) + e.centralDirectoryExtra.size
+        val guess = headGuess(e)
         val first = remote.streamAt(at, guess + LOCAL_SLACK_BYTES + length)
         val data = try {
             val head = ByteArray(LOCAL_BYTES)

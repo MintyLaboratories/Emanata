@@ -258,9 +258,33 @@ class ArchiveSourceTest {
                 reads++
                 return inner.read(entry, block)
             }
+
+            override fun atHand(entry: ArchiveEntry): Boolean = false
         }
-        ArchiveSource(counting).use { src -> repeat(3) { assertEquals(2004, src.comicInfo(cheapOnly = true)?.year) } }
+        ArchiveSource(counting).use { src ->
+            assertFalse(src.comicInfoAtHand())
+            repeat(3) { assertEquals(2004, src.comicInfo(cheapOnly = true)?.year) }
+            assertTrue("once read", src.comicInfoAtHand())
+        }
         assertEquals(1, reads)
+    }
+
+    @Test
+    fun aComicInfoIsAtHandInALocalBookAndWhereThereIsNone() {
+        val page = entry("1.png")
+        val info = entry("ComicInfo.xml", "<ComicInfo><Year>2004</Year></ComicInfo>".toByteArray())
+        val books = listOf(
+            Fixtures.zip(File(tmp.root, "a.cbz"), page, info),
+            Fixtures.sevenZip(File(tmp.root, "a.cb7"), page, info),
+            Fixtures.tar(File(tmp.root, "a.cbt"), page, info),
+            File(tmp.root, "a.cbr").apply { writeBytes(Fixtures.rar5Bytes(page, info)) }
+        )
+        for (book in books) open(book).use { assertTrue(book.name, it.comicInfoAtHand()) }
+        val bare = ArchiveReader.open(Fixtures.zip(File(tmp.root, "bare.cbz"), page), "UTF-8")!!
+        val far = object : ArchiveReader by bare {
+            override fun atHand(entry: ArchiveEntry): Boolean = false
+        }
+        ArchiveSource(far).use { assertTrue(it.comicInfoAtHand()) }
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -58,6 +59,27 @@ class ChannelZipReaderTest {
         }
 
         override fun close() {}
+    }
+
+    @Test
+    fun anEntryIsAtHandAtTheZipsEndAndOnceRead() {
+        val random = Random(3)
+        val zip = Fixtures.zipBytes(
+            "1.jpg" to random.nextBytes(300_000), "ComicInfo.xml" to ByteArray(90) { 'i'.code.toByte() },
+            "2.jpg" to random.nextBytes(300_000), "ComicBook.xml" to ByteArray(90) { 'b'.code.toByte() }
+        )
+        val channel = RemoteChannel(SlowShare(zip, most = zip.size), readAhead = false)
+        ChannelZipReader(channel, "UTF-8").use { reader ->
+            val (first, info, second, last) = reader.entries
+            val opened = channel.fetches
+            assertTrue(reader.atHand(last))
+            for (e in listOf(first, info, second)) assertFalse(e.path, reader.atHand(e))
+            reader.read(last) { it.readBytes() }
+            assertEquals("asked for nothing", opened, channel.fetches)
+            reader.read(info) { it.readBytes() }
+            assertTrue(reader.atHand(info))
+            assertEquals(opened + 1, channel.fetches)
+        }
     }
 
     /** Entries named at varied lengths, deflated and stored, of compressible but distinct bytes. */

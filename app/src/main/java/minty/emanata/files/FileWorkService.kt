@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import minty.emanata.R
 import minty.emanata.ui.ListActivity
 import minty.emanata.ui.TimeText
+import minty.emanata.util.Locales
 
 /**
  * Keeps the app running while file operations wait or run ([FileWork]), so a copy goes on
@@ -134,21 +135,19 @@ class FileWorkService : Service() {
     private fun notification(operations: List<FileWork.Status>): Notification {
         val status = operations.firstOrNull { it.running } ?: operations.firstOrNull { it.waiting }
         val more = operations.count { it.waiting && it.id != status?.id }
-        val manager = getSystemService(NotificationManager::class.java)
-        if (manager?.getNotificationChannel(CHANNEL) == null) {
-            manager?.createNotificationChannel(
-                NotificationChannel(CHANNEL, getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW)
-            )
-        }
+        val text = Locales.localized(this)
+        // Made again each time: only its name changes, to the app's language.
+        getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.file_work_channel), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, ListActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val builder = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(iconOf(status?.kind))
-            .setContentTitle(getString(titleOf(status?.kind)))
-            .setContentText(status?.let { textOf(this, it, FileWork.clock()) })
-            .setSubText(if (more > 0) resources.getQuantityString(R.plurals.file_more_waiting, more, more) else null)
+            .setContentTitle(text.getString(titleOf(status?.kind)))
+            .setContentText(status?.let { textOf(text, it, FileWork.clock()) })
+            .setSubText(if (more > 0) text.resources.getQuantityString(R.plurals.file_more_waiting, more, more) else null)
             .setContentIntent(open)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -168,7 +167,7 @@ class FileWorkService : Service() {
                 this, 0, Intent(this, FileWorkService::class.java).setAction(ACTION_CANCEL),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
-            builder.addAction(0, getString(R.string.cancel), cancel)
+            builder.addAction(0, text.getString(R.string.cancel), cancel)
         }
         return builder.build()
     }

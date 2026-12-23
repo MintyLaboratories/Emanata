@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import minty.emanata.theme.LiveTheme
@@ -15,6 +16,10 @@ abstract class ThemedActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Before Android 13 the system reads the manifest's label in the device's language, not the app's.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            packageManager.getActivityInfo(componentName, 0).labelRes.let { if (it != 0) setTitle(it) }
+        }
         live += this
     }
 

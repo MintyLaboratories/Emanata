@@ -18,6 +18,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import minty.emanata.R
 import minty.emanata.ui.ListActivity
+import minty.emanata.util.Locales
 
 /**
  * Keeps the app running while another app may still read the books shared with it
@@ -76,10 +77,10 @@ class SharingService : Service() {
     }
 
     private fun notification(): Notification {
-        val manager = getSystemService(NotificationManager::class.java)
-        if (manager?.getNotificationChannel(CHANNEL) == null) {
-            manager?.createNotificationChannel(NotificationChannel(CHANNEL, getString(R.string.sharing_channel), NotificationManager.IMPORTANCE_LOW))
-        }
+        val text = Locales.localized(this)
+        // Made again each time: only its name changes, to the app's language.
+        getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(NotificationChannel(CHANNEL, text.getString(R.string.sharing_channel), NotificationManager.IMPORTANCE_LOW))
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, ListActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -90,10 +91,10 @@ class SharingService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_share)
-            .setContentTitle(getString(R.string.sharing_title))
-            .setContentText(getString(R.string.sharing_text))
+            .setContentTitle(text.getString(R.string.sharing_title))
+            .setContentText(text.getString(R.string.sharing_text))
             .setContentIntent(open)
-            .addAction(0, getString(R.string.sharing_stop), stop)
+            .addAction(0, text.getString(R.string.sharing_stop), stop)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)

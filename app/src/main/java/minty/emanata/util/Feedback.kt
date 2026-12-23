@@ -27,9 +27,6 @@ data class FeedbackEnv(
  * The bodies match `.github/ISSUE_TEMPLATE`; everything stays editable on GitHub.
  */
 object Feedback {
-    /** Longest issue URL made; GitHub refuses much longer ones. */
-    const val MAX_URL = 8000
-
     const val BUG_TITLE = "bug/"
     const val FEATURE_TITLE = "feat/"
 
@@ -61,29 +58,26 @@ object Feedback {
         ## Example
     """.trimIndent() + "\n"
 
-    /** [edits] inlined as a code block, or a note to attach the exported file when absent. */
-    fun translationBody(env: FeedbackEnv, languageTag: String, languageName: String, edits: String?): String {
-        val changes = if (edits == null) ATTACH else {
-            val fence = "`".repeat(maxOf(3, (Regex("`+").findAll(edits).maxOfOrNull { it.value.length } ?: 0) + 1))
-            "$fence\n${edits.trimEnd()}\n$fence"
-        }
-        return "**Language:** $languageTag ($languageName)\n\n**App version:** ${env.app}\n\n## Changes\n\n\n$changes\n"
-    }
+    /** The app's English texts, by key, in the public source. */
+    const val STRINGS_URL = "${Notices.SOURCE_URL}/blob/main/app/src/main/res/values/strings.xml"
 
-    /** Placeholder for translations too long to inline. */
-    const val ATTACH = "Attach the exported file here."
+    fun translationBody(env: FeedbackEnv, languageTag: String, languageName: String) = """
+        **Language:** $languageTag ($languageName)
+
+        **App version:** ${env.app}
+
+        ## Changes
+
+
+        List each key with its new text. The keys and the English texts: $STRINGS_URL
+    """.trimIndent() + "\n"
 
     fun bugUrl(env: FeedbackEnv) = issueUrl(BUG_TITLE, bugBody(env))
 
     fun featureUrl(env: FeedbackEnv) = issueUrl(FEATURE_TITLE, featureBody(env))
 
-    /** Inlines [edits] when the URL stays within [MAX_URL], else asks to attach the file. */
-    fun translationUrl(env: FeedbackEnv, languageTag: String, languageName: String, edits: String? = null): String {
-        val title = translationTitle(languageName)
-        val inline = edits?.let { issueUrl(title, translationBody(env, languageTag, languageName, it)) }
-        return inline?.takeIf { it.length <= MAX_URL }
-            ?: issueUrl(title, translationBody(env, languageTag, languageName, null))
-    }
+    fun translationUrl(env: FeedbackEnv, languageTag: String, languageName: String) =
+        issueUrl(translationTitle(languageName), translationBody(env, languageTag, languageName))
 
     fun issueUrl(title: String, body: String) =
         "${Notices.SOURCE_URL}/issues/new?title=${encode(title)}&body=${encode(body)}"

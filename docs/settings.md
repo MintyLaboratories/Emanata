@@ -389,6 +389,6 @@ About shows the version, source, upstream credit, the license, feedback buttons,
 |---|---|---|
 | **Report bug** | `bug/` | App version and build, Android version, device, screen size and density, app language; sections for steps, expected and actual results, workaround, suggested fix |
 | **Suggest feature** | `feat/` | App and Android versions; sections for the idea, why, an example |
-| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for a summary and the exported file |
+| **Submit translation** | `lang/<language>: ` | The app's language and version; a place for the changes, and a link to the app's [string file](../app/src/main/res/values/strings.xml) |
 
 Filing from the website offers the same three as issue templates.

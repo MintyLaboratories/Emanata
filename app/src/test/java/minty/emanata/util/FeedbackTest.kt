@@ -37,23 +37,15 @@ class FeedbackTest {
     }
 
     @Test
-    fun translationInlinesSmallEditsAndAttachesLargeOnes() {
-        val small = query(Feedback.translationUrl(env, "fr-FR", "French (France)", "{\"ok\": \"D'accord\"}"))
-        assertEquals("lang/French (France): ", small["title"])
-        assertTrue(small["body"]!!.startsWith("**Language:** fr-FR (French (France))\n\n**App version:** Emanata 1.3 (release)\n\n## Changes"))
-        assertTrue(small["body"]!!.contains("```\n{\"ok\": \"D'accord\"}\n```"))
-
-        val bigUrl = Feedback.translationUrl(env, "fr-FR", "French (France)", "x".repeat(Feedback.MAX_URL))
-        assertTrue(bigUrl.length <= Feedback.MAX_URL)
-        val big = query(bigUrl)["body"]!!
-        assertTrue(big.endsWith(Feedback.ATTACH + "\n"))
-        assertFalse(big.contains("xxx"))
-    }
-
-    @Test
-    fun inlinedEditsKeepTheirBackticks() {
-        val body = Feedback.translationBody(env, "de", "German", "a ``` b")
-        assertTrue(body, body.contains("````\na ``` b\n````"))
+    fun translationUrlPointsToTheStringFile() {
+        val q = query(Feedback.translationUrl(env, "fr-FR", "French (France)"))
+        assertEquals("lang/French (France): ", q["title"])
+        val body = q["body"]!!
+        assertTrue(body, body.startsWith("**Language:** fr-FR (French (France))\n\n**App version:** Emanata 1.3 (release)\n\n## Changes\n"))
+        assertTrue(body, body.trimEnd().endsWith(" " + Feedback.STRINGS_URL))
+        assertFalse(body, body.contains("export", ignoreCase = true) || body.contains("attach", ignoreCase = true))
+        val path = Feedback.STRINGS_URL.removePrefix("${Notices.SOURCE_URL}/blob/main/")
+        assertTrue(path, File("../$path").isFile)
     }
 
     /** [md] without front matter, each `**Label:** value` line cut to its label. */
@@ -72,7 +64,7 @@ class FeedbackTest {
         assertEquals(Feedback.BUG_TITLE to skeleton(Feedback.bugBody(env)), template("bug_report.md"))
         assertEquals(Feedback.FEATURE_TITLE to skeleton(Feedback.featureBody(env)), template("feature_request.md"))
         assertEquals(
-            Feedback.translationTitle("<Language>") to skeleton(Feedback.translationBody(env, "fr", "French", null)),
+            Feedback.translationTitle("<Language>") to skeleton(Feedback.translationBody(env, "fr", "French")),
             template("translation.md")
         )
     }

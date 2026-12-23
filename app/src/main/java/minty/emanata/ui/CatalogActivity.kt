@@ -201,13 +201,17 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         grid.adapter = adapter
         grid.setItemViewCacheSize(0)
         grid.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) = goOn()
+            // A layout tells of itself here too, as no scroll at all.
+            override fun onScrolled(view: RecyclerView, dx: Int, dy: Int) = goOn(scrolled = dy != 0)
         })
     }
 
-    /** Asks for the next page once the last rows come into view; not while a page's rows are still on their way in. */
-    private fun goOn() {
-        if (adapter.settled && shown === model.top && layout.findLastVisibleItemPosition() >= adapter.itemCount - 1 - 2 * layout.spanCount) model.more()
+    /**
+     * Asks for the next page once the last rows come into view; not while a page's rows are still
+     * on their way in. After a failed refresh only as the user [scrolled]: asking takes its note away.
+     */
+    private fun goOn(scrolled: Boolean = false) {
+        if (adapter.settled && shown === model.top && (scrolled || model.top.failure == null) && layout.findLastVisibleItemPosition() >= adapter.itemCount - 1 - 2 * layout.spanCount) model.more()
     }
 
     private fun setUpTops() {
@@ -248,7 +252,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val foot = when {
             level.entries.isNullOrEmpty() || level.filter.isNotBlank() -> null
             level.loading && level.hasMore -> CatalogAdapter.Foot.LOADING
-            level.failure != null && level.hasMore -> CatalogAdapter.Foot.FAILED
+            level.restFailed -> CatalogAdapter.Foot.FAILED
             level.held -> CatalogAdapter.Foot.HELD
             level.cut -> CatalogAdapter.Foot.CUT
             else -> null
@@ -257,7 +261,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             if (isDestroyed || shown !== level) return@show
             if (entered) level.scroll?.let(layout::onRestoreInstanceState) ?: grid.scrollToPosition(0)
             showHighlight(entries)
-            grid.post(::goOn)
+            grid.post { goOn() }
         }
         progress.isVisible = level.loading && level.entries.isNullOrEmpty()
         findViewById<View>(R.id.catalog_pending).isVisible = model.following || model.isLooking

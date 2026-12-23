@@ -340,6 +340,9 @@ class CatalogOpdsScreenTest {
         assertEquals("each page once", 15, asked("/opds/novels"))
     }
 
+    /** What the bar at the bottom says; null without one. */
+    private fun note() = screen.window.decorView.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
+
     @Test
     fun aRefreshThatFailsSaysSoInAListThatGoesOn() {
         pages("/long", (1..60).joinToString("") { comic(it) }, comic(61))
@@ -349,16 +352,39 @@ class CatalogOpdsScreenTest {
         tap("Long")
         assertEquals(60, titles().size)
         web.status("books.example", "/opds/long", 503)
-        fun note() = screen.window.decorView.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
         assertNull(note())
         shadowOf(screen).clickMenuItem(R.id.menu_catalog_refresh)
         settle()
         assertEquals("Books isn't reachable", note())
         assertEquals("the old list stays", 60, titles().size)
+        assertNull("its rest did not fail", foot())
         // Its Retry asks for the list again, not for the rest.
         pages("/long", comic(1) + comic(2))
         screen.window.decorView.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
         idleUntil("the list as it is now") { titles() == listOf("Book 1", "Book 2") }
+        assertNull(foot())
+    }
+
+    @Test
+    fun afterARefreshThatFailedTheListGoesOnAsScrolled() {
+        val first = (1..60).joinToString("") { comic(it) }
+        pages("/long", first, comic(61))
+        server.feed("", "Books", server.place("Long", "/long"))
+        add()
+        launch()
+        tap("Long")
+        web.status("books.example", "/opds/long", 503)
+        shadowOf(screen).clickMenuItem(R.id.menu_catalog_refresh)
+        settle()
+        assertEquals("Books isn't reachable" to 2, note() to asked("/opds/long"))
+        grid.scrollBy(0, 1_000_000)
+        idleUntil("the rest asked for") { foot() == CatalogAdapter.Foot.FAILED }
+        pages("/long", first, comic(61))
+        grid.scrollToPosition(60)
+        shadowOf(Looper.getMainLooper()).idle()
+        grid.findViewHolderForAdapterPosition(60)!!.itemView.findViewById<View>(R.id.catalog_more_retry).performClick()
+        idleUntil("the rest after what was listed") { titles().size == 61 }
+        settle()
         assertNull(foot())
     }
 

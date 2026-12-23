@@ -218,10 +218,10 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         load(top)
     }
 
-    /** Asks for the next page of the level shown, when it has one and nothing is under way. */
+    /** Asks for the next page of the level shown, when it has one and nothing is under way; one that failed is left to [retry]. */
     fun more() {
         val level = top
-        if (level.hasMore && !level.loading && !level.held && level.failure == null) load(level, more = true)
+        if (level.hasMore && !level.loading && !level.held && !level.restFailed) load(level, more = true)
     }
 
     /** Goes to [place]. */

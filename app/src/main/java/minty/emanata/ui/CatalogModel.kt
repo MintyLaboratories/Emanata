@@ -67,8 +67,8 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var failure: Throwable? = null
             internal set
 
-        /** What its books' names are filtered by, and where it is scrolled to. */
-        var filter = ""
+        /** What is typed in its search field, and where it is scrolled to. */
+        var typed = ""
         var scroll: Parcelable? = null
 
         internal var goesOn: String? = ref
@@ -79,6 +79,9 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         internal var link: ArchiveLink? = null
 
         val hasMore: Boolean get() = next != null
+
+        /** What its books' names are filtered by: what is typed, in a folder. */
+        val filter: String get() = if (isFolder) typed else ""
 
         /** The entries to show: those whose title holds [filter]. */
         val shown: List<CatalogEntry> get() = entries.orEmpty().let { all -> if (filter.isBlank()) all else all.filter { it !is CatalogEntry.Heading && it.title.contains(filter.trim(), ignoreCase = true) } }

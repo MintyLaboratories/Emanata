@@ -76,6 +76,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     private lateinit var empty: View
     private lateinit var files: FileActions
     private var searchItem: MenuItem? = null
+    private var facetsItem: MenuItem? = null
 
     /** The copies on the device of the books listed, by the books' paths. */
     private var copies: Map<String, String> = emptyMap()
@@ -88,10 +89,13 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
     private var copiesOf: List<CatalogEntry>? = null
     private var note: Snackbar? = null
 
-    /** Whether the search field, as made last, filters a folder of books. */
+    /** True while the search field is filled or closed by the screen, not by the user. */
+    private var filling = false
+
+    /** Whether the search field, as set last ([fitMenu]), filters a folder of books. */
     private var searchesFolder = false
 
-    /** Whether the menu, as made last, offers the list's other orders and parts. */
+    /** Whether the menu, as set last, offers the list's other orders and parts. */
     private var hasFacets = false
 
     /** The refusal the form was opened for by itself: once, never again for the same one. */
@@ -229,11 +233,11 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         val level = model.top
         val entered = level !== shown
         if (entered) {
+            // What was typed to search it goes as the list is left; a folder's filter stays.
+            shown?.let { if (!it.isFolder) it.typed = "" }
             shown = level
-            // Another list is searched, or filtered, anew.
-            if (searchItem?.isActionViewExpanded == true && level.query == null) searchItem?.collapseActionView()
         }
-        if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) invalidateOptionsMenu()
+        if (entered || searchesFolder != level.isFolder || hasFacets != level.facets.isNotEmpty()) fitMenu(entered)
         supportActionBar?.title = level.query?.let { getString(R.string.catalog_found, it) } ?: level.title ?: Remotes.share(model.share)?.name
         supportActionBar?.subtitle = level.total.takeIf { it >= 0 && level.entries != null }?.let { CatalogAdapter.countOf(toolbar, it) }
         tops.isVisible = level.root >= 0 && model.roots.size > 1
@@ -460,27 +464,17 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         menuInflater.inflate(R.menu.menu_catalog, menu)
         val item = menu.findItem(R.id.menu_catalog_search)
         searchItem = item
-        val level = model.top
-        searchesFolder = level.isFolder
-        hasFacets = level.facets.isNotEmpty()
-        menu.findItem(R.id.menu_catalog_facets).isVisible = hasFacets
-        // A folder of books is filtered by name; anywhere else the catalog is searched.
-        item.setTitle(if (level.isFolder) R.string.menu_filter else R.string.menu_search)
+        facetsItem = menu.findItem(R.id.menu_catalog_facets)
         val field = item.actionView as SearchView
-        field.queryHint = getString(if (level.isFolder) R.string.catalog_filter_hint else R.string.catalog_search_hint)
         field.maxWidth = Int.MAX_VALUE
-        if (level.isFolder && level.filter.isNotEmpty()) {
-            item.expandActionView()
-            field.setQuery(level.filter, false)
-        }
         item.setOnActionExpandListener(object : MenuItem.OnActionExpandListener {
             override fun onMenuItemActionExpand(item: MenuItem): Boolean {
-                model.top.query?.let { q -> field.post { field.setQuery(q, false) } }
+                if (!filling) model.top.query?.let { q -> field.post { field.setQuery(q, false) } }
                 return true
             }
 
             override fun onMenuItemActionCollapse(item: MenuItem): Boolean {
-                filter("")
+                if (!filling) filter("")
                 return true
             }
         })
@@ -492,11 +486,35 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             }
 
             override fun onQueryTextChange(text: String): Boolean {
-                if (model.top.isFolder) filter(text)
+                if (!filling) filter(text)
                 return true
             }
         })
+        fitMenu(anew = true)
         return true
+    }
+
+    /**
+     * Makes the menu fit the list shown; one made or a list entered [anew] has the search field
+     * open with what was typed there, else closed. Changed in place, as the user may be typing.
+     */
+    private fun fitMenu(anew: Boolean) {
+        val item = searchItem ?: return
+        val level = model.top
+        searchesFolder = level.isFolder
+        hasFacets = level.facets.isNotEmpty()
+        facetsItem?.isVisible = hasFacets
+        // A folder of books is filtered by name; anywhere else the catalog is searched.
+        item.setTitle(if (level.isFolder) R.string.menu_filter else R.string.menu_search)
+        val field = item.actionView as SearchView
+        field.queryHint = getString(if (level.isFolder) R.string.catalog_filter_hint else R.string.catalog_search_hint)
+        if (!anew) return
+        filling = true
+        if (level.typed.isNotEmpty()) {
+            item.expandActionView()
+            field.setQuery(level.typed, false)
+        } else if (item.isActionViewExpanded) item.collapseActionView()
+        filling = false
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
@@ -531,11 +549,12 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         if (!model.search(text)) Toast.makeText(this, R.string.empty_search, Toast.LENGTH_SHORT).show()
     }
 
+    /** Keeps [text] as typed in the search field; a folder of books is filtered by it. */
     @VisibleForTesting
     internal fun filter(text: String) {
-        if (model.top.filter == text) return
-        model.top.filter = text
-        render()
+        if (model.top.typed == text) return
+        model.top.typed = text
+        if (model.top.isFolder) render()
     }
 
     companion object {

@@ -3,10 +3,13 @@ package minty.emanata.ui
 import android.app.Application
 import android.os.Bundle
 import android.os.Looper
+import android.view.MenuItem
 import android.view.View
 import android.widget.EditText
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SearchView
+import androidx.appcompat.widget.Toolbar
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -48,6 +51,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 
 /** An OPDS catalog on the catalog's screen, stored as the app stores it, and the form that edits it. */
@@ -273,6 +278,87 @@ class CatalogOpdsScreenTest {
         repeat(5) { settle() }
         assertEquals(listOf("One"), titles())
         assertEquals(2, web.paths("books.example").count { it.startsWith("/opds") && "/cover/" !in it })
+    }
+
+    private fun comic(i: Int) = server.book("urn:$i", "Book $i", server.stream("/p/{pageNumber}"))
+
+    private fun search(): MenuItem = screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_search)
+
+    /** What the search field holds; null while it is closed. */
+    private fun typed(): String? = search().takeIf { it.isActionViewExpanded }?.let { (it.actionView as SearchView).query.toString() }
+
+    private fun type(text: String) {
+        search().expandActionView()
+        (search().actionView as SearchView).setQuery(text, false)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun whatIsTypedInTheSearchFieldOutlivesARotation() {
+        server.feed("", "Books", server.place("Series", "/series"))
+        server.feed("/series", "Series", comic(1), comic(2))
+        server.feed("/find", "Found", comic(2))
+        server.search()
+        add()
+        launch()
+        type("harb")
+        controller!!.recreate()
+        settle()
+        assertEquals("harb", typed())
+        // Sent, or left with its list, it is gone.
+        (search().actionView as SearchView).setQuery("2", true)
+        settle()
+        assertEquals(listOf("Book 2") to null, titles() to typed())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertNull(typed())
+        type("harb")
+        tap("Series")
+        assertNull(typed())
+        // A folder's filter stays with it.
+        type("2")
+        assertEquals(listOf("Book 2"), titles())
+        controller!!.recreate()
+        settle()
+        assertEquals(listOf("Book 2") to "2", titles() to typed())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(listOf("Book 1", "Book 2") to null, titles() to typed())
+        screen.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(listOf("Series") to null, titles() to typed())
+    }
+
+    @Test
+    fun aListComingInLeavesTheSearchFieldOpenAsTyped() {
+        val facet = """<link rel="http://opds-spec.org/facet" href="?new" title="Newest"/>"""
+        server.feed("", "Books", server.place("Series", "/series"), server.place("Shelf", "/shelf"))
+        val answer = arrayOfNulls<CountDownLatch>(1)
+        fun held(path: String, body: String) = web.on("books.example", "/opds$path") { answer[0]!!.await(30, TimeUnit.SECONDS); MockResponse().setBody(body) }
+        held("/series", server.document("Series", comic(1) + comic(2)))
+        held("/shelf", server.document("Shelf", comic(1) + comic(2), facet + """<link rel="next" href="/opds/shelf2"/>"""))
+        server.feed("/shelf2", "Shelf", comic(3))
+        add()
+        launch()
+        fun openTyping(title: String, text: String) {
+            answer[0] = CountDownLatch(1)
+            grid.findViewHolderForAdapterPosition(entries().indexOfFirst { it.title == title })!!.itemView.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            type(text)
+            assertTrue(screen.model.top.loading)
+            answer[0]!!.countDown()
+            settle()
+            assertEquals(title, text, typed())
+        }
+        openTyping("Series", "book 2")
+        assertTrue(screen.model.top.isFolder)
+        assertEquals("it filters the folder", listOf("Book 2"), titles())
+        repeat(2) { screen.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        openTyping("Shelf", "2")
+        assertFalse(screen.model.top.isFolder)
+        assertTrue(screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_facets).isVisible)
+        assertTrue("nothing is filtered here", titles().size >= 2)
     }
 
     @Test

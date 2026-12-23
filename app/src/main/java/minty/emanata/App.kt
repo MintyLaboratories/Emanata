@@ -49,7 +49,8 @@ import minty.emanata.util.Timing
 import java.io.File
 import kotlin.concurrent.thread
 
-class App : Application() {
+/** Open only for the tests' stand-in, which closes the screens they leave ([onTerminate]). */
+open class App : Application() {
     override fun onCreate() {
         super.onCreate()
         Timing.enabled = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

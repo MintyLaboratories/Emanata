@@ -276,6 +276,15 @@ class CatalogActivityTest {
     }
 
     @Test
+    fun anItemWhoseOnlyBookIsClosedListsIt() {
+        archive.item("item-a", "Item A", archive.pdf("One.pdf"), meta = JSONObject().put("access-restricted-item", "true"))
+        launch()
+        tap("Item A")
+        assertNull(started())
+        assertEquals(listOf("One"), titles())
+    }
+
+    @Test
     fun aFailureSaysWhyAndIsTriedAgain() {
         archive.listed("item-1", "Item 1")
         web.status("archive.org", "/advancedsearch.php", 503)

@@ -70,5 +70,22 @@ class Criteria(unittest.TestCase):
         self.assertEqual(1, len(failed("inplace", log(), left=[uc.COPY, "." + uc.COPY + ".1.part"])))
 
 
+class Figures(unittest.TestCase):
+    def test_what_the_pages_took(self):
+        text = "\n".join([told("plan", models="m", pages=10, kept=1, seconds=60.0, bytes=2_000_000), made(3), told("memory", page=1, nativePeakMb=640),
+                          told("memory", page=2, nativePeakMb=700), END, told("check", **{**CHECK, "bytes": 3_000_000})])
+        self.assertEqual(
+            {"pages": 3, "encoderSecondsPerMp": 0.4, "modelSecondsPerMp": 0.683, "sizeAgainstEstimate": 1.5, "mostMemoryMb": 700, "pausedSeconds": 15},
+            uc.figures(uc.parse(text)),
+        )
+
+    def test_a_log_cut_short_tells_less(self):
+        self.assertEqual(
+            {"pages": 0, "encoderSecondsPerMp": None, "modelSecondsPerMp": None, "sizeAgainstEstimate": None, "mostMemoryMb": None, "pausedSeconds": 0},
+            uc.figures(uc.parse("nothing here")),
+        )
+        self.assertIsNone(uc.figures(uc.parse(told("plan", pages=1, kept=0, seconds=1, bytes=-1) + "\n" + told("check", **CHECK)))["sizeAgainstEstimate"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -18,7 +18,8 @@ Checks:
   killed    the app stopped after 4 pages, then opened
   inplace   a copy, replaced
 
-Each check's log is kept in --out as <check>.log, its verdicts in verdicts.json. A failed criterion
+Each check's log is kept in --out as <check>.log, its verdicts in verdicts.json, what its pages took
+in figures.json (told, not judged). With several devices connected, ANDROID_SERIAL names the one. A failed criterion
 makes the script end with status 1. On the device only --device-dir is written to; before each check
 the app is stopped, and what it kept of Upscale runs not finished is deleted.
 """
@@ -172,6 +173,21 @@ def judge(check: str, log: str, facts: dict) -> list[dict]:
     return [{"criterion": name, "pass": bool(ok), "found": found} for name, ok, found in CRITERIA[check](f, facts)]
 
 
+def figures(f: dict) -> dict:
+    """What a run's pages took, to set the app's own guesses by; None where the log does not tell."""
+    mp = sum(m["mp"] for m in f["made"])
+    told = f["plan"][0].get("bytes") if f["plan"] else None
+    size = f["check"][-1].get("bytes") if f["check"] else None
+    return {
+        "pages": len(f["made"]),
+        "encoderSecondsPerMp": round(sum(m["encoder"] for m in f["made"]) / 1000 / mp, 3) if mp else None,
+        "modelSecondsPerMp": round(sum(m["models"] for m in f["made"]) / 1000 / mp, 3) if mp else None,
+        "sizeAgainstEstimate": round(size / told, 2) if size and told and told > 0 else None,
+        "mostMemoryMb": max((m["nativePeakMb"] for m in f["memory"]), default=None),
+        "pausedSeconds": sum(e["paused"] for e in f["end"]),
+    }
+
+
 # ---------------------------------------------------------------- the device
 
 
@@ -266,6 +282,7 @@ def report(args) -> None:
     """Judges the logs kept in --out, tells each page's figures, and keeps the verdicts."""
     out = Path(args.out)
     verdicts = {}
+    told = {}
     for check in CHECKS:
         log = out / f"{check}.log"
         if not log.exists():
@@ -273,12 +290,15 @@ def report(args) -> None:
         text = log.read_text(encoding="utf-8")
         f = parse(text)
         verdicts[check] = judge(check, text, json.loads((out / f"{check}.facts.json").read_text()))
+        told[check] = figures(f)
         print(f"\n{check}")
         for m in f["made"]:
             print(f"  {m['mp']:5.1f} MP: models {m['models'] / 1000:.1f} s, encoder {m['encoder'] / 1000 / m['mp']:.2f} s/MP, {m['after'] / m['before']:.2f}x the bytes")
+        print("  " + ", ".join(f"{name} {value}" for name, value in told[check].items()))
         for v in verdicts[check]:
             print(f"  {'pass' if v['pass'] else 'FAIL'}  {v['criterion']} ({v['found']})")
     (out / "verdicts.json").write_text(json.dumps(verdicts, indent=1))
+    (out / "figures.json").write_text(json.dumps(told, indent=1))
     if any(not v["pass"] for vs in verdicts.values() for v in vs):
         sys.exit(1)
 

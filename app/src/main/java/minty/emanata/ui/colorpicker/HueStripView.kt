@@ -169,10 +169,13 @@ class HueStripView @JvmOverloads constructor(context: Context, attrs: AttributeS
             return PickerColors.fromOklch(l, PickerColors.maxChroma(l, hue), hue)
         }
 
-        /** Every hue at its most vivid, one pixel per degree. */
+        /** Degrees each of [STRIP]'s pixels stands for; drawn smoothly between them. */
+        private const val STRIP_STEP = 4
+
+        /** Every hue at its most vivid. Made in the first draw, so with few pixels. */
         private val STRIP: Bitmap by lazy {
-            val px = IntArray(360) { vivid(it.toFloat()) }
-            Bitmap.createBitmap(px, 360, 1, Bitmap.Config.ARGB_8888)
+            val px = IntArray(360 / STRIP_STEP) { vivid((it + 0.5f) * STRIP_STEP) }
+            Bitmap.createBitmap(px, px.size, 1, Bitmap.Config.ARGB_8888)
         }
     }
 }

@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.Handovers
 import minty.emanata.compact.PageWork
 import minty.emanata.data.BookId
@@ -189,7 +190,7 @@ internal abstract class ShareJobsCase {
 
     /** Nothing of the work is left: no scratch, no journal, no handover. */
     protected fun assertTidy() {
-        assertFalse(File(context.cacheDir, "compact").exists())
+        assertFalse(Compactor.scratchIn(context).exists())
         for (dir in journals()) assertEquals(dir.name, emptyList<String>(), dir.list().orEmpty().toList())
     }
 

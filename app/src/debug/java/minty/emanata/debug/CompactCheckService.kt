@@ -378,7 +378,7 @@ class CompactCheckService : Service() {
      * never). Gives its new file; null when there is none, or a library screen heard its end first.
      */
     private fun follow(stopAfter: Int): File? {
-        val finished = UpscaledPages(UpscaledPages.dirIn(cacheDir))
+        val finished = UpscaledPages(UpscaledPages.dirIn(this))
         val id = FileWork.operations.value.lastOrNull { it.kind == FileWork.Kind.UPSCALE }?.id ?: return null.also { log("no Upscale run") }
         val started = System.nanoTime()
         val before = Debug.getNativeHeapAllocatedSize()

@@ -70,7 +70,7 @@ internal class UpscaleForecast(
 internal class UpscaleBooks(context: Context, private val library: Library, private val prefs: Prefs, private val jxl: () -> JxlCodec?) {
     private val app = context.applicationContext
     private val sources = EmbedSources(app, library, prefs)
-    private val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir))
+    private val finished = UpscaledPages(UpscaledPages.dirIn(app))
 
     /** The runs queued or under way ([UpscaleRuns]). */
     val journal = UpscaleJournal(File(app.filesDir, "upscale-runs"))

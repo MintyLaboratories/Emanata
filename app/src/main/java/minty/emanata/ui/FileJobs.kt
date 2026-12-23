@@ -683,7 +683,7 @@ internal class FileJobs(
         recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
         val seen = settled(chosen)
         // One operation at a time: whatever is there was left by one that ended early.
-        val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
+        val scratch = Compactor.scratchIn(app).apply { deleteRecursively(); mkdirs() }
         val rebuilder = Rebuilder(how, inPlace, skipHidden, embed, writeBack, p, pages, rates, scratch, upscaling)
         val turn = MeteredTurn(prefs, largeOk) { first -> MeteredTurn.converting(paths.drop(first), writeBack) }
         val down = Down()
@@ -808,7 +808,7 @@ internal class FileJobs(
         private val kept: UpscaleJournal.Job?
     ) : AutoCloseable {
         private val ai = upscaler(app)
-        private val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir), space::free)
+        private val finished = UpscaledPages(UpscaledPages.dirIn(app), space::free)
 
         /** The work on the current book: its path, its pages, and the book as it was when they began. */
         private var path = ""
@@ -1246,7 +1246,7 @@ internal class FileJobs(
         val op = packOp(compacted)
         val planned = if (upscaling != null) null else plan(p, null) { ConvertEstimate(rates).forecast(op, goingBack(planFolders(plans.map { it.folder }, compacted, alive = { p.alive }), writeBack)) }
         val seen = settled(chosen)
-        val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
+        val scratch = Compactor.scratchIn(app).apply { deleteRecursively(); mkdirs() }
         val sides = SidesFiles(File(scratch, SIDES))
         val workers = if (upscaling != null) 1 else CompactWorkers.max()
         val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, free = space::free, claim = space::claim)
@@ -1610,7 +1610,7 @@ internal class FileJobs(
         recover(paths.mapNotNullTo(HashSet()) { Remotes.idOf(it) })
         val seen = settled(chosen)
         val embedder = InPlaceEmbed(File(app.filesDir, EMBED_JOURNALS), step = embedSteps)
-        val scratch = File(app.cacheDir, SCRATCH)
+        val scratch = Compactor.scratchIn(app)
         val shares = if (paths.any(Remotes::isRemote)) ShareEmbedder(reviewed, p, scratch.apply { deleteRecursively(); mkdirs() }) else null
         shares?.plan(paths)
         val turn = MeteredTurn(prefs, largeOk) { first -> (paths.drop(first) - fixed).let { left -> MeteredTurn.converting(left, left.mapNotNullTo(HashSet()) { Remotes.idOf(it) }) } }
@@ -2031,10 +2031,7 @@ internal class FileJobs(
         /** libjxl alone, for upscaled pages; null where it is missing. */
         fun platformJxl(): JxlCodec? = if (runCatching { LibJxl.available }.getOrDefault(false)) LibJxl else null
 
-        /** Under the cache: the pieces of a book being rebuilt. */
-        const val SCRATCH = "compact"
-
-        /** Under [SCRATCH], the sides of the pages of the book being made ([SidesFiles]). */
+        /** Under [Compactor.scratchIn], the sides of the pages of the book being made ([SidesFiles]). */
         private const val SIDES = "sides"
 
         /** Under the app's files: books' data on its way to their rebuilt files. */

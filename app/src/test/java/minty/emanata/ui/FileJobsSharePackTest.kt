@@ -1,12 +1,15 @@
 package minty.emanata.ui
 
 import android.app.Application
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.OutputMarks
+import minty.emanata.compact.PageWork
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
 import minty.emanata.data.Bookmark
 import minty.emanata.data.FolderLayout
+import minty.emanata.data.FreeSpace
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
@@ -28,6 +31,8 @@ import minty.emanata.net.Remotes
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
 import minty.emanata.net.SmbFs
+import minty.emanata.testing.FakeImages
+import minty.emanata.testing.FakeJxl
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -38,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.UUID
 import java.util.zip.ZipFile
 
 /** Pack for folders of loose images on a share: every image is whole there or in the CBZ, whatever happens. */
@@ -161,6 +167,27 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         assertTidy()
     }
 
+    /** Asked for room, Android deletes cached files, the asking app's too. */
+    @Test
+    fun theCacheEmptiedForRoomTakesNoneOfTheImagesFetched() {
+        var emptied = 0
+        val volumes = object : FreeSpace.Volumes {
+            override fun of(dir: File) = UUID(0, 0)
+            override fun allocatable(volume: UUID) = Long.MAX_VALUE
+            override fun allocate(volume: UUID, bytes: Long) {
+                emptied++
+                context.cacheDir.deleteRecursively()
+            }
+        }
+        // Enough for each image, not for all at once.
+        jobs = FileJobs(context, library, prefs, space = { FreeSpace(volumes) { Compactor.SPARE_BYTES + 5000 } }) { PageWork(FakeJxl(), FakeImages()) }
+        val done = pack(folder())
+        assertTrue("$done", done is FileWork.Outcome.Done)
+        assertTrue(emptied > 0)
+        assertHolds(on("Loose.cbz"))
+        assertTidy()
+    }
+
     @Test
     fun packCompactedMakesItsPagesSmaller() {
         val folder = folder()
@@ -210,7 +237,7 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
             fresh()
             val folder = folder()
             fake.step = { what, _ ->
-                if (what == "open Shelf/Loose/3.jpg") File(context.cacheDir, "compact/fetched/0.jpg").let { f -> f.writeBytes(f.readBytes().also { it[2000]++ }) }
+                if (what == "open Shelf/Loose/3.jpg") File(Compactor.scratchIn(context), "fetched/0.jpg").let { f -> f.writeBytes(f.readBytes().also { it[2000]++ }) }
             }
             val outcome = pack(folder, compacted = compacted)
             assertTrue("$outcome", outcome is FileWork.Outcome.Failed)

@@ -522,7 +522,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 ### Stopping and going on
 
 - The original is only replaced, in place, once the new file is written whole and checked.
-- Finished pages are kept in the app's cache (`UpscaledPages`) until their book is in place. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
+- Finished pages are kept in the app's storage (`UpscaledPages`) until their book is in place, not in its cache, which Android empties by itself when space runs low. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
 - What ended a book's work is told in a dialog that stays, with the name of each book given up. The run may have taken hours.
 - When Android or a crash ends the app during a run, the run is back in the queue at the next opening, and goes on at its first unfinished page (`UpscaleRuns`).
   - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place.
@@ -713,7 +713,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 - Pages convert on up to half the cores (at most four) at background priority, fewer as the device warms up or saves power.
 - Only as many convert at once as half the app's memory holds by their size decoded.
 - Pages over 64 MB are copied as they are, and counted as not converted when Make compatible had to convert them.
-- The work passes through the app's cache: the files unpacked need room there, and again for the new file (twice for Make compatible).
+- The work passes through the app's storage, not its cache, which Android empties by itself when space runs low: the files unpacked need room there, and again for the new file (twice for Make compatible).
 - A book from a share needs room there for its copy too.
 - The run stops before free space drops under 256 MB.
 

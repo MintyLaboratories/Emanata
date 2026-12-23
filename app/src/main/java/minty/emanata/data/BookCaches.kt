@@ -30,7 +30,7 @@ object BookCaches {
     /** Databases of what can be read again from the books, each with its journal. */
     private val DATABASES = listOf("book_facts.db", "book_ids.db")
 
-    private fun dirs(cacheDir: File): List<File> = listOf(
+    private fun dirs(app: Context, cacheDir: File = app.cacheDir): List<File> = listOf(
         Thumbs.dirIn(cacheDir),
         PreviewStore.dirIn(cacheDir),
         ProcessedStore.dirIn(cacheDir),
@@ -41,7 +41,7 @@ object BookCaches {
         Listings.dirIn(cacheDir),
         CatalogThumbs.dirIn(cacheDir),
         NestedArchives.dirIn(cacheDir),
-        UpscaledPages.dirIn(cacheDir)
+        UpscaledPages.dirIn(app)
     )
 
     /** The bytes the cache takes on disk. Blocking: walks every folder of it. */
@@ -49,7 +49,7 @@ object BookCaches {
         val app = context.applicationContext
         val files = DATABASES.flatMap { db -> listOf(db, "$db-journal", "$db-wal").map { app.getDatabasePath(it) } }
         val loose = files + SimilarStore.fileIn(app.cacheDir)
-        return dirs(app.cacheDir).sumOf { CacheFiles.bytesUnder(it) } + loose.filter { it.isFile }.sumOf { CacheFiles.onDisk(it) }
+        return dirs(app).sumOf { CacheFiles.bytesUnder(it) } + loose.filter { it.isFile }.sumOf { CacheFiles.onDisk(it) }
     }
 
     /**
@@ -73,7 +73,7 @@ object BookCaches {
         Listings.dirIn(cacheDir).deleteRecursively()
         CatalogThumbs.dirIn(cacheDir).deleteRecursively()
         NestedArchives.trim(NestedArchives.dirIn(cacheDir), maxBytes = 0)
-        UpscaledPages.clear(UpscaledPages.dirIn(cacheDir))
+        UpscaledPages.clear(UpscaledPages.dirIn(app))
         SimilarStore.of(cacheDir).clear()
     }
 

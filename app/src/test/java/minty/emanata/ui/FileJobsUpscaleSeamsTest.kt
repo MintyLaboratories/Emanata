@@ -172,7 +172,7 @@ class FileJobsUpscaleSeamsTest {
         val seed = EmbeddedSeed.of(info, names(out), entries, BookIds.xxh3)!!
         assertTrue(seed.bound)
         assertEquals(Seam.MATCH, seed.seams.getValue(1).first.seam)
-        assertTrue("no side left behind", UpscaledPages.dirIn(context.cacheDir).listFiles().orEmpty().isEmpty())
+        assertTrue("no side left behind", UpscaledPages.dirIn(context).listFiles().orEmpty().isEmpty())
     }
 
     @Test

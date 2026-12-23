@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import android.content.Context
 import minty.emanata.data.BookIds
 import minty.emanata.data.FreeSpace
 import minty.emanata.data.Xxh3
@@ -751,6 +752,9 @@ class Compactor(
     }
 
     companion object {
+        /** Where the pieces of books being rebuilt go, and the copies of those on shares: out of the cache, which Android may empty meanwhile. */
+        fun scratchIn(context: Context) = File(context.noBackupFilesDir, "compact")
+
         /** Pages larger than this are copied as they are. */
         const val MAX_PAGE_BYTES = 64L * 1024 * 1024
 

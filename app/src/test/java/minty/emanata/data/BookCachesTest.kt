@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.ProcessedStore
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.net.Listings
 import minty.emanata.net.RemoteCache
 import minty.emanata.reader.NestedArchives
@@ -128,9 +129,12 @@ class BookCachesTest {
         val keptId = bookId(kept)
         library.setRead(BookRef(keptId, kept.path), true)
         for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache))) fileOf(dir, a)
-        assertTrue(BookCaches.bytes(context) >= 7 * 4096)
+        val before = BookCaches.bytes(context)
+        assertTrue(before >= 7 * 4096)
+        fileOf(UpscaledPages.dirIn(context), a)
+        assertEquals(before + 4096, BookCaches.bytes(context))
         BookCaches.clear(context)
-        for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache))) {
+        for (dir in perBook + listOf(Thumbs.dirIn(cache), RemoteCache.dirIn(cache), Listings.dirIn(cache), UpscaledPages.dirIn(context))) {
             assertTrue(dir.list().isNullOrEmpty())
         }
         assertNull(BookFactsCache(context).get(a))

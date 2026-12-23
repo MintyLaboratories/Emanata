@@ -1,5 +1,6 @@
 package minty.emanata.compact
 
+import android.content.Context
 import minty.emanata.data.FreeSpace
 import minty.emanata.net.ChangeRefused
 import minty.emanata.reader.SpreadSeams
@@ -12,12 +13,12 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
 
 /**
- * Finished pages of books being upscaled, kept in [dir] (a cache) until their book is in place
- * ([forget]), so a job stopped, by whatever, goes on at its first unfinished page. A page is found
- * by its file's bytes and what made it ([keyOf]): another chain, setting or page finds none.
- * Each file is named after its own checksum too and put there whole, so a damaged or
- * half-written one is never read. Beside a page, or alone for one not made, may be the sides of
- * the image file it comes from ([putSides]), which tell the seams of the new book.
+ * Finished pages of books being upscaled, kept in [dir], out of the cache Android empties by itself,
+ * until their book is in place ([forget]), so a job stopped, by whatever, goes on at its first
+ * unfinished page. A page is found by its file's bytes and what made it ([keyOf]): another chain,
+ * setting or page finds none. Each file is named after its own checksum too and put there whole, so a
+ * damaged or half-written one is never read. Beside a page, or alone for one not made, may be the
+ * sides of the image file it comes from ([putSides]), which tell the seams of the new book.
  */
 class UpscaledPages(private val dir: File, private val free: (File) -> Long = FreeSpace::now) {
     /** A finished page: its [file], holding [bytes]. */
@@ -102,8 +103,8 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
 
         private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
-        /** Where the pages of [cacheDir]'s app are kept. */
-        fun dirIn(cacheDir: File): File = File(cacheDir, "upscaled-pages")
+        /** Where the app keeps them. */
+        fun dirIn(context: Context): File = File(context.noBackupFilesDir, "upscaled-pages")
 
         /** Runs [block], a job on the pages: none is cleared meanwhile. */
         fun <T> using(block: () -> T): T {

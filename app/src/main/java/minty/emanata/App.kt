@@ -14,6 +14,7 @@ import minty.emanata.ai.ProcessedStore
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.UserModels
 import minty.emanata.catalog.CatalogThumbs
+import minty.emanata.compact.Compactor
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
@@ -134,8 +135,8 @@ open class App : Application() {
             runCatching {
                 // Only files that are clearly stale: one may be written while this thread runs.
                 val cutoff = System.currentTimeMillis() - STALE_MS
-                for (dir in TEMP_DIRS) {
-                    File(cacheDir, dir).listFiles()?.filter { it.lastModified() < cutoff }
+                for (dir in TEMP_DIRS.map { File(cacheDir, it) } + Compactor.scratchIn(this)) {
+                    dir.listFiles()?.filter { it.lastModified() < cutoff }
                         ?.forEach { FileUtils.deleteTree(it) }
                 }
                 Thumbs.trim(this)
@@ -144,7 +145,7 @@ open class App : Application() {
                 PageSizes.trim(PageSizes.dirIn(cacheDir))
                 PageSeams.trim(PageSeams.dirIn(cacheDir))
                 NestedArchives.trim(NestedArchives.dirIn(cacheDir))
-                UpscaledPages.trim(UpscaledPages.dirIn(cacheDir))
+                UpscaledPages.trim(UpscaledPages.dirIn(this))
                 RemoteCache.trim(RemoteCache.dirIn(cacheDir))
                 Listings.trim(Listings.dirIn(cacheDir))
                 CatalogThumbs.trim(cacheDir)

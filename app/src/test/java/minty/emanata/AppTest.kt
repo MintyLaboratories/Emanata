@@ -3,6 +3,7 @@ package minty.emanata
 import android.app.Activity
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.ModelCatalog
+import minty.emanata.compact.Compactor
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -126,6 +127,29 @@ class AppTest {
             assertTrue(book.exists())
             assertTrue(page.exists())
             assertFalse(shared.exists())
+        } finally {
+            go.countDown()
+            App.startGate = {}
+        }
+    }
+
+    @Test
+    fun startDeletesWhatAConversionLeftUnlessItIsNew() {
+        val go = CountDownLatch(1)
+        App.startGate = { name -> if (name == "cache-cleanup") go.await() }
+        try {
+            val app = ApplicationProvider.getApplicationContext<App>()
+            fun left(name: String) = File(Compactor.scratchIn(app), name).apply {
+                mkdirs()
+                File(this, "0").writeBytes(ByteArray(8))
+            }
+            val old = left("book-1")
+            assertTrue(old.setLastModified(System.currentTimeMillis() - 60L * 60 * 1000))
+            val new = left("book-2")
+            go.countDown()
+            app.onTerminate()
+            assertFalse(old.exists())
+            assertTrue(File(new, "0").exists())
         } finally {
             go.countDown()
             App.startGate = {}

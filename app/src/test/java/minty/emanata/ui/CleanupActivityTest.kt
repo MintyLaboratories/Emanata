@@ -242,20 +242,27 @@ class CleanupActivityTest {
     @Test
     fun aFileThatCannotBeDeletedIsToldWithTheReasonAndStaysTicked() {
         val (activity, _) = launch()
+        fun deleteTicked(): String {
+            ShadowToast.reset()
+            activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
+            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+            return ShadowToast.getTextOfLatestToast()
+        }
         activity.findViewById<MaterialButton>(R.id.cleanup_select).performClick()
         // A folder with something inside takes the place of one: deleting it as a file fails.
         assertTrue(copies[1].delete())
         File(copies[1], "x").apply { parentFile!!.mkdirs(); writeText("x") }
         DeviceSpace.canWrite = { false }
         try {
-            activity.findViewById<MaterialButton>(R.id.cleanup_delete).performClick()
-            (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
-            idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
-            assertEquals("Couldn't delete 1 file: Tale.cbz is in a read-only location", ShadowToast.getTextOfLatestToast())
+            assertEquals("Couldn't delete 1 file: Tale.cbz is in a read-only location", deleteTicked())
             assertTrue(copies[1].exists())
             assertFalse(copies[2].exists())
         } finally {
             DeviceSpace.canWrite = { it.canWrite() }
         }
+        // Nothing tells why now.
+        assertEquals("Couldn't delete 1 file", deleteTicked())
+        assertTrue(copies[1].exists())
     }
 }

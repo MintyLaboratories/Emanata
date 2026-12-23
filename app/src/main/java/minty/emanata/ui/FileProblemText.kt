@@ -21,18 +21,24 @@ import java.util.zip.ZipException
 object FileProblemText {
     private const val TAG = "FileProblemText"
 
+    /** Kinds that tell that an item failed, not why. */
+    private val NO_REASON = setOf(FileProblem.Kind.NOT_READ, FileProblem.Kind.NOT_MADE, FileProblem.Kind.NOT_RENAMED, FileProblem.Kind.NOT_DELETED)
+
     /** What went wrong with [error], items named without their paths; in general words where nothing tells. */
     fun of(context: Context, error: Throwable): String =
         reason(context, error) ?: context.getString(if (error is IOException) R.string.file_not_done else R.string.file_unexpected)
 
     /** That [what] failed, a text as "Couldn't save the backup", and why, where [error] or what caused it tells. */
     fun failed(context: Context, what: String, error: Throwable): String =
-        reason(context, error)?.let { context.getString(R.string.failed_because, what, it) } ?: what
+        told(context, error) { it !is FileProblem || it.kind !in NO_REASON }?.let { context.getString(R.string.failed_because, what, it) } ?: what
 
     /** What went wrong, where [error] or what caused it tells; null otherwise. Logs [error] whole. */
-    fun reason(context: Context, error: Throwable): String? {
+    fun reason(context: Context, error: Throwable): String? = told(context, error) { true }
+
+    /** [reason], from those of [error] and its causes that [counts]. */
+    private fun told(context: Context, error: Throwable, counts: (Throwable) -> Boolean): String? {
         Log.w(TAG, "A file operation failed", error)
-        return FileFault.chain(error).firstNotNullOfOrNull { known(context, it) }
+        return FileFault.chain(error).firstNotNullOfOrNull { if (counts(it)) known(context, it) else null }
     }
 
     private fun known(context: Context, error: Throwable): String? = when (error) {

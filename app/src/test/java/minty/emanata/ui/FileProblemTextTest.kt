@@ -87,5 +87,10 @@ class FileProblemTextTest {
     fun whatFailedIsToldWithItsReasonWhereThereIsOne() {
         assertEquals("Couldn't save the backup: Not enough free space", FileProblemText.failed(context, "Couldn't save the backup", IOException("No space left on device")))
         assertEquals("Couldn't save the backup", FileProblemText.failed(context, "Couldn't save the backup", IOException("x")))
+        // One that only says again that it failed is none; what caused it may be.
+        val notDeleted = FileProblem(FileProblem.Kind.NOT_DELETED, "Book.cbz")
+        assertEquals("Couldn't delete 1 file", FileProblemText.failed(context, "Couldn't delete 1 file", notDeleted))
+        notDeleted.initCause(AccessDeniedException("/storage/0000/Book.cbz"))
+        assertEquals("Couldn't delete 1 file: Not allowed there", FileProblemText.failed(context, "Couldn't delete 1 file", notDeleted))
     }
 }

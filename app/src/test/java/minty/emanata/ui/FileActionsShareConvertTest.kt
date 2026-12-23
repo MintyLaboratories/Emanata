@@ -446,11 +446,11 @@ class FileActionsShareConvertTest {
         assertEquals(context.getString(R.string.convert_blocked), ShadowToast.getTextOfLatestToast())
     }
 
-    /** Tells the outcome of work with [summary]. */
-    private fun told(outcome: FileWork.Outcome): String {
+    /** Tells the [outcome] of work of [kind]. */
+    private fun told(outcome: FileWork.Outcome, kind: FileWork.Kind = FileWork.Kind.REPACK): String {
         saved.clear()
         ShadowToast.reset()
-        FileWork.start(FileWork.Kind.REPACK, "Book.cbz", 2) { outcome }
+        FileWork.start(kind, "Book.cbz", 2) { outcome }
         settle()
         return saved.singleOrNull()?.first ?: ShadowToast.getTextOfLatestToast()
     }
@@ -477,6 +477,10 @@ class FileActionsShareConvertTest {
             "Repacked 1 book as CBZ; couldn't delete Book.cbr, so it is still there beside its new file",
             told(FileWork.Outcome.Done("/net/s1/Book.cbz", summary = FileWork.Summary(0, originalsKept = listOf("Book.cbr"))))
         )
+        // Folders, which may have gone in part.
+        fun packed(vararg left: String) = told(FileWork.Outcome.Done("/net/s1/A.cbz", count = 2, summary = FileWork.Summary(0, originalsKept = left.toList())), FileWork.Kind.PACK)
+        assertEquals("Packed 2 folders; couldn't delete all of A, so what is left is still there beside its new file", packed("A"))
+        assertEquals("Packed 2 folders; couldn't delete all of 2 folders, so what is left is still there beside their new files: A, B", packed("A", "B"))
     }
 
     private companion object {

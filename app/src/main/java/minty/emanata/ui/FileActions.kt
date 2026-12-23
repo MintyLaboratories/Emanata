@@ -667,7 +667,7 @@ internal class FileActions(
                 else activity.getString(R.string.file_failed, describe(outcome.error))
         }
         val summary = outcome.rebuilt
-        val full = if (summary == null) text else withPlaces(text, summary)
+        val full = if (summary == null) text else withPlaces(text, status.kind, summary)
         val saved = summary?.onDevice?.files?.lastOrNull()
         if (saved != null && onSaved != null) onSaved(full, saved)
         else toast(full, long = full != text || outcome is FileWork.Outcome.Canceled && outcome.givenBack > 0)
@@ -738,11 +738,12 @@ internal class FileActions(
         return if (kept.isEmpty()) text else activity.resources.getQuantityString(R.plurals.rebuild_info_kept, kept.size, text, kept.size, kept.joinToString(", "))
     }
 
-    /** [text] saying where new files of books on shares went on the device, and which books could not be deleted there, as [summary] tells. */
-    private fun withPlaces(text: String, summary: FileWork.Summary): String {
+    /** [text] saying where new files of books on shares went on the device, and which books, or folders packed, could not be deleted whole there, as [summary] of [kind] tells. */
+    private fun withPlaces(text: String, kind: FileWork.Kind, summary: FileWork.Summary): String {
         val res = activity.resources
         val kept = summary.originalsKept
-        var out = if (kept.isEmpty()) text else res.getQuantityString(R.plurals.rebuild_originals_kept, kept.size, text, kept.size, kept.joinToString(", "))
+        val left = if (kind == FileWork.Kind.PACK) R.plurals.pack_folders_kept else R.plurals.rebuild_originals_kept
+        var out = if (kept.isEmpty()) text else res.getQuantityString(left, kept.size, text, kept.size, kept.joinToString(", "))
         val device = summary.onDevice ?: return out
         val folder = FolderPicker.describe(activity, device.folder)
         val saved = device.files.size - device.instead

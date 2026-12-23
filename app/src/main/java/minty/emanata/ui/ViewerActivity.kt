@@ -984,6 +984,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         super.onStop()
         persistAdjustments()
         stopAutoScroll()
+        // Nor does it go on in a book still opening.
+        keepAutoScroll = false
+        autoScrollInto = null
         saveHistory()
         flushStats()
         storeVisits()

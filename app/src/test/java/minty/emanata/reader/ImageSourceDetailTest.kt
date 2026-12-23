@@ -8,7 +8,9 @@ import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -20,6 +22,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.io.File
+import kotlin.random.Random
 
 /** A loose image's detail reads a rectangle at a time where its page is drawn in bands, on a share too. */
 @RunWith(RobolectricTestRunner::class)
@@ -55,6 +58,16 @@ class ImageSourceDetailTest {
                 override fun close() = image.recycle()
             }
         }
+    }
+
+    @Test
+    fun itsHeadIsReadFromTheFileOrTheShare() {
+        val bytes = Random(3).nextBytes(100_000)
+        val file = File(share, "page.jpg").apply { writeBytes(bytes) }
+        val head = bytes.copyOf(ImageHeaders.PREFIX_BYTES)
+        assertArrayEquals(head, ImageSource(file).pageHead(0))
+        assertArrayEquals(head, ImageSource(Remotes.file("/net/s1/page.jpg") as RemoteFile).pageHead(0))
+        assertNull(ImageSource(File(share, "gone.jpg")).pageHead(0))
     }
 
     @After

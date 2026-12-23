@@ -16,6 +16,7 @@ class HiddenPagesTest {
         override fun loadPage(index: Int, target: Target): Bitmap = throw UnsupportedOperationException()
         override fun pageSize(index: Int): IntArray = intArrayOf(index, 1)
         override fun pageName(index: Int): String = "p%02d.png".format(index)
+        override fun pageHead(index: Int): ByteArray = byteArrayOf(index.toByte())
         override fun close() {
             closed = true
         }
@@ -49,6 +50,8 @@ class HiddenPagesTest {
         assertEquals(listOf("p01.png", "p02.png", "p04.png"), (0 until 3).map { src.pageName(it) })
         assertArrayEquals(intArrayOf(4, 1), src.pageSize(2))
         assertNull(src.pageName(3))
+        assertArrayEquals(byteArrayOf(4), src.pageHead(2))
+        assertNull(src.pageHead(3))
         assertEquals(4, HiddenPages.bookIndex(src, 2))
         // Book pages 1 2 4 shown as 0 1 2; a hidden one reads as the next page shown.
         assertEquals(listOf(0, 0, 1, 2, 2), (0 until 5).map { HiddenPages.shownIndex(src, it) })

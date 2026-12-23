@@ -6,6 +6,7 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.ArchiveSource
 import minty.emanata.reader.Fixtures
 import minty.emanata.reader.Fixtures.entry
+import minty.emanata.reader.ImageHeaders
 import minty.emanata.reader.PageSources
 import minty.emanata.reader.RarReader
 import org.junit.After
@@ -142,6 +143,31 @@ class RemoteBooksTest {
         }
         assertEquals(0, copies())
         assertEquals(0, RemoteCache.pagesIn(cacheDir).list()?.size ?: 0)
+    }
+
+    /** Random bytes do not deflate: a page as long as a JPEG's in every archive. */
+    @Test
+    fun pageHeadsFetchLittleMoreThanThemselves() {
+        val big = Random(23).let { r -> Array(8) { entry("%02d.jpg".format(it), r.nextBytes(2 shl 20)) } }
+        Fixtures.zip(File(share, "a.cbz"), *big)
+        File(share, "b.cbr").writeBytes(Fixtures.rar4Bytes(*big))
+        File(share, "c.cbr").writeBytes(Fixtures.rar5Bytes(*big))
+        File(share, "d.cbt").writeBytes(Fixtures.tarBytes(*big))
+        Fixtures.sevenZip(File(share, "e.cb7"), *big)
+        for (name in listOf("a.cbz", "b.cbr", "c.cbr", "d.cbt", "e.cb7")) {
+            PageSources.open(remote(name), "UTF-8", cacheDir, fetch = PageSources.Fetch()).use { src ->
+                assertTrue(name, src.cheapSizes)
+                val before = fake.bytesRead
+                for (i in 3..5) assertArrayEquals("$name page $i", big[i].second.copyOf(ImageHeaders.PREFIX_BYTES), src.pageHead(i))
+                val read = fake.bytesRead - before
+                // A 7z is told of no entry ahead: its reads grow as any stream's.
+                val each = if (name == "e.cb7") 4 else 2
+                assertTrue("$name: read $read bytes for 3 heads", read < 3L * each * ImageHeaders.PREFIX_BYTES)
+                // The page is still read whole after.
+                assertArrayEquals(name, big[4].second, src.pageBytes(4))
+            }
+        }
+        assertEquals(0, copies())
     }
 
     @Test

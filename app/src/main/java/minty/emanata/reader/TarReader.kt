@@ -51,9 +51,15 @@ class TarReader(
 
     /** Entry streams share the file's channel position, so reads are serialized. */
     @Synchronized
-    override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T {
+    override fun <T> read(entry: ArchiveEntry, block: (InputStream) -> T): T = read(entry, Long.MAX_VALUE, block)
+
+    @Synchronized
+    override fun readHead(entry: ArchiveEntry, max: Int): ByteArray = read(entry, max.toLong()) { BitmapUtils.readHead(it, max) }
+
+    /** Runs [block], which reads at most [most] bytes, on [entry]'s data. */
+    private fun <T> read(entry: ArchiveEntry, most: Long, block: (InputStream) -> T): T {
         val e = native[entry.index]
-        remote?.expect(e.dataOffset, e.size)
+        remote?.expect(e.dataOffset, minOf(e.size, most))
         return tar.getInputStream(e).use(block)
     }
 

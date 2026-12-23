@@ -63,6 +63,18 @@ object BitmapUtils {
         return out.toByteArray()
     }
 
+    /** The first [max] bytes of [input], or all of a shorter one. */
+    fun readHead(input: InputStream, max: Int): ByteArray {
+        val head = ByteArray(max)
+        var n = 0
+        while (n < max) {
+            val read = input.read(head, n, max - n)
+            if (read < 0) return head.copyOf(n)
+            n += read
+        }
+        return head
+    }
+
     // ------------------------------------------------------------------ auto-crop
 
     private fun differs(a: Int, b: Int, tol: Int): Boolean =

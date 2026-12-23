@@ -1,6 +1,7 @@
 package minty.emanata.reader
 
 import minty.emanata.reader.Fixtures.entry
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -9,6 +10,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import kotlin.random.Random
 
 class ArchiveSourceTest {
 
@@ -146,6 +148,40 @@ class ArchiveSourceTest {
         val header = byteArrayOf(-1, -40, -1, -64, 0, 17, 8, 0x07, -48, 0x05, 0x14, 3) + ByteArray(9)
         val f = Fixtures.zip(File(tmp.root, "book.cbz"), entry("01.jpg", header + ByteArray(200_000) { 7 }))
         open(f).use { src -> assertEquals(listOf(1300, 2000), src.pageSize(0)?.toList()) }
+    }
+
+    @Test
+    fun pageHeadIsTheStartOfThePageInEveryArchive() {
+        val random = Random(5)
+        // Longer than a head, as long as one, shorter, compressible.
+        val head = ImageHeaders.PREFIX_BYTES
+        val pages = arrayOf(
+            entry("01.jpg", random.nextBytes(200_000)), entry("02.jpg", random.nextBytes(head)), entry("03.jpg", random.nextBytes(100)),
+            entry("04.jpg", ByteArray(300_000) { (it / 1000).toByte() })
+        )
+        val files = listOf(
+            Fixtures.zip(File(tmp.root, "a.cbz"), *pages),
+            File(tmp.root, "b.cbr").apply { writeBytes(Fixtures.rar4Bytes(*pages)) },
+            File(tmp.root, "c.cbr").apply { writeBytes(Fixtures.rar5Bytes(*pages)) },
+            Fixtures.sevenZip(File(tmp.root, "d.cb7"), *pages),
+            Fixtures.tar(File(tmp.root, "e.cbt"), *pages)
+        )
+        for (f in files) open(f).use { src ->
+            for (i in pages.indices) {
+                assertArrayEquals("${f.name} page $i", pages[i].second.copyOf(minOf(head, pages[i].second.size)), src.pageHead(i))
+                // Read whole after its head alone was.
+                assertArrayEquals("${f.name} page $i whole", pages[i].second, src.pageBytes(i))
+            }
+            assertNull(src.pageHead(pages.size))
+        }
+    }
+
+    @Test
+    fun aPageThatDoesNotReadHasNoHead() {
+        val f = Fixtures.zip(File(tmp.root, "book.cbz"), entry("01.jpg"))
+        val src = open(f)
+        src.close()
+        assertNull(src.pageHead(0))
     }
 
     @Test

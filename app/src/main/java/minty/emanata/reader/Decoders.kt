@@ -387,16 +387,7 @@ object Decoders {
         else ImageHeaders.pngSize(head) ?: platform()
 
     /** Up to the first [max] bytes of [file]. */
-    private fun readPrefix(file: File, max: Int): ByteArray = file.inputStream().use { input ->
-        val buf = ByteArray(max)
-        var n = 0
-        while (n < max) {
-            val read = input.read(buf, n, max - n)
-            if (read < 0) break
-            n += read
-        }
-        if (n == max) buf else buf.copyOf(n)
-    }
+    private fun readPrefix(file: File, max: Int): ByteArray = file.inputStream().use { BitmapUtils.readHead(it, max) }
 
     /** Runs a decode of a [kind] image, turning every failure into a [DecodeException] that says why. */
     private inline fun <T> reported(kind: ImageKind?, decode: () -> T): T {

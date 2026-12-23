@@ -766,4 +766,35 @@ class TransferTest {
             return n
         }
     }
+
+    /** One of the same size too, whose copy would pass every other check. */
+    @Test
+    fun aBookWrittenOverWhileACopyReadsItFailsTheCopy() {
+        for (share in listOf(false, true)) {
+            val dir = if (share) shareDir else File(device, "Shelf").apply { mkdirs() }
+            val book = File(dir, "big.cbz")
+            write(book, 9_000_000)
+            book.setLastModified(1_600_000_000_000L)
+            val new = Random(9).nextBytes(9_000_000)
+            var written = false
+            fun writeOver() = RandomAccessFile(book, "rw").use { it.write(new) }.also { written = true }
+            val e = assertThrows("share $share", FileProblem::class.java) {
+                Transfer(progress = { done, _ -> if (done > 0 && !written) writeOver() })
+                    .run(if (share) "/net/s1/big.cbz" else book.path, File(device, "To").apply { mkdirs() }.path, "big.cbz", move = false, replace = false)
+            }
+            assertEquals(FileProblem.Kind.CHANGED to "big.cbz", e.kind to e.name)
+            assertArrayEquals(new, book.readBytes())
+            assertEquals(emptyList<String>(), names(File(device, "To")))
+        }
+    }
+
+    @Test
+    fun aCopyOfSmallFilesFromAShareAsksForNoneOfThemAgain() {
+        for (n in 1..3) write(File(shareDir, "Series/00$n.png"), 5_000)
+        val asked = ArrayList<String>()
+        fake.step = { what, done -> if (!done) asked += what }
+        Transfer().run("/net/s1/Series", device.path, "Series", move = false, replace = false)
+        assertEquals(3, names(File(device, "Series")).size)
+        assertEquals(asked.toString(), emptyList<String>(), asked.filter { it.startsWith("stat") && it.endsWith(".png") })
+    }
 }

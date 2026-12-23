@@ -190,6 +190,15 @@ class SmbFsWriteTest {
         assertEquals(3L, fs.stat("a.cbz")!!.size)
     }
 
+    @Test
+    fun aFileTheServerCannotStoreOnClosingFails() {
+        files.refuse = { if (it == "close a.cbz") FakeSmbFiles.DISK_FULL else null }
+        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { create("a.cbz", ByteArray(5)) }.why)
+        files.refuse = { null }
+        server.drop = { if (it == "close b.cbz") Drop.BEFORE else Drop.NONE }
+        assertEquals(RemoteException.Reason.UNREACHABLE, assertThrows(RemoteException::class.java) { create("b.cbz", ByteArray(5)) }.reason)
+    }
+
     /** A write is never repeated: what it reads from is used up. */
     @Test
     fun aWriteTheConnectionDroppedOnFails() {

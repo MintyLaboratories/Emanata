@@ -177,7 +177,10 @@ class SmbFs(private val share: Share) : RemoteFs {
         change({ d -> d.folderExists(p) }) { d -> d.mkdir(p) }
     }
 
-    /** Written in [WRITE_BYTES] pieces, each marking the connection as used; never repeated, as [input] is consumed. */
+    /**
+     * Written in [WRITE_BYTES] pieces, each marking the connection as used; never repeated, as
+     * [input] is consumed. Closed before it counts as written: a server may tell only then what it could not store.
+     */
     override fun create(path: String, input: InputStream, length: Long) = busy {
         checkName(path)
         val file = naming(path) {
@@ -198,9 +201,11 @@ class SmbFs(private val share: Share) : RemoteFs {
                 once { file.write(buffer, at, 0, n) }
                 at += n
             }
-        } finally {
+        } catch (e: Throwable) {
             runCatching { file.close() }
+            throw e
         }
+        once { file.close() }
     }
 
     override fun setModified(path: String, time: Long) = change({ false }) { d ->

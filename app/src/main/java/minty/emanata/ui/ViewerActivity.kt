@@ -1527,6 +1527,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 val s = runCatching {
                     val raw = PageSources.open(target, charset, cacheDir, canceled = { !job.isActive }, fetch = fetch)
                     whole = raw
+                    found?.takeIf { target is RemoteFile }?.let { runCatching { FileJobs(applicationContext, library, prefs).fileReadable(target as RemoteFile, it, raw.pageCount) } }
                     hiding((found ?: BookIds.known(target)).also { found = it }, raw)
                 }
                 landing = carried?.let { c -> s.getOrNull()?.let { src -> carriedPage(c, target, readIn, src) } }
@@ -2297,7 +2298,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]), and judges it for a model to suggest. */
+    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]), judges it for a model to suggest, and asks what follows it. */
     private fun startScans() {
         if (scansReleased) return
         scansReleased = true

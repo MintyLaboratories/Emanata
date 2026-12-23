@@ -143,6 +143,17 @@ class BookDelivery(
         return Fetched(copy, ShareUpload.Original(now.size, stat.modified, crc), done)
     }
 
+    /** [over], the file at [path] on a share that is to be replaced, with its CRC-32: some servers give it a new time as it is set aside, and only its bytes tell it then. */
+    fun summed(path: String, over: ShareUpload.Original): ShareUpload.Original {
+        var done = 0L
+        val input = CheckedInput(FileSpaces.of(path).open(path), ::checkAlive) { n ->
+            done += n
+            // The new file's upload and its check follow, taken to be about as long each.
+            hears.report(true, done, over.size * 3)
+        }
+        return over.copy(crc = input.use { it.drain(); it.crc })
+    }
+
     /** The CRC-32 of [file] as it is stored here. */
     private fun crcOf(file: File): Long = CheckedInput(file.inputStream(), ::checkAlive) {}.use { it.drain(); it.crc }
 

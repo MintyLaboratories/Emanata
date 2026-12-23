@@ -410,6 +410,21 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         }
     }
 
+    /** The CBZ is told by its bytes where a rename changes its time. */
+    @Test
+    fun replaceWorksWhereTheServerGivesRenamedFilesANewTime() {
+        val folder = folder()
+        put("Loose.cbz", zipBytes(listOf("9.jpg" to jpeg(9))))
+        val over = FileSpaces.of(SHELF).stat("$SHELF/Loose.cbz")
+        fake.step = { what, done -> if (what.startsWith("rename") && done) File(share, what.substringAfterLast(" ").let { if ("Shelf/" in it) it else "Shelf/$it" }).setLastModified(TIME + 60_000) }
+        val outcome = pack(plan(folder).copy(replace = true, over = over)) as FileWork.Outcome.Done
+        assertEquals("$SHELF/Loose.cbz", outcome.path)
+        assertHolds(on("Loose.cbz"))
+        assertEquals(listOf("Loose.cbz"), names())
+        assertEquals(emptyList<String>(), converted())
+        assertTidy()
+    }
+
     /** Packs [folder] onto the device and reads the CBZ: a favorite, read, at page 1, that bookmarked. */
     private fun packedAndRead(folder: String): BookRef {
         val path = (pack(folder, back = false) as FileWork.Outcome.Done).path!!

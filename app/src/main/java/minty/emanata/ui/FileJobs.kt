@@ -1519,10 +1519,12 @@ internal class FileJobs(
                 dir.deleteRecursively()
                 val placer = placer(plan, made, files, sizes, ids, result, keep = !back)
                 if (!back) return Packed(result, trip.delivery.toDeviceAs(made, plan.name, plan.over.takeIf { plan.replace }, placer).path)
-                val uploading = System.nanoTime()
+                var uploading = 0L
                 val size = made.length()
                 val placed = try {
-                    trip.delivery.toShareAs(made, parent, plan.name, over, placer)
+                    val original = over?.let { trip.delivery.summed(Transfer.child(parent, plan.name), it) }
+                    uploading = System.nanoTime()
+                    trip.delivery.toShareAs(made, parent, plan.name, original, placer)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

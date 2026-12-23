@@ -438,6 +438,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - The folder is listed again once its files are here. Changed meanwhile, it is left alone.
 - The CBZ is uploaded, read back and compared before it gets its name. Only then does the folder go, file by file, each only while its size and time are as they were when it was read, then each folder once empty. OS litter goes too.
 - A folder that holds other files by then stays whole. One the share stops deleting part way keeps the rest. The message names either and says that what's left is still there; the CBZ is complete.
+- With Replace, the CBZ there is read once before the upload: its bytes tell it where a server gives renamed files a new time. This read doesn't count toward what is asked about on a metered connection.
 - A CBZ that can't be written back goes to the Converted folder. The folder on the share and everything kept for it stay as they were.
 - On SMB, a folder that is a link is not packed and written back, nor one with a linked folder in it. A linked folder inside a dot-folder is left out and keeps the folder. A linked image is packed, and only the link goes. A WebDAV server does not tell links.
 - Should the app stop while the folder goes, the CBZ is there and the rest of the folder stays.

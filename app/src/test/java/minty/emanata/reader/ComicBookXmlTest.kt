@@ -92,6 +92,31 @@ class ComicBookXmlTest {
     }
 
     @Test
+    fun itsPageCountAndPagesCountOnlyWhereTheyFitTheBook() {
+        fun book(images: Int, vararg more: Pair<String, ByteArray>, xml: ByteArray = comicBook): ComicInfo {
+            val entries = (1..images).map { Fixtures.entry("%03d.jpg".format(it)) } + more.map { Fixtures.entry(it.first, it.second) } + Fixtures.entry("ComicBook.xml", xml)
+            val file = Fixtures.zip(File(tmp.root, "f${tmp.root.list()!!.size}.cbz"), *entries.toTypedArray())
+            return ZipReader(file, "UTF-8").use { ComicInfo.read(it) }!!
+        }
+        // It says 2: one left out by a rebuild, or one added.
+        for (images in listOf(1, 3)) {
+            val info = book(images)
+            assertEquals(0, info.pageCount)
+            assertEquals(emptyList<ComicInfo.Page>(), info.pages)
+            assertEquals(listOf("Series", "Number", "Year", "Publisher", "Manga"), info.fields.map { it.first })
+            assertEquals(ComicInfo.Manga.YES_RTL, info.manga)
+        }
+        // Files that are no pages do not count.
+        assertEquals(2, book(2, "notes.txt" to byteArrayOf(1), "__MACOSX/._001.jpg" to byteArrayOf(1)).pageCount)
+        // Pages in inner archives are not counted here: taken as it says.
+        assertEquals(2, book(0, "1.cbz" to byteArrayOf(1)).pageCount)
+        // Without a count, pages past the last one tell.
+        val uncounted = "<ComicBook><Series>S</Series><Pages><Page Image=\"0\" /><Page Image=\"1\" /></Pages></ComicBook>".toByteArray()
+        assertEquals(2, book(2, xml = uncounted).pages.size)
+        assertEquals(0, book(1, xml = uncounted).pages.size)
+    }
+
+    @Test
     fun oneThatCannotBeReadLeavesTheOther() {
         assertEquals("Sample Series", read("ComicBook.xml" to comicBook, "ComicInfo.xml" to "<ComicInfo>".toByteArray())!!.series)
         assertEquals("Own", read("ComicBook.xml" to "not xml".toByteArray(), "ComicInfo.xml" to "<ComicInfo><Series>Own</Series></ComicInfo>".toByteArray())!!.series)

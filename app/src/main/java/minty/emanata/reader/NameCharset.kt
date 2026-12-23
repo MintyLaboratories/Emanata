@@ -110,8 +110,8 @@ object NameCharset {
         val lead = bytes[0].toInt() and 0xFF
         val trail = bytes[1].toInt() and 0xFF
         return when (name) {
-            // Names use its second level now and then.
-            "Shift_JIS" -> if (lead < 0x98) 3 else 2
+            // The first level ends at 0x9872; names use the second now and then.
+            "Shift_JIS" -> if (lead < 0x98 || (lead == 0x98 && trail <= 0x72)) 3 else 2
             "Big5" -> if (lead < 0xC9) 3 else 1
             else -> if (lead >= 0xA1 && trail >= 0xA1) 3 else 1
         }

@@ -351,4 +351,12 @@ class NameCharsetTest {
         check("Big5", "Big5", "zh", "第01卷", "海賊船 01", "進步的友人 1", "漫畫a")
         check("windows-1251", "windows-1251", "ru", "Том 1", "Человек-лодка", "стр1")
     }
+
+    @Test
+    fun guessReadsOneCommonKanjiInEveryLanguage() {
+        // 腕 is the last of the common ones; one after a letter also reads as an apostrophe and an accent.
+        for (language in listOf("en", "fr", "ja")) for (n in listOf("話", "1話", "01話", "和 1", "六", "腕", "b通")) {
+            assertEquals("$n in $language", "Shift_JIS", NameCharset.guess(names("$n/001.jpg", "$n/002.jpg", charset = "windows-31j"), language))
+        }
+    }
 }

@@ -558,8 +558,9 @@ object NativeResampler {
     /**
      * [window] of [src] resampled on the GPU to [width] x [height] into a hardware bitmap
      * whose pixels stay on the GPU ([Bitmap.Config.HARDWARE]: drawn as is, never read by
-     * the CPU); null when the GPU cannot keep its output here ([keepUsable]), this output is
-     * past the size it can keep, or the job fails, so the caller resamples as [resample] does.
+     * the CPU); null when the GPU cannot keep its output here ([keepUsable]) or that is not
+     * known yet ([findKeepLimit]: found in the background, so no page waits for it), this output
+     * is past the size it can keep, or the job fails, so the caller resamples as [resample] does.
      * The same pixels as the GPU's [resample]. Cancellation, urgency and pinning as
      * [resample]'s GPU job.
      */
@@ -577,7 +578,11 @@ object NativeResampler {
         if (!fits(src)) return null
         val k = kernels ?: return null
         if (!k.gpuUsable()) return null
-        val limit = keepLimit(k)
+        val limit = keep?.takeIf { it.kernels === k }?.limit
+        if (limit == null) {
+            findKeepLimit(k)
+            return null
+        }
         // Past the largest side the driver can keep (or none): this page alone goes the usual way.
         if (width > limit || height > limit) return null
         val ax = Resampler.axis(src.width, window.x, window.width, width, scaling)
@@ -625,6 +630,33 @@ object NativeResampler {
     private var keep: Keep? = null
 
     private val keepLock = Any()
+
+    /** The thread finding [keepLimit] for the pages that ask ([findKeepLimit]); null before any did. */
+    private var keepFinder: Thread? = null
+
+    /** Finds [keepLimit] for [k] on a thread of its own, unless one is at it. */
+    private fun findKeepLimit(k: PixelKernels) {
+        synchronized(this) {
+            if (keepFinder?.isAlive == true) return
+            keepFinder = Thread({
+                try {
+                    keepLimit(k)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Finding whether output can stay on the GPU failed", t)
+                    keep = Keep(k, 0)
+                }
+            }, "resample-keep").apply {
+                isDaemon = true
+                start()
+            }
+        }
+    }
+
+    /** Returns once the finding [resampleKept] last started, if any, is done. */
+    @VisibleForTesting
+    internal fun awaitKeepFound() {
+        synchronized(this) { keepFinder }?.join()
+    }
 
     /** Kept jobs that failed in a row since the last one that did not. */
     private val keptFailures = AtomicInteger()
@@ -725,18 +757,23 @@ object NativeResampler {
     }
 
     /**
-     * Shrinking translucent pixels in linear light, enlarging, and a tall output the GPU
-     * makes in several chunks (over its 1024 rows a chunk).
+     * Shrinking translucent pixels in linear light, enlarging, a tall output the GPU makes in
+     * several chunks (over its 1024 rows a chunk), and two as wide as pages shown, where drivers
+     * tile or compress a buffer as they do a page's: one shrunk, one enlarged and translucent to
+     * a width no multiple of 64 pixels.
      */
     private val SELF_CHECKS = listOf(
         SelfCheck(61, 47, 17, 13, linear = true, opaque = false, seed = 1),
         SelfCheck(23, 31, 40, 57, linear = false, opaque = true, seed = 2),
-        SelfCheck(9, 2300, 5, 1100, linear = false, opaque = true, seed = 3)
+        SelfCheck(9, 2300, 5, 1100, linear = false, opaque = true, seed = 3),
+        SelfCheck(2400, 160, 1200, 80, linear = false, opaque = true, seed = 4),
+        SelfCheck(1500, 120, 1849, 148, linear = false, opaque = false, seed = 5)
     )
 
     /** Forgets what [keepUsable] found; for tests. */
     @VisibleForTesting
     internal fun forgetKeep() {
+        awaitKeepFound()
         keep = null
         keptFailures.set(0)
     }

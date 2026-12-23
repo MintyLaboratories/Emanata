@@ -17,13 +17,14 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
 
 /**
  * The GPU keeping its output on the GPU ([NativeResampler.resampleKept]) and who gets it:
  * only pages decoded for the screen ([Decoders.forScreen]) through [BitmapUtils.resample]
  * while calibration picked it for their class, sharpened ones left for the view to sharpen
  * where views can (Android 13+); offered once kept pixels proved equal
- * to copied ones; a failure falls back to the usual path for that page, and stops keeping for
+ * to copied ones, which no page waits for; a failure falls back to the usual path for that page, and stops keeping for
  * the process when keeping itself broke or failures come in a row. The JVM has no hardware
  * bitmaps: [Kernels] hands out a plain one as the kept output.
  */
@@ -38,13 +39,22 @@ class ResampleKeptTest {
      */
     private class Kernels(var limit: Int = 4096, var beginKept: Boolean = true, var keptBand: Int = PixelKernels.BAND_DONE) : PixelKernels {
         var corrupt = false
+
+        /** Holds up [gpuKeepLimit] until counted down. */
+        var gate: CountDownLatch? = null
         var usableAsked = 0
         var keptBegun = 0
         var copiedBegun = 0
         var ended = 0
         val cores = ArrayList<Long>()
         val made = ArrayList<Bitmap>()
-        private val sizes = HashMap<Long, Pair<Int, Int>>()
+        val sizes = HashMap<Long, Pair<Int, Int>>()
+
+        /** Kept outputs at least this wide have one stray pixel. */
+        var corruptFrom = Int.MAX_VALUE
+
+        /** [gpuKeepLimit] throws. */
+        var throws = false
         private var next = 1L
 
         fun reset() {
@@ -85,12 +95,14 @@ class ResampleKeptTest {
         override fun keptBitmap(job: Long, opaque: Boolean): Bitmap? {
             val (w, h) = sizes.getValue(job)
             return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888, !opaque).also {
-                if (corrupt) it.setPixel(0, 0, 0xFF102030.toInt())
+                if (corrupt || w >= corruptFrom) it.setPixel(0, 0, 0xFF102030.toInt())
                 made += it
             }
         }
 
         override fun gpuKeepLimit(): Int {
+            gate?.await()
+            if (throws) throw UnsatisfiedLinkError("no GPU")
             usableAsked++
             return limit
         }
@@ -151,11 +163,49 @@ class ResampleKeptTest {
         assertTrue(NativeResampler.keepUsable())
         // Each check case both ways: kept, and copied back on the GPU.
         assertEquals(1, k.usableAsked)
-        assertEquals(3 to 3, k.keptBegun to k.copiedBegun)
-        assertEquals(6, k.ended)
+        assertEquals(5 to 5, k.keptBegun to k.copiedBegun)
+        assertEquals(10, k.ended)
         assertTrue(k.made.all { it.isRecycled })
         assertTrue(NativeResampler.keepUsable())
-        assertEquals(1 to 3, k.usableAsked to k.keptBegun)
+        assertEquals(1 to 5, k.usableAsked to k.keptBegun)
+    }
+
+    @Test
+    fun theCheckCoversOutputsAsWideAsPagesShown() {
+        anew()
+        assertTrue(NativeResampler.keepUsable())
+        assertTrue(k.sizes.values.toString(), k.sizes.values.any { it.first >= 1200 && it.first % 64 != 0 })
+        // Stray pixels in the page-wide outputs alone mean nothing is kept.
+        anew()
+        k.corruptFrom = 1200
+        assertFalse(NativeResampler.keepUsable())
+        assertEquals(4, k.keptBegun)
+    }
+
+    @Test(timeout = 60_000)
+    fun noPageWaitsForTheCheck() {
+        anew()
+        val gate = CountDownLatch(1).also { k.gate = it }
+        // Pages go the usual way while the check is held up, which starts once.
+        val plan = Plan(20, 30, 0.0, 0.0, 40.0, 60.0)
+        repeat(2) { assertTrue(BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT, onScreen = true).isMutable) }
+        assertEquals(0, k.keptBegun)
+        gate.countDown()
+        NativeResampler.awaitKeepFound()
+        assertEquals(1, k.usableAsked)
+        assertSame(kept(), k.made.last())
+    }
+
+    @Test
+    fun aCheckThatThrowsMeansNothingIsKept() {
+        anew()
+        k.throws = true
+        assertNull(kept())
+        NativeResampler.awaitKeepFound()
+        k.throws = false
+        assertNull(kept())
+        assertFalse(NativeResampler.keepUsable())
+        assertEquals(0, k.keptBegun)
     }
 
     @Test
@@ -178,6 +228,7 @@ class ResampleKeptTest {
         anew()
         k.limit = 0
         assertNull(kept())
+        NativeResampler.awaitKeepFound()
         assertNull(kept())
         assertEquals(0, k.keptBegun)
         assertEquals(1, k.usableAsked)

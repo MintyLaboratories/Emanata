@@ -75,7 +75,7 @@ class SiteIconsTest {
     private lateinit var dir: File
     private lateinit var origin: String
     private val client = SiteIcons.client
-    private val ownAddress = SiteIcons.ownAddress
+    private val ownAddress = WebGuard.ownAddress
 
     /** Stands in for an image: bytes starting "IMG". */
     private fun image(tag: String) = "IMG$tag".toByteArray()
@@ -103,7 +103,7 @@ class SiteIconsTest {
         lan.start()
         dir = tmp.newFolder("icons")
         SiteIcons.client = { testClient().build() }
-        SiteIcons.ownAddress = { false }
+        WebGuard.ownAddress = { false }
         origin = "https://$HOST:${server.port}"
         SiteIcons.ddgBase = "https://ddg.example:${server.port}/ddg/"
     }
@@ -114,7 +114,7 @@ class SiteIconsTest {
         lan.shutdown()
         SiteIcons.ddgBase = "https://icons.duckduckgo.com/ip3/"
         SiteIcons.client = client
-        SiteIcons.ownAddress = ownAddress
+        WebGuard.ownAddress = ownAddress
         SiteIcons.fetchMs = SiteIcons.FETCH_MS
     }
 
@@ -259,8 +259,8 @@ class SiteIconsTest {
             "shelf", "box.local", "box.lan", "x.home.arpa", "nas.internal", "192.0.2.1", "0x7f.1", "2001:db8::1", "[2001:db8::1]",
             "x.onion", "box.localdomain", "x.test", "x.invalid", "fritz.box", "nas.fritz.box", "box.lan."
         )
-        for (host in own) assertFalse(host, SiteIcons.askDdg(host))
-        for (host in listOf("x.example", "www.comics.org", "anilist.co", "localhost.example", "fritz.box.example", "onion.example")) assertTrue(host, SiteIcons.askDdg(host))
+        for (host in own) assertFalse(host, WebGuard.publicName(host))
+        for (host in listOf("x.example", "www.comics.org", "anilist.co", "localhost.example", "fritz.box.example", "onion.example")) assertTrue(host, WebGuard.publicName(host))
         // A site at an address, and one with a single-label name.
         val ip = InetAddress.getLoopbackAddress().hostAddress
         for (o in listOf("http://$ip:${lan.port}", "http://shelf:${lan.port}")) {
@@ -350,11 +350,11 @@ class SiteIconsTest {
         moved["/favicon.ico"] = "http://shelf:${lan.port}/lan.ico"
         assertArrayEquals(image("lan"), SiteIcons.fetch(dir, "http://nas.lan:${lan.port}", ddg = false, decodes))
         assertEquals(listOf("/favicon.ico", "/lan.ico"), asked)
-        assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://169.254.0.9/i.png".toHttpUrl()))
-        assertTrue(SiteIcons.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "https://cdn.example/i.png".toHttpUrl()))
+        assertFalse(WebGuard.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://169.254.0.9/i.png".toHttpUrl()))
+        assertTrue(WebGuard.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "https://cdn.example/i.png".toHttpUrl()))
         // A public address is public: where it leads is checked when connecting.
-        assertTrue(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://192.0.2.9/i.png".toHttpUrl()))
-        assertFalse(SiteIcons.mayGo("https://192.0.2.9/".toHttpUrl(), "https://192.0.2.9/".toHttpUrl(), "https://box.lan/i.png".toHttpUrl()))
+        assertTrue(WebGuard.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://192.0.2.9/i.png".toHttpUrl()))
+        assertFalse(WebGuard.mayGo("https://192.0.2.9/".toHttpUrl(), "https://192.0.2.9/".toHttpUrl(), "https://box.lan/i.png".toHttpUrl()))
     }
 
     /** The addresses [toLoopback]'s sockets were asked to connect to. */
@@ -381,7 +381,7 @@ class SiteIconsTest {
     @Test
     fun aSiteAtAPublicAddressNeverLeadsIntoTheUsersOwnNetwork() {
         // Loopback is the user's own network here; the site's address is not.
-        SiteIcons.ownAddress = ownAddress
+        WebGuard.ownAddress = ownAddress
         SiteIcons.client = { anyAddressClient().build() }
         moved["/favicon.ico"] = "http://169.254.1.2:${lan.port}/lan.ico"
         pages["/"] = "<link rel=icon href=https://box.lan:${server.port}/lan.png><link rel=icon href=https://rebind.example:${server.port}/r.png><link rel=icon href=/own.png>".toByteArray()
@@ -398,7 +398,7 @@ class SiteIconsTest {
     fun aPublicSitesRequestThatConnectsIntoTheUsersNetworkIsNotSent() {
         // An address is never looked up: only the address connected tells. This one stands in for the user's network.
         val inside = "203.0.113.7"
-        SiteIcons.ownAddress = { it.hostAddress == inside || ownAddress(it) }
+        WebGuard.ownAddress = { it.hostAddress == inside || ownAddress(it) }
         SiteIcons.client = { anyAddressClient().build() }
         moved["/favicon.ico"] = "https://$inside:${server.port}/z.ico"
         pages["/"] = "<link rel=icon href=https://$inside:${server.port}/z.png><link rel=icon href=/own.png>".toByteArray()
@@ -416,7 +416,7 @@ class SiteIconsTest {
 
     @Test
     fun addressesNoSiteServesAreRefusedBeforeAnyConnection() {
-        SiteIcons.ownAddress = ownAddress
+        WebGuard.ownAddress = ownAddress
         SiteIcons.client = { anyAddressClient().build() }
         val refused = listOf("0.0.0.0", "[::]", "224.0.0.1", "[ff02::1]", "[fec0::1]")
         moved["/favicon.ico"] = "https://0.0.0.0:${server.port}/z.ico"
@@ -429,7 +429,7 @@ class SiteIconsTest {
         assertEquals(listOf("203.0.113.5"), connected.map { it.hostAddress }.distinct())
         val public = "https://x.example/".toHttpUrl()
         val own = "https://nas.lan/".toHttpUrl()
-        fun goes(origin: HttpUrl, host: String) = SiteIcons.mayGo(origin, origin, "https://$host/i.png".toHttpUrl())
+        fun goes(origin: HttpUrl, host: String) = WebGuard.mayGo(origin, origin, "https://$host/i.png".toHttpUrl())
         // Unspecified and multicast from any site; the rest of the user's network from a public one.
         for (host in listOf("0.0.0.0", "[::]", "224.0.0.1", "239.255.255.250", "[ff02::1]", "[::ffff:0.0.0.0]")) {
             assertFalse(host, goes(public, host))
@@ -443,7 +443,7 @@ class SiteIconsTest {
     @Test
     fun throughAProxyTheProxyIsReachedAndNothingIsFiltered() {
         // The proxy is in the user's network (loopback); the app connects to it, never to the sites.
-        SiteIcons.ownAddress = ownAddress
+        WebGuard.ownAddress = ownAddress
         val proxy = MockWebServer()
         val answers = server.dispatcher
         proxy.dispatcher = object : Dispatcher() {
@@ -512,11 +512,11 @@ class SiteIconsTest {
         // Kept for the site as written.
         assertArrayEquals(image("own"), SiteIcons.kept(dir, site))
         // A public site never sends one to plain http, nor does a redirect.
-        assertFalse(SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "http://cdn.example/i.png".toHttpUrl()))
-        assertFalse(SiteIcons.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "http://cdn.example/i.png".toHttpUrl()))
-        assertTrue(SiteIcons.mayGo("http://nas.lan/".toHttpUrl(), "http://nas.lan/".toHttpUrl(), "http://169.254.0.2/i.png".toHttpUrl()))
-        for (host in listOf("shelf", "nas.lan", "box.local", "169.254.1.2", "127.0.0.1", "[fe80::1]", "[fd00::1]", "[::1]")) assertTrue(host, SiteIcons.ownNetwork(host))
-        for (host in listOf("x.example", "192.0.2.9", "8.8.8.8", "[2001:db8::1]", "0x7f.1")) assertFalse(host, SiteIcons.ownNetwork(host))
+        assertFalse(WebGuard.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "http://cdn.example/i.png".toHttpUrl()))
+        assertFalse(WebGuard.mayGo("http://192.0.2.9/".toHttpUrl(), "http://192.0.2.9/".toHttpUrl(), "http://cdn.example/i.png".toHttpUrl()))
+        assertTrue(WebGuard.mayGo("http://nas.lan/".toHttpUrl(), "http://nas.lan/".toHttpUrl(), "http://169.254.0.2/i.png".toHttpUrl()))
+        for (host in listOf("shelf", "nas.lan", "box.local", "169.254.1.2", "127.0.0.1", "[fe80::1]", "[fd00::1]", "[::1]")) assertTrue(host, WebGuard.ownNetwork(host))
+        for (host in listOf("x.example", "192.0.2.9", "8.8.8.8", "[2001:db8::1]", "0x7f.1")) assertFalse(host, WebGuard.ownNetwork(host))
     }
 
     @Test
@@ -525,21 +525,21 @@ class SiteIconsTest {
         // Built from parts, so the source holds no whole address of the range.
         fun ip(vararg n: Int) = n.joinToString(".")
         for (host in listOf(ip(100, 64, 0, 1), ip(100, 127, 255, 254))) {
-            assertTrue(host, SiteIcons.ownNetwork(host))
-            assertTrue(host, SiteIcons.mayGo("http://$host/".toHttpUrl(), "http://$host/".toHttpUrl(), "http://$host/i.png".toHttpUrl()))
+            assertTrue(host, WebGuard.ownNetwork(host))
+            assertTrue(host, WebGuard.mayGo("http://$host/".toHttpUrl(), "http://$host/".toHttpUrl(), "http://$host/i.png".toHttpUrl()))
         }
-        for (host in listOf(ip(100, 63, 255, 255), ip(100, 128, 0, 1), "100.064.0.1", ip(100, 64, 0), ip(100, 64, 0, 1, 5))) assertFalse(host, SiteIcons.ownNetwork(host))
+        for (host in listOf(ip(100, 63, 255, 255), ip(100, 128, 0, 1), "100.064.0.1", ip(100, 64, 0), ip(100, 64, 0, 1, 5))) assertFalse(host, WebGuard.ownNetwork(host))
     }
 
     @Test
     fun tailscaleNamesAreTheUsersOwnNetwork() {
         for (host in listOf("box.tail0a1b2c.ts.net", "BOX.tail0a1b2c.TS.NET.", "ts.net")) {
-            assertFalse(host, SiteIcons.askDdg(host))
-            assertTrue(host, SiteIcons.ownNetwork(host))
-            assertFalse(host, SiteIcons.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://$host/i.png".toHttpUrl()))
+            assertFalse(host, WebGuard.publicName(host))
+            assertTrue(host, WebGuard.ownNetwork(host))
+            assertFalse(host, WebGuard.mayGo("https://x.example/".toHttpUrl(), "https://x.example/".toHttpUrl(), "https://$host/i.png".toHttpUrl()))
         }
-        assertTrue(SiteIcons.mayGo("http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://nas.tail0a1b2c.ts.net/i.png".toHttpUrl()))
-        for (host in listOf("ts.net.example", "posts.network", "xts.net")) assertTrue(host, SiteIcons.askDdg(host))
+        assertTrue(WebGuard.mayGo("http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://box.tail0a1b2c.ts.net/".toHttpUrl(), "http://nas.tail0a1b2c.ts.net/i.png".toHttpUrl()))
+        for (host in listOf("ts.net.example", "posts.network", "xts.net")) assertTrue(host, WebGuard.publicName(host))
         // Asked in plain http, DuckDuckGo never.
         pages["/ddg/box.tail0a1b2c.ts.net.ico"] = image("ddg")
         assertNull(SiteIcons.fetch(dir, "http://box.tail0a1b2c.ts.net:${lan.port}", ddg = true, decodes))
@@ -563,7 +563,7 @@ class SiteIconsTest {
     @Test
     fun aPublicSitesOtherNamesLeadingIntoTheUsersNetworkAreNotAsked() {
         // Every name resolves to this machine: the site's own name is asked (the user chose it), another is not.
-        SiteIcons.ownAddress = ownAddress
+        WebGuard.ownAddress = ownAddress
         pages["/"] = "<link rel=icon href=https://rebind.example:${server.port}/r.png><link rel=icon href=/own.png>".toByteArray()
         pages["/r.png"] = image("rebind")
         pages["/own.png"] = image("own")

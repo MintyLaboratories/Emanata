@@ -149,13 +149,16 @@ object Fixtures {
      * [encrypted] gives every entry an encryption record; [headersEncrypted] puts an archive
      * encryption header before the main header, as an archive with encrypted names has;
      * [dictBits] declares entry i's dictionary as 128 KiB shifted left by dictBits(i).
+     * [redirect] stores entry i without data, as a redirection of that type (1-3 links, 4 a hard
+     * link, 5 a copy) to the name given; its contents tell only the size and CRC noted.
      */
     fun rar5Bytes(
         vararg entries: Pair<String, ByteArray>,
         solid: Boolean = false,
         encrypted: Boolean = false,
         headersEncrypted: Boolean = false,
-        dictBits: (Int) -> Int = { 0 }
+        dictBits: (Int) -> Int = { 0 },
+        redirect: (Int) -> Pair<Int, String>? = { null }
     ): ByteArray {
         val out = ByteArrayOutputStream()
         out.write(bytes(0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01, 0x00))
@@ -164,19 +167,26 @@ object Fixtures {
         // Main header: type 1, no header flags, archive flags (0x0004 marks the archive solid).
         rar5Block(out, VarBytes().v(1).v(0).v(if (solid) 4 else 0).bytes())
         // Encryption record: size, type 1, version, flags, KDF count, salt and IV.
-        val record = if (encrypted) VarBytes().v(35).v(1).v(0).v(0).raw(ByteArray(32)).bytes() else ByteArray(0)
+        val encryption = if (encrypted) VarBytes().v(35).v(1).v(0).v(0).raw(ByteArray(32)).bytes() else ByteArray(0)
         for ((i, entry) in entries.withIndex()) {
             val (path, content) = entry
+            // Redirection record: size, type 5, redirection type, flags, name length and name.
+            val to = redirect(i)
+            val record = to?.let { (type, name) ->
+                val body = VarBytes().v(5).v(type).v(0).v(name.toByteArray().size).raw(name.toByteArray()).bytes()
+                VarBytes().v(body.size).raw(body).bytes()
+            } ?: encryption
+            val data = if (to == null) content else ByteArray(0)
             val name = path.toByteArray(Charsets.UTF_8)
             val linked = if (solid && i > 0) 0x0040L else 0L
-            val lead = if (encrypted) VarBytes().v(2).v(0x0003).v(record.size.toLong()) else VarBytes().v(2).v(0x0002)
-            val head = lead.v(content.size.toLong()) // type, extra and data areas, data size
+            val lead = if (record.isNotEmpty()) VarBytes().v(2).v(0x0003).v(record.size.toLong()) else VarBytes().v(2).v(0x0002)
+            val head = lead.v(data.size.toLong()) // type, extra and data areas, data size
                 .v(0x0004).v(content.size.toLong()).v(0x20) // CRC present, unpacked size, attributes
                 .u32(crc(content))
                 .v(dictBits(i).toLong() shl 10 or linked).v(0) // stored with that dictionary, Windows
                 .v(name.size.toLong()).raw(name).raw(record).bytes()
             rar5Block(out, head)
-            out.write(content)
+            out.write(data)
         }
         rar5Block(out, VarBytes().v(5).v(0).v(0).bytes())
         return out.toByteArray()

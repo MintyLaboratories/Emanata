@@ -17,7 +17,8 @@ import java.util.zip.CRC32
  * - an encrypted entry is flagged, RAR 5 header encryption fails, a RAR 5 file whose dictionary
  *   is over 64 MiB fails, and a solid archive is unpacked (read through) to skip an entry, except
  *   a solid RAR 4 opened for listing: its data is jumped over, and reading an entry with the
- *   RAR 4 solid flag (0x0010) after that fails ("RAR solid entry needs the entries before it").
+ *   RAR 4 solid flag (0x0010) after that fails ("RAR solid entry needs the entries before it");
+ * - a RAR 5 redirection has no size and no data: a hard link or a copy is a file, another a link.
  * Unlike libarchive, names come as stored: RAR 4's "\" stays.
  */
 internal class StoredRarEngine : ArchiveEngine {
@@ -239,19 +240,23 @@ internal class StoredRarEngine : ArchiveEngine {
                     val nameLength = r.next().toInt()
                     val name = body.copyOfRange(r.at, r.at + nameLength)
                     var encrypted = false
+                    var redirection = 0L
                     if (extra > 0) {
                         val records = Vints(body).apply { at = body.size - extra.toInt() }
                         while (records.at < body.size) {
                             val size = records.next()
                             val next = records.at + size.toInt()
-                            if (records.next() == 1L) encrypted = true
+                            when (records.next()) {
+                                1L -> encrypted = true
+                                5L -> redirection = records.next()
+                            }
                             records.at = next
                         }
                     }
-                    meta[LibArchive.META_SIZE] = unpacked
-                    meta[LibArchive.META_TYPE] = if (fileFlags and 1L != 0L) LibArchive.TYPE_DIR else LibArchive.TYPE_FILE
+                    meta[LibArchive.META_SIZE] = if (redirection == 0L) unpacked else -1
+                    meta[LibArchive.META_TYPE] = if (fileFlags and 1L != 0L) LibArchive.TYPE_DIR else if (redirection in 1L..3L) TYPE_LINK else LibArchive.TYPE_FILE
                     meta[LibArchive.META_ENCRYPTED] = if (encrypted) 1L else 0L
-                    startEntry(data, (compression shr 7) and 7L == 0L && !encrypted, crc)
+                    startEntry(data, (compression shr 7) and 7L == 0L && !encrypted, if (redirection == 0L) crc else -1)
                     return name
                 }
                 else -> {
@@ -292,6 +297,11 @@ internal class StoredRarEngine : ArchiveEngine {
         private fun u16(b: ByteArray, at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
 
         private fun u32(b: ByteArray, at: Int) = u16(b, at).toLong() or (u16(b, at + 2).toLong() shl 16)
+    }
+
+    private companion object {
+        /** libarchive's AE_IFLNK. */
+        const val TYPE_LINK = 0xA000L
     }
 
     private class Vints(private val b: ByteArray) {

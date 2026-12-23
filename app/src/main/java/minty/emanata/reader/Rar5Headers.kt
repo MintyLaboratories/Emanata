@@ -13,10 +13,11 @@ import java.util.zip.CRC32
 internal object Rar5Headers {
     /**
      * A file header: [name] as stored (UTF-8), the unpacked [size] (-1 unknown), whether it is a
-     * regular [file] (not a folder or a link), where its block [start]s, and the dictionary its
-     * data unpacks with ([dict] bytes; 0 for a folder or when not known).
+     * regular [file] (not a folder or a link), where its block [start]s, the dictionary its
+     * data unpacks with ([dict] bytes; 0 for a folder or when not known), and for a file stored
+     * without data, as identical to another entry or a hard link to it, that entry's name ([copyOf]).
      */
-    class Header(val name: ByteArray, val size: Long, val file: Boolean, val start: Long, val dict: Long = 0)
+    class Header(val name: ByteArray, val size: Long, val file: Boolean, val start: Long, val dict: Long = 0, val copyOf: ByteArray? = null)
 
     /** The largest dictionary libarchive unpacks with; it turns larger ones down entry by entry. */
     const val MAX_DICT_BYTES = 64L * 1024 * 1024
@@ -36,9 +37,13 @@ internal object Rar5Headers {
     private const val CRC = 0x0004L
     private const val SIZE_UNKNOWN = 0x0008L
 
-    /** Extra record types: encryption, redirection (a link). */
+    /** Extra record types: encryption, redirection (a link, or a file with another entry's contents). */
     private const val RECORD_CRYPT = 1L
     private const val RECORD_REDIR = 5L
+
+    /** Redirections to an entry of the archive whose contents the file has: a hard link, a copy. */
+    private const val REDIR_HARD_LINK = 4L
+    private const val REDIR_COPY = 5L
 
     /** The longest header read: names are at most 2 KB, extra areas small. */
     private const val MAX_HEADER_BYTES = 2L * 1024 * 1024
@@ -82,6 +87,7 @@ internal object Rar5Headers {
                     r.need() // host OS
                     val name = r.bytes(r.need())
                     var link = false
+                    var copyOf: ByteArray? = null
                     if (extraSize > 0) {
                         val records = Vints(sized, sized.size - extraSize.toInt())
                         while (records.at < sized.size) {
@@ -90,14 +96,18 @@ internal object Rar5Headers {
                             val next = records.at + recordSize.toInt()
                             when (records.need()) {
                                 RECORD_CRYPT -> throw RefusedRar("Encrypted archive")
-                                RECORD_REDIR -> link = true
+                                RECORD_REDIR -> {
+                                    val kind = records.need()
+                                    records.need() // flags
+                                    if (kind == REDIR_HARD_LINK || kind == REDIR_COPY) copyOf = records.bytes(records.need()) else link = true
+                                }
                             }
                             records.at = next
                         }
                     }
                     val folder = fileFlags and DIRECTORY != 0L
                     if (!folder && dict > MAX_DICT_BYTES) throw RefusedRar("Dictionary over 64 MiB")
-                    found += Header(name, if (fileFlags and SIZE_UNKNOWN != 0L) -1 else unpacked, !folder && !link, at, if (folder) 0 else dict)
+                    found += Header(name, if (fileFlags and SIZE_UNKNOWN != 0L) -1 else unpacked, !folder && !link, at, if (folder) 0 else dict, copyOf)
                 }
             }
             // A data area running past the end: the archive is cut short and this header is its last.

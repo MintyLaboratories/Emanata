@@ -14,14 +14,19 @@ import java.nio.ByteBuffer
 import java.util.concurrent.CancellationException
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What runs [DescreenPlan]s: [GlesDescreen] on the device; JVM tests stand in their own. */
 internal interface DescreenGpu {
-    /** Why it cannot run (no OpenGL ES 3, no float textures to draw into, turned off after failures); null while it can. */
+    /**
+     * Why it cannot run now (no OpenGL ES 3, no float textures to draw into, no context made this time,
+     * turned off after failures); null while it can. Throws [CancellationException] when interrupted.
+     */
     val unusable: String?
 
     /** The longest texture side the GPU allows. */
@@ -45,6 +50,9 @@ internal interface DescreenGpu {
 
     /** Lets go of what [prepare] made, as the page needs no run. */
     fun discard() {}
+
+    /** Lets go of the GPU memory it holds, after any page in progress; the next page makes it anew. Any thread; the default does nothing. */
+    fun release() {}
 }
 
 /** Milliseconds a page spent in each part ([QuickDescreen]): CPU screen search, then upload, passes and readback on the GPU. */
@@ -89,33 +97,32 @@ internal class AheadSlot<T : Any>(private val free: (T) -> Unit) {
 
 /**
  * [DescreenPlan]s on OpenGL ES 3.1 through an offscreen context of its own, on a thread of its own
- * that keeps it current: made at the first page, reused for every page after. Each pass draws
+ * that keeps it current: made at the first page and reused, let go of [idleReleaseMs] after the
+ * last one or when asked ([release]), as a driver may keep memory for a context that sits idle,
+ * its textures deleted; the next page makes it again, shaders included. Each pass draws
  * one triangle into its outputs (a framebuffer of up to 3 targets); textures come from a pool
  * by kind and are let go of after each page. Work goes to the GPU in groups of [GROUP] passes,
- * at most two in flight, so a cancel stops it within a group; a group the GPU has not done in
- * [WAIT_LIMIT_MS], or [FAILURES_OFF] pages failed in a row, turn it off for the process.
+ * at most two in flight, so a cancel stops it within a group; a group or a context the GPU has not
+ * done in [WAIT_LIMIT_MS], [FAILURES_OFF] pages failed in a row (one whose context could not be
+ * made again counts), or a first context that cannot be made turn it off for the process.
  */
-internal object GlesDescreen : DescreenGpu {
-    private const val TAG = "GlesDescreen"
-    private const val GROUP = 4
-    private const val WAIT_LIMIT_MS = 10_000L
-    private const val FAILURES_OFF = 3
-
-    /** How long a page may take before the caller stops waiting and turns the runner off. */
-    private const val HANG_MS = 60_000L
-
-    private val executor = Executors.newSingleThreadExecutor { r ->
+internal open class GlesRunner(private val idleReleaseMs: Long) : DescreenGpu {
+    private val executor = ScheduledThreadPoolExecutor(1) { r ->
         Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
             r.run()
         }, "descreen-gl").apply { isDaemon = true }
-    }
+    }.apply { removeOnCancelPolicy = true }
 
     @Volatile
     private var off: String? = null
-    private var failures = 0
+    private val failures = AtomicInteger()
 
-    /** GL thread state; EGL14 is touched only there (JVM tests have none), its context current on that thread for good. */
+    /** GL thread state; EGL14 is touched only there (JVM tests have none), its context current on that thread while it lasts. */
+    private var display: EGLDisplay? = null
+    private var context: EGLContext? = null
+    private var surface: EGLSurface? = null
+    private var idle: ScheduledFuture<*>? = null
     private var vao = 0
     private var fbo = 0
     private var vertex = 0
@@ -124,8 +131,12 @@ internal object GlesDescreen : DescreenGpu {
     private val sizes = IntArray(1)
     private var acc = DescreenPlan.Format.RGBA16F
 
+    /** True while the context is there, false once the first could not be made; null before one is made and after it was let go of. */
     @Volatile
     private var ready: Boolean? = null
+
+    /** True once a context was made: one that cannot be made later may be again. GL thread. */
+    private var worked = false
 
     /** Debug checks: nanoseconds by program, each pass finished before the next (slower in all). */
     @Volatile
@@ -154,23 +165,62 @@ internal object GlesDescreen : DescreenGpu {
         get() {
             if (heldOff) return "held off"
             off?.let { return it }
-            if (ready == null) {
-                try {
-                    executor.submit(Callable { setup() }).get(WAIT_LIMIT_MS, TimeUnit.MILLISECONDS)
-                } catch (e: Exception) {
-                    off = "setup: ${e.cause ?: e}"
-                }
+            if (ready != null) return off
+            return try {
+                executor.submit(Callable { setup() }).get(WAIT_LIMIT_MS, TimeUnit.MILLISECONDS)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                throw CancellationException("descreen interrupted")
+            } catch (e: Exception) {
+                "setup: ${e.cause ?: e}".also { off = it }
             }
-            return off
         }
+
+    /** Counts a failed page; [FAILURES_OFF] in a row turn the runner off. */
+    private fun failed(why: Any?) {
+        val n = failures.incrementAndGet()
+        if (n >= FAILURES_OFF) off = "failed $n pages in a row: $why"
+    }
 
     override val maxSide: Int get() = sizes[0]
 
     override val accumulator: DescreenPlan.Format get() = acc
 
-    /** Makes the context, once; sets [off] when it cannot. GL thread. */
-    private fun setup() {
-        if (ready != null) return
+    override fun release() {
+        if (ready == true) executor.execute(::letGo)
+    }
+
+    /** Lets go of the context, with all it holds, [idleReleaseMs] from now unless called again before. GL thread. */
+    private fun releaseWhenIdle() {
+        idle?.cancel(false)
+        idle = executor.schedule(::letGo, idleReleaseMs, TimeUnit.MILLISECONDS)
+    }
+
+    /** Destroys the context: its shaders, framebuffer and vertex array go with it. GL thread. */
+    private fun letGo() {
+        idle?.cancel(false)
+        if (ready != true) return
+        ready = null
+        prepared.drop()
+        trim()
+        programs.clear()
+        // Each error is asked for at once: the next call replaces it.
+        val errors = ArrayList<String>()
+        fun tell(call: String, ok: Boolean) {
+            if (!ok) errors += "$call 0x${EGL14.eglGetError().toString(16)}"
+        }
+        // A context left current is destroyed only once it no longer is, though its destroy succeeds.
+        tell("eglMakeCurrent", EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT))
+        if (surface != EGL14.EGL_NO_SURFACE) tell("eglDestroySurface", EGL14.eglDestroySurface(display, surface))
+        tell("eglDestroyContext", EGL14.eglDestroyContext(display, context))
+        surface = null
+        context = null
+        if (errors.isEmpty()) Log.i(TAG, "let go of") else Log.w(TAG, "not let go of: ${errors.joinToString()}")
+    }
+
+    /** Makes the context when there is none; why it could not, else null. The first one not made sets [off], a later one counts as a failed page. GL thread. */
+    private fun setup(): String? {
+        if (ready != null) return off
         ready = false
         var display: EGLDisplay? = null
         var context: EGLContext? = null
@@ -214,17 +264,30 @@ internal object GlesDescreen : DescreenGpu {
             fbo = ids[0]
             vertex = shader(GLES30.GL_VERTEX_SHADER, DescreenShaders.VERTEX, "vertex")
             check(GLES30.glGetError() == GLES30.GL_NO_ERROR) { "GL error in setup" }
+            this.display = display
+            this.context = context
+            this.surface = surface
             Log.i(TAG, "ready: ${GLES30.glGetString(GLES30.GL_VERSION)}, max side ${sizes[0]}, accumulator $acc${if (low) ", low priority" else ""}")
             ready = true
+            worked = true
+            releaseWhenIdle()
+            return null
         } catch (e: Exception) {
-            off = e.message ?: e.toString()
-            Log.w(TAG, "unusable: $off")
+            val why = e.message ?: e.toString()
+            Log.w(TAG, "unusable: $why")
             // Nothing will run on what was made: let it go (the display stays initialized for the app's other users).
             if (display != null && display != EGL14.EGL_NO_DISPLAY) {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
                 if (context != null && context != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, context)
                 if (surface != null && surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
             }
+            if (worked) {
+                ready = null
+                failed(why)
+            } else {
+                off = why
+            }
+            return why
         }
     }
 
@@ -296,8 +359,11 @@ internal object GlesDescreen : DescreenGpu {
     private val prepared = AheadSlot<Prepared> { p -> p.textures.values.forEach { free(it) } }
 
     override fun prepare(rgba: ByteBuffer, width: Int, height: Int) {
-        if (unusable != null || width > maxSide || height > maxSide) return
+        // No context made for it: the run makes one, or counts that it could not.
+        if (heldOff || off != null || ready != true || width > maxSide || height > maxSide) return
         executor.execute {
+            // Let go of since the check above: the run makes it again.
+            if (ready != true) return@execute
             val textures = HashMap<Int, Int>()
             try {
                 prepared.drop()
@@ -313,11 +379,17 @@ internal object GlesDescreen : DescreenGpu {
                 Log.w(TAG, "prepare: $e")
                 textures.values.forEach { free(it) }
             }
+            releaseWhenIdle()
         }
     }
 
     override fun discard() {
-        if (ready == true) executor.execute { prepared.drop(); trim() }
+        if (ready == true) executor.execute {
+            if (ready != true) return@execute
+            prepared.drop()
+            trim()
+            releaseWhenIdle()
+        }
     }
 
     override fun run(tiles: List<DescreenPlan.Tile>, rgba: ByteBuffer, out: ByteBuffer, width: Int, height: Int, canceled: () -> Boolean, split: DescreenSplit?): Boolean {
@@ -346,7 +418,7 @@ internal object GlesDescreen : DescreenGpu {
                 val cause = e.cause
                 if (cause is CancellationException) throw cause
                 Log.w(TAG, "page failed: $cause")
-                if (++failures >= FAILURES_OFF) off = "failed $failures pages in a row: $cause"
+                failed(cause)
                 return false
             }
         }
@@ -354,6 +426,8 @@ internal object GlesDescreen : DescreenGpu {
 
     /** GL thread: runs [tiles]; throws [CancellationException] once [canceled]. */
     private fun runNow(tiles: List<DescreenPlan.Tile>, rgba: ByteBuffer, out: ByteBuffer, width: Int, canceled: () -> Boolean, split: DescreenSplit?): Boolean {
+        // Let go of since the caller checked: made again.
+        if (setup() != null) return false
         val textures = HashMap<Int, Int>()
         val fences = ArrayDeque<Long>()
         try {
@@ -408,13 +482,14 @@ internal object GlesDescreen : DescreenGpu {
                 split?.let { it.readback += t1 - t0 }
                 for (id in textures.keys.toList()) textures.remove(id)?.let { free(it) }
             }
-            failures = 0
+            failures.set(0)
             return true
         } finally {
             for (f in fences) GLES30.glDeleteSync(f)
             for (tex in textures.values) free(tex)
             trim()
             while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit
+            releaseWhenIdle()
         }
     }
 
@@ -600,8 +675,21 @@ internal object GlesDescreen : DescreenGpu {
         pool.clear()
     }
 
-    private val DRAW_BUFFERS = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_COLOR_ATTACHMENT1, GLES30.GL_COLOR_ATTACHMENT2)
-    private const val EGL_OPENGL_ES3_BIT = 0x40
-    private const val EGL_CONTEXT_PRIORITY_LEVEL_IMG = 0x3100
-    private const val EGL_CONTEXT_PRIORITY_LOW_IMG = 0x3103
+    private companion object {
+        const val TAG = "GlesDescreen"
+        const val GROUP = 4
+        const val WAIT_LIMIT_MS = 10_000L
+        const val FAILURES_OFF = 3
+
+        /** How long a page may take before the caller stops waiting and turns the runner off. */
+        const val HANG_MS = 60_000L
+
+        val DRAW_BUFFERS = intArrayOf(GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_COLOR_ATTACHMENT1, GLES30.GL_COLOR_ATTACHMENT2)
+        const val EGL_OPENGL_ES3_BIT = 0x40
+        const val EGL_CONTEXT_PRIORITY_LEVEL_IMG = 0x3100
+        const val EGL_CONTEXT_PRIORITY_LOW_IMG = 0x3103
+    }
 }
+
+/** The app's one [GlesRunner]; its context goes after a minute without a page, as the GPU resampler's buffers do. */
+internal object GlesDescreen : GlesRunner(idleReleaseMs = 60_000L)

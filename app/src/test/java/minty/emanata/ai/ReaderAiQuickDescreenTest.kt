@@ -5,11 +5,16 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import minty.emanata.data.BookId
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
+import minty.emanata.testing.Waits
+import minty.emanata.testing.awaitJob
+import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -24,8 +29,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.Collections
 import java.util.concurrent.CancellationException
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 
 /**
@@ -51,6 +59,15 @@ class ReaderAiQuickDescreenTest {
         var fail = false
         val runs = ArrayList<List<DescreenPlan.Tile>>()
 
+        @Volatile
+        var releases = 0
+
+        /** Runs in the middle of a page. */
+        var during: () -> Unit = {}
+
+        /** The page's end and each release, as they come. */
+        val ended: MutableList<String> = Collections.synchronizedList(ArrayList())
+
         override val unusable: String? get() = unusableBecause
         override val maxSide: Int get() = 4096
         override val accumulator get() = DescreenPlan.Format.RGBA32F
@@ -60,10 +77,17 @@ class ReaderAiQuickDescreenTest {
         ): Boolean {
             if (canceled()) throw CancellationException()
             runs += tiles
+            during()
+            ended += "page"
             if (fail) return false
             out.rewind()
             repeat(width * height) { out.put(GRAY.toByte()).put(GRAY.toByte()).put(GRAY.toByte()).put(-1) }
             return true
+        }
+
+        override fun release() {
+            releases++
+            ended += "release"
         }
 
         /** The period of the first screen the last run planned for, from its passes. */
@@ -157,6 +181,28 @@ class ReaderAiQuickDescreenTest {
         val done = ai.enhance(Book(page, w, h), 0, Target(w * 2 / 3, h * 2 / 3), w * 2 / 3, h * 2 / 3) { false } as AiOutcome.Done
         assertEquals(listOf(4.76f), gpu.periods.map { if (abs(it - 4.76f) < 0.2f) 4.76f else it })
         assertEquals(GRAY, Color.red(done.bitmap.getPixel(w / 3, h / 2)))
+    }
+
+    @Test
+    fun closingTheReaderLetsGoOfTheGpuAfterItsPages() {
+        val started = CountDownLatch(1)
+        val gate = CountDownLatch(1)
+        gpu.during = {
+            started.countDown()
+            gate.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+        }
+        // On the AI thread, as the reader's pages.
+        val page = CoroutineScope(ai.worker).launch { enhance(screened) }
+        try {
+            assertTrue(started.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            ai.close()
+            assertEquals("a page is in progress", 0, gpu.releases)
+        } finally {
+            gate.countDown()
+        }
+        awaitJob("the page", page)
+        awaitUntil("the release") { gpu.releases > 0 }
+        assertEquals(listOf("page", "release"), gpu.ended)
     }
 
     @Test

@@ -6,6 +6,7 @@ import android.content.pm.ApplicationInfo
 import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatDelegate
 import kotlinx.coroutines.runBlocking
+import minty.emanata.ai.GlesDescreen
 import minty.emanata.ai.ModelImports
 import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
@@ -104,14 +105,14 @@ class App : Application() {
 
     /**
      * Share reads keep only their latest run once memory runs low, or the app is in the
-     * background list; the GPU resampler frees its buffers then and once the UI hides (from
-     * API 34 on, only UI_HIDDEN and BACKGROUND arrive); AI models held for the next reader close.
+     * background list; the GPU resampler and the descreen free their GPU memory then and once the
+     * UI hides (from API 34 on, only UI_HIDDEN and BACKGROUND arrive); AI models held for the next reader close.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         @Suppress("DEPRECATION")
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) RemoteChannel.trim()
-        NativeResampler.onTrimMemory(level)
+        if (NativeResampler.onTrimMemory(level)) GlesDescreen.release()
         ReaderAi.onTrimMemory(level)
     }
 

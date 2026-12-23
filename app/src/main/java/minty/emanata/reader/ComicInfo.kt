@@ -2,6 +2,7 @@ package minty.emanata.reader
 
 import minty.emanata.meta.ComicInfoWriter
 import minty.emanata.meta.EmanataData
+import minty.emanata.util.Sax
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
@@ -11,7 +12,6 @@ import java.io.InputStream
 import java.io.StringReader
 import java.nio.charset.Charset
 import java.util.Locale
-import javax.xml.parsers.SAXParserFactory
 
 /**
  * The parts of a book's ComicInfo.xml the app uses. Element names are matched
@@ -27,7 +27,7 @@ data class ComicInfo(
     /** Pages as ComicInfo counts them; 0 when absent. */
     val pageCount: Int = 0,
     val pages: List<Page> = emptyList(),
-    /** Every field of the root with a value, named as in the file, in file order. */
+    /** Every field of the root with a value, named as in the file but for the root's own prefix, in file order. */
     val fields: List<Pair<String, String>> = emptyList(),
     /** Emanata's own data ([EmanataData]): the first such element read to its end, found by its namespace; null without one. */
     val emanata: EmanataData? = null
@@ -99,17 +99,7 @@ data class ComicInfo(
         fun parse(xml: String): ComicInfo {
             val handler = Handler()
             try {
-                val factory = SAXParserFactory.newInstance()
-                // Never fetch anything a document points to.
-                for (feature in listOf(
-                    "http://xml.org/sax/features/external-general-entities",
-                    "http://xml.org/sax/features/external-parameter-entities",
-                    "http://apache.org/xml/features/nonvalidating/load-external-dtd"
-                )) runCatching { factory.setFeature(feature, false) }
-                val reader = factory.newSAXParser().xmlReader
-                reader.contentHandler = handler
-                reader.setEntityResolver { _, _ -> InputSource(StringReader("")) }
-                reader.parse(InputSource(StringReader(xml.trimStart('\uFEFF'))))
+                Sax.parse(InputSource(StringReader(xml.trimStart('\uFEFF'))), handler, namespaces = false)
             } catch (e: SAXException) {
                 // Lenient: keep what came before the error.
             } catch (e: Exception) {
@@ -183,6 +173,9 @@ data class ComicInfo(
             )
         }
 
+        /** The prefix of element name [qualified] with its colon; "" without one. */
+        internal fun prefixOf(qualified: String): String = qualified.substring(0, qualified.indexOf(':') + 1)
+
         /** At most [max] bytes of [input]. */
         private fun readUpTo(input: InputStream, max: Int): ByteArray {
             val out = ByteArrayOutputStream()
@@ -204,9 +197,12 @@ data class ComicInfo(
     }
 
     /**
-     * Collects fields and pages. The parse is not namespace-aware, so a document whose prefixes
-     * are not declared still reads; namespaces are resolved here, only to find Emanata's element
-     * by its URI ([EmanataData.NAMESPACE]) whatever its prefix or place.
+     * Collects fields and pages, named as in the file less the root's own prefix. The parse is not
+     * namespace-aware, so a document whose prefixes are not declared still reads; namespaces are
+     * resolved here, only to find Emanata's element by its URI ([EmanataData.NAMESPACE]) whatever
+     * its prefix or place.
+     * Declarations are taken as attributes or from [startPrefixMapping], so a namespace-aware
+     * parser gives the same.
      */
     private class Handler : DefaultHandler() {
         private val text = StringBuilder()
@@ -215,21 +211,34 @@ data class ComicInfo(
         private val pages = ArrayList<Page>()
         private var depth = 0
 
+        /** The root's prefix with its colon; "" without one. */
+        private var rootPrefix = ""
+
         /** The namespaces each open element declares (prefix, "" for the default, to URI); null where it declares none. */
         private val scopes = ArrayList<Map<String, String>?>()
+
+        /** The declarations of the element about to start, from a namespace-aware parser. */
+        private val declared = LinkedHashMap<String, String>()
 
         /** Emanata's element being read, and its depth; then what it held once closed. */
         private var emanata: EmanataData.Builder? = null
         private var emanataDepth = 0
         private var emanataRead: EmanataData? = null
 
+        override fun startPrefixMapping(prefix: String?, uri: String?) {
+            declared[prefix.orEmpty()] = uri.orEmpty()
+        }
+
         override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes) {
             depth++
             text.setLength(0)
             val qualified = qName?.takeIf { it.isNotEmpty() } ?: localName.orEmpty()
-            val all = (0 until attributes.length).map { i ->
+            if (depth == 1) rootPrefix = prefixOf(qualified)
+            val named = (0 until attributes.length).map { i ->
                 (attributes.getQName(i)?.takeIf { it.isNotEmpty() } ?: attributes.getLocalName(i).orEmpty()) to attributes.getValue(i)
             }
+            val all = declared.map { (prefix, uri) -> (if (prefix.isEmpty()) "xmlns" else "xmlns:$prefix") to uri }.filter { d -> named.none { it.first == d.first } } + named
+            declared.clear()
             scopes += all.filter { (k, _) -> k == "xmlns" || k.startsWith("xmlns:") }
                 .takeIf { it.isNotEmpty() }?.associate { (k, v) -> k.substringAfter(':', "") to v }
             val local = qualified.substringAfter(':')
@@ -246,8 +255,7 @@ data class ComicInfo(
                 }
                 return
             }
-            val name = (localName?.takeIf { it.isNotEmpty() } ?: qName ?: "").lowercase(Locale.ROOT)
-            if (name == "page") Page.of(all)?.let { pages += it }
+            if (qualified.removePrefix(rootPrefix).equals("Page", ignoreCase = true)) Page.of(all)?.let { pages += it }
         }
 
         /** The URI prefix of [qualified] stands for, by the declarations in scope; null when none declares it. */
@@ -265,7 +273,7 @@ data class ComicInfo(
             }
             // Only the root's own children are fields.
             if (depth == 2) {
-                val named = localName?.takeIf { it.isNotEmpty() } ?: qName ?: ""
+                val named = (qName?.takeIf { it.isNotEmpty() } ?: localName.orEmpty()).removePrefix(rootPrefix)
                 val value = text.toString().trim()
                 if (value.isNotEmpty() && values.putIfAbsent(named.lowercase(Locale.ROOT), value) == null) fields += named to value
             }

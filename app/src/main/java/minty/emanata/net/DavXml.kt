@@ -1,14 +1,13 @@
 package minty.emanata.net
 
+import minty.emanata.util.Sax
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
 import org.xml.sax.helpers.DefaultHandler
 import java.io.InputStream
-import java.io.StringReader
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import javax.xml.parsers.SAXParserFactory
 
 /** The WebDAV XML the app sends and reads: PROPFIND bodies and their multi-status answers. */
 object DavXml {
@@ -37,18 +36,7 @@ object DavXml {
     /** The resources a multi-status document lists, leaving out ones answered with an error status. */
     fun parse(input: InputStream): List<Entry> {
         val handler = Handler()
-        val factory = SAXParserFactory.newInstance()
-        factory.isNamespaceAware = true
-        // Never fetch anything a document points to.
-        for (feature in listOf(
-            "http://xml.org/sax/features/external-general-entities",
-            "http://xml.org/sax/features/external-parameter-entities",
-            "http://apache.org/xml/features/nonvalidating/load-external-dtd"
-        )) runCatching { factory.setFeature(feature, false) }
-        val reader = factory.newSAXParser().xmlReader
-        reader.contentHandler = handler
-        reader.setEntityResolver { _, _ -> InputSource(StringReader("")) }
-        reader.parse(InputSource(input))
+        Sax.parse(InputSource(input), handler, namespaces = true)
         return handler.entries
     }
 

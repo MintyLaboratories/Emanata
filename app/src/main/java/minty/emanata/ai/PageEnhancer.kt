@@ -941,11 +941,12 @@ class ReaderAi internal constructor(
         else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) releaseModels()
     }
 
-    /** Lets the models go for good ([releaseModels]), after any page in progress, also one opening now; none opens after. */
+    /** Lets the models go for good ([releaseModels]), and the descreen's GPU memory, after any page in progress, also one opening now; none opens after. */
     override fun close() {
         closed = true
         synchronized(unwritten) { unwritten.clear() }
         releaseModels()
+        afterWork(descreen::release)
     }
 
     companion object {

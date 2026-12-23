@@ -459,7 +459,7 @@ When pages are turned faster than AI finishes them, a bar at the bottom says so 
 
 ### Suggested AI models
 
-With AI processing on, a book of low-quality JPEG pages that nothing cleans up yet opens with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-ai-models).
+With AI processing on, a book of low-quality JPEG pages that nothing cleans up yet opens by default with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-ai-models).
 
 ### Overflow menu
 

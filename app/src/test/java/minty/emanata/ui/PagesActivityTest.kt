@@ -1,0 +1,60 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.content.Intent
+import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.R
+import minty.emanata.testing.idleUntil
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/** The Pages grid opens at the page being read and keeps its place when made anew. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PagesActivityTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private fun PagesActivity.grid(): RecyclerView = findViewById(R.id.pages_recycler)
+
+    private fun PagesActivity.first(): Int = (grid().layoutManager as GridLayoutManager).findFirstVisibleItemPosition()
+
+    private fun PagesActivity.awaitPages() = idleUntil("the pages laid out") { grid().adapter != null && first() >= 0 }
+
+    @Test
+    fun turningTheDeviceKeepsTheGridWhereItWasScrolled() {
+        val book = File(tmp.root, "long.cbz")
+        ZipOutputStream(book.outputStream()).use { zip ->
+            repeat(200) {
+                zip.putNextEntry(ZipEntry("p%03d.png".format(it)))
+                zip.write(byteArrayOf(0))
+                zip.closeEntry()
+            }
+        }
+        val intent = Intent(ApplicationProvider.getApplicationContext<Application>(), PagesActivity::class.java)
+            .putExtra(PagesActivity.EXTRA_PATH, book.absolutePath)
+            .putExtra(PagesActivity.EXTRA_PAGE, 60)
+        val controller = Robolectric.buildActivity(PagesActivity::class.java, intent).setup()
+        controller.get().awaitPages()
+        assertTrue("${controller.get().first()}", controller.get().first() in 30..60)
+        controller.get().grid().scrollToPosition(140)
+        idleUntil("scrolled") { controller.get().first() > 100 }
+        val before = controller.get().first()
+        controller.recreate()
+        controller.get().awaitPages()
+        assertTrue("$before, then ${controller.get().first()}", controller.get().first() in before - 5..before + 5)
+        controller.pause().stop().destroy()
+    }
+}

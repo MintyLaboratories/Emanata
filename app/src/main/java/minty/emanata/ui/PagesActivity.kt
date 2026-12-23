@@ -80,7 +80,8 @@ class PagesActivity : ThemedActivity() {
                 }
                 adapter = a
                 recycler.adapter = a
-                if (current > 0) recycler.scrollToPosition(current)
+                // Made anew, the grid goes back to where it was scrolled by itself.
+                if (savedInstanceState == null && current > 0) recycler.scrollToPosition(current)
             }.onFailure {
                 Toast.makeText(this@PagesActivity, R.string.error_open, Toast.LENGTH_SHORT).show()
                 finish()

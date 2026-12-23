@@ -11,6 +11,7 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.ScrollView
 import androidx.appcompat.app.AlertDialog
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.preference.PreferenceManager
@@ -847,5 +848,23 @@ class ListActivitySearchTest {
         idleUntil("the icons asked for") { !SiteIconViews.busy }
         val hosts = synchronized(asked) { asked.toList() }
         assertTrue(hosts.toString(), hosts.containsAll(listOf("a.example", "c.example", "icons.duckduckgo.com")))
+    }
+
+    @Test
+    fun aListOfSitesTallerThanTheScreenScrolls() {
+        val many = List(40) { SearchSite("Site $it", "https://s$it.example/?q={q}") }
+        prefs.searchSites = SearchSites(many)
+        val activity = launch()
+        activity.openSearch()
+        activity.searchPicker!!.performClick()
+        activity.settle()
+        val rows = activity.searchTargets!!
+        assertEquals(41, rows.childCount)
+        val scroll = rows.parent as ScrollView
+        val screen = activity.window.decorView.height
+        assertTrue("taller than the screen", rows.height > screen)
+        assertTrue("${scroll.height} of $screen", scroll.height in 1..screen)
+        activity.pick(many.last())
+        assertEquals(many.last(), activity.searchSite)
     }
 }

@@ -403,7 +403,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private var searchPopup: PopupWindow? = null
 
     /** The rows of [searchPopup], while shown. */
-    internal val searchTargets: ViewGroup? get() = searchPopup?.contentView as? ViewGroup
+    internal val searchTargets: ViewGroup? get() = searchPopup?.contentView?.findViewById(R.id.search_targets)
     private var deepJob: Job? = null
     private var deepResults: List<BookEntry>? = null
 
@@ -2992,7 +2992,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun canCopy(entry: BookEntry): Boolean = isItem(entry) && Remotes.hasFile(entry.path)
 
     /**
-     * True when [entry] can be copied: a file or folder on the device or a share, listed in
+     * True when [entry] is a file or folder on the device or a share, listed in
      * Browse, Favorites or History, never a location itself.
      */
     private fun isItem(entry: BookEntry): Boolean {
@@ -3742,10 +3742,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val site = searchSite
         picker.setImageDrawable(WebSearch.iconOf(this, WebSearch.Target(site)))
         picker.imageTintList = if (site == null) ColorStateList.valueOf(MaterialColors.getColor(picker, com.google.android.material.R.attr.colorOnSurfaceVariant)) else null
-        searchPopup?.contentView?.let { box -> (0 until (box as ViewGroup).childCount).forEach { WebSearch.icon(box.getChildAt(it)) } }
+        searchTargets?.let { box -> (0 until box.childCount).forEach { WebSearch.icon(box.getChildAt(it)) } }
     }
 
-    /** Lists where to search below [anchor]: Files, then each enabled site with its icon (loaded now); a tap picks one. */
+    /** Lists where to search below [anchor]: Files, then each enabled site with its icon (loaded now); a tap picks one. A list taller than the room below scrolls. */
     private fun showSearchTargets(anchor: View) {
         searchPopup?.dismiss()
         val pad = resources.getDimensionPixelSize(R.dimen.space_2)
@@ -3761,7 +3761,12 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             popup.dismiss()
             searchIn(target.site)
         }
-        popup = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+        val at = IntArray(2).also(anchor::getLocationInWindow)
+        // The keyboard goes as the list opens; the navigation bar stays.
+        val bar = ViewCompat.getRootWindowInsets(anchor)?.getInsets(WindowInsetsCompat.Type.systemBars())?.bottom ?: 0
+        val room = (anchor.rootView.height - at[1] - anchor.height - bar).coerceAtLeast(anchor.height)
+        popup = PopupWindow(ScrollView(this).apply { addView(box) }, ViewGroup.LayoutParams.WRAP_CONTENT, minOf(box.measuredHeight, room), true)
         popup.setBackgroundDrawable(
             MaterialShapeDrawable().apply {
                 fillColor = ColorStateList.valueOf(MaterialColors.getColor(anchor, com.google.android.material.R.attr.colorSurfaceContainerHigh))

@@ -371,6 +371,34 @@ class FileJobsUpscaleTest {
     }
 
     @Test
+    fun aBookMovedOrDeletedMeanwhileIsNotBroughtBack() {
+        for (name in listOf("Gone.cbz", "Gone.cb7")) for (moved in listOf(true, false)) {
+            val book = if (name.endsWith("7")) sevenZip(name, 2) else zip(name, 2)
+            val old = ref(book)
+            library.setFavorite(old, true)
+            val away = File(tmp.newFolder(), name)
+            OpenBooks.opened(book.absolutePath)
+            val run = Running()
+            var outcome: FileWork.Outcome? = null
+            val working = thread { outcome = upscale(book, inPlace = true, p = run) }
+            try {
+                awaitUntil("the wait for the reader") { FileWork.Pause.BOOK_OPEN in run.pauses }
+                if (moved) book.copyTo(away)
+                assertTrue(book.delete())
+            } finally {
+                OpenBooks.closed(book.absolutePath)
+            }
+            working.join(20_000)
+            assertEquals(FileProblem.Kind.GONE, ((outcome as FileWork.Outcome.Failed).error as FileProblem).kind)
+            assertTrue("no new file", tmp.root.listFiles()!!.none { it.isFile })
+            assertTrue("its data stays its own", library.isFavorite(old.id))
+            assertTrue(jobs.handovers.entries().isEmpty())
+            noneLeftBehind()
+            UpscaledPages.clear(UpscaledPages.dirIn(context.cacheDir))
+        }
+    }
+
+    @Test
     fun aNameTakenMeanwhileIsNeverWrittenOver() {
         val book = zip("Name.cbz", 2)
         val there = File(tmp.root, "Name (upscaled).cbz")

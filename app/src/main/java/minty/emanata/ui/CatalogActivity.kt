@@ -312,9 +312,9 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         }
     }
 
-    /** Over a list shown as it was kept, says why it could not be listed again. */
+    /** Over a list shown as it was, says why it could not be listed again; that its rest could not be, its foot says. */
     private fun renderNote(level: CatalogModel.Level) {
-        val failure = level.failure?.takeIf { !level.entries.isNullOrEmpty() && !level.hasMore }
+        val failure = level.failure?.takeIf { !level.entries.isNullOrEmpty() && !level.restFailed }
         if (failure == null) {
             note?.dismiss()
             note = null

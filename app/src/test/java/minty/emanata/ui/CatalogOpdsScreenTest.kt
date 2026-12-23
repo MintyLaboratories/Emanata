@@ -282,6 +282,54 @@ class CatalogOpdsScreenTest {
 
     private fun comic(i: Int) = server.book("urn:$i", "Book $i", server.stream("/p/{pageNumber}"))
 
+    /** Serves a list at [path], a page after another, each of the entries [pages] gives it. */
+    private fun pages(path: String, vararg pages: String) = web.on("books.example", "/opds$path") { r ->
+        val p = r.requestUrl!!.queryParameter("p")?.toInt() ?: 0
+        val next = if (p < pages.lastIndex) """<link rel="next" href="/opds$path?p=${p + 1}"/>""" else ""
+        MockResponse().setBody(server.document("Mixed", pages[p], next))
+    }
+
+    private fun foot() = (grid.adapter as CatalogAdapter).currentList.lastOrNull()?.foot
+
+    @Test
+    fun aRefreshThatFailsSaysSoInAListThatGoesOn() {
+        pages("/long", (1..60).joinToString("") { comic(it) }, comic(61))
+        server.feed("", "Books", server.place("Long", "/long"))
+        add()
+        launch()
+        tap("Long")
+        assertEquals(60, titles().size)
+        web.status("books.example", "/opds/long", 503)
+        fun note() = screen.window.decorView.findViewById<TextView>(com.google.android.material.R.id.snackbar_text)?.text?.toString()
+        assertNull(note())
+        shadowOf(screen).clickMenuItem(R.id.menu_catalog_refresh)
+        settle()
+        assertEquals("Books isn't reachable", note())
+        assertEquals("the old list stays", 60, titles().size)
+        // Its Retry asks for the list again, not for the rest.
+        pages("/long", comic(1) + comic(2))
+        screen.window.decorView.findViewById<View>(com.google.android.material.R.id.snackbar_action).performClick()
+        idleUntil("the list as it is now") { titles() == listOf("Book 1", "Book 2") }
+        assertNull(foot())
+    }
+
+    @Test
+    fun aRestThatFailsIsToldByTheFootAlone() {
+        web.on("books.example", "/opds/long") { r ->
+            if (r.requestUrl!!.queryParameter("p") != null) MockResponse().setResponseCode(503)
+            else MockResponse().setBody(server.document("Mixed", comic(1), """<link rel="next" href="/opds/long?p=1"/>"""))
+        }
+        server.feed("", "Books", server.place("Long", "/long"))
+        add()
+        launch()
+        tap("Long")
+        idleUntil("its foot") { foot() == CatalogAdapter.Foot.FAILED }
+        assertNull(screen.window.decorView.findViewById<View>(com.google.android.material.R.id.snackbar_text))
+        pages("/long", comic(1), comic(2))
+        grid.findViewHolderForAdapterPosition(1)!!.itemView.findViewById<View>(R.id.catalog_more_retry).performClick()
+        idleUntil("the rest") { titles() == listOf("Book 1", "Book 2") }
+    }
+
     private fun search(): MenuItem = screen.findViewById<Toolbar>(R.id.catalog_toolbar).menu.findItem(R.id.menu_catalog_search)
 
     /** What the search field holds; null while it is closed. */

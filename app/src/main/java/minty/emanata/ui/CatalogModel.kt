@@ -67,6 +67,12 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         var failure: Throwable? = null
             internal set
 
+        /** True when the next [retry] is for the rest of the list, not for all of it. */
+        internal var forRest = false
+
+        /** True when the rest of the list could not be had. */
+        val restFailed: Boolean get() = failure != null && hasMore && forRest
+
         /** What is typed in its search field, and where it is scrolled to. */
         var typed = ""
         var scroll: Parcelable? = null
@@ -196,10 +202,10 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         if (level.entries == null && !level.loading && level.failure == null) load(level)
     }
 
-    /** Asks the network again after a failure: for the rest of the list when part of it is there. */
+    /** Asks the network again for what failed, all of the list or its rest. */
     fun retry() {
         Remotes.retry(share)
-        load(top, more = top.entries != null && top.hasMore)
+        load(top, more = top.forRest && top.hasMore)
     }
 
     /** Lists the level shown from its start again. */
@@ -280,6 +286,7 @@ class CatalogModel(private val state: SavedStateHandle) : ViewModel() {
         level.job?.cancel()
         level.loading = true
         level.failure = null
+        level.forRest = more
         changed()
         level.job = viewModelScope.launch {
             var opened = false

@@ -188,6 +188,15 @@ sealed interface Oversize {
 
     /** [model], a 2x upscaler; its output too is reduced to the cap where it would pass it. */
     data class TwoX(val model: AiModel) : Oversize
+
+    companion object {
+        /** What [prefs]' fallback setting of [kind]'s default chain names; [Skip] for a 2x model that is not [usable], or no longer there. */
+        fun of(prefs: Prefs, kind: ChainKind, usable: (AiModel) -> Boolean = { true }): Oversize = when (val v = prefs.aiFallback(kind)) {
+            Prefs.AI_NONE -> Skip
+            Prefs.AI_FALLBACK_MAIN -> Main
+            else -> Models.byId(v)?.takeIf { it.step == AiStep.UPSCALE && it.scale == 2 && usable(it) }?.let(::TwoX) ?: Skip
+        }
+    }
 }
 
 /**

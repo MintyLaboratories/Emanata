@@ -71,7 +71,9 @@ internal class JobAi(
         /** The app's models for one job; [close] it with the job. */
         fun of(context: Context): PageUpscaler {
             val app = context.applicationContext
-            val job = JobAi(ReaderAi.forJob(app) { THREAD.later(it) }, THREAD, AiTurns.shared, AiConditions.gate(app), AiConditions.saving(app))
+            // One gate for both: the system answers a headroom reading too soon after another with none.
+            val gate = AiConditions.gate(app)
+            val job = JobAi(ReaderAi.forJob(app, gate) { THREAD.later(it) }, THREAD, AiTurns.shared, gate, AiConditions.saving(app))
             synchronized(this) { current = job }
             return job
         }

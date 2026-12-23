@@ -332,12 +332,7 @@ class ReaderAi internal constructor(
      * choice that fits: its chain kind's fallback setting ([Prefs.aiFallback]); a 2x model not
      * downloaded whose download is [blocked], or no longer there, as none.
      */
-    internal fun oversizeOf(book: String?): Oversize = when (val v = prefs.aiFallback(kindOf(book))) {
-        Prefs.AI_NONE -> Oversize.Skip
-        Prefs.AI_FALLBACK_MAIN -> Oversize.Main
-        else -> Models.byId(v)?.takeIf { it.step == AiStep.UPSCALE && it.scale == 2 && (!blocked(it) || models.installed(it)) }
-            ?.let { Oversize.TwoX(it) } ?: Oversize.Skip
-    }
+    internal fun oversizeOf(book: String?): Oversize = Oversize.of(prefs, kindOf(book)) { !blocked(it) || models.installed(it) }
 
     /** [chain], the chain of the book keyed [book], as the step decisions see it: with its fallback ([oversizeOf]) and 2x choices not [blocked]. */
     private fun modelsOf(book: String?, chain: List<AiModel>): List<ChainModel> {
@@ -498,17 +493,19 @@ class ReaderAi internal constructor(
     ): AiOutcome {
         val t0 = SystemClock.elapsedRealtime()
         var started = false
+        var first = false
         val judged = Judgment()
         val outcome = try {
             enhanceNow(source, index, target, width, height, held, canceled, judged, detailBytes, remake) {
                 if (!started) {
                     started = true
                     models()
+                    first = true
                     turns.began(canceled)
                 }
             }
         } finally {
-            if (started) turns.ended()
+            if (first) turns.ended()
         }
         noteOf(chainFor(source.bookKey), judged, outcome)?.let { notes[placeOf(source, index)] = it }
         val ms = SystemClock.elapsedRealtime() - t0
@@ -1317,11 +1314,11 @@ class ReaderAi internal constructor(
             )
         }
 
-        /** The AI models in [context] for a job on a whole book ([upscale]), all on [thread]: none held for a reader, none downloaded, its pages kept nowhere. */
-        internal fun forJob(context: Context, thread: Executor): ReaderAi {
+        /** The AI models in [context] for a job on a whole book ([upscale]), all on [thread], stopped by [gate]: none held for a reader, none downloaded, its pages kept nowhere. */
+        internal fun forJob(context: Context, gate: () -> Fallback?, thread: Executor): ReaderAi {
             val app = context.applicationContext
             return ReaderAi(
-                Prefs(app), { null }, ModelStore.of(app), ProcessedStore(ProcessedStore.dirIn(app.cacheDir)), LibNcnn, AiConditions.gate(app), {},
+                Prefs(app), { null }, ModelStore.of(app), ProcessedStore(ProcessedStore.dirIn(app.cacheDir)), LibNcnn, gate, {},
                 memory = { ModelMemory.of(app) }, programs = programsIn(app), tiles = TileChoices(TileChoices.dirIn(app)), engines = EngineTiming(),
                 times = PageTimes.of(app), thread = thread
             )

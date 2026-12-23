@@ -239,6 +239,11 @@ class ReaderAiUpscaleTest {
         assertEquals(2, chain.scale)
         val signatures = listOf(chain, UpscaleChain(listOf(two)), chain.copy(over = Oversize.Main), chain.copy(over = Oversize.TwoX(two))).map { it.signature }
         assertEquals(4, signatures.toSet().size)
+        // From picks, with the fallback set for that kind of book.
+        prefs.setAiFallback(two.id, ChainKind.MANGA)
+        val picks = AiPicks.NONE.with(AiStep.ARTIFACTS, clean.id).with(AiStep.UPSCALE, two.id)
+        assertEquals(chain.copy(over = Oversize.TwoX(two)), UpscaleChain.of(prefs, picks, ChainKind.MANGA))
+        assertEquals(chain, UpscaleChain.of(prefs, picks, ChainKind.OTHER))
         // Pages over about 8.4 megapixels stay as they are, with nothing chosen in place.
         assertTrue(chain.enlarges(2000, 3000))
         assertFalse(chain.enlarges(3000, 4200))

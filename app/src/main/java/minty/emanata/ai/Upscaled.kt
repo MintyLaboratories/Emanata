@@ -1,6 +1,7 @@
 package minty.emanata.ai
 
 import android.graphics.Bitmap
+import minty.emanata.data.Prefs
 import minty.emanata.reader.Decoders
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
@@ -29,6 +30,11 @@ data class UpscaleChain(val models: List<AiModel>, val over: Oversize = Oversize
      * ([AiPages.wholeSteps]): false for one kept as it is. Reads nothing.
      */
     fun enlarges(width: Int, height: Int): Boolean = AiPages.wholeSteps(models.map { ChainModel.of(it, over) { false } }, width, height) != null
+
+    companion object {
+        /** [picks]' models, with the fallback set for books of [kind] ([Oversize.of]). */
+        fun of(prefs: Prefs, picks: AiPicks, kind: ChainKind): UpscaleChain = UpscaleChain(picks.models, Oversize.of(prefs, kind))
+    }
 }
 
 /** What became of a page given to [ReaderAi.upscale]. */

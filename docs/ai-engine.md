@@ -19,7 +19,7 @@ Which picks a book goes by (`AiChain.forBook`):
 - Its own (`Library.aiPicks`), which run even while AI processing is off.
 - Else its folder's (`Library.folderAiPicks`), which hold only the steps picked for the folder. The other steps follow the default chain, later changes to it included. **None** picked for the folder runs nothing at that step.
 - Else the default chain of its kind (Manga or Everything else).
-- Folder picks and default chains wait while AI processing is off. Picking None for a default chain's last model in the reader sheet turns it off, unless the other default chain or a folder still picks one.
+- Folder picks and default chains wait while AI processing is off. In the reader sheet, None picked for the last model, or a folder's last models dropped (**Default**), turns it off once neither default chain nor any folder picks one.
 - A folder packed into a book hands it the folder's picks as they are: over the default chain, waiting while AI processing is off (`AiPicks.pauses`).
 
 ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.

@@ -4480,24 +4480,26 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * none picked, which changes nothing it runs. Default: its own are dropped, which leaves it
      * its folder's; the folder's go, for every book in it, once the book has none of its own or
      * the folder picked none. A folder's picks removed so also turn suggested models down for it.
+     * Picks dropped that ran the only models turn AI processing off ([aiOffIfIdle]).
      */
     private fun setAiScope(scope: AiScope) {
         if (scope == aiScope()) return
         val book = book()
-        val own = aiOwn() != null
+        val own = aiOwn()
         val folder = aiKindFolder()
         val ofFolder = aiOfFolder()
         if (scope == AiScope.BOOK) {
             library.setAiPicks(book ?: return, AiChain.startingPicks(prefs, aiKind(), ofFolder))
         } else {
             if (scope == AiScope.FOLDER && folder == null) return
-            if (own) library.setAiPicks(book ?: return, null)
+            if (own != null) library.setAiPicks(book ?: return, null)
             if (folder != null && scope == AiScope.FOLDER && ofFolder == null) library.setFolderAiPicks(folder, AiPicks())
             if (folder != null && scope == AiScope.DEFAULT && ofFolder != null) {
                 val picked = ofFolder.ids.isNotEmpty()
-                if (!own || !picked) library.setFolderAiPicks(folder, null)
-                if (!own && picked) library.setAiSuggestDeclined(folder, true)
+                if (own == null || !picked) library.setFolderAiPicks(folder, null)
+                if (own == null && picked) library.setAiSuggestDeclined(folder, true)
             }
+            if (own?.pauses == true || (own == null && !ofFolder?.ids.isNullOrEmpty())) aiOffIfIdle()
         }
         aiChanged()
     }
@@ -4591,29 +4593,35 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its
      * folder's, else its default chain; the other steps' picks are kept. Picking a model for a
      * chain that waits while AI processing is off turns that on, for both default chains and
-     * every folder's picks; leaving no model in either default chain turns it off, unless a
-     * folder's picks still run one. With [download], a model not downloaded starts downloading.
+     * every folder's picks; None there turns it off once nothing is left to run ([aiOffIfIdle]).
+     * With [download], a model not downloaded starts downloading.
      */
     private fun pickAi(step: AiStep, id: String?, target: AiTarget, download: Boolean) {
         val book = target.own
         val own = book?.let { library.aiPicks(it.id) }
         if (book != null && own != null) {
             library.setAiPicks(book, own.with(step, id))
-            if (own.pauses && id != null) prefs.aiEnabled = true
+            if (own.pauses) switchAi(id)
         } else if (target.folder != null) {
             library.setFolderAiPicks(target.folder, (library.folderAiPicks(target.folder) ?: AiPicks()).with(step, id))
-            if (id != null) prefs.aiEnabled = true
+            switchAi(id)
         } else {
             prefs.setAiModel(step, id, target.kind)
-            if (id != null) {
-                prefs.aiEnabled = true
-            } else if (prefs.aiEnabled && AiChain.noneChosen(prefs, library.pausingAiPicks())) {
-                prefs.aiEnabled = false
-            }
+            switchAi(id)
         }
         if (download) (Models.byId(id) as? FileSet)?.let(::downloadPicked)
         aiChanged()
         followDownloads.run()
+    }
+
+    /** Turns AI processing on for model [id] just picked, or off for None ([aiOffIfIdle]). */
+    private fun switchAi(id: String?) {
+        if (id != null) prefs.aiEnabled = true else aiOffIfIdle()
+    }
+
+    /** Turns AI processing off when no default chain, folder or book it runs for picks a model ([AiChain.noneChosen]). */
+    private fun aiOffIfIdle() {
+        if (prefs.aiEnabled && AiChain.noneChosen(prefs, library.pausingAiPicks())) prefs.aiEnabled = false
     }
 
     /** Downloads picked model [m] unless in place, asking first while "AI model downloads" asks ([DownloadAsk]). */

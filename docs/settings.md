@@ -279,7 +279,7 @@ A book read right to left runs the Manga chain, others Everything else.
 - **This book** gives the book its own models, kept with its other data. They run even while AI processing is off.
 - **This folder** gives models to every book in the folder without its own, kept with the library's data.
   - Only the steps picked there are the folder's (**None** included). The others follow the default chain, later changes to it too.
-  - They wait while AI processing is off. Picking one turns it on.
+  - They wait while AI processing is off. Picking one turns it on. Removing the last one turns it off when no default chain or other folder has a model.
 - **Default** follows Settings, and a change there changes that default chain.
   - From **This book** it goes back to the folder's models, when it has some.
   - From **This folder** it removes the folder's models, for every book in it.

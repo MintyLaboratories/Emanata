@@ -750,6 +750,69 @@ class ViewerActivityAiChoicesTest {
         assertFalse("nothing left to run", Prefs(context).aiEnabled)
     }
 
+    /** Leaves both default chains without a model. */
+    private fun noDefaultModels() = ChainKind.entries.forEach { prefs.setAiModel(AiStep.UPSCALE, null, it) }
+
+    @Test
+    fun noneForAFoldersLastModelTurnsAiOffOnceNothingElseRuns() {
+        noDefaultModels()
+        val library = Library(context)
+        val viewer = open()
+        val sheet = ReaderSheet(viewer).tap(R.id.btn_ai_folder)
+        pickOpenComic(viewer, sheet)
+        assertTrue("the pick turned it on", Prefs(context).aiEnabled)
+        library.setFolderAiPicks("/books/elsewhere", cleaned)
+        pickNoUpscaler(viewer, sheet)
+        assertTrue("another folder still runs a model", Prefs(context).aiEnabled)
+        library.setFolderAiPicks("/books/elsewhere", null)
+        pickOpenComic(viewer, sheet)
+        pickNoUpscaler(viewer, sheet)
+        assertFalse("nothing left to run", Prefs(context).aiEnabled)
+    }
+
+    @Test
+    fun droppingAFoldersModelsTurnsAiOffUnlessADefaultChainRunsOne() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        library.setFolderAiPicks(folder, cleaned)
+        val sheet = ReaderSheet(open()).tap(R.id.btn_ai_default)
+        assertTrue("the default chains run models", Prefs(context).aiEnabled)
+        noDefaultModels()
+        library.setFolderAiPicks(folder, cleaned)
+        sheet.tap(R.id.btn_ai_folder).tap(R.id.btn_ai_book).tap(R.id.btn_ai_default)
+        assertEquals("back to the folder's", R.id.btn_ai_folder, scopeShown(sheet))
+        assertTrue("its models still run", Prefs(context).aiEnabled)
+        sheet.tap(R.id.btn_ai_default)
+        assertNull(library.folderAiPicks(folder))
+        assertFalse("nothing left to run", Prefs(context).aiEnabled)
+    }
+
+    @Test
+    fun aFolderWithNoModelPickedLeavesAiProcessingAsItIs() {
+        noDefaultModels()
+        prefs.aiEnabled = true
+        ReaderSheet(open()).tap(R.id.btn_ai_folder).tap(R.id.btn_ai_default)
+        assertTrue(Prefs(context).aiEnabled)
+    }
+
+    @Test
+    fun modelsABookTookOverFromItsFolderTurnAiOffAsTheyGo() {
+        noDefaultModels()
+        val viewer = open()
+        val library = Library(context)
+        val own = BookRef(BookIds.known(book)!!, book.absolutePath)
+        library.setAiPicks(own, AiPicks(pauses = true))
+        val sheet = ReaderSheet(viewer)
+        pickOpenComic(viewer, sheet)
+        assertTrue(Prefs(context).aiEnabled)
+        pickNoUpscaler(viewer, sheet)
+        assertFalse("None for its last model", Prefs(context).aiEnabled)
+        pickOpenComic(viewer, sheet)
+        sheet.tap(R.id.btn_ai_default)
+        assertNull(library.aiPicks(own.id))
+        assertFalse("its models dropped", Prefs(context).aiEnabled)
+    }
+
     @Test
     fun aBookAnotherAppHandedOverHasNoFolderToPickFor() {
         val copy = book.copyTo(File(File(context.cacheDir, "opened").apply { mkdirs() }, book.name), overwrite = true)

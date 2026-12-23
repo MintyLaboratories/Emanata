@@ -99,6 +99,26 @@ class ListActivityStartupTest {
     }
 
     @Test
+    fun browseOpensAtTheDevicesLocationByDefault() {
+        val last = File(root, "Last").apply { mkdirs() }
+        prefs.lastPath = last.absolutePath
+        // As the settings screen stores its default.
+        prefs.startupLocation = StartupLocation.DEVICE
+        fun opened(): String {
+            val activity = Robolectric.buildActivity(ListActivity::class.java).setup().get()
+            activity.settle()
+            return activity.crumbPaths().last()
+        }
+        assertEquals("no Location set yet", last.absolutePath, opened())
+        val comics = File(root, "Comics").apply { mkdirs() }
+        prefs.setLocationStart(root.absolutePath, comics.absolutePath)
+        assertEquals(comics.absolutePath, opened())
+        // A Location gone opens its nearest parent.
+        prefs.setLocationStart(root.absolutePath, File(comics, "gone/deeper").absolutePath)
+        assertEquals(comics.absolutePath, opened())
+    }
+
+    @Test
     fun browseOpensAtTheCustomLocation() {
         prefs.lastPath = File(root, "Last").apply { mkdirs() }.absolutePath
         val custom = File(root, "Custom").apply { mkdirs() }

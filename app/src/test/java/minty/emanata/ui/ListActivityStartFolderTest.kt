@@ -22,6 +22,7 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
+import minty.emanata.data.StartupLocation
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteException
@@ -79,6 +80,7 @@ class ListActivityStartFolderTest {
         for (name in listOf("ui", "library", "favorite_kinds", "shares")) context.getSharedPreferences(name, 0).edit().clear().commit()
         prefs = Prefs(context)
         prefs.startupResume = ResumeMode.NO
+        prefs.startupLocation = StartupLocation.LAST
         device = Environment.getExternalStorageDirectory()
         comics = File(device, "Comics").apply { mkdirs() }
         File(device, "attic").mkdirs()
@@ -340,6 +342,28 @@ class ListActivityStartFolderTest {
 
     /** Moves the main thread's clock on by [ms], running what falls due. */
     private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test
+    fun aSharePickedAsTheStartupLibraryIsWaitedForThenOpensAtItsLocation() {
+        prefs.setLocationStart("/net/s1", "/net/s1/Series")
+        prefs.setStartupLibrary("/net/s1")
+        fake.slow = CountDownLatch(1)
+        val activity = startWaiting().get()
+        val attempt = activity.attempt()
+        idleFor(ListActivity.SHARE_DIALOG_MS + 100)
+        assertTrue(waitDialog(activity) != null)
+        fake.slow!!.countDown()
+        answered(attempt)
+        activity.awaitListed()
+        assertEquals(listOf("Share A", "Series"), activity.crumbs())
+    }
+
+    @Test
+    fun aStartupLibraryWhoseShareIsGoneOpensTheLastFolderSeen() {
+        prefs.setStartupLibrary("/net/s1")
+        Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        assertEquals(listOf("Device", "attic"), launch().crumbs())
+    }
 
     @Test
     fun aStartupShareSlowToAnswerAsksToWaitThenWaitsTheWholeTimeout() {

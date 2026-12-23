@@ -715,18 +715,26 @@ class Prefs(context: Context) {
 
     /** One of [StartupLocation]'s choices. */
     var startupLocation: String
-        get() = sp.getString(KEY_STARTUP_LOCATION, null) ?: StartupLocation.LAST
+        get() = sp.getString(KEY_STARTUP_LOCATION, null) ?: StartupLocation.DEVICE
         set(v) = put(KEY_STARTUP_LOCATION, v)
 
-    /** The folder of the custom startup location. */
-    var startupPath: String?
-        get() = sp.getString(KEY_STARTUP_PATH, null)
-        set(v) = put(KEY_STARTUP_PATH, v)
+    /** The library, by its root path, whose Location is the custom startup location; null when that is a folder ([startupPath]). */
+    val startupLibrary: String? get() = sp.getString(KEY_STARTUP_LIBRARY, null)
+
+    /** The folder of the custom startup location: the one picked, or the picked library's Location as it is now. */
+    val startupPath: String? get() = startupLibrary?.let { locationStart(it) } ?: sp.getString(KEY_STARTUP_PATH, null)
 
     /** Makes [path] the custom startup location. */
-    fun setStartupFolder(path: String) {
-        sp.edit().putString(KEY_STARTUP_PATH, path).putString(KEY_STARTUP_LOCATION, StartupLocation.CUSTOM).apply()
-    }
+    fun setStartupFolder(path: String) = setStartupCustom(path, library = null)
+
+    /** Makes the Location of the library at [root] the custom startup location; it follows when that changes. */
+    fun setStartupLibrary(root: String) = setStartupCustom(path = null, root)
+
+    private fun setStartupCustom(path: String?, library: String?) = sp.edit()
+        .putString(KEY_STARTUP_PATH, path)
+        .putString(KEY_STARTUP_LIBRARY, library)
+        .putString(KEY_STARTUP_LOCATION, StartupLocation.CUSTOM)
+        .apply()
 
     /** Settings sections the user folded away, by key. */
     var collapsedSettings: Set<String>
@@ -925,6 +933,7 @@ class Prefs(context: Context) {
         private const val KEY_STARTUP_TAB = "pref_startup_tab"
         private const val KEY_STARTUP_LOCATION = "pref_startup_location"
         private const val KEY_STARTUP_PATH = "pref_startup_path"
+        private const val KEY_STARTUP_LIBRARY = "pref_startup_library"
         private const val KEY_STARTUP_RESUME = "pref_startup_resume"
         private const val KEY_LOCATION_STARTS = "pref_location_starts"
         private const val KEY_DEVICE_NAME = "pref_device_name"
@@ -983,7 +992,7 @@ class Prefs(context: Context) {
             KEY_QUICK_FAB, KEY_FAB_TAP, KEY_RING_OPTIONS, KEY_AUTO_CROP, KEY_PRELOAD, KEY_AUTO_SPEED, KEY_PER_SERIES,
             KEY_LINEAR_LIGHT, KEY_SCALE_PAGES, KEY_SCALE_ZOOM, KEY_SCALE_THUMBS, KEY_RING_UP, KEY_RING_DOWN, KEY_SHARPEN, KEY_TALL_THRESHOLD, KEY_TAP_ZONES_MIRROR, KEY_TAP_ZONE_WIDTH, KEY_DOUBLE_TAP_ANYWHERE, KEY_ADJUST_BRIGHTNESS,
             KEY_ADJUST_CONTRAST, KEY_ADJUST_SATURATION, KEY_GROUP_FAVORITES,
-            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DEVICE_NAME, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
+            KEY_STARTUP_TAB, KEY_STARTUP_LOCATION, KEY_STARTUP_PATH, KEY_STARTUP_LIBRARY, KEY_STARTUP_RESUME, KEY_LOCATION_STARTS, KEY_DEVICE_NAME, KEY_DETECT_DIRECTION, KEY_COVER_SPACING,
             KEY_TOOLBAR_BUTTONS, KEY_SEARCH_SITES, KEY_SEARCH_OPEN, KEY_SITE_ICONS_DDG, KEY_DROP, KEY_MORE_ACTIONS, KEY_PAGE_ACTIONS, KEY_FAB_ONE, KEY_FAB_MANY, KEY_HANDED, KEY_SPREADS, KEY_COVER_ALONE, KEY_WIDE_PAGES, KEY_JOIN_SPREADS, KEY_HIDE_TAGS,
             KEY_SAVER_COVERS, KEY_SAVER_READ_AHEAD, KEY_SAVER_SCANS, KEY_SAVER_AI, KEY_COMPACT_IN_PLACE, KEY_SUGGEST_REPACK, KEY_EMBED_METADATA, KEY_AI, KEY_AI_DOT, KEY_AI_PACE_WARN,
             KEY_AI_UPSCALE_ABOVE, KEY_AI_CLEANUP_ABOVE, KEY_NETWORK_CACHE, KEY_NETWORK_TIMEOUT, KEY_SIMILAR_SHARES, KEY_METERED_SKIP, KEY_SLOW_SKIP, KEY_METERED_WARN, KEY_METERED_WARN_MB,

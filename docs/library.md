@@ -241,7 +241,12 @@ The model:
 
 ### Startup
 
-- **Startup tab** and **startup location**. The location is last seen, first or most recent favorite folder, or a custom folder picked from the favorites.
+- **Startup tab:** the tab shown first.
+- **Startup location:** where Browse opens.
+  - **Device's Location** (default): the folder set as the device's [Location](locations.md#libraries). While none is set, the last folder seen.
+  - **Last seen**, **First favorite folder**, **Most recent favorite folder**.
+  - **Custom:** a library's Location, or any folder through **Other folder…**. A library picked here is followed when its Location changes.
+  - A folder that is gone opens its nearest parent. A removed share opens the last folder seen.
 - **Resume reading at startup:** Ask (default), Yes or No.
 - As the app starts, Ask offers to reopen the book read last at its page.
 - Ticking *Don't ask again* turns the answer into Yes or No.

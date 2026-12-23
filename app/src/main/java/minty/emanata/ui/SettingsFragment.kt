@@ -51,6 +51,8 @@ import minty.emanata.data.LibraryData
 import minty.emanata.data.FabAction
 import minty.emanata.data.Prefs
 import minty.emanata.data.SettingsRepository
+import minty.emanata.data.StorageRoot
+import minty.emanata.data.StorageRoots
 import minty.emanata.data.Thrift
 import minty.emanata.data.StartupLocation
 import minty.emanata.net.MeteredStart
@@ -1021,28 +1023,42 @@ class SettingsFragment : PreferenceFragmentCompat() {
         }
     }
 
-    /** Shows the custom folder in the summary; choosing Custom asks for the folder first. */
+    /** Shows the folder or library in the summary; choosing Custom asks for one first. */
     private fun setUpStartupLocation(pref: ListPreference, prefs: Prefs) {
+        val roots = StorageRoots.list(requireContext())
+        fun locationOf(root: StorageRoot) = getString(R.string.library_location, root.name)
+        pref.entries = pref.entries.also { it[pref.findIndexOfValue(StartupLocation.DEVICE)] = locationOf(roots.first()) }
         val summary = Preference.SummaryProvider<ListPreference> { p ->
+            val device = prefs.deviceLocation
+            val library = prefs.startupLibrary
             val path = prefs.startupPath
-            if (p.value == StartupLocation.CUSTOM && path != null) {
-                TextUtils.expandTemplate(
-                    getText(R.string.startup_custom_summary),
-                    FolderPicker.describe(requireContext(), path)
-                )
-            } else {
-                p.entry
+            when {
+                p.value == StartupLocation.DEVICE ->
+                    if (device == null) getString(R.string.startup_device_unset, p.entry)
+                    else TextUtils.expandTemplate(getText(R.string.startup_device_summary), p.entry, FolderPicker.describe(requireContext(), device))
+                p.value != StartupLocation.CUSTOM -> p.entry
+                // A share removed since is not named.
+                library != null -> roots.firstOrNull { it.path == library }
+                    ?.let { TextUtils.expandTemplate(getText(R.string.startup_custom_summary), locationOf(it)) } ?: p.entry
+                path != null -> TextUtils.expandTemplate(getText(R.string.startup_custom_summary), FolderPicker.describe(requireContext(), path))
+                else -> p.entry
             }
         }
         pref.summaryProvider = summary
         pref.setOnPreferenceChangeListener { _, value ->
             if (value != StartupLocation.CUSTOM) return@setOnPreferenceChangeListener true
-            FolderPicker(requireContext(), lifecycleScope) { path ->
-                prefs.setStartupFolder(path)
+            fun picked() {
                 pref.value = StartupLocation.CUSTOM
                 // Same value, new folder: refresh the summary.
                 pref.summaryProvider = summary
-            }.show()
+            }
+            FolderPicker(requireContext(), lifecycleScope) { path ->
+                prefs.setStartupFolder(path)
+                picked()
+            }.showLibraries { root ->
+                prefs.setStartupLibrary(root.path)
+                picked()
+            }
             false
         }
     }

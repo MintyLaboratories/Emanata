@@ -21,7 +21,8 @@ import java.io.File
  * Picks a folder: the favorite folders first (labeled as in the Favorites tab),
  * then the storage roots, then "Other folder…" to browse for one in one dialog
  * ([FolderBrowser]) from the phone storage root. Folders are read in [scope] off the
- * main thread. [forLocation] marks picking a library's location ([FolderBrowser]).
+ * main thread. [showLibraries] lists the libraries' Locations first instead.
+ * [forLocation] marks picking a library's Location ([FolderBrowser]).
  */
 class FolderPicker(
     private val context: Context,
@@ -54,6 +55,20 @@ class FolderPicker(
                 .setNegativeButton(R.string.cancel, null)
                 .show()
         }
+    }
+
+    /** Lists each library's Location (the device's first, then the shares'), handed to [onLibrary], then "Other folder…" to browse for one. */
+    fun showLibraries(onLibrary: (StorageRoot) -> Unit) {
+        val prefs = Prefs(context)
+        val libraries = roots.filter { it.kind == StorageRoot.Kind.DEVICE || it.kind == StorageRoot.Kind.SHARE }
+        val labels = libraries.map { root -> Crumbs.of(prefs.locationStart(root.path), roots).joinToString(" / ") { it.label } }
+        AlertDialog.Builder(context)
+            .setTitle(R.string.pref_startup_location)
+            .setItems((labels + context.getString(R.string.picker_other_folder)).toTypedArray()) { _, which ->
+                libraries.getOrNull(which)?.let(onLibrary) ?: browse(Remotes.file(roots.first().path))
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     /** Browses for a folder from [path] ([FolderBrowser]), without the favorites and roots first. */

@@ -890,6 +890,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun startDirectory(): File {
         val path = StartupLocation.resolve(
             choice = prefs.startupLocation,
+            device = prefs.deviceLocation,
             custom = prefs.startupPath,
             last = prefs.lastPath,
             shown = { LibraryOrder.favorites(this, prefs, roots).map { it.path } },

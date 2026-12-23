@@ -188,9 +188,12 @@ class ResampleKeptTest {
         val gate = CountDownLatch(1).also { k.gate = it }
         // Pages go the usual way while the check is held up, which starts once.
         val plan = Plan(20, 30, 0.0, 0.0, 40.0, 60.0)
-        repeat(2) { assertTrue(BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT, onScreen = true).isMutable) }
-        assertEquals(0, k.keptBegun)
-        gate.countDown()
+        try {
+            repeat(2) { assertTrue(BitmapUtils.resample(page(), plan, false, Scaling.DEFAULT, onScreen = true).isMutable) }
+            assertEquals(0, k.keptBegun)
+        } finally {
+            gate.countDown()
+        }
         NativeResampler.awaitKeepFound()
         assertEquals(1, k.usableAsked)
         assertSame(kept(), k.made.last())

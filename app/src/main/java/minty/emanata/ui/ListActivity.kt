@@ -3842,6 +3842,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** True before the first listing, and until the search open, or about to open again, has looked through the subfolders. */
     private fun moreToList(): Boolean = listing == 0 || deepResults == null && (searchToReopen != null || searchesSubfolders())
 
+    /** Finds the matches for a text below a folder (blocking); tests stand in a held one. */
+    internal var searchBelow: (root: File, text: String, alive: () -> Boolean) -> List<BookEntry> = ::deepSearch
+
     /** With "search subfolders" on, looks below the current folder once typing pauses. */
     private fun scheduleDeepSearch() {
         val dir = currentDir ?: return
@@ -3850,7 +3853,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         deepJob?.cancel()
         deepJob = lifecycleScope.launch {
             delay(DEEP_SEARCH_DELAY_MS)
-            val found = withContext(AppDispatchers.io) { deepSearch(dir, text) { isActive } }
+            val found = withContext(AppDispatchers.io) { searchBelow(dir, text) { isActive } }
             deepResults = found
             applyFilterAndSort()
         }

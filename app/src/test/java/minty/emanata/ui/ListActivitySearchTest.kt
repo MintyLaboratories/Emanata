@@ -75,6 +75,9 @@ class ListActivitySearchTest {
     private val client = SiteIcons.client
     private val probe = Metered.probe
 
+    /** What searches held by [holdSearch] wait for. */
+    private val searchGo = CountDownLatch(1)
+
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
@@ -107,6 +110,7 @@ class ListActivitySearchTest {
 
     @After
     fun tearDown() {
+        searchGo.countDown()
         awaitLeftoverWork()
         SiteIcons.client = client
         Metered.probe = probe
@@ -118,6 +122,15 @@ class ListActivitySearchTest {
         listJob?.isCompleted == true && listOf(classifyJob, factsJob, presenceJob, moreLook).none { it?.isCompleted == false }
 
     private fun ListActivity.settle() = idleUntil("the library screen quiet") { quiet() }
+
+    /** Holds this screen's search of subfolders until [searchGo] opens. */
+    private fun ListActivity.holdSearch() {
+        val search = searchBelow
+        searchBelow = { root, text, alive ->
+            searchGo.await()
+            search(root, text, alive)
+        }
+    }
 
     private fun launch(): ListActivity = Robolectric.buildActivity(ListActivity::class.java).setup().get().also { it.settle() }
 
@@ -532,10 +545,12 @@ class ListActivitySearchTest {
         // Gone meanwhile, a result leaves at once; one new is found once the folder is searched again.
         inner[0].delete()
         File(folder, "Zorp Tales 19.cbz").writeBytes(ByteArray(0))
+        activity.holdSearch()
         controller.start().resume()
         activity.settle()
         assertEquals(3, activity.listed().size)
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
+        searchGo.countDown()
         searched { activity.listed().size == 4 }
         assertEquals(listOf(inner[2].name), activity.selection.entries.map { it.name })
     }

@@ -276,8 +276,13 @@ A page shows at once, then its processed version takes its place at the same siz
 A book read right to left runs the Manga chain, others Everything else.
 
 - Reader settings → AI processing → **Default chain** can pick one for the book's whole folder (**Same for the whole folder**, on by default) or for the book alone. Both are kept with the library's data.
-- Each book can also run its own models (**This book**), kept with its other data.
+- **This book** gives the book its own models, kept with its other data. They run even while AI processing is off.
+- **This folder** gives models to every book in the folder without its own, kept with the library's data.
+  - Only the steps picked there are the folder's (**None** included). The others follow the default chain, later changes to it too.
+  - They wait while AI processing is off. Picking one turns it on.
 - **Default** follows Settings, and a change there changes that default chain.
+  - From **This book** it goes back to the folder's models, when it has some.
+  - From **This folder** it removes the folder's models, for every book in it.
 
 The reader's sheet shows the load estimate of the chain the book runs under its pickers, with the same note when it is red.
 

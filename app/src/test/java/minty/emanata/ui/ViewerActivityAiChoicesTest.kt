@@ -13,6 +13,7 @@ import com.google.android.material.button.MaterialButtonToggleGroup
 import com.google.android.material.materialswitch.MaterialSwitch
 import minty.emanata.R
 import minty.emanata.ai.AiLoad
+import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
 import minty.emanata.ai.ChainKind
 import minty.emanata.ai.PageClass
@@ -27,6 +28,7 @@ import minty.emanata.ai.Models
 import minty.emanata.ai.OfflineDownloads
 import minty.emanata.ai.PageTimes
 import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
 import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -227,12 +229,13 @@ class ViewerActivityAiChoicesTest {
     private fun asked(id: String) = ModelDownloads.state.value.states.containsKey(id)
 
     /**
-     * Opens the upscale picker, lets the Anime4K B slider go at M, does [between], lets it go
-     * at VL, does [atVl] and closes it; returns once the downloads queued as it closed ran
+     * Opens [viewer]'s upscale picker, lets the Anime4K B slider go at M, does [between], lets it go
+     * at VL ([picked] then), does [atVl] and closes it; returns once the downloads queued as it closed ran
      * (deletes first, then VL's, which fails offline).
      */
-    private fun slideMThenVl(between: () -> Unit = {}, atVl: () -> Unit = {}) {
-        val viewer = open()
+    private fun slideMThenVl(
+        viewer: ViewerActivity = open(), picked: () -> String? = { Prefs(context).aiModel(AiStep.UPSCALE) }, between: () -> Unit = {}, atVl: () -> Unit = {}
+    ) {
         val (dialog, rows) = upscaleChoices(viewer)
         val family = rows.first { ModelPickerTest.name(it) == "Anime4K B (clean) 2×" }
         ModelPickerTest.slide(family, 1)
@@ -240,7 +243,7 @@ class ViewerActivityAiChoicesTest {
         between()
         ModelPickerTest.slide(family, 3)
         idle()
-        assertEquals("anime4k-b-vl", Prefs(context).aiModel(AiStep.UPSCALE))
+        assertEquals("anime4k-b-vl", picked())
         atVl()
         dialog.dismiss()
         idle()
@@ -329,6 +332,16 @@ class ViewerActivityAiChoicesTest {
     fun aLevelPassedOverStaysWhenTheOtherDefaultChainRunsIt() {
         prefs.setAiModel(AiStep.UPSCALE, "anime4k-b-m", ChainKind.MANGA)
         slideMThenVl(between = { install("anime4k-b-m") })
+        assertTrue(store.installed(level("anime4k-b-m")))
+    }
+
+    @Test
+    fun aLevelPassedOverStaysWhenTheBooksFolderRunsIt() {
+        val library = Library(context)
+        library.setFolderAiPicks(folder, AiPicks(mapOf(AiStep.UPSCALE to "anime4k-b-m")))
+        val viewer = open()
+        ReaderSheet(viewer).tap(R.id.btn_ai_book).dialog.dismiss()
+        slideMThenVl(viewer, { library.aiPicks(BookIds.known(book)!!)!!.id(AiStep.UPSCALE) }, between = { install("anime4k-b-m") })
         assertTrue(store.installed(level("anime4k-b-m")))
     }
 
@@ -550,5 +563,204 @@ class ViewerActivityAiChoicesTest {
         Prefs(context).aiEnabled = true
         sheet.tap(R.id.btn_ai_book)
         assertEquals("opencomic-ai-descreen-hard-compact-v2", Library(context).aiPicks(BookIds.known(book)!!)!!.id(AiStep.DESCREEN))
+    }
+
+    private val upscaler = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+    private val openComic = ModelCatalog.byId("opencomic-ai-upscale-2x-compact-v2")!!
+    private val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+
+    /** A folder's picks of [cleanup] alone. */
+    private val cleaned = AiPicks(mapOf(AiStep.ARTIFACTS to cleanup.id))
+
+    private fun scopeShown(sheet: ReaderSheet) = sheet.view<MaterialButtonToggleGroup>(R.id.sheet_ai_scope).checkedButtonId
+
+    private fun hint(sheet: ReaderSheet) = sheet.view<TextView>(R.id.sheet_ai_hint).text.lines()
+
+    private val everythingElse get() = ModelText.kind(context, ChainKind.OTHER)
+
+    /** Another book named [name] in [dir]. */
+    private fun another(dir: File, name: String): File =
+        Fixtures.zip(File(dir, name), *(0 until 5).map { Fixtures.entry("q%02d.png".format(it), byteArrayOf(0)) }.toTypedArray())
+
+    @Test
+    fun modelsPickedForThisFolderRunForEveryBookInItAndNoneElsewhere() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        val viewer = open()
+        val sheet = ReaderSheet(viewer)
+        assertEquals(R.id.btn_ai_default, scopeShown(sheet))
+        sheet.tap(R.id.btn_ai_folder)
+        assertEquals(R.id.btn_ai_folder, scopeShown(sheet))
+        assertEquals("none picked yet", AiPicks(), library.folderAiPicks(folder))
+        assertEquals("which changes nothing", listOf(upscaler), viewer.aiChainRun())
+        assertEquals(View.GONE, sheet.view<View>(R.id.sheet_ai_kind_row).visibility)
+        pickOpenComic(viewer, sheet)
+        assertEquals("only the step picked", AiPicks(mapOf(AiStep.UPSCALE to openComic.id)), library.folderAiPicks(folder))
+        assertEquals("the default stays", upscaler.id, Prefs(context).aiModel(AiStep.UPSCALE))
+        assertNull(library.aiPicks(BookIds.known(book)!!))
+        assertEquals(listOf(openComic), viewer.aiChainRun())
+
+        val next = open(another(book.parentFile!!, "Sample v02.cbz"))
+        assertEquals(listOf(openComic), next.aiChainRun())
+        assertEquals(R.id.btn_ai_folder, scopeShown(ReaderSheet(next)))
+        val elsewhere = open(another(tmp.newFolder(), "Other v01.cbz"))
+        assertEquals(listOf(upscaler), elsewhere.aiChainRun())
+        assertEquals(R.id.btn_ai_default, scopeShown(ReaderSheet(elsewhere)))
+    }
+
+    @Test
+    fun aBookMadeItsOwnStartsFromWhatItsFolderRuns() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        library.setFolderAiPicks(folder, cleaned)
+        val viewer = open()
+        assertEquals(listOf(cleanup, upscaler), viewer.aiChainRun())
+        val sheet = ReaderSheet(viewer).tap(R.id.btn_ai_book)
+        assertEquals("nothing changes until a model is picked", listOf(cleanup, upscaler), viewer.aiChainRun())
+        pickOpenComic(viewer, sheet)
+        assertEquals("this book wins", listOf(cleanup, openComic), viewer.aiChainRun())
+        assertEquals("over a folder left alone", cleaned, library.folderAiPicks(folder))
+    }
+
+    @Test
+    fun aBookMadeItsOwnInAFolderWithoutAiStaysWithoutAi() {
+        prefs.aiEnabled = true
+        Library(context).setFolderAiPicks(folder, AiPicks.NONE)
+        val viewer = open()
+        assertEquals(emptyList<Any>(), viewer.aiChainRun())
+        ReaderSheet(viewer).tap(R.id.btn_ai_book)
+        assertEquals(AiPicks.NONE, Library(context).aiPicks(BookIds.known(book)!!))
+        assertEquals(emptyList<Any>(), viewer.aiChainRun())
+    }
+
+    @Test
+    fun defaultHandsABookBackToItsFolderFirstThenDropsTheFoldersModels() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        library.setFolderAiPicks(folder, cleaned)
+        val viewer = open()
+        val sheet = ReaderSheet(viewer).tap(R.id.btn_ai_book)
+        assertEquals(listOf(context.getString(R.string.ai_scope_book_in_folder_hint)), hint(sheet))
+        sheet.tap(R.id.btn_ai_default)
+        assertEquals("the folder's other books keep theirs", cleaned, library.folderAiPicks(folder))
+        assertNull(library.aiPicks(BookIds.known(book)!!))
+        assertEquals(R.id.btn_ai_folder, scopeShown(sheet))
+        assertFalse(library.aiSuggestDeclined(folder))
+        sheet.tap(R.id.btn_ai_default)
+        assertNull(library.folderAiPicks(folder))
+        assertEquals(R.id.btn_ai_default, scopeShown(sheet))
+        assertEquals(listOf(upscaler), viewer.aiChainRun())
+        assertTrue("removed by hand: not suggested again", library.aiSuggestDeclined(folder))
+    }
+
+    @Test
+    fun aFolderWithNoModelPickedGoesBackToDefaultWithoutTurningSuggestionsDown() {
+        val library = Library(context)
+        val sheet = ReaderSheet(open()).tap(R.id.btn_ai_folder).tap(R.id.btn_ai_default)
+        assertNull(library.folderAiPicks(folder))
+        assertFalse(library.aiSuggestDeclined(folder))
+        // Under a book's own picks too: Default is one tap away.
+        sheet.tap(R.id.btn_ai_folder).tap(R.id.btn_ai_book).tap(R.id.btn_ai_default)
+        assertEquals(R.id.btn_ai_default, scopeShown(sheet))
+        assertNull(library.folderAiPicks(folder))
+        assertFalse(library.aiSuggestDeclined(folder))
+    }
+
+    @Test
+    fun thisFolderDropsTheBooksOwnModels() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        library.setFolderAiPicks(folder, cleaned)
+        val viewer = open()
+        val sheet = ReaderSheet(viewer).tap(R.id.btn_ai_book)
+        pickOpenComic(viewer, sheet)
+        sheet.tap(R.id.btn_ai_folder)
+        assertNull(library.aiPicks(BookIds.known(book)!!))
+        assertEquals(cleaned, library.folderAiPicks(folder))
+        assertEquals(listOf(cleanup, upscaler), viewer.aiChainRun())
+    }
+
+    @Test
+    fun theHintNamesTheFoldersModelsAndWhichDefaultTheRestFollow() {
+        prefs.aiEnabled = true
+        val library = Library(context)
+        library.setFolderAiPicks(folder, cleaned.with(AiStep.UPSCALE, null))
+        val sheet = ReaderSheet(open())
+        val named = "Artifact removal: ${ModelNames.short(cleanup)}, Upscale: None"
+        assertEquals(
+            listOf(context.getString(R.string.ai_scope_folder_hint, named), context.getString(R.string.ai_scope_folder_rest_hint, everythingElse)), hint(sheet)
+        )
+        library.setFolderAiPicks(folder, AiPicks.NONE)
+        assertEquals("every step picked", 1, hint(ReaderSheet(open())).size)
+        library.setFolderAiPicks(folder, AiPicks())
+        assertEquals(listOf(context.getString(R.string.ai_scope_folder_empty_hint, everythingElse)), hint(ReaderSheet(open())))
+    }
+
+    @Test
+    fun aFoldersModelsWaitWhileAiProcessingIsOffAndPickingOneTurnsItOn() {
+        Library(context).setFolderAiPicks(folder, cleaned)
+        val viewer = open()
+        val sheet = ReaderSheet(viewer)
+        assertEquals(emptyList<Any>(), viewer.aiChainRun())
+        assertTrue(hint(sheet).contains(context.getString(R.string.ai_scope_default_off_hint)))
+        assertFalse("dimmed", sheet.view<AiLoadBar>(R.id.ai_load_bar).isEnabled)
+        pickOpenComic(viewer, sheet)
+        assertTrue(Prefs(context).aiEnabled)
+        assertTrue(sheet.view<AiLoadBar>(R.id.ai_load_bar).isEnabled)
+        assertFalse(hint(sheet).contains(context.getString(R.string.ai_scope_default_off_hint)))
+        assertEquals(listOf(cleanup, openComic), viewer.aiChainRun())
+    }
+
+    @Test
+    fun modelsABookTookOverFromItsFolderWaitTooAndPickingOneTurnsAiOn() {
+        val viewer = open()
+        val library = Library(context)
+        val id = BookIds.known(book)!!
+        library.setAiPicks(BookRef(id, book.absolutePath), cleaned.copy(pauses = true))
+        val sheet = ReaderSheet(viewer)
+        assertEquals(R.id.btn_ai_book, scopeShown(sheet))
+        assertTrue(hint(sheet).contains(context.getString(R.string.ai_scope_default_off_hint)))
+        assertFalse("dimmed", sheet.view<AiLoadBar>(R.id.ai_load_bar).isEnabled)
+        pickOpenComic(viewer, sheet)
+        assertTrue(Prefs(context).aiEnabled)
+        assertEquals(cleaned.copy(pauses = true).with(AiStep.UPSCALE, openComic.id), library.aiPicks(id))
+        assertEquals(listOf(cleanup, openComic), viewer.aiChainRun())
+    }
+
+    /** Picks None in the upscale picker. */
+    private fun pickNoUpscaler(viewer: ViewerActivity, sheet: ReaderSheet) {
+        sheet.tap(R.id.sheet_ai_upscale)
+        ModelPickerTest.tap(ModelPickerTest.rows(latestDialogOf(viewer)).first { ModelPickerTest.name(it) == context.getString(R.string.ai_none) })
+        idle()
+    }
+
+    @Test
+    fun noneForTheLastDefaultModelLeavesAiOnWhileAFolderRunsOne() {
+        prefs.aiEnabled = true
+        prefs.setAiModel(AiStep.UPSCALE, null, ChainKind.MANGA)
+        val library = Library(context)
+        library.setFolderAiPicks("/books/elsewhere", cleaned)
+        val viewer = open()
+        val sheet = ReaderSheet(viewer)
+        pickNoUpscaler(viewer, sheet)
+        assertTrue("a folder still runs a model", Prefs(context).aiEnabled)
+        library.setFolderAiPicks("/books/elsewhere", AiPicks.NONE)
+        pickOpenComic(viewer, sheet)
+        pickNoUpscaler(viewer, sheet)
+        assertFalse("nothing left to run", Prefs(context).aiEnabled)
+    }
+
+    @Test
+    fun aBookAnotherAppHandedOverHasNoFolderToPickFor() {
+        val copy = book.copyTo(File(File(context.cacheDir, "opened").apply { mkdirs() }, book.name), overwrite = true)
+        // What a folder of the same path keeps is not this copy's.
+        Library(context).setFolderAiPicks(copy.parent!!, cleaned)
+        prefs.aiEnabled = true
+        val viewer = open(copy)
+        val sheet = ReaderSheet(viewer)
+        assertFalse(sheet.view<View>(R.id.btn_ai_folder).isEnabled)
+        assertTrue(sheet.view<View>(R.id.btn_ai_default).isEnabled)
+        assertEquals(R.id.btn_ai_default, scopeShown(sheet))
+        assertEquals(listOf(upscaler), viewer.aiChainRun())
     }
 }

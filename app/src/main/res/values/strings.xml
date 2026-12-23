@@ -955,8 +955,13 @@
     <string name="sheet_behavior">Behavior</string>
     <string name="sheet_ai">AI processing</string>
     <string name="ai_scope_book">This book</string>
+    <string name="ai_scope_folder">This folder</string>
     <string name="ai_scope_default">Default</string>
     <string name="ai_scope_book_hint">This book\'s own models; other books keep the default</string>
+    <string name="ai_scope_book_in_folder_hint">This book\'s own models; Default goes back to this folder\'s</string>
+    <string name="ai_scope_folder_hint">This folder\'s own: %1$s. Default removes them for every book here</string>
+    <string name="ai_scope_folder_rest_hint">Other steps follow the “%1$s” default</string>
+    <string name="ai_scope_folder_empty_hint">No models picked for this folder yet: its books follow the “%1$s” default</string>
     <string name="ai_scope_default_hint">The “%1$s” default from Settings; a change here changes it for every book that follows it</string>
     <string name="ai_kind_label">Default chain</string>
     <string name="ai_kind_folder">Same for the whole folder</string>

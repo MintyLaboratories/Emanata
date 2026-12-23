@@ -385,12 +385,13 @@ A hidden page is left out of reading, page counts, the seek strip, page grids an
 
 ### Reader settings sheet
 
-The **reader settings** sheet holds every reading option in three groups:
+The **reader settings** sheet holds every reading option in four groups:
 
 | Group | Options |
 | --- | --- |
 | Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, auto-crop, page gap |
 | Color | filter, brightness, contrast, saturation, night filter |
+| AI processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
 
 - Each single choice is a row of segmented buttons with one always selected.

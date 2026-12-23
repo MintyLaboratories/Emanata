@@ -307,8 +307,8 @@
             android:text="@string/menu_night" />
 
         <!--
-          AI processing: this book's own models, or one of the two default chains, picked for
-          the book or its whole folder
+          AI processing: this book's own models, its folder's, or one of the two default chains,
+          picked for the book or its whole folder
         -->
         <TextView
             android:id="@+id/sheet_ai_section"
@@ -323,6 +323,11 @@
                 android:id="@+id/btn_ai_book"
                 style="@style/Widget.Emanata.SheetSegment"
                 android:text="@string/ai_scope_book" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_ai_folder"
+                style="@style/Widget.Emanata.SheetSegment"
+                android:text="@string/ai_scope_folder" />
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/btn_ai_default"

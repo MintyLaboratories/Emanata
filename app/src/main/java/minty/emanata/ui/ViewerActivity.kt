@@ -4175,7 +4175,11 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 listOf(R.id.btn_wide_nothing to WidePages.NOTHING, R.id.btn_wide_orientation to WidePages.ORIENTATION, R.id.btn_wide_image to WidePages.IMAGE),
                 { prefs.widePages }
             ) { setWidePages(it) },
-            Segments(R.id.sheet_ai_scope, listOf(R.id.btn_ai_book to true, R.id.btn_ai_default to false), { aiOwn() != null }) { setAiOwn(it) },
+            Segments(
+                R.id.sheet_ai_scope,
+                listOf(R.id.btn_ai_book to AiScope.BOOK, R.id.btn_ai_folder to AiScope.FOLDER, R.id.btn_ai_default to AiScope.DEFAULT),
+                { aiScope() }
+            ) { setAiScope(it) },
             Segments(R.id.sheet_ai_kind, listOf(R.id.btn_ai_manga to ChainKind.MANGA, R.id.btn_ai_other to ChainKind.OTHER), { aiKind() }) { setAiKind(it) }
         )
     }
@@ -4321,10 +4325,22 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** This book's own AI picks; null when it follows a default chain. */
+    /** Whose AI picks the open book goes by: its own, its folder's or a default chain's. */
+    private enum class AiScope { BOOK, FOLDER, DEFAULT }
+
+    private fun aiScope(): AiScope = when {
+        aiOwn() != null -> AiScope.BOOK
+        aiOfFolder() != null -> AiScope.FOLDER
+        else -> AiScope.DEFAULT
+    }
+
+    /** This book's own AI picks; null when it follows its folder's or a default chain. */
     private fun aiOwn(): AiPicks? = bookId?.let { library.aiPicks(it) }
 
-    /** The folder whose books a default chain picked in the sheet applies to; none for another app's document. */
+    /** The AI picks of the book's folder; null when it has none of its own. */
+    private fun aiOfFolder(): AiPicks? = aiKindFolder()?.let(library::folderAiPicks)
+
+    /** The folder whose books the models or a default chain picked in the sheet apply to; none for another app's document. */
     private fun aiKindFolder(): String? = favoriteFile()?.parent
 
     /** The default chain the open book runs without picks of its own: its own kind, its folder's, else by its direction on screen. */
@@ -4338,17 +4354,18 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True while a default chain picked in the sheet is kept for the book's folder: it has one, and the book has no kind of its own. */
     private fun aiKindForFolder(): Boolean = aiKindFolder() != null && bookId?.let(library::chainKind) == null
 
-    /** The picks the sheet shows: this book's own, else its default chain's from Settings, which run while AI processing is on. */
-    private fun aiShown(): AiPicks = aiOwn() ?: AiPicks.of(prefs, aiKind())
+    /** The picks the sheet shows: those this book goes by ([AiChain.picks]), whether they run now or not. */
+    private fun aiShown(): AiPicks = AiChain.picks(prefs, aiOwn(), aiKind(), aiOfFolder())
 
     /**
      * Shows the AI picks this book runs, each model's download state, whose picks they are, their
-     * load estimate under them and a heavy chain's note ([ModelText.slowNote]); following a
-     * default chain, which one and whether the book or its folder picked it. With Keep it simple
-     * on, the chain's advanced step ([AdvancedSettings.aiStep]) shows only when a model is picked there, as in Settings' summary.
+     * load estimate under them and a heavy chain's note ([ModelText.slowNote]); for its folder's,
+     * the steps picked and the default chain the rest follow ([aiFolderHints]); for a default
+     * chain, which one and whether the book or its folder picked it. With Keep it simple on, the chain's advanced step ([AdvancedSettings.aiStep]) shows only when a model is picked there, as in Settings' summary.
      */
     private fun syncAi(view: View) {
-        val own = aiOwn()
+        val scope = aiScope()
+        val running = AiChain.runs(prefs, aiOwn())
         val picks = aiShown()
         val kind = aiKind()
         val states = ModelDownloads.state.value.states
@@ -4364,28 +4381,42 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         view.findViewById<AiLoadBar>(R.id.ai_load_bar).apply {
             pageMs = load
             // Dimmed while the chain shown does not run, as in Settings.
-            isEnabled = own != null || prefs.aiEnabled
+            isEnabled = running
         }
         view.findViewById<View>(R.id.btn_ai_book).isEnabled = book() != null
-        view.findViewById<View>(R.id.sheet_ai_kind_row).visibility = if (own == null) View.VISIBLE else View.GONE
+        view.findViewById<View>(R.id.btn_ai_folder).isEnabled = aiKindFolder() != null
+        view.findViewById<View>(R.id.sheet_ai_kind_row).visibility = if (scope == AiScope.DEFAULT) View.VISIBLE else View.GONE
         setGroupEnabled(view.findViewById(R.id.sheet_ai_kind), book() != null || aiKindFolder() != null)
         view.findViewById<MaterialSwitch>(R.id.sheet_ai_kind_folder).apply {
             isChecked = aiKindForFolder()
             isEnabled = book() != null && aiKindFolder() != null
         }
-        val hint = when {
-            own != null -> getString(R.string.ai_scope_book_hint)
-            prefs.aiEnabled -> getString(R.string.ai_scope_default_hint, ModelText.kind(this, kind))
-            else -> getString(R.string.ai_scope_default_off_hint)
+        val hints = when (scope) {
+            AiScope.BOOK -> listOf(getString(if (aiOfFolder()?.ids.isNullOrEmpty()) R.string.ai_scope_book_hint else R.string.ai_scope_book_in_folder_hint))
+            AiScope.FOLDER -> aiFolderHints(kind)
+            AiScope.DEFAULT -> listOfNotNull(getString(R.string.ai_scope_default_hint, ModelText.kind(this, kind)).takeIf { running })
         }
-        val auto = own == null && bookId?.let(library::chainKind) == null && aiKindFolder()?.let(library::folderChainKind) == null
-        val running = own != null || prefs.aiEnabled
-        val notes = listOfNotNull(
-            hint,
+        val auto = scope == AiScope.DEFAULT && bookId?.let(library::chainKind) == null && aiKindFolder()?.let(library::folderChainKind) == null
+        val notes = hints + listOfNotNull(
+            getString(R.string.ai_scope_default_off_hint).takeIf { !running },
             getString(R.string.ai_kind_auto_hint).takeIf { auto },
             ModelText.slowNote(this, prefs.saverAi).takeIf { running && AiChain.slow(load) }
         ) + if (running) refused(picks.models) else emptyList()
         view.findViewById<TextView>(R.id.sheet_ai_hint).text = notes.joinToString("\n")
+    }
+
+    /** What the sheet says of the folder's picks: each step picked with its model, and that the others follow [kind]'s default chain. */
+    private fun aiFolderHints(kind: ChainKind): List<String> {
+        val picks = aiOfFolder()?.ids.orEmpty()
+        if (picks.isEmpty()) return listOf(getString(R.string.ai_scope_folder_empty_hint, ModelText.kind(this, kind)))
+        val named = AiStep.entries.filter { it in picks }.joinToString(", ") { step ->
+            val m = Models.byId(picks[step])?.takeIf { it.step == step }
+            getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let(ModelNames::short) ?: getString(R.string.ai_none))
+        }
+        return listOfNotNull(
+            getString(R.string.ai_scope_folder_hint, named),
+            getString(R.string.ai_scope_folder_rest_hint, ModelText.kind(this, kind)).takeIf { picks.size < AiStep.entries.size }
+        )
     }
 
     /** A line for each of [models] the reader's AI could not open, saying why. */
@@ -4395,11 +4426,31 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The label above each step's picker that can be hidden. */
     private val aiLabels = mapOf(AiStep.ARTIFACTS to R.id.sheet_ai_artifacts_label, AiStep.DESCREEN to R.id.sheet_ai_descreen_label)
 
-    /** Gives this book its own AI picks, starting from its default chain's, or hands it back to the default. */
-    private fun setAiOwn(own: Boolean) {
-        val book = book() ?: return
-        if (own == (aiOwn() != null)) return
-        library.setAiPicks(book, if (own) AiChain.startingPicks(prefs, aiKind()) else null)
+    /**
+     * Makes the open book go by [scope]'s AI picks. This book: its own, starting from what it
+     * runs now. This folder: its own are dropped, and a folder without picks gets a row with
+     * none picked, which changes nothing it runs. Default: its own are dropped, which leaves it
+     * its folder's; the folder's go, for every book in it, once the book has none of its own or
+     * the folder picked none. A folder's picks removed so also turn suggested models down for it.
+     */
+    private fun setAiScope(scope: AiScope) {
+        if (scope == aiScope()) return
+        val book = book()
+        val own = aiOwn() != null
+        val folder = aiKindFolder()
+        val ofFolder = aiOfFolder()
+        if (scope == AiScope.BOOK) {
+            library.setAiPicks(book ?: return, AiChain.startingPicks(prefs, aiKind(), ofFolder))
+        } else {
+            if (scope == AiScope.FOLDER && folder == null) return
+            if (own) library.setAiPicks(book ?: return, null)
+            if (folder != null && scope == AiScope.FOLDER && ofFolder == null) library.setFolderAiPicks(folder, AiPicks())
+            if (folder != null && scope == AiScope.DEFAULT && ofFolder != null) {
+                val picked = ofFolder.ids.isNotEmpty()
+                if (!own || !picked) library.setFolderAiPicks(folder, null)
+                if (!own && picked) library.setAiSuggestDeclined(folder, true)
+            }
+        }
         aiChanged()
     }
 
@@ -4474,29 +4525,36 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             .showKeepingFullscreen()
     }
 
-    /** The ids of the models both default chains, this book's own picks and [target]'s book's run. */
+    /** The ids of the models both default chains, this book's own picks and its folder's, and [target]'s run. */
     private fun aiChosenIds(target: AiTarget): Set<String> =
-        (ChainKind.entries.map { AiPicks.of(prefs, it) } + listOfNotNull(aiOwn(), target.own?.let { library.aiPicks(it.id) }))
+        (ChainKind.entries.map { AiPicks.of(prefs, it) } +
+            listOfNotNull(aiOwn(), aiOfFolder(), target.own?.let { library.aiPicks(it.id) }, target.folder?.let(library::folderAiPicks)))
             .flatMap { it.ids.values }.filterNotNull().toSet()
 
-    /** Where picks go: book [own]'s own picks, else [kind]'s default chain. */
-    private data class AiTarget(val own: BookRef?, val kind: ChainKind)
+    /** Where picks go: book [own]'s own picks, else [folder]'s, else [kind]'s default chain. */
+    private data class AiTarget(val own: BookRef?, val folder: String?, val kind: ChainKind)
 
-    /** Where picks made now go: this book's own picks while it has them, else the default chain it runs. */
-    private fun aiTarget(): AiTarget = AiTarget(book()?.takeIf { aiOwn() != null }, aiKind())
+    /** Where picks made now go: the picks this book goes by ([aiScope]). */
+    private fun aiTarget(): AiTarget = aiScope().let { scope ->
+        AiTarget(book()?.takeIf { scope == AiScope.BOOK }, aiKindFolder()?.takeIf { scope == AiScope.FOLDER }, aiKind())
+    }
 
     /**
-     * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its default
-     * chain. Picking a model while AI processing is off turns it on for both default chains,
-     * the other steps' picks kept; leaving no model in either default chain turns it off, unless
-     * a folder's picks still run one. With
-     * [download], a model not downloaded starts downloading.
+     * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its
+     * folder's, else its default chain; the other steps' picks are kept. Picking a model for a
+     * chain that waits while AI processing is off turns that on, for both default chains and
+     * every folder's picks; leaving no model in either default chain turns it off, unless a
+     * folder's picks still run one. With [download], a model not downloaded starts downloading.
      */
     private fun pickAi(step: AiStep, id: String?, target: AiTarget, download: Boolean) {
         val book = target.own
         val own = book?.let { library.aiPicks(it.id) }
         if (book != null && own != null) {
             library.setAiPicks(book, own.with(step, id))
+            if (own.pauses && id != null) prefs.aiEnabled = true
+        } else if (target.folder != null) {
+            library.setFolderAiPicks(target.folder, (library.folderAiPicks(target.folder) ?: AiPicks()).with(step, id))
+            if (id != null) prefs.aiEnabled = true
         } else {
             prefs.setAiModel(step, id, target.kind)
             if (id != null) {
@@ -4660,6 +4718,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** The default chain the reader's AI runs for the open book, or with [ahead] the chapter laid in behind it; null without one. */
     internal fun aiKindRun(ahead: Boolean = false): ChainKind? = (if (ahead) stripAhead else source)?.let { readerAi.kindOf(it.bookKey) }
+
+    /** The models the reader's AI runs for the open book, or with [ahead] the chapter laid in behind it; null without one. */
+    internal fun aiChainRun(ahead: Boolean = false): List<AiModel>? = (if (ahead) stripAhead else source)?.let { readerAi.chainFor(it.bookKey) }
 
     /** Tells the reader's AI the default chain each open book runs without picks of its own, and the folder whose picks go over it. */
     private fun aiKinds() {

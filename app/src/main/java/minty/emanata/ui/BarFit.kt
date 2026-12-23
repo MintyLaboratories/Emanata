@@ -1,6 +1,6 @@
 package minty.emanata.ui
 
-/** The selection bar's buttons in a narrow window, free of Android types. */
+/** The selection bar's buttons in a window, free of Android types. */
 internal object BarFit {
     /** The least a name shrinks to, as a share of its size at normal text. */
     private const val LEAST = 0.8f

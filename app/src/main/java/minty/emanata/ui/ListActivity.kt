@@ -2187,10 +2187,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             view.findViewById<TextView>(R.id.bar_action_label).setText(label)
             view.contentDescription = getString(label)
         }
-        if (Compact.of(resources)) fitBar()
+        fitBar()
     }
 
-    /** Sizes the bar's buttons so that all of them, ⋮ too, and their names fit a narrow window ([BarFit]). */
+    /** Sizes the bar's buttons so that all of them, ⋮ too, fit the window with their names whole ([BarFit]). */
     private fun fitBar() {
         val density = resources.displayMetrics.density
         val names = barViews.values.map { it.findViewById<TextView>(R.id.bar_action_label) }

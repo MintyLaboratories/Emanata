@@ -45,13 +45,31 @@ class ConvertEstimateTest {
     }
 
     @Test
-    fun aBookOnASlowShareIsBoundByReadingIt() {
+    fun aBookOnAShareIsFetchedFirstAndDeliveredLast() {
         val rates = WorkRates(WorkRates.Seeds(shareRead = { 1e6 }))
         val device = ConvertEstimate(rates).forecast(ConvertOp.COMPACT, listOf(book(100))).single()
-        val share = ConvertEstimate(rates).forecast(ConvertOp.COMPACT, listOf(book(100, location = WorkRates.share("a")))).single()
-        // 200 MB at 1 MB/s read, and 0.8 of it written there at 0.6 MB/s.
-        assertTrue(share > 10 * device)
-        assertEquals(200.0 * mb / 1e6 + 0.8 * 200.0 * mb / 0.6e6, share, 30.0)
+        val there = book(100, location = WorkRates.share("a"))
+        fun seconds(book: BookPlan) = ConvertEstimate(rates).forecast(ConvertOp.COMPACT, listOf(book)).single()
+        // 200 MB fetched at 1 MB/s before the work the device does on its copy; then 0.8 of it copied into its output folder.
+        assertEquals(there.bytes / 1e6 + device + 0.8 * there.bytes / WorkRates.DEVICE_WRITE, seconds(there), 0.01)
+        // Written back, it is uploaded and read back instead.
+        assertEquals(there.bytes / 1e6 + device + 0.8 * there.bytes / (1e6 * WorkRates.SHARE_WRITE_SHARE), seconds(there.copy(back = true)), 0.01)
+        // On the device nothing travels, whatever the box says.
+        assertEquals(device, seconds(book(100).copy(back = true)), 0.0)
+    }
+
+    @Test
+    fun whatAShareTookBeforeIsWhatItTakes() {
+        val rates = WorkRates()
+        val at = WorkRates.share("a")
+        rates.fetched(at, 1024 * mb, 1024 * mb / 20e6)
+        rates.uploaded(at, 1024 * mb, 1024 * mb / 5e6)
+        val (fetch, upload) = ConvertEstimate(rates).travel(ConvertOp.REPACK, BookPlan(100_000_000, at, back = true))
+        assertEquals(5.0, fetch, 0.7)
+        assertEquals(20.0, upload, 2.0)
+        // Another share keeps its seed, and so does what the device reads and writes.
+        assertEquals(WorkRates.SHARE_READ, rates.fetchRate(WorkRates.share("b")), 1.0)
+        assertEquals(WorkRates.DEVICE_WRITE, rates.writeRate(WorkRates.DEVICE, "repack"), 1.0)
     }
 
     @Test

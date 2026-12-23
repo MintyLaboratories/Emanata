@@ -105,6 +105,12 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
     @Synchronized
     fun writeRate(location: String, op: String): Double = 1 / blended(writeKey(location, op), PRIOR_BYTES, 1 / writeSeed(location))
 
+    /** Bytes a second of a book fetched whole from share [location]. */
+    fun fetchRate(location: String): Double = readRate(location, Container.OTHER)
+
+    /** Bytes a second uploaded to share [location] and read back. */
+    fun uploadRate(location: String): Double = writeRate(location, UPLOAD)
+
     /** Bytes action [op] writes per byte of book. */
     @Synchronized
     fun outputShare(op: String): Double = blended(outputKey(op), PRIOR_BYTES, OUTPUT_SHARES[op] ?: 1.0)
@@ -126,6 +132,12 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
 
     /** [bytes] written and read back by action [op] at [location] in [seconds]. */
     fun written(location: String, op: String, bytes: Long, seconds: Double) = add(writeKey(location, op), bytes.toDouble(), seconds, CAP_BYTES)
+
+    /** A book of [bytes] fetched whole from share [location] in [seconds]. */
+    fun fetched(location: String, bytes: Long, seconds: Double) = read(location, Container.OTHER, bytes, seconds)
+
+    /** A book of [bytes] uploaded to share [location] and read back in [seconds]. */
+    fun uploaded(location: String, bytes: Long, seconds: Double) = written(location, UPLOAD, bytes, seconds)
 
     /** Action [op] wrote [written] bytes for a book of [bytes]. */
     fun output(op: String, bytes: Long, written: Long) {
@@ -283,9 +295,12 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
         const val SEVEN_ZIP_READ = 12e6
         const val DEVICE_WRITE = 150e6
 
-        /** Bytes a second reading a share whose reads measured nothing yet, and the share of that writing reaches. */
+        /** Bytes a second reading a share whose reads measured nothing yet, and the share of that writing and reading back reaches. */
         const val SHARE_READ = 4e6
-        const val SHARE_WRITE_SHARE = 0.6
+        const val SHARE_WRITE_SHARE = 0.4
+
+        /** What uploads are kept under where an action's key goes: one rate per share, whatever made the book. */
+        private const val UPLOAD = "upload"
 
         /** Seconds per book beyond reading, converting and writing, before any is measured. */
         const val BOOK_SECONDS = 0.3

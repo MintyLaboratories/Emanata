@@ -1360,7 +1360,7 @@ internal class FileJobs(
                                 } catch (e: FileAlreadyExistsException) {
                                     throw FileProblem(FileProblem.Kind.ALTERED, target.name)
                                 }
-                                if (replace) BookCaches.deleted(app, library, target.absolutePath)
+                                if (replace) BookCaches.deleted(app, library, target.absolutePath, again = newId)
                                 val folderPages = Compactor.pagesOf(files.map { PackFolders.pathIn(dir, it) to it.length() })
                                 val byPage = arrayOfNulls<BookRef>(result.pageCount)
                                 folderPages.forEachIndexed { k, at ->
@@ -1573,7 +1573,7 @@ internal class FileJobs(
                 OpenBooks.unlessOpenIn(plan.folder) {
                     OpenBooks.unlessOpen(target) {
                         put()
-                        if (plan.replace && Transfer.nameOf(target) == plan.name) BookCaches.deleted(app, library, target)
+                        if (plan.replace && Transfer.nameOf(target) == plan.name) BookCaches.deleted(app, library, target, again = newId)
                         library.carryFolder(plan.folder, byPage.toList(), BookRef(newId, target), result.pageCount, shared, keep)
                         remember(target, made)
                     }

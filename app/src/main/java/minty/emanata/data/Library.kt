@@ -698,11 +698,11 @@ class Library(context: Context) {
      * After a file or folder was deleted by the app: forgets what is kept for
      * folders there, and the favorites, history and bookmarks of books last seen there. What
      * else books keep (read marks, hidden pages, their own settings) stays with their IDs,
-     * for copies elsewhere.
+     * for copies elsewhere. Book [again], at [root] anew, keeps its lists.
      */
-    fun removePathsUnder(root: String) {
+    fun removePathsUnder(root: String, again: BookId? = null) {
         removeFoldersUnder(root)
-        removeListsUnder(root)
+        removeListsUnder(root) { there -> there.filter { it == again }.associateWith { root } }
         BookIds.removed(root)
     }
 
@@ -1172,13 +1172,19 @@ class Library(context: Context) {
      * when every image was; its history resumes at the image read last; bookmarks and hidden
      * images move to their pages; its adjustments are the image's read last, else the first
      * page's with its own. Identical images are told apart by the name a row was kept under.
-     * What [to] kept of these before is replaced. Images [shared] by copies elsewhere keep
+     * Images [shared] by copies elsewhere keep
      * their favorites and bookmarks, the book taking copies of them; the images keep the
      * rest, for copies elsewhere. With [keep] the folder stays, and it and its images keep all
-     * they had, the book taking copies. Written to disk before it returns.
+     * they had, the book taking copies.
+     * Where [to] has data already, as the same images packed before make the same book, none of
+     * it is lost: with [keep] it is left as it is; else marks, bookmarks and hidden pages of
+     * both stay, its history is at the page further on, and its own settings stay where the
+     * folder has none. Written to disk before it returns.
      */
     fun carryFolder(folder: String, pages: List<BookRef?>, to: BookRef, pageCount: Int, shared: Set<BookId> = emptySet(), keep: Boolean = false) {
         synchronized(LOCK) {
+            val had = hasData(to.id)
+            if (had && keep) return seen(to)
             val toHex = to.id.hex
             val at = HashMap<BookId, MutableList<Int>>()
             pages.forEachIndexed { p, ref -> if (ref != null && p < pageCount) at.getOrPut(ref.id) { ArrayList() } += p }
@@ -1204,10 +1210,13 @@ class Library(context: Context) {
             }
             val read = readIds(KEY_READ)
             val allRead = pageCount > 0 && pages.size >= pageCount && pages.take(pageCount).all { it != null && it.id in read }
-            if (allRead) read.add(to.id) else read.remove(to.id)
+            if (allRead) read.add(to.id)
             e.putString(KEY_READ, JSONArray(read.map { it.hex }).toString())
             val hiddenAll = readObject(KEY_HIDDEN)
-            val hidden = at.filterKeys { id -> 0 in parseHidden(hiddenAll.optJSONArray(id.hex)) }.values.flatten().toSortedSet()
+            val before = hiddenPages(to.id)
+            val hidden = (at.filterKeys { id -> 0 in parseHidden(hiddenAll.optJSONArray(id.hex)) }.values.flatten() + before).toSortedSet()
+            // Its own rows count pages as the folder's do before they are joined.
+            if (had) leaveOut(to.id, before, hidden, pageCount)
             if (hidden.isEmpty()) hiddenAll.remove(toHex) else hiddenAll.put(toHex, JSONArray(hidden.toList()))
             e.putString(KEY_HIDDEN, hiddenAll.toString())
             // Pages as shown, as history and bookmarks count them; every page when all are hidden.
@@ -1222,7 +1231,6 @@ class Library(context: Context) {
             val rows = ArrayList<JSONObject>()
             for (i in 0 until history.length()) {
                 val o = history.optJSONObject(i) ?: continue
-                if (o.optString("id") == toHex) continue
                 val p = pageOf(BookId.parse(o.optString("id")), o.optString("name"))
                 if (p != null) {
                     if (place < 0) place = rows.size
@@ -1243,7 +1251,6 @@ class Library(context: Context) {
             var markPlace = -1
             for (i in 0 until marks.length()) {
                 val o = marks.optJSONObject(i) ?: continue
-                if (o.optString("id") == toHex) continue
                 val id = BookId.parse(o.optString("id"))
                 val p = pageOf(id, o.optString("name"))
                 if (p != null && markPlace < 0) markPlace = others.size
@@ -1262,31 +1269,28 @@ class Library(context: Context) {
             val adjust = readObject(KEY_ADJUST)
             val own = (listOfNotNull(pages.getOrNull(lastPage)) + pages.filterNotNull()).map { it.id }.firstOrNull { adjust.has(it.hex) }
             val adjustments = own?.let { adjust.get(it.hex) }
-            adjust.remove(toHex)
             adjustments?.let { adjust.put(toHex, it) }
             e.putString(KEY_ADJUST, adjust.toString())
             val layouts = readObject(KEY_BOOK_LAYOUTS)
-            layouts.remove(toHex)
             readObject(KEY_SERIES).optJSONObject(folder)?.let { layouts.put(toHex, it) }
             e.putString(KEY_BOOK_LAYOUTS, layouts.toString())
             val tall = readObject(KEY_TALL)
-            tall.remove(toHex)
             readObject(KEY_TALL_FOLDERS).let { if (it.has(folder)) tall.put(toHex, it.optBoolean(folder)) }
             e.putString(KEY_TALL, tall.toString())
             val kinds = readObject(KEY_AI_KINDS)
-            kinds.remove(toHex)
             readObject(KEY_AI_KIND_FOLDERS).optString(folder).takeIf { ChainKind.of(it) != null }?.let { kinds.put(toHex, it) }
             e.putString(KEY_AI_KINDS, kinds.toString())
             val picks = readObject(KEY_AI)
-            picks.remove(toHex)
             folderAiPicks(folder)?.takeIf { it.ids.isNotEmpty() }?.let { picks.put(toHex, rowOf(it.copy(pauses = true))) }
             e.putString(KEY_AI, picks.toString())
             val books = readObject(KEY_BOOKS)
             books.remove(toHex)
             putSeen(books, to.id, to.path)
             e.putString(KEY_BOOKS, books.toString())
+            e.apply()
+            if (had) joinRows(to.id, pageCount)
             // The folder goes next: what it kept is on disk first.
-            e.commit()
+            sp.edit().commit()
         }
     }
 

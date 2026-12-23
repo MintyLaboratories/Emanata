@@ -452,6 +452,10 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - The images' bookmarks and hidden images, on their pages.
 - The color adjustments of the image read last.
 
+The same images packed again make the same book, which may have been read since:
+- Where the folder stays, that book keeps its data as it is.
+- Where the folder goes, both are joined: marks, bookmarks and hidden pages of both, the progress further on, and the folder's settings first.
+
 ## Upscale
 
 **Upscale** (selection ⋮ → **Convert ›**) runs every page of a book on the device through AI models and writes the result as a new book.

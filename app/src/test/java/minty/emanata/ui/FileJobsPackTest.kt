@@ -13,6 +13,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
 import minty.emanata.data.ReaderLayout
+import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
 import minty.emanata.net.ChangeRefused
@@ -215,6 +216,27 @@ class FileJobsPackTest {
         assertEquals(old.absolutePath, outcome.path)
         assertEquals(listOf("1.jpg"), names(old))
         assertFalse(library.isFavorite(oldRef.id))
+    }
+
+    /** The folder is there again, as from a backup, and makes the same book. */
+    @Test
+    fun aFolderPackedAgainOverItsCbzLeavesThatItsData() {
+        fun loose() = folder("Loose", 3).apply { for (i in 1..3) File(this, "$i.jpg").setLastModified(1_600_000_000_000L) }
+        assertTrue(pack(plan(loose())) is FileWork.Outcome.Done)
+        val cbz = File(tmp.root, "Loose.cbz")
+        val book = ref(cbz)
+        library.setFavorite(book, true)
+        library.setRead(book, true)
+        library.addHistory(HistoryItem(book.path, cbz.name, 1, 3, 100, book.id))
+        library.addBookmark(Bookmark(book.path, cbz.name, 2, "note", 50, book.id))
+        val outcome = pack(plan(loose()).copy(replace = true, over = DeviceSpace.stat(cbz.path))) as FileWork.Outcome.Done
+        assertEquals(cbz.absolutePath, outcome.path)
+        assertEquals(book.id, bookId(cbz))
+        assertTrue(library.isFavorite(book.id))
+        assertTrue(library.isRead(book.id))
+        assertEquals(1, library.historyFor(book.id)!!.page)
+        assertEquals(cbz.absolutePath, library.historyFor(book.id)!!.path)
+        assertEquals(listOf(2 to "note"), library.bookmarksFor(book.id).map { it.page to it.note })
     }
 
     /** Progress that runs [then] once, at the first report. */

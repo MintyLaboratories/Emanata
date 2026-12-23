@@ -86,7 +86,7 @@ class LibraryChainKindTest {
         assertEquals(ChainKind.MANGA, library.chainKind(packed.id))
         library.setFolderChainKind(folder, null)
         library.carryFolder(folder, images, packed, images.size)
-        assertNull("a folder without one leaves the book following its direction", library.chainKind(packed.id))
+        assertEquals("a folder without one leaves the book its own", ChainKind.MANGA, library.chainKind(packed.id))
     }
 
     @Test

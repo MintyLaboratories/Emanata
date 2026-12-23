@@ -410,6 +410,48 @@ internal class FileJobsSharePackTest : ShareJobsCase() {
         }
     }
 
+    /** Packs [folder] onto the device and reads the CBZ: a favorite, read, at page 1, that bookmarked. */
+    private fun packedAndRead(folder: String): BookRef {
+        val path = (pack(folder, back = false) as FileWork.Outcome.Done).path!!
+        val book = BookRef(BookIds.of(File(path)), path)
+        library.setFavorite(book, true)
+        library.setRead(book, true)
+        library.addHistory(HistoryItem(path, "Loose.cbz", 1, 3, 100, book.id))
+        library.addBookmark(Bookmark(path, "Loose.cbz", 1, "note", 50, book.id))
+        return book
+    }
+
+    /** The same images make the same book: what was kept for it since stays. */
+    @Test
+    fun aFolderThatStayedPackedAgainLeavesItsCbzItsData() {
+        for (replace in listOf(false, true)) {
+            fresh()
+            val folder = folder()
+            val book = packedAndRead(folder)
+            val again = pack(plan(folder).copy(replace = replace, over = DeviceSpace.stat(book.path).takeIf { replace }), back = false) as FileWork.Outcome.Done
+            assertEquals(if (replace) listOf("Loose.cbz") else listOf("Loose (2).cbz", "Loose.cbz"), converted())
+            assertEquals(book.id, BookIds.peek(File(again.path!!)))
+            assertHasFoldersData(book.id, again.path!!)
+            assertTrue(library.isRead(book.id))
+        }
+    }
+
+    @Test
+    fun aFolderPackedAgainAndWrittenBackAddsItsDataToItsCbzs() {
+        val folder = folder()
+        val book = packedAndRead(folder)
+        val image = refOf("$folder/3.jpg")
+        library.addBookmark(Bookmark(image.path, "3.jpg", 0, "third", 60, image.id))
+        val cbz = (pack(folder) as FileWork.Outcome.Done).path!!
+        assertEquals(book.id, BookIds.peek(on("Loose.cbz")))
+        assertFalse(on("Loose").exists())
+        assertTrue(library.isFavorite(book.id))
+        assertTrue(library.isRead(book.id))
+        assertEquals(1, library.historyFor(book.id)!!.page)
+        assertEquals(cbz, library.historyFor(book.id)!!.path)
+        assertEquals(setOf(1 to "note", 2 to "third"), library.bookmarksFor(book.id).map { it.page to it.note }.toSet())
+    }
+
     @Test
     fun onTheDeviceANameTakenIsReplacedOrKeepsBoth() {
         val folder = folder()

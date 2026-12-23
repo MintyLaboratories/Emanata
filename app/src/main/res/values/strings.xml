@@ -2138,7 +2138,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="background_adjust_hint">Drag, pinch or turn the image. Double-tap to reset.</string>
     <string name="theme_keys">Key colors</string>
     <string name="theme_keys_hint">Every other color is made from these and kept readable.</string>
-    <string name="theme_read_only">Built-in themes stay as they are: Save as… makes your own copy to change.</string>
+    <string name="theme_read_only">Built-in themes keep their colors: Save as… makes your own copy to change.</string>
     <string name="theme_unsupported">Themes other than Infinity need Android 11 or later.</string>
     <string name="theme_save_as">Save as…</string>
     <string name="theme_rename">Rename…</string>

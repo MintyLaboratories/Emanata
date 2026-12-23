@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicLong
  * request down with the status it gives, by its label ([label]).
  */
 internal class FakeSmbFiles(private val dir: File) {
-    private class Open(var file: File, var deleteOnClose: Boolean) {
+    private class Open(var file: File, var deleteOnClose: Boolean, val asLink: Boolean) {
         var listed = false
     }
 
@@ -22,6 +22,13 @@ internal class FakeSmbFiles(private val dir: File) {
 
     @Volatile
     var refuse: (String) -> Long? = { null }
+
+    /**
+     * Files and folders that are links, by their paths, holding what they point to: listed as
+     * files and folders, as Samba does, and links only when opened as themselves. Deleting or
+     * renaming a link only changes it here; one opened otherwise acts on what it points to.
+     */
+    val links = ConcurrentHashMap.newKeySet<String>()
 
     /** Free and total bytes the share tells. */
     @Volatile
@@ -62,7 +69,7 @@ internal class FakeSmbFiles(private val dir: File) {
         return when (command) {
             CLOSE -> {
                 open.remove(id)
-                if (o.deleteOnClose) o.file.delete()
+                if (o.deleteOnClose) if (o.asLink) links -= rel(o.file) else o.file.delete()
                 Reply(0, body(60) { putShort(60) })
             }
             READ -> read(r, o)
@@ -90,7 +97,7 @@ internal class FakeSmbFiles(private val dir: File) {
             options and NON_DIRECTORY_FILE != 0 && file.isDirectory -> return Reply(IS_A_DIRECTORY)
         }
         val id = nextId.getAndIncrement()
-        open[id] = Open(file, options and DELETE_ON_CLOSE != 0)
+        open[id] = Open(file, options and DELETE_ON_CLOSE != 0, asLink = options and OPEN_REPARSE_POINT != 0 && name in links)
         return Reply(0, body(88) {
             putShort(89).put(0).put(0).putInt(if (existed) 1 else 2)
             repeat(4) { putLong(time(file)) }
@@ -124,6 +131,11 @@ internal class FakeSmbFiles(private val dir: File) {
         when (r.get(BODY + 3).toInt()) {
             RENAME -> {
                 val target = File(dir, bytesAt(r, at + 20, r.getInt(at + 16)).toString(Charsets.UTF_16LE).replace('\\', '/'))
+                if (o.asLink) {
+                    links -= rel(o.file)
+                    links += rel(target)
+                    return Reply(0, body(2) { putShort(2) })
+                }
                 val caseOnly = target.path.equals(o.file.path, ignoreCase = true)
                 if (target.exists() && !caseOnly) return Reply(COLLISION)
                 if (!o.file.renameTo(target)) return Reply(ACCESS_DENIED)
@@ -141,7 +153,7 @@ internal class FakeSmbFiles(private val dir: File) {
         val f = o.file
         val basic: ByteBuffer.() -> Unit = {
             repeat(4) { putLong(time(f)) }
-            putInt(attributes(f)).putInt(0)
+            putInt(if (o.asLink) LINK else attributes(f)).putInt(0)
         }
         val standard: ByteBuffer.() -> Unit = {
             putLong(size(f)).putLong(size(f)).putInt(1).put(0).put(if (f.isDirectory) 1 else 0).putShort(0)
@@ -226,6 +238,8 @@ internal class FakeSmbFiles(private val dir: File) {
         private const val DIRECTORY_FILE = 0x1
         private const val NON_DIRECTORY_FILE = 0x40
         private const val DELETE_ON_CLOSE = 0x1000
+        private const val OPEN_REPARSE_POINT = 0x200000
+        private const val LINK = 0x400
 
         private const val FILE_SYSTEM = 2
         private const val BASIC = 4

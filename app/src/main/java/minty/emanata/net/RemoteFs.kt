@@ -15,6 +15,9 @@ interface RemoteFs : Closeable {
     /** What [path] is; null when nothing is there. */
     fun stat(path: String): RemoteStat?
 
+    /** True when folder [path] is a link, asked of itself: a server may list one as the folder it points to. */
+    fun isLink(path: String): Boolean = false
+
     /** Opens the file [path] for reading at any position. */
     fun open(path: String): RemoteInput
 

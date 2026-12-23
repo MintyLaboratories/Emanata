@@ -102,6 +102,35 @@ class SmbFsWriteTest {
         assertTrue(File(dir, "Shelf").isDirectory)
     }
 
+    /** Samba lists a link to a folder as that folder: what it points to stays. */
+    @Test
+    fun deletingAFolderNeverReachesThroughALinkInIt() {
+        for (folder in listOf("Series", "Series/Inner", "Series/Link")) fs.mkdir(folder)
+        create("Series/Inner/a.cbz", ByteArray(3))
+        create("Series/Link/Elsewhere.cbz", ByteArray(4))
+        files.links += "Series/Link"
+        assertTrue(fs.isLink("Series/Link"))
+        assertFalse(fs.isLink("Series/Inner"))
+        assertFalse(fs.list("Series").any { it.isLink })
+        fs.delete("Series/Inner")
+        fs.delete("Series")
+        // The link went; the folder standing in for what it pointed to did not.
+        assertEquals(emptySet<String>(), files.links)
+        assertEquals(4L, File(dir, "Series/Link/Elsewhere.cbz").length())
+    }
+
+    @Test
+    fun aLinkIsRenamedAndDeletedAsItself() {
+        create("Link.cbz", ByteArray(4))
+        files.links += "Link.cbz"
+        fs.rename("Link.cbz", "Named.cbz")
+        assertEquals(setOf("Named.cbz"), files.links.toSet())
+        create("Named.cbz", ByteArray(5))
+        fs.remove("Named.cbz")
+        assertEquals(emptySet<String>(), files.links)
+        assertEquals(listOf("Link.cbz", "Named.cbz"), dir.list()!!.sorted())
+    }
+
     /** On a server with streams, `a.cbz: 1` would be written into `a.cbz`, listed nowhere. */
     @Test
     fun namesTheShareCannotHoldAreNeverSent() {

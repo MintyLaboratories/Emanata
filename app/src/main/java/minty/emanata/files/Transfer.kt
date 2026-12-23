@@ -59,7 +59,7 @@ class Transfer(
         require(target != source) { "Onto itself: $source" }
         require(!isWithin(targetDir, source, ignoreCase = true)) { "Into itself: $source" }
         val node = from.stat(source) ?: throw FileNotFoundException(source)
-        if (node.isLink) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
+        if (from.isLink(source, node)) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
         val existing = to.stat(target)
         if (existing != null && !replace) throw FileWork.NameTaken(name)
         // Side names may pass where the name itself does not: known before anything is made.
@@ -200,7 +200,7 @@ class Transfer(
 
     private fun copyTree(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean) {
         checkAlive()
-        if (node.isLink) return
+        if (from.isLink(source, node)) return
         if (!node.isDirectory) {
             copyFile(from, source, node, to, target, verify)
             copied += source
@@ -281,7 +281,7 @@ class Transfer(
         /** The bytes a transfer of [node] at [path] in [space] copies: its files', links left out; [step] runs at each item. */
         fun bytesOf(space: FileSpace, path: String, node: Node, step: () -> Unit = {}): Long {
             step()
-            if (node.isLink) return 0
+            if (space.isLink(path, node)) return 0
             if (!node.isDirectory) return node.size.coerceAtLeast(0)
             return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, step) }
         }

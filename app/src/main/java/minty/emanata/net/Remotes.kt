@@ -359,6 +359,9 @@ object Remotes {
         return Timing.span("share stat") { call(path, eager) { fs -> asked { fs.stat(relOf(path)) } } }.also { remember(path, it) }
     }
 
+    /** True when the folder at [path] is a link ([RemoteFs.isLink]). */
+    fun isLink(path: String): Boolean = !isRoot(path) && call(path) { fs -> fs.isLink(relOf(path)) }
+
     /**
      * Opens the file at [path], when [eager] even while its share counts as unreachable; opened
      * for an [Asker] ([askingAs]), its reads are that asker's from any thread.

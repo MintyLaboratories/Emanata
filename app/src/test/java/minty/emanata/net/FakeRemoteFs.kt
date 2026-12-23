@@ -57,6 +57,14 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
     @Volatile
     var nameBytes = Int.MAX_VALUE
 
+    /** Folders that are links, by their paths, though listed as folders. */
+    val links = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    override fun isLink(path: String): Boolean {
+        check()
+        return path in links
+    }
+
     /** Names the share cannot hold, known without asking it. */
     @Volatile
     var badName: (String) -> Boolean = { false }

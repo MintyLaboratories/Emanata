@@ -267,6 +267,22 @@ class TransferTest {
         assertEquals(listOf("book.cbz"), names(File(device, "B")))
     }
 
+    /** As Samba lists links to folders. */
+    @Test
+    fun linksAShareListsAsFoldersAreLeftOut() {
+        val one = write(File(shareDir, "Series/One.cbz"), 10)
+        write(File(shareDir, "Series/Link/Elsewhere.cbz"), 20)
+        fake.links += "Series/Link"
+        assertTrue(Transfer().run("/net/s1/Series", device.path, "Series", move = true, replace = false).sourceLeft)
+        assertArrayEquals(one, File(device, "Series/One.cbz").readBytes())
+        assertEquals(listOf("One.cbz"), names(File(device, "Series")))
+        assertEquals(listOf("Link"), names(File(shareDir, "Series")))
+        assertTrue(File(shareDir, "Series/Link/Elsewhere.cbz").isFile)
+        assertEquals(0L, Transfer.bytesOf(FileSpaces.of("/net/s1"), "/net/s1/Series", Node("Series", true, 0)))
+        val e = assertThrows(FileProblem::class.java) { Transfer().run("/net/s1/Series/Link", device.path, "Link", move = false, replace = false) }
+        assertEquals(FileProblem.Kind.LINK, e.kind)
+    }
+
     /** The side name a copy is made under may pass: its own is tried first. */
     @Test
     fun aNameTheShareCannotHoldFailsBeforeAnythingIsMade() {

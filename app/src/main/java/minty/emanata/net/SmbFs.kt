@@ -226,7 +226,7 @@ class SmbFs(private val share: Share) : RemoteFs {
         change(landed) { d ->
             d.open(
                 source, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null,
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null
+                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
             ).use { it.rename(target, false) }
         }
     }
@@ -245,26 +245,23 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** What is at [p], a link as itself rather than what it points to. */
     private fun entryAt(p: String): Entry = call { d ->
         d.open(
-            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
         ).use { entryOf(p, it.getFileInformation(FileBasicInformation::class.java).fileAttributes) }
     }
 
-    /** The entries of folder [dir], by their paths inside the share. */
+    override fun isLink(path: String): Boolean = entryAt(smbPath(path)).isLink
+
+    /** The entries of folder [dir], by their paths inside the share; each folder asked itself whether it is a link, as Samba lists one as the folder it points to. */
     private fun entriesOf(dir: String): List<Entry> = call { d ->
         d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes) }
-    }
+    }.map { if (it.isDirectory && !it.isLink) entryAt(it.path) else it }
 
-    /** Deletes one file, link or empty folder: a link opened as itself, so it never reaches what it points to. */
+    /** Deletes one file, link or empty folder, opened as itself: a link never reaches what it points to. */
     private fun removeEntry(e: Entry) = change({ d -> !exists(d, e.path) }) { d ->
-        when {
-            e.isLink -> d.open(
-                e.path, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-            ).use { it.deleteOnClose() }
-            e.isDirectory -> d.rmdir(e.path, false)
-            else -> d.rm(e.path)
-        }
+        d.open(
+            e.path, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
+        ).use { it.deleteOnClose() }
     }
 
     /**
@@ -348,8 +345,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** True when anything is at [p], a link counting as itself. */
     private fun exists(d: DiskShare, p: String): Boolean = try {
         d.open(
-            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
         ).close()
         true
     } catch (e: SMBApiException) {
@@ -1008,6 +1004,9 @@ class SmbFs(private val share: Share) : RemoteFs {
             val charge = ((length.toLong() + CREDIT_BYTES - 1) / CREDIT_BYTES).toInt().coerceAtLeast(1)
             return ((credits - SPARE_CREDITS) / charge).coerceAtLeast(0)
         }
+
+        /** Opens a link rather than what it points to: Samba renames and deletes that, unless asked so. */
+        private val AS_ITSELF = EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
 
         /** How much a write sends at a time. */
         private const val WRITE_BYTES = 1 shl 20

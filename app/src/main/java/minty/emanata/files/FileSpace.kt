@@ -30,6 +30,9 @@ interface FileSpace {
     /** The entries of folder [path]. */
     fun list(path: String): List<Node>
 
+    /** True when [node], at [path], is a link, folders asked themselves where listings do not tell. */
+    fun isLink(path: String, node: Node): Boolean = node.isLink
+
     /** Fails when this space cannot hold anything of [path]'s name, as far as that is known beforehand. */
     fun checkName(path: String) {}
 
@@ -154,6 +157,8 @@ class ShareSpace(val id: String, private val insists: Boolean = false) : FileSpa
         val s = f.stat()
         Node(f.name, s?.isDirectory == true, s?.size ?: -1, s?.modified ?: 0, s?.isLink == true)
     }
+
+    override fun isLink(path: String, node: Node): Boolean = node.isLink || node.isDirectory && Remotes.isLink(path)
 
     override fun checkName(path: String) = Remotes.checkName(path)
 

@@ -1557,6 +1557,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 // A file taking the book's place is waited for here, never on the main thread.
                 whenReady(target)
                 val job = coroutineContext.job
+                // Before anything is read of the book: on a share this tells its size and time as they are now.
+                // A catalog's list may be known only once its book opened.
+                val around = if (Remotes.isCatalog(path)) null else siblingChapters(target)
                 val fetch = PageSources.Fetch(canceled = { !job.isActive }) { done, total -> showFetched(done, total) }
                 // The ID first: on a share, the reads of the book's ends start opening it too.
                 // A share sending files only whole has it from the copy fetched to open the book.
@@ -1578,7 +1581,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     ensureActive()
                     val raw = whole
                     if (id != null && raw != null && s.isSuccess) Traces.section("open: embedded data") { seedEmbedded(target, id, raw) }
-                    val siblings = siblingChapters(target)
+                    val siblings = around ?: siblingChapters(target)
                     // A book or folder with its own direction keeps it: nothing to detect. The book's own layout, known by its ID, decides over its folder's.
                     val own = if (perFolder) id?.let { library.bookLayout(it) } else null
                     val detect = prefs.detectDirection && !(own?.dirChosen ?: folderDecides)
@@ -1687,14 +1690,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     /**
-     * Returns once no file is taking the place of [book], what was kept for the book it replaced is
-     * its own ([FileJobs.recoverAt]), and on a share it is known as it is there now ([RemoteFile.refresh]).
-     * Off the main thread.
+     * Returns once no file is taking the place of [book] and what was kept for the book it replaced is
+     * its own ([FileJobs.recoverAt]). Off the main thread.
      */
     private suspend fun whenReady(book: File) {
         OpenBooks.whenPlaced(book.absolutePath)
         runCatching { FileJobs(applicationContext, library, prefs).recoverAt(book.absolutePath) }
-        (book as? RemoteFile)?.refresh()
     }
 
     /**
@@ -2132,8 +2133,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun siblingChapters(f: File): List<File> {
         val dir = f.parentFile ?: return listOf(f)
+    /**
+     * The books read on from one to the next around [f], [f] among them. Listing its folder on a share
+     * tells [f]'s stat as it is now, so one replaced since is not taken for the one before; where the
+     * listing fails or lacks it, [f] is asked for itself ([RemoteFile.refresh]). Blocking.
+     */
         Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) }.let { if (f.path in listed) it else it + f } }
-        val files = dir.listFiles() ?: return listOf(f)
+        val files = dir.listFiles()
+        if (f is RemoteFile && files?.any { it.path == f.path } != true) f.refresh()
+        if (files == null) return listOf(f)
         val openable = files
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
@@ -3114,6 +3122,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             stripAheadId = id
             stripAheadMarked = marked
             aiBooks()
+                // It may have been replaced since this book's folder was listed.
+                (next as? RemoteFile)?.refresh()
             // The mode or the setting may have changed while the archive was opening.
             if (mode != MODE_PAGED && prefs.autoNext) adapter?.append(src)
         }

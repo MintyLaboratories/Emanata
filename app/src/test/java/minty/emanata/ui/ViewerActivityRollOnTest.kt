@@ -22,6 +22,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareSpeed
 import minty.emanata.reader.Fixtures
@@ -263,6 +264,24 @@ class ViewerActivityRollOnTest {
             assertEquals(5, library.historyFor(bookId(third))?.total)
         } finally {
             controller.destroy()
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
+    }
+
+    /** As above, where its folder cannot be listed. */
+    @Test
+    fun aBookReplacedOnAShareThatDoesNotListItOpensAsTheNewOne() {
+        val fake = FakeRemoteFs(first.parentFile!!)
+        Remotes.serve(listOf(FakeRemoteFs.share())) { fake }
+        try {
+            val listed = Remotes.list("/net/s1").first { it.name == first.name }
+            library.setHiddenPages(BookRef(BookIds.of(listed), listed.path), setOf(1), 3)
+            book(first.parentFile!!, first.name, pages = 4, seed = 5)
+            fake.step = { what, _ -> if (what.startsWith("list")) throw RemoteException(RemoteException.Reason.MISSING) }
+            val viewer = launch(Remotes.file(listed.path))
+            assertEquals(4, viewer.strip().adapter?.itemCount)
+        } finally {
+            controller.pause().stop().destroy()
             Remotes.serve(emptyList()) { throw AssertionError("no shares") }
         }
     }

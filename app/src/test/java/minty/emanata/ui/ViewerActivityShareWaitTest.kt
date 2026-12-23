@@ -303,6 +303,15 @@ class ViewerActivityShareWaitTest {
         assertFalse(viewer.isFinishing)
     }
 
+    /** Its folder's listing tells its stat too. */
+    @Test
+    fun aBookOpensWithoutAskingForItsStatAlone() {
+        val viewer = launch()
+        viewer.settled()
+        assertEquals(1, fake.lists)
+        assertEquals(0, fake.stats)
+    }
+
     private companion object {
         const val PAGES = 16
     }

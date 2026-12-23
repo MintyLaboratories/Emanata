@@ -310,6 +310,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Whether a folder can be written; tests stand in read-only ones. Blocking. */
     internal var canWrite: (File) -> Boolean = { it.canWrite() }
 
+    /** Finds the books in folders to rebuild ([RebuildTargets.of]); tests stand in a slow one. Blocking. */
+    internal var rebuildTargets: (List<File>, List<File>, () -> Boolean) -> List<String> = RebuildTargets::of
+
     /** A drive plugged in that the location picker has not shown yet. */
     private var pluggedDrive: String? = null
     private var mode = TAB_BROWSE
@@ -2758,7 +2761,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 val spin = progress.visibility != View.VISIBLE
                 if (spin) progress.visibility = View.VISIBLE
                 try {
-                    withContext(AppDispatchers.io) { RebuildTargets.of(books, folders) { !isActive } }.filter(keep)
+                    withContext(AppDispatchers.io) { rebuildTargets(books, folders) { !isActive } }.filter(keep)
                 } finally {
                     if (spin) progress.visibility = View.GONE
                 }

@@ -346,7 +346,9 @@ class ListActivityMissingTest {
             override fun changes() = 0L
             override fun now() = 0L
         }
-        val (activity, recycler) = launch()
+        // Rows in view as the window lays them out, before and after the refresh.
+        val activity = start().get()
+        val recycler = activity.findViewById<RecyclerView>(R.id.recycler)
         activity.presenceCheck = PresenceCheck(world, PresenceCheck.Memo())
         shadowOf(activity).clickMenuItem(R.id.menu_refresh)
         idle()

@@ -1,15 +1,46 @@
 # Privacy
 
-- **Private:** no ads, no analytics, no tracking.
-- **No required connection:** works offline. The network is used only for the network shares you add, while the app shows something on them: a folder, a book, a cover, a favorite, or a share's free space in the Locations sheet; for the online catalogs you add as libraries (see below); to download the AI models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default each of these downloads asks first (Settings → AI processing → AI model downloads). When you open a list of search sites to pick one (in the search field or Search…), the enabled sites (Settings → Library → Search sites) are asked for their icons: each site's home page, its /favicon.ico and the icon files the page names (redirects included), which may be on another server the site uses; never what you search for. Outside your own network they are asked over HTTPS only; `.onion` sites are never asked. With Site icons from DuckDuckGo on, DuckDuckGo is asked for those of public sites without one. Not on a metered connection unless you allow it. The app sends nothing else on its own.
-- **Internet Archive:** once you add it as a library, archive.org is asked for what you browse, search for and read there, and for covers of its books in your lists. It sees your address, what you ask for, and the app's name and version, which it requires of apps; no account, and nothing about your device or library. Books come from archive.org's own servers only.
-- **OPDS catalogs:** a catalog you add is asked for what you browse, search for and read there, with the user and password you entered, and for covers of its books in your lists; servers its links name are asked for the files there, without them. No reading progress is sent.
-- **Searching a site:** what you search for goes to that site, opened over the app (Custom Tabs, run by your browser) or in your browser. Your browser loads it, on any connection: the metered connection setting covers only the app's own network use. The browser may tell the site the search came from this app (as the page that sent you there).
-- **Feedback:** About's feedback buttons open a GitHub issue in your browser, prefilled with the app and Android versions and, for bugs, the device, screen and app language. Nothing is sent unless you submit it there.
+- No ads, no analytics, no tracking, no account.
+- Works offline. The app goes online only for what is listed here.
+- Every server asked sees your IP address.
+
+## What goes online
+
+- **Network shares you add:** the app signs in with the user and password you entered, and lists and reads folders and books there, in the background too (covers and page counts, for example). It writes there only for file operations you start, and to clean up after ones that were cut off.
+- **Internet Archive:** once you add it as a library, archive.org is asked for what you browse, search for and read there, and for covers of its books in your lists. It is told the app's name and version, which it requires of apps; nothing about your device or library. Books come from archive.org's own servers only.
+- **OPDS catalogs you add:** the server is asked for what you browse, search for and read there, with the user and password you entered, and for covers of its books in your lists. Other servers its links name are asked for the files there, without them. No reading progress is sent.
+- **AI models:** GitHub and Hugging Face are asked for the models you choose and, the first time a cover needs it, the 2.4 MB cover text detector (to tell a wraparound cover's front or a book's reading direction). By default nothing downloads without your OK (Settings → AI processing → AI model downloads).
+- **Search sites' icons:** when a list of search sites opens, the enabled sites are asked for their icons: the home page, `/favicon.ico` and the icon files the page names, which may be on another server. Never what you search for. `.onion` sites are never asked. With Site icons from DuckDuckGo on (off by default), DuckDuckGo is asked for the icons of public sites without one, and so learns those sites.
+- **Searching a site:** what you search for goes to that site, in your browser or over the app (Custom Tabs, run by your browser). The browser may tell the site that the search came from this app.
+- **Links and feedback:** links in the app open in your browser. About's feedback buttons open a GitHub issue there, prefilled with the app version and, depending on the button, the Android version, device, screen and app language. Nothing is submitted unless you do it.
+
+Metered connections have their own limits: Settings → Network. They do not cover your browser.
+
+### Encryption
+
+- Outside your own network, WebDAV, catalogs, icons and downloads use HTTPS only.
+- Within it, WebDAV shares and OPDS catalogs may use plain HTTP, after a warning, and search sites' icons may too.
+- SMB is encrypted where the server or share requires it.
+
+## What other apps get
+
+- Only what you share or open with them: a title, cover, page or book. They read a shared book through Emanata, and cannot change it.
+- Titles shared with a cover or file are also copied to the clipboard.
+
+## What stays on the device
+
+- Your favorites, history, bookmarks, reading statistics, settings and caches. Settings → Your data and Storage & cache clear them.
+- The passwords of shares and catalogs, and OPDS addresses, sealed with a key in the Android Keystore.
+- AI processing: pages and covers are never uploaded.
+
+Android's cloud backup is off for the app. A direct transfer to a new device may copy its data, but not shares and catalogs.
+
+## Backups
+
+- Made only when you export one, to a file you choose.
+- Holds your favorites, history, bookmarks, read marks, statistics, settings, network shares, catalogs and background pictures. Book names and folders are in it, unencrypted.
+- Passwords and OPDS addresses are sealed, and open only on the device that made the backup. "Without passwords" leaves them out.
 
 ## Permissions
 
-- `MANAGE_EXTERNAL_STORAGE` ("All files access", Android 11+): browse and open comics in any folder, on SD cards and USB drives; rename and delete them. The app asks on first launch.
-- `READ_EXTERNAL_STORAGE` (Android 8–10) and `WRITE_EXTERNAL_STORAGE` (Android 8–9): the same on older versions.
-- `INTERNET` and `ACCESS_NETWORK_STATE` (network): only for network shares you add, the online catalogs you add, AI models you download, the cover text detector's model (the first time a cover needs it) and search sites' icons; the app sends nothing else on its own.
-- `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_DATA_SYNC` and `WAKE_LOCK`: a copy, move or delete goes on with the app in the background or the screen off, shown in a notification with its progress (and Cancel). The device is kept awake only while it makes progress, 10 minutes at most past the last.
+Each permission and its reason: [README](README.md#permissions).

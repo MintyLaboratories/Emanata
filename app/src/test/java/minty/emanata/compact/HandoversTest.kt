@@ -28,8 +28,9 @@ class HandoversTest {
         val dir = File(tmp.root, "handovers")
         val same = BookCaches.SamePages(intArrayOf(0, 2), listOf("a/1.jpg", "a/2.jpg", "a/3.jpg"), listOf("1.jpg", "3.jpg"))
         val kept = Handovers(dir).add(Handovers.Entry(BookId(1), BookId(2), "/b/Book.cbr", "/b/Book.cbz", true, intArrayOf(0, -1, 1), 2, same))
-        Handovers(dir).add(Handovers.Entry(BookId(3), BookId(4), "/b/Other.cbz", "/b/Other.cbz", false, intArrayOf(0), 1))
+        Handovers(dir).add(Handovers.Entry(BookId(3), BookId(4), "/b/Other.cbz", "/b/Other.cbz", false, intArrayOf(0), 1, noAi = true))
         val read = Handovers(dir).entries()
+        assertEquals(listOf(false, true), read.map { it.noAi })
         assertEquals(2, read.size)
         val first = read[0]
         assertEquals(BookId(1), first.old)

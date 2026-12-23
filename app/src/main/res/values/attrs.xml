@@ -70,4 +70,7 @@
     <attr name="colorOpEmbed" format="color" />
     <attr name="colorOnOpEmbed" format="color" />
     <attr name="colorOpEmbedRing" format="color" />
+    <attr name="colorOpUpscale" format="color" />
+    <attr name="colorOnOpUpscale" format="color" />
+    <attr name="colorOpUpscaleRing" format="color" />
 </resources>

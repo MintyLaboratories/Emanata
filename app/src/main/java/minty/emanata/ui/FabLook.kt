@@ -46,6 +46,7 @@ internal data class FabLook(val icon: Int, val label: Int, val background: Int, 
             FileWork.Kind.PACK -> PACK
             FileWork.Kind.REPACK -> REPACK
             FileWork.Kind.EMBED -> EMBED
+            FileWork.Kind.UPSCALE -> UPSCALE
         }
 
         /** The color of the progress ring around a running bubble of [kind]: the action's own, strong over the list. */
@@ -59,6 +60,7 @@ internal data class FabLook(val icon: Int, val label: Int, val background: Int, 
             FileWork.Kind.PACK -> R.attr.colorOpPackRing
             FileWork.Kind.REPACK -> R.attr.colorOpRepackRing
             FileWork.Kind.EMBED -> R.attr.colorOpEmbedRing
+            FileWork.Kind.UPSCALE -> R.attr.colorOpUpscaleRing
         }
 
         /** A bubble waiting its turn: gray, whatever it will do. */
@@ -76,5 +78,6 @@ internal data class FabLook(val icon: Int, val label: Int, val background: Int, 
         private val REPACK = FabLook(R.drawable.ic_archive, R.string.more_repack, R.attr.colorOpRepack, R.attr.colorOnOpRepack)
 
         private val EMBED = FabLook(R.drawable.ic_edit, R.string.embed_metadata, R.attr.colorOpEmbed, R.attr.colorOnOpEmbed)
+        private val UPSCALE = FabLook(R.drawable.ic_zoom_in, R.string.more_upscale, R.attr.colorOpUpscale, R.attr.colorOnOpUpscale)
     }
 }

@@ -2,16 +2,27 @@ package minty.emanata.ui
 
 import android.content.Context
 import minty.emanata.BuildConfig
+import minty.emanata.ai.AiPicks
+import minty.emanata.ai.JobAi
+import minty.emanata.ai.ModelDownloads
+import minty.emanata.ai.PageUpscaler
+import minty.emanata.ai.UpscaleChain
 import minty.emanata.compact.AndroidImages
 import minty.emanata.compact.CompactWorkers
 import minty.emanata.compact.Compactor
+import minty.emanata.compact.FlatNames
 import minty.emanata.compact.FolderReader
 import minty.emanata.compact.Handovers
 import minty.emanata.compact.InPlaceEmbed
+import minty.emanata.compact.JxlCodec
 import minty.emanata.compact.LibJxl
+import minty.emanata.compact.LossyJxl
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.PageWork
+import minty.emanata.compact.UpscaleStopped
+import minty.emanata.compact.UpscaleWork
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookCaches
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
@@ -71,6 +82,10 @@ internal class FileJobs(
     context: Context,
     private val library: Library,
     private val prefs: Prefs,
+    /** The AI models of one Upscale run, closed with it. Tests stand in their own. */
+    private val upscaler: (Context) -> PageUpscaler = JobAi::of,
+    /** What encodes upscaled pages; null where libjxl is missing. Tests stand in their own. */
+    private val jxl: () -> JxlCodec? = ::platformJxl,
     /** What makes pages anew for Compact and Make compatible; null where libjxl is missing. Tests stand in their own. */
     private val pageWork: () -> PageWork? = ::platformPages
 ) {
@@ -299,15 +314,35 @@ internal class FileJobs(
         COMPATIBLE(FileWork.Kind.COMPATIBLE, SUFFIX_COMPATIBLE, OutputMarks.Operation.COMPATIBLE, ConvertOp.COMPATIBLE),
 
         /** Every file copied as it is into a CBZ: a solid archive made quick to open at any page. */
-        REPACK(FileWork.Kind.REPACK, SUFFIX_REPACKED, OutputMarks.Operation.REPACK, ConvertOp.REPACK);
+        REPACK(FileWork.Kind.REPACK, SUFFIX_REPACKED, OutputMarks.Operation.REPACK, ConvertOp.REPACK),
+
+        /** Pages enlarged by AI models ([upscale]); how long they take is neither foretold nor learned. */
+        UPSCALE(FileWork.Kind.UPSCALE, SUFFIX_UPSCALED, OutputMarks.Operation.UPSCALE, ConvertOp("upscale", null));
 
         /** True when [done] says a book had this done already, at the current version. */
         fun doneIn(done: OutputMarks.Done): Boolean = when (this) {
             COMPACT -> done.compactedBy != null
             COMPATIBLE -> done.compatible
             REPACK -> done.repacked
+            UPSCALE -> done.upscaled
         }
     }
+
+    /** What an Upscale run makes pages with: each book's models by its path ([chains]), then lossy JPEG XL at [quality] and [effort]. */
+    class Upscale(val chains: Map<String, UpscaleChain>, val quality: Int = LossyJxl.QUALITY, val effort: Int = LossyJxl.EFFORT)
+
+    /**
+     * Upscales the books at [paths] on the device one at a time, as [rebuild] rebuilds them:
+     * every page through its book's models at their full output size ([UpscaleWork]), into
+     * `<name> (upscaled).cbz` beside the book, or [inPlace]. Pages finished are kept until their
+     * book is in place, so a run stopped goes on from there when asked again; a page not
+     * enlarged stays byte for byte and is named ([FileWork.Summary.failed]). A book already
+     * upscaled is left as it is. One open in the reader meanwhile is waited for before the new
+     * file takes its place. The new book starts without AI.
+     */
+    fun upscale(
+        paths: List<String>, upscale: Upscale, inPlace: Boolean, skipHidden: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null
+    ): FileWork.Outcome = UpscaledPages.using { rebuild(paths, Rebuild.UPSCALE, inPlace, skipHidden, chosen, p, embed = embed, upscale = upscale) }
 
     /**
      * What is known of the books at [paths] for [how] without decoding anything: each book's
@@ -426,23 +461,25 @@ internal class FileJobs(
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
         forecast: Future<List<Double>>? = null,
-        embed: Embed? = null
+        embed: Embed? = null,
+        upscale: Upscale? = null
     ): FileWork.Outcome {
+        require((how == Rebuild.UPSCALE) == (upscale != null)) { "Upscale runs with its models" }
+        val noJxl = FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, paths.size)
         // Repacking copies every file as it is: no page is made anew.
-        val pages = if (how == Rebuild.REPACK) null else pageWork() ?: return FileWork.Outcome.Failed(IOException("JPEG XL is not available"), 0, paths.size)
+        val pages = if (how == Rebuild.REPACK || upscale != null) null else pageWork() ?: return noJxl
+        val lossy = if (upscale != null) jxl() ?: return noJxl else null
         val rates = ConvertRates.get(app)
-        plan(p, forecast) { ConvertEstimate(rates).forecast(how.op, planBooks(paths, how, alive = { p.alive })) }
+        if (upscale == null) plan(p, forecast) { ConvertEstimate(rates).forecast(how.op, planBooks(paths, how, alive = { p.alive })) }
         recover()
         val seen = settled(chosen)
         // One operation at a time: whatever is there was left by one that ended early.
         val scratch = File(app.cacheDir, SCRATCH).apply { deleteRecursively(); mkdirs() }
-        val workers = CompactWorkers.max()
+        // An upscaled page, its models and its encoder take hundreds of megabytes: one at a time.
+        val workers = if (upscale != null) 1 else CompactWorkers.max()
         val compactor = Compactor(scratch, workers, CompactWorkers.limit(app, workers), CompactWorkers.threads, claim = FreeSpace.of(app)::claim)
-        val convert: ((ByteArray) -> PageWork.Made?)? = when (how) {
-            Rebuild.COMPACT -> pages!!::compact
-            Rebuild.COMPATIBLE -> pages!!::compatible
-            Rebuild.REPACK -> null
-        }
+        val ai = upscale?.let { upscaler(app) }
+        val finished = UpscaledPages(UpscaledPages.dirIn(app.cacheDir))
         val progress = object : Compactor.Progress {
             override val alive: Boolean get() = p.alive
 
@@ -469,24 +506,43 @@ internal class FileJobs(
                     if (failure == null) failure = it
                     continue
                 }
-                // The reader would go on saving progress for its old file.
-                if (OpenBooks.isOpen(path)) {
+                // The reader would go on saving progress for its old file. A book upscaled takes hours: it may be read meanwhile.
+                if (upscale == null && OpenBooks.isOpen(path)) {
                     if (failure == null) failure = ChangeRefused(ChangeRefused.Why.IN_READER)
                     continue
                 }
                 try {
                     val id = BookIds.find(book)
                     val hidden = if (skipHidden && id != null) library.hiddenPages(id) else emptySet()
-                    if (hidden.isEmpty() && how.doneIn(OutputMarks.verified(book, BookIds.xxh3))) {
+                    if ((hidden.isEmpty() || upscale != null) && how.doneIn(OutputMarks.verified(book, BookIds.xxh3))) {
                         unchanged++
                         already++
                         continue
                     }
+                    val chain = upscale?.let { it.chains[path]?.takeIf(UpscaleChain::enlarges) ?: throw UpscaleStopped(UpscaleStopped.Why.NO_UPSCALER) }
+                    val upscaling = chain?.let {
+                        UpscaleWork(ai!!, lossy!!, finished, it, upscale.quality, upscale.effort, { p.alive }, p::paused, downloading = { m -> ModelDownloads.job(m) != null })
+                    }
+                    val convert: ((ByteArray) -> PageWork.Made?)? = when (how) {
+                        Rebuild.COMPACT -> pages!!::compact
+                        Rebuild.COMPATIBLE -> pages!!::compatible
+                        Rebuild.REPACK -> null
+                        Rebuild.UPSCALE -> upscaling!!::make
+                    }
+                    val was = if (upscale != null) DeviceSpace.stat(path) else null
                     // The book's files as its reader lists them, kept once the compactor opens it.
                     var listed: List<ArchiveEntry> = emptyList()
                     // Not opened meanwhile: the reader waits while the new file takes the book's place and its data follows.
                     val placer = Compactor.Placer { result, part, swap ->
-                        OpenBooks.unlessOpen(path) {
+                        // Its models are done with: a wait for the reader holds none.
+                        ai?.letGo()
+                        onceClosed(path, wait = upscale != null, p) {
+                            if (upscale != null) {
+                                // Hours later: never over a book that changed since its pages were read, nor over a file come since.
+                                val now = DeviceSpace.stat(path)
+                                if (inPlace && now != null && !same(was, now)) throw FileProblem(FileProblem.Kind.ALTERED, book.name)
+                                if (result.file != book && result.file.exists()) result.file = upscaledBeside(book)
+                            }
                             val newId = BookIds.peek(part)
                             val target = result.file.absolutePath
                             val removed = result.removed != null
@@ -494,23 +550,27 @@ internal class FileJobs(
                             val same = if (id != null && id != newId) runCatching { samePages(listed, part, result.moves, result.copied) }.getOrNull() else null
                             // Kept on the device until the data has followed, should the app stop in between.
                             val handover = id?.takeIf { it != newId }
-                                ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same)) }
+                                ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same, noAi = upscale != null)) }
                             swap()
                             follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
+                            if (upscale != null) library.setAiPicks(BookRef(newId, target), AiPicks.NONE)
                             handover?.let(handovers::remove)
                         }
                     }
-                    val meter = BookMeter(rates, how.op, ConvertRates.location(path), Container.of(book.name, false))
+                    val meter = if (upscale == null) BookMeter(rates, how.op, ConvertRates.location(path), Container.of(book.name, false)) else null
                     val bytes = book.length()
                     val request = Compactor.Request(
                         book, convert, inPlace, how.suffix, hidden, smallerOnly = how == Rebuild.COMPACT,
                         cost = pages?.let { it::memoryFor } ?: { it.size.toLong() }, placer = placer,
-                        always = how == Rebuild.REPACK, mustConvert = { how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
-                        meter = meter,
+                        target = if (upscale != null && !inPlace) upscaledBeside(book) else null,
+                        always = how == Rebuild.REPACK, mustConvert = { upscale != null || how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
+                        meter = meter ?: Compactor.Meter.NONE,
                         embed = embed?.let { e ->
                             embedding(book) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
                         },
-                        carry = stamp()
+                        carry = stamp(),
+                        // Times as many pixels each way, at about as fewer bytes each as one side grows.
+                        growth = chain?.scale ?: Compactor.GROWTH, ready = if (upscale != null) finished.bytes() else 0
                     )
                     val open = {
                         (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw IOException("Not an archive: ${book.name}"))
@@ -519,7 +579,8 @@ internal class FileJobs(
                     val began = System.nanoTime()
                     val result = compactor.run(request, open, progress)
                     // A book holding archives was only listed.
-                    if (!(result is Compactor.Result.Unchanged && result.why == Compactor.Why.NESTED)) meter.book(bytes, (System.nanoTime() - began) / 1e9)
+                    if (!(result is Compactor.Result.Unchanged && result.why == Compactor.Why.NESTED)) meter?.book(bytes, (System.nanoTime() - began) / 1e9)
+                    upscaling?.let { finished.forget(it.keys) }
                     when (result) {
                         is Compactor.Result.Unchanged -> {
                             unchanged++
@@ -538,6 +599,8 @@ internal class FileJobs(
                     }
                 } catch (e: CancellationException) {
                     return FileWork.Outcome.Canceled(done, paths.size, gone, summary())
+                } catch (e: Compactor.Stop) {
+                    if (failure == null) failure = e.why
                 } catch (e: Exception) {
                     if (failure == null) failure = e
                 } catch (e: OutOfMemoryError) {
@@ -545,6 +608,7 @@ internal class FileJobs(
                 }
             }
         } finally {
+            ai?.close()
             scratch.deleteRecursively()
             ConvertRates.save(app)
         }
@@ -794,6 +858,39 @@ internal class FileJobs(
         return keepBoth(there) to false
     }
 
+    /** Where [book] upscaled goes beside it: `<name> (upscaled).cbz`, or the next free name. */
+    private fun upscaledBeside(book: File): File {
+        val dir = book.parentFile ?: throw IOException("No folder")
+        return File(dir, FlatNames.suffixed(book.name, SUFFIX_UPSCALED) { File(dir, it).exists() })
+    }
+
+    /**
+     * Runs [block] while the reader keeps from opening the book at [path] ([OpenBooks.unlessOpen]).
+     * With [wait], one it has open is waited for, [p] told why; else, and once canceled, it throws.
+     */
+    private fun <T> onceClosed(path: String, wait: Boolean, p: FileWork.Progress, block: () -> T): T {
+        while (wait) {
+            if (OpenBooks.isOpen(path)) p.paused(FileWork.Pause.BOOK_OPEN)
+            // Asked outside the lock that closing the book takes.
+            while (OpenBooks.isOpen(path)) {
+                if (!p.alive) throw CancellationException("Canceled")
+                Thread.sleep(UpscaleWork.POLL_MS)
+            }
+            p.paused(null)
+            var began = false
+            try {
+                return OpenBooks.unlessOpen(path) {
+                    began = true
+                    block()
+                }
+            } catch (e: ChangeRefused) {
+                // Opened again just then.
+                if (began) throw e
+            }
+        }
+        return OpenBooks.unlessOpen(path, block)
+    }
+
     /** A free name beside [taken] for a new file whose name is taken ("Keep both"). */
     private fun keepBoth(taken: File): File {
         val parent = taken.parentFile ?: throw IOException("No folder")
@@ -843,6 +940,7 @@ internal class FileJobs(
             if (placed) {
                 if (library.mayHaveData(e.old) && !library.mayHaveData(e.new)) follow(e.book, e.old, e.new, e.target, e.removed, e.moves, e.pageCount, e.same, e.namesKept)
                 else followCaches(e.book, e.old, e.new, e.target, e.removed, e.moves, e.same)
+                if (e.noAi) library.setAiPicks(BookRef(e.new, e.target), AiPicks.NONE)
             }
             handovers.remove(e)
         }
@@ -940,6 +1038,8 @@ internal class FileJobs(
         /** libjxl and the platform's codecs; null where libjxl is missing. */
         fun platformPages(): PageWork? = if (runCatching { LibJxl.available }.getOrDefault(false)) PageWork(LibJxl, AndroidImages) else null
 
+        fun platformJxl(): JxlCodec? = if (runCatching { LibJxl.available }.getOrDefault(false)) LibJxl else null
+
         /** Under the cache: the pieces of a book being rebuilt. */
         const val SCRATCH = "compact"
 
@@ -954,6 +1054,7 @@ internal class FileJobs(
         const val SUFFIX_COMPACTED = "compacted"
         const val SUFFIX_COMPATIBLE = "compatible"
         const val SUFFIX_REPACKED = "repacked"
+        const val SUFFIX_UPSCALED = "upscaled"
     }
 
     /** Runs [block]; what it threw, else null. */

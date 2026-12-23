@@ -1,0 +1,355 @@
+package minty.emanata.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.AiPicks
+import minty.emanata.ai.AiStep
+import minty.emanata.ai.Fallback
+import minty.emanata.ai.ModelCatalog
+import minty.emanata.ai.UpscaleChain
+import minty.emanata.ai.Upscaled
+import minty.emanata.compact.Handovers
+import minty.emanata.compact.OutputMarks
+import minty.emanata.compact.PageWork
+import minty.emanata.compact.UpscaleStopped
+import minty.emanata.compact.UpscaledPages
+import minty.emanata.data.BookIds
+import minty.emanata.data.HistoryItem
+import minty.emanata.data.Library
+import minty.emanata.data.OpenBooks
+import minty.emanata.data.Prefs
+import minty.emanata.files.FileProblem
+import minty.emanata.files.FileWork
+import minty.emanata.testing.FakeImages
+import minty.emanata.testing.FakeJxl
+import minty.emanata.testing.FakeUpscaler
+import minty.emanata.testing.awaitUntil
+import minty.emanata.testing.bookId
+import minty.emanata.testing.ref
+import org.apache.commons.compress.archivers.sevenz.SevenZMethod
+import org.apache.commons.compress.archivers.sevenz.SevenZOutputFile
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.util.Collections
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
+import kotlin.concurrent.thread
+
+/** Upscale as queued: the new book, what follows it, going on after a stop, and the original never harmed. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class FileJobsUpscaleTest {
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private lateinit var context: Context
+    private lateinit var library: Library
+    private lateinit var jobs: FileJobs
+    private val ai = FakeUpscaler()
+    private val two = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+    private val clean = ModelCatalog.forStep(AiStep.ARTIFACTS).first { it.scale == 1 }
+
+    /** A run's end of the work: canceled once not [alive]; what it was told of waits. */
+    private class Running : FileWork.Progress {
+        @Volatile
+        override var alive = true
+        val pauses: MutableList<FileWork.Pause?> = Collections.synchronizedList(ArrayList())
+
+        override fun report(done: Long, total: Long) = Unit
+        override fun stoppable(can: Boolean) = Unit
+        override fun item(name: String, index: Int, count: Int) = Unit
+        override fun paused(why: FileWork.Pause?) {
+            pauses += why
+        }
+    }
+
+    @Before
+    fun setUp() {
+        context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        library = Library(context)
+        val jxl = FakeJxl()
+        jobs = FileJobs(context, library, Prefs(context), { ai }, { jxl }) { PageWork(jxl, FakeImages()) }
+    }
+
+    private fun zip(name: String, pages: Int, info: String? = null): File = File(tmp.root, name).also { file ->
+        ZipOutputStream(file.outputStream()).use { zip ->
+            for (i in 1..pages) {
+                zip.putNextEntry(ZipEntry("$i.png"))
+                zip.write(FakeUpscaler.png(i))
+                zip.closeEntry()
+            }
+            info?.let {
+                zip.putNextEntry(ZipEntry("ComicInfo.xml"))
+                zip.write(it.toByteArray())
+                zip.closeEntry()
+            }
+        }
+    }
+
+    private fun sevenZip(name: String, pages: Int): File = File(tmp.root, name).also { file ->
+        SevenZOutputFile(file).use { out ->
+            out.setContentCompression(SevenZMethod.COPY)
+            for (i in 1..pages) {
+                val data = FakeUpscaler.png(i)
+                val e = out.createArchiveEntry(File(tmp.root, "x"), "$i.png")
+                e.size = data.size.toLong()
+                out.putArchiveEntry(e)
+                out.write(data)
+                out.closeArchiveEntry()
+            }
+        }
+    }
+
+    private fun upscale(book: File, inPlace: Boolean = false, skipHidden: Boolean = false, p: Running = Running(), chain: UpscaleChain = UpscaleChain(listOf(two))): FileWork.Outcome {
+        val paths = listOf(book.absolutePath)
+        return jobs.upscale(paths, FileJobs.Upscale(mapOf(book.absolutePath to chain)), inPlace, skipHidden, jobs.look(paths), p)
+    }
+
+    private fun names(book: File) = ZipFile(book).use { z -> z.entries().toList().map { it.name } }
+
+    /** The size of each page of [book], a stand-in's JPEG XL. */
+    private fun sizes(book: File) = ZipFile(book).use { z ->
+        z.entries().toList().filter { it.name.endsWith(".jxl") }.map { e -> FakeJxl().info(z.getInputStream(e).readBytes())!!.let { listOf(it.width, it.height) } }
+    }
+
+    private val kept get() = UpscaledPages.dirIn(context.cacheDir).listFiles().orEmpty().toList()
+
+    private fun noneLeftBehind() {
+        assertTrue(tmp.root.list()!!.none { it.endsWith(".part") })
+        assertFalse(File(context.cacheDir, "compact").exists())
+    }
+
+    @Test
+    fun aBookBecomesAnUpscaledOneBesideItAndItsDataFollows() {
+        val book = zip("Book.cbz", 3, "<ComicInfo><Title>T</Title><PageCount>3</PageCount></ComicInfo>")
+        val bytes = book.readBytes()
+        val old = ref(book)
+        library.setFavorite(old, true)
+        library.setHiddenPages(old, setOf(1), 3)
+        library.addHistory(HistoryItem(book.absolutePath, book.name, 1, 2, 5, old.id))
+        library.setAiPicks(old, AiPicks.NONE.with(AiStep.ARTIFACTS, clean.id))
+        val outcome = upscale(book) as FileWork.Outcome.Done
+        val out = File(tmp.root, "Book (upscaled).cbz")
+        assertEquals(out.absolutePath, outcome.path)
+        assertEquals(listOf("1.jxl", "2.jxl", "3.jxl", "ComicInfo.xml"), names(out))
+        assertEquals(List(3) { listOf(24, 36) }, sizes(out))
+        assertTrue(outcome.summary!!.reencoded.isEmpty())
+        val xml = ZipFile(out).use { z -> String(z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes()) }
+        assertTrue(xml.contains("<Title>T</Title>"))
+        assertTrue("its pages are the new ones", listOf("1.jxl", "2.jxl", "3.jxl").all { xml.contains("Key=\"$it\"") })
+        assertArrayEquals("the book as it was", bytes, book.readBytes())
+        assertTrue(OutputMarks.verified(out, BookIds.xxh3).upscaled)
+        val now = bookId(out)
+        assertTrue(library.isFavorite(now))
+        assertEquals(setOf(1), library.hiddenPages(now))
+        assertEquals(1, library.historyFor(now)!!.page)
+        assertEquals("no AI on pages that have been through it", AiPicks.NONE, library.aiPicks(now))
+        assertEquals("its models closed", 1, ai.closed)
+        assertTrue("no page kept once in place", kept.isEmpty())
+        assertTrue(jobs.handovers.entries().isEmpty())
+        noneLeftBehind()
+
+        // Not twice, hidden pages or not.
+        val again = upscale(out, skipHidden = true) as FileWork.Outcome.Done
+        assertEquals(0, again.count)
+        assertEquals(1, again.summary!!.already)
+        assertEquals(3, ai.made)
+        // The book again: a new file, under the next free name.
+        assertEquals("Book (upscaled 2).cbz", File((upscale(book) as FileWork.Outcome.Done).path!!).name)
+    }
+
+    @Test
+    fun aRunStoppedGoesOnAtItsFirstUnfinishedPage() {
+        val book = zip("Long.cbz", 6)
+        val bytes = book.readBytes()
+        val run = Running()
+        // Canceled as the fourth page starts.
+        ai.answer = { if (it == 3) null.also { run.alive = false } else null }
+        val stopped = upscale(book, inPlace = true, p = run)
+        assertTrue("$stopped", stopped is FileWork.Outcome.Canceled)
+        assertArrayEquals(bytes, book.readBytes())
+        assertEquals(3, kept.size)
+        noneLeftBehind()
+        assertEquals(3, ai.made)
+        ai.answer = { null }
+        val done = upscale(book, inPlace = true) as FileWork.Outcome.Done
+        assertEquals("only the three pages left", 6, ai.made)
+        assertEquals(book.absolutePath, done.path)
+        assertEquals(List(6) { listOf(24, 36) }, sizes(book))
+        assertTrue(kept.isEmpty())
+        assertEquals("closed after each run", 2, ai.closed)
+    }
+
+    @Test
+    fun inPlaceANonZipBookBecomesACbzOnceItIsWhole() {
+        val book = sevenZip("Old.cb7", 2)
+        val old = ref(book)
+        library.setRead(old, true)
+        val outcome = upscale(book, inPlace = true) as FileWork.Outcome.Done
+        val out = File(tmp.root, "Old.cbz")
+        assertEquals(out.absolutePath, outcome.path)
+        assertEquals(listOf(book.absolutePath), outcome.gone)
+        assertFalse(book.exists())
+        assertTrue(library.isRead(bookId(out)))
+        assertEquals(AiPicks.NONE, library.aiPicks(bookId(out)))
+    }
+
+    @Test
+    fun pagesNotEnlargedStayByteForByteAndAreNamed() {
+        val book = zip("Mixed.cbz", 3)
+        ai.answer = { if (it == 1) Upscaled.Kept(Fallback.TOO_LARGE) else null }
+        val outcome = upscale(book) as FileWork.Outcome.Done
+        val out = File(outcome.path!!)
+        assertEquals(listOf("1.jxl", "2.png", "3.jxl"), names(out))
+        assertArrayEquals(FakeUpscaler.png(2), ZipFile(out).use { z -> z.getInputStream(z.getEntry("2.png")).readBytes() })
+        assertEquals(mapOf(out.name to listOf("2.png")), outcome.summary!!.failed)
+        // None enlarged: no new book.
+        val large = zip("Large.cbz", 2)
+        ai.answer = { Upscaled.Kept(Fallback.TOO_LARGE) }
+        val none = upscale(large) as FileWork.Outcome.Done
+        assertEquals(0, none.count)
+        assertEquals(mapOf("Large.cbz" to listOf("1.png", "2.png")), none.summary!!.failed)
+        assertFalse(File(tmp.root, "Large (upscaled).cbz").exists())
+    }
+
+    @Test
+    fun aModelThatFailsLeavesTheBookAndKeepsThePagesDone() {
+        val book = zip("Broken.cbz", 4)
+        val bytes = book.readBytes()
+        ai.answer = { if (it >= 2) Upscaled.Failed(Fallback.FAILED) else null }
+        val failed = upscale(book, inPlace = true) as FileWork.Outcome.Failed
+        assertEquals(UpscaleStopped.Why.MODEL_FAILED, (failed.error as UpscaleStopped).why)
+        assertArrayEquals("not half upscaled", bytes, book.readBytes())
+        assertEquals(2, kept.size)
+        noneLeftBehind()
+        ai.answer = { null }
+        assertTrue(upscale(book, inPlace = true) is FileWork.Outcome.Done)
+        assertEquals(4, ai.made)
+    }
+
+    @Test
+    fun aBookReadMeanwhileIsWaitedForThenPlaced() {
+        val book = zip("Read.cbz", 2)
+        val bytes = book.readBytes()
+        OpenBooks.opened(book.absolutePath)
+        val run = Running()
+        var outcome: FileWork.Outcome? = null
+        val working = thread { outcome = upscale(book, inPlace = true, p = run) }
+        try {
+            awaitUntil("the wait for the reader") { FileWork.Pause.BOOK_OPEN in run.pauses }
+            assertEquals("made while it was read", 2, ai.made)
+            assertTrue("its models closed for the wait", ai.letGos > 0)
+            assertArrayEquals(bytes, book.readBytes())
+        } finally {
+            OpenBooks.closed(book.absolutePath)
+        }
+        working.join(20_000)
+        assertEquals(book.absolutePath, (outcome as FileWork.Outcome.Done).path)
+        assertEquals(List(2) { listOf(24, 36) }, sizes(book))
+        assertNull("no wait left told", run.pauses.last())
+    }
+
+    @Test
+    fun aCancelWhileTheBookIsReadKeepsBothItAndThePages() {
+        val book = zip("Read.cbz", 2)
+        val bytes = book.readBytes()
+        OpenBooks.opened(book.absolutePath)
+        val run = Running()
+        var outcome: FileWork.Outcome? = null
+        val working = thread { outcome = upscale(book, inPlace = true, p = run) }
+        try {
+            awaitUntil("the wait for the reader") { FileWork.Pause.BOOK_OPEN in run.pauses }
+            run.alive = false
+            working.join(20_000)
+        } finally {
+            OpenBooks.closed(book.absolutePath)
+        }
+        assertTrue(outcome is FileWork.Outcome.Canceled)
+        assertArrayEquals(bytes, book.readBytes())
+        assertEquals(2, kept.size)
+        noneLeftBehind()
+    }
+
+    @Test
+    fun aBookChangedMeanwhileIsNeverWrittenOver() {
+        val book = zip("Changed.cbz", 2)
+        val other = zip("Other.cbz", 5).readBytes()
+        ai.answer = { if (it == 1) null.also { book.writeBytes(other) } else null }
+        val failed = upscale(book, inPlace = true) as FileWork.Outcome.Failed
+        assertEquals(FileProblem.Kind.ALTERED, (failed.error as FileProblem).kind)
+        assertArrayEquals(other, book.readBytes())
+        noneLeftBehind()
+        // Beside it, the new file of what was read harms nothing.
+        val beside = zip("Beside.cbz", 2)
+        UpscaledPages.clear(UpscaledPages.dirIn(context.cacheDir))
+        val at = ai.asked
+        ai.answer = { if (it == at + 1) null.also { beside.writeBytes(other) } else null }
+        assertTrue(upscale(beside) is FileWork.Outcome.Done)
+        assertArrayEquals(other, beside.readBytes())
+    }
+
+    @Test
+    fun aNameTakenMeanwhileIsNeverWrittenOver() {
+        val book = zip("Name.cbz", 2)
+        val there = File(tmp.root, "Name (upscaled).cbz")
+        ai.answer = { if (it == 1) null.also { there.writeText("mine") } else null }
+        val outcome = upscale(book) as FileWork.Outcome.Done
+        assertEquals("Name (upscaled 2).cbz", File(outcome.path!!).name)
+        assertEquals("mine", there.readText())
+        assertEquals(AiPicks.NONE, library.aiPicks(bookId(File(outcome.path!!))))
+    }
+
+    @Test
+    fun aBookWhoseChainEnlargesNothingIsRefused() {
+        val book = zip("Plain.cbz", 1)
+        val failed = upscale(book, chain = UpscaleChain(listOf(clean))) as FileWork.Outcome.Failed
+        assertEquals(UpscaleStopped.Why.NO_UPSCALER, (failed.error as UpscaleStopped).why)
+        assertEquals(0, ai.asked)
+    }
+
+    @Test
+    fun aBookWhoseDataFollowsOnlyAtTheNextStartIsReadWithoutAiToo() {
+        val book = zip("Stopped.cbz", 1)
+        val old = ref(book)
+        library.setFavorite(old, true)
+        library.setAiPicks(old, AiPicks.NONE.with(AiStep.ARTIFACTS, clean.id))
+        // The new file is in place; the app stopped before the data followed.
+        val placed = zip("Stopped (upscaled).cbz", 2)
+        val new = BookIds.peek(placed)
+        jobs.handovers.add(Handovers.Entry(old.id, new, book.absolutePath, placed.absolutePath, false, intArrayOf(0), 1, noAi = true))
+        jobs.recover()
+        assertTrue(library.isFavorite(new))
+        assertEquals(AiPicks.NONE, library.aiPicks(new))
+    }
+
+    @Test
+    fun severalBooksGoOnPastOneThatFailsEachThroughItsOwnModels() {
+        val four = ModelCatalog.byId("opencomic-ai-upscale-4x-compact-v2")!!
+        val a = zip("A.cbz", 1)
+        val broken = File(tmp.root, "B.cbz").apply { writeBytes(ByteArray(100) { 7 }) }
+        val c = zip("C.cbz", 1)
+        val paths = listOf(a, broken, c).map { it.absolutePath }
+        val chains = mapOf(paths[0] to UpscaleChain(listOf(two)), paths[1] to UpscaleChain(listOf(two)), paths[2] to UpscaleChain(listOf(four)))
+        val outcome = jobs.upscale(paths, FileJobs.Upscale(chains), false, false, jobs.look(paths), Running()) as FileWork.Outcome.Failed
+        assertEquals(2, outcome.done)
+        assertEquals(listOf(listOf(24, 36)), sizes(File(tmp.root, "A (upscaled).cbz")))
+        assertEquals(listOf(listOf(48, 72)), sizes(File(tmp.root, "C (upscaled).cbz")))
+        assertEquals("one set of models for the run", 1, ai.closed)
+    }
+}

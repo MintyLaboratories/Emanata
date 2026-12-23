@@ -567,6 +567,7 @@
     <string name="file_making_compatible">Making compatible</string>
     <string name="file_repacking">Repacking</string>
     <string name="file_embedding">Embedding metadata</string>
+    <string name="file_upscaling">Upscaling</string>
     <string name="file_amount">%1$s of %2$s</string>
     <string name="file_copied">Copied</string>
     <string name="file_moved">Moved</string>
@@ -681,6 +682,40 @@
         <item quantity="one">Embedding metadata in %1$d book</item>
         <item quantity="other">Embedding metadata in %1$d books</item>
     </plurals>
+    <plurals name="op_upscaling">
+        <item quantity="one">Upscaling %1$d book</item>
+        <item quantity="other">Upscaling %1$d books</item>
+    </plurals>
+    <!-- Books enlarged by AI. -->
+    <string name="more_upscale">Upscale</string>
+    <plurals name="upscaled_count">
+        <item quantity="one">Upscaled %1$d book</item>
+        <item quantity="other">Upscaled %1$d books</item>
+    </plurals>
+    <plurals name="upscaled_part">
+        <item quantity="one">Upscaled %1$d of %2$d book</item>
+        <item quantity="other">Upscaled %1$d of %2$d books</item>
+    </plurals>
+    <plurals name="upscaled_already">
+        <item quantity="one">Already upscaled: %1$d book left as it was</item>
+        <item quantity="other">Already upscaled: %1$d books left as they were</item>
+    </plurals>
+    <string name="upscaled_nothing">No page to upscale</string>
+    <!-- %1$s: "Upscaled 2 books". -->
+    <plurals name="upscaled_kept_pages">
+        <item quantity="one">%1$s; %2$d page not enlarged</item>
+        <item quantity="other">%1$s; %2$d pages not enlarged</item>
+    </plurals>
+    <plurals name="upscaled_kept_only">
+        <item quantity="one">%1$d page can\'t be enlarged; nothing changed</item>
+        <item quantity="other">%1$d pages can\'t be enlarged; nothing changed</item>
+    </plurals>
+    <string name="unenlarged_title">Pages not enlarged</string>
+    <string name="unenlarged_message">These pages were kept as they were: too large, animated, see-through or unreadable:</string>
+    <string name="upscale_model_failed">The AI model failed. Pages already upscaled are kept for the next try</string>
+    <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
+    <string name="upscale_no_model">No AI model that enlarges is chosen</string>
+    <string name="upscale_not_encoded">A page couldn\'t be saved. Pages already upscaled are kept for the next try</string>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
     <string name="rebuild_no_books">No books on the device in the folders selected</string>

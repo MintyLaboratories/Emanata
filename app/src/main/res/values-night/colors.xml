@@ -58,6 +58,9 @@
     <color name="op_embed">#5B21B6</color>
     <color name="op_on_embed">#EDE9FE</color>
     <color name="op_embed_ring">#C4B5FD</color>
+    <color name="op_upscale">#854D0E</color>
+    <color name="op_on_upscale">#FEF9C3</color>
+    <color name="op_upscale_ring">#FDE047</color>
 
     <color name="ai_load_light">#4ADE80</color>
     <color name="ai_load_moderate">#FACC15</color>

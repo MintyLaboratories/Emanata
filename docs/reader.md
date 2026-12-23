@@ -323,7 +323,7 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Only a book with a saved position asks. A finished book opens at the first page.
 - A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.
 - Chapters opened explicitly (history's Continue reading, bookmark, chapter drawer, next-chapter) never ask.
-- A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No.
+- A begun book reached from another (next or previous chapter, Auto next chapter, chapter drawer) opens where you left it, or at its first page with No. One left on its last page, as one marked unread to read again, starts over.
 
 Per-book reading position is stored in history.
 

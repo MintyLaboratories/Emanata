@@ -227,7 +227,7 @@ class ViewerActivityRollOnTest {
     @Test
     fun aBegunNextChapterIsNotLaidInAndKeepsItsPlace() {
         Prefs(context).resumeMode = ResumeMode.ASK
-        library.addHistory(HistoryItem(second.absolutePath, second.name, 2, 3, 1L, bookId(second)))
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 1, 3, 1L, bookId(second)))
         val viewer = launch(first)
         idleUntil("all the open started done") { viewer.openSettled() }
         assertEquals(3, viewer.strip().adapter?.itemCount)
@@ -239,6 +239,13 @@ class ViewerActivityRollOnTest {
         val opened = shadowOf(viewer).nextStartedActivity
         assertEquals(second.absolutePath, opened.getStringExtra(ViewerActivity.EXTRA_PATH))
         assertEquals(ViewerActivity.KEPT_PAGE, opened.getIntExtra(ViewerActivity.EXTRA_PAGE, 0))
-        assertEquals(2, library.pageFor(bookId(second)))
+        assertEquals(1, library.pageFor(bookId(second)))
+    }
+
+    @Test
+    fun anUnreadNextChapterLeftAtItsEndIsLaidIn() {
+        Prefs(context).resumeMode = ResumeMode.YES
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 2, 3, 1L, bookId(second)))
+        rollOn()
     }
 }

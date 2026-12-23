@@ -27,7 +27,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 ### Folder rows
 
 - Folder rows show "N items · M read". A folder whose items are all read gets the read badge.
-- **Continue reading** jumps to the next unfinished book in a folder, where you left it, passing over dropped ones.
+- **Continue reading** jumps to the next unfinished book in a folder, where you left it, passing over dropped ones. One left on its last page starts over.
 - A whole folder can be marked read or unread.
 
 ### Search

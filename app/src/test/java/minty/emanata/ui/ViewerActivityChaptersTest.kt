@@ -215,4 +215,23 @@ class ViewerActivityChaptersTest {
         follow(controller)
         assertEquals(0, viewer.page())
     }
+
+    @Test
+    fun aFinishedBookMarkedUnreadStartsOverFromAnother() {
+        val library = Library(context)
+        val shelf = tmp.newFolder("shelf")
+        val first = book("Book 01.cbz", listOf("01.png", "02.png"), shelf)
+        val second = book("Book 02.cbz", (1..9).map { "0$it.png" }, shelf)
+        library.addHistory(HistoryItem(second.absolutePath, second.name, 8, 9, 1L, bookId(second)))
+        library.setRead(ref(second), true)
+        library.setRead(ref(second), false)
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, first.absolutePath)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        val progress = viewer.findViewById<View>(R.id.viewer_progress)
+        idleUntil("the book open") { progress.visibility != View.VISIBLE }
+        viewer.findViewById<View>(R.id.btn_next_chapter).performClick()
+        follow(controller)
+        assertEquals(0 to false, viewer.page() to library.isRead(bookId(second)))
+    }
 }

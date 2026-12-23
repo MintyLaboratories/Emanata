@@ -2167,10 +2167,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /**
      * Where book [id] of [count] pages opens ([ResumeMode.start]): page [requested] when asked
-     * for (0 or more), else as its history says, never asking for [KEPT_PAGE].
+     * for (0 or more), else as its history says. For [KEPT_PAGE] it never asks, and a book
+     * left at its end starts over ([HistoryItem.place]).
      */
     private fun startOf(count: Int, id: BookId?, requested: Int = intent.getIntExtra(EXTRA_PAGE, -1)): ResumeMode.Start {
-        val saved = id?.let { library.pageFor(it) } ?: 0
+        val item = id?.let { library.historyFor(it) }
+        val saved = (if (requested == KEPT_PAGE) item?.place else item?.page) ?: 0
         val start = prefs.resumeMode.start(requested, saved, count, finished = id != null && library.isFinished(id))
         return if (requested == KEPT_PAGE) start.copy(ask = false) else start
     }
@@ -3529,10 +3531,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private fun saveHistory() {
         val book = book() ?: return
         val count = source?.pageCount ?: return
+        val atEnd = layout.isLastItem(shownItem(), count)
         // Left partway though marked read: it is being read again, and resumes there.
-        val again = currentIndex > 0 && !layout.isLastItem(shownItem(), count) && library.isRead(book.id)
+        val again = currentIndex > 0 && !atEnd && library.isRead(book.id)
+        // Two pages shown together at the end count as its last ([HistoryItem.place]).
+        val page = if (atEnd) (count - 1).coerceAtLeast(0) else currentIndex
         library.addHistory(
-            HistoryItem(book.path, keptName(book), currentIndex, count, System.currentTimeMillis(), book.id, again)
+            HistoryItem(book.path, keptName(book), page, count, System.currentTimeMillis(), book.id, again)
         )
     }
 
@@ -6071,7 +6076,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val SEAM_FIRST = 4
         private const val SEAM_BATCH = 24
 
-        /** As a start page: where the book was left, as "Resume where I left off" says, but without asking. */
+        /** As a start page: where the book was left, as "Resume where I left off" says, but without asking; the first page when that was its end. */
         internal const val KEPT_PAGE = -2
 
         /** A start page past any book's end: opens it at its last page. */

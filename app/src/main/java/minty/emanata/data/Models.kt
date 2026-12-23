@@ -74,6 +74,9 @@ data class HistoryItem(
     val again: Boolean = false
 ) {
     val ref: BookRef get() = BookRef(id, path)
+
+    /** The page to read on from: [page], or the first once the last was reached. */
+    val place: Int get() = if (total > 0 && page >= total - 1) 0 else page
 }
 
 /** A bookmark on [page] of book [id], last seen at [path] (as [name]). */

@@ -124,6 +124,24 @@ class ViewerActivitySpreadsTest {
     }
 
     @Test
+    fun twoPagesAtTheEndAreKeptAsTheLastPage() {
+        prefs.twoPage = TwoPage.ON
+        val book = book(numbered(0, 8))
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 4)
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup()
+        val viewer = controller.get()
+        idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+        viewer.sizesRead()
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        while (pager.currentItem < viewer.items() - 1) viewer.next()
+        // The page named is the first of the two.
+        assertEquals("8 / 9", viewer.indicator())
+        controller.pause().stop()
+        val item = Library(context).historyFor(bookId(book))!!
+        assertEquals(listOf(8, 9, 0), listOf(item.page, item.total, item.place))
+    }
+
+    @Test
     fun theFirstPageStandsAloneEvenWhenWide() {
         prefs.twoPage = TwoPage.ON
         val names = (1..8).map { "Tale %02d".format(it) }

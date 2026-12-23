@@ -12,6 +12,7 @@ import androidx.preference.PreferenceFragmentCompat
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.OpdsAddress
 import minty.emanata.net.SecretBox
 import minty.emanata.net.Share
 import minty.emanata.net.SharePath
@@ -74,6 +75,15 @@ class SettingsBackupTest {
         val check = dialog.findViewById<TextView>(R.id.dialog_check)
         assertNotNull(check)
         assertEquals(View.VISIBLE, check!!.visibility)
+    }
+
+    /** An OPDS address may hold a key even where no password is set. */
+    @Test
+    fun aCatalogsAddressCountsAsASecret() {
+        ShareStore(context).remove("a1b2c3")
+        ShareStore(context).put(Share("c1", "Books", OpdsAddress(true, "books.example", 443, "/opds/key"), "", ""))
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+        assertEquals(context.getString(R.string.backup_passwords_msg), tapBackup().message())
     }
 
     @Test

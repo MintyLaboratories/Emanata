@@ -29,11 +29,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
+import minty.emanata.catalog.Catalogs
 import minty.emanata.data.Library
 import minty.emanata.data.LocationSpace
 import minty.emanata.data.Prefs
 import minty.emanata.data.StorageRoot
 import minty.emanata.data.StorageRoots
+import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
@@ -45,7 +47,8 @@ import minty.emanata.util.AppDispatchers
  * The location picker the app icon crumb opens: every storage root with its icon (a
  * cloud for a WebDAV share, a grid for a folder another app serves), name and free
  * space, the current one highlighted (or a drive just plugged in), then "Add library…":
- * a network share, or a folder from another app (the system's folder picker, [DocTrees]).
+ * a network share, a folder from another app (the system's folder picker, [DocTrees]), the
+ * Internet Archive, which can only be removed, or an OPDS catalog ([CatalogDialog]).
  * A share says "Not reachable" (or why it failed) instead of its free space; tapping it
  * tries it again, a long press edits or removes it, or sets its Location
  * ([Prefs.locationStart]). A long press on the device sets its Location or renames it.
@@ -131,12 +134,20 @@ class LocationSheet : BottomSheetDialogFragment() {
                 when (kind) {
                     ShareKind.WEBDAV -> R.drawable.ic_cloud
                     ShareKind.DOCUMENTS -> R.drawable.ic_apps
+                    ShareKind.ARCHIVE -> R.drawable.ic_archive_org
                     else -> iconOf(root.kind)
                 }
             )
             row.findViewById<TextView>(R.id.location_name).text = root.name
             val detail = row.findViewById<TextView>(R.id.location_detail)
-            if (share != null) {
+            if (kind?.isCatalog == true) {
+                detail.setText(R.string.catalog_address_lost)
+                detail.visibility = if (Remotes.share(share)?.addressLost == true) View.VISIBLE else View.GONE
+                row.setOnLongClickListener {
+                    catalogMenu(share, root)
+                    true
+                }
+            } else if (share != null) {
                 detail.setText(R.string.share_connecting)
                 detail.visibility = View.VISIBLE
                 row.setOnLongClickListener {
@@ -165,6 +176,7 @@ class LocationSheet : BottomSheetDialogFragment() {
         cancelSpace()
         val spaces = LocationSpace(context)
         for ((i, root) in roots.withIndex()) {
+            if (root.kind == StorageRoot.Kind.CATALOG) continue
             val kept = spaces.get(root.path)
             if (kept != null) showSpace(details[i], kept.free, kept.total)
             if (Remotes.idOf(root.path) != null && !spaces.stale(kept)) continue
@@ -209,14 +221,28 @@ class LocationSheet : BottomSheetDialogFragment() {
         return row
     }
 
-    /** Asks what to add: a network share or a folder from another app. */
+    /** Asks what to add: a network share, a folder from another app, the Internet Archive while it is not there, or an OPDS catalog. */
     private fun addLibrary() {
+        val choices = ArrayList<Pair<Int, () -> Unit>>()
+        choices += R.string.share_add to { activity?.let { ShareDialog.show(it, null) } }
+        choices += R.string.docs_add to ::pickFromApp
+        if (Remotes.share(ArchiveAddress.ID) == null) choices += R.string.catalog_archive to ::addArchive
+        choices += R.string.opds_add to { activity?.let { CatalogDialog.show(it, null) } }
         AlertDialog.Builder(requireContext())
             .setTitle(R.string.location_add_library)
-            .setItems(arrayOf(getString(R.string.share_add), getString(R.string.docs_add))) { _, which ->
-                if (which == 0) activity?.let { ShareDialog.show(it, null) } else pickFromApp()
-            }
+            .setItems(choices.map { getString(it.first) }.toTypedArray()) { _, which -> choices[which].second() }
             .show()
+    }
+
+    /** Adds the Internet Archive, off the main thread, then tells the [Host]. Nothing is asked of it until it is opened. */
+    private fun addArchive() {
+        val owner = activity ?: return
+        val share = Catalogs.archive(owner)
+        val app = owner.applicationContext
+        owner.lifecycleScope.launch {
+            withContext(NonCancellable + AppDispatchers.io) { ShareStore(app).put(share) }
+            (owner as? Host)?.onSharesChanged()
+        }
     }
 
     private fun pickFromApp() {
@@ -312,6 +338,17 @@ class LocationSheet : BottomSheetDialogFragment() {
             .show()
     }
 
+    /** Edits or removes the online catalog [id] at [root]; the Internet Archive has nothing to edit. */
+    private fun catalogMenu(id: String, root: StorageRoot) {
+        val choices = ArrayList<Pair<Int, (FragmentActivity) -> Unit>>()
+        if (Remotes.share(id)?.kind == ShareKind.OPDS) choices += R.string.share_edit to { CatalogDialog.show(it, id) }
+        choices += R.string.share_remove to { confirmRemove(it, id, root) }
+        AlertDialog.Builder(requireContext())
+            .setTitle(root.name)
+            .setItems(choices.map { getString(it.first) }.toTypedArray()) { _, which -> activity?.let { choices[which].second(it) } }
+            .show()
+    }
+
     /**
      * Asks before removing share [id] at [root], offering to forget its favorites, history
      * and bookmarks too (not ticked).
@@ -322,7 +359,13 @@ class LocationSheet : BottomSheetDialogFragment() {
         val forget = extra.findViewById<CheckBox>(R.id.dialog_check).apply { setText(R.string.share_remove_library) }
         val share = Remotes.share(id)
         AlertDialog.Builder(owner)
-            .setTitle(if (share?.kind == ShareKind.DOCUMENTS) R.string.docs_remove_title else R.string.share_remove_title)
+            .setTitle(
+                when {
+                    share?.kind == ShareKind.DOCUMENTS -> R.string.docs_remove_title
+                    share?.kind?.isCatalog == true -> R.string.catalog_remove_title
+                    else -> R.string.share_remove_title
+                }
+            )
             .setMessage(getString(R.string.share_remove_msg, root.name))
             .setView(extra)
             .setPositiveButton(R.string.share_remove) { _, _ ->
@@ -368,6 +411,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             StorageRoot.Kind.REMOVABLE -> R.drawable.ic_sd_card
             StorageRoot.Kind.USB -> R.drawable.ic_usb
             StorageRoot.Kind.SHARE -> R.drawable.ic_dns
+            StorageRoot.Kind.CATALOG -> R.drawable.ic_public
         }
 
         /** How the share holding [path] is reached; null off shares. */
@@ -377,7 +421,13 @@ class LocationSheet : BottomSheetDialogFragment() {
         fun failureText(error: Throwable, kind: ShareKind? = null): Int {
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
-                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied else R.string.share_denied
+                RemoteException.Reason.DENIED -> when {
+                    docs -> R.string.docs_denied
+                    kind == ShareKind.ARCHIVE -> R.string.catalog_closed
+                    kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed
+                    else -> R.string.share_denied
+                }
+                RemoteException.Reason.BUSY -> R.string.catalog_busy
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing else R.string.share_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
@@ -389,7 +439,14 @@ class LocationSheet : BottomSheetDialogFragment() {
         fun failureTextNamed(error: Throwable, kind: ShareKind? = null): Int {
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
-                RemoteException.Reason.DENIED -> if (docs) R.string.docs_denied_named else R.string.share_denied_named
+                RemoteException.Reason.DENIED -> when {
+                    docs -> R.string.docs_denied_named
+                    kind == ShareKind.ARCHIVE -> R.string.catalog_closed_named
+                    kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed_named
+                    else -> R.string.share_denied_named
+                }
+                RemoteException.Reason.BUSY -> R.string.catalog_busy_named
+                RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted_named
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest_named
                 RemoteException.Reason.NO_SHARE -> if (docs) R.string.docs_missing_named else R.string.share_missing_named
                 RemoteException.Reason.METERED -> R.string.share_metered_named

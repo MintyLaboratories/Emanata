@@ -16,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import minty.emanata.catalog.CatalogDownloads
 import minty.emanata.R
 import minty.emanata.compact.InPlaceEmbed
 import minty.emanata.compact.PackFolders
@@ -33,6 +34,7 @@ import minty.emanata.net.ChangeRefused
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetRules
 import minty.emanata.net.RemoteException
+import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
@@ -602,6 +604,63 @@ internal class FileActions(
         }
     }
 
+    // ------------------------------------------------------------------ download
+
+    /**
+     * Downloads the book of an online catalog at [path], as its server has it, into folder [dir]
+     * of the device as [name], queued like a copy: asks first on a metered connection, as
+     * "Actions I start on metered connections" says, and about a file of that name there
+     * (Replace, Keep both or Skip). One being downloaded already is left to it.
+     */
+    fun download(path: String, dir: File, name: String) {
+        val rules = prefs.netRules
+        if (NetPolicy.startNow(0, rules) == NetPolicy.Start.BLOCK) return toast(activity.getString(R.string.download_blocked), long = true)
+        val weigh = NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.ASK
+        val target = Transfer.child(dir.absolutePath, name)
+        launchPlan {
+            val (bytes, there) = withContext(AppDispatchers.io) {
+                (if (weigh) runCatching { (Remotes.file(path) as RemoteFile).bytesToFetch() }.getOrDefault(0) else 0L) to runCatching { FileSpaces.of(target).stat(target) }.getOrNull()
+            }
+            if (!weigh || NetPolicy.start(metered = true, bytes = bytes, rules = rules) != NetPolicy.Start.ASK) return@launchPlan askClash(path, dir, name, there)
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.download_large_title)
+                .setMessage(activity.getString(R.string.download_large_msg, name, Formatter.formatShortFileSize(activity, bytes)))
+                .setPositiveButton(R.string.download_large_go) { _, _ -> askClash(path, dir, name, there) }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+    }
+
+    /** Queues the download, first asking what to do about [there], the file bearing its name. */
+    private fun askClash(path: String, dir: File, name: String, there: Node?) {
+        val item = FileClipboard.Item(path, false)
+        if (there == null) return queueDownload(FileJobs.Plan(item, name), dir)
+        AlertDialog.Builder(activity)
+            .setTitle(activity.getString(R.string.clash_title, name))
+            .setPositiveButton(R.string.clash_replace) { _, _ -> queueDownload(FileJobs.Plan(item, name, replace = true, over = there), dir) }
+            // Its turn come, it finds the name taken, and a free one beside it.
+            .setNeutralButton(R.string.clash_keep_both) { _, _ -> queueDownload(FileJobs.Plan(item, name), dir) }
+            .setNegativeButton(R.string.clash_skip, null)
+            .show()
+    }
+
+    private fun queueDownload(plan: FileJobs.Plan, dir: File) {
+        val path = plan.item.path
+        if (!CatalogDownloads.begin(path)) return toast(activity.getString(R.string.download_twice, plan.name))
+        val jobs = this.jobs
+        val unrun = {
+            CatalogDownloads.end(path)
+            0
+        }
+        start(FileWork.Kind.COPY, plan.name, 1, folderNameOf(dir.absolutePath), unrun) { p ->
+            try {
+                jobs.download(plan, dir.absolutePath, p)
+            } finally {
+                CatalogDownloads.end(path)
+            }
+        }
+    }
+
     // ------------------------------------------------------------------ queue
 
     /** Queues [work]; see [FileWork.start]. */
@@ -865,6 +924,8 @@ internal class FileActions(
                 RemoteException.Reason.NO_GUEST -> R.string.share_no_guest
                 RemoteException.Reason.MISSING -> R.string.file_missing
                 RemoteException.Reason.METERED -> R.string.share_metered
+                RemoteException.Reason.BUSY -> R.string.catalog_busy
+                RemoteException.Reason.UNLISTED -> R.string.catalog_unlisted
                 else -> R.string.share_unreachable
             }
         )

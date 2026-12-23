@@ -3,6 +3,7 @@ package minty.emanata.data
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import minty.emanata.net.FileEnds
+import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.RemoteInput
 import minty.emanata.net.Remotes
@@ -27,7 +28,8 @@ import java.util.concurrent.FutureTask
  * On a share both ends are asked for at once, one round trip, and kept a moment
  * ([FileEnds]) so opening the book next starts from them. A share that sends files
  * only whole ([Remotes.seekable]) is never read for an ID: there it comes from the
- * book's local copy once fetched ([ofCopy]).
+ * book's local copy once fetched ([ofCopy]), or for a catalog book read page by page
+ * from what its catalog calls it ([Remotes.identity]).
  */
 object BookIds {
     /** The hash IDs are made with; JVM tests set a pure-JVM one. */
@@ -118,7 +120,8 @@ object BookIds {
 
     /**
      * The ID of [file]: known, else read and hashed now. Blocking; throws when it cannot be
-     * read, as on a share sending files only whole before the book is fetched.
+     * read, as on a share sending files only whole before the book is fetched. A catalog may let
+     * a book's pages be read but not its file: that one stands by what its catalog calls it.
      */
     @Throws(IOException::class)
     fun of(file: File): BookId {
@@ -126,9 +129,18 @@ object BookIds {
         val (size, modified) = statOf(file) ?: throw FileNotFoundException(path)
         load()
         known(path, size, modified)?.let { return it }
-        // Reading even its ends from such a share would stream the whole file, maybe twice.
-        if (file is RemoteFile && !Remotes.seekable(file.path)) throw NotInPlaceException(path)
-        val key = "$path|$size|$modified"
+        return try {
+            // Reading even its ends from such a share would stream the whole file, maybe twice.
+            if (file is RemoteFile && !Remotes.seekable(path)) kept(path, size, modified, byCatalog(file) ?: throw NotInPlaceException(path))
+            else hashed(file, size, modified)
+        } catch (e: RemoteException) {
+            (file as? RemoteFile)?.let { refused(it, e) } ?: throw e
+        }
+    }
+
+    /** Hashes [file], listed at [size] and [modified], or waits for whoever is at it. */
+    private fun hashed(file: File, size: Long, modified: Long): BookId {
+        val key = "${file.absolutePath}|$size|$modified"
         val mine = FutureTask { hashNow(file, size, modified) }
         val task = hashing.putIfAbsent(key, mine) ?: mine
         if (task === mine) {
@@ -155,6 +167,34 @@ object BookIds {
     @Throws(IOException::class)
     fun peek(file: File): BookId = BookIdBytes.idOf(bytesOf(file, file.lastModified()), hash())
 
+    /** The ID of catalog book [file] as its catalog tells it ([Remotes.identity]): its file's own once a copy told, else one standing for it; null when it tells none. */
+    private fun byCatalog(file: RemoteFile): BookId? = Remotes.identity(file.path)?.let { parseKey(it) ?: ofIdentity(it) }
+
+    /**
+     * The ID of catalog book [file] while its file alone is refused, with [e]: the last one found
+     * for it, else [byCatalog]'s; null when [e] is about more than that, or its catalog tells
+     * none. The refusal may pass, so this is kept for [last] only: [of] asks for the file again.
+     */
+    private fun refused(file: RemoteFile, e: RemoteException): BookId? {
+        if (e.lasting || e.reason != RemoteException.Reason.DENIED && e.reason != RemoteException.Reason.MISSING) return null
+        val id = byCatalog(file) ?: return null
+        return last(file.path) ?: kept(file.path, REFUSED, 0, id)
+    }
+
+    /** The size an ID found for a refused file is kept under: no file has it. */
+    private const val REFUSED = -2L
+
+    /** The ID standing for a catalog book whose file is not read, by what its catalog calls it. A copy of the file has another. */
+    private fun ofIdentity(identity: String): BookId = "$IDENTITY$identity".toByteArray(Charsets.UTF_8).let { BookId(hash().hash(it, it.size)) }
+
+    /**
+     * The ID that stands for catalog book [file] while none of its file was read ([ofIdentity]);
+     * null for a book whose file's own ID is known to its catalog, or that needs none.
+     */
+    fun standIn(file: RemoteFile): BookId? = Remotes.identity(file.path)?.takeIf { parseKey(it) == null }?.let(::ofIdentity)
+
+    private const val IDENTITY = "catalog book\n"
+
     /** The cache key of [file]'s contents: its ID when it can be found, else its path, size and time. Blocking. */
     fun keyOf(file: File): String = find(file)?.let { "id:${it.hex}" } ?: "${file.absolutePath}|${file.length()}|${file.lastModified()}"
 
@@ -177,11 +217,16 @@ object BookIds {
     private fun remember(path: String, size: Long, modified: Long, layout: ByteArray): BookId {
         val id = BookIdBytes.idOf(layout, hash())
         // A file that changed while being read is not remembered under the stat taken before.
-        if (size < 0 || sizeOf(layout) == size) {
-            val index = index()
-            if (index != null) index.put(path, size, modified, id)
-            else synchronized(unindexed) { unindexed["$path|$size|$modified"] = id }
-        }
+        // A size the listing left out and opening it told ([Remotes.open]) is the one it is known by from now on.
+        if (size < 0 || sizeOf(layout) == size) kept(path, if (Remotes.cachedStat(path)?.size == sizeOf(layout)) sizeOf(layout) else size, modified, id)
+        return id
+    }
+
+    /** [id], remembered for the file at [path] of [size] bytes modified at [modified]. */
+    private fun kept(path: String, size: Long, modified: Long, id: BookId): BookId {
+        val index = index()
+        if (index != null) index.put(path, size, modified, id)
+        else synchronized(unindexed) { unindexed["$path|$size|$modified"] = id }
         return id
     }
 
@@ -251,6 +296,9 @@ object BookIds {
      */
     fun elsewhere(ids: Set<BookId>, root: String): Map<BookId, String> =
         index()?.elsewhere(ids, root) { Remotes.isRemote(it) || File(it).isFile }.orEmpty()
+
+    /** For each of [ids], the path of a copy on the device that is still there. Blocking. */
+    fun onDevice(ids: Set<BookId>): Map<BookId, String> = index()?.elsewhere(ids, Remotes.TOP) { File(it).isFile }.orEmpty()
 
     /** The size the file at [path] had when found to be book [id]; null when not known now. Never blocks. */
     fun sizeAt(path: String, id: BookId): Long? = index()?.sizeAt(path, id)

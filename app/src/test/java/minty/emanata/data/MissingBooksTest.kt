@@ -3,6 +3,9 @@ package minty.emanata.data
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.net.ArchiveAddress
+import minty.emanata.net.Remotes
+import minty.emanata.net.Share
 import minty.emanata.testing.bookId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -92,6 +95,24 @@ class MissingBooksTest {
         val result = MissingBooks(library, listOf(device)).run()!!
         assertEquals(listOf("AAAA-1111"), result.skipped)
         assertTrue(result.missing.isEmpty())
+    }
+
+    @Test
+    fun booksOfAnOnlineCatalogAreLeftBeSilently() {
+        val root = "/net/${ArchiveAddress.ID}"
+        Remotes.serve(listOf(Share(ArchiveAddress.ID, "Catalog", ArchiveAddress, "", ""))) { throw AssertionError("asked") }
+        try {
+            library.setRead(BookRef(BookId(0xbeef), "$root/item/a.pdf"), true)
+            val gone = keep(File(shelf, "gone.cbz"), 500, 7)
+            File(gone.path).delete()
+            val roots = listOf(StorageRoot(shelf.path, "Device", StorageRoot.Kind.DEVICE), StorageRoot(root, "Catalog", StorageRoot.Kind.CATALOG))
+            val result = MissingBooks(library, MissingBooks.locations(roots)).run()!!
+            assertTrue(result.complete)
+            assertEquals(listOf(gone.id), result.missing.map { it.id })
+            assertTrue(result.ticked(result.missing.single()))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.google.android.material.checkbox.MaterialCheckBox
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.net.AesGcmBox
+import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTree
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
@@ -63,6 +64,16 @@ class WriteBackRowTest {
     private fun View.box() = findViewById<MaterialCheckBox>(R.id.convert_write_back)
 
     private fun View.reason() = findViewById<TextView>(R.id.convert_write_back_why)
+
+    @Test
+    fun aCatalogTakesNoNewBooks() {
+        val archive = Share(ArchiveAddress.ID, "Catalog", ArchiveAddress, "", "")
+        store.put(archive)
+        val (view, row) = sheet(listOf(archive.root + "/item/Book.cbz"))
+        assertEquals("Online catalogs are read-only", view.reason().text)
+        assertEquals(false, view.box().isEnabled)
+        assertEquals(emptySet<String>(), row.confirm())
+    }
 
     @Test
     fun booksOnTheDeviceShowNoRow() {

@@ -13,6 +13,7 @@ import minty.emanata.ai.ModelStore
 import minty.emanata.ai.ProcessedStore
 import minty.emanata.ai.ReaderAi
 import minty.emanata.ai.UserModels
+import minty.emanata.catalog.CatalogThumbs
 import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
@@ -124,7 +125,7 @@ class App : Application() {
 
     /**
      * Drops temporary files left by earlier runs and models no longer offered, and keeps
-     * the cover, page-preview, page-size, seam, nested-archive and network caches bounded.
+     * the cover, page-preview, page-size, seam, nested-archive, catalog cover and network caches bounded.
      */
     private fun cleanCaches() {
         runCatching { ModelImports.tidyAtStart(ModelStore.of(this)) }.onSuccess { job -> background("model-tidy") { runBlocking { job.join() } } }
@@ -147,6 +148,7 @@ class App : Application() {
                 UpscaledPages.trim(UpscaledPages.dirIn(cacheDir))
                 RemoteCache.trim(RemoteCache.dirIn(cacheDir))
                 Listings.trim(Listings.dirIn(cacheDir))
+                CatalogThumbs.trim(cacheDir)
                 BackgroundImages(this).trim(ThemeStore(this).pictures(), cutoff)
             }
         }

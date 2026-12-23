@@ -29,8 +29,8 @@
         dataExtractionRules keeps the network shares out of it. Below Android 12
         allowBackup="false" stops both, so there is no fullBackupContent.
         networkSecurityConfig permits plain HTTP; the app sends it only within the
-        user's own network (see the file): WebDAV shares and search site icons
-        elsewhere use HTTPS. SMB shares are not governed by it.
+        user's own network (see the file): WebDAV shares, online catalogs and search
+        site icons elsewhere use HTTPS. SMB shares are not governed by it.
     -->
     <application
         android:name=".App"
@@ -103,6 +103,24 @@
             android:label="@string/crop_title"
             android:theme="@style/Theme.Emanata.Viewer"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode" />
+
+        <activity
+            android:name=".ui.CatalogActivity"
+            android:label="@string/catalog_whole" />
+
+        <!-- Takes shared text; only an archive.org address in it opens anything. -->
+        <activity
+            android:name=".ui.ArchiveLinkActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/archive_link_label"
+            android:theme="@style/Theme.Emanata.Clear">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
 
         <activity
             android:name=".ui.CleanupActivity"

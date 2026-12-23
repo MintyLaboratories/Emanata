@@ -108,8 +108,13 @@ object RemoteCache {
         val part = File.createTempFile(target.name, PART_SUFFIX, dir)
         hold(part.path)
         try {
+            val opened = try {
+                Remotes.open(file.path)
+            } catch (e: LengthUnknown) {
+                null
+            }
             // Read front to back in growing runs, the next fetched while one is written.
-            RemoteChannel(Remotes.open(file.path), minBlock = CHUNK_BYTES, toEnd = true).use { input ->
+            if (opened == null) streamInto(part, file, stat, canceled, progress) else RemoteChannel(opened, minBlock = CHUNK_BYTES, toEnd = true).use { input ->
                 // A size the listing left out comes with the file.
                 val size = if (stat.size >= 0) stat.size else input.size()
                 if (size > limitBytes) throw TooLargeException(size, limitBytes)
@@ -142,6 +147,26 @@ object RemoteCache {
         } finally {
             part.delete()
             letGo(part.path)
+        }
+    }
+
+    /** Copies [file], whose length its server does not tell, into [part] as it comes, up to the limit; [progress] hears the size only listed, if any. */
+    private fun streamInto(part: File, file: RemoteFile, stat: RemoteStat, canceled: () -> Boolean, progress: (Long, Long) -> Unit) {
+        trim(part.parentFile!!, limitBytes - stat.about.coerceAtLeast(0))
+        Remotes.stream(file.path).use { input ->
+            part.outputStream().use { out ->
+                val buf = ByteArray(CHUNK_BYTES)
+                var done = 0L
+                while (true) {
+                    if (canceled()) throw InterruptedIOException("Canceled")
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    done += n
+                    if (done > limitBytes) throw TooLargeException(done, limitBytes)
+                    progress(done, if (stat.about >= done) stat.about else 0)
+                }
+            }
         }
     }
 

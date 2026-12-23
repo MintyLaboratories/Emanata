@@ -2051,6 +2051,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun siblingChapters(f: File): List<File> {
         val dir = f.parentFile ?: return listOf(f)
+        Remotes.siblings(f.path)?.let { listed -> return listed.map { Remotes.file(it) }.let { if (f.path in listed) it else it + f } }
         val files = dir.listFiles() ?: return listOf(f)
         val openable = files
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }

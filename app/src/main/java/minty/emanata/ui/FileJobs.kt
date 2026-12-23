@@ -67,6 +67,7 @@ import minty.emanata.reader.Decoders
 import minty.emanata.reader.ImageKind
 import minty.emanata.reader.NameCharset
 import minty.emanata.reader.PageSeams
+import minty.emanata.reader.PageSources
 import minty.emanata.reader.PreviewStore
 import minty.emanata.reader.SpreadSeams
 import minty.emanata.util.AppDispatchers
@@ -321,6 +322,48 @@ internal class FileJobs(
             }
         }
         return ended(failure?.let { FileWork.Outcome.Failed(it, done, plans.size, gone) } ?: FileWork.Outcome.Done(first, sourceLeft, gone, done))
+    }
+
+    /**
+     * Downloads the catalog book [plan] names into folder [targetDir] of the device, made when it
+     * is not there, as [transfer] copies a book. The copy and the book read online are one book
+     * from then on ([sameBook]).
+     */
+    fun download(plan: Plan, targetDir: String, p: FileWork.Progress): FileWork.Outcome {
+        val book = Remotes.file(plan.item.path) as RemoteFile
+        val dir = File(targetDir)
+        val missing = generateSequence(dir) { it.parentFile }.takeWhile { !it.exists() }.toList()
+        val near = missing.lastOrNull()?.parentFile ?: dir
+        if (!FreeSpace.of(app).claim(near, book.bytesToFetch())) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!dir.isDirectory && !dir.mkdirs() && !dir.isDirectory) throw IOException("Could not make ${dir.name}")
+        val outcome = transfer(FileClipboard.Clip(listOf(plan.item), move = false), targetDir, listOf(plan), p)
+        val copy = (outcome as? FileWork.Outcome.Done)?.path
+        if (copy == null) {
+            // Only the folders made for it, and only while nothing else is in them.
+            missing.forEach { it.delete() }
+            return outcome
+        }
+        // Downloaded all the same when its data cannot follow.
+        attempt { sameBook(book, File(copy)) }
+        return outcome.copy(summary = FileWork.Summary(0, onDevice = FileWork.OnDevice(targetDir, listOf(copy))))
+    }
+
+    /**
+     * Makes [copy], just downloaded, and catalog book [book] one: read online it goes by the
+     * copy's Book ID from now on, and what was kept for it under the ID its catalog's record stood
+     * for ([BookIds.standIn]) goes over to it, page by page, joining what the copy had.
+     */
+    private fun sameBook(book: RemoteFile, copy: File) {
+        val id = BookIds.of(copy)
+        val old = BookIds.standIn(book)
+        val listed = Remotes.pageCount(book.path)
+        Remotes.copied(book.path, id)
+        book.fresh()?.let { BookIds.ofCopy(book, it.size, it.modified, copy) }
+        val ref = BookRef(id, copy.path)
+        if (old == null || old == id || !library.hasData(old)) return library.seen(ref)
+        val pages = runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0)
+        val count = pages.takeIf { it > 0 } ?: listed.takeIf { it > 0 } ?: return
+        library.carryOver(old, ref, IntArray(maxOf(count, listed)) { if (it < count) it else -1 }, count, merge = true)
     }
 
     /** What a rebuild makes of each book, the operation it runs as, the word naming a new file beside it, the mark it leaves, and its action as rates know it. */

@@ -10,6 +10,9 @@ object WriteBack {
         /** A folder another app serves: read only here ([DocFs]). */
         APP_FOLDER,
 
+        /** An online catalog. */
+        CATALOG,
+
         /** Its password must be entered again: nothing signs in until then. */
         PASSWORD_LOST
     }
@@ -17,6 +20,7 @@ object WriteBack {
     /** Why new books cannot be written back to [share]; null when they can. */
     fun why(share: Share): Why? = when {
         share.kind == ShareKind.DOCUMENTS -> Why.APP_FOLDER
+        share.kind.isCatalog -> Why.CATALOG
         share.passwordLost -> Why.PASSWORD_LOST
         else -> null
     }

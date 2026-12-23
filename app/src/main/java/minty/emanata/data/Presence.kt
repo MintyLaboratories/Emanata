@@ -161,7 +161,7 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
         fun live(): PresenceCheck = PresenceCheck(LiveWorld)
     }
 
-    private object LiveWorld : World {
+    internal object LiveWorld : World {
         override fun shareOf(path: String): String? = Remotes.idOf(path)
 
         override fun shareKnown(id: String): Boolean = Remotes.share(id) != null
@@ -170,9 +170,10 @@ class PresenceCheck(private val world: World, private val memo: Memo = Memo.shar
 
         override fun statKept(path: String): Boolean = Remotes.cachedStat(path) != null
 
-        override fun namesKept(path: String): Set<String>? = Remotes.cachedNames(path)
+        // A catalog's list does not tell what is gone; its own answer ([stat]) costs little.
+        override fun namesKept(path: String): Set<String>? = if (Remotes.isCatalog(path)) null else Remotes.cachedNames(path)
 
-        override fun listedAt(path: String): Long? = Remotes.listedAt(path)
+        override fun listedAt(path: String): Long? = if (Remotes.isCatalog(path)) null else Remotes.listedAt(path)
 
         override fun stat(path: String): Boolean = Remotes.stat(path) != null
 

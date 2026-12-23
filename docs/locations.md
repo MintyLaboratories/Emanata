@@ -1,6 +1,6 @@
 # Locations and network shares
 
-Where the file browser reads: the device, its folders and the network shares you add.
+Where the file browser reads: the device, its folders, the network shares you add and online catalogs.
 
 ## Location bar
 
@@ -24,6 +24,7 @@ The crumbs start with the app's icon in the theme's color (`[icon] / Device / Co
 - **USB-OTG drives** (Android 11+, with all-files access)
 - network shares
 - folders from other apps
+- [online catalogs](#online-catalogs)
 
 ### Removable drives
 
@@ -37,7 +38,7 @@ The device is one library, and so is each share and each folder from another app
 
 - **Location:** the folder a library opens at, its top by default. Long-press the library in the Locations sheet → **Location…**; choosing its top clears it. The device's is also asked at the [first launch](settings.md#first-launch-questions). SD cards and USB drives have none.
 - **Name:** long-press the device → **Rename…**; a blank name goes back to `Device`. A share is renamed in its **Edit…** form.
-- **Add library…** adds a **Network share** or a folder **From another app**.
+- **Add library…** adds a **Network share**, a folder **From another app**, the [**Internet Archive**](#online-catalogs) or an [**OPDS catalog**](#opds-catalogs).
 
 ### Output location
 
@@ -55,6 +56,7 @@ Picking a folder (a library's Location, or "Other folder…" of Startup location
 - On top, the folder as tappable crumbs. The phone's storage is called `Storage`. A house button beside them goes back to `Storage`; it is hidden there.
 - Below, `..` to the parent folder, then the folders inside, in natural order. Files and dot-folders are not listed.
 - At the top of a share there is no `..`. At the top of an SD card or USB drive, and at the top of `Storage` while one is plugged in, `..` opens **Storage devices**: `Storage`, then each SD card and USB drive under its own name. Shares are not on that list. OK and New are off there.
+- Online catalogs are never offered: they are no place to start in or keep files.
 - Tap a folder, `..` or a crumb to move. Back goes up like `..`; where there is no `..` it closes the picker.
 - **OK** picks the folder shown; **Cancel** closes.
 - **New** (bottom left) asks for a name and makes that folder in the folder shown, then moves into it. At the top of `Storage`, an SD card or a USB drive it offers `Emanata`. When picking a library's Location, New is colored as a warning there: a folder of its own keeps the top tidy.
@@ -187,6 +189,100 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - If the app takes the access back, or the folder is gone, browsing it says so. Adding the same folder again restores the access and keeps its favorites and history.
 - Backups leave these folders out: the access belongs to this device.
 
+## Online catalogs
+
+An online catalog is browsed on its own screen, and its books open in the reader without being downloaded. There are two kinds, both under **Add library…** in the Locations sheet: the **Internet Archive**, and any server with an **OPDS catalog** ([below](#opds-catalogs)). Nothing is asked of either before you open it.
+
+### Browsing the Internet Archive
+
+- It opens on the Archive's comics collection: the collections inside first, then its items, the most downloaded first. **All texts** switches to everything it has to read.
+- The list goes on as you scroll. The Archive lists at most 10,000 items of one collection or search; past that the screen says to narrow the search.
+- Search finds items by their words, in Comics or All texts, whichever is picked. It does not look inside items.
+- An item that holds one book opens it. One with several lists them; there the search field filters them by title.
+- An item opened before shows its books at once, while they are asked for again.
+- Items only lent to the Archive's members are left out. One reached another way says **Lent only**; its page opens in the browser.
+- Long-press an item or a book to open it, [download](#downloading) it, share its link, or open its page in the browser.
+- Show in folder and the **Recent** row open a catalog's folder on this screen too. Back returns to where you were.
+
+### Opening a shared link
+
+Share an archive.org link from a browser or any other app to **Open Internet Archive link** (Emanata's entry in the share sheet).
+
+- The book the link names opens at the link's page, or where you left it when the link has no page.
+- An item with several books, or a collection, is listed when the link names no book of it.
+- The page is found by its place, its scan number or its printed number, as the Archive's web reader writes them.
+- While the Internet Archive is not a library yet, the app asks before it adds it and contacts archive.org.
+- On a metered connection, Block stops the link before anything is asked; Ask asks about a large book.
+- Other text says "Not an Internet Archive link". Android cannot offer the entry for archive.org links alone.
+
+### Reading from the Internet Archive
+
+| Book | How it is read |
+|---|---|
+| CBZ | In place, page by page, as uploaded |
+| PDF, CBR, CB7, CBT | From the page images the Archive made of it (JPEG 2000), page by page. A downloaded copy may look slightly better |
+| A book the Archive made no page images of | As from a WebDAV share |
+| A scan made by the Archive | From its page images, color cards and other leaves the web reader hides included |
+
+- Favorites, history, bookmarks and covers work as for books on shares. A book read here and later from a copy of the same file goes on where you were.
+- The next chapter is the next book of the item, by name.
+- Everything is read-only.
+
+### OPDS catalogs
+
+OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex, Stump and others) offer their books in. **Add library…** → **OPDS catalog…** takes a name, the catalog's address as its server shows it, and a user and password where it wants them. Versions 1.2 and 2.0 of the format are read; which one an address gives shows by itself.
+
+- An address with a personal key in it (Kavita's) is kept as passwords are: sealed, never shown again, and left out of a backup without passwords. An edit names only the server; a blank address keeps the saved one.
+- HTTPS needs a certificate Android trusts. Plain `http://` works only within your own network, with a warning.
+- Long-press the catalog in the Locations sheet to edit or remove it.
+- A refused sign-in opens the form once, and is not tried again until you retry or change it.
+
+Browsing goes by the catalog's own lists.
+
+- Search asks the catalog, where it has a search. A list of books that fits on one page is filtered by title instead.
+- **Sort and filter** in the toolbar shows a list's other orders and parts, where the catalog offers any.
+- Books only sold or lent, and books of kinds the app does not open (EPUB), are left out.
+
+| Book | How it is read |
+|---|---|
+| CBZ from a server with HTTP Range | In place, page by page |
+| Any other the server sends page by page (OPDS-PSE in version 1.2, a Readium manifest of images in 2.0) | One page at a time; pages read are kept in the **Network cache** |
+| Any other | As from a WebDAV share |
+
+- Tested with Komga, in both versions. Komga sends files only whole, so its CBZ books are read page by page too. Other servers are untested.
+- Pages are asked for at full size. A Kavita server is told not to take pages read ahead as read.
+- Your place, bookmarks and the rest are kept by the app: nothing is sent to the server, and a place kept there is not taken over.
+- The next chapter is the next book as listed, in a list that is a series or a folder; where the list goes on, the catalog is asked for more of it. In the catalog's first lists (the latest, those being read), its groups and search results, nothing follows a book.
+- A user who may read but not download sees the pages all the same.
+- A book its list no longer names (the latest, those being read) stays in History, Favorites and Bookmarks and opens as before, while the server has it. The app remembers the last 1,000 such books of each list.
+- After a restore on another device, the address and password are asked for. A book in History shows as not reachable until its list was browsed, then opens again. Its place is kept.
+
+### Downloading
+
+Long-press a book → **Download** puts the server's own file on the device: the CBZ, CBR or PDF as uploaded, not the page images it is read from online. An item of one book has it too; one of several opens its list to pick from.
+
+- Books go to `!Downloaded` in the device's [Location](#libraries), shown as **Downloaded**. A book of several that belong together goes to a folder there named after its item.
+- Characters that SD cards and drives refuse in names become `_`.
+- It is queued like a [copy](file-operations.md#operation-stack), with the same notification and Cancel, and goes on with the screen closed. A name already there asks: Replace, Keep both or Skip.
+- A download cut off or canceled leaves nothing behind.
+- A downloaded book says **Downloaded** on its cover and opens from the device. Long-press it → **Read online** opens it from the server.
+- It is one book with the one read online: history, bookmarks, hidden pages and its own settings go on in the copy.
+
+### Network use
+
+- At most four requests run at once. When the Archive asks for a pause, nothing is asked until it ends.
+- Covers follow **Skip on metered connections**, and opening or downloading a book **Actions I start on metered connections**, as for shares. A book listed without a size is asked for it first; where the server does not tell it either, the book opens without the question.
+- The covers take at most 64 MB of the cache.
+- Backups remember the catalogs you added; OPDS addresses are sealed in them as passwords are. "Forget missing books" leaves books of online catalogs alone.
+
+### What a catalog's server may do
+
+A catalog's lists and links are not trusted:
+
+- Links and redirects are followed over HTTPS only (plain HTTP within your own network), never from a public catalog into your network, at most five in a row. The Internet Archive's are followed only to `archive.org` and its subdomains.
+- Lists, covers and pages have size limits; a longer answer is refused.
+- A sign-in goes to the catalog's own server alone, by the scheme and port you entered. A link to that server by another scheme or port, as one behind a proxy may write it, is asked there too.
+
 ## Metered connections and slow shares
 
 These settings are under Settings → Network. A connection counts as metered when it costs by the byte; mobile data always does.
@@ -215,10 +311,10 @@ Find duplicate files counts reading share files as hashing.
 
 ### Actions I start on metered connections
 
-What opening a book on a share, a paste to or from a share, converting books on a share, Download and Compare do on a metered connection:
+What opening a book on a share, a paste to or from a share, downloading a book of an online catalog, converting books on a share, Download and Compare do on a metered connection:
 
 - **Block**: they don't run, and say so.
-- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
+- **Ask** (default): opening a book larger than **Large book size** asks first (Open anyway or Cancel), as does a paste, a book's download or a Convert moving more than that over the connection ([Move and Copy](file-operations.md#metered-connections), [Convert](file-operations.md#books-on-shares)). A model download larger than it waits, saying so; Download, or choosing the model again, downloads it. Compare runs: its note already says it reads share books.
 - **Allow**: they always run.
 
 Browsing and searching shares run under Limited and Full. Books in folders from other apps open as on the device: their app decides.

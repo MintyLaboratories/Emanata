@@ -149,8 +149,14 @@ class OpdsCatalogTest {
         val share = serve()
         val ref = refTo(page(refTo(page(first), "All")), "Series")
         val key = page(ref).folder!!.key
-        fun after(n: Int) = Remotes.siblings(path(key, "Ch $n.cbz"))!!.map { it.substringAfterLast('/').removeSuffix(".cbz") }
+        fun known(n: Int) = Remotes.siblings(path(key, "Ch $n.cbz"))!!.map { it.substringAfterLast('/').removeSuffix(".cbz") }
+        fun after(n: Int): List<String> {
+            val before = known(n)
+            assertEquals("tells whether there is more", Remotes.listOn(path(key, "Ch $n.cbz")), before != known(n))
+            return known(n)
+        }
         web.asked.clear()
+        assertEquals(listOf("Ch 1", "Ch 2"), known(2))
         assertEquals("one with a next is not asked about", listOf("Ch 1", "Ch 2"), after(1))
         assertEquals(emptyList<Any>(), web.asked)
         // Under None it has to do with what is known.
@@ -171,6 +177,26 @@ class OpdsCatalogTest {
         web.asked.clear()
         assertEquals("the last one", "Ch 7", after(7).last())
         assertEquals(emptyList<Any>(), web.asked)
+    }
+
+    @Test
+    fun aListThatFailsToGoOnLeavesTheBookReadable() {
+        server.pages("/p/1")
+        val list = series(server.book("urn:1", "One", server.stream("/p/1/{pageNumber}")), links = """<link rel="next" type="application/atom+xml" href="/opds/more"/>""")
+        for (code in listOf(502, 503, 504)) {
+            web.status("books.example", "/opds/more", code)
+            open(list, "One.cbz").use { source ->
+                assertFalse(Remotes.listOn(fileOf(list, "One.cbz").path))
+                assertEquals(1, asked("/opds/more"))
+                assertArrayEquals(image(1), source.pageBytes(1))
+            }
+            assertFalse(Remotes.unreachable(CatalogShare.ID))
+            web.asked.clear()
+            cacheDir.deleteRecursively()
+        }
+        // Browsing it, the user asked for the list itself.
+        assertThrows(RemoteException::class.java) { page(list.folder!!.ref!!, list.next) }
+        assertTrue(Remotes.unreachable(CatalogShare.ID))
     }
 
     @Test

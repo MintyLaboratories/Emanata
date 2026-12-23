@@ -477,8 +477,11 @@ object Remotes {
      */
     fun silentFor(by: Asker): Long = by.silentAt(clock())
 
-    /** Runs [block] on catalog share [id], as reading its books is run: not while the network rules, or an earlier failure, forbid it. */
-    fun <T> catalog(id: String, block: (CatalogFs) -> T): T = call(rootOf(id)) { fs ->
+    /**
+     * Runs [block] on catalog share [id], as reading its books is run: not while the network rules, or an
+     * earlier failure, forbid it. A failure [aside] does not make the share count as unreachable.
+     */
+    fun <T> catalog(id: String, aside: Boolean = false, block: (CatalogFs) -> T): T = call(rootOf(id), aside = aside) { fs ->
         val catalog = fs as? CatalogFs ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
         val before = catalog.relisted
         try {
@@ -511,20 +514,30 @@ object Remotes {
         quietly(path) { it.copied(relOf(path), id) }
     }
 
+    /** The books read on from one to the next around the one at [path], as known ([RemoteFs.siblings]). Asks nothing. */
+    fun siblings(path: String): List<String>? = quietly(path) { fs -> fs.siblings(relOf(path)) }?.map { rootOf(idOf(path)!!) + "/" + it }
+
     /**
-     * The books read on from one to the next around the one at [path] ([RemoteFs.siblings]). For the
-     * last one known of a list that goes on, its catalog is asked for more first ([RemoteFs.listOn]);
-     * what is known has to do when that fails.
+     * Asks the catalog for more of the list the book at [path] is the last one known of
+     * ([RemoteFs.listOn]); true when [siblings] may tell more than before. When that fails, what is
+     * known has to do: the catalog's books are read on all the same.
      */
-    fun siblings(path: String): List<String>? {
-        if (!isCatalog(path)) return null
-        val id = idOf(path)!!
+    fun listOn(path: String): Boolean {
+        if (!isCatalog(path)) return false
+        var more = false
         runCatching {
-            catalog(id) { fs -> asked { fs.listOn(relOf(path)) } }
-            // The book open now stays known by all that opening it told.
-            if (cachedStat(path) == null) stat(path)
+            catalog(idOf(path)!!, aside = true) { fs ->
+                val before = fs.relisted
+                try {
+                    fs.listOn(relOf(path))
+                } finally {
+                    more = fs.relisted != before
+                }
+            }
         }
-        return quietly(path) { fs -> fs.siblings(relOf(path)) }?.map { rootOf(id) + "/" + it }
+        // The book open now stays known by all that opening it told.
+        if (more) runCatching { if (cachedStat(path) == null) stat(path) }
+        return more
     }
 
     /** What [block] knows of the catalog book at [path] without asking; null off catalogs, or while its catalog cannot be opened. */
@@ -696,8 +709,11 @@ object Remotes {
     /** Free and total bytes of share [id]; null when it does not say. Throws when it fails. */
     fun space(id: String): Pair<Long, Long>? = Timing.span("share space") { call(rootOf(id)) { it.space() } }
 
-    /** Runs [block] on [path]'s share; when [eager], even while it counts as unreachable, its own memory of failing too. */
-    private fun <T> call(path: String, eager: Boolean = false, block: (RemoteFs) -> T): T {
+    /**
+     * Runs [block] on [path]'s share; when [eager], even while it counts as unreachable, its own memory
+     * of failing too. Failing [aside], the share does not count as unreachable for it.
+     */
+    private fun <T> call(path: String, eager: Boolean = false, aside: Boolean = false, block: (RemoteFs) -> T): T {
         val id = idOf(path) ?: throw RemoteException(RemoteException.Reason.UNKNOWN_SHARE)
         synchronized(this) { refused[id] }?.let { throw RemoteException(it.reason, it.message, it, lasting = true) }
         // A password that could not be opened is never tried: signing in with a wrong one could lock the account.
@@ -714,7 +730,7 @@ object Remotes {
         } catch (e: RemoteException) {
             synchronized(this) {
                 if (e.lasting) refused[id] = e
-                else if (e.reason == RemoteException.Reason.UNREACHABLE && !e.oneFile) failedAt[id] = clock()
+                else if (e.reason == RemoteException.Reason.UNREACHABLE && !e.oneFile && !aside) failedAt[id] = clock()
             }
             throw e
         }

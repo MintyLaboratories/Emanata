@@ -136,7 +136,7 @@ class CrumbBar @JvmOverloads constructor(
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (Compact.of(resources)) fitCrumbs(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
+        if (Compact.of(resources) && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) fitCrumbs(MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 

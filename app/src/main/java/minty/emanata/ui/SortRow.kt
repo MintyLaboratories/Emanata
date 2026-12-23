@@ -27,7 +27,7 @@ internal class SortRow(context: Context, private val name: TextView, private val
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (detail != null && Compact.of(resources)) {
+        if (detail != null && Compact.of(resources) && View.MeasureSpec.getMode(widthMeasureSpec) != View.MeasureSpec.UNSPECIFIED) {
             val stacked = 2 * gap + natural(name) + gap + natural(detail) > View.MeasureSpec.getSize(widthMeasureSpec)
             if (stacked != (orientation == VERTICAL)) arrange(stacked)
         }

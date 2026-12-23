@@ -3089,6 +3089,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val width = inner.coerceAtLeast(0) / columnCount()
         val rows = view.rows
         if (rows == 0 && Compact.of(resources)) {
+            // The keyboard lifts the button while searching: cells keep their size.
+            if (keyboardVisible() && adapter.cellWidth == width) return
             adapter.setCellSize(width, clearCellHeight(inner, width))
             return
         }

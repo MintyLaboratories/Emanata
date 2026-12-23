@@ -164,6 +164,9 @@ class Jp2ColorTest {
         }
         assertArrayEquals(intArrayOf(30, 20), Jp2.size(huge))
         assertNull(Jp2.header(huge)!!.profile)
+        // A box outside the header that runs to the end of the file.
+        val open = good.copyOf().also { it.fill(0, 12, 16) }
+        assertNull(Jp2.size(open))
         // Two bytes in a box of its own: no method to read past its end.
         val short = Jp2Streams.boxed(stream, listOf(byteArrayOf(0, 0, 0, 10) + "colr".toByteArray() + byteArrayOf(2, 0)))
         assertNull(Jp2.header(short)!!.icc)

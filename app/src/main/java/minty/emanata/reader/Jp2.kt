@@ -318,7 +318,8 @@ object Jp2 {
         if (bytes[0] == 0xFF.toByte()) return Layout(null, 0)
         var boxes: Boxes? = null
         var at = 0L
-        while (at + 8 <= bytes.size) {
+        // Not at + 8: a box running to the end of the file ends at Long.MAX_VALUE.
+        while (at <= bytes.size - 8) {
             val box = box(bytes, at) ?: return null
             when (box.type) {
                 "jp2h" -> boxes = boxesIn(bytes, box.content, box.end)
@@ -341,7 +342,7 @@ object Jp2 {
         var palette = false
         var at = from
         val stop = minOf(end, bytes.size.toLong())
-        while (at + 8 <= stop) {
+        while (at <= stop - 8) {
             val box = box(bytes, at) ?: break
             val start = box.content
             when (box.type) {

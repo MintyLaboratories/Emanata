@@ -773,7 +773,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                         stripRollPending = true
                         rv.post {
                             stripRollPending = false
-                            commitStripChapter()
+                            commitStripChapter(atEnd = !rv.canScrollVertically(1))
                         }
                     }
                     return
@@ -3107,8 +3107,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * source and page index simply move on, the pages already scrolled past are
      * trimmed away, and the chapter after that is opened for the next roll-on. Pages of
      * the chapter just read still on screen stay above it ([stripBase]) until they leave it.
+     * Its page read is the first one showing, or its last when scrolled to the strip's very end ([atEnd]).
      */
-    private fun commitStripChapter() {
+    private fun commitStripChapter(atEnd: Boolean = false) {
         val a = adapter ?: return
         val finished = source ?: return
         val next = stripAhead ?: return
@@ -3156,7 +3157,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             showPages(known)
             scanSizes(nextFile, next)
         }
-        currentIndex = (first - boundary).coerceAtLeast(0)
+        currentIndex = (if (atEnd) next.pageCount - 1 else first - boundary).coerceAtLeast(0)
         stripAhead = null
         stripAheadFile = null
         stripAheadId = null

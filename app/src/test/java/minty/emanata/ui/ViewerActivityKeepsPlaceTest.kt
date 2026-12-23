@@ -230,6 +230,20 @@ class ViewerActivityKeepsPlaceTest {
         assertEquals(first.absolutePath, viewer.opened())
     }
 
+    @Test
+    fun aVeryShortLastBookEndsOnItsLastPageAtTheBottom() {
+        strips()
+        val second = book("b.cbz", List(2) { 40 })
+        val viewer = launch(book("a.cbz", List(5) { 40 }))
+        idleUntil("the second book laid in behind") { viewer.strip().adapter!!.itemCount == 7 }
+        viewer.scrollOn("the second book open") { viewer.openPath() == second.absolutePath }
+        assertFalse(viewer.strip().canScrollVertically(1))
+        assertTrue("the first book still on screen: ${viewer.placed()}", 4 in viewer.placed())
+        viewer.settle()
+        assertEquals("2 / 2", viewer.indicator())
+        assertTrue(library.isRead(bookId(second)))
+    }
+
     // File decodes run on API 27, where the host decodes them (through BitmapFactory).
     @Test
     @Config(sdk = [27])

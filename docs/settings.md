@@ -50,7 +50,7 @@ After a restore or Clear library data, a book open under Settings opens again at
     - **Size** (Fill the screen, Fit the screen, Original size, Tile) and **Position** (nine points).
     - **Adjust…** opens the library to place the image over it: drag to move, two fingers to scale and turn (it snaps to upright), a double tap to reset; **Done** keeps it. The place is relative to the screen, so it holds in both orientations. A new Size or Position drops it.
     - **Theme's own** brings a built-in's drawing and place back, as does Reset all settings.
-    - Text keeps its contrast, whatever the picture: cards let it through only as far as their text still has 4.5:1 against any color, and text on no card (section headers, "Empty folder") gets a veil of the background color by the same rule. The stronger the opacity, the more opaque both get.
+    - Text keeps its contrast, whatever the picture: cards let it through only as far as their text still has 4.5:1 against any color, and text on no card (section headers, "Empty folder") gets a veil of the background color by the same rule. The status bar keeps the plain background color. The stronger the opacity, the more opaque both get.
     - Backups include the pictures, up to 16 MB of them.
   - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
   - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance and the background image only.

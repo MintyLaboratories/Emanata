@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
@@ -28,7 +29,7 @@ import minty.emanata.theme.ThemeStore
  * The chosen theme's image behind the library: the window's background, under the list. Text keeps its
  * contrast over it ([BackgroundVeil]): cards let the image through as far as theirs allows ([cards] takes
  * their alpha), and what sits on no card, section headers and the empty list's note, gets a veil of the
- * surface color. Also moves the image by hand over the library ([adjust]).
+ * surface color; the status bar's icons get that color whole. Also moves the image by hand over the library ([adjust]).
  */
 class LibraryBackground(
     private val activity: AppCompatActivity,
@@ -62,6 +63,9 @@ class LibraryBackground(
         drawable.background = background
         val opacity = background?.opacity ?: 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) activity.window.isNavigationBarContrastEnforced = opacity > 0
+        // The clock and icons sit on the theme's surface, as without an image.
+        @Suppress("DEPRECATION")
+        activity.window.statusBarColor = if (opacity > 0) colors.surface else Color.TRANSPARENT
         cards(colors.cardAlpha(opacity))
         veil = colors.veilAlpha(opacity)
         for (view in loose) view.background = colors.veil(view.context, opacity)

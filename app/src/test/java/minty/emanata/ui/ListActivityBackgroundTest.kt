@@ -163,6 +163,20 @@ class ListActivityBackgroundTest {
     }
 
     @Test
+    @Suppress("DEPRECATION")
+    fun theSystemBarsStayReadableOverAnImage() {
+        val list = launch()
+        assertEquals(list.backdrop.drawable.base, list.window.statusBarColor)
+        assertEquals(255, Color.alpha(list.window.statusBarColor))
+        assertTrue(list.window.isNavigationBarContrastEnforced)
+        controller.pause().stop()
+        store.setBackground(ThemePresets.INK, null)
+        controller.start().resume()
+        assertEquals(Color.TRANSPARENT, list.window.statusBarColor)
+        assertFalse(list.window.isNavigationBarContrastEnforced)
+    }
+
+    @Test
     fun textOnNoCardGetsAVeil() {
         store.setBackground(ThemePresets.INK, store.background()!!.copy(opacity = 100))
         val list = launch()

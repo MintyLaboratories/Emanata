@@ -180,6 +180,9 @@ class Library(context: Context) {
 
     fun isRead(id: BookId): Boolean = id in readSet()
 
+    /** True when book [id] is marked read and not being read again ([HistoryItem.again]). */
+    fun isFinished(id: BookId): Boolean = isRead(id) && historyFor(id)?.again != true
+
     fun setRead(book: BookRef, read: Boolean) = setReadMany(listOf(book), read)
 
     /**
@@ -366,7 +369,8 @@ class Library(context: Context) {
                     page = o.optInt("page"),
                     total = o.optInt("total"),
                     time = o.optLong("time"),
-                    id = id
+                    id = id,
+                    again = o.optBoolean("again")
                 )
             )
         }
@@ -1438,6 +1442,7 @@ class Library(context: Context) {
                 JSONObject()
                     .put("id", h.id.hex).put("name", h.name)
                     .put("page", h.page).put("total", h.total).put("time", h.time)
+                    .apply { if (h.again) put("again", true) }
             )
         }
         sp.edit().putString(KEY_HISTORY, arr.toString()).apply()

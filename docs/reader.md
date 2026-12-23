@@ -165,8 +165,8 @@ A spread stored as two files is told by its seam, the facing edges of the two pa
 
 - Seams are checked in the background at low priority, nearest the page on screen first, from the reader's own decodes.
 - Beyond those, only baseline JPEG pages are checked, as their strips decode alone. A progressive JPEG decodes every scan for any strip, so such a book waits for the reader's decodes too.
-- Seams are kept per book.
-- Once you turn a page, a seam found later never re-pairs the pages you are on.
+- Seams are kept per book. Pages that can't be read, as when a share is gone, are tried again on the next open.
+- Once you turn a page, a seam found later never re-pairs the pages you are on. Nothing changes while a page is zoomed in or swiped.
 - A single strong match re-pairs its run only within a few pages of one you have had on screen, in this or an earlier session. Pages seen are kept beside the seams.
 
 ### Wide pages in portrait
@@ -304,6 +304,8 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 
 - Strips scroll that far each minute.
 - Paged mode turns the page when one screen height would have scrolled past. A thin bar along the bottom edge fills meanwhile.
+- In paged mode a tall page scrolls to its bottom first, most of a screen each time.
+- At the end of a book it goes on in the next one with **Auto next chapter** on. It stops if that one is blocked or canceled on a metered connection.
 - Touching the screen takes over.
 
 ### Bookmarks and favorites
@@ -319,6 +321,7 @@ Hold the seek bar still for 0.4 s and a strip of numbered page previews opens ab
 - Ask offers *Resume page* or *First page*, with the page number and percentage.
 - Ticking *Don't ask again* turns the answer into Yes or No.
 - Only a book with a saved position asks. A finished book opens at the first page.
+- A finished book left partway since, as one read again or turned back in after its last page, resumes there. It stays marked read.
 - Chapters opened explicitly (history's Continue reading, bookmark, chapter drawer, next-chapter) never ask.
 
 Per-book reading position is stored in history.
@@ -347,7 +350,8 @@ In a book with chapters, the bottom bar names the one on screen. The top bar nam
 
 - Reaching the last page rolls straight into the next chapter, and the end-of-chapter card is skipped entirely.
 - The card still appears when the setting is off, or on the last chapter of a folder.
-- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card.
+- In a **continuous** column the next chapter's pages are already laid into the strip. Scrolling (or an upward flick) simply continues into them the way page-to-page scrolling does inside a single archive: no stop, no reload, no end card. Short pages still on screen stay above the next chapter's until they scroll off.
+- A swipe opens the next chapter only from the end of this one, and not when it panned a zoomed page.
 
 ### Previous chapter on repeated back
 

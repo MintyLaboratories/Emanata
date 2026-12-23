@@ -259,8 +259,8 @@ class ArchiveSource(
         if (index !in pages.indices) return null
         loadedSides[index]?.let { return it }
         ReadProbes.current?.decodedAside("sides")
+        val bytes = pageBytes(index)
         return runCatching {
-            val bytes = pageBytes(index)
             if (ImageHeaders.jpegProgressive(bytes)) dearSides = true
             Decoders.sides(bytes)
         }.getOrNull()

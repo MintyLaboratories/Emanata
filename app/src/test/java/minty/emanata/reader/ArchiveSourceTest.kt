@@ -10,7 +10,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 import kotlin.random.Random
+import org.junit.Assert.assertThrows
 
 class ArchiveSourceTest {
 
@@ -250,5 +252,23 @@ class ArchiveSourceTest {
         }
         ArchiveSource(counting).use { src -> repeat(3) { assertEquals(2004, src.comicInfo(cheapOnly = true)?.year) } }
         assertEquals(1, reads)
+    }
+
+    @Test
+    fun sidesOfAPageWhoseBytesDoNotReadFailRatherThanTellNothing() {
+        val book = Fixtures.zip(File(tmp.root, "gone.cbz"), Fixtures.entry("1.jpg", ByteArray(20)))
+        var gone = false
+        val inner = ArchiveReader.open(book, "UTF-8")!!
+        val dropping = object : ArchiveReader by inner {
+            override fun <T> read(entry: ArchiveEntry, block: (java.io.InputStream) -> T): T =
+                if (gone) throw IOException("synthetic: the share is gone") else inner.read(entry, block)
+
+            override fun readWhole(entry: ArchiveEntry): ByteArray? = null
+        }
+        ArchiveSource(dropping).use { src ->
+            assertNull("no image", src.sides(0))
+            gone = true
+            assertThrows(IOException::class.java) { src.sides(0) }
+        }
     }
 }

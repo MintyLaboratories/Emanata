@@ -67,6 +67,18 @@ class ZoomImageViewFlingTest {
     }
 
     @Test
+    fun aPanCountsAlongTheScreensAxisItMoved() {
+        val v = tallPage(fling = false)
+        flickUp(v)
+        assertTrue(v.pannedAlong(upright = true))
+        assertFalse(v.pannedAlong(upright = false))
+        // Turned a quarter, the page's height lies across the screen.
+        v.turn = 1
+        assertTrue(v.pannedAlong(upright = false))
+        assertFalse(v.pannedAlong(upright = true))
+    }
+
+    @Test
     fun offTheFingerAloneMovesThePage() {
         val v = tallPage(fling = false)
         flickUp(v)

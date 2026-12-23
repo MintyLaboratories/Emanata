@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -125,11 +126,13 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * A continuous column may hold more than one chapter ([append]), with
  * [dropTo]/[dropAfter] trimming chapters off either end; pages are addressed by
- * their absolute number in the strip, so the cache survives trims untouched.
+ * their absolute number in the strip, so the cache survives trims untouched. A page
+ * scrolled up to that loads at another height than it was given grows upward, and
+ * a new width keeps the list as far down the page at its top as it was.
  */
 class PageAdapter(
     source: PageSource,
-    private val mode: Mode,
+    internal val mode: Mode,
     private val onTap: (Float, Float) -> Unit,
     doubleTapZoom: Boolean,
     /** Where, as fractions of the list's area, a tap acts at once despite [doubleTapZoom] ([ZoomImageView.tapsAtOnce]). */
@@ -348,7 +351,20 @@ class PageAdapter(
         for (key in cache.snapshot().keys) {
             if (key.page !in shown && key != keyFor(key.part)) cache.remove(key)
         }
+        if (mode == Mode.CONTINUOUS) keepPlace()
         notifyItemRangeChanged(0, itemCount, RESIZE)
+    }
+
+    /** Keeps the list as far down the page at its top, as a share of it, through the item heights about to change. */
+    private fun keepPlace() {
+        val list = recycler?.takeIf { !it.hasPendingAdapterUpdates() } ?: return
+        val lm = list.layoutManager as? LinearLayoutManager ?: return
+        val position = lm.findFirstVisibleItemPosition()
+        val item = lm.findViewByPosition(position) ?: return
+        val page = strip.slots(position).first()
+        if (item.top >= 0 || item.height <= 0 || page == NO_PAGE) return
+        val height = longStripHeight(page)
+        if (height != item.height) lm.scrollToPositionWithOffset(position, (item.top.toLong() * height / item.height).toInt())
     }
 
     /** How long the last [resize] took to show, and to show exactly. */
@@ -590,6 +606,39 @@ class PageAdapter(
         }
     }
 
+    /**
+     * How an adapter shows a chapter, for one that replaces it, by its pages counted from its first:
+     * the [aspects] a column gives them, and the [places] of those zoomed or scrolled within their view.
+     */
+    internal class Shown(val aspects: Map<Int, Float>, val places: Map<PageLayout.Part, ZoomImageView.Place>)
+
+    /** How the chapter read from [source] shows here ([Shown]). */
+    internal fun shownOf(source: PageSource): Shown {
+        val chapter = strip.chapters.find { it.value.source === source }
+        if (released || chapter == null) return Shown(emptyMap(), emptyMap())
+        val pages = chapter.first until chapter.first + chapter.count
+        val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
+        for (image in images) {
+            if (!image.isAttachedToWindow) continue
+            val part = (image.detailSource as? SlotDetail)?.key?.part?.takeIf { it.page in pages } ?: continue
+            image.place()?.let { places[part.copy(page = part.page - chapter.first)] = it }
+        }
+        val shapes = if (mode == Mode.CONTINUOUS) aspects.filterKeys { it in pages }.mapKeys { it.key - chapter.first } else emptyMap()
+        return Shown(shapes, places)
+    }
+
+    /** Shows its first chapter's pages as an adapter they showed in before did ([shownOf]); call before it shows any. */
+    internal fun adopt(shown: Shown) {
+        if (mode == Mode.CONTINUOUS) {
+            aspects.putAll(shown.aspects)
+            shown.aspects[0]?.let { learnedAspect = it }
+        }
+        places.putAll(shown.places)
+    }
+
+    /** Where pages show within their view once their bitmap is there ([adopt]). */
+    private val places = HashMap<PageLayout.Part, ZoomImageView.Place>()
+
     /** True when a page on screen is zoomed in. */
     fun zoomed(): Boolean = images.any { it.isAttachedToWindow && it.isZoomed }
 
@@ -680,16 +729,23 @@ class PageAdapter(
         /** True where an image shows its page's small preview ([previewOf]), until anything better. */
         val rough = BooleanArray(images.size)
 
+        /** True for an item of a column scrolled up to, come in over the list's top, until its own top shows. */
+        var fromAbove = false
+
         /** What fills the room around the pages in paged reading, with [pageColors]. */
         internal val surround = if (turner == null) null else PageSurround(container as ViewGroup, images, joined).also { container.background = it }
     }
 
     override fun getItemCount(): Int = strip.itemCount
 
-    /** Lets the images of a continuous column render their bands around what shows as it scrolls. */
+    /** As a continuous column scrolls, lets its images render their bands around what shows, and notes the items whose top shows. */
     private val bandScroll = object : RecyclerView.OnScrollListener() {
         override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
             for (image in images) if (image.isAttachedToWindow) image.updateBands()
+            for (i in 0 until recyclerView.childCount) {
+                val item = recyclerView.getChildAt(i)
+                if (item.top >= 0) (recyclerView.getChildViewHolder(item) as? PageHolder)?.fromAbove = false
+            }
         }
     }
 
@@ -701,10 +757,12 @@ class PageAdapter(
         recyclerView.context.getSystemService(ActivityManager::class.java)?.let { am ->
             detailBudget = DetailStore.budget(ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }.totalMem)
         }
-        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+        val listener = View.OnLayoutChangeListener { _, left, top, right, bottom, oldLeft, _, oldRight, _ ->
             val w = right - left
             val h = bottom - top
-            if (w > 0 && h > 0 && (w != sizedW || h != sizedH)) {
+            // Items of a column bound in this very layout are sized for it already, those kept are not.
+            val widened = mode == Mode.CONTINUOUS && oldRight > oldLeft && w != oldRight - oldLeft
+            if (w > 0 && h > 0 && (w != sizedW || h != sizedH || widened)) {
                 sizedW = w
                 sizedH = h
                 laidOut(w, h)
@@ -894,6 +952,7 @@ class PageAdapter(
     /** An item attached again shows its pages processed since ([showProcessed]) and lands its tall page as [landings] says, before it shows. */
     override fun onViewAttachedToWindow(holder: PageHolder) {
         super.onViewAttachedToWindow(holder)
+        holder.fromAbove = recycler?.let { it.childCount > 1 && it.getChildAt(0) === holder.itemView } == true
         showProcessed(holder)
         if (landings.isEmpty()) return
         for (image in holder.images) {
@@ -928,17 +987,20 @@ class PageAdapter(
         return holder.images.firstOrNull { it.visibility != View.GONE && pageOf[it] == part.page }
     }
 
+    /** The source of the chapter being read; others are laid in behind it, or above it while they still show. */
+    internal var current: PageSource = source
+
     /** The page each image last showed, by its number in the strip. */
     private val pageOf = WeakHashMap<ZoomImageView, Int>()
 
     /**
-     * Passes on a long-press of [image] as its page in the first chapter of the strip,
-     * the one being read; -1 for a page of a chapter laid in behind it, or none.
+     * Passes on a long-press of [image] as its page in the chapter being read ([current]);
+     * -1 for a page of another chapter, or none.
      */
     private fun pressed(image: ZoomImageView) {
         val page = pageOf[image] ?: -1
-        val first = strip.chapters.firstOrNull()
-        onLongPress?.invoke(if (first != null && page in first.first until first.first + first.count) page - first.first else -1)
+        val read = strip.chapters.find { it.value.source === current }
+        onLongPress?.invoke(if (read != null && page in read.first until read.first + read.count) page - read.first else -1)
     }
 
     private val tapAt = IntArray(2)
@@ -1031,6 +1093,8 @@ class PageAdapter(
         removal ?: return
         removal.chapters.forEach { retire(it) }
         prefetchFrom = removal.moved(prefetchFrom)
+        readingAt = removal.moved(readingAt)
+        sampleItem = removal.moved(sampleItem)
         notifyItemRangeRemoved(removal.position, removal.count)
     }
 
@@ -1088,7 +1152,7 @@ class PageAdapter(
      */
     private fun detailRank(key: PageKey): Int? {
         if (readingAt < 0) return null
-        val d = layout.itemOf(key.part) - readingAt
+        val d = strip.positionOf(key.part) - readingAt
         return when {
             d == 0 -> 0
             d == -1 -> 2
@@ -1531,6 +1595,7 @@ class PageAdapter(
                 image.swapBitmap(bitmap, slotDetail(holder, key, bitmap))
             }
         }
+        places.remove(key.part)
         ReadProbes.current?.shown(image, key.page, exact = true)
         timing.done(image)
         learnEdges(key, bitmap)
@@ -1548,6 +1613,10 @@ class PageAdapter(
         image.setImageBitmap(bitmap)
         image.setFitMode(fitOf(key.page))
         image.detailSource = slotDetail(holder, key, bitmap)
+        places[key.part]?.let {
+            image.startPlace = it
+            image.fit()
+        }
         holder.shown[slot] = key.code
         holder.rough[slot] = false
         learnEdges(key, bitmap)
@@ -1576,7 +1645,8 @@ class PageAdapter(
         val res = image.resources
         val name = failure.name ?: res.getString(R.string.page_number, failure.index + 1)
         image.setImageDrawable(ErrorPageDrawable(image.context, res.getString(R.string.error_load), name, PageFailureText.of(image.context, failure.error)))
-        image.setFitMode(fitOf(pageOf[image] ?: NO_PAGE))
+        // In a column it shows whole within its page's height: with nothing to pan, swipes stay the list's.
+        image.setFitMode(if (mode == Mode.CONTINUOUS) ZoomImageView.FitMode.SCREEN else fitOf(pageOf[image] ?: NO_PAGE))
         holder.shown[slot] = NO_PAGE
         holder.rough[slot] = false
         fillAround(holder)
@@ -2107,7 +2177,7 @@ class PageAdapter(
             val urgent = (read + aiCandidates(e, readingAt + 1).orEmpty()).filter { it in remakes && ai?.tried(it) != true }
             if (urgent.isNotEmpty()) {
                 keys.removeAll(urgent.toSet())
-                ai?.current?.let { if (it !in urgent && layout.itemOf(it.part) != readingAt) keys.remove(it) }
+                ai?.current?.let { if (it !in urgent && strip.positionOf(it.part) != readingAt) keys.remove(it) }
                 keys.addAll(0, urgent)
             }
         }
@@ -2219,7 +2289,7 @@ class PageAdapter(
         val bitmap = cache.get(key) ?: return null
         val chapter = strip.chapterOf(key.page)
         if (key.page < chapter.first) return null
-        return AiPage(chapter.value.source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(layout.itemOf(key.part)))
+        return AiPage(chapter.value.source, key.page - chapter.first, bitmap.width, bitmap.height, detailShare(strip.positionOf(key.part)))
     }
 
     /**
@@ -2264,7 +2334,23 @@ class PageAdapter(
     private fun updateLongStripAspect(holder: PageHolder, pageIndex: Int, bitmap: Bitmap) {
         if (mode != Mode.CONTINUOUS || bitmap.width <= 0) return
         if (pageIndex == 0) learnedAspect = bitmap.height.toFloat() / bitmap.width.toFloat()
-        applyHeight(holder.container, longStripHeight(pageIndex))
+        val height = longStripHeight(pageIndex)
+        keepEnd(holder, height)
+        applyHeight(holder.container, height)
+    }
+
+    /**
+     * Before [holder]'s item takes [height]: one scrolled up to ([PageHolder.fromAbove]) that ends inside
+     * the list keeps its end where it is, so the pages below it, being read, stay put. One reached
+     * from the page before keeps its top, so none of it is skipped.
+     */
+    private fun keepEnd(holder: PageHolder, height: Int) {
+        val list = recycler ?: return
+        val item = holder.itemView
+        val position = holder.bindingAdapterPosition
+        if (position == RecyclerView.NO_POSITION || !item.isAttachedToWindow || item.height == height) return
+        if (!holder.fromAbove || item.top >= 0 || item.bottom !in 1 until list.height) return
+        (list.layoutManager as? LinearLayoutManager)?.scrollToPositionWithOffset(position, item.bottom - height)
     }
 
     private fun applyHeight(container: View, height: Int) {

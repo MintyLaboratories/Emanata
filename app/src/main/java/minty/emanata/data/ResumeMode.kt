@@ -15,8 +15,8 @@ enum class ResumeMode(val value: String) {
 
     /**
      * Where a book of [pageCount] pages opens: at [requested] when the caller asked for a
-     * page (0 or more), else from its [saved] position, unless it is [finished], which
-     * opens at the first page. [Start.ask] is set when the reader should ask first.
+     * page (0 or more), else from its [saved] position, unless it is [finished] ([Library.isFinished]),
+     * which opens at the first page. [Start.ask] is set when the reader should ask first.
      */
     fun start(requested: Int, saved: Int, pageCount: Int, finished: Boolean): Start {
         val last = (pageCount - 1).coerceAtLeast(0)

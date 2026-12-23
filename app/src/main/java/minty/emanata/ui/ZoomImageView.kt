@@ -156,12 +156,21 @@ class ZoomImageView @JvmOverloads constructor(
     /** A pan flung by the finger glides on, with inertia, until it stops or meets an edge. */
     var flingEnabled = false
 
-    /**
-     * True once this gesture panned the page itself: only such a drag flings, and a swipe
-     * that began as one is no swipe toward another page or chapter.
-     */
+    /** True once this gesture panned the page itself: only such a drag flings. */
     var panned = false
         private set
+
+    /** How far this gesture panned the page, back and forth added up, in the view's own axes. */
+    private var pannedX = 0f
+    private var pannedY = 0f
+
+    /**
+     * True once this gesture panned the page by more than the touch slop up or down the screen
+     * ([upright]), or sideways: it is then no swipe that way toward another page or chapter.
+     */
+    fun pannedAlong(upright: Boolean): Boolean =
+        abs(if (upright) TurnFrame.deviceY(turn, pannedX, pannedY) else TurnFrame.deviceX(turn, pannedX, pannedY)) > touchSlop
+
     private val scroller = OverScroller(context)
 
     /** When the glide [scrollPage] started ends, in animation time; 0 while none runs. */
@@ -367,6 +376,39 @@ class ZoomImageView @JvmOverloads constructor(
         else fittedScale(mode, width.toFloat(), height.toFloat(), w, h)
     }
 
+    /** How far a page is zoomed in ([zoom], over its fitted scale) and the point of it, in fractions of the page, at the view's center. */
+    internal class Place(val zoom: Float, val x: Float, val y: Float)
+
+    /**
+     * The [Place] a page just set shows at instead of its fitted one, as the view it took over
+     * from left it; dropped once the page is laid out there, touched or replaced.
+     */
+    internal var startPlace: Place? = null
+
+    /** Where the page shows now, for a view that takes over from this one; null when it shows whole, and for a follower. */
+    internal fun place(): Place? {
+        startPlace?.let { return it }
+        if (leader != null || fitMode == FitMode.STRETCH || !zoomed && !canPan()) return null
+        val w = contentW()
+        val h = contentH()
+        if (w <= 0f || h <= 0f || width <= 0 || height <= 0) return null
+        matrix.getValues(values)
+        return Place(
+            currentScale / minScale,
+            (width / 2f - values[Matrix.MTRANS_X]) / (w * values[Matrix.MSCALE_X]),
+            (height / 2f - values[Matrix.MTRANS_Y]) / (h * values[Matrix.MSCALE_Y])
+        )
+    }
+
+    /** Moves the page, just fitted, to [startPlace]. */
+    private fun toStartPlace() {
+        val p = startPlace ?: return
+        currentScale = (minScale * p.zoom).coerceIn(minScale, maxScale)
+        matrix.setScale(currentScale, currentScale)
+        matrix.postTranslate(width / 2f - p.x * contentW() * currentScale, height / 2f - p.y * contentH() * currentScale)
+        clamp()
+    }
+
     fun fit(mode: FitMode = fitMode) {
         leader?.let {
             it.partnerChanged()
@@ -411,6 +453,7 @@ class ZoomImageView @JvmOverloads constructor(
         currentScale = scale
         minScale = scale
         maxScale = scale * 8f
+        toStartPlace()
         applyMatrix()
     }
 
@@ -862,12 +905,16 @@ class ZoomImageView @JvmOverloads constructor(
             return
         }
         stopFling()
+        startPlace = null
         dropDetail()
         dropBands()
         clearShaders(pageShaders)
         super.setImageDrawable(drawable)
         updateLayer()
-        post { fit(fitMode) }
+        post {
+            fit(fitMode)
+            if (width > 0 && height > 0) startPlace = null
+        }
     }
 
     /** A zoomed view coming back from a list's cache, which keeps its zoom, renders its detail again. */
@@ -1608,7 +1655,10 @@ class ZoomImageView @JvmOverloads constructor(
             MotionEvent.ACTION_DOWN -> {
                 // A finger on the page catches a fling.
                 stopFling()
+                startPlace = null
                 panned = false
+                pannedX = 0f
+                pannedY = 0f
                 activePointer = event.getPointerId(0)
                 lastX = event.x
                 lastY = event.y
@@ -1667,7 +1717,13 @@ class ZoomImageView @JvmOverloads constructor(
                 if (room) {
                     panned = true
                     matrix.postTranslate(if (roomX(dx)) dx else 0f, if (roomY(dy)) dy else 0f)
+                    // Still as they were before the move.
+                    val fromX = values[Matrix.MTRANS_X]
+                    val fromY = values[Matrix.MTRANS_Y]
                     clamp()
+                    matrix.getValues(values)
+                    pannedX += abs(values[Matrix.MTRANS_X] - fromX)
+                    pannedY += abs(values[Matrix.MTRANS_Y] - fromY)
                     applyMatrix()
                 }
             } else if (dragsHere && verticalDrag != null && axis == AxisLock.NONE && !pinched) {

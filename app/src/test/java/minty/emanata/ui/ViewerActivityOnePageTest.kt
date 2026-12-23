@@ -14,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.viewpager2.widget.ViewPager2
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Fixtures
 import minty.emanata.reader.TestImages
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
@@ -164,9 +165,29 @@ class ViewerActivityOnePageTest {
         val viewer = launch(images[0])
         assertEquals(false, viewer.cardShown())
         val rv = viewer.list()
+        // At its own height the image fits the screen: the flick starts at its end.
+        idleUntil("the image at its height") { rv.getChildAt(0)?.height == 384 }
         val x = rv.width / 2f
         viewer.drag(x, rv.height * 0.8f, x, rv.height * 0.2f)
         assertOpens(images[1], 0, viewer.opened())
+    }
+
+    @Test
+    fun aFlickThatOnlyReachesTheEndOfATallOneDoesNotOpenTheNext() {
+        prefs.pageMode = "continuous"
+        prefs.readingDir = "ttb"
+        // 960 px on the 470 px high screen.
+        val tall = Fixtures.zip(File(dir, "b.cbz"), Fixtures.entry("p.png", TestImages.png(100, 300)))
+        val viewer = launch(tall)
+        val rv = viewer.list()
+        idleUntil("the page at its height") { rv.getChildAt(0)?.height == 960 }
+        rv.scrollBy(0, 400)
+        val x = rv.width / 2f
+        viewer.drag(x, rv.height * 0.8f, x, rv.height * 0.2f)
+        assertEquals("at its end", false, rv.canScrollVertically(1))
+        assertNull(viewer.opened())
+        viewer.drag(x, rv.height * 0.8f, x, rv.height * 0.2f)
+        assertOpens(images[0], 0, viewer.opened())
     }
 
     @Test

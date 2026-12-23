@@ -52,10 +52,12 @@ Settings → **Selection menu (⋮)** shows, hides and reorders them like the to
 | --- | --- | --- |
 | **Pack**, **Pack compacted** | Folders on the device | Unless each folder holds images only; also when books are selected too |
 | **Losslessly compact**, **Make compatible** | Books on the device and [on shares](#books-on-shares) | Where nothing selected on the device can be written, or where each book's mark says it had that done already |
+| **[Upscale](#upscale)** | Books and folders on the device | Where nothing selected can be written, or where each book's mark says it was upscaled already |
 | **Repack as CBZ** | CBR, CB7 and CBT books, likewise | Where nothing selected on the device can be written |
 | **Embed metadata** | Books on the device | Where nothing selected can be written |
 
-- For Losslessly compact, Make compatible, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
+- For Losslessly compact, Make compatible, Upscale, Repack as CBZ and Embed metadata, a folder gives every book inside it and its subfolders. A folder its share does not list is named and left out.
+- A selected folder that Pack would take (images only) is [upscaled itself](#folders-of-images). Folders of images deeper inside are not.
 - A share's marks are read for at most 2 seconds, and only where hashing on shares is not skipped ([Locations](locations.md#skip-on-metered-connections)); unread, the action stays on.
 - These three run whether or not the device is charging.
 
@@ -418,13 +420,37 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 
 ## Upscale
 
-**Upscale** runs every page of a book on the device through AI models and writes the result as a new book. The job is built (`FileJobs.upscale`); no menu offers it yet.
+**Upscale** (selection ⋮ → **Convert ›**) runs every page of a book on the device through AI models and writes the result as a new book.
 
 - The new book is always `Book (upscaled).cbz`, or replaces the book with [In place](#in-place). A `.cbr`, `.cb7` or `.cbt` becomes `.cbz`.
 - Pages come out at the models' own scale (2x, 3x or 4x) as lossy JPEG XL, quality 90 and effort 7. They can't be turned back.
 - Pages are decoded to 8-bit sRGB first, so wide color and 16-bit samples are lost.
 - The new book starts with AI off: its pages have been through it. All else kept for the book follows, as for the other actions.
 - Books on shares and books already upscaled are left alone.
+
+### The sheet
+
+- **Artifact removal**, **Descreen** and **Upscale**: the models the book is read with, its own, its folder's or its default chain's, also with AI processing off. A model picked here counts for this run only; nothing kept for the book or in Settings changes.
+- Several books each keep their own models, shown as *Each book's own* where they differ. One picked here is used for that step of all of them.
+- The load bar shows the heaviest chain among them.
+- How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
+- It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
+- **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.
+- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets.
+- Models not downloaded, with the 2x or fallback model the pages need, are asked for as it is confirmed. The job is queued once each is here or downloading, and waits for them.
+
+### Folders of images
+
+A selected folder holding images only becomes one book.
+
+| In place | New book | The folder |
+| --- | --- | --- |
+| Off | `Folder (upscaled).cbz` beside it | Stays, with all kept for it; the book takes a copy |
+| On | `Folder.cbz` beside it, or the next free name | Goes once the new file is written and checked, as with [Pack](#pack); so do its unusual files, asked about first |
+
+- In place, a folder that changed since its images were read stays, and gets no book.
+- Unusual files stay out of the new book of a folder that is kept.
+- Books and folders selected together run as one operation, the books first.
 
 ### Pages not enlarged
 
@@ -440,6 +466,7 @@ A book none of whose pages is enlarged gets no new file.
 - The original is only replaced, in place, once the new file is written whole and checked.
 - Finished pages are kept in the app's cache (`UpscaledPages`) until their book is in place. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
 - They are found by the page's own bytes, the models' files and the settings. A changed page or model is made anew. A damaged file is never used.
+- A location that takes no new file is refused before any page is made.
 - Pages not taken up again for a week are deleted at the app's start. **Clear cache** deletes them too, except while a job runs.
 - A model that fails twice on one page ends the book's turn, so no book comes out half enlarged. So does a model that is not downloaded.
 
@@ -625,7 +652,7 @@ Either way the new file takes the book's favorite, read and Dropped marks, histo
 
 ## Time estimates
 
-Every Convert action's dialog, and the reader's repack offer, says how long it takes (Upscale has no estimate yet) with the app open and, when that reads otherwise, with it away: "Takes about 12 min, about 42 min with the app away".
+Every Convert action's dialog, and the reader's repack offer, says how long it takes with the app open and, when that reads otherwise, with it away: "Takes about 12 min, about 42 min with the app away".
 
 While it runs, its bubble's card, its description and its notification show the time left ("About 5 min left") at the pace of the moment.
 
@@ -645,12 +672,22 @@ Work done with the app away counts only as how many times slower it ran. That is
 
 Each figure is learned from real jobs, only the most recent counting, and blends with its seed until enough is measured. Calibration's decode timings scale the defaults.
 
+### Upscaled pages
+
+- They count by pixels, not by format and size: seconds per megapixel, for each set of models that runs on them and each effort (`UpscaleEstimate`). A 4x model's pages near the output cap, which run its 2x, are kept apart.
+- Until such pages were made here, the time is each model's own page time on this device plus 0.4 s of encoding per megapixel made at effort 7. The encoder's figure is a guess, not a measurement.
+- Only the page's decode, models and encoder count. Pauses, waits for a model or a reader, and pages stopped midway teach nothing.
+- Pages finished by an earlier run count as nearly free, as do those kept as they are.
+- The new size is learned as bytes made per byte read, for each set of models and quality. Until then a page is taken to grow by its scale (2x: twice the bytes), which is an assumption.
+- How much slower they run with the app away is learned apart from other work, also starting at 3.5. That it holds for models on the GPU is not measured.
+
 ### Before a job
 
 Nothing is decoded to estimate.
 
 - Every book's mark is read (its archive's end only). Books past 8 s count as done as often as those read, as do a share's books that are not ZIP, or all of them where hashing on shares is skipped.
 - Books are listed (sizes, page names) for up to 1.5 s. Books past that count as holding pages like those listed.
+- Upscale's sheet reads the header of every page, for as long as it is open. What it had not read, the job reads as it starts, for up to 10 s.
 
 ### While a job runs
 

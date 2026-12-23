@@ -29,9 +29,11 @@ app/src/main/java/minty/emanata/
                              BackgroundImages (private copies of pictures),
                              BackgroundPlacement, BackgroundRenderer,
                              BackgroundVeil (text contrast over them)
-  compact/                   Compact, Make compatible, Repack and Pack: Compactor
+  compact/                   Compact, Make compatible, Repack, Pack and Upscale: Compactor
                              (flat CBZ), OutputMarks (comment marks), PageWork
-                             (each page), PackFolders, LibJxl (JNI)
+                             (each page), UpscaleWork (each page through the AI
+                             models), UpscaledPages (finished ones), PackFolders,
+                             LibJxl (JNI)
   data/                      Prefs, Library (history/bookmarks/favorites),
                              Thumbs, models
   files/                     FileSpace (device and shares), Transfer (copy/move

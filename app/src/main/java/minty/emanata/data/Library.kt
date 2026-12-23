@@ -732,6 +732,18 @@ class Library(context: Context) {
     fun bookLayout(id: BookId): FolderLayout? =
         readObject(KEY_BOOK_LAYOUTS).optJSONObject(id.hex)?.let { FolderLayout.decode(it) }
 
+    /** The direction of each book keeping its own layout, null where that layout sets none. */
+    fun bookDirections(): Map<BookId, ReadingDirection?> {
+        val all = readObject(KEY_BOOK_LAYOUTS)
+        val out = HashMap<BookId, ReadingDirection?>()
+        all.keys().forEach { k ->
+            val id = BookId.parse(k) ?: return@forEach
+            val layout = all.optJSONObject(k)?.let { FolderLayout.decode(it) } ?: return@forEach
+            out[id] = if (layout.dirChosen) ReadingDirection.of(layout.dir) ?: ReadingDirection.LTR else null
+        }
+        return out
+    }
+
     /** Keeps [layout] as [book]'s own, or forgets it when null. */
     fun setBookLayout(book: BookRef, layout: FolderLayout?) {
         synchronized(LOCK) {

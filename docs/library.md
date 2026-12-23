@@ -58,7 +58,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 - Items without a value sort last.
 - **Folders first** is on by default.
 - Browse and Favorites start by name, History and Bookmarks by last access (adding a bookmark counts).
-- Reading direction sorts top to bottom between left to right and right to left.
+- Reading direction sorts top to bottom between left to right and right to left. A book goes by its own direction, else its folder's (both with Per-folder layout on), else the detected one, else the default. The filter reads it the same way.
 
 Values found in the background:
 

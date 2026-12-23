@@ -1693,8 +1693,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             accessed = snap.accessById[item.id] ?: item.time,
             id = item.id,
             year = Years.fromName(item.name),
-            direction = snap.directionOf(item.path, isDir = false),
-            directionSet = snap.isDirectionSet(item.path, isDir = false),
+            direction = snap.directionOf(item.path, isDir = false, item.id),
+            directionSet = snap.isDirectionSet(item.path, isDir = false, item.id),
             subtitle = where?.ifEmpty { null },
             presence = presence
         )
@@ -1723,8 +1723,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             accessed = maxOf(bookmark.time, snap.history[bookmark.id]?.time ?: 0),
             id = bookmark.id,
             year = Years.fromName(file.name),
-            direction = snap.directionOf(bookmark.path, isDir = false),
-            directionSet = snap.isDirectionSet(bookmark.path, isDir = false),
+            direction = snap.directionOf(bookmark.path, isDir = false, bookmark.id),
+            directionSet = snap.isDirectionSet(bookmark.path, isDir = false, bookmark.id),
             subtitle = getString(R.string.page_number, bookmark.page + 1),
             presence = presence
         )
@@ -1862,7 +1862,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * [entry] with the page count read from its book when it has none of its own, less
      * the pages it hides ([hidden] counts by path), and the direction detected in it when
-     * its folder has none set.
+     * none is set for it or its folder.
      */
     private fun withFacts(entry: BookEntry, hidden: Map<BookId, Int>): BookEntry {
         if (entry.isDir) return entry

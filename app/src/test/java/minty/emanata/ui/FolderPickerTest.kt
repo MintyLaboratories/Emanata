@@ -8,6 +8,8 @@ import android.Manifest
 import android.app.Application
 import android.app.Dialog
 import android.content.DialogInterface
+import android.content.Intent
+import android.net.Uri
 import android.os.Environment
 import android.os.Looper
 import android.view.KeyEvent
@@ -510,7 +512,7 @@ class FolderPickerTest {
         val roots = StorageRoots.ordered(StorageRoots.list(context) + usb + card)
         val activity = activity()
         var picked: String? = null
-        val picker = FolderPicker(activity, activity.lifecycleScope, roots = roots) { picked = it }
+        val picker = FolderPicker(activity, activity.lifecycleScope, listRoots = { roots }) { picked = it }
         picker.browseFrom(root.absolutePath)
         val dialog = dialogAfter("the picker", null)
         waitFor(dialog, "Storage")
@@ -544,6 +546,77 @@ class FolderPickerTest {
         assertNull(picked)
     }
 
+    /** Tells the app that a volume was mounted or pulled out, as the system does. */
+    private fun volumesChange() {
+        context.sendBroadcast(Intent(Intent.ACTION_MEDIA_MOUNTED, Uri.parse("file:///storage/1A2B-3C4D")))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun aDrivePluggedInOrOutShowsInTheOpenPicker() {
+        File(root, "Alpha").mkdirs()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "Scans")
+        val device = StorageRoots.list(context)
+        var mounted = device
+        var listed = 0
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, listRoots = { listed++; mounted }) {}
+        picker.browseFrom(root.absolutePath)
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Storage")
+        assertEquals(listOf("Alpha"), dialog.rows())
+
+        mounted = device + usb
+        volumesChange()
+        assertEquals("the parent row comes with the drive", listOf("..", "Alpha"), dialog.rows())
+        dialog.tapRow("..")
+        assertEquals(listOf("Storage", "Drive A"), dialog.rows())
+        mounted = device
+        volumesChange()
+        assertEquals("the open volume list drops it", listOf("Storage"), dialog.rows())
+        mounted = device + usb
+        volumesChange()
+        assertEquals(listOf("Storage", "Drive A"), dialog.rows())
+
+        dialog.tapRow("Storage")
+        waitFor(dialog, "Storage")
+        mounted = device
+        volumesChange()
+        assertEquals("the parent row goes with the drive", listOf("Alpha"), dialog.rows())
+        assertEquals("nothing shown was on it", 0, ShadowToast.shownToastCount())
+        dialog.pressBack()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse("back closes the picker again", dialog.isShowing)
+        val before = listed
+        volumesChange()
+        assertEquals("closed, it no longer listens", before, listed)
+    }
+
+    @Test
+    fun aDrivePulledOutWhileItsFolderShowsLeadsToStorage() {
+        File(root, "Alpha").mkdirs()
+        val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "Scans")
+        val device = StorageRoots.list(context)
+        var mounted = device + usb
+        val activity = activity()
+        val picker = FolderPicker(activity, activity.lifecycleScope, listRoots = { mounted }) {}
+        picker.browseFrom(usb.path + "/Scans")
+        val dialog = dialogAfter("the picker", null)
+        waitFor(dialog, "Drive A", "Scans")
+        dialog.new().performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(picker.browser!!.newFolderDialog!!.isShowing)
+
+        // Unmounted, its folder may still answer for a moment.
+        mounted = device
+        volumesChange()
+        waitFor(dialog, "Storage")
+        assertEquals("Drive A was removed", ShadowToast.getTextOfLatestToast())
+        assertFalse("no folder is made on it", picker.browser!!.newFolderDialog!!.isShowing)
+        assertEquals(listOf("Alpha"), dialog.rows())
+        assertTrue(dialog.isShowing)
+    }
+
     @Test
     fun theVolumeListLeavesSharesOutAndOkPicksAVolume() {
         val (_, share) = share()
@@ -551,7 +624,7 @@ class FolderPickerTest {
         val roots = StorageRoots.ordered(StorageRoots.list(context) + usb)
         val activity = activity()
         var picked: String? = null
-        val picker = FolderPicker(activity, activity.lifecycleScope, roots = roots) { picked = it }
+        val picker = FolderPicker(activity, activity.lifecycleScope, listRoots = { roots }) { picked = it }
         picker.browseFrom(share.path)
         val dialog = dialogAfter("the picker", null)
         waitFor(dialog, "Share A")
@@ -635,7 +708,7 @@ class FolderPickerTest {
         val usb = drive("1A2B-3C4D", "Drive A", StorageRoot.Kind.USB, "b")
         val roots = StorageRoots.ordered(StorageRoots.list(context) + usb)
         val activity = activity()
-        val picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true, roots = roots) {}
+        val picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true, listRoots = { roots }) {}
         picker.browseFrom(usb.path)
         val dialog = dialogAfter("the picker", null)
         waitFor(dialog, "Drive A")

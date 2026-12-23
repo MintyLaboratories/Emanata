@@ -78,7 +78,7 @@ class OnboardingForm(
     /** Browses the device from [path] for its Location, making a folder if wanted. */
     private fun pick(path: String) {
         picker?.browser?.close()
-        picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true, roots = listOf(device)) { picked ->
+        picker = FolderPicker(activity, activity.lifecycleScope, forLocation = true, listRoots = { listOf(device) }) { picked ->
             prefs.setLocationStart(device.path, picked)
             prefs.locationPicked = true
             show()

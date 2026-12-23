@@ -23,24 +23,27 @@ class UpscaledPagesTest {
     private val pages by lazy { UpscaledPages(dir) }
     private val page = ByteArray(500) { it.toByte() }
 
+    private fun keyOf(page: ByteArray, recipe: String) = UpscaledPages.keyOf(UpscaledPages.contentOf(page), recipe)
+
     @Test
     fun aPageIsFoundByItsBytesAndWhatMadeItAlone() {
-        val key = pages.keyOf(page, "chain|q90")
+        val key = keyOf(page, "chain|q90")
         assertNull(pages.get(key))
         val put = pages.put(key, byteArrayOf(1, 2, 3))
         // By another instance, as after the app was stopped.
-        val found = UpscaledPages(dir).get(UpscaledPages(dir).keyOf(page.copyOf(), "chain|q90"))!!
+        val found = UpscaledPages(dir).get(keyOf(page.copyOf(), "chain|q90"))!!
         assertArrayEquals(byteArrayOf(1, 2, 3), found.bytes)
         assertEquals(put.file, found.file)
         assertArrayEquals(found.bytes, found.file.readBytes())
-        assertNull("another chain or quality", pages.get(pages.keyOf(page, "chain|q80")))
-        assertNull("another page", pages.get(pages.keyOf(page.copyOf(499), "chain|q90")))
-        assertNotEquals("the two never run into each other", pages.keyOf("b|c".toByteArray(), "a"), pages.keyOf("c".toByteArray(), "a|b"))
+        assertEquals(setOf(key), pages.keys())
+        assertNull("another chain or quality", pages.get(keyOf(page, "chain|q80")))
+        assertNull("another page", pages.get(keyOf(page.copyOf(499), "chain|q90")))
+        assertNotEquals("the two never run into each other", keyOf("b|c".toByteArray(), "a"), keyOf("c".toByteArray(), "a|b"))
     }
 
     @Test
     fun aHalfWrittenOrDamagedPageIsNeverRead() {
-        val key = pages.keyOf(page, "x")
+        val key = keyOf(page, "x")
         val file = pages.put(key, ByteArray(100) { 7 }).file
         assertEquals("no other file left", listOf(file), dir.listFiles()!!.toList())
         file.writeBytes(ByteArray(60) { 7 })
@@ -49,6 +52,7 @@ class UpscaledPagesTest {
         // As if stopped while writing.
         File(dir, "$key.tmp").writeBytes(ByteArray(40))
         assertNull(pages.get(key))
+        assertEquals("half a page is none", emptySet<String>(), pages.keys())
         assertNotNull(pages.put(key, ByteArray(100) { 7 }))
         assertArrayEquals(ByteArray(100) { 7 }, pages.get(key)!!.bytes)
     }
@@ -57,10 +61,10 @@ class UpscaledPagesTest {
     fun aFullDeviceRefusesAPageAndKeepsTheRest() {
         var free = Long.MAX_VALUE
         val pages = UpscaledPages(dir) { free }
-        val first = pages.keyOf(page, "a")
+        val first = keyOf(page, "a")
         pages.put(first, ByteArray(100))
         free = Compactor.SPARE_BYTES + 99
-        val refused = assertThrows(ChangeRefused::class.java) { pages.put(pages.keyOf(page, "b"), ByteArray(100)) }
+        val refused = assertThrows(ChangeRefused::class.java) { pages.put(keyOf(page, "b"), ByteArray(100)) }
         assertEquals(ChangeRefused.Why.FULL, refused.why)
         assertNotNull(pages.get(first))
         assertEquals(100L, pages.bytes())
@@ -68,7 +72,7 @@ class UpscaledPagesTest {
 
     @Test
     fun pagesGoWithTheirBookAndOnceOldAndWithTheCacheButForARunningJob() {
-        val keys = listOf("a", "b", "c").map { pages.keyOf(page, it) }
+        val keys = listOf("a", "b", "c").map { keyOf(page, it) }
         for (k in keys) pages.put(k, ByteArray(10))
         pages.forget(setOf(keys[0]))
         assertNull(pages.get(keys[0]))
@@ -87,7 +91,7 @@ class UpscaledPagesTest {
 
     @Test
     fun aPageUsedAgainIsYoungAgain() {
-        val key = pages.keyOf(page, "a")
+        val key = keyOf(page, "a")
         val file = pages.put(key, ByteArray(10)).file
         file.setLastModified(1_000)
         pages.get(key)

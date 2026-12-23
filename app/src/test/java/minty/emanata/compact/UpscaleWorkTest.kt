@@ -90,6 +90,22 @@ class UpscaleWorkTest {
     }
 
     @Test
+    fun eachPageMadeTellsItsTimeWithoutTheWaits() {
+        val times = ArrayList<Triple<Int, Int, Double>>()
+        ai.takes = 4_000
+        var hot = 3
+        ai.waits = { if (hot-- > 0) FileWork.Pause.HEAT else null }
+        val page = FakeUpscaler.png(1)
+        fun work() = UpscaleWork(ai, jxl, pages, chain, made = { from, to, seconds -> times += Triple(from.size, to.size, seconds) }, clock = { now }, sleep = { now += it })
+        val made = work().make(page)
+        assertTrue("it waited", now >= AiQueue.BACKOFF_MS)
+        assertEquals(listOf(Triple(page.size, made.bytes.size, 4.0)), times)
+        // Found finished: nothing to learn from.
+        work().make(page)
+        assertEquals(1, times.size)
+    }
+
+    @Test
     fun animatedPagesAreKeptWithoutAskingTheModels() {
         val frame = byteArrayOf(0x2C, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x4C, 1, 0)
         val gif = "GIF89a".toByteArray() + byteArrayOf(1, 0, 1, 0, 0, 0, 0)

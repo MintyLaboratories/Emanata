@@ -184,7 +184,7 @@ object FileWork {
          * (work then takes [slowdown] times as long), refined by how fast it went [since]
          * ([ConvertEstimate.remaining]); else null, and while [paused], when nothing tells how long.
          */
-        fun secondsLeft(now: Long, front: Boolean = FileWork.inFront(), slowdown: Double = FileWork.slowdown()): Double? {
+        fun secondsLeft(now: Long, front: Boolean = FileWork.inFront(), slowdown: Double = FileWork.slowdown(kind)): Double? {
             val planned = plan?.takeIf { it.isNotEmpty() && paused == null } ?: return null
             val start = started?.takeIf { outcome == null } ?: return null
             val from = since ?: Since(start, 0, 0.0, front)
@@ -235,9 +235,9 @@ object FileWork {
     @Volatile
     var inFront: () -> Boolean = { true }
 
-    /** How many times longer work takes with the app away ([WorkRates.slowdown]). */
+    /** How many times longer work of a kind takes with the app away ([WorkRates.slowdown]). */
     @Volatile
-    var slowdown: () -> Double = { 1.0 }
+    var slowdown: (Kind) -> Double = { 1.0 }
 
     /** Hears each operation start, to keep the app running while it does. */
     @Volatile

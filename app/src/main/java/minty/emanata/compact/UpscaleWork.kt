@@ -51,6 +51,8 @@ class UpscaleWork(
     private val paused: (FileWork.Pause?) -> Unit = {},
     /** Whether the model of an id is downloading or waiting to. */
     private val downloading: (String) -> Boolean = { false },
+    /** Hears each page made: its file, the new one, and the seconds its models and the encoder took, waits aside. */
+    private val made: (page: ByteArray, file: ByteArray, seconds: Double) -> Unit = { _, _, _ -> },
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
     private val sleep: (Long) -> Unit = Thread::sleep
 ) {
@@ -59,7 +61,7 @@ class UpscaleWork(
     private val used = HashSet<String>()
 
     private val encoder = LossyJxl(jxl)
-    private val recipe = "${chain.signature}|q$quality e$effort t${LossyJxl.TIER}"
+    private val recipe = recipeOf(chain, quality, effort)
 
     /** Pauses for heat in a row without a page finished: each lasts longer. */
     private var hot = 0
@@ -69,8 +71,8 @@ class UpscaleWork(
 
     /** [page], an image file's bytes, upscaled. */
     fun make(page: ByteArray): PageWork.Made {
-        if (animated(page)) throw PageWork.Unconverted("Animated")
-        val key = pages.keyOf(page, recipe)
+        if (animated(page, jxl)) throw PageWork.Unconverted("Animated")
+        val key = UpscaledPages.keyOf(UpscaledPages.contentOf(page), recipe)
         val done = pages.get(key) ?: pages.put(key, encoded(page))
         synchronized(used) { used += key }
         return PageWork.Made(done.bytes, "jxl", file = done.file)
@@ -89,8 +91,12 @@ class UpscaleWork(
                 is Upscaled.Made -> {
                     hot = 0
                     try {
+                        val encoding = clock()
                         val file = Calibrator.working { encoder.encode(out.bitmap, out.gray, quality, effort) }
-                        if (file != null) return file
+                        if (file != null) {
+                            made(page, file, (out.ms + clock() - encoding) / 1000.0)
+                            return file
+                        }
                     } finally {
                         out.bitmap.recycle()
                     }
@@ -157,14 +163,17 @@ class UpscaleWork(
         if (!alive()) throw CancellationException("Canceled")
     }
 
-    /** True for an image with more than one frame, as far as its header tells. */
-    private fun animated(page: ByteArray): Boolean = when (ImageKind.sniff(page)) {
-        ImageKind.GIF -> gifFrames(page) > 1
-        ImageKind.JXL -> jxl.info(page)?.animated == true
-        else -> PageFormat.of(page).animated
-    }
-
     companion object {
+        /** True for an image with more than one frame, as far as its header tells ([jxl] reads a JPEG XL's); a GIF is told by its whole file. */
+        fun animated(page: ByteArray, jxl: JxlCodec?): Boolean = when (ImageKind.sniff(page)) {
+            ImageKind.GIF -> gifFrames(page) > 1
+            ImageKind.JXL -> jxl?.takeIf { it.available }?.info(page)?.animated == true
+            else -> PageFormat.of(page).animated
+        }
+
+        /** What makes a page besides its file ([UpscaledPages.keyOf]). */
+        fun recipeOf(chain: UpscaleChain, quality: Int, effort: Int) = "${chain.signature}|q$quality e$effort t${LossyJxl.TIER}"
+
         private const val TAG = "UpscaleWork"
 
         /** Times a page whose models or encoder fail is tried, the models opened anew in between. */

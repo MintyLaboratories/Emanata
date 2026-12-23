@@ -21,13 +21,8 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
     /** A finished page: its [file], holding [bytes]. */
     class Page(val file: File, val bytes: ByteArray)
 
-    /** The key of the page the image file [page] becomes, made as [recipe] says. */
-    fun keyOf(page: ByteArray, recipe: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        digest.update("v$VERSION|${recipe.length}|$recipe|".toByteArray())
-        digest.update(page)
-        return digest.digest().joinToString("") { "%02x".format(it) }
-    }
+    /** The keys of the pages kept, as listed now: one damaged since is found out when it is taken ([get]). */
+    fun keys(): Set<String> = dir.list().orEmpty().filter { it.endsWith(SUFFIX) }.mapTo(HashSet()) { it.substringBefore('-') }
 
     /** The page kept under [key], as just used; null when none is. One that does not read back as it was written goes. */
     fun get(key: String): Page? {
@@ -82,6 +77,14 @@ class UpscaledPages(private val dir: File, private val free: (File) -> Long = Fr
 
         /** Jobs reading or writing pages now. */
         private val jobs = AtomicInteger()
+
+        /** What tells the image file [page] from others in keys ([keyOf]). */
+        fun contentOf(page: ByteArray): String = sha256(page)
+
+        /** The key of the page an image file of [content] ([contentOf]) becomes, made as [recipe] says. */
+        fun keyOf(content: String, recipe: String): String = sha256("v$VERSION|${recipe.length}|$recipe|$content".toByteArray())
+
+        private fun sha256(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 
         /** Where the pages of [cacheDir]'s app are kept. */
         fun dirIn(cacheDir: File): File = File(cacheDir, "upscaled-pages")

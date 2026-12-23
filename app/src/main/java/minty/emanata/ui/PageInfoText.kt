@@ -2,8 +2,10 @@ package minty.emanata.ui
 
 import android.content.Context
 import minty.emanata.R
+import minty.emanata.ai.AiModel
 import minty.emanata.ai.AiNote
 import minty.emanata.ai.Fallback
+import minty.emanata.ai.ModelNames
 import minty.emanata.ai.PageClass
 import minty.emanata.ai.PageLimits
 import minty.emanata.reader.ImageKind
@@ -50,19 +52,20 @@ object PageInfoText {
      */
     fun ai(context: Context, note: AiNote): String {
         val lines = ArrayList<String>()
+        fun List<AiModel>.named() = listed(context) { ModelNames.short(context, it) }
         note.percent?.let { pct ->
             val how = note.pageClass?.takeIf { note.printed }?.let { context.getString(printedAs(it)) }
                 ?: context.getString(R.string.page_info_ai_fit)
             lines += context.getString(R.string.page_info_ai_read, Math.round(pct).toInt(), how)
         }
-        if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.listed(context))
+        if (note.small.isNotEmpty()) lines += context.getString(R.string.page_info_ai_small, note.small.named())
         val capMp = (PageLimits.DEFAULT_MAX_OUTPUT_PIXELS shr 20).toInt()
-        if (note.half.isNotEmpty()) lines += context.getString(R.string.page_info_ai_half, capMp, note.half.listed(context))
-        if (note.skipped.isNotEmpty()) lines += context.getString(R.string.page_info_ai_skipped, capMp, note.skipped.listed(context))
-        if (note.fallback.isNotEmpty() && note.fallbackName != null) {
-            lines += context.getString(R.string.page_info_ai_fallback, note.fallbackName, capMp, note.fallback.listed(context))
+        if (note.half.isNotEmpty()) lines += context.getString(R.string.page_info_ai_half, capMp, note.half.named())
+        if (note.skipped.isNotEmpty()) lines += context.getString(R.string.page_info_ai_skipped, capMp, note.skipped.named())
+        if (note.fallback.isNotEmpty() && note.fallbackModel != null) {
+            lines += context.getString(R.string.page_info_ai_fallback, ModelNames.short(context, note.fallbackModel), capMp, note.fallback.named())
         }
-        if (note.shrunk.isNotEmpty()) lines += context.getString(R.string.page_info_ai_shrunk, capMp, note.shrunk.listed(context))
+        if (note.shrunk.isNotEmpty()) lines += context.getString(R.string.page_info_ai_shrunk, capMp, note.shrunk.named())
         note.why?.let(::plainReason)?.let { lines += context.getString(R.string.page_info_ai_plain, context.getString(it, capMp)) }
         if (lines.isEmpty()) lines += context.getString(R.string.page_info_ai_done)
         return lines.joinToString("\n")

@@ -1,5 +1,9 @@
 package minty.emanata.ai
 
+import android.content.Context
+import androidx.annotation.StringRes
+import minty.emanata.R
+
 /** A step of AI processing; pages go through the chosen steps in this order. */
 enum class AiStep(val key: String) {
     /** Removes compression artifacts (JPEG blocks and ringing), at 1x. */
@@ -14,9 +18,9 @@ enum class AiStep(val key: String) {
 
 /**
  * Whose models these are and the terms they are used under, as shown in About: [title], by
- * [author], under [license], from [url]; [texts] are the license files under
+ * [author], their ncnn files by [converter] where that is told, under [license], from [url]; [texts] are the license files under
  * `assets/licenses/`. Their files download from [repository]; [conversion], where set, says
- * the files are a conversion made for the app and where its source is.
+ * (a text) the files are a conversion made for the app and where its source is.
  */
 enum class ModelSource(
     val title: String,
@@ -25,19 +29,20 @@ enum class ModelSource(
     val url: String,
     val texts: List<String>,
     val repository: String = ModelCatalog.REPOSITORY,
-    val conversion: String? = null
+    @StringRes val conversion: Int? = null,
+    val converter: String? = null
 ) {
     OPENCOMIC(
         "OpenComic AI", "Oleguer Llopart Mora", "CC BY 4.0", "https://github.com/ollm/opencomic-ai-training",
         listOf("opencomic-ai-models.txt", "cc-by-4.0.txt")
     ),
     REAL_ESRGAN(
-        "Real-ESRGAN", "Xintao Wang; ncnn conversion by Xintao Wang and nihui", "BSD 3-Clause License", "https://github.com/xinntao/Real-ESRGAN",
-        listOf("real-esrgan.txt")
+        "Real-ESRGAN", "Xintao Wang", "BSD 3-Clause License", "https://github.com/xinntao/Real-ESRGAN",
+        listOf("real-esrgan.txt"), converter = "Xintao Wang, nihui"
     ),
     WAIFU2X(
-        "waifu2x", "nagadomi; ncnn conversion by nihui", "MIT License", "https://github.com/nagadomi/waifu2x",
-        listOf("waifu2x.txt")
+        "waifu2x", "nagadomi", "MIT License", "https://github.com/nagadomi/waifu2x",
+        listOf("waifu2x.txt"), converter = "nihui"
     ),
     HELAMAN(
         "Helaman's models", "Philip Hofmann (Helaman)", "CC BY 4.0", "https://github.com/Phhofm/models",
@@ -46,26 +51,25 @@ enum class ModelSource(
     CUNNY(
         "CuNNy", "funnyplanter", "LGPL 3.0 or later", "https://github.com/funnyplanter/CuNNy",
         listOf("cunny.txt", "lgpl-3.0.txt", "gpl-3.0.txt"), ModelCatalog.HOSTED_REPOSITORY,
-        "ncnn conversions of the mpv shaders CuNNy-<size>-DS, made for this app: the same weights, with RGB in and out " +
-            "and edges repeated before every layer. Their source, the unmodified shaders and the conversion scripts, is " +
-            "in the same repository at the same revision."
+        R.string.ai_conversion_cunny
     ),
     ARTCNN(
         "ArtCNN", "João Chrisóstomo (Artoriuz)", "MIT License", "https://github.com/Artoriuz/ArtCNN",
         listOf("artcnn.txt"), ModelCatalog.HOSTED_REPOSITORY,
-        "ncnn conversions of the ONNX releases of ArtCNN C4F16 DS and C4F32 DS, made for this app: the same weights, " +
-            "with RGB in and out. The originals and the conversion scripts are in the same repository at the same revision."
+        R.string.ai_conversion_artcnn
     ),
     WAIFU2X_VGG7(
         "waifu2x vgg_7", "nagadomi", "MIT License", "https://github.com/nagadomi/waifu2x",
         listOf("waifu2x-vgg7.txt"), ModelCatalog.HOSTED_REPOSITORY,
-        "ncnn conversions of waifu2x's vgg_7 art noise models (JSON), made for this app: the same weights. The originals " +
-            "and the conversion script are in the same repository at the same revision."
+        R.string.ai_conversion_waifu2x_vgg7
     ),
     ANIME4K(
         "Anime4K", "bloc97", "MIT License", "https://github.com/bloc97/Anime4K",
         listOf("anime4k.txt"), ShaderCatalog.REPOSITORY
     );
+
+    /** Who made them, and who their ncnn files where that is told, for the user. */
+    fun credits(context: Context): String = converter?.let { context.getString(R.string.ai_author_converted, author, it) } ?: author
 
     /** The catalog's models from this source, sets in levels and shader chains included. */
     val models: List<AiModel>
@@ -255,7 +259,7 @@ object ModelCatalog {
      * and 50, where those levels did best).
      */
     val VGG7_AUTO = JpegLevelModel(
-        "waifu2x-vgg7-art-auto", "waifu2x vgg_7 art, noise level by JPEG quality", AiStep.ARTIFACTS, ModelSource.WAIFU2X_VGG7,
+        "waifu2x-vgg7-art-auto", "waifu2x vgg_7 art", AiStep.ARTIFACTS, ModelSource.WAIFU2X_VGG7,
         VGG7_LEVELS, minQuality = listOf(80, 60, 40), otherLevel = 1, version = 1, blurb = ModelBlurb.WAIFU2X_ART_AUTO
     )
 

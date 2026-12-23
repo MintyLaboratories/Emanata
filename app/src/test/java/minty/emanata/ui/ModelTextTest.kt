@@ -74,9 +74,12 @@ class ModelTextTest {
         val cunny = ModelCatalog.byId("cunny-8x32-ds-rp")!!.let { ModelText.attribution(context, it, it.source) }
         assertTrue(cunny, cunny.contains("By funnyplanter, under the LGPL 3.0 or later.") && cunny.contains("https://github.com/funnyplanter/CuNNy"))
         assertTrue(cunny, cunny.contains("Downloaded unchanged from: ${ModelCatalog.HOSTED_REPOSITORY}"))
-        assertTrue(cunny, cunny.endsWith("\n\n" + ModelSource.CUNNY.conversion))
+        assertTrue(cunny, cunny.endsWith("\n\n" + context.getString(ModelSource.CUNNY.conversion!!)) && cunny.contains("CuNNy-<size>-DS"))
         val waifu2x = ModelCatalog.byId("waifu2x-upconv7-2x")!!.let { ModelText.attribution(context, it, it.source) }
         assertTrue(waifu2x, waifu2x.endsWith("Downloaded unchanged from: ${ModelCatalog.REPOSITORY}"))
+        assertTrue(waifu2x, waifu2x.contains("By nagadomi; ncnn conversion by nihui, under the MIT License."))
+        // Each says where the conversion scripts are, as the licenses ask.
+        for (s in ModelSource.entries) s.conversion?.let { assertTrue(s.name, context.getString(it).contains("conversion script")) }
     }
 
     @Test

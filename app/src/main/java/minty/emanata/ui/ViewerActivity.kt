@@ -4675,7 +4675,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (picks.isEmpty()) return listOf(getString(R.string.ai_scope_folder_empty_hint, ModelText.kind(this, kind)))
         val named = AiStep.entries.filter { it in picks }.listed(this) { step ->
             val m = Models.byId(picks[step])?.takeIf { it.step == step }
-            getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let(ModelNames::short) ?: getString(R.string.ai_none))
+            getString(R.string.ai_chain_of, ModelText.step(this, step), m?.let { ModelNames.short(this, it) } ?: getString(R.string.ai_none))
         }
         return listOfNotNull(
             getString(R.string.ai_scope_folder_hint, named),
@@ -5041,7 +5041,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             library.setFolderAiPicks(folder, AiPicks().with(model.step, model.id))
             aiChanged()
         }
-        val name = ModelNames.short(model)
+        val name = ModelNames.short(this, model)
         if (prefs.aiSuggest == AiSuggest.AUTO) {
             use()
             note.show(getString(R.string.ai_suggest_used, name), listOf(
@@ -5738,7 +5738,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             val held = if (enhances) heldFor(src) else emptyList()
             val ai = listOfNotNull(
                 (if (enhances) readerAi.note(src, page) else null)?.let { PageInfoText.ai(this@ViewerActivity, it) },
-                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.listed(this@ViewerActivity) { (it as? AiModel)?.let(ModelNames::short) ?: it.id }) }
+                held.takeIf { it.isNotEmpty() }?.let { h -> getString(R.string.page_info_ai_held, h.listed(this@ViewerActivity) { (it as? AiModel)?.let { m -> ModelNames.short(this@ViewerActivity, m) } ?: it.id }) }
             )
             if (ai.isNotEmpty()) row(R.string.page_info_ai, ai.joinToString("\n"))
             AlertDialog.Builder(this@ViewerActivity)

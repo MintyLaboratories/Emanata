@@ -205,13 +205,13 @@ internal class Judged(val inputW: Int, val inputH: Int, val shown: Plan, val fit
 /**
  * What AI last did with a page, for its Page info: it was read at [percent] of its input's side
  * (null: unknown), at its printed size as a [pageClass] page when [printed]; [small] names the
- * models of its chain not run at that size, by their short names ([ModelNames.short]); [why] it kept its plain rendering (null: processed).
+ * models of its chain not run at that size; [why] it kept its plain rendering (null: processed).
  * Models whose output would pass the output cap ([ChainStep]): [half] ran as their 2x choice; [skipped] were left out, the
- * fallback setting saying so; [fallback] had the fallback 2x model, [fallbackName], run in their place; [shrunk] had
+ * fallback setting saying so; [fallback] had the fallback 2x model, [fallbackModel], run in their place; [shrunk] had
  * their output (or the fallback's) reduced to the cap as it was made.
  */
 data class AiNote(
-    val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<String>, val why: Fallback?,
-    val half: List<String> = emptyList(), val skipped: List<String> = emptyList(), val fallback: List<String> = emptyList(),
-    val fallbackName: String? = null, val shrunk: List<String> = emptyList()
+    val percent: Double?, val printed: Boolean, val pageClass: PageClass?, val small: List<AiModel>, val why: Fallback?,
+    val half: List<AiModel> = emptyList(), val skipped: List<AiModel> = emptyList(), val fallback: List<AiModel> = emptyList(),
+    val fallbackModel: AiModel? = null, val shrunk: List<AiModel> = emptyList()
 )

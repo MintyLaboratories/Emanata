@@ -7,6 +7,7 @@ import androidx.appcompat.app.AlertDialog
 import minty.emanata.R
 import minty.emanata.ai.ModelCatalog
 import minty.emanata.ai.ModelSource
+import minty.emanata.ai.ShaderCatalog
 import minty.emanata.util.Notices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -47,7 +48,7 @@ class AboutModelsTest {
         assertTrue(note, note.contains(s.author) && s.models.all { note.contains(it.name) })
         val text = dialog.findViewById<TextView>(R.id.notice_text)!!.text.toString()
         assertTrue(text.contains("Attribution 4.0 International"))
-        assertEquals(Notices.models.size, ModelSource.entries.size)
+        assertEquals(Notices.models(activity).size, ModelSource.entries.size)
     }
 
     @Test
@@ -58,14 +59,18 @@ class AboutModelsTest {
         shadowOf(Looper.getMainLooper()).idle()
         val dialog = ShadowDialog.getLatestDialog() as AlertDialog
         val note = dialog.findViewById<TextView>(R.id.notice_note)!!.text.toString()
-        assertTrue(note, note.contains("By funnyplanter.") && note.contains("from ${ModelCatalog.HOSTED_REPOSITORY} ") && note.contains(ModelSource.CUNNY.conversion!!))
+        assertTrue(note, note.contains("By funnyplanter.") && note.contains("from ${ModelCatalog.HOSTED_REPOSITORY} ") && note.contains(activity.getString(ModelSource.CUNNY.conversion!!)))
         // A family with sizes is named once, with its sizes.
         assertTrue(note, note.contains("Models: CuNNy 2× (faster/fast/4x12/4x16/4x24/4x32/8x32)."))
-        val artcnn = Notices.models.single { it.name == ModelSource.ARTCNN.title }
+        val artcnn = Notices.models(activity).single { it.name == ModelSource.ARTCNN.title }
         assertTrue(artcnn.note, artcnn.note!!.contains("Models: ArtCNN 2× (C4F16/C4F32)."))
         val text = dialog.findViewById<TextView>(R.id.notice_text)!!.text.toString()
         assertTrue(text.contains("Copyright (c) 2024 funnyplanter") && text.contains("GNU LESSER GENERAL PUBLIC LICENSE") && text.contains("GNU GENERAL PUBLIC LICENSE"))
-        val waifu2x = Notices.models.single { it.name == ModelSource.WAIFU2X.title }
+        val anime4k = Notices.models(activity).single { it.name == ModelSource.ANIME4K.title }.note!!
+        assertTrue(anime4k, anime4k.contains("Anime4K A (sharp) 2× (S/M/L/VL/UL)") && anime4k.endsWith("from ${ShaderCatalog.REPOSITORY} and run on this device only."))
+        val vgg7 = Notices.models(activity).single { it.name == ModelSource.WAIFU2X_VGG7.title }.note!!
+        assertTrue(vgg7, vgg7.contains("waifu2x vgg_7 art, noise level by JPEG quality"))
+        val waifu2x = Notices.models(activity).single { it.name == ModelSource.WAIFU2X.title }
         assertTrue(waifu2x.note!!.endsWith("from ${ModelCatalog.REPOSITORY} and run on this device only."))
     }
 }

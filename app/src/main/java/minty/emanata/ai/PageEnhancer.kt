@@ -558,13 +558,13 @@ class ReaderAi internal constructor(
         val skipped = judged.skipped.filter { it in chain.indices }
         val ran = judged.steps?.mapTo(HashSet()) { it.index }
         // Upscalers left out for the output cap say so on a line of their own.
-        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran && i !in skipped }.map(ModelNames::short)
+        val small = if (ran == null) emptyList() else chain.filterIndexed { i, _ -> i !in ran && i !in skipped }
         val steps = judged.steps.orEmpty()
-        fun named(which: (ChainStep) -> Boolean) = steps.filter(which).map { ModelNames.short(chain[it.index]) }
+        fun named(which: (ChainStep) -> Boolean) = steps.filter(which).map { chain[it.index] }
         val fallback = steps.firstOrNull { it.fallback }?.let { (judged.models.getOrNull(it.index)?.over as? Oversize.TwoX)?.model }
         return AiNote(
             sizes?.percent, sizes?.printed == true, sizes?.read?.shape?.pageClass, small, why, named { it.half },
-            skipped.map { ModelNames.short(chain[it]) }, named { it.fallback }, fallback?.let(ModelNames::short), named { it.shrunk }
+            skipped.map { chain[it] }, named { it.fallback }, fallback, named { it.shrunk }
         )
     }
 

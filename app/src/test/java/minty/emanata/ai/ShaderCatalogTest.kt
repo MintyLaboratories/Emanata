@@ -1,6 +1,5 @@
 package minty.emanata.ai
 
-import minty.emanata.util.Notices
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -148,16 +147,12 @@ class ShaderCatalogTest {
     }
 
     @Test
-    fun anime4ksNoticeIsShippedListedAndInTheNotices() {
+    fun anime4ksNoticeIsShippedAndInTheNotices() {
         val s = ModelSource.ANIME4K
         assertEquals("MIT License", s.license)
         assertEquals(ShaderCatalog.REPOSITORY, s.repository)
         val text = File("src/main/assets/licenses/anime4k.txt").readText()
         assertTrue(text.startsWith("MIT License") && text.contains("Copyright (c) 2019 bloc97"))
-        val notice = Notices.models.single { it.name == "Anime4K" }
-        assertTrue(notice.note!!, notice.note!!.contains("Anime4K A (sharp) 2× (S/M/L/VL/UL)"))
-        assertTrue(notice.note!!.contains("from ${ShaderCatalog.REPOSITORY} and run on this device only"))
-        assertTrue(Notices.models.single { it.name == "waifu2x" }.note!!.contains("from ${ModelCatalog.REPOSITORY}"))
         assertTrue(File("../THIRD-PARTY-NOTICES.md").readText().contains("| [Anime4K](https://github.com/bloc97/Anime4K) | bloc97 | MIT |"))
     }
 }

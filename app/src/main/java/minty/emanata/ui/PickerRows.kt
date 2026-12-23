@@ -56,8 +56,8 @@ object PickerRows {
 
     private val STRENGTHS = listOf(
         Strengths("waifu2x-denoise", "waifu2x denoise 2×", (0..3).map { "waifu2x-upconv7-2x-denoise$it" }, (0..3).map { "$it" }),
-        // Auto last: a row shows its last level while none is picked.
-        Strengths("waifu2x-art", "waifu2x art", (0..3).map { "waifu2x-vgg7-art-noise$it" } + "waifu2x-vgg7-art-auto", (0..3).map { "$it" } + "auto")
+        // Auto last: a row shows its last level while none is picked. Its level is named in the app's language ([ModelPicker]).
+        Strengths("waifu2x-art", "waifu2x art", (0..3).map { "waifu2x-vgg7-art-noise$it" } + "waifu2x-vgg7-art-auto", (0..3).map { "$it" } + "")
     )
 
     private fun strengthsOf(m: AiModel): Strengths? = STRENGTHS.firstOrNull { m.id in it.ids }

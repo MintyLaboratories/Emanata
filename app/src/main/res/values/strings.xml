@@ -1920,6 +1920,11 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_builtin_how_descreen">Finds the dot patterns of each page on the CPU, then runs on the GPU; a page without them, or where the GPU can\'t run it, is left as it is.</string>
     <string name="ai_builtin_how_pixel_art">xBRZ by Zenju (GPL 3.0), on the CPU. Art enlarged in whole blocks is first brought back to its own pixels. One pixel off hides the blocks, so JPEG pages are scaled as they are, and so are pages an Artifact removal or Descreen model changed first.</string>
     <string name="ai_builtin">Built in</string>
+    <!-- The level of a model the app picks for each page by its file's quality, beside its other levels 0 to 3: a short word. -->
+    <string name="ai_level_auto">auto</string>
+    <!-- %1$s: the model with that level, as "waifu2x art"; here in short, below in full. -->
+    <string name="ai_model_auto">%1$s, auto</string>
+    <string name="ai_model_auto_full">%1$s, noise level by JPEG quality</string>
     <string name="ai_blurb_artifact_removal">For blocky, heavily compressed pages; no visible effect on clean ones</string>
     <string name="ai_blurb_artifact_removal_v3">For compressed pages; keeps background detail; a page in one go where memory allows</string>
     <string name="ai_blurb_lsdir">Best for restoring heavily artifacted or blurry art; slow, may reimagine detail</string>
@@ -1989,6 +1994,12 @@ Built into the app; nothing to download. %2$s</string>
     <string name="model_ask_never">Never ask: models download when chosen, the cover text detector when a cover needs it</string>
     <!-- %1$s: details; %2$s: who made it; %3$s: its license; %4$s and %5$s: web addresses. -->
     <string name="ai_model_info">%1$s\n\nBy %2$s, under the %3$s.\nSource: %4$s\nDownloaded unchanged from: %5$s</string>
+    <!-- Fills %2$s above and %1$s of about_models_note. %1$s: who made a model; %2$s: who converted it to ncnn, the format of its files. -->
+    <string name="ai_author_converted">%1$s; ncnn conversion by %2$s</string>
+    <!-- What the files of some models are, after who made them; "the same repository" is the web address named before. Names of models, formats and files stay as they are. -->
+    <string name="ai_conversion_cunny">ncnn conversions of the mpv shaders CuNNy-&lt;size&gt;-DS, made for this app: the same weights, with RGB in and out and edges repeated before every layer. Their source, the unmodified shaders and the conversion scripts, is in the same repository at the same revision.</string>
+    <string name="ai_conversion_artcnn">ncnn conversions of the ONNX releases of ArtCNN C4F16 DS and C4F32 DS, made for this app: the same weights, with RGB in and out. The originals and the conversion scripts are in the same repository at the same revision.</string>
+    <string name="ai_conversion_waifu2x_vgg7">ncnn conversions of waifu2x\'s vgg_7 art noise models (JSON), made for this app: the same weights. The originals and the conversion script are in the same repository at the same revision.</string>
     <!-- %1$s: a size. -->
     <string name="ai_models_used">Models take %1$s</string>
     <string name="ai_import">Import a model…</string>
@@ -2342,6 +2353,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="about_tip">Leave a tip (Ko-fi)</string>
     <string name="about_third_party">Third-party licenses</string>
     <string name="about_ai_models">AI models (downloaded on demand)</string>
+    <!-- %1$s: who made them; %2$s: the models, as a list; %3$s: a web address. -->
+    <string name="about_models_note">By %1$s. Models: %2$s. Downloaded on demand, unchanged, from %3$s and run on this device only.</string>
     <string name="about_project_page">Project page</string>
     <string name="about_feedback">Feedback on GitHub</string>
     <string name="about_report_bug">Report bug</string>

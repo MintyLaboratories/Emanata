@@ -334,6 +334,17 @@ class ModelPickerTest {
     }
 
     @Test
+    fun theLevelTheAppPicksIsNamedAsSuch() {
+        val row = rowOf(picker(AiStep.ARTIFACTS), "waifu2x art")
+        assertEquals("auto", row.findViewById<TextView>(R.id.ai_model_level_name).text.toString())
+        info(row).performClick()
+        assertTrue(row.findViewById<TextView>(R.id.ai_model_full_name).text.startsWith("waifu2x vgg_7 art, noise level by JPEG quality · "))
+        val auto = ModelCatalog.VGG7_AUTO
+        assertEquals("waifu2x art, auto", ModelNames.short(context, auto))
+        assertEquals("waifu2x art 1", ModelNames.short(context, auto.levels[1]))
+    }
+
+    @Test
     fun movingASliderPicksTheLevelAndKeepsThePickerOpen() {
         val p = picker(AiStep.UPSCALE, current = ModelCatalog.DEFAULT_UPSCALE)
         val row = rowOf(p, "Anime4K C (balanced) 2×")

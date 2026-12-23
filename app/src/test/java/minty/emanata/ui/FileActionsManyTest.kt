@@ -386,6 +386,33 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aFailureInADialogStaysWhenTheDeviceIsTurned() {
+        fun shown() = (ShadowDialog.getLatestDialog() as? AlertDialog)?.takeIf { it.isShowing }
+        fun turn() {
+            ShadowDialog.reset()
+            controller.recreate()
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        val why = RemoteException(RemoteException.Reason.DENIED)
+        FileWork.start(FileWork.Kind.UPSCALE, "Series", 1) { FileWork.Outcome.Failed(why, 0, 1) }
+        settle()
+        val text = shown()!!.text(android.R.id.message)
+        turn()
+        assertEquals(context.getString(R.string.upscale_stopped_title), shown()!!.text(androidx.appcompat.R.id.alertTitle))
+        assertEquals(text, shown()!!.text(android.R.id.message))
+        shown()!!.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        turn()
+        assertNull(shown())
+    }
+
+    @Test
+    fun anEndlessOutcomeIsCutToWhatAScreenCanKeep() {
+        OutcomeDialog.show(controller.get(), null, "x".repeat(OutcomeDialog.TEXT_MAX + 1))
+        assertEquals("x".repeat(OutcomeDialog.TEXT_MAX) + "…", (ShadowDialog.getLatestDialog() as AlertDialog).text(android.R.id.message))
+    }
+
+    @Test
     fun aFailingPasteGoesOnWithTheRest() {
         val (fake, dir) = share()
         File(dir, "s.cbz").writeBytes(ByteArray(20))

@@ -930,9 +930,7 @@ internal class FileActions(
         if (lines <= TOAST_LINES) toast(text, long = true) else tellIn(null, text)
     }
 
-    private fun tellIn(title: Int?, text: String) {
-        AlertDialog.Builder(activity).apply { title?.let(::setTitle) }.setMessage(text).setPositiveButton(android.R.string.ok, null).show()
-    }
+    private fun tellIn(title: Int?, text: String) = OutcomeDialog.show(activity, title?.let(activity::getString), text)
 
     /**
      * How many of [count] items an operation of [kind] did: "Deleted 3 of 5 items"; for

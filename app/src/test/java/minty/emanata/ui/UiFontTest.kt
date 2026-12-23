@@ -376,7 +376,8 @@ class UiFontTest {
         shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
         display("w360dp-h780dp-xhdpi")
         RuntimeEnvironment.setQualifiers("w360dp-h780dp-xhdpi")
-        val dir = File(Environment.getExternalStorageDirectory(), "Adventures of the Lighthouse").apply { mkdirs() }
+        // Too long for one line at full size in the system font only.
+        val dir = File(Environment.getExternalStorageDirectory(), "Harbor Lighthouse").apply { mkdirs() }
         for (n in 1..6) File(dir, "Harbor $n.cbz").createNewFile()
         prefs.lastPath = dir.absolutePath
         val sizes = UiFont.entries.associateWith { font ->
@@ -392,7 +393,7 @@ class UiFontTest {
             title.lineCount to title.textSize
         }
         val (system, narrow) = sizes.getValue(UiFont.SYSTEM) to sizes.getValue(UiFont.NARROW)
-        assertTrue("$sizes", narrow.first < system.first || narrow.second >= system.second)
+        assertTrue("$sizes", narrow.first < system.first || narrow.first == system.first && narrow.second > system.second)
     }
 
     @Test

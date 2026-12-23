@@ -190,7 +190,10 @@ android {
             "META-INF/NOTICE*",
             "META-INF/*.kotlin_module",
             // OkHttp's public suffix list (MPL-2.0): read only for cookies and topPrivateDomain(), neither used.
-            "okhttp3/internal/publicsuffix/**"
+            "okhttp3/internal/publicsuffix/**",
+            // Bouncy Castle's Picnic signature tables and Commons Codec's phonetic rules: R8 removes the code that reads them.
+            "org/bouncycastle/pqc/legacy/picnic/**",
+            "org/apache/commons/codec/language/**"
         )
     }
 

@@ -48,12 +48,16 @@ class NoticesTest {
     }
 
     @Test
-    fun theApkLeavesOutOkHttpsPublicSuffixList() {
-        // MPL-2.0 data, unused without cookies; packaging excludes it.
+    fun theApkLeavesOutLibraryDataNothingReads() {
         val jar = File(buildDir, "intermediates/merged_java_res/release/mergeReleaseJavaResource/base.jar")
         assertTrue("no merged resources at $jar", jar.isFile)
         val names = ZipFile(jar).use { zip -> zip.entries().toList().map { it.name } }
-        assertTrue("okhttp3/internal/publicsuffix/ shipped", names.none { it.startsWith("okhttp3/internal/publicsuffix/") })
+        val unread = listOf(
+            "okhttp3/internal/publicsuffix/", // MPL-2.0, for cookies
+            "org/bouncycastle/pqc/legacy/picnic/", // tables of a signature scheme
+            "org/apache/commons/codec/language/" // phonetic rules
+        )
+        assertEquals(emptyList<String>(), names.filter { name -> unread.any(name::startsWith) && !name.endsWith("/") })
     }
 
     private val assetDir = File("src/main/assets/${Notices.ASSET_DIR}")

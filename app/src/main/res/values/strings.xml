@@ -2107,6 +2107,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="theme_preview">Preview</string>
     <string name="theme_preview_light">Light</string>
     <string name="theme_preview_dark">Dark</string>
+    <string name="background_adjust_hint">Drag, pinch or turn the image. Double-tap to reset.</string>
     <string name="theme_keys">Key colors</string>
     <string name="theme_keys_hint">Every other color is made from these and kept readable.</string>
     <string name="theme_read_only">Built-in themes stay as they are: Save as… makes your own copy to change.</string>

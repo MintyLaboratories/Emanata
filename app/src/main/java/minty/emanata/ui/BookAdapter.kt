@@ -413,6 +413,9 @@ class BookAdapter(
         val title: TextView = view.findViewById(R.id.title)
         val subtitle: TextView = view.findViewById(R.id.subtitle)
         val icon: ImageView = view.findViewById(R.id.placeholder)
+
+        /** The card's own color. */
+        val cardColor: ColorStateList? = (view as? MaterialCardView)?.cardBackgroundColor
         val chevron: ImageView = view.findViewById(R.id.chevron)
     }
 
@@ -459,6 +462,7 @@ class BookAdapter(
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         if (holder is HeaderHolder) {
             val h = header ?: return
+            holder.cardColor?.let { (holder.itemView as MaterialCardView).setCardBackgroundColor(veiled(it)) }
             holder.title.text = h.title
             holder.subtitle.text = h.subtitle
             holder.subtitle.visibility = if (h.subtitle.isEmpty()) View.GONE else View.VISIBLE
@@ -794,13 +798,23 @@ class BookAdapter(
         }
     }
 
+    /** How opaque cards are, 0-255: less over a background image ([LibraryBackground]). Selected ones stay opaque. */
+    var cardAlpha = 255
+        set(value) {
+            if (field == value) return
+            field = value
+            notifyItemRangeChanged(0, itemCount, SELECTION)
+        }
+
+    private fun veiled(color: ColorStateList): ColorStateList = if (cardAlpha == 255) color else color.withAlpha(cardAlpha)
+
     /** Tints the row of [item] while it is selected. */
     private fun applySelected(holder: BookHolder, item: BookEntry) {
         val card = holder.card ?: return
         val base = holder.cardColor ?: return
         val selected = isSelected(item)
         holder.itemView.isSelected = selected
-        if (!selected) return card.setCardBackgroundColor(base)
+        if (!selected) return card.setCardBackgroundColor(veiled(base))
         val primary = MaterialColors.getColor(card, androidx.appcompat.R.attr.colorPrimary)
         card.setCardBackgroundColor(MaterialColors.layer(base.defaultColor, primary, SELECTED_TINT))
     }

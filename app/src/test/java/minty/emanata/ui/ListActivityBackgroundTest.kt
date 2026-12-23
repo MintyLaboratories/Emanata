@@ -1,0 +1,266 @@
+package minty.emanata.ui
+
+import android.Manifest
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Environment
+import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import androidx.preference.PreferenceManager
+import androidx.recyclerview.widget.RecyclerView
+import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.card.MaterialCardView
+import minty.emanata.R
+import minty.emanata.data.Prefs
+import minty.emanata.testing.idleUntil
+import minty.emanata.theme.BackgroundAdjust
+import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.ThemePresets
+import minty.emanata.theme.ThemeStore
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+
+/** The theme's image behind the library: drawn under the list, its text kept readable, and moved by hand over it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [29], qualifiers = "w600dp-h900dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ListActivityBackgroundTest {
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val store = ThemeStore(context)
+    private lateinit var controller: ActivityController<ListActivity>
+
+    @Before
+    fun setUp() {
+        shadowOf(context).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        LiveTheme.resetForTest()
+        val dir = File(Environment.getExternalStorageDirectory(), "shelf").apply { mkdirs() }
+        (1..3).forEach { File(dir, "Book $it.cbz").createNewFile() }
+        Prefs(context).lastPath = dir.absolutePath
+        store.select(ThemePresets.INK)
+    }
+
+    @After
+    fun tearDown() = LiveTheme.resetForTest()
+
+    private fun settle() = repeat(2) {
+        shadowOf(Looper.getMainLooper()).idle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
+    }
+
+    private fun launch(): ListActivity {
+        controller = Robolectric.buildActivity(ListActivity::class.java).setup()
+        return controller.get().also { it.awaitAll() }
+    }
+
+    private fun ListActivity.awaitAll() {
+        idleUntil("the listing", step = ::settle) { listJob?.isCompleted == true }
+        awaitImage()
+    }
+
+    private fun ListActivity.awaitImage() = idleUntil("the background", step = ::settle) { backdrop.drawable.job?.isCompleted != false }
+
+    private fun ListActivity.recycler(): RecyclerView = findViewById(R.id.recycler)
+
+    private fun ListActivity.cards(): List<MaterialCardView> = recycler().let { r -> (0 until r.childCount).mapNotNull { r.getChildAt(it) as? MaterialCardView } }
+
+    private fun ListActivity.cardAlpha(): Int = cards().also { assertTrue(it.isNotEmpty()) }.map { Color.alpha(it.cardBackgroundColor.defaultColor) }.distinct().single()
+
+    /** The window's background as it draws, apart from what lies over it. */
+    private fun ListActivity.drawn(): Bitmap {
+        val d = backdrop.drawable
+        return Bitmap.createBitmap(d.bounds.width(), d.bounds.height(), Bitmap.Config.ARGB_8888).also { d.draw(Canvas(it)) }
+    }
+
+    private fun Bitmap.colors(): Set<Int> = IntArray(width * height).also { getPixels(it, 0, width, 0, 0, width, height) }.toSet()
+
+    private fun ListActivity.overlay(): BackgroundAdjustOverlay? =
+        findViewById<ViewGroup>(android.R.id.content).let { c -> (0 until c.childCount).firstNotNullOfOrNull { c.getChildAt(it) as? BackgroundAdjustOverlay } }
+
+    private fun ListActivity.openEditor(): BackgroundAdjustOverlay {
+        controller.newIntent(LibraryBackground.adjustIntent(context))
+        awaitImage()
+        return overlay()!!
+    }
+
+    /** One finger down at the first of [points] and up at the last. */
+    private fun View.drag(vararg points: Pair<Float, Float>) {
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, p: Pair<Float, Float>) = MotionEvent.obtain(t, t, action, p.first, p.second, 0).let { dispatchTouchEvent(it); it.recycle() }
+        send(MotionEvent.ACTION_DOWN, points.first())
+        points.drop(1).forEach { send(MotionEvent.ACTION_MOVE, it) }
+        send(MotionEvent.ACTION_UP, points.last())
+    }
+
+    /** Two fingers from [from] to [to], each `x1, y1, x2, y2`; the first is lifted last. */
+    private fun View.pinch(from: FloatArray, to: FloatArray) {
+        val t = SystemClock.uptimeMillis()
+        fun send(action: Int, at: FloatArray, count: Int) {
+            val props = Array(count) { i -> MotionEvent.PointerProperties().apply { id = i } }
+            val coords = Array(count) { i -> MotionEvent.PointerCoords().apply { x = at[i * 2]; y = at[i * 2 + 1]; pressure = 1f; size = 1f } }
+            MotionEvent.obtain(t, t, action, count, props, coords, 0, 0, 1f, 1f, 0, 0, 0, 0).let { dispatchTouchEvent(it); it.recycle() }
+        }
+        val second = 1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        send(MotionEvent.ACTION_DOWN, from, 1)
+        send(MotionEvent.ACTION_POINTER_DOWN or second, from, 2)
+        send(MotionEvent.ACTION_MOVE, to, 2)
+        send(MotionEvent.ACTION_POINTER_UP or second, to, 2)
+        send(MotionEvent.ACTION_MOVE, to, 1)
+        send(MotionEvent.ACTION_UP, to, 1)
+    }
+
+    @Test
+    fun theThemesImageLiesBehindTheListAndCardsLetItThrough() {
+        val list = launch()
+        assertEquals(ThemePresets.background(ThemePresets.INK), list.backdrop.drawable.background)
+        assertSame(list.backdrop.drawable, list.window.decorView.background)
+        assertTrue(list.drawn().colors().size > 10)
+        assertTrue(list.cardAlpha() in 128..254)
+        // The list itself hides nothing.
+        assertNull(list.recycler().background)
+    }
+
+    @Test
+    fun aChangeOnTheThemeScreenShowsOnReturn() {
+        val list = launch()
+        val before = list.cardAlpha()
+        controller.pause().stop()
+        store.setBackground(ThemePresets.INK, store.background()!!.copy(opacity = 100))
+        controller.start().resume()
+        list.awaitAll()
+        assertEquals(100, list.backdrop.drawable.background!!.opacity)
+        assertTrue(list.cardAlpha() > before)
+        controller.pause().stop()
+        store.setBackground(ThemePresets.INK, null)
+        controller.start().resume()
+        list.awaitAll()
+        assertEquals(setOf(list.backdrop.drawable.base), list.drawn().colors())
+        assertEquals(255, list.cardAlpha())
+        assertNull(list.findViewById<View>(R.id.empty_view).background)
+    }
+
+    @Test
+    fun textOnNoCardGetsAVeil() {
+        store.setBackground(ThemePresets.INK, store.background()!!.copy(opacity = 100))
+        val list = launch()
+        val veil = list.findViewById<View>(R.id.empty_view).background as GradientDrawable
+        assertTrue(Color.alpha(veil.color!!.defaultColor) > 128)
+        assertEquals(list.backdrop.veil, Color.alpha(veil.color!!.defaultColor))
+        // A row that is no card, as a section header, has it drawn under it; the cards do not.
+        val recycler = list.recycler()
+        val row = View(list)
+        recycler.addView(row)
+        row.layout(0, 600, recycler.width, 648)
+        val out = Bitmap.createBitmap(recycler.width, recycler.height, Bitmap.Config.ARGB_8888)
+        recycler.getItemDecorationAt(recycler.itemDecorationCount - 1).onDraw(Canvas(out), recycler, RecyclerView.State())
+        assertEquals(list.backdrop.veil, Color.alpha(out.getPixel(recycler.width / 2, 624)))
+        assertEquals(0, Color.alpha(out.getPixel(recycler.width / 2, 660)))
+        val card = list.cards().first()
+        assertEquals(0, Color.alpha(out.getPixel(card.left + 10, card.top + 10)))
+    }
+
+    @Test
+    fun draggingMovesTheImageAndDoneStoresIt() {
+        val list = launch()
+        val still = list.drawn()
+        val editor = list.openEditor()
+        editor.drag(100f to 100f, 160f to 100f, 220f to 190f)
+        val w = list.backdrop.drawable.bounds.width()
+        val h = list.backdrop.drawable.bounds.height()
+        assertEquals(120.0 / w, editor.adjust.dx, 1e-6)
+        assertEquals(90.0 / h, editor.adjust.dy, 1e-6)
+        // Followed live, stored only by Done.
+        assertEquals(editor.adjust, list.backdrop.drawable.background!!.adjust)
+        assertEquals(BackgroundAdjust.NONE, store.background()!!.adjust)
+        editor.findViewById<View>(R.id.background_adjust_done).performClick()
+        list.awaitImage()
+        assertNull(list.overlay())
+        assertEquals(120.0 / w, store.background()!!.adjust.dx, 1e-6)
+        assertFalse(still.sameAs(list.drawn()))
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, list.findViewById<ViewGroup>(android.R.id.content).getChildAt(0).importantForAccessibility)
+    }
+
+    @Test
+    fun twoFingersScaleAndTurnAndADoubleTapResets() {
+        val editor = launch().openEditor()
+        // Twice as far apart, a quarter turn clockwise; the finger left behind moves nothing.
+        editor.pinch(floatArrayOf(250f, 300f, 350f, 300f), floatArrayOf(300f, 200f, 300f, 400f))
+        assertEquals(2.0, editor.adjust.scale, 1e-6)
+        assertEquals(90.0, editor.adjust.angle, 1e-4)
+        val t = SystemClock.uptimeMillis()
+        for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0, MotionEvent.ACTION_UP to 20, MotionEvent.ACTION_DOWN to 100, MotionEvent.ACTION_UP to 120)) {
+            editor.dispatchTouchEvent(MotionEvent.obtain(t + (if (at < 100) 0 else 100), t + at, action, 200f, 200f, 0))
+        }
+        assertEquals(BackgroundAdjust.NONE, editor.adjust)
+    }
+
+    @Test
+    fun backAndCancelLeaveItAsItWas() {
+        val list = launch()
+        val still = list.drawn()
+        @Suppress("DEPRECATION")
+        val ways = listOf<(BackgroundAdjustOverlay) -> Unit>(
+            { list.onBackPressed() },
+            { it.findViewById<View>(R.id.background_adjust_cancel).performClick() },
+        )
+        for (leave in ways) {
+            val editor = list.openEditor()
+            editor.drag(100f to 100f, 300f to 300f)
+            assertNotEquals(BackgroundAdjust.NONE, editor.adjust)
+            leave(editor)
+            list.awaitImage()
+            assertNull(list.overlay())
+            assertFalse(list.isFinishing)
+            assertEquals(ThemePresets.background(ThemePresets.INK), store.background())
+            assertTrue(still.sameAs(list.drawn()))
+        }
+    }
+
+    @Test
+    fun theEditorSurvivesTheScreenBeingMadeAgain() {
+        val editor = launch().openEditor()
+        editor.drag(100f to 100f, 160f to 130f)
+        val moved = editor.adjust
+        controller.recreate()
+        val list = controller.get()
+        list.awaitAll()
+        val again = list.overlay()
+        assertNotNull(again)
+        assertEquals(moved, again!!.adjust)
+        // Closed, it stays closed.
+        again.findViewById<View>(R.id.background_adjust_cancel).performClick()
+        controller.recreate()
+        assertNull(controller.get().overlay())
+    }
+
+    @Test
+    fun aThemeWithoutAnImageOpensNoEditor() {
+        store.setBackground(ThemePresets.INK, null)
+        val list = launch()
+        controller.newIntent(LibraryBackground.adjustIntent(context))
+        assertNull(list.overlay())
+    }
+}

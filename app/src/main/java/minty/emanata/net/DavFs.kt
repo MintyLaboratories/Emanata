@@ -119,11 +119,13 @@ class DavFs(
     }
 
     override fun mkdir(path: String) {
+        checkFree(path)
         change(request(urlOf(path, folder = true)).method("MKCOL", null), path, 201)
     }
 
-    /** PUT, only where nothing is (If-None-Match); the body streams from [input], sent once. */
+    /** PUT, only where nothing is ([checkFree], and If-None-Match for the moment since); the body streams from [input], sent once. */
     override fun create(path: String, input: InputStream, length: Long) {
+        checkFree(path)
         val body = object : RequestBody() {
             override fun contentType() = OCTETS
 
@@ -150,6 +152,13 @@ class DavFs(
             throw e.cause
         }
     }
+
+    /** Fails when anything is at [path]: some servers write over a file whatever If-None-Match says, or answer a folder there as made. */
+    private fun checkFree(path: String) {
+        if (stat(path) != null) throw taken(path)
+    }
+
+    private fun taken(path: String) = ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
 
     override fun rename(from: String, to: String) {
         val folder = isFolder(from)
@@ -206,8 +215,8 @@ class DavFs(
             val code = answer.response.code
             if (code in ok) return
             throw when {
-                // Something in the way: If-None-Match or Overwrite turned it down, or a folder is there.
-                code == 412 || code == 405 && built.method == "MKCOL" -> ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
+                // Something in the way: If-None-Match or Overwrite turned it down.
+                code == 412 -> taken(path)
                 code == 405 || code == 501 -> ChangeRefused(ChangeRefused.Why.READ_ONLY, "HTTP $code")
                 code == 507 -> ChangeRefused(ChangeRefused.Why.FULL, "HTTP $code")
                 code == 423 -> ChangeRefused(ChangeRefused.Why.IN_USE, "HTTP $code")

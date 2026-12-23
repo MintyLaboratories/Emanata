@@ -64,6 +64,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     @Volatile
     var readOnly = false
 
+    /** Makes files over others and folders over folders, whatever If-None-Match says, as some servers do. */
+    @Volatile
+    var overwrites = false
+
     /** Answers COPY with 501, as a server without it. */
     @Volatile
     var noCopy = false
@@ -213,12 +217,12 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     private fun change(request: RecordedRequest, file: File): MockResponse {
         val code = when (request.method) {
             "MKCOL" -> when {
-                file.exists() -> 405
+                file.exists() -> if (overwrites && file.isDirectory) 201 else 405
                 !file.parentFile!!.isDirectory -> 409
                 else -> if (file.mkdir()) 201 else 500
             }
             "PUT" -> when {
-                request.getHeader("If-None-Match") == "*" && file.exists() -> 412
+                !overwrites && request.getHeader("If-None-Match") == "*" && file.exists() -> 412
                 file.isDirectory -> 405
                 else -> {
                     file.writeBytes(request.body.readByteArray())

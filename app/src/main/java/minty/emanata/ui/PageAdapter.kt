@@ -946,17 +946,20 @@ class PageAdapter(
         return holder.images.firstOrNull { it.visibility != View.GONE && pageOf[it] == part.page }
     }
 
+    /** The source of the chapter being read; others are laid in behind it, or above it while they still show. */
+    internal var current: PageSource = source
+
     /** The page each image last showed, by its number in the strip. */
     private val pageOf = WeakHashMap<ZoomImageView, Int>()
 
     /**
-     * Passes on a long-press of [image] as its page in the first chapter of the strip,
-     * the one being read; -1 for a page of a chapter laid in behind it, or none.
+     * Passes on a long-press of [image] as its page in the chapter being read ([current]);
+     * -1 for a page of another chapter, or none.
      */
     private fun pressed(image: ZoomImageView) {
         val page = pageOf[image] ?: -1
-        val first = strip.chapters.firstOrNull()
-        onLongPress?.invoke(if (first != null && page in first.first until first.first + first.count) page - first.first else -1)
+        val read = strip.chapters.find { it.value.source === current }
+        onLongPress?.invoke(if (read != null && page in read.first until read.first + read.count) page - read.first else -1)
     }
 
     private val tapAt = IntArray(2)

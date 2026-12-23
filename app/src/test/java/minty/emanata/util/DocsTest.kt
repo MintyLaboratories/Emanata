@@ -31,6 +31,17 @@ class DocsTest {
     }
 
     @Test
+    fun theReadmeExplainsExactlyTheManifestsPermissions() {
+        val asked = Regex("""<uses-permission\s+android:name="android\.permission\.(\w+)"""")
+            .findAll(File("src/main/AndroidManifest.xml").readText()).map { it.groupValues[1] }.toSet()
+        val rows = File("../README.md").readText().substringAfter("\n## Permissions\n").substringBefore("\n## ")
+            .lines().filter { it.startsWith("| `") }
+        val named = rows.flatMap { row -> Regex("`(\\w+)`").findAll(row.substring(1).substringBefore('|')).map { it.groupValues[1] } }
+        assertTrue("$asked", "INTERNET" in asked)
+        assertEquals(asked, named.toSet())
+    }
+
+    @Test
     fun theReadmeLinksEveryDocumentAndEveryManualPage() {
         val readme = localTargets(File("../README.md").readText())
         for (doc in listOf("PRIVACY.md", "THIRD-PARTY-NOTICES.md")) assertTrue(doc, doc in readme)

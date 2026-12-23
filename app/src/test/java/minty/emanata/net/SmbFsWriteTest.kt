@@ -1,0 +1,133 @@
+package minty.emanata.net
+
+import minty.emanata.net.FakeSmbServer.Answer
+import minty.emanata.net.FakeSmbServer.Drop
+import minty.emanata.testing.Waits
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.random.Random
+
+/** Changes to SMB shares by the real client against [FakeSmbServer] on the loopback, serving a local folder. */
+class SmbFsWriteTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    @get:Rule
+    val limit: Timeout = Timeout(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+
+    private lateinit var dir: File
+    private lateinit var files: FakeSmbFiles
+    private lateinit var server: FakeSmbServer
+    private lateinit var fs: SmbFs
+
+    @Before
+    fun setUp() {
+        dir = tmp.newFolder("share")
+        files = FakeSmbFiles(dir)
+        server = FakeSmbServer(listOf(FakeSmbServer.SMB_2_1), sessions = { Answer() }, files = files)
+        fs = SmbFs(Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret"))
+    }
+
+    @After
+    fun tearDown() {
+        fs.close()
+        server.close()
+    }
+
+    private fun create(path: String, bytes: ByteArray) = fs.create(path, ByteArrayInputStream(bytes), bytes.size.toLong())
+
+    @Test
+    fun writesReadsListsRenamesAndDeletes() {
+        fs.mkdir("Shelf")
+        val bytes = Random(1).nextBytes(2_500_000)
+        create("Shelf/Zażółć 1.cbz", bytes)
+        assertArrayEquals(bytes, File(dir, "Shelf/Zażółć 1.cbz").readBytes())
+        assertEquals(2_500_000L, fs.stat("Shelf/Zażółć 1.cbz")!!.size)
+        fs.open("Shelf/Zażółć 1.cbz").use { input ->
+            assertEquals(2_500_000L, input.length)
+            val back = ByteArray(bytes.size)
+            assertEquals(bytes.size, input.readFully(0, back, 0, back.size))
+            assertArrayEquals(bytes, back)
+        }
+        fs.rename("Shelf/Zażółć 1.cbz", "Shelf/b.cbz")
+        create("empty.cbz", ByteArray(0))
+        assertEquals(listOf("Shelf", "empty.cbz"), fs.list("").map { it.name }.sorted())
+        assertEquals(listOf("b.cbz"), fs.list("Shelf").map { it.name })
+        assertNull(fs.stat("Shelf/Zażółć 1.cbz"))
+        fs.remove("empty.cbz")
+        fs.delete("Shelf")
+        assertEquals(0, dir.list()!!.size)
+        assertEquals(3_000_000_000L / 4096 * 4096, fs.space()!!.first)
+    }
+
+    @Test
+    fun aTakenNameIsNeverWrittenOver() {
+        create("a.cbz", ByteArray(3))
+        create("b.cbz", ByteArray(4))
+        for (change in listOf<() -> Unit>({ create("b.cbz", ByteArray(5)) }, { fs.rename("a.cbz", "b.cbz") }, { fs.mkdir("b.cbz") })) {
+            assertEquals(ChangeRefused.Why.TAKEN, assertThrows(ChangeRefused::class.java) { change() }.why)
+        }
+        assertEquals(4L, File(dir, "b.cbz").length())
+        fs.rename("a.cbz", "A.cbz")
+        assertEquals(listOf("A.cbz", "b.cbz"), dir.list()!!.sorted())
+    }
+
+    @Test
+    fun refusedChangesSayWhyAndLeaveReadingAlone() {
+        create("a.cbz", ByteArray(3))
+        files.refuse = { if (it == "open b.cbz" || it.startsWith("rename")) FakeSmbFiles.ACCESS_DENIED else null }
+        for (change in listOf<() -> Unit>({ create("b.cbz", ByteArray(5)) }, { fs.rename("a.cbz", "c.cbz") })) {
+            val e = assertThrows(RemoteException::class.java) { change() }
+            assertEquals(RemoteException.Reason.DENIED, e.reason)
+            assertFalse(e.lasting)
+        }
+        files.refuse = { if (it.startsWith("write")) FakeSmbFiles.DISK_FULL else null }
+        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { create("d.cbz", ByteArray(5)) }.why)
+        assertEquals(3L, fs.stat("a.cbz")!!.size)
+    }
+
+    /** A write is never repeated: what it reads from is used up. */
+    @Test
+    fun aWriteTheConnectionDroppedOnFails() {
+        var writes = 0
+        server.drop = { if (it.startsWith("write") && ++writes == 2) Drop.BEFORE else Drop.NONE }
+        val e = assertThrows(RemoteException::class.java) { create("a.cbz", ByteArray(3_000_000)) }
+        assertEquals(RemoteException.Reason.UNREACHABLE, e.reason)
+        assertEquals(2, writes)
+        assertTrue(File(dir, "a.cbz").length() < 3_000_000)
+    }
+
+    @Test
+    fun aRenameWhoseAnswerWasLostIsNotMadeTwice() {
+        create("a.cbz", ByteArray(3))
+        var renames = 0
+        server.drop = { if (it.startsWith("rename") && renames++ == 0) Drop.AFTER else Drop.NONE }
+        fs.rename("a.cbz", "b.cbz")
+        assertEquals(1, renames)
+        assertEquals(listOf("b.cbz"), dir.list()!!.toList())
+    }
+
+    @Test
+    fun aRenameTheConnectionDroppedOnIsMadeAgain() {
+        create("a.cbz", ByteArray(3))
+        var renames = 0
+        server.drop = { if (it.startsWith("rename") && renames++ == 0) Drop.BEFORE else Drop.NONE }
+        fs.rename("a.cbz", "b.cbz")
+        assertEquals(2, renames)
+        assertEquals(listOf("b.cbz"), dir.list()!!.toList())
+    }
+}

@@ -17,8 +17,8 @@ import kotlin.concurrent.thread
  * A minimal SMB 2/3 server on the loopback for sign-in tests: it negotiates the first of
  * its [dialects] the client offers, runs NTLM session setup (a challenge, then the
  * client's answer, taken by user name: "" anonymous, "Guest", or a user) as [sessions]
- * says, connects [share] for the users [trees] lets in, and answers every file open
- * "not found". It negotiates with [securityMode] (1 signing enabled, 3 required), yet
+ * says, connects [share] for the users [trees] lets in, and serves [files], or answers every
+ * file open "not found" without them. It negotiates with [securityMode] (1 signing enabled, 3 required), yet
  * nothing is signed or checked: it tells how a client gets through sign-in, not whether
  * its keys are right. [events] lists what happened, in order.
  */
@@ -27,11 +27,18 @@ internal class FakeSmbServer(
     private val share: String = "books",
     private val sessions: (String) -> Answer,
     private val trees: (String) -> Boolean = { true },
-    private val securityMode: Int = 1
+    private val securityMode: Int = 1,
+    private val files: FakeSmbFiles? = null
 ) : AutoCloseable {
 
     /** How a session setup ends: [status] (0 success, [DROP] to close the connection), with [flags] (1 guest, 2 anonymous) on success. */
     data class Answer(val status: Long = 0, val flags: Int = 0)
+
+    /** Drops the connection on the file requests it says so for, by [FakeSmbFiles.label]: before they are carried out, or after, the answer lost. */
+    @Volatile
+    var drop: (String) -> Drop = { Drop.NONE }
+
+    enum class Drop { NONE, BEFORE, AFTER }
 
     val events = CopyOnWriteArrayList<String>()
     val connections = AtomicInteger()
@@ -88,6 +95,15 @@ internal class FakeSmbServer(
         val command = r.getShort(12).toInt()
         val messageId = r.getLong(24)
         val sessionId = r.getLong(40)
+        files?.label(command, r)?.let { label ->
+            events += label
+            val lost = drop(label)
+            if (lost == Drop.BEFORE) return null
+            val reply = files.answer(command, r)
+            if (lost == Drop.AFTER) return null
+            if (reply.status != 0L) return error(reply.status, command, messageId, sessionId)
+            return packet(0, command, messageId, sessionId, room = reply.body.size) { put(reply.body) }
+        }
         return when (command) {
             NEGOTIATE -> negotiate(r, messageId)
             SESSION_SETUP -> sessionSetup(r, messageId, sessionId)
@@ -174,8 +190,8 @@ internal class FakeSmbServer(
     private fun error(status: Long, command: Int, messageId: Long, sessionId: Long) =
         packet(status, command, messageId, sessionId) { putShort(9).put(0).put(0).putInt(0).put(0) }
 
-    private fun packet(status: Long, command: Int, messageId: Long, sessionId: Long, tree: Int = 0, body: ByteBuffer.() -> Unit): ByteArray {
-        val b = ByteBuffer.allocate(4096).order(ByteOrder.LITTLE_ENDIAN)
+    private fun packet(status: Long, command: Int, messageId: Long, sessionId: Long, tree: Int = 0, room: Int = 4096, body: ByteBuffer.() -> Unit): ByteArray {
+        val b = ByteBuffer.allocate(64 + room).order(ByteOrder.LITTLE_ENDIAN)
         b.put(byteArrayOf(0xFE.toByte(), 'S'.code.toByte(), 'M'.code.toByte(), 'B'.code.toByte()))
         b.putShort(64).putShort(1).putInt(status.toInt()).putShort(command.toShort()).putShort(64)
         b.putInt(1) // SMB2_FLAGS_SERVER_TO_REDIR

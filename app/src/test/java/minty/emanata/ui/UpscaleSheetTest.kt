@@ -278,6 +278,15 @@ class UpscaleSheetTest {
         val dialog = sheet(listOf(zip("Large.cbz", 3000 to 4000)))
         idleUntil("it cannot be confirmed") { !dialog.go.isEnabled }
         assertTrue(dialog.text(R.id.upscale_kept)!!.startsWith("1 of 1 pages won't be enlarged"))
+        // Unreadable ones no fallback helps.
+        val broken = File(tmp.root, "Broken.cbz").also { file ->
+            ZipOutputStream(file.outputStream()).use { zip ->
+                zip.putNextEntry(ZipEntry("1.png"))
+                zip.write(ByteArray(50) { 7 })
+                zip.closeEntry()
+            }
+        }
+        assertEquals(context.resources.getQuantityString(R.plurals.upscale_kept, 1, 1, 1), sheet(listOf(broken)).text(R.id.upscale_kept))
         // Nor one upscaled before.
         val done = zip("Done.cbz", 100 to 150)
         assertTrue(OutputMarks.write(done, ByteArray(0), listOf(OutputMarks.Operation.UPSCALE), BookIds.xxh3))

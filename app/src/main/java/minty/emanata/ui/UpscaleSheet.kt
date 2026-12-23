@@ -211,7 +211,7 @@ internal class UpscaleSheet(
         else -> listOfNotNull(
             if (f.pages == 0) activity.getString(R.string.upscaled_nothing)
             else activity.resources.getQuantityString(R.plurals.upscale_kept, f.kept, f.kept, f.pages),
-            activity.getString(R.string.upscale_kept_fallback).takeIf { f.kept > 0 && chains.any { it.over == Oversize.Skip } }
+            activity.getString(R.string.upscale_kept_fallback).takeIf { f.tooLarge && chains.any { it.over == Oversize.Skip } }
         ).joinToString("\n")
     }
 

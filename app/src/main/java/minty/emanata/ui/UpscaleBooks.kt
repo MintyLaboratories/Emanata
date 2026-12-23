@@ -58,11 +58,11 @@ internal data class UpscaleBook(
 /**
  * What to expect of upscaling books: the [seconds] each takes; the bytes of those to upscale
  * ([before]) and of their new files ([after], null before any page is read); how many [pages]
- * were read, those of them [kept] as they are, and whether that is all of them ([complete]);
- * and the models that must be there ([needs]).
+ * were read, those of them [kept] as they are, some for their size alone ([tooLarge]), and
+ * whether that is all of them ([complete]); and the models that must be there ([needs]).
  */
 internal class UpscaleForecast(
-    val seconds: List<Double>, val before: Long, val after: Long?, val pages: Int, val kept: Int, val complete: Boolean, val needs: List<AiModel>
+    val seconds: List<Double>, val before: Long, val after: Long?, val pages: Int, val kept: Int, val tooLarge: Boolean, val complete: Boolean, val needs: List<AiModel>
 )
 
 /** Finds out about books to upscale before their pages are made. Everything here blocks. */
@@ -123,6 +123,7 @@ internal class UpscaleBooks(context: Context, private val library: Library, priv
         val estimates = HashMap<UpscaleChain, UpscaleEstimate>()
         var pages = 0
         var kept = 0
+        var tooLarge = false
         var read = 0L
         var made = 0L
         val needs = LinkedHashMap<String, AiModel>()
@@ -143,6 +144,7 @@ internal class UpscaleBooks(context: Context, private val library: Library, priv
             for (p in shown) p.runIn(chain)?.let { run -> need(run.steps.map { it.first }) }
             pages += each.size
             kept += each.count { !it.enlarged }
+            tooLarge = tooLarge || shown.indices.any { !each[it].enlarged && !shown[it].animated && shown[it].width > 0 }
             val others = (book.bytes - book.pages.sumOf { it.bytes }).coerceAtLeast(0)
             val after = each.sumOf { it.bytes } + others
             read += book.bytes
@@ -152,7 +154,7 @@ internal class UpscaleBooks(context: Context, private val library: Library, priv
         val before = books.filterNot { it.done }.sumOf { it.bytes }
         return UpscaleForecast(
             ConvertEstimate(rates).forecast(ConvertOp.UPSCALE, plans), before, if (read > 0) (before.toDouble() * made / read).toLong() else null,
-            pages, kept, books.all { it.done || it.pages != null }, needs.values.toList()
+            pages, kept, tooLarge, books.all { it.done || it.pages != null }, needs.values.toList()
         )
     }
 }

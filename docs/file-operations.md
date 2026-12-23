@@ -437,7 +437,7 @@ Unusual files (dot-files, dot-folders, empty files) are never packed silently. O
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
 - It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
 - **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.
-- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets.
+- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets. In place is off each time, whatever it was left at for the others: enlarged pages can't be turned back.
 - Models not downloaded, with the 2x or fallback model the pages need, are asked for as it is confirmed. The job is queued once each is here or downloading, and waits for them.
 
 ### Folders of images
@@ -522,7 +522,7 @@ Compact, Make compatible, Repack as CBZ and Upscale write their new file the sam
 
 ### In place
 
-**In place** is one switch shared by these actions, off by default and remembered.
+**In place** is one switch shared by these actions, off by default and remembered. [Upscale](#the-sheet) has its own, off each time.
 
 | In place | Where the new file goes |
 | --- | --- |

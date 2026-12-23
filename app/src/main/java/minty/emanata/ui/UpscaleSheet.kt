@@ -39,7 +39,8 @@ import java.io.File
  * all of them and this run only; the time, the size and the pages kept as they are, worked out
  * as the pages' headers are read; quality and effort while Keep it simple is off, or when not
  * as they come; and In place, Skip hidden pages and Embed metadata as the other Convert
- * sheets have them. It cannot be confirmed while a book has no model that enlarges, or when no
+ * sheets have them, but In place off each time, their choice left alone: what goes here cannot be
+ * got back. It cannot be confirmed while a book has no model that enlarges, or when no
  * page would be enlarged. Models not downloaded are asked for as it is confirmed
  * ([DownloadAsk]); it goes on once each is there or on its way.
  */
@@ -77,7 +78,6 @@ internal class UpscaleSheet(
         val first = File(books.first().path).name
         val title = if (books.size == 1) activity.getString(R.string.upscale_title_one, first)
         else activity.resources.getQuantityString(R.plurals.upscale_title, books.size, books.size)
-        inPlace.isChecked = prefs.compactInPlace
         view.findViewById<TextView>(R.id.compact_in_place_hint).text = listOfNotNull(
             activity.getString(R.string.compact_in_place_hint).takeIf { books.any { !it.folder } },
             activity.getString(R.string.upscale_in_place_folder_hint).takeIf { books.any { it.folder } }
@@ -238,7 +238,6 @@ internal class UpscaleSheet(
                 val text = why?.takeIf { it != DownloadFailure.UNCONFIRMED }?.let { ModelText.failure(activity, it) } ?: activity.getString(R.string.upscale_model_missing)
                 return Toast.makeText(activity, activity.getString(R.string.upscale_not_started, text), Toast.LENGTH_LONG).show()
             }
-            prefs.compactInPlace = choice.inPlace
             prefs.upscaleQuality = choice.with.quality
             prefs.upscaleEffort = choice.with.effort
             val embedding = embed.confirmed()

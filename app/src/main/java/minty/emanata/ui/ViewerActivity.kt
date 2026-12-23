@@ -10,7 +10,6 @@ import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Typeface
-import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -47,7 +46,6 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
-import androidx.core.view.WindowCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
@@ -242,6 +240,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     /** True from when a book starts to open until its pages are known, with [progress] shown. */
     private var opening = false
+
+    /** What fills the area around the pages. */
+    private lateinit var surround: ReaderSurround
 
     /** [progress]'s own tint, on a dark surround. */
     private var spinnerTint: ColorStateList? = null
@@ -674,6 +675,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         setContentView(R.layout.activity_viewer)
         bindViews()
         applied = settings.readerNow()
+        surround = ReaderSurround(this, findViewById(R.id.viewer_root))
         applySurround()
         loadPrefs()
         // A recreated reader (theme or language change, process death) continues at the book
@@ -927,6 +929,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         watchUpright()
         // Thresholds or a fallback upscaler changed in Settings: the pages shown go through the models they call for now.
         if (readerAi.rulesMoved()) adapter?.aiChanged()
+        // The theme's image was changed meanwhile (Theme screen).
+        if (applied.surround == Surround.THEME) applySurround()
         adapter?.resumeAi()
     }
 
@@ -3786,25 +3790,13 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (hasFocus) showSuggestion()
     }
 
-    /** Fills the area around the pages as chosen ([Surround]), the system bars' strips included; what shows over a light one turns dark. */
+    /** Fills the area around the pages as chosen ([ReaderSurround]); the spinner turns dark over a light one and gets a veil over an image. */
     private fun applySurround() {
-        val role = when (applied.surround) {
-            Surround.BLACK, Surround.PAGE -> R.attr.colorReaderBackground
-            Surround.WHITE -> R.attr.colorReaderBackgroundWhite
-            Surround.THEME -> com.google.android.material.R.attr.colorSurface
-        }
-        val color = MaterialColors.getColor(progress, role)
-        findViewById<View>(R.id.viewer_root).setBackgroundColor(color)
+        val color = surround.show(applied.surround)
         adapter?.pageColors = applied.surround == Surround.PAGE
-        // The window fits the system bars: their strips show its own background.
-        window.setBackgroundDrawable(ColorDrawable(color))
-        val light = MaterialColors.isColorLight(color)
-        progress.indeterminateTintList =
-            if (light) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
-        WindowCompat.getInsetsController(window, window.decorView).run {
-            isAppearanceLightStatusBars = light
-            isAppearanceLightNavigationBars = light
-        }
+        val tint = if (MaterialColors.isColorLight(color)) ColorStateList.valueOf(MaterialColors.getColor(progress, R.attr.colorReaderBackground)) else spinnerTint
+        progress.indeterminateTintList = tint
+        progress.background = VeilColors(progress).veil(this, surround.opacity, listOfNotNull(tint?.defaultColor))
     }
 
     private fun toggleBars() {

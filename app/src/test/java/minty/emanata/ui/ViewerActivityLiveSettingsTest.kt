@@ -34,6 +34,7 @@ import minty.emanata.reader.ZipReader
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.muteSettingsFeed
 import minty.emanata.testing.ref
+import minty.emanata.theme.ThemeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -129,6 +130,7 @@ class ViewerActivityLiveSettingsTest {
 
     @Test
     fun theSurroundChangesInPlace() {
+        ThemeStore(context).run { setBackground(currentId, null) }
         val c = launch()
         val viewer = c.get()
         val root = viewer.findViewById<View>(R.id.viewer_root)

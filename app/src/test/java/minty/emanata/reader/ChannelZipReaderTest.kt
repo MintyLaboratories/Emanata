@@ -11,10 +11,12 @@ import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.archivers.zip.ZipShort
 import org.apache.commons.compress.utils.SeekableInMemoryByteChannel
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Callable
@@ -29,6 +31,18 @@ import kotlin.random.Random
 
 /** A zip on a share, read in place by several threads at once. */
 class ChannelZipReaderTest {
+    private val heapRoom = RemoteChannel.heapRoom
+
+    /** Read-ahead stops when the heap looks full, which what earlier test classes left behind makes it. */
+    @Before
+    fun setUp() {
+        RemoteChannel.heapRoom = { Long.MAX_VALUE / 2 }
+    }
+
+    @After
+    fun tearDown() {
+        RemoteChannel.heapRoom = heapRoom
+    }
 
     /** [bytes] as a file on a slow share: each read waits a little and answers at most [most] bytes. */
     private class SlowShare(private val bytes: ByteArray, private val most: Int) : RemoteInput {

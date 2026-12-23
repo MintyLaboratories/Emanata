@@ -5,8 +5,8 @@ import org.w3c.dom.Node
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** One text of a resource file: its forms by plural category, a plain string's under [OTHER] alone. */
-data class Text(val name: String, val plural: Boolean, val translatable: Boolean, val forms: Map<String, String>) {
+/** One text of a resource file: its forms by plural category, a plain string's under [OTHER] alone; one not [formatted] shows its "%" as they are. */
+data class Text(val name: String, val plural: Boolean, val translatable: Boolean, val forms: Map<String, String>, val formatted: Boolean = true) {
     companion object {
         const val OTHER = "other"
     }
@@ -30,7 +30,7 @@ data class Texts(val all: Map<String, Text>, val arrays: List<String>) {
                 val name = e.getAttribute("name")
                 val translatable = e.getAttribute("translatable") != "false"
                 when (e.tagName) {
-                    "string" -> all[name] = Text(name, false, translatable, mapOf(Text.OTHER to inner(e)))
+                    "string" -> all[name] = Text(name, false, translatable, mapOf(Text.OTHER to inner(e)), e.getAttribute("formatted") != "false")
                     "plurals" -> all[name] = Text(name, true, translatable, elements(e).associate { it.getAttribute("quantity") to inner(it) })
                     "string-array" -> if (translatable && elements(e).any { inner(it).isNotEmpty() && !inner(it).startsWith("@string/") }) arrays += name
                 }
@@ -76,7 +76,7 @@ object TranslationCheck {
                 text == null -> if (!partial) out += "${original.name}: missing"
                 text.plural != original.plural -> out += "${original.name}: ${if (original.plural) "a plural" else "one text"} in English"
                 original.plural -> out += plural(original, text, forms)
-                else -> text(original.forms.getValue(Text.OTHER), text.forms.getValue(Text.OTHER))?.let { out += "${original.name}: $it" }
+                else -> text(original.forms.getValue(Text.OTHER), text.forms.getValue(Text.OTHER), original.formatted)?.let { out += "${original.name}: $it" }
             }
         }
         return out
@@ -94,10 +94,10 @@ object TranslationCheck {
         return out
     }
 
-    /** Why [text] cannot stand for [original]; null when it can. */
-    fun text(original: String, text: String): String? {
-        val wanted = found(PLACEHOLDER, original)
-        val has = found(PLACEHOLDER, text)
+    /** Why [text] cannot stand for [original], which holds placeholders only when [formatted]; null when it can. */
+    fun text(original: String, text: String, formatted: Boolean = true): String? {
+        val wanted = if (formatted) found(PLACEHOLDER, original) else emptyList()
+        val has = if (formatted) found(PLACEHOLDER, text) else emptyList()
         val tags = found(TAG, original)
         val hasTags = found(TAG, text)
         return when {

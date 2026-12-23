@@ -66,7 +66,16 @@ object PickerColors {
     /** Lightness (to 0.01) where [hue] reaches its most chroma in sRGB: its most vivid color. */
     fun cuspLightness(hue: Float): Float {
         val h = hue.toInt().mod(360)
-        if (cusps[h] < 0f) cusps[h] = (5..99).map { it / 100f }.maxBy { maxChroma(it, h.toFloat()) }
+        if (cusps[h] < 0f) {
+            // The most chroma a lightness holds rises to the cusp and falls after it; below 0.2 [GAMUT_SLACK] distorts it.
+            var lo = 20
+            var hi = 99
+            while (lo < hi) {
+                val mid = (lo + hi) / 2
+                if (maxChroma(mid / 100f, h.toFloat()) < maxChroma((mid + 1) / 100f, h.toFloat())) lo = mid + 1 else hi = mid
+            }
+            cusps[h] = lo / 100f
+        }
         return cusps[h]
     }
 

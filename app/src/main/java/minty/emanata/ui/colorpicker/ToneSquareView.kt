@@ -23,20 +23,21 @@ import kotlin.math.roundToInt
 /**
  * The fine pane's square: OKLCh lightness (top 1, bottom 0) by chroma (left 0, right
  * [MAX_CHROMA]) for one [hue]. Colors sRGB cannot show are hatched; a touch there clamps to
- * the most chroma that lightness holds, with a haptic tick as clamping starts. Arrow keys
- * step lightness (up, down) and chroma (left, right); accessibility services get the same
- * four steps as actions.
+ * the most chroma that lightness holds, with a haptic tick as clamping starts. Left and
+ * right keys step chroma; up and down move the focus on, or step lightness while
+ * [adjusting], which Enter or the D-pad center turns on and off. Accessibility services get
+ * the four steps as actions.
  */
 class ToneSquareView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
 
-    /** OKLCh hue shown, in degrees; the point is clamped into its gamut. */
+    /** OKLCh hue shown, in degrees; the point is clamped into its gamut, and goes back to the chroma set where a later hue holds it. */
     var hue: Float = 0f
         set(v) {
             val h = if (v >= 0f && v < 360f) v else ((v % 360f) + 360f) % 360f
             if (field == h) return
             field = h
             plane = null
-            chroma = chroma.coerceAtMost(PickerColors.maxChroma(lightness, h))
+            chroma = wanted.coerceAtMost(PickerColors.maxChroma(lightness, h))
             invalidate()
         }
 
@@ -47,6 +48,18 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
     /** OKLCh chroma of the point, within the gamut at [lightness] and [hue]. */
     var chroma: Float = 0f
         private set
+
+    /** The chroma set on the square or by [show], which [hue]'s gamut may cut. */
+    private var wanted = 0f
+
+    /** True while the up and down keys step lightness instead of moving the focus on. */
+    var adjusting = false
+        private set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+            sendStateChanged()
+        }
 
     /** The point's color. */
     val color: Int get() = PickerColors.fromOklch(lightness, chroma, hue)
@@ -98,17 +111,17 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
         val lch = PickerColors.toOklch(c)
         if (lch[1] >= HUE_KEPT_BELOW) hue = lch[2]
         lightness = lch[0].coerceIn(0f, 1f)
-        chroma = lch[1].coerceAtMost(PickerColors.maxChroma(lightness, hue))
+        wanted = lch[1]
+        chroma = wanted.coerceAtMost(PickerColors.maxChroma(lightness, hue))
         invalidate()
         sendStateChanged()
     }
 
-    /** "Lightness 52 %, chroma 0.12". */
-    fun stateText(): String = context.getString(
-        R.string.color_picker_tone_state,
-        (lightness * 100).roundToInt(),
-        Locales.decimal(resources, chroma.toDouble(), 2, fixed = true)
-    )
+    /** "Lightness 52%, chroma 0.12", and what the up and down keys do while [adjusting]. */
+    fun stateText(): String {
+        val state = context.getString(R.string.color_picker_tone_state, (lightness * 100).roundToInt(), Locales.decimal(resources, chroma.toDouble(), 2, fixed = true))
+        return if (adjusting) context.getString(R.string.color_picker_tone_adjusting, state) else state
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = resolveSize(dp(DEFAULT_DP).roundToInt(), widthMeasureSpec)
@@ -153,6 +166,7 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
         if (isFocused) {
             ring.color = focusColor
             canvas.drawCircle(x, y, dp(THUMB_DP / 2 + RING_DP), ring)
+            if (adjusting) canvas.drawCircle(x, y, dp(THUMB_DP / 2 + RING_DP * 3), ring)
         }
     }
 
@@ -202,6 +216,7 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     private fun set(l: Float, c: Float): Boolean {
+        wanted = c
         if (l == lightness && c == chroma) return false
         lightness = l
         chroma = c
@@ -225,13 +240,17 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (isEnabled) {
             val moved = when (keyCode) {
-                KeyEvent.KEYCODE_DPAD_UP -> step(KEY_STEP, 0f)
-                KeyEvent.KEYCODE_DPAD_DOWN -> step(-KEY_STEP, 0f)
+                KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_DPAD_CENTER -> {
+                    if (event.repeatCount == 0) adjusting = !adjusting
+                    true
+                }
+                KeyEvent.KEYCODE_DPAD_UP -> adjusting && step(KEY_STEP, 0f)
+                KeyEvent.KEYCODE_DPAD_DOWN -> adjusting && step(-KEY_STEP, 0f)
                 KeyEvent.KEYCODE_DPAD_RIGHT -> step(0f, KEY_STEP)
                 KeyEvent.KEYCODE_DPAD_LEFT -> step(0f, -KEY_STEP)
                 else -> null
             }
-            // At an edge the key moves focus on.
+            // A key that steps nothing, as at an edge, moves the focus on.
             if (moved == true) return true
         }
         return super.onKeyDown(keyCode, event)
@@ -239,6 +258,7 @@ class ToneSquareView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
         super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+        adjusting = false
         invalidate()
     }
 

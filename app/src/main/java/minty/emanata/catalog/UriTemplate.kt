@@ -7,7 +7,7 @@ import okhttp3.HttpUrl
  * and of RFC 6570 `{?a,b}` and `{&a,b}` for a query. Variables without a value are left out.
  */
 object UriTemplate {
-    private val PART = Regex("\\{([?&]?)([^{}]*)\\}")
+    private val PART = Regex("\\{([?&]?)([^\\{\\}]*)\\}")
 
     /** [template] with each variable [values] names in place, percent-encoded. */
     fun fill(template: String, values: Map<String, String>): String {

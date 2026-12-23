@@ -3,9 +3,11 @@ package minty.emanata.catalog
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.catalog.CatalogShare.Companion.path
+import minty.emanata.data.BookFactsCache
 import minty.emanata.data.BookIds
 import minty.emanata.data.Presence
 import minty.emanata.data.PresenceCheck
+import minty.emanata.data.ReadingDirection
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.FakeWeb
 import minty.emanata.net.NetPolicy
@@ -15,6 +17,7 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.net.Share
+import minty.emanata.reader.BookDirection
 import minty.emanata.reader.BookFactsReader
 import minty.emanata.reader.ExtractingReader
 import minty.emanata.reader.Fixtures
@@ -519,10 +522,34 @@ class CatalogFsTest {
     @Test
     fun factsComeFromTheListAlone() {
         keep(CatalogBook("a.pdf", "A", "a", url("/a.pdf"), pages = BookPages.Zip(url("/z"), -1, 24)), CatalogBook("b.pdf", "B", "b", url("/b.pdf")))
-        assertEquals(24, BookFactsReader.read(remote("a.pdf"), "UTF-8", cacheDir).pages)
+        assertEquals(24 to true, BookFactsReader.read(remote("a.pdf"), "UTF-8", cacheDir).let { it.pages to it.listed })
         assertThrows(IOException::class.java) { BookFactsReader.read(remote("b.pdf"), "UTF-8", cacheDir) }
         assertNull(PageSources.pageKeys(remote("a.pdf"), "UTF-8", cacheDir))
         assertEquals(emptyList<Any>(), web.asked)
+    }
+
+    @Test
+    fun whatAListTellsOfABookNeverStandsForItsCopy() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        BookFactsCache.reset()
+        val info = "<ComicInfo><Year>1999</Year><Manga>YesAndRightToLeft</Manga></ComicInfo>".toByteArray()
+        val bytes = Fixtures.zipBytes(entry("ComicInfo.xml", info), entry("1.jpg", image(1)), entry("2.jpg", image(2)))
+        web.file("books.example", "/a.cbz", bytes)
+        keep(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), pages = each))
+        val copy = File(tmp.root, "a.cbz").apply { writeBytes(bytes) }
+        val id = BookIds.of(remote("a.cbz"))
+        assertEquals(id, BookIds.of(copy))
+        val facts = BookFactsCache(context)
+        facts.put(id, BookFactsReader.read(remote("a.cbz"), "UTF-8", cacheDir))
+        assertEquals(4, facts.listed(id)!!.pages)
+        assertNull("the copy is still to be read", facts.get(id))
+        PageSources.open(copy, "UTF-8", cacheDir).use {
+            assertEquals(ReadingDirection.RTL, BookDirection.fromContents(copy, it, facts = facts.get(id)).detected?.direction)
+        }
+        // Read, the copy tells of both.
+        facts.put(id, BookFactsReader.read(copy, "UTF-8", cacheDir))
+        facts.put(id, BookFactsReader.read(remote("a.cbz"), "UTF-8", cacheDir))
+        for (known in listOf(facts.get(id)!!, facts.listed(id)!!)) assertEquals(1999 to 2, known.year to known.pages)
     }
 
     @Test

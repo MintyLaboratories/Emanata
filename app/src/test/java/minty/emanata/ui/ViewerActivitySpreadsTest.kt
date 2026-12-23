@@ -341,12 +341,15 @@ class ViewerActivitySpreadsTest {
         idleUntil("the book open") { controller.get().findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
         ReaderSheet(controller.get()).tap(R.id.sheet_first_alone).dialog.dismiss()
         RuntimeEnvironment.setQualifiers("land")
-        controller.recreate()
-        val viewer = controller.get()
-        idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
-        assertEquals("[1 2][3 4][5 6][7 8]", viewer.screens())
-        assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
-        RuntimeEnvironment.setQualifiers("port")
+        try {
+            controller.recreate()
+            val viewer = controller.get()
+            idleUntil("the book open") { viewer.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE }
+            assertEquals("[1 2][3 4][5 6][7 8]", viewer.screens())
+            assertFalse(ReaderSheet(viewer).view<MaterialSwitch>(R.id.sheet_first_alone).isChecked)
+        } finally {
+            RuntimeEnvironment.setQualifiers("port")
+        }
     }
 
     @Test

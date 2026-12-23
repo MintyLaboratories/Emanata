@@ -28,8 +28,10 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
 import java.net.Socket
 import java.net.SocketAddress
+import java.net.URI
 import java.util.concurrent.TimeUnit
 import javax.net.SocketFactory
 
@@ -123,7 +125,9 @@ class SiteIconsTest {
         pages["/favicon.ico"] = image("fav")
         pages["/"] = "<link rel=icon href=/a.png>".toByteArray()
         assertTrue(SiteIcons.wanted(dir, origin, ddg = false))
-        assertArrayEquals(image("fav"), SiteIcons.fetch(dir, origin, ddg = true, decodes))
+        var decoded = 0
+        assertArrayEquals(image("fav"), SiteIcons.fetch(dir, origin, ddg = true, decodes = { decoded++; decodes(it) }))
+        assertEquals("decoded once", 1, decoded)
         assertEquals(listOf("/favicon.ico"), asked)
         assertArrayEquals(image("fav"), SiteIcons.kept(dir, origin))
         assertFalse(SiteIcons.wanted(dir, origin, ddg = true))
@@ -169,6 +173,26 @@ class SiteIconsTest {
         val at = note.lastModified()
         assertFalse(SiteIcons.wanted(dir, origin, ddg = true, now = at + SiteIcons.RETRY_MS - 1))
         assertTrue(SiteIcons.wanted(dir, origin, ddg = true, now = at + SiteIcons.RETRY_MS))
+    }
+
+    @Test
+    fun aKeptIconIsAskedForAgainAfterThreeMonthsAndStaysUntilAnotherIsFound() {
+        pages["/favicon.ico"] = image("old")
+        assertArrayEquals(image("old"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        val at = dir.listFiles()!!.single().lastModified()
+        assertFalse(SiteIcons.wanted(dir, origin, ddg = true, now = at + SiteIcons.REFRESH_MS - 1))
+        assertTrue(SiteIcons.wanted(dir, origin, ddg = true, now = at + SiteIcons.REFRESH_MS))
+        // None found now: the old one stays, for as long again.
+        pages.clear()
+        assertNull(SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertArrayEquals(image("old"), SiteIcons.kept(dir, origin))
+        val noted = dir.listFiles()!!.single { it.name.endsWith(".none") }.lastModified()
+        assertFalse(SiteIcons.wanted(dir, origin, ddg = true, now = noted + SiteIcons.REFRESH_MS - 1))
+        assertTrue(SiteIcons.wanted(dir, origin, ddg = true, now = noted + SiteIcons.REFRESH_MS))
+        pages["/favicon.ico"] = image("new")
+        assertArrayEquals(image("new"), SiteIcons.fetch(dir, origin, ddg = false, decodes))
+        assertArrayEquals(image("new"), SiteIcons.kept(dir, origin))
+        assertEquals("the icon alone, no note", 1, dir.listFiles()!!.size)
     }
 
     @Test
@@ -441,7 +465,23 @@ class SiteIconsTest {
     }
 
     @Test
-    fun throughAProxyTheProxyIsReachedAndNothingIsFiltered() {
+    fun throughAProxyTheProxyIsReachedAndNothingIsFiltered() = throughAProxy { port ->
+        proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.lan", port)))
+    }
+
+    @Test
+    fun aLinkedHostsOwnProxyIsReachedToo() = throughAProxy { port ->
+        // As a proxy script may pick them: one proxy for the site, another for the host of its icon.
+        proxySelector(object : ProxySelector() {
+            override fun select(uri: URI) =
+                listOf(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(if (uri.host == HOST) "proxy.lan" else "Proxy2.lan", port)))
+
+            override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = Unit
+        })
+    }
+
+    /** Fetches an icon on another host than its site's through a proxy on this machine, at the port [set] gets. */
+    private fun throughAProxy(set: OkHttpClient.Builder.(port: Int) -> OkHttpClient.Builder) {
         // The proxy is in the user's network (loopback); the app connects to it, never to the sites.
         WebGuard.ownAddress = ownAddress
         val proxy = MockWebServer()
@@ -455,7 +495,7 @@ class SiteIconsTest {
         proxy.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), true)
         proxy.start()
         try {
-            SiteIcons.client = { testClient().proxy(Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("proxy.lan", proxy.port))).build() }
+            SiteIcons.client = { testClient().set(proxy.port).build() }
             pages["/"] = "<link rel=icon href=https://cdn.example/c.png>".toByteArray()
             pages["/c.png"] = image("cdn")
             // The linked icon, on another name, came through the proxy. (Under load the test server's

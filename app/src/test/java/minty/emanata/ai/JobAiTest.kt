@@ -5,10 +5,14 @@ import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.compact.PageWork
+import minty.emanata.compact.UpscaleWork
+import minty.emanata.compact.UpscaledPages
 import minty.emanata.data.Prefs
 import minty.emanata.files.FileWork
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Target
+import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.awaitUntil
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -51,6 +55,18 @@ class JobAiTest {
     private val turns = AiTurns(clock = now::get)
     private var stop: Fallback? = null
     private var saving = false
+    private var measuring = false
+
+    /** The memory a model of the job's may take now, and the most it ever may. */
+    private var memory = Long.MAX_VALUE
+    private var most = Long.MAX_VALUE
+
+    /** The reader's own heat, and whether the job's model fails on pages of the book's size. */
+    private var readerStop: Fallback? = null
+    private var fails = false
+
+    /** The bytes a model's run holds per input pixel; 0: not counted. */
+    private var heavy = 0L
 
     /** What each side's models did, in order: `job opens`, `reader runs`... once each in a row. */
     private val log = Collections.synchronizedList(ArrayList<String>())
@@ -66,7 +82,7 @@ class JobAiTest {
         override fun open(files: ModelFiles, gpu: Boolean, threads: Int, fp16: Boolean): TileModel? {
             if (gpu) return null
             say("$who opens")
-            val inner = FakeModel(onGpu = false, onClose = { say("$who closes") })
+            val inner = FakeModel(onGpu = false, bytesPerPixel = heavy, onClose = { say("$who closes") })
             var tiles = 0
             return object : TileModel by inner {
                 override fun run(src: Bitmap, input: Box, dst: Bitmap?, crop: Box?, dx: Int, dy: Int): Dims? {
@@ -74,6 +90,7 @@ class JobAiTest {
                     if (dst != null && dst.height == 2 * PAGE_H) {
                         say("$who runs")
                         onTile(who, tiles++)
+                        if (fails) return null
                     }
                     return inner.run(src, input, dst, crop, dx, dy)
                 }
@@ -95,10 +112,10 @@ class JobAiTest {
             RandomAccessFile(File(models.dir(upscale), f.name), "rw").use { it.setLength(f.bytes) }
             File(models.dir(upscale), f.name + ModelStore.STAMP).writeText(f.sha256)
         }
-        reader = ReaderAi(prefs, { null }, models, store(), runtime("reader"), { null }, {}, threads = 2, turns = turns)
+        reader = ReaderAi(prefs, { null }, models, store(), runtime("reader"), { readerStop }, {}, threads = 2, turns = turns)
         val thread = OneThread("test-job")
-        val ai = ReaderAi(prefs, { null }, models, store(), runtime("job"), { stop }, {}, threads = 2, thread = { thread.later(it) })
-        job = JobAi(ai, thread, turns, { stop }, { saving })
+        val ai = ReaderAi(prefs, { null }, models, store(), runtime("job"), { stop }, {}, threads = 2, thread = { thread.later(it) }, memory = { memory }, mostMemory = { most })
+        job = JobAi(ai, thread, turns, { stop }, { saving }) { measuring }
     }
 
     @After
@@ -156,6 +173,8 @@ class JobAiTest {
         assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
         assertEquals("reader runs", log.last())
         now.addAndGet(AiTurns.QUIET_MS)
+        assertEquals("longer, a page just thrown away", FileWork.Pause.READER, job.waitsFor())
+        now.addAndGet(AiTurns.QUIET_MS)
         assertNull(job.waitsFor())
         val made = job.upscale(file, chain) { false } as Upscaled.Made
         assertEquals(2 * PAGE_W, made.bitmap.width)
@@ -211,6 +230,126 @@ class JobAiTest {
         turns.unwatch(motion)
         touched.set(true)
         assertFalse("watched no more", turns.moving)
+    }
+
+    @Test
+    fun pagesThrownAwayForASteadyReaderMakeTheJobWaitLongerUntilOneIsFinished() {
+        fun quiet(): Long {
+            turns.began { false }
+            turns.ended()
+            val from = now.get()
+            while (turns.readerFirst) now.addAndGet(1_000)
+            return now.get() - from
+        }
+        val base = AiTurns.QUIET_MS
+        assertEquals(base, quiet())
+        val waits = List(5) {
+            // Thrown away by a page of the reader's, midway.
+            onTile = { who, tile -> if (who == "job" && tile == 1) thread { turns.began { true } }.join() }
+            assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+            turns.ended()
+            quiet()
+        }
+        assertEquals(listOf(2 * base, 4 * base, AiTurns.MAX_QUIET_MS, AiTurns.MAX_QUIET_MS, AiTurns.MAX_QUIET_MS), waits)
+        onTile = { _, _ -> }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Made)
+        assertEquals("from the start again", base, quiet())
+    }
+
+    @Test
+    fun aReadersPageStoppedByHeatGoesFirstOnceItHasCooled() {
+        fun hot(what: String) {
+            assertTrue(what, read() is AiOutcome.Later)
+            assertTrue("its slowness may be the job's doing: $what", reader.heldBack())
+            readerStop = null
+            // Cool again, and the reader's queue not back yet from its longest back-off.
+            now.addAndGet(AiQueue.MAX_BACKOFF_MS)
+            assertEquals(what, FileWork.Pause.READER, job.waitsFor())
+            assertTrue(what, job.upscale(file, chain) { false } is Upscaled.Paused)
+        }
+        readerStop = Fallback.PAUSED
+        hot("before its models open")
+        onTile = { who, tile -> if (who == "reader" && tile == 1) readerStop = Fallback.PAUSED }
+        hot("midway")
+        onTile = { _, _ -> }
+        readerStop = Fallback.PAUSED
+        assertTrue(read() is AiOutcome.Later)
+        readerStop = null
+        assertTrue(read() is AiOutcome.Done)
+        assertFalse(reader.heldBack())
+        now.addAndGet(AiTurns.QUIET_MS)
+        assertNull("as after any page", job.waitsFor())
+        // Never tried again, its book closed: not waited for without end.
+        readerStop = Fallback.PAUSED
+        assertTrue(read() is AiOutcome.Later)
+        now.addAndGet(2 * AiQueue.MAX_BACKOFF_MS)
+        assertNull(job.waitsFor())
+        // With no job under way, heat is the chain's own.
+        job.close()
+        assertTrue(read() is AiOutcome.Later)
+        assertFalse(reader.heldBack())
+    }
+
+    @Test
+    fun aCalibrationStopsThePageAndIsWaitedOut() {
+        onTile = { _, tile -> if (tile == 1) measuring = true }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+        assertEquals("nothing of it left to skew timings", "job closes", log.last())
+        assertEquals(FileWork.Pause.CALIBRATION, job.waitsFor())
+        log.clear()
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+        assertTrue(log.isEmpty())
+        measuring = false
+        assertNull(job.waitsFor())
+        onTile = { _, _ -> }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Made)
+    }
+
+    @Test
+    fun aModelShortOfMemoryIsNeverGivenUpUnlessTheDeviceHasTooLittle() {
+        memory = 0
+        var time = 0L
+        val waits = ArrayList<FileWork.Pause?>()
+        val work = UpscaleWork(job, FakeJxl(), UpscaledPages(tmp.newFolder()), chain, paused = { waits += it }, clock = { time }, sleep = {
+            time += it
+            if (time > 60 * 60_000) memory = most
+        })
+        assertEquals("jxl", work.make(file).ext)
+        assertTrue("an hour of it: $time", time > 60 * 60_000 && waits.size > 20)
+        assertEquals(setOf(FileWork.Pause.MEMORY, null), waits.toSet())
+        job.letGo()
+        // Short now, and it needs more than there ever is.
+        memory = 0
+        most = 1
+        assertEquals(Fallback.UNOPENED, (job.upscale(file, chain) { false } as Upscaled.Failed).why)
+    }
+
+    @Test
+    fun aModelRefusedWithAllMemoryFreeIsNotWaitedFor() {
+        // Its smallest tile passes what a tile may take, not what a model may.
+        heavy = 80L shl 10
+        memory = 1L shl 30
+        most = 1L shl 30
+        assertEquals(Fallback.UNOPENED, (job.upscale(file, chain) { false } as Upscaled.Failed).why)
+    }
+
+    @Test
+    fun aPageTheModelFailsOnIsToldFromAModelThatNoLongerWorks() {
+        var time = 0L
+        fun work() = UpscaleWork(job, FakeJxl(), UpscaledPages(tmp.newFolder()), chain, clock = { time }, sleep = { time += it })
+        fails = true
+        assertTrue("the plain page tried in its place is made", assertThrows(PageWork.Unconverted::class.java) { work().make(file) }.broken)
+        fails = false
+        assertEquals("jxl", work().make(file).ext)
+    }
+
+    @Test
+    fun aJobsPagesTeachTheReaderNoPageTime() {
+        val times = PageTimes.of(context).apply { clear() }
+        val ai = ReaderAi.forJob(context, { null }) { it.run() }
+        assertTrue(ai.learn(upscale, 1_500_000, RunStats(1, 1, longArrayOf(60_000), 60_000)))
+        assertNull("it may work with the app away, several times slower", times.pageMs(upscale))
+        ai.close()
     }
 
     @Test

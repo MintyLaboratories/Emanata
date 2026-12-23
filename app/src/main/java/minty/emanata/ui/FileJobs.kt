@@ -174,9 +174,9 @@ internal class FileJobs(
         return if (same(chosen.getOrNull(), now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
     }
 
-    /** True when [was] and [now] look like the same item, unchanged. */
+    /** True when [was] and [now] look like the same item, unchanged; a size not known then may be now. */
     private fun same(was: Node?, now: Node?): Boolean =
-        was != null && now != null && was.isDirectory == now.isDirectory && was.size == now.size && was.modified == now.modified
+        was != null && now != null && was.isDirectory == now.isDirectory && (was.size == now.size || was.size < 0) && was.modified == now.modified
 
     /**
      * [plan] as things are now in [targetDir], whose names [taken] (lowercase) holds once
@@ -362,9 +362,23 @@ internal class FileJobs(
         book.fresh()?.let { BookIds.ofCopy(book, it.size, it.modified, copy) }
         val ref = BookRef(id, copy.path)
         if (old == null || old == id || !library.hasData(old)) return library.seen(ref)
-        val pages = runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0)
-        val count = pages.takeIf { it > 0 } ?: listed.takeIf { it > 0 } ?: return
-        library.carryOver(old, ref, IntArray(maxOf(count, listed)) { if (it < count) it else -1 }, count, merge = true)
+        carryOnline(old, ref, listed) { runCatching { PageSources.open(copy, prefs.charset, app.cacheDir).use { it.pageCount } }.getOrDefault(0) }
+    }
+
+    /**
+     * Hands catalog book [book], opened with [count] pages and the ID [id] of its own file, what was
+     * kept for it under the ID standing for it ([BookIds.standIn]) while that file was refused. Blocking.
+     */
+    fun fileReadable(book: RemoteFile, id: BookId, count: Int) {
+        val old = BookIds.standIn(book)
+        if (old == null || old == id || !library.hasData(old)) return
+        carryOnline(old, BookRef(id, book.path), Remotes.pageCount(book.path)) { count }
+    }
+
+    /** Hands [to], which has the pages [count] tells (0: not known), what was kept for the same book read online as [old], of [listed] pages: page by page, joining what it had. */
+    private fun carryOnline(old: BookId, to: BookRef, listed: Int, count: () -> Int) {
+        val pages = count().takeIf { it > 0 } ?: listed.takeIf { it > 0 } ?: return
+        library.carryOver(old, to, IntArray(maxOf(pages, listed)) { if (it < pages) it else -1 }, pages, merge = true)
     }
 
     /** What a rebuild makes of each book, the operation it runs as, the word naming a new file beside it, the mark it leaves, and its action as rates know it. */
@@ -404,7 +418,8 @@ internal class FileJobs(
      * every page through its book's models at their full output size ([UpscaleWork]), into
      * `<name> (upscaled).cbz` beside the book, or [inPlace]. Pages finished are kept until their
      * book is in place, so a run stopped goes on from there when asked again; a page not
-     * enlarged stays byte for byte and is named ([FileWork.Summary.failed]). A book already
+     * enlarged stays byte for byte and is named ([FileWork.Summary.failed]). Where the models or
+     * the encoder failed on some ([FileWork.Summary.broken]), the original stays also [inPlace]. A book already
      * upscaled is left as it is, as is one on a share. One open in the reader is worked on all
      * the same, and waited for before the new file takes its place. The new book starts without AI.
      * Then the folders of loose images [folders] names, [chosenFolders] being what was at each,
@@ -626,11 +641,13 @@ internal class FileJobs(
         val onDevice = ArrayList<String>()
         var instead = 0
         val originalsKept = ArrayList<String>()
+        val broken = LinkedHashMap<String, List<String>>()
+        val stopped = ArrayList<Exception>()
         var failure: Exception? = null
         fun summary() = FileWork.Summary(
             saved, unchanged, reencoded, failedPages, nested, already = already, infoKept = infoKept,
             onDevice = rebuilder.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) },
-            originalsKept = originalsKept
+            originalsKept = originalsKept, broken = broken, stopped = stopped
         )
         try {
             for ((i, path) in paths.withIndex()) {
@@ -663,6 +680,7 @@ internal class FileJobs(
                             unchanged++
                             if (result.why == Compactor.Why.NESTED) nested++
                             if (result.failed.isNotEmpty()) failedPages[name] = result.failed
+                            if (result.broken.isNotEmpty()) broken[name] = result.broken
                         }
                         is Compactor.Result.Rebuilt -> {
                             val new = made.path ?: result.file.absolutePath
@@ -675,6 +693,7 @@ internal class FileJobs(
                             if (made.originalKept) originalsKept += name
                             if (result.reencoded.isNotEmpty()) reencoded[newName] = result.reencoded
                             if (result.failed.isNotEmpty()) failedPages[newName] = result.failed
+                            if (result.broken.isNotEmpty()) broken[newName] = result.broken
                             if (result.infoKept) infoKept += newName
                         }
                     }
@@ -687,6 +706,7 @@ internal class FileJobs(
                     down.heard(e.why, path)
                 } catch (e: Compactor.Stop) {
                     if (failure == null) failure = e.why
+                    if (e.why is UpscaleStopped) stopped += e.why
                 } catch (e: Exception) {
                     if (failure == null) failure = e
                     down.heard(e, path)
@@ -777,10 +797,12 @@ internal class FileJobs(
 
         /** Starts on the book, or the folder of loose images, at [path], its new file going into [dir]: what makes its pages. */
         fun begin(path: String, dir: File): (ByteArray) -> PageWork.Made? {
-            val chain = upscale.chains[path] ?: throw UpscaleStopped(UpscaleStopped.Why.MODEL_MISSING)
-            if (!chain.enlarges) throw UpscaleStopped(UpscaleStopped.Why.NO_UPSCALER)
+            val name = File(path).name
+            fun stop(why: UpscaleStopped.Why): Nothing = throw Compactor.Stop(UpscaleStopped(why, name))
+            val chain = upscale.chains[path] ?: stop(UpscaleStopped.Why.MODEL_MISSING)
+            if (!chain.enlarges) stop(UpscaleStopped.Why.NO_UPSCALER)
             this.path = path
-            tryFile(dir, File(path).name)
+            tryFile(dir, name)
             was = DeviceSpace.stat(path)
             growth = chain.scale
             val estimate = upscales.estimate(chain, upscale.quality, upscale.effort)
@@ -794,7 +816,8 @@ internal class FileJobs(
                 made = { page, file, took ->
                     kept?.pageMade()
                     runCatching { Decoders.size(page) }.getOrNull()?.let { estimate.learn(it[0], it[1], page.size.toLong(), file.size.toLong(), took) }
-                }
+                },
+                book = name
             )
             this.work = work
             return work::make
@@ -823,10 +846,10 @@ internal class FileJobs(
             }
         }
 
-        /** The new file of the current book took its place, or it needs none: its pages are kept no longer. */
-        fun placed() {
+        /** The new file of the current book took its place, or it needs none: its pages are kept no longer, unless some are [broken] and asking again is to make those alone. */
+        fun placed(broken: List<String>) {
             kept?.done(path)
-            work?.let { finished.forget(it.keys) }
+            if (broken.isEmpty()) work?.let { finished.forget(it.keys) }
             ConvertRates.save(app)
         }
 
@@ -851,13 +874,18 @@ internal class FileJobs(
         /**
          * Runs [place], which puts the new file where [result] says, once the reader has [book]
          * closed, keeping it from opening meanwhile. In place it never goes over a book that
-         * changed since its pages were read, nor where one went, nor anywhere over a file come since.
+         * changed since its pages were read, nor where one went, nor anywhere over a file come since;
+         * and where pages are broken ([Compactor.Result.Rebuilt.broken]) it goes beside the book,
+         * which stays for another try.
          */
         fun place(book: File, result: Compactor.Result.Rebuilt, place: () -> Unit) =
             whenClosed({ OpenBooks.isOpen(book.path) }, { OpenBooks.unlessOpen(book.path, it) }) {
                 val now = DeviceSpace.stat(book.path)
                 if (inPlace && !same(was, now)) throw FileProblem(if (now == null) FileProblem.Kind.GONE else FileProblem.Kind.ALTERED, book.name)
-                if (result.file != book && result.file.exists()) result.file = beside(book)
+                if (inPlace && result.broken.isNotEmpty()) {
+                    result.removed = null
+                    result.file = beside(book)
+                } else if (result.file != book && result.file.exists()) result.file = beside(book)
                 place()
             }
 
@@ -968,7 +996,7 @@ internal class FileJobs(
                 if (upscaling != null) upscaling.place(book, result, ::put) else OpenBooks.unlessOpen(path, ::put)
             }
             val result = run(book, path, id, placer = placer, report = p::report)
-            upscaling?.placed()
+            upscaling?.placed((result as? Compactor.Result.Rebuilt)?.broken.orEmpty())
             return Made(result, gone = (result as? Compactor.Result.Rebuilt)?.removed?.absolutePath)
         }
 
@@ -1155,6 +1183,8 @@ internal class FileJobs(
         val failedPages = LinkedHashMap<String, List<String>>()
         val keptBoth = ArrayList<String>()
         val infoKept = ArrayList<String>()
+        val broken = LinkedHashMap<String, List<String>>()
+        val stopped = ArrayList<Exception>()
         var failure: Exception? = null
         // Compacted as Compact would: not offered Compact again.
         val marks = listOfNotNull(OutputMarks.Operation.PACK, OutputMarks.Operation.COMPACT.takeIf { compacted }, OutputMarks.Operation.UPSCALE.takeIf { upscaling != null })
@@ -1171,7 +1201,8 @@ internal class FileJobs(
         val foldersKept = ArrayList<String>()
         fun summary() = FileWork.Summary(
             saved, unchanged, failed = failedPages, keptBoth = keptBoth, infoKept = infoKept,
-            onDevice = shares.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) }, originalsKept = foldersKept
+            onDevice = shares.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) }, originalsKept = foldersKept,
+            broken = broken, stopped = stopped
         )
         try {
             for ((i, plan) in plans.withIndex()) {
@@ -1227,12 +1258,15 @@ internal class FileJobs(
                     val beside: (() -> File)? = if (upscaling != null && plan.keepFolder) ({ upscaling.beside(File(parent, "${dir.name}.cbz")) }) else null
                     val (target, replace) = beside?.let { it() to false } ?: packTarget(plan, parent)
                     var removed = false
+                    // Also one with broken images: it stays for another try.
+                    var keep = plan.keepFolder
                     val placer = Compactor.Placer { result, part, swap ->
+                        keep = keep || result.broken.isNotEmpty()
                         // Images with copies elsewhere keep their favorites and bookmarks there.
                         val shared = BookIds.elsewhere(ids.filterNotNull().toSet(), plan.folder).keys
                         fun put() {
                             // Images took hours: a folder goes only as it was read.
-                            if (upscaling != null && !plan.keepFolder && !holds(dir, files, stats, plan.unusualToo)) throw FileProblem(FileProblem.Kind.ALTERED, dir.name)
+                            if (upscaling != null && !keep && !holds(dir, files, stats, plan.unusualToo)) throw FileProblem(FileProblem.Kind.ALTERED, dir.name)
                             OpenBooks.unlessOpen(target.absolutePath) {
                                 val newId = BookIds.peek(part)
                                 // Over only the file the user chose to replace; never over one put there since.
@@ -1251,7 +1285,7 @@ internal class FileJobs(
                                     result.moves.getOrNull(k)?.takeIf { it in byPage.indices }?.let { byPage[it] = ref }
                                 }
                                 val book = BookRef(newId, result.file.absolutePath)
-                                library.carryFolder(plan.folder, byPage.toList(), book, result.pageCount, shared, keep = plan.keepFolder)
+                                library.carryFolder(plan.folder, byPage.toList(), book, result.pageCount, shared, keep = keep)
                                 if (upscaling != null) {
                                     library.setAiPicks(book, AiPicks.NONE)
                                     keepPages(newId, result)
@@ -1262,7 +1296,7 @@ internal class FileJobs(
                         if (upscaling == null) OpenBooks.unlessOpenIn(plan.folder, ::put)
                         else upscaling.whenClosed({ OpenBooks.isOpenIn(plan.folder) }, { OpenBooks.unlessOpenIn(plan.folder, it) }, ::put)
                         // Past the reader's wait: the folder holds nothing the library still needs.
-                        if (!plan.keepFolder) removed = removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
+                        if (!keep) removed = removeFolder(dir, files, stats, contents.unusual.toSet(), unusualFiles)
                     }
                     val meter = if (upscaling == null) BookMeter(rates, op, ConvertRates.location(plan.folder), Container.FOLDER) else null
                     val request = Compactor.Request(
@@ -1283,21 +1317,23 @@ internal class FileJobs(
                             if (upscaling == null) throw IOException("Not packed: ${dir.name}")
                             unchanged++
                             if (made.failed.isNotEmpty()) failedPages[dir.name] = made.failed
+                            if (made.broken.isNotEmpty()) broken[dir.name] = made.broken
                             continue
                         }
                     }
-                    upscaling?.placed()
+                    upscaling?.placed(result.broken)
                     meter?.book(stats.sumOf { it.first }, (System.nanoTime() - began) / 1e9)
                     if (upscaling == null && result.file.name != plan.name) keptBoth += result.file.name
                     done++
                     saved += result.before - result.after
                     last = result.file.absolutePath
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed
+                    if (result.broken.isNotEmpty()) broken[result.file.name] = result.broken
                     if (result.infoKept) infoKept += result.file.name
                     if (removed) {
                         forget(plan.folder)
                         gone += plan.folder
-                    } else if (!plan.keepFolder && failure == null) {
+                    } else if (!keep && failure == null) {
                         failure = IOException("Could not remove ${dir.name}")
                     }
                 } catch (e: CancellationException) {
@@ -1309,6 +1345,7 @@ internal class FileJobs(
                     down.heard(e.why, plan.folder)
                 } catch (e: Compactor.Stop) {
                     if (failure == null) failure = e.why
+                    if (e.why is UpscaleStopped) stopped += e.why
                 } catch (e: Exception) {
                     if (failure == null) failure = e
                     down.heard(e, plan.folder)

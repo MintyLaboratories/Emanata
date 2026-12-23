@@ -2,11 +2,13 @@ package minty.emanata.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
+import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -46,6 +48,9 @@ class BackgroundDrawable(
     /** The rendering under way; tests wait for it. */
     internal var job: Job? = null
         private set
+
+    /** Called when another image shows, or none as it could not be made; also while drawing. */
+    var onShown: () -> Unit = {}
 
     /** The image to show; null for the plain [base] color. Set again, one that could not be made is tried again. */
     var background: ThemeBackground? = null
@@ -92,6 +97,7 @@ class BackgroundDrawable(
         shownFor = made.takeIf { bitmap != null }
         held = null
         invalidateSelf()
+        onShown()
     }
 
     /** Draws the image from one copy of all of it until [release], so it can follow a gesture ([moved]). */
@@ -125,6 +131,21 @@ class BackgroundDrawable(
         )
     }
 
+    /** The image made for the bounds as they are; one made for others would show out of place. */
+    private fun fitting(): Bitmap? = shown?.takeIf { it.width == bounds.width() && it.height == bounds.height() }
+
+    /** Colors spread evenly over [area] of the bounds; [base] alone while no image shows. */
+    fun colorsIn(area: Rect): List<Int> {
+        val bitmap = fitting() ?: return listOf(base)
+        fun at(from: Int, size: Int, i: Int, end: Int) = (from + (2 * i + 1) * size / (2 * SPREAD)).coerceIn(0, end - 1)
+        return List(SPREAD * SPREAD) {
+            val pixel = bitmap.getPixel(
+                at(area.left - bounds.left, area.width(), it % SPREAD, bitmap.width), at(area.top - bounds.top, area.height(), it / SPREAD, bitmap.height)
+            )
+            ColorUtils.compositeColors(ColorUtils.setAlphaComponent(pixel, Color.alpha(pixel) * paint.alpha / 255), base)
+        }
+    }
+
     override fun draw(canvas: Canvas) {
         val b = background
         val piece = held
@@ -136,8 +157,7 @@ class BackgroundDrawable(
             val place = BackgroundPlacement.of(b, piece.width.toDouble(), piece.height.toDouble(), bounds.width(), bounds.height(), renderer.unit(b.image))
             BackgroundRenderer.draw(canvas, piece.bitmap, piece.width, piece.height, place, b.fit == BackgroundFit.TILE, bounds.width(), bounds.height(), paint)
         } else {
-            // One made for other bounds would show out of place.
-            shown?.takeIf { it.width == bounds.width() && it.height == bounds.height() }?.let { canvas.drawBitmap(it, 0f, 0f, paint) }
+            fitting()?.let { canvas.drawBitmap(it, 0f, 0f, paint) }
         }
         canvas.restoreToCount(save)
     }
@@ -149,6 +169,9 @@ class BackgroundDrawable(
     override fun getOpacity(): Int = PixelFormat.OPAQUE
 
     companion object {
+        /** How many colors [colorsIn] takes along each side. */
+        private const val SPREAD = 12
+
         /** The last screenful made: a screen made again (a new mode, a new theme and back) shows it at once. */
         private var last: SoftReference<Pair<Made, Bitmap>>? = null
     }

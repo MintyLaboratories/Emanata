@@ -139,6 +139,8 @@ class ListActivityFileOpsTest {
 
     private fun AlertDialog.title(): String = findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)!!.text.toString()
 
+    private fun AlertDialog.message(): String? = findViewById<android.widget.TextView>(android.R.id.message)?.text?.toString()
+
     private fun AlertDialog.edit(): EditText = findEdit(window!!.decorView as android.view.ViewGroup)!!
 
     private val launched = ArrayList<ActivityController<ListActivity>>()
@@ -592,7 +594,7 @@ class ListActivityFileOpsTest {
         idleUntil("queued") { launched.last().get().selection.entries.isEmpty() }
         // Beside: asked nothing of unusual files. No libjxl on the JVM: it fails, leaving everything as it was.
         settle()
-        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), ShadowToast.getTextOfLatestToast())
+        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), latest().message())
         assertEquals(1, other.listFiles()!!.size)
     }
 
@@ -608,8 +610,7 @@ class ListActivityFileOpsTest {
         assertEquals(context.getString(R.string.pack_unusual_title), latest().title())
         assertTrue("nothing queued before the answer", FileWork.operations.value.isEmpty())
         latest().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
-        idleUntil("queued and done") { ShadowToast.getTextOfLatestToast() != null }
-        assertEquals(context.getString(R.string.file_failed, "JPEG XL is not available"), ShadowToast.getTextOfLatestToast())
+        idleUntil("queued and done") { latest().message() == context.getString(R.string.file_failed, "JPEG XL is not available") }
         assertEquals(2, other.listFiles()!!.size)
         settle()
     }

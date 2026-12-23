@@ -30,9 +30,9 @@ object ThemeDerivation {
         val darkPalette = preset.palette(true)
         val light = mode(lightPalette, dark = false)
         val dark = mode(darkPalette, dark = true)
-        // Each mode's inverse primary is the other's primary, readable on its inverse surface.
-        light[ThemeRole.INVERSE_PRIMARY] = apart(dark.getValue(ThemeRole.PRIMARY), light.getValue(ThemeRole.INVERSE_SURFACE), UI)
-        dark[ThemeRole.INVERSE_PRIMARY] = apart(light.getValue(ThemeRole.PRIMARY), dark.getValue(ThemeRole.INVERSE_SURFACE), UI)
+        // Each mode's inverse primary is the other's primary, readable as text (a snackbar's action) on its inverse surface.
+        light[ThemeRole.INVERSE_PRIMARY] = apart(dark.getValue(ThemeRole.PRIMARY), light.getValue(ThemeRole.INVERSE_SURFACE), TEXT)
+        dark[ThemeRole.INVERSE_PRIMARY] = apart(light.getValue(ThemeRole.PRIMARY), dark.getValue(ThemeRole.INVERSE_SURFACE), TEXT)
         light += lightPalette.fixed
         dark += darkPalette.fixed
         // The reader is black in both modes: its accent is dark mode's primary in both.
@@ -182,6 +182,7 @@ object ThemeDerivation {
         ThemeRole.ON_SURFACE_VARIANT to ThemeRole.SURFACE_VARIANT,
         ThemeRole.ON_SURFACE_VARIANT to ThemeRole.SURFACE_HIGHEST,
         ThemeRole.INVERSE_ON_SURFACE to ThemeRole.INVERSE_SURFACE,
+        ThemeRole.INVERSE_PRIMARY to ThemeRole.INVERSE_SURFACE,
     ) + listOf(ThemeRole.PRIMARY, ThemeRole.TERTIARY, ThemeRole.ERROR).flatMap { accent ->
         listOf(ThemeRole.SURFACE, ThemeRole.SURFACE_HIGH, ThemeRole.SURFACE_HIGHEST).map { accent to it }
     }
@@ -196,6 +197,5 @@ object ThemeDerivation {
         ThemeRole.FOLDER to ThemeRole.SURFACE_HIGHEST,
         ThemeRole.ARCHIVE to ThemeRole.SURFACE_HIGHEST,
         ThemeRole.PDF to ThemeRole.SURFACE_HIGHEST,
-        ThemeRole.INVERSE_PRIMARY to ThemeRole.INVERSE_SURFACE,
     )
 }

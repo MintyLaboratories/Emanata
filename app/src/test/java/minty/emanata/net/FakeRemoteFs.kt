@@ -239,6 +239,12 @@ class FakeRemoteFs(private val dir: File) : RemoteFs {
         /** The bytes [create] writes at a time. */
         const val WRITE_BYTES = 64 * 1024
 
+        /**
+         * False when [step]'s call [what] only reads: lost once made, it leaves the share, and the
+         * caller, as when lost before it, so tries of every step need lose it once.
+         */
+        fun changes(what: String): Boolean = what.substringBefore(' ') !in setOf("list", "stat", "open")
+
         /** A share named [name] with id [id], as the form would make it. */
         fun share(id: String = "s1", name: String = "Share A") =
             Share(id, name, SharePath("nas.local", SharePath.DEFAULT_PORT, "books", ""), "user", "secret")

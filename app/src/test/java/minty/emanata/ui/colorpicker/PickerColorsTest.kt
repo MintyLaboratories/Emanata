@@ -67,6 +67,17 @@ class PickerColorsTest {
     }
 
     @Test
+    fun theCuspIsWhereEachHueHoldsItsMostChroma() {
+        for (hue in 0 until 360) {
+            // Below 0.2 the gamut's rounding slack lets near-black hold any chroma.
+            val most = (20..99).maxOf { PickerColors.maxChroma(it / 100f, hue.toFloat()) }
+            val cusp = PickerColors.cuspLightness(hue.toFloat())
+            assertEquals("$hue", most, PickerColors.maxChroma(cusp, hue.toFloat()), 1e-6f)
+            assertTrue("$hue at $cusp", cusp >= 0.4f)
+        }
+    }
+
+    @Test
     fun contrastFollowsWcag() {
         val white = PickerColors.pack(255, 255, 255)
         val black = PickerColors.pack(0, 0, 0)

@@ -63,6 +63,17 @@ class LibraryPairingTest {
     }
 
     @Test
+    fun aValueThatIsNeitherOnNorOffFollowsTheSetting() {
+        library.setFirstPageAlone(a, false)
+        val backup = library.exportAll()
+        backup.getJSONObject("first_alone").put(a.id.hex, "maybe").put(b.id.hex, 1).put(c.id.hex, false)
+        library.importAll(backup)
+        assertNull(library.firstPageAlone(a.id))
+        assertNull(library.firstPageAlone(b.id))
+        assertEquals(false, library.firstPageAlone(c.id))
+    }
+
+    @Test
     fun firstPageAloneGoesToARebuiltCopyAndIsForgottenWithTheBook() {
         library.setFirstPageAlone(a, false)
         library.carryOver(a.id, c, intArrayOf(0, 1, 2), 3)

@@ -115,6 +115,12 @@ class TranslationsTest {
     }
 
     @Test
+    fun aTextNotFormattedMayHoldAnyPercent() {
+        val plain = Texts.of("<string name=\"size\" formatted=\"false\">100% is full</string>")
+        assertEquals(emptyList<String>(), TranslationCheck.problems(plain, Texts.of("<string name=\"size\">x 100 % d</string>"), made))
+    }
+
+    @Test
     fun aPluralLackingAFormFails() {
         assertEquals(
             listOf("files: lacks the form \"few\"", "files: lacks the form \"other\""),
@@ -147,7 +153,7 @@ class TranslationsTest {
     @Test
     fun everyPlaceholderOfTheEnglishIsNumbered() {
         val bare = Regex("""%[-#+ 0,(]*\d*(\.\d+)?[a-zA-Z]""")
-        assertEquals(emptyList<String>(), english.all.values.filter { t -> t.forms.values.any { bare.containsMatchIn(it.replace("%%", "")) } }.map { it.name })
+        assertEquals(emptyList<String>(), english.all.values.filter { t -> t.formatted && t.forms.values.any { bare.containsMatchIn(it.replace("%%", "")) } }.map { it.name })
     }
 
     /** A number right before a noun needs a plural; units, "of" and shortened words do not. */

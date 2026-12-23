@@ -118,12 +118,15 @@ data class ThemePreset(
     /** Both modes as stored, a missing one made now: what a copy keeps. */
     fun complete(): ThemePreset = copy(light = palette(false), dark = palette(true))
 
-    /** [key] of mode [dark] set to [color]; the roles fixed from [key] ([ThemePalette.withoutFixed]) go in both modes, as they may refer to each other. */
+    /**
+     * [key] of mode [dark] set to [color]. The roles fixed from [key] go in both modes, as they may refer to
+     * each other. The neutral's go in the edited mode alone; the other keeps all of its own but the reader accent,
+     * which both take from dark mode ([ThemeDerivation.derive]).
+     */
     fun with(dark: Boolean, key: ThemeKey, color: Int): ThemePreset {
         val full = complete()
-        val l = full.light!!.withoutFixed(key)
-        val d = full.dark!!.withoutFixed(key)
-        return copy(light = if (dark) l else l.with(key, color), dark = if (dark) d.with(key, color) else d)
+        fun ThemePalette.edited(here: Boolean) = if (here) with(key, color) else if (key == ThemeKey.NEUTRAL) this else withoutFixed(key)
+        return copy(light = full.light!!.edited(!dark), dark = full.dark!!.edited(dark))
     }
 }
 

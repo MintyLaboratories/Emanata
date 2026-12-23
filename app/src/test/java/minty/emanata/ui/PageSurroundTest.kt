@@ -196,6 +196,24 @@ class PageSurroundTest {
     }
 
     @Test
+    fun theGradientGoesOnPastTheItem() {
+        // As much for a page that fills its item.
+        for (w in listOf(600, 200)) {
+            val (_, surround) = single(page(200, 300, green, Rect(0, 0, 100, 300) to red, Rect(100, 0, 200, 300) to blue), w, 300)
+            val out = Bitmap.createBitmap(w + 40, 340, Bitmap.Config.ARGB_8888)
+            surround.drawBeyond(Canvas(out).apply { translate(20f, 20f) })
+            for (y in listOf(0, 339)) {
+                assertNear("left", red, out.getPixel(0, y), 4)
+                assertNear("right", blue, out.getPixel(w + 39, y), 4)
+                val x = w / 3
+                assertNear("between", surround.colorAt(x - 20f, y - 20f)!!, out.getPixel(x, y), 4)
+            }
+            surround.show(listOf(null), Look.NONE)
+            assertNull(surround.colorAt(0f, 0f))
+        }
+    }
+
+    @Test
     fun theColorsGoThroughThePagesFilterAndAdjustments() {
         val p = page(100, 300, red)
         val (_, surround) = single(p, 600, 300)

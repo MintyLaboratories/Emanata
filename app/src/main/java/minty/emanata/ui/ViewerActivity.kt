@@ -9,6 +9,7 @@ import android.content.pm.ActivityInfo
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Build
 import android.os.Bundle
@@ -331,6 +332,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** Takes the open book's likeness and offers a book it may be a copy of ([noteLikeness]). */
     private var likenessJob: Job? = null
 
+    /** Asks for what follows a catalog's book ([listOn]). */
+    private var listOnJob: Job? = null
+
     /** The open book as the library keeps it ([keptPath]); null while its ID is unknown. */
     private fun book(): BookRef? = bookId?.let { id -> file?.let { BookRef(id, keptPath(id, it)) } }
 
@@ -593,7 +597,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * later, and page decodes. Tests wait for it so no late result lands mid-run.
      */
     internal fun openSettled(): Boolean =
-        listOf(openJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, suggestJob).none { it?.isActive == true } &&
+        listOf(openJob, listOnJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, suggestJob).none { it?.isActive == true } &&
             adapter?.decoding != true
 
     /** True while the open book's scans (sizes, seams, slices) or a page decode run; for benchmarks. */
@@ -676,7 +680,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         setContentView(R.layout.activity_viewer)
         bindViews()
         applied = settings.readerNow()
-        surround = ReaderSurround(this, findViewById(R.id.viewer_root))
+        surround = ReaderSurround(this, findViewById(R.id.viewer_root), pager)
         applySurround()
         loadPrefs()
         // A recreated reader (theme or language change, process death) continues at the book
@@ -711,6 +715,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                     if (rotationAfterSwipe) updateSpreadRotation()
                 }
             }
+
+            override fun onPageScrolled(position: Int, positionOffset: Float, positionOffsetPixels: Int) = surround.follow()
 
             override fun onPageSelected(position: Int) {
                 if (mode != MODE_PAGED) return
@@ -1496,6 +1502,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         tallJob?.cancel()
         resolveLayout()
 
+        listOnJob?.cancel()
         lateDetectionJob?.cancel()
         slicesJob?.cancel()
         // A page carried for another book never lands on this one.
@@ -1528,6 +1535,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 val s = runCatching {
                     val raw = PageSources.open(target, charset, cacheDir, canceled = { !job.isActive }, fetch = fetch)
                     whole = raw
+                    found?.takeIf { target is RemoteFile }?.let { runCatching { FileJobs(applicationContext, library, prefs).fileReadable(target as RemoteFile, it, raw.pageCount) } }
                     hiding((found ?: BookIds.known(target)).also { found = it }, raw)
                 }
                 landing = carried?.let { c -> s.getOrNull()?.let { src -> carriedPage(c, target, readIn, src) } }
@@ -1615,6 +1623,24 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             if (slice && !sliceSettled) detectSlicesLater(target, src, sliceSizes)
             noteLikeness(target, src, found, fresh)
             offerRepack(target, src, found)
+        }
+    }
+
+    /**
+     * Finds what follows [book], opened as [src] and showing, where its catalog's list goes on
+     * after it ([Remotes.listOn]), and offers it.
+     */
+    private fun listOn(book: File, src: PageSource) {
+        if (nextChapter() != null || !Remotes.isCatalog(book.path)) return
+        listOnJob?.cancel()
+        listOnJob = lifecycleScope.launch {
+            val found = withContext(AppDispatchers.io) { if (Remotes.listOn(book.path)) siblingChapters(book) else null } ?: return@launch
+            if (source !== src || file != book) return@launch
+            chapters = found
+            updateChapterButtons()
+            if (endCard.visibility == View.VISIBLE) updateEndCard()
+            invalidateOptionsMenu()
+            prepareStripAhead()
         }
     }
 
@@ -1924,6 +1950,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         suggestFor = null
         // Its buttons act on the book closed here.
         note.dismiss()
+        listOnJob?.cancel()
+        listOnJob = null
         lateDetectionJob?.cancel()
         lateDetectionJob = null
         repackJob?.cancel()
@@ -2278,7 +2306,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         }
     }
 
-    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]), and judges it for a model to suggest. */
+    /** Scans the open book's page sizes and seams once, after its first page shows ([scansReleased]), judges it for a model to suggest, and asks what follows it. */
     private fun startScans() {
         if (scansReleased) return
         scansReleased = true
@@ -2288,6 +2316,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         scanSizes(book, src)
         checkSeams()
         suggestAi(book, src)
+        listOn(book, src)
     }
 
     /** Runs [block] once the next frame is drawn, should [src] still be the book open. */
@@ -2852,6 +2881,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         a.adjustments = adjustments
         a.pageColors = applied.surround == Surround.PAGE
         a.backing = surround.backing
+        a.onAround = surround::follow
         a.spacingPx = spacingPx()
         a.onAiBusy = { aiDot.busy = it }
         a.onAiSample = { chain, finished -> aiSampled(chain, finished) }
@@ -3040,6 +3070,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seek.progress = pageToItem(currentIndex)
         onPageChanged()
         prepareStripAhead()
+        listOn(nextFile, next)
         suggestAi(nextFile, next)
     }
 
@@ -3754,6 +3785,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun applyNight() {
         nightOverlay.visibility = if (nightFilter) View.VISIBLE else View.GONE
+        surround.dim = if (nightFilter) MaterialColors.getColor(nightOverlay, R.attr.colorReaderNightOverlay) else Color.TRANSPARENT
     }
 
     private fun setNight(enabled: Boolean) {

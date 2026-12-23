@@ -73,6 +73,9 @@ class FileWorkServiceTest {
 
     @Test
     fun aPauseThatEndsByItselfKeepsTheDeviceAwakeHoweverLongAndOthersLetItSleep() {
+        val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create()
+        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
+        fun text() = notifications.allNotifications.lastOrNull()?.extras?.getString(android.app.Notification.EXTRA_TEXT)
         val pauses = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<FileWork.Pause>>()
         val id = FileWork.start(FileWork.Kind.COMPACT, "big.cbz") { p ->
             while (true) p.paused(pauses.take().orElse(null) ?: break)
@@ -80,20 +83,17 @@ class FileWorkServiceTest {
             pauses.take()
             FileWork.Outcome.Done(null)
         }
-        val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
-        val notifications = shadowOf(context.getSystemService(android.app.NotificationManager::class.java))
-        fun text() = notifications.allNotifications.last().extras.getString(android.app.Notification.EXTRA_TEXT)!!
-        // The service hears of a pause after the operations tell it: its notification says when.
+        service.startCommand(0, 1)
         fun pause(why: FileWork.Pause?) {
             pauses.put(java.util.Optional.ofNullable(why))
-            idleUntil("the pause shown") {
-                FileWork.operations.value.first { it.id == id }.let { it.running && it.paused == why && text() == FileWorkService.textOf(context, it, FileWork.clock()) }
-            }
+            idleUntil("the pause told") { FileWork.operations.value.first { it.id == id }.let { it.running && it.paused == why } }
+            // The service hears it on the main thread, maybe a little later.
+            idleUntil("the pause shown") { text() == FileWorkService.textOf(context, FileWork.operations.value.first { it.id == id }, 0) }
         }
         fun acquired() = ShadowPowerManager.getLatestWakeLock().let { shadowOf(it).timesHeld }
 
         pause(FileWork.Pause.HEAT)
-        assertTrue(text(), text().endsWith("Paused until the device cools down"))
+        assertTrue(text(), text()!!.endsWith("Paused until the device cools down"))
         assertTrue(ShadowPowerManager.getLatestWakeLock().isHeld)
         // Longer than the lock lasts without progress: taken anew meanwhile.
         val before = acquired()
@@ -110,7 +110,7 @@ class FileWorkServiceTest {
         pause(FileWork.Pause.BOOK_OPEN)
         assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
         pause(FileWork.Pause.SAVER)
-        assertTrue(text(), text().endsWith("Paused while battery saver is on"))
+        assertTrue(text(), text()!!.endsWith("Paused while battery saver is on"))
         assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
         val asleep = acquired()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(FileWorkService.WAKE_MS))
@@ -120,7 +120,7 @@ class FileWorkServiceTest {
         assertEquals("big.cbz", text())
         assertTrue("awake for the work", ShadowPowerManager.getLatestWakeLock().isHeld)
         pauses.put(java.util.Optional.empty())
-        idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+        idleUntil("the service to stop itself") { shadowOf(service.get()).isStoppedBySelf }
         assertFalse(ShadowPowerManager.getLatestWakeLock().isHeld)
     }
 
@@ -140,6 +140,30 @@ class FileWorkServiceTest {
             go.release()
             idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
         }
+    }
+
+    @Test
+    fun aPageThatTakesLongIsUpscaledWithTheDeviceAwake() {
+        fun heldAfter(kind: FileWork.Kind, ms: Long): Boolean {
+            FileWork.reset()
+            val go = Semaphore(0)
+            FileWork.start(kind, "big.cbz") { p ->
+                p.report(1, 4)
+                go.acquire()
+                FileWork.Outcome.Done(null)
+            }
+            awaitUntil("its progress") { FileWork.current?.total == 4L }
+            val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+            shadowOf(Looper.getMainLooper()).idle()
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+            val held = ShadowPowerManager.getLatestWakeLock().isHeld
+            go.release()
+            idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+            return held
+        }
+        assertTrue("nothing told until it is done", heldAfter(FileWork.Kind.UPSCALE, minty.emanata.ai.ReaderAi.WHOLE_PAGE_MS))
+        assertFalse("stalled", heldAfter(FileWork.Kind.UPSCALE, FileWorkService.PAGE_WAKE_MS + 1_000))
+        assertFalse(heldAfter(FileWork.Kind.COMPACT, FileWorkService.WAKE_MS + 1_000))
     }
 
     @Test

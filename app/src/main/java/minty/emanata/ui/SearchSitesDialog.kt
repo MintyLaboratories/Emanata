@@ -1,17 +1,13 @@
 package minty.emanata.ui
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.CheckBox
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
@@ -34,30 +30,9 @@ object SearchSitesDialog {
 
     /** Shows the setting; [onDismiss] runs when it closes. */
     fun show(context: Context, prefs: Prefs, onDismiss: () -> Unit = {}): AlertDialog {
-        val list = RecyclerView(context).apply {
-            id = R.id.search_sites_list
-            layoutManager = LinearLayoutManager(context)
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
         val adapter = Rows(prefs)
         adapter.onEdit = { at -> editor(context, prefs, at) { adapter.notifyDataSetChanged() } }
-        list.adapter = adapter
-        val helper = ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(ItemTouchHelper.UP or ItemTouchHelper.DOWN, 0) {
-            override fun onMove(rv: RecyclerView, from: RecyclerView.ViewHolder, to: RecyclerView.ViewHolder): Boolean {
-                adapter.move(from.bindingAdapterPosition, to.bindingAdapterPosition)
-                return true
-            }
-
-            override fun onSwiped(holder: RecyclerView.ViewHolder, direction: Int) {
-                // Rows are only dragged.
-            }
-
-            override fun isLongPressDragEnabled() = false
-        })
-        helper.attachToRecyclerView(list)
-        adapter.onHandleDown = { helper.startDrag(it) }
-        val pad = (context.resources.displayMetrics.density * 8).toInt()
-        list.setPadding(0, pad, 0, 0)
+        val list = adapter.order.list(context, R.id.search_sites_list, adapter)
         val dialog = AlertDialog.Builder(context)
             .setTitle(R.string.pref_search_sites)
             .setMessage(R.string.search_sites_note)
@@ -141,7 +116,8 @@ object SearchSitesDialog {
     }
 
     internal class Rows(private val prefs: Prefs) : RecyclerView.Adapter<Holder>() {
-        var onHandleDown: ((RecyclerView.ViewHolder) -> Unit)? = null
+        /** Moves the rows by their handles. */
+        val order = RowOrder(::move)
         var onEdit: ((Int) -> Unit)? = null
 
         /** One drag step: the site at [from] moves to [to], stored at once. */
@@ -158,7 +134,6 @@ object SearchSitesDialog {
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
             Holder(LayoutInflater.from(parent.context).inflate(R.layout.item_search_site, parent, false))
 
-        @SuppressLint("ClickableViewAccessibility")
         override fun onBindViewHolder(holder: Holder, position: Int) {
             val site = prefs.searchSites.all[position]
             holder.on.setOnCheckedChangeListener(null)
@@ -175,10 +150,7 @@ object SearchSitesDialog {
             holder.text.setOnClickListener {
                 holder.bindingAdapterPosition.takeIf { it != RecyclerView.NO_POSITION }?.let { onEdit?.invoke(it) }
             }
-            holder.handle.setOnTouchListener { _, e ->
-                if (e.actionMasked == MotionEvent.ACTION_DOWN) onHandleDown?.invoke(holder)
-                false
-            }
+            order.bind(holder, holder.handle)
         }
     }
 }

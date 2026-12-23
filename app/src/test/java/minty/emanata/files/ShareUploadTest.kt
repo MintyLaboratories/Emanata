@@ -47,7 +47,7 @@ class ShareUploadTest {
     private lateinit var local: File
 
     /** Milliseconds, moved on by waits. */
-    private var clock = 1_800_000_000_000L
+    private var clock = START
 
     private val old = Random(1).nextBytes(5_000)
     private val new = Random(2).nextBytes(7_000)
@@ -68,6 +68,7 @@ class ShareUploadTest {
     /** A share holding a book and the user's own `~` file, nothing journaled. */
     private fun fresh() {
         ShareUpload.stopped()
+        clock = START
         share = tmp.newFolder()
         File(share, "Shelf").mkdirs()
         File(share, "Shelf/Book.cbz").writeBytes(old)
@@ -429,16 +430,16 @@ class ShareUploadTest {
     private class Stopped : Error()
 
     /**
-     * Runs [block], the app stopping at step [at] of the share, before it or once it was made
-     * ([done]); false when [block] ended first. The journal is as it was at that moment.
+     * Runs [block], the app stopping at step [at] of the share, before it or, for those that change
+     * it, once it was made ([done]); false when [block] ended first. The journal is as it was at that moment.
      */
     private fun stoppedAt(at: Int, done: Boolean, block: () -> Unit): Boolean {
         var n = 0
         var dead = false
         val kept = tmp.newFolder()
-        fake.step = { _, after ->
+        fake.step = { what, after ->
             if (dead) throw Stopped()
-            if (after == done && n++ == at) {
+            if (after == done && (!done || FakeRemoteFs.changes(what)) && n++ == at) {
                 dead = true
                 journalDir.copyRecursively(kept, overwrite = true)
                 throw Stopped()
@@ -473,9 +474,19 @@ class ShareUploadTest {
         assertTrue(where, journal.entries().isEmpty())
     }
 
+    /** All a stop leaves for [recover]: the shelf's files and the journal's entries, their file names (random) aside. */
+    private fun left(): List<String> =
+        File(share, "Shelf").listFiles()!!.map { "${it.name} ${crcOf(it.readBytes())}" }.sorted() + journalDir.listFiles()!!.map { it.readText() }.sorted()
+
+    /**
+     * Each stop is put right; what putting it right does when stopped in turn is tried once for
+     * each different state left, as it depends on nothing else: steps that only read leave the
+     * state of the one before.
+     */
     @Test
     fun stoppingAtAnyStepOfReplacingLeavesOneWholeBook() {
         var stops = 0
+        val states = HashSet<List<String>>()
         for (done in listOf(false, true)) {
             var at = 0
             while (true) {
@@ -491,6 +502,12 @@ class ShareUploadTest {
                 stops++
                 val where = "step $at, done $done"
                 assertOneWhole(where)
+                if (!states.add(left())) {
+                    recover()
+                    assertPutRight(where)
+                    at++
+                    continue
+                }
                 // Stopped again at each step of putting it right.
                 val shelf = tmp.newFolder().also { File(share, "Shelf").copyRecursively(it, overwrite = true) }
                 val entries = tmp.newFolder().also { journalDir.copyRecursively(it, overwrite = true) }
@@ -512,7 +529,7 @@ class ShareUploadTest {
             // The run no stop reached ended with the new book.
             assertArrayEquals(new, bytes("Book.cbz"))
         }
-        assertTrue("$stops steps", stops > 30)
+        assertTrue("$stops steps, ${states.size} states", stops > 25 && states.size >= 10)
     }
 
     /** The app's data was cleared, or the device is gone for good: any device puts the book back. */
@@ -544,8 +561,8 @@ class ShareUploadTest {
                 fresh()
                 var n = 0
                 var lost = false
-                fake.step = { _, after ->
-                    if (lost && !back || after == done && n++ == at) {
+                fake.step = { what, after ->
+                    if (lost && !back || after == done && (!done || FakeRemoteFs.changes(what)) && n++ == at) {
                         lost = true
                         throw RemoteException(RemoteException.Reason.UNREACHABLE)
                     }
@@ -575,8 +592,13 @@ class ShareUploadTest {
         }
     }
 
-    /** Serves [share] as [serve] does, which says how to lose a request: before it is carried out, or after. */
-    private fun assertOneWholeWhenLostAtAnyRequest(serve: (lose: () -> Boolean) -> Pair<AutoCloseable, Share>, fsOf: (Share) -> RemoteFs) {
+    /**
+     * Serves [share] as [serve] does, which asks for each request, told whether it may change a
+     * file, if it is lost: before it is carried out, or with [changesOnly] after. A request that
+     * only reads, lost after, is to both sides the same as lost before: only those that may
+     * change a file are lost so.
+     */
+    private fun assertOneWholeWhenLostAtAnyRequest(changesOnly: Boolean, serve: (lose: (changes: Boolean) -> Boolean) -> Pair<AutoCloseable, Share>, fsOf: (Share) -> RemoteFs) {
         for (back in listOf(true, false)) {
             var at = 0
             while (true) {
@@ -584,8 +606,8 @@ class ShareUploadTest {
                 var lost = false
                 var over = false
                 var n = 0
-                val lose = {
-                    val loses = !over && (lost && !back || n++ == at)
+                val lose = { changes: Boolean ->
+                    val loses = !over && (lost && !back || (changes || !changesOnly) && n++ == at)
                     if (loses) lost = true
                     loses
                 }
@@ -615,27 +637,34 @@ class ShareUploadTest {
                 if (ended) break
                 at++
             }
-            assertTrue("$at requests", at > 10)
+            assertTrue("$at requests", at > if (changesOnly) 5 else 10)
         }
     }
 
     @Test
     fun aWebDavServerLostAtAnyRequestLeavesOneWholeBook() {
         for (kind in listOf(FakeDavServer.Drop.BEFORE, FakeDavServer.Drop.AFTER)) {
-            assertOneWholeWhenLostAtAnyRequest({ lose ->
+            assertOneWholeWhenLostAtAnyRequest(kind == FakeDavServer.Drop.AFTER, { lose ->
                 val server = FakeDavServer(share)
-                server.drop = { if (lose()) kind else FakeDavServer.Drop.NONE }
+                server.drop = { if (lose(it.method !in setOf("PROPFIND", "GET"))) kind else FakeDavServer.Drop.NONE }
                 server to server.share("s1")
             }, { DavFs(it) })
         }
     }
 
+    /** False for the SMB request [label] ([FakeSmbFiles.label]) only when it reads: an open of a file not there may make it. */
+    private fun mayChange(label: String): Boolean = when (label.substringBefore(' ')) {
+        "read", "stat", "list", "close" -> false
+        "open" -> !File(share, label.substringAfter(' ')).exists()
+        else -> true
+    }
+
     @Test
     fun anSmbServerLostAtAnyRequestLeavesOneWholeBook() {
         for (kind in listOf(FakeSmbServer.Drop.BEFORE, FakeSmbServer.Drop.AFTER)) {
-            assertOneWholeWhenLostAtAnyRequest({ lose ->
+            assertOneWholeWhenLostAtAnyRequest(kind == FakeSmbServer.Drop.AFTER, { lose ->
                 val server = FakeSmbServer(listOf(FakeSmbServer.SMB_2_1), sessions = { FakeSmbServer.Answer() }, files = FakeSmbFiles(share))
-                server.drop = { if (lose()) kind else FakeSmbServer.Drop.NONE }
+                server.drop = { if (lose(mayChange(it))) kind else FakeSmbServer.Drop.NONE }
                 server to Share("s1", "Share A", SharePath("127.0.0.1", server.port, "books", ""), "user", "secret")
             }, { SmbFs(it) })
         }
@@ -653,5 +682,6 @@ class ShareUploadTest {
 
     private companion object {
         const val SHELF = "/net/s1/Shelf"
+        const val START = 1_800_000_000_000L
     }
 }

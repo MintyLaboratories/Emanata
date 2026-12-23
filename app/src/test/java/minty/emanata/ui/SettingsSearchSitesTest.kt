@@ -3,6 +3,7 @@ package minty.emanata.ui
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.view.View
 import android.widget.CheckBox
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -138,6 +139,23 @@ class SettingsSearchSitesTest {
         dialog.dismiss()
         idle()
         assertEquals("B, C, A", fragment.findPreference<Preference>("search_sites")!!.summary.toString())
+    }
+
+    @Test
+    fun aScreenReaderMovesASiteByItsHandle() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}"), SearchSite("C", "https://c.example/{q}")))
+        val dialog = open(settings())
+        fun handle(at: Int) = dialog.rows().findViewHolderForAdapterPosition(at)!!.itemView.findViewById<View>(R.id.search_site_handle)
+        fun offered(at: Int) = handle(at).createAccessibilityNodeInfo().actionList.mapNotNull { it.label?.toString() }
+        assertEquals(listOf(listOf("Move down"), listOf("Move up", "Move down"), listOf("Move up")), (0..2).map(::offered))
+        assertTrue(handle(0).performAccessibilityAction(R.id.order_move_down, null))
+        idle()
+        assertEquals(listOf("B", "A", "C"), prefs.searchSites.all.map { it.name })
+        assertTrue(handle(2).performAccessibilityAction(R.id.order_move_up, null))
+        idle()
+        assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
+        assertFalse("no further than the end", handle(2).performAccessibilityAction(R.id.order_move_down, null))
+        assertEquals(listOf("B", "C", "A"), prefs.searchSites.all.map { it.name })
     }
 
     @Test

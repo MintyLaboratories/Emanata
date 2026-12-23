@@ -2,6 +2,7 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.os.Looper
+import android.view.View
 import android.widget.CheckBox
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -77,6 +78,18 @@ class RingOptionsDialogTest {
         idle()
         assertTrue(list.box(order.indexOf(RingOption.SORT)).isChecked)
         assertEquals("Smaller, Larger, Sort, Folders first (Browse), Sections (Favorites)", RingOptionsDialog.summary(activity, prefs))
+    }
+
+    @Test
+    fun aScreenReaderMovesAnOptionByItsHandle() {
+        val activity = Robolectric.buildActivity(AppCompatActivity::class.java).setup().get()
+        val list = RingOptionsDialog.show(activity, prefs).findViewById<RecyclerView>(R.id.view_ring_list)!!
+        val order = prefs.ringOptions.order
+        list.box(0)
+        val handle = list.findViewHolderForAdapterPosition(0)!!.itemView.findViewById<View>(R.id.toolbar_button_handle)
+        assertEquals(listOf("Move down"), handle.createAccessibilityNodeInfo().actionList.mapNotNull { it.label?.toString() })
+        assertTrue(handle.performAccessibilityAction(R.id.order_move_down, null))
+        assertEquals(listOf(order[1], order[0]) + order.drop(2), prefs.ringOptions.order)
     }
 
     @Test

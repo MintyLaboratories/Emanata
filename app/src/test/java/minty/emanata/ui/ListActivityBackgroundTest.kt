@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Environment
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import androidx.core.graphics.ColorUtils
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import com.google.android.material.card.MaterialCardView
 import minty.emanata.R
 import minty.emanata.data.Prefs
@@ -70,7 +72,10 @@ class ListActivityBackgroundTest {
     }
 
     @After
-    fun tearDown() = LiveTheme.resetForTest()
+    fun tearDown() {
+        LiveTheme.resetForTest()
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+    }
 
     private fun settle() = repeat(2) {
         shadowOf(Looper.getMainLooper()).idle()
@@ -281,6 +286,48 @@ class ListActivityBackgroundTest {
         for ((action, at) in listOf(MotionEvent.ACTION_DOWN to 0, MotionEvent.ACTION_UP to 20, MotionEvent.ACTION_DOWN to 100, MotionEvent.ACTION_UP to 120)) {
             editor.dispatchTouchEvent(MotionEvent.obtain(t + (if (at < 100) 0 else 100), t + at, action, 200f, 200f, 0))
         }
+        assertEquals(BackgroundAdjust.NONE, editor.adjust)
+    }
+
+    private fun View.key(code: Int) = dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code)).also { dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code)) }
+
+    @Test
+    fun keysMoveScaleAndTurnTheImage() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        val editor = launch().openEditor()
+        assertTrue(editor.isFocused)
+        repeat(3) { assertTrue(editor.key(KeyEvent.KEYCODE_DPAD_RIGHT)) }
+        editor.key(KeyEvent.KEYCODE_DPAD_UP)
+        assertEquals(0.06, editor.adjust.dx, 1e-6)
+        assertEquals(-0.02, editor.adjust.dy, 1e-6)
+        editor.key(KeyEvent.KEYCODE_PLUS)
+        assertEquals(1.05, editor.adjust.scale, 1e-6)
+        editor.key(KeyEvent.KEYCODE_MINUS)
+        editor.key(KeyEvent.KEYCODE_LEFT_BRACKET)
+        assertEquals(1.0, editor.adjust.scale, 1e-6)
+        assertEquals(-5.0, editor.adjust.angle, 1e-6)
+        assertFalse(editor.key(KeyEvent.KEYCODE_Q))
+        editor.key(KeyEvent.KEYCODE_0)
+        assertEquals(BackgroundAdjust.NONE, editor.adjust)
+        // On to the buttons, and back to the image, never to the library below.
+        editor.key(KeyEvent.KEYCODE_ENTER)
+        val done = editor.findViewById<View>(R.id.background_adjust_done)
+        assertTrue(done.isFocused)
+        assertSame(editor.findViewById(R.id.background_adjust_cancel), done.focusSearch(View.FOCUS_LEFT))
+        assertSame(editor, done.focusSearch(View.FOCUS_UP))
+    }
+
+    @Test
+    fun accessibilityActionsAdjustTheImage() {
+        val editor = launch().openEditor()
+        fun act(label: String) = editor.createAccessibilityNodeInfo().actionList.single { it.label == label }.let { assertTrue(editor.performAccessibilityAction(it.id, null)) }
+        act("Larger")
+        act("Move down")
+        act("Turn right")
+        assertEquals(1.05, editor.adjust.scale, 1e-6)
+        assertEquals(5.0, editor.adjust.angle, 1e-6)
+        assertTrue("${editor.adjust.dy}", editor.adjust.dy > 0)
+        act("Reset")
         assertEquals(BackgroundAdjust.NONE, editor.adjust)
     }
 

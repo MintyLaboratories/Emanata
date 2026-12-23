@@ -344,6 +344,8 @@
     <!-- A verb: adds what is shown to the favorites, or removes it. -->
     <string name="toolbar_button_favorite">Favorite</string>
     <string name="toolbar_button_drag">Drag to reorder</string>
+    <string name="order_move_up">Move up</string>
+    <string name="order_move_down">Move down</string>
     <string name="pref_search_sites">Search sites</string>
     <string name="search_sites_note">Checked sites are offered when searching. Tap a site to edit it.</string>
     <string name="search_sites_add">Add site</string>
@@ -948,11 +950,15 @@
     </plurals>
     <string name="unenlarged_title">Pages not enlarged</string>
     <string name="unenlarged_message">These pages were kept as they were: too large, animated, see-through or unreadable:</string>
-    <string name="upscale_model_failed">The AI model failed. Pages already upscaled are kept for the next try</string>
+    <string name="unenlarged_broken">These pages failed and were kept as they were. The original is still there: upscale it again, or with another model, to try them once more:</string>
+    <string name="upscale_stopped_title">Upscale didn\'t finish</string>
+    <!-- %1$s: the book. -->
+    <string name="upscale_model_failed">The AI model failed on %1$s, which stays as it was. Try again, or pick another model</string>
     <string name="upscale_model_missing">An AI model isn\'t downloaded</string>
     <string name="upscale_no_model">No AI model that enlarges is chosen</string>
     <string name="upscale_app_stopped">The app stopped three times on the same page. Pages already upscaled are kept for the next try</string>
-    <string name="upscale_not_encoded">A page couldn\'t be saved. Pages already upscaled are kept for the next try</string>
+    <!-- %1$s: the book. -->
+    <string name="upscale_not_encoded">Upscaled pages of %1$s couldn\'t be made into JPEG XL, so it stays as it was. Try again later</string>
     <!-- Lossless compaction, from the selection's ⋮ menu. -->
     <string name="compact_title_one">Compact %1$s?</string>
     <string name="rebuild_no_books">No books in the folders selected</string>
@@ -1241,6 +1247,7 @@
     <string name="op_paused_heat">Paused until the device cools down</string>
     <string name="op_paused_saver">Paused while battery saver is on</string>
     <string name="op_paused_reader">Paused while the reader\'s AI works</string>
+    <string name="op_paused_calibration">Paused while this device is measured</string>
     <string name="op_paused_book">Waiting for the book to close</string>
     <string name="op_paused_model">Waiting for an AI model to download</string>
     <string name="op_paused_memory">Paused until more memory is free</string>
@@ -1741,7 +1748,7 @@
     <string name="ai_fallback_main">Run main upscaler anyway (slow!)</string>
     <string name="pref_ai_models">Models</string>
     <string name="pref_ai_sizes">Models by reading size</string>
-    <string name="pref_ai_sizes_desc">Reading size: a page as it fits the screen, or at print size if the screen is too small to read it without zooming.</string>
+    <string name="pref_ai_sizes_desc" formatted="false">Skips AI on pages read too small to gain from it. Reading size is a page\'s size on screen, or its size in print if that takes zooming in. 100% is one screen pixel per page pixel.</string>
     <string name="pref_ai_dot">AI indicator</string>
     <string name="pref_ai_dot_desc">A small dot in the reader\'s bottom right corner while AI works on pages of the open book</string>
     <string name="pref_ai_pace_warn">Warn when AI can\'t keep up</string>
@@ -1767,8 +1774,8 @@
     <string name="ai_suggest_no">No</string>
     <string name="ai_suggest_always">Always</string>
     <string name="ai_suggest_undo">Undo</string>
-    <string name="ai_sizes_upscale">Upscale pages whose reading size is over %1$d%% of their pixel size.</string>
-    <string name="ai_sizes_cleanup">Clean up pages whose reading size is over %1$d%% of their pixel size.</string>
+    <string name="ai_sizes_upscale">Upscale pages with a reading size over %1$d%%.</string>
+    <string name="ai_sizes_cleanup">Clean up pages with a reading size over %1$d%%.</string>
     <string name="ai_sizes_cleanup_always">Clean up pages at every size.</string>
     <string name="ai_sizes_descreen">Clean up covers artifact removal and descreen.</string>
     <string name="ai_size_value">%1$d%%</string>
@@ -2714,6 +2721,16 @@ Built into the app; nothing to download. %2$s</string>
     <string name="background_adjust_book_msg">The image is adjusted over the library.</string>
     <string name="background_adjust_book_close">Close and adjust</string>
     <string name="background_adjust_hint">Drag, pinch or turn the image. Double-tap to reset.</string>
+    <string name="background_adjust_hint_keys">Drag, pinch or turn the image. Double-tap to reset.\nKeys: arrows to move, + and − to scale, [ and ] to turn, 0 to reset, Enter for the buttons.</string>
+    <string name="background_adjust_left">Move left</string>
+    <string name="background_adjust_right">Move right</string>
+    <string name="background_adjust_up">Move up</string>
+    <string name="background_adjust_down">Move down</string>
+    <string name="background_adjust_larger">Larger</string>
+    <string name="background_adjust_smaller">Smaller</string>
+    <string name="background_adjust_turn_left">Turn left</string>
+    <string name="background_adjust_turn_right">Turn right</string>
+    <string name="background_adjust_reset">Reset</string>
     <string name="theme_keys">Key colors</string>
     <string name="theme_keys_hint">Every other color is made from these and kept readable.</string>
     <string name="theme_read_only">Built-in themes keep their colors: Save as… makes your own copy to change.</string>

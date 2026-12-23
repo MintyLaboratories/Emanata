@@ -158,14 +158,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         // Robolectric bitmaps live on the test JVM's heap; the 512 MB default runs out (-PtestHeap, default 2g).
-        // A fresh JVM every 10 classes: activities tests never destroy stay listening to app singletons,
-        // and Robolectric's legacy graphics never frees their themes: up to ~100 MB per class; 20 such
-        // classes filled 2 GB, and pages then failed to decode or convert.
+        // A fresh JVM every 100 classes: each start costs its Robolectric sandboxes anew, 5 to 10 s apiece.
+        // Screens tests leave open are closed as each test ends (TestApp), so what stays in memory grows
+        // slowly: 453 MB in use after 122 classes, 443 MB after another 348, each group in one JVM.
         // Test JVMs in parallel: -PtestForks (default 2). A run past -PtestTimeoutMin minutes (default 30)
         // fails instead of hanging.
         unitTests.all {
             it.maxHeapSize = providers.gradleProperty("testHeap").getOrElse("2g")
-            it.forkEvery = 10
+            it.forkEvery = 100
             it.maxParallelForks = providers.gradleProperty("testForks").map(String::toInt).getOrElse(2)
             it.timeout.set(Duration.ofMinutes(providers.gradleProperty("testTimeoutMin").map(String::toLong).getOrElse(30)))
             // Java thread priorities ignored: Windows runs a below-normal thread only when no normal one

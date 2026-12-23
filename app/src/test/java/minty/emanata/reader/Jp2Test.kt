@@ -382,6 +382,11 @@ class Jp2Test {
         assertEquals(2, levelFor(Jp2Streams.codestream(1360, 2040)))
         // Larger pages skip more: 8000 x 12000 to 250 x 375 at 5 levels.
         assertEquals(5, levelFor(Jp2Streams.codestream(8000, 12000)))
+        // Tall strips and large pages of few levels: many times the preview's pixels, but 1/64 of the page's or less.
+        assertEquals(3, levelFor(Jp2Streams.codestream(1000, 10_000, levels = 3)))
+        assertEquals(4, levelFor(Jp2Streams.codestream(800, 20_000, levels = 4)))
+        assertEquals(5, levelFor(Jp2Streams.codestream(1000, 40_000)))
+        assertEquals(3, levelFor(Jp2Streams.codestream(6000, 9000, levels = 3)))
         // Already within the preview: decoded whole, given as it is.
         val small = Jp2Streams.codestream(100, 150)
         assertEquals(0, levelFor(small))
@@ -394,17 +399,19 @@ class Jp2Test {
         // 2000 x 3000 with one level leaves 1000 x 1500: 34 times the preview's pixels.
         for (levels in 0..1) assertNull(Decoders.preview(Jp2Streams.codestream(2000, 3000, levels = levels)))
         assertNull(Decoders.preview(Jp2Streams.codestream(8000, 12000, levels = 2)))
+        assertNull(Decoders.preview(Jp2Streams.codestream(1000, 10_000, levels = 2)))
         assertEquals("nothing decoded", 0, calls.size)
-        // A book whose pages turn out so is not read for more: page 2's is not asked for after page 1's.
+        // Such a cover leaves the other pages theirs; a book of such pages is not read for more after four.
         val flat = Jp2Streams.codestream(2000, 3000, levels = 0)
-        val book = Fixtures.zip(File(temp.root, "flat.cbz"), entry("001.jp2", flat), entry("002.jp2", Jp2Streams.codestream(2000, 3000)))
+        val page = Jp2Streams.codestream(2000, 3000)
+        val book = Fixtures.zip(File(temp.root, "flat.cbz"), *Array(5) { entry("00$it.jp2", if (it < 4) flat else page) })
         fun open() = PageSources.open(book, "UTF-8", File(temp.root, "cache"))
         open().use { source ->
             assertNull(source.loadPreview(0))
-            assertNull(source.loadPreview(1))
+            assertEquals(171 to 256, source.loadPreview(4)!!.let { it.width to it.height })
         }
-        assertEquals(0, calls.size)
-        open().use { assertEquals(171 to 256, it.loadPreview(1)!!.let { p -> p.width to p.height }) }
+        open().use { source -> for (i in 0..4) assertNull("$i", source.loadPreview(i)) }
+        assertEquals(1, calls.size)
     }
 
     @Test

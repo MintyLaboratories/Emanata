@@ -124,19 +124,23 @@ object Jp2 {
 
     /**
      * Levels a [size] preview of the image of [header] skips: the most that still cover it, as
-     * far as the image has them; null when what is left holds over [MAX_PREVIEW_RATIO] times
-     * the preview's pixels, so that its preview costs about what the page does.
+     * far as the image has them; null when what is left is neither small (at most
+     * [MAX_PREVIEW_RATIO] times the preview's pixels) nor a small part of the image
+     * ([QUICK_LEVELS] skipped): decoding it would hold up the page.
      */
     private fun previewLevel(header: Header, size: IntArray): Int? {
         val reduce = levelsCovering(header.width, header.height, size[0], size[1]).coerceAtMost(header.levels)
-        return reduce.takeIf { header.pixelsAt(it) <= MAX_PREVIEW_RATIO * size[0] * size[1] }
+        return reduce.takeIf { it >= QUICK_LEVELS || header.pixelsAt(it) <= MAX_PREVIEW_RATIO * size[0] * size[1] }
     }
 
     /** Pixels the image holds with [reduce] levels skipped. */
     private fun Header.pixelsAt(reduce: Int): Long = reduced(width, reduce).toLong() * reduced(height, reduce)
 
-    /** Most pixels a preview is decoded from, times its own: the coarsest level covering it holds under 4 times. */
+    /** Pixels a preview is decoded from, times its own, that are always few enough. */
     private const val MAX_PREVIEW_RATIO = 16L
+
+    /** Levels skipped that make a preview quick whatever is left, as of a tall strip: 3 leave 1/64 of the image's pixels. */
+    private const val QUICK_LEVELS = 3
 
     /** The header of [bytes], which [decode] and [preview] go on with; throws [DecodeException] when it does not read or has a component under 8 bits. */
     private fun decodable(bytes: ByteArray): Header {

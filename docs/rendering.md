@@ -33,7 +33,8 @@ The numbers that decide which engine, size or quality a page gets.
 | `Rcas.LIMIT` | 0.1875 | The strongest sharpening at 100% | AMD's RCAS: 1/4 - 1/16 |
 | `Target.DEFAULT_CAP_PIXELS` | 50 MP | Larger sources are reduced by the decoder before scaling | Memory: 200 MB as ARGB. No recorded measurement |
 | `Jp2.heapPixels` | Java heap / 16 pixels | Larger JPEG 2000 pages are decoded at a lower resolution level, or refused where the lowest is still larger | Memory: a quarter of the heap at 4 bytes a pixel. No recorded measurement |
-| `Jp2.MAX_PREVIEW_RATIO` | 16 | A JPEG 2000 page whose coarsest level holds more than this many times its preview's pixels has no quick preview | The coarsest level covering a preview holds under 4 times its pixels. No recorded measurement |
+| `Jp2.MAX_PREVIEW_RATIO`, `QUICK_LEVELS` | 16, 3 | A JPEG 2000 page whose coarsest usable level holds more than this many times its preview's pixels, with fewer than this many levels skipped, has no quick preview | 3 levels leave 1/64 of the page's pixels. No recorded measurement |
+| `QuickPreviews.JP2_SPARE` | 3 | How many more JPEG 2000 pages of a book may lack a quick preview than have one before no more are read for theirs | No recorded measurement |
 | `IccProfile.MAX_BYTES` | 4 MB | Larger color profiles are not used | No recorded measurement |
 | `Avif.MAX_PIXELS`, `Decoders.MAX_JXL_PIXELS` | 40 MP | Larger AVIF and JPEG XL images are refused, so the 50 MP cap never applies to them | Memory: their decoders hold the whole image. No recorded measurement |
 | `Target.MAX_OUTPUT_PIXELS`, `MAX_OUTPUT_SIDE` | 26.2 MP, 16,384 px | The largest page drawn as one bitmap; larger ones are drawn in bands where the layout allows, else reduced | Platform limits: 100 MiB per drawn bitmap; largest texture side |

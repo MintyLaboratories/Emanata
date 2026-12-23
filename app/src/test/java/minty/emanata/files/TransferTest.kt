@@ -402,6 +402,24 @@ class TransferTest {
     }
 
     @Test
+    fun neverCopiesAFolderIntoItselfReachedThroughAnotherShare() {
+        Remotes.serve(listOf(FakeRemoteFs.share(), FakeRemoteFs.share("s2"))) { share -> if (share.id == "s1") fake else FakeRemoteFs(File(shareDir, "Shelf/Series")) }
+        val book = write(File(shareDir, "Shelf/001.cbz"), 40)
+        val inner = write(File(shareDir, "Shelf/Series/002.cbz"), 50)
+        for (move in listOf(true, false)) {
+            var opened = 0
+            // Else it would never end.
+            fake.step = { what, done -> if (what.startsWith("open") && !done) check(++opened < 10) { "Copied again and again" } }
+            val e = assertThrows("$move", FileProblem::class.java) { Transfer(pause = {}).run("/net/s1/Shelf", "/net/s2", "Shelf", move, replace = false) }
+            assertEquals(FileProblem.Kind.INTO_ITSELF, e.kind)
+            assertEquals(listOf("001.cbz", "Series"), names(File(shareDir, "Shelf")))
+            assertEquals(listOf("002.cbz"), names(File(shareDir, "Shelf/Series")))
+            assertArrayEquals(book, File(shareDir, "Shelf/001.cbz").readBytes())
+            assertArrayEquals(inner, File(shareDir, "Shelf/Series/002.cbz").readBytes())
+        }
+    }
+
+    @Test
     fun aCopyFromAShareToTheDeviceIsNotUndoneByAShareGoneSince() {
         val bytes = write(File(shareDir, "a.cbz"), 40)
         write(File(device, "a.cbz"), 20)

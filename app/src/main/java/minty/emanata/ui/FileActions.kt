@@ -957,6 +957,7 @@ internal class FileActions(
         error is FileProblem -> activity.getString(
             when (error.kind) {
                 FileProblem.Kind.HOLDS_SOURCE -> R.string.file_holds_source
+                FileProblem.Kind.INTO_ITSELF -> R.string.paste_into_itself
                 FileProblem.Kind.LINK -> R.string.file_link
                 FileProblem.Kind.CHANGED -> R.string.file_changed
                 FileProblem.Kind.DIFFERS -> R.string.file_differs

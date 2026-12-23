@@ -8,6 +8,9 @@ class FileProblem(val kind: Kind, val name: String) : IOException("$kind: $name"
         /** What it would replace is the item itself, or holds it. */
         HOLDS_SOURCE,
 
+        /** A folder its copy would go into, reached another way. */
+        INTO_ITSELF,
+
         /** A link: links are not copied. */
         LINK,
 

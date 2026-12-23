@@ -19,7 +19,8 @@ import java.util.concurrent.CancellationException
  * whatever came into a folder or changed meanwhile stays, and the folder with it; a file that changed while it was read fails the
  * move. A move within one space is a rename.
  * Two spaces may show one place (a share, and a share of a folder in it): an item that goes
- * as what it would replace is set aside is that item, and both stay as they were.
+ * as what it would replace is set aside is that item, and both stay as they were; a folder
+ * found to hold its own copy under way fails.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
  * even around the folder itself. [progress] hears bytes done of the total, reading back
  * included; [alive] going false cancels at the next piece.
@@ -42,6 +43,9 @@ class Transfer(
 
     /** The source's files and folders copied so far, each as it was then, by path, folders before what they hold. */
     private val copied = LinkedHashMap<String, Node>()
+
+    /** The side name the copy is made under. */
+    private var copy = ""
 
     /** The first file copied; null when there was none. */
     private var firstFile: String? = null
@@ -90,6 +94,7 @@ class Transfer(
         done = 0
         progress(0, total)
         val part = sideName(to, targetDir, name, PART)
+        copy = nameOf(part)
         try {
             copyTree(from, source, node, to, part, verify = move)
             checkAlive()
@@ -246,7 +251,10 @@ class Transfer(
         }
         to.mkdir(target)
         copied[source] = node
-        for (c in from.list(source).sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
+        val inside = from.list(source)
+        // It would be copied into itself without end.
+        if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
+        for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
     }
 
     /** Copies file [source], listed as [node]; [node] with the size read where its listing left that out. */

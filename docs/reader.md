@@ -4,13 +4,7 @@ Reading a book: layouts, spreads, zoom, tap zones, page tools and chapters.
 
 ## Formats
 
-| Kind | Extensions |
-| --- | --- |
-| Images | `jpg`, `jpeg`, `png`, `gif` (first frame), `bmp`, `webp`, `avif`, `heic`/`heif`, `jxl`, `tif`/`tiff` (first page), `jp2`/`j2k`/`jpx` (JPEG 2000) |
-| Archives | `zip`/`cbz`, `rar`/`cbr`, `7z`/`cb7`, `tar`/`cbt` |
-| Documents | `pdf` |
-
-The extension decides which images are listed; their content decides how they are decoded.
+The extension decides which [files](formats.md#supported-formats) are listed; their content decides how they are decoded.
 
 **Broken pages** show a placeholder naming the page and the reason.
 
@@ -20,6 +14,7 @@ The extension decides which images are listed; their content decides how they ar
 - Pages in subfolders keep folder order.
 - Archives inside an archive (one per issue) show their pages in place.
 - macOS, hidden and empty entries are skipped.
+- Where part of a book can't be read, a note says that [pages may be missing](formats.md#nested-archives).
 - A book's ComicInfo.xml (the one nearest the top) gives its series, number, year, publisher, `Manga` and the other fields Book info lists. ComicRack CE's `ComicBook.xml` fills the fields the ComicInfo.xml has no value for, and stands in for a missing one; only ComicInfo's own fields are read from it, never ComicRack's library data (read progress, rating, notes, color adjustment). Its page count and `<Pages>` are left out where they don't match the book's images, as after pages were left out.
 
 ## Layout and direction
@@ -33,7 +28,7 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 | Continuous | Top to bottom only | One scrolling column with a **page gap** (0 for webtoons) and optional auto-crop. |
 
 - Auto-crop never applies to detected slices, whose blank bands and widths belong to the strip.
-- The older Vertical mode reads as Paged top to bottom, and Long strip as Continuous top to bottom, per folder too.
+- From a ComicReader backup, Vertical becomes Paged top to bottom and Long strip Continuous, per folder too.
 
 ### Reading direction
 
@@ -108,6 +103,7 @@ These show alone, and pairing starts over after each:
 Details:
 
 - Issue-page names (`Title 001-002`) are not spreads.
+- A book of mostly wide pages shows them one at a time.
 - A spread's numbers tell which pages face each other. A wide page without them counts more when it is as large as two of the book's pages. After a foldout of three pages, only the spreads past it count.
 - **First page alone (this book)** (reader sheet, two-page reading) fixes a book whose pairs start one page off. On gives `[1] [2 3] [4 5] …`, off gives `[1 2] [3 4] …`.
   - It alone decides the first screen. Off pairs the first two pages whatever their names, numbers or folders, unless one is a spread, wide or tall page, or shown alone by your choice.
@@ -281,7 +277,7 @@ Tap zones are left/right, right/left, top/bottom, bottom/top or off.
 - Books read top to bottom take top/bottom in place of the default left/right.
 - Continuous reading has no turn zones: every tap toggles the UI.
 
-Volume keys turn pages too.
+With **Use volume keys to turn pages** on (off by default), they turn pages too.
 
 ### Jumping to a page
 
@@ -378,14 +374,14 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 
 **Page actions** (Page ▸ in the menu) share or save the page as an image, crop it, hide it, or rotate the screen.
 
-- **Crop** crops the current page to a PNG.
+- Saved pages and crops are PNGs in `Pictures/Emanata`.
 - With two pages on screen, the menu's **Hide this page** asks which one.
 
 ### Page menu
 
 Long-press a page to open the **Page menu**. With two pages on screen, it is for the one pressed.
 
-- The first row holds **Share**, **Save**, **Crop** and **Bookmark** (**Remove bookmark** on a bookmarked page). Saved pages and crops go to `Pictures/Emanata`.
+- The first row holds **Share**, **Save**, **Crop** and **Bookmark** (**Remove bookmark** on a bookmarked page).
 - The rows below are shown, hidden and ordered in Settings → **Page menu (long-press)**: **Hide this page**, **Set as thumbnail**, **Page info** and **Show alone / Pair with next**.
 
 #### Set as thumbnail
@@ -445,11 +441,11 @@ A hidden page is left out of reading, page counts, the seek strip, page grids an
 
 ### Reader settings sheet
 
-The **reader settings** sheet holds every reading option in four groups:
+The **reader settings** sheet holds the reading options in four groups:
 
 | Group | Options |
 | --- | --- |
-| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, auto-crop, page gap |
+| Layout | paged or continuous, direction, fit, two-page, first page alone (this book), spreads, join spreads by their edges, ignore seams in this book, auto-crop, page gap |
 | Color | filter, brightness, contrast, saturation, night filter |
 | AI processing | the models of this book, this folder or the default chain ([Settings](settings.md#which-chain-a-book-runs)) |
 | Behavior | auto next chapter, auto-scroll speed, keep screen on, fullscreen, orientation, wide pages in portrait |
@@ -459,25 +455,15 @@ The **reader settings** sheet holds every reading option in four groups:
 
 ### When AI can't keep up
 
-When pages are turned faster than AI finishes them, a bar shows at the bottom of the reader for 8 s, over the page without moving it: "AI can't keep up with your reading pace (4 of the last 10 pages)."
-
-- **Turn off for this folder** shows the folder's books without AI, except books with their own models. In a book with its own models, or one opened from another app, it is **Turn off for this book**.
-- **AI settings** opens the reader settings sheet at full height, scrolled to AI processing, where a lighter chain can be picked for the book or its folder.
-- It comes at most once an hour, unless the models that run change. A note due while a sheet, dialog or menu is open is dropped.
-- Settings → AI processing → **Warn when AI can't keep up** turns it off. Details: [Settings](settings.md#warn-when-ai-cant-keep-up), [How AI processing runs](ai-engine.md#when-ai-cant-keep-up).
+When pages are turned faster than AI finishes them, a bar at the bottom says so and offers to turn AI off for the folder or book, or to pick lighter models: [Settings](settings.md#warn-when-ai-cant-keep-up).
 
 ### Suggested AI models
 
-With AI processing on, opening a book of low-quality JPEG pages that nothing cleans up yet shows a bar: "These JPEG pages may show artifacts. Clean up this folder's books with Emanata Quick?"
-
-- **Use** cleans up every book in the folder, **No** leaves the folder alone for good, **Always** also does the same in other folders from now on, without asking.
-- Used without asking, the bar offers **Undo** instead.
-- The bar waits while a dialog or the sheet is open, and leaves after 8 s.
-- Details and the setting: [Settings](settings.md#suggest-ai-models).
+With AI processing on, a book of low-quality JPEG pages that nothing cleans up yet opens with a bar offering a quick cleanup for its folder: [Settings](settings.md#suggest-ai-models).
 
 ### Overflow menu
 
-The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸, Auto-scroll, Page ▸, Unhide pages…, Book info, Settings.
+The overflow menu stays short: Go to page…, Chapters, Bookmarks, Favorites ▸, Auto-scroll, Page ▸, Unhide pages…, [Drop…](library.md#drop) (or Undrop), Book info, Settings.
 
 ### Screen options
 
@@ -490,7 +476,8 @@ The reader also has orientation lock, rotate, keep-screen-on, immersive fullscre
 - file and folder
 - format, from the file's leading bytes, e.g. "CBZ (ZIP)", or "CBR (actually ZIP)" for a misnamed one
 - size
-- pages, and how many are hidden
+- pages, how many are hidden, and whether some may be missing
+- the filename charset of a ZIP or TAR
 - the reading direction, with where it comes from: the book, its embedded data, its folder, detection or the default; and the folder's direction when the book's own overrides it
 - every ComicInfo field
 

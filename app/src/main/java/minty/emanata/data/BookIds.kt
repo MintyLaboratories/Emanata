@@ -198,7 +198,7 @@ object BookIds {
     private fun remember(path: String, size: Long, modified: Long, layout: ByteArray): BookId {
         val id = BookIdBytes.idOf(layout, hash())
         // A file that changed while being read is not remembered under the stat taken before.
-        // A size the listing left out is known from now on, so the ID is by it.
+        // A size the listing left out and opening it told ([Remotes.open]) is the one it is known by from now on.
         if (size < 0 || sizeOf(layout) == size) kept(path, if (Remotes.cachedStat(path)?.size == sizeOf(layout)) sizeOf(layout) else size, modified, id)
         return id
     }

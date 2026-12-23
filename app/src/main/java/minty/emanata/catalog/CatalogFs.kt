@@ -69,7 +69,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
 
     private fun openNow(path: String): HttpFile {
         val book = readable(path)
-        val file = file(book.original ?: throw missing(path), path, if (book.size >= 0) book.size else book.about)
+        val file = file(book.original ?: throw missing(path), path, book.size)
         file.ranged?.let { honored -> if (catalog.web.isHome(file.landed)) rangesAtHome = honored else ranges[path] = honored }
         store.sized(path.substringBefore('/'), book.name, file.length)
         return file
@@ -116,6 +116,7 @@ class CatalogFs(val catalog: Catalog, private val store: CatalogStore) : RemoteF
         return book
     }
 
+    /** The file at [address], [listed] bytes long when its server does not say (-1: not known, so it fails). */
     private fun file(address: String, path: String, listed: Long): HttpFile {
         val file = HttpFile(catalog.web, addressOf(address), path, keepsAddress = true, start = landed[address] ?: addressOf(address)) {
             listed.takeIf { it >= 0 } ?: throw IOException("Length unknown: $path")

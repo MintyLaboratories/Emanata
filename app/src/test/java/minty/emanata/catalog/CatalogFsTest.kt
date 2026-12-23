@@ -19,6 +19,8 @@ import minty.emanata.reader.Fixtures.entry
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.PageSources
 import minty.emanata.reader.SevenZipReader
+import okhttp3.mockwebserver.MockResponse
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -241,6 +243,14 @@ class CatalogFsTest {
         // Listed again the same, it is still known.
         keep(book)
         assertEquals(bytes.size.toLong(), Remotes.stat(path("f", "a.cbt"))!!.size)
+    }
+
+    @Test
+    fun aFileOfUnknownLengthIsNotCutAtItsListedSize() {
+        web.on("books.example", "/a.cbt") { MockResponse().setChunkedBody(Buffer().write(ByteArray(200_000)), 4096) }
+        keep(CatalogBook("a.cbt", "A", "a", url("/a.cbt"), about = 100_000))
+        assertThrows(IOException::class.java) { RemoteCache.fetch(remote("a.cbt"), cacheDir) }
+        assertEquals(0, RemoteCache.dirIn(cacheDir).list().orEmpty().size)
     }
 
     @Test

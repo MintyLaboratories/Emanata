@@ -378,8 +378,8 @@ object Remotes {
         call(path, eager) { fs ->
             val by = asker.get()
             val input = asked(by) { fs.open(relOf(path)) }
-            // Opening it tells a size the listing left out.
-            synchronized(this) { stats[path]?.takeIf { !it.isDirectory && it.size < 0 }?.let { stats[path] = it.copy(size = input.length) } }
+            // A catalog lists sizes it is not sure of; opening the book tells, and the catalog's record keeps it.
+            if (isCatalog(path)) synchronized(this) { stats[path]?.takeIf { !it.isDirectory && it.size < 0 }?.let { stats[path] = it.copy(size = input.length) } }
             heard(idOf(path)!!, by, input)
         }
     }

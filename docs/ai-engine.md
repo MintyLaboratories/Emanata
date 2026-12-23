@@ -641,8 +641,9 @@ So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler f
 ### Scaling
 
 - The result is always 2 or 4 times the page's size, so the reader, whole books, estimates and the [output cap](#output-over-32-mp) treat it as any upscaler's. xBRZ 4× steps down to 2× where its output would pass 32 MP.
-- xBRZ's factor is that scale times k: blocks of 2 at 2× run at 4x, blocks of 3 at 6x. Its largest is 6. Beyond that (blocks of 4 or more at 2×, of 2 or more at 4×) the art is scaled 6 times and the rest is resampled, so edges are a little softer.
-- With *Run main upscaler anyway*, a result past 32 MP is resampled down as it is made, a band of rows at a time.
+- xBRZ's factor is that scale times k: blocks of 2 at 2× run at 4x, blocks of 3 at 6x. Its largest is 6. Beyond that it runs twice (`PixelArt.passes`), at 6x, then at the least factor that reaches the size: blocks of 6 at 2× at 6x, then 2x. Two runs reach 36x.
+- Where that is not the size itself (blocks of 4 at 2×: 12x for 8x), each output pixel is the mean of the area it covers, not a Lanczos resample: no halos. At 2× and 4×, edges between the art's pixels stay sharp, since they fall between two output pixels. Slanted and round edges are softer the larger the blocks: their blend is about a sixth of an art pixel wide, 1 to 2 output pixels at 8x and 7 at 40x.
+- With *Run main upscaler anyway*, a result past 32 MP is reduced the same way as it is made, a strip of rows at a time.
 - The upscale threshold and the output cap count the page's pixels, not the art's: a page enlarged 4 times and shown no larger than it is keeps its plain look, as with every upscaler.
 - Gray pages stay gray. Pages with transparency are left as they are.
 
@@ -652,7 +653,7 @@ So xBRZ is for lossless pages: PNG, GIF, lossless WebP or JPEG XL. An upscaler f
 - `Xbrz` is a translation of xBRZ 1.9's C++. It needs no native build, no copies between Java and C, and the JVM tests run the very code the app ships. It works in strips on the reader's CPU threads.
 - The original looks color distances up in a 64 MB table. Here they are worked out as needed, to the same values.
 - Its output is the original's, bit for bit: `XbrzTest` compares 96 synthetic sprites at 2x to 6x with what `tools/xbrz/golden.cpp`, built with the published source, prints.
-- Not timed on a device yet. The page times pickers and estimates start from, 0.5 s at 2× and 1 s at 4×, are guesses until the reader has measured its own. On a PC (JVM, 4 threads, `PixelArtBench`) a 1000 x 1500 page takes 45 to 110 ms at 2× and 75 to 180 ms at 4×, noise at every pixel included.
+- Not timed on a device yet. The page times pickers and estimates start from, 0.5 s at 2× and 1 s at 4×, are guesses until the reader has measured its own. On a PC (JVM, 4 threads, `PixelArtBench`) a 1000 x 1500 page takes 45 to 100 ms at 2× and 80 to 260 ms at 4×, noise at every pixel included; the slowest is art in blocks of 2 at 4×, made at 12x and reduced to 8x.
 
 ## waifu2x art by JPEG quality
 

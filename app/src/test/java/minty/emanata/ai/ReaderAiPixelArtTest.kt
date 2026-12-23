@@ -160,10 +160,12 @@ class ReaderAiPixelArtTest {
     @Test
     fun aBooksPageComesOutTheScaleLargerWhateverItsBlocks() {
         val art = art(40, 60)
-        for (k in listOf(1, 2, 3, 4)) {
+        for (k in listOf(1, 2, 3, 6)) {
             val made = upscale(file(blown(art, k)), two) as Upscaled.Made
             assertEquals("blocks of $k", listOf(80 * k, 120 * k), listOf(made.bitmap.width, made.bitmap.height))
-            if (k < 4) assertArrayEquals("blocks of $k", xbrz(art, 2 * k), pixels(made.bitmap))
+            // Blocks of 6: 12x, in two runs.
+            val expected = if (k < 6) xbrz(art, 2 * k) else xbrz(Bitmap.createBitmap(xbrz(art, 6), 240, 360, Bitmap.Config.ARGB_8888), 2)
+            assertArrayEquals("blocks of $k", expected, pixels(made.bitmap))
         }
         assertArrayEquals(xbrz(art, 4), pixels((upscale(file(art), four) as Upscaled.Made).bitmap))
         assertTrue(opens.isEmpty())

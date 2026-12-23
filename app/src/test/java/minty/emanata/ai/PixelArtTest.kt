@@ -3,9 +3,6 @@ package minty.emanata.ai
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Color
-import minty.emanata.reader.BitmapUtils
-import minty.emanata.reader.Plan
-import minty.emanata.reader.Scaling
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +16,10 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 /** Pixel-art pages: the blocks they were enlarged in found and undone, then xBRZ to the size asked for. */
@@ -121,45 +122,75 @@ class PixelArtTest {
 
     @Test
     fun aCroppedPageComesOutAsThatPartOfTheWhole() {
-        val page = blown(art(W, H), 3)
-        val whole = PixelArt.scale(page, page.width * 2, page.height * 2, gray = false)
-        val crop = Bitmap.createBitmap(page, 7, 5, page.width - 11, page.height - 9)
-        val out = PixelArt.scale(crop, crop.width * 2, crop.height * 2, gray = false, threads = 2)
-        // The art's pixels cut through are whole again: only what is wholly cut off is missed at the edges.
-        val inner = Bitmap.createBitmap(whole, 14 + 18, 10 + 18, out.width - 36, out.height - 36)
-        assertArrayEquals(pixels(inner), pixels(Bitmap.createBitmap(out, 18, 18, out.width - 36, out.height - 36)))
-    }
-
-    @Test
-    fun pastTheLargestFactorTheRestIsResampled() {
-        val art = art(W, H)
-        val page = blown(art, 4)
-        val six = Bitmap.createBitmap(xbrz(art, 6), W * 6, H * 6, Bitmap.Config.ARGB_8888)
-        val scaling = Scaling.DEFAULT.unsharpened
-        val expected = pixels(BitmapUtils.resample(six, Plan(W * 8, H * 8, 0.0, 0.0, W * 6.0, H * 6.0), false, scaling))
-        for (band in listOf(4 shl 20, W * 6 * 60, 1)) {
-            val out = PixelArt.scale(page, page.width * 2, page.height * 2, gray = false, threads = 2, scaling = scaling, bandPixels = band)
-            assertTrue("bands of $band: ${apart(expected, pixels(out))}", apart(expected, pixels(out)) <= 1)
+        // Blocks of 4 and 7 at twice the size: 12x and 18x, reduced to 8x and 14x.
+        for (k in listOf(3, 4, 7)) {
+            val page = blown(art(W, H), k)
+            val whole = PixelArt.scale(page, page.width * 2, page.height * 2, gray = false)
+            val crop = Bitmap.createBitmap(page, 2 * k + 1, k + 2, page.width - 4 * k, page.height - 3 * k)
+            assertEquals(PixelArt.Cells(k, 1, 2), PixelArt.cells(crop))
+            val out = PixelArt.scale(crop, crop.width * 2, crop.height * 2, gray = false, threads = 2)
+            // The art's pixels cut through are whole again: only what is wholly cut off is missed at the edges.
+            val edge = 6 * k
+            val inner = Bitmap.createBitmap(whole, 4 * k + 2 + edge, 2 * k + 4 + edge, out.width - 2 * edge, out.height - 2 * edge)
+            assertArrayEquals("blocks of $k", pixels(inner), pixels(Bitmap.createBitmap(out, edge, edge, out.width - 2 * edge, out.height - 2 * edge)))
         }
     }
 
     @Test
-    fun aSizeBelowTheLeastFactorIsReachedFromIt() {
-        // As the output cap asks: 1.5 times the page.
+    fun pastTheLargestFactorItRunsTwice() {
+        assertEquals(listOf(listOf(2), listOf(2), listOf(6)), listOf(1, 2, 6).map(PixelArt::passes))
+        assertEquals(listOf(listOf(6, 2), listOf(6, 2), listOf(6, 3), listOf(6, 6), listOf(6, 6)), listOf(7, 12, 13, 36, 200).map(PixelArt::passes))
         val art = art(W, H)
-        val two = Bitmap.createBitmap(xbrz(art, 2), W * 2, H * 2, Bitmap.Config.ARGB_8888)
-        val scaling = Scaling.DEFAULT.unsharpened
-        val expected = pixels(BitmapUtils.resample(two, Plan(W * 3 / 2, H * 3 / 2, 0.0, 0.0, W * 2.0, H * 2.0), false, scaling))
-        val out = PixelArt.scale(art, W * 3 / 2, H * 3 / 2, gray = false, scaling = scaling, bandPixels = 1)
-        assertTrue("${apart(expected, pixels(out))}", apart(expected, pixels(out)) <= 1)
+        for ((k, scale) in listOf(6 to 2, 9 to 2, 3 to 4, 6 to 4)) {
+            val page = blown(art, k)
+            val (first, second) = PixelArt.passes(k * scale)
+            assertEquals(k * scale, first * second)
+            val expected = xbrz(Bitmap.createBitmap(xbrz(art, first), W * first, H * first, Bitmap.Config.ARGB_8888), second)
+            // In strips of two rows of the art too: no seams.
+            for (strip in listOf(1 shl 20, 1)) {
+                val out = PixelArt.scale(page, page.width * scale, page.height * scale, gray = false, threads = 3, stripPixels = strip)
+                assertArrayEquals("blocks of $k to ${scale}x, strips of $strip", expected, pixels(out))
+            }
+        }
+    }
+
+    @Test
+    fun straightEdgesStaySharpHoweverLargeTheBlocks() {
+        val dark = Color.rgb(60, 60, 60)
+        val light = Color.rgb(200, 200, 200)
+        // Vertical edges in the upper half, 1 to 3 of the art's pixels apart; the rest gives the rows their changes.
+        fun color(x: Int, y: Int) = if (y >= 8 && y % 2 == 0) light else if (x * 2 / 3 % 2 == 0) dark else light
+        val art = page(40, 40, ::color)
+        for ((k, scale) in listOf(1 to 2, 4 to 2, 5 to 4, 7 to 2, 8 to 4, 10 to 2, 10 to 4, 12 to 4)) {
+            val page = blown(art, k)
+            assertEquals(PixelArt.Cells(k), PixelArt.cells(page))
+            val out = PixelArt.scale(page, page.width * scale, page.height * scale, gray = false, threads = 2)
+            val row = IntArray(out.width).also { out.getPixels(it, 0, out.width, 0, 3 * k * scale, out.width, 1) }
+            assertArrayEquals("blocks of $k to ${scale}x", IntArray(out.width) { color(it / (k * scale), 3) }, row)
+        }
+    }
+
+    @Test
+    fun aSizeBetweenTheFactorsIsTheMeanOfTheAreaCovered() {
+        val art = art(W, H)
+        // As the output cap asks: 1.5 times the page. Then blocks of 4, 12x to 8x, of 7, 18x to 14x, and of 10, 36x to 40x.
+        val sizes = listOf(Triple(art, listOf(2), 1.5), Triple(blown(art, 4), listOf(6, 2), 8.0), Triple(blown(art, 7), listOf(6, 3), 14.0), Triple(blown(art, 10), listOf(6, 6), 40.0))
+        for ((page, passes, times) in sizes) {
+            val whole = passes.fold(art) { a, f -> Bitmap.createBitmap(xbrz(a, f), a.width * f, a.height * f, Bitmap.Config.ARGB_8888) }
+            val expected = covered(whole, (W * times).toInt(), (H * times).toInt())
+            for (strip in listOf(1 shl 20, 1)) {
+                val out = PixelArt.scale(page, (W * times).toInt(), (H * times).toInt(), gray = false, threads = 2, stripPixels = strip)
+                assertTrue("$times times, strips of $strip: ${apart(expected, pixels(out))}", apart(expected, pixels(out)) <= 1)
+            }
+        }
     }
 
     @Test
     fun aGrayPageStaysGray() {
         // A code off gray in one channel, as a gray profile decodes.
-        val page = page(W, H) { x, y -> if ((x / 3 + y / 2) % 2 == 0) Color.rgb(200, 200, 201) else Color.rgb(20, 20, 20) }
+        val page = page(W, H) { x, y -> if ((x / 2 + y / 2) % 2 == 0) Color.rgb(200, 200, 201) else Color.rgb(20, 20, 20) }
         assertEquals(0, GrayPages.spread(PixelArt.scale(page, W * 2, H * 2, gray = true)))
-        assertEquals("resampled too", 0, GrayPages.spread(PixelArt.scale(blown(page, 4), W * 8, H * 8, gray = true)))
+        assertEquals("reduced too", 0, GrayPages.spread(PixelArt.scale(blown(page, 7), W * 14, H * 14, gray = true)))
         assertTrue(GrayPages.spread(PixelArt.scale(page, W * 2, H * 2, gray = false)) > 0)
     }
 
@@ -203,6 +234,23 @@ class PixelArtTest {
 
         fun xbrz(art: Bitmap, factor: Int) =
             IntArray(art.width * art.height * factor * factor).also { Xbrz(factor, art.width, art.height).scale(pixels(art), 0, art.height, it) }
+
+        /** [src] at [w] x [h], each pixel the mean of the area of [src] it covers. */
+        private fun covered(src: Bitmap, w: Int, h: Int): IntArray {
+            val px = pixels(src)
+            val sx = src.width.toDouble() / w
+            val sy = src.height.toDouble() / h
+            return IntArray(w * h) { at ->
+                val x0 = at % w * sx
+                val y0 = at / w * sy
+                val sum = DoubleArray(3)
+                for (y in y0.toInt() until min(src.height, ceil(y0 + sy).toInt())) for (x in x0.toInt() until min(src.width, ceil(x0 + sx).toInt())) {
+                    val area = max(0.0, min(x + 1.0, x0 + sx) - max(x.toDouble(), x0)) * max(0.0, min(y + 1.0, y0 + sy) - max(y.toDouble(), y0))
+                    for (c in 0..2) sum[c] += area * (px[y * src.width + x] shr 16 - 8 * c and 0xFF)
+                }
+                sum.fold(0xFF) { argb, v -> argb shl 8 or (v / (sx * sy)).roundToInt() }
+            }
+        }
 
         /** The largest difference of a channel between [a] and [b]. */
         fun apart(a: IntArray, b: IntArray): Int {

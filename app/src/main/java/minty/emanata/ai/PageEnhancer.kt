@@ -751,7 +751,7 @@ class ReaderAi internal constructor(
                 m == BuiltInModels.QUICK_DESCREEN -> i to PageFilter { p, _, stop -> Traces.section("quick descreen") { QuickDescreen.filter(p, threads, stop, descreen) } }
                 m is BuiltInModel && m.scale > 1 -> i to PageFilter { p, gray, stop ->
                     val (w, h) = AiPages.outputSize(p.width, p.height, m.scale, cap)
-                    Traces.section("pixel art") { PixelArt.scale(p, w, h, gray, threads, stop, target.scaling) }
+                    Traces.section("pixel art") { PixelArt.scale(p, w, h, gray, threads, stop) }
                 }
                 jpeg != null && variant != null -> i to PageFilter { p, gray, stop -> Traces.section("quick filter") { DeJpeg.filter(p, jpeg, gray, threads, stop, variant) } }
                 else -> null

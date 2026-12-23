@@ -1,15 +1,10 @@
 package minty.emanata.ai
 
 import android.graphics.Bitmap
-import minty.emanata.reader.BitmapUtils
-import minty.emanata.reader.Plan
-import minty.emanata.reader.Scaling
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
@@ -32,11 +27,8 @@ internal object PixelArt {
     /** Changes of color each side needs, each at another place, to tell a grid of blocks: fewer line up by chance, or by design, as frames drawn at round coordinates do. */
     const val GRID_CHANGES = 16
 
-    /** Pixels of scaled art held at a time by each thread. */
+    /** Pixels of the output made at a time by each thread. */
     private const val STRIP_PIXELS = 1 shl 20
-
-    /** Pixels of scaled art resampled at a time. */
-    private const val BAND_PIXELS = 4 shl 20
 
     /**
      * The largest blocks of one color that [page] is made of whole: every block exact, so one
@@ -100,15 +92,25 @@ internal object PixelArt {
     private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
 
     /**
-     * [page] scaled to [width] x [height], its own shape: by xBRZ from the art's pixels
-     * ([cells]) to the least of its factors that reaches that size, else to its largest, and by
-     * [scaling] to the size exactly where the factor is not. Collapsed to gray with [gray]
-     * ([GrayPages]). Works on [threads] threads; [bandPixels]: how many scaled pixels are resampled at a time. Throws [PageRefused] for a page it cannot take
-     * and [CancellationException] once [canceled].
+     * The factors xBRZ runs at, one after the other, to enlarge art [times] times: one up to its
+     * largest; past that the largest, then the least that reaches it, or the largest again. The
+     * first run's blends grow with the second, so the finest come first.
+     */
+    fun passes(times: Int): List<Int> {
+        val most = Xbrz.MAX_FACTOR
+        return if (times <= most) listOf(max(times, Xbrz.MIN_FACTOR)) else listOf(most, min((times + most - 1) / most, most))
+    }
+
+    /**
+     * [page] scaled to [width] x [height], its own shape: the art's pixels ([cells]) by xBRZ in
+     * its [passes], then by the area each output pixel covers where those do not make that size
+     * exactly. That adds no halos, and at a whole scale keeps the edges between the art's pixels
+     * sharp. Collapsed to gray with [gray] ([GrayPages]). Works on [threads] threads, in strips
+     * of about [stripPixels] output pixels. Throws [PageRefused] for a page it cannot take and
+     * [CancellationException] once [canceled].
      */
     fun scale(
-        page: Bitmap, width: Int, height: Int, gray: Boolean, threads: Int = 1, canceled: () -> Boolean = { false }, scaling: Scaling = Scaling.DEFAULT,
-        bandPixels: Int = BAND_PIXELS
+        page: Bitmap, width: Int, height: Int, gray: Boolean, threads: Int = 1, canceled: () -> Boolean = { false }, stripPixels: Int = STRIP_PIXELS
     ): Bitmap {
         if (page.isRecycled || page.config != Bitmap.Config.ARGB_8888) throw PageRefused(Fallback.UNREADABLE)
         if (!TileEngine.scan(page, findGray = false, canceled = canceled).opaque) throw PageRefused(Fallback.TRANSLUCENT)
@@ -117,8 +119,7 @@ internal object PixelArt {
         try {
             val art = Art(page, cells(page, canceled), gray)
             val made = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { out = it }
-            val exact = art.exactFactor(width, height)
-            if (exact != null) art.scaleTo(made, exact, threads, canceled) else art.resampleTo(made, threads, canceled, scaling.unsharpened, bandPixels)
+            art.scaleTo(made, threads, canceled, stripPixels)
             made.setHasAlpha(false)
             kept = true
             return made
@@ -129,19 +130,49 @@ internal object PixelArt {
         }
     }
 
+    /**
+     * What each of [out] pixels along a page side of [length] covers of the art's pixels, each of
+     * them [product] scaled pixels: the blocks are [size] long, the first lacks [cut].
+     */
+    private class Axis(val out: Int, length: Int, size: Int, cut: Int, product: Int) {
+        // In parts of a scaled pixel, [unit] to each: where output pixel x starts, and how much it covers.
+        private val unit = size.toLong() * out
+        private val start = product.toLong() * cut * out
+        private val span = product.toLong() * length
+
+        /** The first scaled pixel each output pixel covers. */
+        val first = IntArray(out) { ((start + it * span) / unit).toInt() }
+
+        /** The most scaled pixels one covers. */
+        val taps = (0 until out).maxOf { end(it) - first[it] }
+
+        /** The share of each, [taps] an output pixel, of [WHOLE]. */
+        val shares = IntArray(out * taps).also {
+            for (x in 0 until out) {
+                var before = 0
+                for (t in 0 until end(x) - first[x]) {
+                    val covered = min((first[x] + t + 1) * unit - (start + x * span), span)
+                    val until = ((covered * WHOLE + span / 2) / span).toInt()
+                    it[x * taps + t] = until - before
+                    before = until
+                }
+            }
+        }
+
+        /** Whether each output pixel is one scaled pixel. */
+        val plain = span == unit && start % unit == 0L
+
+        /** The scaled pixel after the last that output pixel [x] covers. */
+        fun end(x: Int): Int = ((start + (x + 1) * span - 1) / unit).toInt() + 1
+    }
+
+    /** The shares of an output pixel along one side add up to this: over both sides, times a channel, they fit an Int. */
+    private const val WHOLE = 1 shl 11
+
     /** The art of [page], in its [cells]: opaque; [gray]: collapsed to gray once scaled. */
     private class Art(private val page: Bitmap, private val cells: Cells, private val gray: Boolean) {
         private val columns = cells.across(page.width, cells.left)
         private val rows = cells.across(page.height, cells.top)
-
-        /** xBRZ's factor that makes exactly [width] x [height] of the page, its edges on whole pixels; null for none. */
-        fun exactFactor(width: Int, height: Int): Int? {
-            val factor = width * cells.size / page.width
-            return factor.takeIf {
-                it in Xbrz.MIN_FACTOR..Xbrz.MAX_FACTOR && it.toLong() * page.width == width.toLong() * cells.size &&
-                    it.toLong() * page.height == height.toLong() * cells.size && cells.left * it % cells.size == 0 && cells.top * it % cells.size == 0
-            }
-        }
 
         /** Rows [from] until [until] of the art, [columns] a row. */
         private fun read(from: Int, until: Int): IntArray {
@@ -160,80 +191,84 @@ internal object PixelArt {
             return pixels
         }
 
-        /** Hands rows [from] until [until] of the art scaled by [factor] to [write], in strips on [threads] threads: each strip's first row, its end, and its pixels. */
-        private fun strips(factor: Int, from: Int, until: Int, threads: Int, canceled: () -> Boolean, write: (Int, Int, IntArray) -> Unit) {
-            val strip = (STRIP_PIXELS / (columns.toLong() * factor * factor)).coerceIn(8, 256).toInt()
-            inParallel((until - from + strip - 1) / strip, threads, canceled) { n ->
-                val first = from + n * strip
-                val last = min(first + strip, until)
-                // The rows the rules read beyond the strip; past the art's own edges xBRZ repeats them.
-                val top = max(0, first - Xbrz.REACH)
-                val bottom = min(rows, last + Xbrz.REACH)
-                val scaled = IntArray((last - first) * factor * columns * factor)
-                Xbrz(factor, columns, bottom - top).scale(read(top, bottom), first - top, last - top, scaled)
-                if (gray) for (i in scaled.indices) scaled[i] = GrayPages.luma(scaled[i])
-                write(first, last, scaled)
+        /** Rows [from] until [until] of the art after [passes], each run on the rows it needs of the one before. */
+        private fun scaled(passes: List<Int>, from: Int, until: Int): IntArray {
+            if (passes.isEmpty()) return read(from, until)
+            val factor = passes.last()
+            val before = passes.dropLast(1)
+            val enlarged = before.fold(1, Int::times)
+            val first = from / factor
+            val last = (until + factor - 1) / factor
+            // The rows the rules read beyond those; past the art's own edges xBRZ repeats them.
+            val top = max(0, first - Xbrz.REACH)
+            val bottom = min(rows * enlarged, last + Xbrz.REACH)
+            val across = columns * enlarged
+            val made = IntArray((last - first) * factor * across * factor)
+            Xbrz(factor, across, bottom - top).scale(scaled(before, top, bottom), first - top, last - top, made)
+            if (from == first * factor && until == last * factor) return made
+            return made.copyOfRange((from - first * factor) * across * factor, (until - first * factor) * across * factor)
+        }
+
+        /** Fills [out] with the art scaled to its size, in strips of whole rows of the art, on [threads] threads: the scaled art is never held whole. */
+        fun scaleTo(out: Bitmap, threads: Int, canceled: () -> Boolean, stripPixels: Int) {
+            val passes = passes(((out.width.toLong() * cells.size + page.width - 1) / page.width).toInt())
+            val product = passes.fold(1, Int::times)
+            val across = Axis(out.width, page.width, cells.size, cells.left, product)
+            val down = Axis(out.height, page.height, cells.size, cells.top, product)
+            val strip = (stripPixels.toLong() * rows / (out.width.toLong() * out.height)).coerceIn(2, 256).toInt()
+            // The output row nearest to where row [row] of the art starts.
+            fun start(row: Int): Int = (((row.toLong() * cells.size - cells.top) * out.height + page.height / 2) / page.height).coerceIn(0, out.height.toLong()).toInt()
+            inParallel((rows + strip - 1) / strip, threads, canceled) { n ->
+                val y0 = start(n * strip)
+                val y1 = start(min(rows, (n + 1) * strip))
+                if (y1 > y0) {
+                    val top = down.first[y0]
+                    val pixels = scaled(passes, top, down.end(y1 - 1))
+                    if (gray) for (i in pixels.indices) pixels[i] = GrayPages.luma(pixels[i])
+                    if (across.plain && down.plain) {
+                        synchronized(out) { out.setPixels(pixels, across.first[0], columns * product, 0, y0, out.width, y1 - y0) }
+                    } else {
+                        val made = cover(pixels, columns * product, top, across, down, y0, y1)
+                        synchronized(out) { out.setPixels(made, 0, out.width, 0, y0, out.width, y1 - y0) }
+                    }
+                }
             }
         }
 
-        /** Fills [out] with the art scaled by [factor], cut to the page's edges. */
-        fun scaleTo(out: Bitmap, factor: Int, threads: Int, canceled: () -> Boolean) {
-            val across = columns * factor
-            val left = cells.left * factor / cells.size
-            val top = cells.top * factor / cells.size
-            strips(factor, 0, rows, threads, canceled) { first, last, scaled ->
-                val y0 = max(top, first * factor)
-                val y1 = min(top + out.height, last * factor)
-                if (y1 > y0) synchronized(out) { out.setPixels(scaled, (y0 - first * factor) * across + left, across, 0, y0 - top, out.width, y1 - y0) }
-            }
-        }
-
-        /**
-         * Fills [out] with the art scaled by the least factor that reaches its size, else the
-         * largest, then resampled to it, a band of rows at a time: the scaled art is never held
-         * whole. Each band's art reaches past it as far as the filter reads.
-         */
-        fun resampleTo(out: Bitmap, threads: Int, canceled: () -> Boolean, scaling: Scaling, bandPixels: Int) {
-            val factor = ceil(out.width.toDouble() * cells.size / page.width - 1e-9).toInt().coerceIn(Xbrz.MIN_FACTOR, Xbrz.MAX_FACTOR)
-            val across = columns * factor
-            // Scaled pixels per page pixel, and per output pixel.
-            val perPage = factor.toDouble() / cells.size
-            val perOut = page.height * perPage / out.height
-            val left = cells.left * perPage
-            val top = cells.top * perPage
-            val reach = ceil(scaling.filter.radius * max(1.0, perOut)) + 2
-            val band = ((bandPixels.toDouble() / across - 2 * reach) / perOut).toInt().coerceIn(MIN_BAND, out.height.coerceAtLeast(MIN_BAND))
-            for (y0 in 0 until out.height step band) {
-                val y1 = min(y0 + band, out.height)
-                val first = floor((top + y0 * perOut - reach) / factor).toInt().coerceIn(0, rows - 1)
-                val last = ceil((top + y1 * perOut + reach) / factor).toInt().coerceIn(first + 1, rows)
-                val scaled = Bitmap.createBitmap(across, (last - first) * factor, Bitmap.Config.ARGB_8888)
-                val piece = try {
-                    strips(factor, first, last, threads, canceled) { a, b, pixels ->
-                        synchronized(scaled) { scaled.setPixels(pixels, 0, across, 0, (a - first) * factor, across, (b - a) * factor) }
+        /** Output rows [y0] until [y1], each pixel the mean of what it covers of [src], whose rows of [stride] start at scaled row [top]. */
+        private fun cover(src: IntArray, stride: Int, top: Int, across: Axis, down: Axis, y0: Int, y1: Int): IntArray {
+            val made = IntArray(across.out * (y1 - y0))
+            for (y in y0 until y1) {
+                val row = (down.first[y] - top) * stride
+                for (x in 0 until across.out) {
+                    val at = row + across.first[x]
+                    var r = HALF
+                    var g = HALF
+                    var b = HALF
+                    for (j in 0 until down.taps) {
+                        val share = down.shares[y * down.taps + j]
+                        if (share == 0) continue
+                        for (i in 0 until across.taps) {
+                            val w = share * across.shares[x * across.taps + i]
+                            if (w == 0) continue
+                            val p = src[at + j * stride + i]
+                            r += w * (p shr 16 and 0xFF)
+                            g += w * (p shr 8 and 0xFF)
+                            b += w * (p and 0xFF)
+                        }
                     }
-                    scaled.setHasAlpha(false)
-                    val plan = Plan(out.width, y1 - y0, left, top + y0 * perOut - first * factor, page.width * perPage, (y1 - y0) * perOut)
-                    BitmapUtils.resample(scaled, plan, false, scaling)
-                } finally {
-                    scaled.recycle()
-                }
-                try {
-                    val pixels = IntArray(piece.width * min(TileEngine.SCAN_ROWS, piece.height))
-                    for (y in 0 until piece.height step TileEngine.SCAN_ROWS) {
-                        val n = min(TileEngine.SCAN_ROWS, piece.height - y)
-                        piece.getPixels(pixels, 0, piece.width, 0, y, piece.width, n)
-                        out.setPixels(pixels, 0, piece.width, 0, y0 + y, piece.width, n)
-                    }
-                } finally {
-                    piece.recycle()
+                    made[(y - y0) * across.out + x] = OPAQUE or (r / AREA shl 16) or (g / AREA shl 8) or b / AREA
                 }
             }
+            return made
         }
     }
 
-    /** The fewest output rows resampled at a time. */
-    private const val MIN_BAND = 16
+    /** The shares of an output pixel over both sides, and half that, to round. */
+    private const val AREA = WHOLE * WHOLE
+    private const val HALF = AREA / 2
+
+    private const val OPAQUE = 0xFF000000.toInt()
 
     /** Runs [work] on 0 until [count], on this thread and up to [threads] - 1 more; throws the first failure, or [CancellationException] once [canceled], when all have stopped. */
     private fun inParallel(count: Int, threads: Int, canceled: () -> Boolean, work: (Int) -> Unit) {

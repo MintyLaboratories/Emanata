@@ -809,11 +809,14 @@ class Prefs(context: Context) {
 
     /**
      * Restores values written by [exportAll]; unknown keys and odd types are ignored. The metered
-     * choices go together: a backup holding any of them resets those it lacks.
+     * choices go together, as do the custom startup folder and library: a backup holding any
+     * of a group resets those it lacks.
      */
     fun importAll(values: Map<String, Any>) {
         val e = sp.edit()
-        if (METERED_KEYS.any { it in values }) for (key in METERED_KEYS) if (key !in values) e.remove(key)
+        for (group in listOf(METERED_KEYS, STARTUP_CUSTOM_KEYS)) {
+            if (group.any { it in values }) for (key in group) if (key !in values) e.remove(key)
+        }
         write(e, values.filterKeys { it in KNOWN_KEYS })
         e.apply()
     }
@@ -944,6 +947,9 @@ class Prefs(context: Context) {
         private const val KEY_STARTUP_LOCATION = "pref_startup_location"
         private const val KEY_STARTUP_PATH = "pref_startup_path"
         private const val KEY_STARTUP_LIBRARY = "pref_startup_library"
+
+        /** The custom startup location, stored under one of these: restored together. */
+        private val STARTUP_CUSTOM_KEYS = listOf(KEY_STARTUP_PATH, KEY_STARTUP_LIBRARY)
         private const val KEY_STARTUP_RESUME = "pref_startup_resume"
         private const val KEY_LOCATION_STARTS = "pref_location_starts"
         private const val KEY_DEVICE_NAME = "pref_device_name"

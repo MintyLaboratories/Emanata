@@ -125,6 +125,24 @@ class PrefsStartupTest {
     }
 
     @Test
+    fun aRestoredStartupFolderOrLibraryReplacesTheOther() {
+        val prefs = Prefs(context)
+        prefs.setStartupFolder("/x")
+        val folder = prefs.exportAll()
+        prefs.setStartupLibrary("/net/s1")
+        val library = prefs.exportAll()
+        prefs.importAll(folder)
+        assertNull(prefs.startupLibrary)
+        assertEquals("/x", prefs.startupPath)
+        prefs.importAll(library)
+        assertEquals("/net/s1", prefs.startupPath)
+        assertNull(prefs.exportAll()["pref_startup_path"])
+        // A backup with neither leaves the choice alone.
+        prefs.importAll(mapOf("pref_startup_tab" to Prefs.TAB_HISTORY))
+        assertEquals("/net/s1", prefs.startupLibrary)
+    }
+
+    @Test
     fun startupSettingsAreBackedUp() {
         val prefs = Prefs(context)
         prefs.startupTab = Prefs.TAB_FAVORITES

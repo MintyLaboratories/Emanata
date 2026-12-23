@@ -33,7 +33,9 @@ import minty.emanata.reader.NestedArchives
 import minty.emanata.reader.PageSeams
 import minty.emanata.reader.PageSizes
 import minty.emanata.reader.PreviewStore
+import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.LiveTheme
+import minty.emanata.theme.ThemeStore
 import minty.emanata.ui.FileJobs
 import minty.emanata.ui.PureBlack
 import minty.emanata.util.FileUtils
@@ -137,6 +139,7 @@ class App : Application() {
                 NestedArchives.trim(NestedArchives.dirIn(cacheDir))
                 RemoteCache.trim(RemoteCache.dirIn(cacheDir))
                 Listings.trim(Listings.dirIn(cacheDir))
+                BackgroundImages(this).trim(ThemeStore(this).pictures(), cutoff)
             }
         }
     }

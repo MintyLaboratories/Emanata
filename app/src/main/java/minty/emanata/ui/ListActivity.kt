@@ -277,6 +277,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The settings the order and sections of tab [mode] depend on. */
     private data class Sorting(val mode: Int, val sort: TabSort, val filter: LibraryFilter, val grouped: Boolean, val detectDirection: Boolean)
     private lateinit var progress: ProgressBar
+
+    /** The theme's image behind the list. */
+    internal lateinit var backdrop: LibraryBackground
+        private set
     private lateinit var emptyView: LinearLayout
     private lateinit var emptyIcon: ImageView
     private lateinit var emptyText: TextView
@@ -507,6 +511,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Folder peeks from list rows reuse the grid's covers at this size.
         adapter.onGridCover = { w, h -> prefs.setGridCover(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE, w, h) }
         recycler.adapter = adapter
+        backdrop = LibraryBackground(this, recycler, listOf(emptyView, progress)) { adapter.cardAlpha = it }
         // Laid out for the tab as its view is: the first start finds nothing to catch up on.
         applyView()
         setUpPeek()
@@ -580,6 +585,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         siteToReopen = savedInstanceState?.getString(STATE_SEARCH_SITE)
         // What another app hands in is shown on Browse, not on the startup tab; a
         // recreate restores the screen instead of handling it again.
+        savedInstanceState?.let(backdrop::restore) ?: backdrop.handle(intent)
         if (savedInstanceState == null) {
             incomingDir = handleIncoming(intent)
             if (intent.data != null) startTab = TAB_BROWSE
@@ -605,6 +611,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             outState.putString(STATE_SEARCH, searchView?.query?.toString().orEmpty())
             searchSite?.let { outState.putString(STATE_SEARCH_SITE, it.name) }
         }
+        backdrop.save(outState)
     }
 
     override fun onResume() {
@@ -641,6 +648,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // What changed elsewhere shows before the first frame, whatever the settings feed brings.
         showCurrentView()
         showCurrentContent()
+        backdrop.update()
         adapter.stopped = false
         storageWatcher.start()
         calibration.start()
@@ -3303,6 +3311,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        backdrop.handle(intent)
         handleIncoming(intent)?.let { loadDirectory(it) }
         handleDropDelete(intent)
     }
@@ -3802,6 +3811,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (backdrop.cancelAdjust()) return
         if (viewRing.isOpen) {
             viewRing.close()
             return

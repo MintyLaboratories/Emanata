@@ -50,8 +50,24 @@ object ThemePresets {
             val fixed = if (dark) roles else roles - ThemeRole.READER_ACCENT
             return ThemePalette(keys, fixed)
         }
-        return ThemePreset(INFINITY, "", palette(false), palette(true), builtIn = true)
+        return ThemePreset(INFINITY, "", palette(false), palette(true), builtIn = true, background = background(INFINITY))
     }
+
+    /** The background built-in [id] comes with: a texture over the whole screen or a figure in its middle; null for System and unknown ids. */
+    fun background(id: String): ThemeBackground? = when (id) {
+        INFINITY -> art(BackgroundArt.INFINITY, BackgroundFit.FILL)
+        STRAWBERRY -> art(BackgroundArt.STRAWBERRY, BackgroundFit.FIT)
+        // Bold black, red and yellow: fainter than the others.
+        EMANATA -> art(BackgroundArt.EMANATA, BackgroundFit.FIT, opacity = 12)
+        NEWSPRINT -> art(BackgroundArt.NEWSPRINT, BackgroundFit.FILL)
+        INK -> art(BackgroundArt.INK, BackgroundFit.FILL)
+        PUMPKIN -> art(BackgroundArt.PUMPKIN, BackgroundFit.FIT)
+        ANAGLYPH -> art(BackgroundArt.ANAGLYPH, BackgroundFit.FILL)
+        else -> null
+    }
+
+    private fun art(art: BackgroundArt, fit: BackgroundFit, opacity: Int = ThemeBackground.DEFAULT_OPACITY) =
+        ThemeBackground(BackgroundImage.Art(art), opacity, fit)
 
     /**
      * System: the wallpaper's accents (Android 12+), the status colors and icons following them as in
@@ -83,7 +99,7 @@ object ThemePresets {
         ).mapValues { ThemePalette.opaque(it.value) }
 
     private fun preset(id: String, light: Map<ThemeKey, Int>, dark: Map<ThemeKey, Int>) =
-        ThemePreset(id, "", ThemePalette(light), ThemePalette(dark), builtIn = true)
+        ThemePreset(id, "", ThemePalette(light), ThemePalette(dark), builtIn = true, background = background(id))
 
     private fun handmade(id: String): ThemePreset? = when (id) {
         // Infinity with its bluish green turned pale green and its lilac pink.

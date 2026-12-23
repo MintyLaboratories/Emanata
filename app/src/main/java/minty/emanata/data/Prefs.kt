@@ -69,6 +69,11 @@ class Prefs(context: Context) {
         get() = str(KEY_THEME_CUSTOMS, "")
         set(v) = put(KEY_THEME_CUSTOMS, v)
 
+    /** Built-in themes' changed backgrounds as JSON ([minty.emanata.theme.ThemeStore.setBackground]). */
+    var themeBackgrounds: String
+        get() = str(KEY_THEME_BACKGROUNDS, "{}")
+        set(v) = put(KEY_THEME_BACKGROUNDS, v)
+
     /** Pure black backgrounds in dark mode ([minty.emanata.ui.PureBlack]). */
     var pureBlack: Boolean
         get() = bool(KEY_PURE_BLACK, false)
@@ -829,6 +834,7 @@ class Prefs(context: Context) {
         const val KEY_THEME = "pref_theme"
         const val KEY_PURE_BLACK = "pref_pure_black"
         const val KEY_THEME_PRESET = "pref_theme_preset"
+        private const val KEY_THEME_BACKGROUNDS = "pref_theme_backgrounds"
         /** Not `pref_`: Reset all settings keeps the user's own themes. */
         const val KEY_THEME_CUSTOMS = "theme_customs"
         private const val KEY_LOCALE = "pref_locale"
@@ -964,7 +970,7 @@ class Prefs(context: Context) {
         fun fallbackKey(kind: ChainKind = ChainKind.OTHER) = aiKey(AiStep.UPSCALE, kind) + "_fallback"
 
         private val KNOWN_KEYS = setOf(
-            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
+            KEY_KEEP_SIMPLE, KEY_THEME, KEY_THEME_PRESET, KEY_THEME_CUSTOMS, KEY_THEME_BACKGROUNDS, KEY_PURE_BLACK, KEY_LOCALE, KEY_CHARSET, KEY_FULLSCREEN, KEY_KEEP_ON, KEY_READING_DIR,
             KEY_PAGE_MODE, KEY_FIT, KEY_FILTER, KEY_SPACING, KEY_AUTO_NEXT,
             KEY_RESUME_MODE, KEY_PREV_CHAPTER_BACKS, KEY_TWO_PAGE, KEY_NIGHT, KEY_TAP_ZONE_LAYOUT, KEY_VOLUME_KEYS,
             KEY_BRIGHTNESS_GESTURE, KEY_DOUBLE_TAP, KEY_FLING, KEY_SHOW_HIDDEN, KEY_THUMBS, KEY_COVER_SHAPE, KEY_THUMB_FIT, KEY_CROP_ANCHOR,

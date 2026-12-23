@@ -11,4 +11,4 @@ title: "lang/<Language>: "
 ## Changes
 
 
-Attach the exported file here.
+List each key with its new text. The keys and the English texts: https://github.com/MintyLaboratories/Emanata/blob/main/app/src/main/res/values/strings.xml

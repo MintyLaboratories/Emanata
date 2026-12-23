@@ -32,6 +32,9 @@ object ImageHeaders {
         return true
     }
 
+    /** True when a PNG is interlaced, so its decoder holds all of it; also when [bytes] do not tell. */
+    fun pngInterlaced(bytes: ByteArray): Boolean = pngSize(bytes) == null || bytes.size < 29 || bytes[28] != 0.toByte()
+
     /**
      * Size of a JPEG from its first frame header (SOFn), swapped for EXIF orientations
      * 5-8 as decoders apply them. Null when the bytes end first or the height is left to
@@ -47,6 +50,33 @@ object ImageHeaders {
 
     /** True when a JPEG's frame header is progressive (SOF2, 6, 10 or 14), so any part of it decodes every scan. */
     fun jpegProgressive(bytes: ByteArray): Boolean = jpegHead(bytes)?.get(3) in PROGRESSIVE_SOF
+
+    /**
+     * True for a JPEG that decodes a few rows at a time: sequential, all its components in the first
+     * scan. A decoder keeps every coefficient of any other. False when the headers do not tell.
+     */
+    fun jpegByRows(bytes: ByteArray): Boolean {
+        var at = 2
+        var components = 0
+        while (at + 10 <= bytes.size && bytes[at] == 0xFF.toByte()) {
+            val marker = bytes[at + 1].toInt() and 0xFF
+            // Fill bytes, then markers that carry no length.
+            if (marker == 0xFF) at++
+            else if (marker == 0x01 || marker in 0xD0..0xD8) at += 2
+            else {
+                when (marker) {
+                    0xDA -> return components > 0 && (bytes[at + 4].toInt() and 0xFF) == components
+                    0xC0, 0xC1 -> components = bytes[at + 9].toInt() and 0xFF
+                    0xC4, 0xC8, 0xCC -> Unit
+                    in 0xC0..0xCF -> return false
+                }
+                val length = be16(bytes, at + 2)
+                if (length < 2) return false
+                at += 2 + length
+            }
+        }
+        return false
+    }
 
     private val PROGRESSIVE_SOF = setOf(0xC2, 0xC6, 0xCA, 0xCE)
 

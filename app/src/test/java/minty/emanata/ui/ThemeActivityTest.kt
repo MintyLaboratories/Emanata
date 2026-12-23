@@ -3,7 +3,6 @@ package minty.emanata.ui
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Looper
@@ -130,7 +129,7 @@ class ThemeActivityTest {
         Prefs(context).themePreset = ThemePresets.NEWSPRINT
         val activity = open().get()
         val colors = ThemeDerivation.derive(ThemeStore(context).current())
-        fun background(id: Int) = ((activity.findViewById<FrameLayout>(id).getChildAt(0)).background as ColorDrawable).color
+        fun background(id: Int) = (activity.findViewById<FrameLayout>(id).background as BackgroundDrawable).base
         assertEquals(colors.light.getValue(ThemeRole.BACKGROUND), background(R.id.theme_preview_light))
         assertEquals(colors.dark.getValue(ThemeRole.BACKGROUND), background(R.id.theme_preview_dark))
         fun pill(id: Int, light: Boolean) = ((activity.findViewById<FrameLayout>(if (light) R.id.theme_preview_light else R.id.theme_preview_dark)
@@ -570,7 +569,7 @@ class ThemeActivityTest {
         val settings = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         val fragment = settings.supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
         val index = SettingsSearch.index(fragment.preferenceScreen)
-        for (query in listOf("strawberry", "anaglyph", "dark", "primary", "key colors", "appearance")) {
+        for (query in listOf("strawberry", "anaglyph", "dark", "primary", "key colors", "appearance", "background image")) {
             assertEquals(query, listOf("pref_theme"), SettingsSearch.find(index, query).map { it.key }.filter { it == "pref_theme" })
         }
         assertEquals(RuntimeEnvironment.getApplication().getString(R.string.pref_theme), SettingsSearch.find(index, "strawberry").first().title.toString())

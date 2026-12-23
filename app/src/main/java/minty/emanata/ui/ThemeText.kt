@@ -6,6 +6,9 @@ import android.util.AttributeSet
 import androidx.preference.Preference
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.theme.BackgroundAnchor
+import minty.emanata.theme.BackgroundFit
+import minty.emanata.theme.BackgroundImage
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeKey
 import minty.emanata.theme.ThemePreset
@@ -56,6 +59,37 @@ object ThemeText {
         }
     )
 
+    /** What a background shows: "None", "Ink" (the drawing of that theme), "Your picture". */
+    fun background(context: Context, image: BackgroundImage?): String = when (image) {
+        null -> context.getString(R.string.theme_background_none)
+        // A drawing carries its theme's id.
+        is BackgroundImage.Art -> context.getString(NAMES.getValue(image.art.id))
+        is BackgroundImage.File -> context.getString(R.string.theme_background_own)
+    }
+
+    fun fit(context: Context, fit: BackgroundFit): String = context.getString(
+        when (fit) {
+            BackgroundFit.FILL -> R.string.theme_background_fill
+            BackgroundFit.FIT -> R.string.theme_background_fit_inside
+            BackgroundFit.ORIGINAL -> R.string.theme_background_original
+            BackgroundFit.TILE -> R.string.theme_background_tile
+        }
+    )
+
+    fun anchor(context: Context, anchor: BackgroundAnchor): String = context.getString(
+        when (anchor) {
+            BackgroundAnchor.TOP_LEFT -> R.string.theme_background_top_left
+            BackgroundAnchor.TOP -> R.string.theme_background_top
+            BackgroundAnchor.TOP_RIGHT -> R.string.theme_background_top_right
+            BackgroundAnchor.LEFT -> R.string.theme_background_left
+            BackgroundAnchor.CENTER -> R.string.theme_background_center
+            BackgroundAnchor.RIGHT -> R.string.theme_background_right
+            BackgroundAnchor.BOTTOM_LEFT -> R.string.theme_background_bottom_left
+            BackgroundAnchor.BOTTOM -> R.string.theme_background_bottom
+            BackgroundAnchor.BOTTOM_RIGHT -> R.string.theme_background_bottom_right
+        }
+    )
+
     /** The Appearance choice [value] ("system", "light", "dark") as shown. */
     fun mode(context: Context, value: String): String {
         val values = context.resources.getStringArray(R.array.theme_values)
@@ -74,7 +108,7 @@ object ThemeText {
     fun searchWords(context: Context): String {
         val words = ArrayList<String>()
         words += context.resources.getStringArray(R.array.theme_entries)
-        words += listOf(R.string.theme_appearance, R.string.theme_presets, R.string.theme_keys, R.string.theme_preview).map(context::getString)
+        words += listOf(R.string.theme_appearance, R.string.theme_presets, R.string.theme_background, R.string.theme_keys, R.string.theme_preview).map(context::getString)
         if (LiveTheme.supported) {
             words += NAMES.values.map(context::getString)
             words += ThemeStore(context).customs().map { it.name }

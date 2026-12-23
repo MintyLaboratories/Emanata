@@ -104,8 +104,8 @@ interface PageEnhancer {
 }
 
 /**
- * The reader's AI processing: each book's chain ([AiChain.forBook]: its own picks, else the
- * default chain of its [ChainKind]), models opened once as [Session]s and kept until closed ([closeModels]), pages kept on disk
+ * The reader's AI processing: each book's chain ([AiChain.forBook]: its own picks, else its
+ * folder's over the default chain of its [ChainKind]), models opened once as [Session]s and kept until closed ([closeModels]), pages kept on disk
  * ([ProcessedStore]). A page is processed from its full-size decode (pages past the output cap,
  * [MAX_INPUT_PIXELS], are skipped) and resampled to exactly the plain page's size, so it swaps in without
  * a jump; the models' output at full size is handed on as the page's detail for zooms, and kept
@@ -151,7 +151,9 @@ class ReaderAi internal constructor(
     /** True when a model's download failed or is held other than for the user's OK ([ModelDownloads.blocks]): a 2x choice so blocked counts as none. */
     private val blocked: (AiModel) -> Boolean = { false },
     /** What runs Emanata Quick Descreen's passes ([QuickDescreen]). */
-    private val descreen: DescreenGpu = GlesDescreen
+    private val descreen: DescreenGpu = GlesDescreen,
+    /** The AI picks of a folder's books without their own ([minty.emanata.data.Library.folderAiPicks]); null for a folder without any. */
+    private val folderPicks: (String) -> AiPicks? = { null }
 ) : PageEnhancer, AutoCloseable {
 
     override val worker: CoroutineDispatcher get() = WORKER
@@ -171,10 +173,10 @@ class ReaderAi internal constructor(
         held?.waitFor()
     }
 
-    /** A book's [chain], read in [generation] for its [kind] and [id]: stale once any of them moved. */
-    private class Cached(val generation: Int, val kind: ChainKind, val id: BookId?, val chain: List<AiModel>)
+    /** A book's [chain], read in [generation] for its [kind], [id] and [folder]: stale once any of them moved. */
+    private class Cached(val generation: Int, val kind: ChainKind, val id: BookId?, val folder: String?, val chain: List<AiModel>)
 
-    /** Each book's chain by its key ("" for none), until [refresh] or its kind or ID changes. */
+    /** Each book's chain by its key ("" for none), until [refresh] or its kind, ID or folder changes. */
     private val chains = ConcurrentHashMap<String, Cached>()
 
     /** Counts [refresh]es: a chain read before one is read again. */
@@ -217,13 +219,16 @@ class ReaderAi internal constructor(
     /** The default chain each book runs without picks of its own, by its key ("" for none) as [kind] told it; [ChainKind.OTHER] untold. */
     private val kinds = ConcurrentHashMap<String, ChainKind>()
 
+    /** The folder each book is in, by its key ("" for none) as [folder] told it; none untold. */
+    private val folders = ConcurrentHashMap<String, String>()
+
     /** Each book's shape by its key ("" for none) as [shape] told it; [BookShape.UNKNOWN] untold. */
     private val shapes = ConcurrentHashMap<String, BookShape>()
 
     /** What AI last did with each page made, read back or skipped, by [placeOf]. */
     private val notes = ConcurrentHashMap<String, AiNote>()
 
-    /** Reads every book's chain again: after the global or a book's own picks changed. */
+    /** Reads every book's chain again: after the global, a folder's or a book's own picks changed. */
     fun refresh() {
         generation.incrementAndGet()
         chains.clear()
@@ -238,6 +243,11 @@ class ReaderAi internal constructor(
     /** Says the book keyed [key] runs [kind]'s default chain unless it has picks of its own ([ChainKind.resolve]). */
     fun kind(key: String?, kind: ChainKind) {
         kinds[key.orEmpty()] = kind
+    }
+
+    /** Says the book keyed [key] is in folder [path] (null: in none known), whose picks it runs unless it has its own. */
+    fun folder(key: String?, path: String?) {
+        if (path == null) folders.remove(key.orEmpty()) else folders[key.orEmpty()] = path
     }
 
     /** The default chain the book keyed [key] runs without picks of its own, as last told ([kind]). */
@@ -297,16 +307,17 @@ class ReaderAi internal constructor(
 
     /**
      * The chain the pages of the book keyed [book] go through. Kept with what it was read
-     * from, so one read on another thread as its kind, ID or the picks change is never kept.
+     * from, so one read on another thread as its kind, ID, folder or the picks change is never kept.
      */
     fun chainFor(book: String?): List<AiModel> {
         val k = book.orEmpty()
         val now = generation.get()
         val kind = kindOf(book)
         val id = book?.let { BookIds.parseKey(it) ?: ids[it] }
-        chains[k]?.takeIf { it.generation == now && it.kind == kind && it.id == id }?.let { return it.chain }
-        val chain = AiChain.forBook(prefs, id?.let(ownPicks), kind)
-        chains[k] = Cached(now, kind, id, chain)
+        val folder = folders[k]
+        chains[k]?.takeIf { it.generation == now && it.kind == kind && it.id == id && it.folder == folder }?.let { return it.chain }
+        val chain = AiChain.forBook(prefs, id?.let(ownPicks), kind, folder?.let(folderPicks))
+        chains[k] = Cached(now, kind, id, folder, chain)
         return chain
     }
 
@@ -1142,7 +1153,7 @@ class ReaderAi internal constructor(
         /** Where shader chains keep their compiled passes in [context]: a cache, made again when cleared. */
         fun programsIn(context: Context): File = File(context.cacheDir, "shader-programs")
 
-        /** The reader's AI processing in [context], with the library's per-book picks. */
+        /** The reader's AI processing in [context], with the library's picks per book and folder. */
         fun of(context: Context): ReaderAi {
             val app = context.applicationContext
             val library = Library(app)
@@ -1161,7 +1172,8 @@ class ReaderAi internal constructor(
                 ppi = { app.resources.displayMetrics.let { ReadSize.ppiOf(it.xdpi, it.ydpi, it.densityDpi) } },
                 held = held(),
                 saving = AiConditions.saving(app),
-                blocked = { m -> ModelDownloads.blocks(ModelDownloads.state.value, m.id) }
+                blocked = { m -> ModelDownloads.blocks(ModelDownloads.state.value, m.id) },
+                folderPicks = library::folderAiPicks
             )
         }
     }

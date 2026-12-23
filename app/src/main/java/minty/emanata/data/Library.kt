@@ -782,25 +782,69 @@ class Library(context: Context) {
     }
 
     // ---------------- per-book AI processing ----------------
-    /** The AI models book [id]'s pages go through, its own choice; null when it follows the global one. */
+    /** The AI models book [id]'s pages go through, its own choice; null when it follows its folder's or the global one. */
     fun aiPicks(id: BookId): AiPicks? {
         val o = readObject(KEY_AI).optJSONObject(id.hex) ?: return null
-        return AiPicks(AiStep.entries.associateWith { step -> o.optString(step.key).takeIf { it.isNotEmpty() && it != AI_NONE } })
+        return picksIn(o)
     }
 
-    /** Makes [picks] [book]'s own AI chain, or lets it follow the global one when null. */
+    /** The picks in row [o] of [KEY_AI] or [KEY_AI_FOLDERS]; a step it does not name is not picked. */
+    private fun picksIn(o: JSONObject): AiPicks = AiPicks(
+        AiStep.entries.filter { o.has(it.key) }.associateWith { step -> o.optString(step.key).takeIf { it.isNotEmpty() && it != AI_NONE } },
+        pauses = o.optBoolean(AI_PAUSES)
+    )
+
+    /** [picks] as [picksIn] reads them. */
+    private fun rowOf(picks: AiPicks): JSONObject = JSONObject().apply {
+        for ((step, id) in picks.ids) put(step.key, id ?: AI_NONE)
+        if (picks.pauses) put(AI_PAUSES, true)
+    }
+
+    /** Makes [picks] [book]'s own AI chain, or lets it follow its folder's or the global one when null. */
     fun setAiPicks(book: BookRef, picks: AiPicks?) {
         synchronized(LOCK) {
             val all = readObject(KEY_AI)
             if (picks == null) {
                 all.remove(book.id.hex)
             } else {
-                val o = JSONObject()
-                for (step in AiStep.entries) o.put(step.key, picks.id(step) ?: AI_NONE)
-                all.put(book.id.hex, o)
+                all.put(book.id.hex, rowOf(picks))
                 keep(book)
             }
             sp.edit().putString(KEY_AI, all.toString()).apply()
+        }
+    }
+
+    /**
+     * The AI models picked for the books in [folder] without their own, over the default chain
+     * each runs; no step picked: the folder was given its own but none was picked yet. Null when
+     * they follow the default chain alone.
+     */
+    fun folderAiPicks(folder: String): AiPicks? = readObject(KEY_AI_FOLDERS).optJSONObject(folder)?.let(::picksIn)
+
+    /** Makes [picks] [folder]'s own AI models, or lets its books follow the default chain alone when null. */
+    fun setFolderAiPicks(folder: String, picks: AiPicks?) {
+        synchronized(LOCK) {
+            val all = readObject(KEY_AI_FOLDERS)
+            if (picks == null) all.remove(folder) else all.put(folder, rowOf(picks))
+            sp.edit().putString(KEY_AI_FOLDERS, all.toString()).apply()
+        }
+    }
+
+    /** Every folder's AI picks, and those of the books that took over a folder's: what runs only while AI processing is on. */
+    fun pausingAiPicks(): List<AiPicks> {
+        fun rows(key: String) = readObject(key).let { all -> all.keys().asSequence().mapNotNull { all.optJSONObject(it)?.let(::picksIn) }.toList() }
+        return rows(KEY_AI_FOLDERS) + rows(KEY_AI).filter { it.pauses }
+    }
+
+    /** True once the user turned suggested AI models down for [folder]: none are suggested for its books. */
+    fun aiSuggestDeclined(folder: String): Boolean = readObject(KEY_AI_DECLINED).optBoolean(folder)
+
+    /** Keeps whether the user turned suggested AI models down for [folder]. */
+    fun setAiSuggestDeclined(folder: String, declined: Boolean) {
+        synchronized(LOCK) {
+            val all = readObject(KEY_AI_DECLINED)
+            if (declined) all.put(folder, true) else all.remove(folder)
+            sp.edit().putString(KEY_AI_DECLINED, all.toString()).apply()
         }
     }
 
@@ -1054,7 +1098,8 @@ class Library(context: Context) {
      * Hands what was kept for [folder], a folder of loose images, and for its images to [to],
      * the book they were packed into, of [pageCount] pages: page `p` was the image [pages]`[p]`
      * (null where its ID is not known). The folder's favorite, layout, answer to reading tall
-     * pages as a strip and default AI chain become the book's, as does an image's favorite; the book is read
+     * pages as a strip, default AI chain and AI models (over that chain and paused with AI
+     * processing still, [AiPicks.pauses]) become the book's, as does an image's favorite; the book is read
      * when every image was; its history resumes at the image read last; bookmarks and hidden
      * images move to their pages; its adjustments are the image's read last, else the first
      * page's with its own. Identical images are told apart by the name a row was kept under.
@@ -1162,6 +1207,10 @@ class Library(context: Context) {
             kinds.remove(toHex)
             readObject(KEY_AI_KIND_FOLDERS).optString(folder).takeIf { ChainKind.of(it) != null }?.let { kinds.put(toHex, it) }
             e.putString(KEY_AI_KINDS, kinds.toString())
+            val picks = readObject(KEY_AI)
+            picks.remove(toHex)
+            folderAiPicks(folder)?.takeIf { it.ids.isNotEmpty() }?.let { picks.put(toHex, rowOf(it.copy(pauses = true))) }
+            e.putString(KEY_AI, picks.toString())
             val books = readObject(KEY_BOOKS)
             books.remove(toHex)
             putSeen(books, to.id, to.path)
@@ -1405,11 +1454,18 @@ class Library(context: Context) {
         private const val KEY_EMBEDDED = "embedded"
         private const val DIR = "dir"
 
-        /** Books' own AI chains ([aiPicks]): a model id or [AI_NONE] per step. */
+        /** Books' own AI chains ([aiPicks]), and folders' ([folderAiPicks]): a model id or [AI_NONE] per step picked, and [AI_PAUSES]. */
         private const val KEY_AI = "ai_picks"
+        private const val KEY_AI_FOLDERS = "ai_folder_picks"
 
-        /** A step running no model in [KEY_AI]. */
+        /** A step running no model in [KEY_AI] and [KEY_AI_FOLDERS]. */
         private const val AI_NONE = "none"
+
+        /** [AiPicks.pauses] in [KEY_AI]. */
+        private const val AI_PAUSES = "pauses"
+
+        /** Folders suggested AI models were turned down for ([aiSuggestDeclined]). */
+        private const val KEY_AI_DECLINED = "ai_declined_folders"
 
         /** Books' own default chains ([chainKind]), and folders' ([folderChainKind]): a [ChainKind.key]. */
         private const val KEY_AI_KINDS = "ai_kinds"
@@ -1440,11 +1496,12 @@ class Library(context: Context) {
         private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(
             KEY_SERIES, KEY_STATS, KEY_ADJUST, KEY_HIDDEN, KEY_CHARSETS, KEY_BOOKS, KEY_TALL, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_BOOK_LAYOUTS, KEY_AI,
-            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_FIRST_ALONE, KEY_EMBEDDED, KEY_DROPPED, KEY_DROP_FOLDERS
+            KEY_AI_KINDS, KEY_AI_KIND_FOLDERS, KEY_COVERS, KEY_SPREAD_PAGES, KEY_FIRST_ALONE, KEY_EMBEDDED, KEY_DROPPED, KEY_DROP_FOLDERS,
+            KEY_AI_FOLDERS, KEY_AI_DECLINED
         )
 
         /** Documents kept by folder path, re-pointed when the app moves a folder. */
-        private val FOLDER_KEYS = listOf(KEY_SERIES, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_AI_KIND_FOLDERS, KEY_DROP_FOLDERS)
+        private val FOLDER_KEYS = listOf(KEY_SERIES, KEY_TALL_FOLDERS, KEY_READ_FOLDERS, KEY_AI_KIND_FOLDERS, KEY_DROP_FOLDERS, KEY_AI_FOLDERS, KEY_AI_DECLINED)
 
         /** Lists of book IDs. */
         private val ID_LIST_KEYS = listOf(KEY_READ, KEY_IGNORE_SEAMS, KEY_NO_REPACK)

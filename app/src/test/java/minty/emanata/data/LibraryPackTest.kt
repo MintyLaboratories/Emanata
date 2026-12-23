@@ -2,7 +2,13 @@ package minty.emanata.data
 
 import android.app.Application
 import android.content.Context
+import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import minty.emanata.ai.AiChain
+import minty.emanata.ai.AiPicks
+import minty.emanata.ai.AiStep
+import minty.emanata.ai.ChainKind
+import minty.emanata.ai.ModelCatalog
 import minty.emanata.reader.Adjustments
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +31,7 @@ class LibraryPackTest {
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         context.getSharedPreferences("library", Context.MODE_PRIVATE).edit().clear().commit()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
         library = Library(context)
     }
 
@@ -152,6 +159,39 @@ class LibraryPackTest {
         library.setHiddenPages(BookRef(same, "$folder/1.jpg"), setOf(0), 1)
         library.carryFolder(folder, pages, book, pages.size)
         assertEquals(setOf(0, 1, 2), library.hiddenPages(book.id))
+    }
+
+    @Test
+    fun theBookRunsTheChainTheFolderRan() {
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.aiEnabled = true
+        val picks = AiPicks(mapOf(AiStep.ARTIFACTS to ModelCatalog.forStep(AiStep.ARTIFACTS).first().id))
+        library.setFolderAiPicks(folder, picks)
+        fun ofFolder() = AiChain.forBook(prefs, null, ChainKind.OTHER, library.folderAiPicks(folder))
+        fun ofBook() = AiChain.forBook(prefs, library.aiPicks(book.id), ChainKind.OTHER)
+        carry()
+        assertEquals("the folder's cleanup and the default upscaler", 2, ofFolder().size)
+        assertEquals(ofFolder(), ofBook())
+        assertEquals(true, library.kept()[book.id]?.settings)
+        // The default's upscaler changes: the book follows it, as the folder did.
+        prefs.setAiModel(AiStep.UPSCALE, ModelCatalog.forStep(AiStep.UPSCALE).last().id)
+        assertEquals(ofFolder(), ofBook())
+        assertEquals(ModelCatalog.forStep(AiStep.UPSCALE).last(), ofBook().last())
+        // It pauses with AI processing, as the folder's did, even with every step picked.
+        library.setFolderAiPicks(folder, AiPicks.NONE.with(AiStep.ARTIFACTS, picks.id(AiStep.ARTIFACTS)))
+        carry()
+        assertEquals(1, ofBook().size)
+        prefs.aiEnabled = false
+        assertTrue(ofFolder().isEmpty())
+        assertTrue(ofBook().isEmpty())
+    }
+
+    @Test
+    fun aFolderWithNoModelPickedLeavesTheBookNoneOfItsOwn() {
+        library.setAiPicks(book, AiPicks.NONE)
+        library.setFolderAiPicks(folder, AiPicks())
+        carry()
+        assertNull(library.aiPicks(book.id))
     }
 
     @Test

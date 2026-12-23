@@ -79,6 +79,38 @@ class AiChainTest {
     }
 
     @Test
+    fun aFoldersPicksGoOverTheDefaultChainAndPauseWithIt() {
+        val cleanup = first(AiStep.ARTIFACTS)
+        val folder = AiPicks(mapOf(AiStep.ARTIFACTS to cleanup.id))
+        val upscale = ModelCatalog.byId(ModelCatalog.DEFAULT_UPSCALE)!!
+        assertEquals("AI off", emptyList<AiModel>(), AiChain.forBook(prefs, null, folder = folder))
+        prefs.aiEnabled = true
+        assertEquals("upscale is not the folder's: the default's", listOf(cleanup, upscale), AiChain.forBook(prefs, null, folder = folder))
+        val other = ModelCatalog.forStep(AiStep.UPSCALE).last()
+        prefs.setAiModel(AiStep.UPSCALE, other.id)
+        assertEquals("the default's change reaches it", listOf(cleanup, other), AiChain.forBook(prefs, null, folder = folder))
+        assertEquals("none picked for the folder", listOf(cleanup), AiChain.forBook(prefs, null, folder = folder.with(AiStep.UPSCALE, null)))
+        assertEquals("a folder without AI", emptyList<AiModel>(), AiChain.forBook(prefs, null, folder = AiPicks.NONE))
+        assertEquals("nothing picked yet", listOf(other), AiChain.forBook(prefs, null, folder = AiPicks()))
+        val own = AiPicks.NONE.with(AiStep.UPSCALE, upscale.id)
+        assertEquals("the book's own win", listOf(upscale), AiChain.forBook(prefs, own, folder = folder))
+        prefs.aiEnabled = false
+        assertEquals("and run with AI off", listOf(upscale), AiChain.forBook(prefs, own, folder = folder))
+        assertEquals("but not those taken over from a folder", emptyList<AiModel>(), AiChain.forBook(prefs, own.copy(pauses = true), folder = folder))
+    }
+
+    @Test
+    fun aBookInAFolderWithPicksStartsFromWhatItRuns() {
+        val folder = AiPicks(mapOf(AiStep.ARTIFACTS to first(AiStep.ARTIFACTS).id))
+        assertEquals("nothing runs while AI is off", AiPicks.NONE, AiChain.startingPicks(prefs, folder = folder))
+        prefs.aiEnabled = true
+        val start = AiChain.startingPicks(prefs, folder = folder)
+        assertEquals(AiChain.forBook(prefs, null, folder = folder), start.models)
+        assertEquals("every step its own from here on", AiStep.entries.toSet(), start.ids.keys)
+        assertFalse(start.pauses)
+    }
+
+    @Test
     fun aBookStartsFromTheGlobalPicksOnlyWhileAiIsOn() {
         assertEquals(AiPicks.NONE, AiChain.startingPicks(prefs))
         prefs.aiEnabled = true
@@ -110,6 +142,8 @@ class AiChainTest {
         assertFalse("manga still upscales", AiChain.noneChosen(prefs))
         prefs.setAiModel(AiStep.UPSCALE, null, ChainKind.MANGA)
         assertTrue(AiChain.noneChosen(prefs))
+        assertTrue("folders without a model", AiChain.noneChosen(prefs, listOf(AiPicks(), AiPicks.NONE)))
+        assertFalse("a folder runs one", AiChain.noneChosen(prefs, listOf(AiPicks.NONE, AiPicks(mapOf(AiStep.ARTIFACTS to first(AiStep.ARTIFACTS).id)))))
         prefs.setAiModel(AiStep.ARTIFACTS, first(AiStep.ARTIFACTS).id, ChainKind.MANGA)
         assertFalse(AiChain.noneChosen(prefs))
     }

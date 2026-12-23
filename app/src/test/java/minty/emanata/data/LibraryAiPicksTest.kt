@@ -49,6 +49,15 @@ class LibraryAiPicksTest {
     }
 
     @Test
+    fun aStepNotPickedStaysSo() {
+        val picks = AiPicks(mapOf(AiStep.UPSCALE to upscale, AiStep.ARTIFACTS to null), pauses = true)
+        library.setAiPicks(a, picks)
+        assertEquals(picks, library.aiPicks(a.id))
+        library.setAiPicks(a, AiPicks.NONE)
+        assertEquals("every step none", AiPicks.NONE, library.aiPicks(a.id))
+    }
+
+    @Test
     fun noAiIsABooksOwnChoiceToo() {
         library.setAiPicks(a, AiPicks.NONE)
         assertEquals(emptyList<Any>(), library.aiPicks(a.id)!!.models)

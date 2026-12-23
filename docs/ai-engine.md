@@ -4,7 +4,7 @@ How the app runs AI models and shader chains on pages, and where the models come
 
 ## Overview
 
-A book's chain (its own picks in the library, else the global ones) is a list of models that run on each page in turn. A model is one of three kinds:
+A book's chain (its own picks in the library, else its folder's laid over the global ones) is a list of models that run on each page in turn. A model is one of three kinds:
 
 | Kind | Files | Runs on | Section |
 | --- | --- | --- | --- |
@@ -13,6 +13,14 @@ A book's chain (its own picks in the library, else the global ones) is a list of
 | Built-in filter | none: part of the app | CPU; GPU through OpenGL ES 3.1 for the descreen | [Emanata Quick](#emanata-quick), [Emanata Quick Descreen](#emanata-quick-descreen) |
 
 Each model has a step: artifact removal, descreen or upscale.
+
+Which picks a book goes by (`AiChain.forBook`):
+
+- Its own (`Library.aiPicks`), which run even while AI processing is off.
+- Else its folder's (`Library.folderAiPicks`), which hold only the steps picked for the folder. The other steps follow the default chain, later changes to it included. **None** picked for the folder runs nothing at that step.
+- Else the default chain of its kind (Manga or Everything else).
+- Folder picks and default chains wait while AI processing is off. Picking None for a default chain's last model in the reader sheet turns it off, unless the other default chain or a folder still picks one.
+- A folder packed into a book hands it the folder's picks as they are: over the default chain, waiting while AI processing is off (`AiPicks.pauses`).
 
 ncnn models and shader chains cut the page into tiles and run through the same tile engine, so they share its stops, pacing, thresholds, gray pages and processed-page cache. Only one page or model check runs at a time in the process. A built-in filter runs on the whole page and shares the rest.
 

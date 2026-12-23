@@ -4488,7 +4488,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /**
      * Runs model [id] (null: none) at [step] in [target]: its book's own picks, else its default
      * chain. Picking a model while AI processing is off turns it on for both default chains,
-     * the other steps' picks kept; leaving no model in either default chain turns it off. With
+     * the other steps' picks kept; leaving no model in either default chain turns it off, unless
+     * a folder's picks still run one. With
      * [download], a model not downloaded starts downloading.
      */
     private fun pickAi(step: AiStep, id: String?, target: AiTarget, download: Boolean) {
@@ -4500,7 +4501,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             prefs.setAiModel(step, id, target.kind)
             if (id != null) {
                 prefs.aiEnabled = true
-            } else if (prefs.aiEnabled && AiChain.noneChosen(prefs)) {
+            } else if (prefs.aiEnabled && AiChain.noneChosen(prefs, library.pausingAiPicks())) {
                 prefs.aiEnabled = false
             }
         }
@@ -4660,10 +4661,16 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The default chain the reader's AI runs for the open book, or with [ahead] the chapter laid in behind it; null without one. */
     internal fun aiKindRun(ahead: Boolean = false): ChainKind? = (if (ahead) stripAhead else source)?.let { readerAi.kindOf(it.bookKey) }
 
-    /** Tells the reader's AI the default chain each open book runs without picks of its own. */
+    /** Tells the reader's AI the default chain each open book runs without picks of its own, and the folder whose picks go over it. */
     private fun aiKinds() {
-        source?.let { readerAi.kind(it.bookKey, aiKind()) }
-        stripAhead?.let { readerAi.kind(it.bookKey, stripAheadKind()) }
+        source?.let {
+            readerAi.kind(it.bookKey, aiKind())
+            readerAi.folder(it.bookKey, aiKindFolder())
+        }
+        stripAhead?.let {
+            readerAi.kind(it.bookKey, stripAheadKind())
+            readerAi.folder(it.bookKey, stripAheadFile?.parent)
+        }
     }
 
     /**

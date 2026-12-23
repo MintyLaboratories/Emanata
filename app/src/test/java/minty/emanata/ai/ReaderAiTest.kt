@@ -64,6 +64,7 @@ class ReaderAiTest {
     private lateinit var ai: ReaderAi
     private val runtime = FakeRuntime()
     private val own = HashMap<BookId, AiPicks>()
+    private val ofFolders = HashMap<String, AiPicks>()
     private var stop: Fallback? = null
     private val downloads = ArrayList<String>()
 
@@ -106,7 +107,7 @@ class ReaderAiTest {
     ): ReaderAi = ReaderAi(
         prefs, { own[it] }, models, store, runtime,
         { stop }, { downloads += it.id }, threads = 2, limits = limits, clock = { now }, thresholds = { thresholds }, shaders = shaders, ppi = { ppi },
-        held = held, saving = { saving }, blocked = blocked
+        held = held, saving = { saving }, blocked = blocked, folderPicks = { ofFolders[it] }
     )
 
     /** Installs [m] with each file a synthetic upscaler (a cleaner at 1x) at the size the catalog says. */
@@ -1267,6 +1268,36 @@ class ReaderAiTest {
         assertEquals(listOf(upscale), ai.chainFor(b.bookKey))
         ai.kind(null, ChainKind.MANGA)
         assertEquals("a book without a key", listOf(descreen, upscale), ai.chainFor(null))
+    }
+
+    @Test
+    fun aBookRunsItsFoldersPicksOverItsDefaultChainOnceToldItsFolder() {
+        val cleanup = ModelCatalog.forStep(AiStep.ARTIFACTS).first()
+        val descreen = ModelCatalog.forStep(AiStep.DESCREEN).first()
+        prefs.setAiModel(AiStep.DESCREEN, descreen.id, ChainKind.MANGA)
+        ofFolders["/books/series"] = AiPicks(mapOf(AiStep.ARTIFACTS to cleanup.id))
+        val b = bookOf()
+        assertEquals("folder untold", listOf(upscale), ai.chainFor(b.bookKey))
+        ai.folder(b.bookKey, "/books/series")
+        assertEquals("not answered from before", listOf(cleanup, upscale), ai.chainFor(b.bookKey))
+        assertEquals("a book elsewhere", listOf(upscale), ai.chainFor(bookOf(id = BookId(0xbb)).bookKey))
+        ai.kind(b.bookKey, ChainKind.MANGA)
+        assertEquals("over its kind's chain", listOf(cleanup, descreen, upscale), ai.chainFor(b.bookKey))
+        own[book] = AiPicks.NONE.with(AiStep.UPSCALE, upscale.id)
+        ai.refresh()
+        assertEquals("its own picks win", listOf(upscale), ai.chainFor(b.bookKey))
+        prefs.aiEnabled = false
+        ai.refresh()
+        assertEquals("with AI off too", listOf(upscale), ai.chainFor(b.bookKey))
+        own.remove(book)
+        ai.refresh()
+        assertEquals("a folder's wait", emptyList<AiModel>(), ai.chainFor(b.bookKey))
+        prefs.aiEnabled = true
+        ofFolders["/books/series"] = AiPicks.NONE
+        ai.refresh()
+        assertFalse("a folder without AI", ai.enhances(b))
+        ai.folder(b.bookKey, null)
+        assertEquals("in no folder known", listOf(descreen, upscale), ai.chainFor(b.bookKey))
     }
 
     @Test

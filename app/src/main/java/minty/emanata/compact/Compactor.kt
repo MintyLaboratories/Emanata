@@ -284,7 +284,7 @@ class Compactor(
             sameVolume(scratch, dir) -> claim(dir, pieceRoom + room + SPARE_BYTES)
             else -> claim(scratch, pieceRoom + SPARE_BYTES) && claim(dir, room + SPARE_BYTES)
         }
-        if (!enough) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!enough) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         val work = File(scratch, "book-${System.nanoTime()}")
         if (!work.mkdirs()) throw IOException("Cannot make ${work.name}")
         var part: File? = null
@@ -670,7 +670,7 @@ class Compactor(
 
     /** Throws [ChangeRefused] (full) unless [bytes] more leave [SPARE_BYTES] free where [dir] is. */
     private fun ensureRoom(dir: File, bytes: Long) {
-        if (free(dir) - bytes.coerceAtLeast(0) < SPARE_BYTES) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (free(dir) - bytes.coerceAtLeast(0) < SPARE_BYTES) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
     }
 
     /** Throws unless [entry] read as [size] bytes of [crc] is what its archive says it holds. */

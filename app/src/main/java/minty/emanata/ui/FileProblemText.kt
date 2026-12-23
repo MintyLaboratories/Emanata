@@ -76,6 +76,7 @@ object FileProblemText {
         is ChangeRefused -> when (error.why) {
             ChangeRefused.Why.READ_ONLY -> context.getString(R.string.file_read_only)
             ChangeRefused.Why.FULL -> context.getString(R.string.file_full)
+            ChangeRefused.Why.DEVICE_FULL -> context.getString(R.string.no_free_space)
             ChangeRefused.Why.TOO_LARGE -> context.getString(R.string.file_too_large)
             ChangeRefused.Why.IN_USE -> context.getString(R.string.file_in_use)
             ChangeRefused.Why.IN_READER -> context.getString(R.string.file_in_reader)
@@ -102,7 +103,7 @@ object FileProblemText {
         else -> FileFault.of(error)?.let { fault ->
             context.getString(
                 when (fault) {
-                    FileFault.FULL -> R.string.file_full
+                    FileFault.FULL -> R.string.no_free_space
                     FileFault.DENIED -> R.string.file_denied
                     FileFault.GONE -> R.string.file_missing
                     FileFault.TAKEN -> R.string.file_exists

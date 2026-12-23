@@ -214,7 +214,7 @@ class UpscaleWorkTest {
     fun aPageThatCannotBeKeptAndWhatFailsOnAnyPageEndTheBooksWork() {
         fun stop(work: UpscaleWork) = assertThrows(Compactor.Stop::class.java) { work.make(FakeUpscaler.png(1)) }.why
         pages = UpscaledPages(tmp.newFolder()) { 0 }
-        assertEquals(ChangeRefused.Why.FULL, (stop(work()) as ChangeRefused).why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, (stop(work()) as ChangeRefused).why)
         // No folder to write to.
         pages = UpscaledPages(tmp.newFile())
         assertTrue(stop(work()) is IOException)

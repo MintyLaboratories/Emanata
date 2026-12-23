@@ -252,7 +252,7 @@ class FileJobsDownloadTest {
         val catalog = FakeCatalog(web)
         catalog.folders["f"] = CatalogFolder("f", "Folder", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), about = Long.MAX_VALUE / 2)), Follows.BY_NAME)
         serve(catalog)
-        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { download(CatalogShare.path("f", "a.cbz")) }.why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, assertThrows(ChangeRefused::class.java) { download(CatalogShare.path("f", "a.cbz")) }.why)
         assertFalse(dir.exists())
         assertEquals(0, web.paths("books.example").count { it == "/a.cbz" })
     }

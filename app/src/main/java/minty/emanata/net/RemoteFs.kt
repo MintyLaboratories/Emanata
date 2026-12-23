@@ -125,6 +125,9 @@ class ChangeRefused(val why: Why, message: String? = null, val name: String? = n
         /** No room left. */
         FULL,
 
+        /** No room left on the device's own storage, which the change passes through or ends on. */
+        DEVICE_FULL,
+
         /** The server takes no file this large. */
         TOO_LARGE,
 

@@ -568,7 +568,7 @@
     <string name="error_open">Can\'t open this file</string>
     <!-- Shown as the book opens, and in its details below the number of pages. -->
     <string name="book_incomplete">Part of this book couldn\'t be read, so pages may be missing</string>
-    <string name="error_open_storage">Not enough free storage to open this book</string>
+    <string name="error_open_storage">Not enough free space to open this book</string>
     <string name="grant_access">Grant access</string>
     <string name="no_file_access">No access to files</string>
     <string name="all_files_access">Emanata needs access to all files to open comic folders anywhere on your device</string>
@@ -784,7 +784,7 @@
     <!-- %1$s: what was done, as "Moved 3 of 5 items". -->
     <string name="file_originals_left">%1$s; couldn\'t delete every original</string>
     <string name="file_canceled">Canceled; nothing was left half-written</string>
-    <!-- %1$s: why, as "Not enough space there". -->
+    <!-- %1$s: why, as "Not enough free space there". -->
     <string name="file_failed">Couldn\'t finish: %1$s</string>
     <!-- %1$s: what was done, as "Moved 3 of 5 items". -->
     <string name="file_canceled_part">%1$s, then canceled; nothing was left half-written</string>
@@ -819,7 +819,8 @@
     <string name="file_large">Large transfer on a metered connection, stopped at %1$s; start it again to confirm</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
-    <string name="file_full">Not enough space there</string>
+    <!-- On a share; "Not enough free space" says it of the device's own storage. -->
+    <string name="file_full">Not enough free space there</string>
     <string name="file_too_large">The share takes no files this large</string>
     <string name="file_bad_name">The share can\'t hold the name %1$s</string>
     <string name="file_bad_name_any">The share can\'t hold that name</string>

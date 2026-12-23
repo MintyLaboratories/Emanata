@@ -330,7 +330,7 @@ class FileJobsUpscaleTest {
         // The third page made no longer fits; the smaller originals would.
         free = { if (it == UpscaledPages.dirIn(context.cacheDir) && ai.made > 2) 0 else Long.MAX_VALUE / 2 }
         val failed = upscale(book, inPlace = true) as FileWork.Outcome.Failed
-        assertEquals(ChangeRefused.Why.FULL, (failed.error as ChangeRefused).why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, (failed.error as ChangeRefused).why)
         assertEquals("no page after it", 3, ai.asked)
         assertArrayEquals("not half upscaled", bytes, book.readBytes())
         assertEquals(2, kept.size)
@@ -356,7 +356,7 @@ class FileJobsUpscaleTest {
         ai.answer = { null }
         free = { need - 1 }
         val failed = upscale(book) as FileWork.Outcome.Failed
-        assertEquals(ChangeRefused.Why.FULL, (failed.error as ChangeRefused).why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, (failed.error as ChangeRefused).why)
         assertEquals("told before any page", 3, ai.asked)
         free = { need }
         assertTrue(upscale(book) is FileWork.Outcome.Done)

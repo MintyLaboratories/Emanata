@@ -637,7 +637,7 @@ class CompactorTest {
         val refused = assertThrows(ChangeRefused::class.java) {
             Compactor(scratch, 2, claim = { dir, bytes -> asked += dir to bytes; false }).run(request, { ArchiveReader.open(source, "UTF-8")!! }, alive)
         }
-        assertEquals(ChangeRefused.Why.FULL, refused.why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, refused.why)
         assertEquals(listOf(source.parentFile!! to need), asked)
         assertArrayEquals(before, source.readBytes())
         asked.clear()
@@ -899,7 +899,7 @@ class CompactorTest {
         val dir = folder("Loose", loose)
         val need = loose.sumOf { it.second.size.toLong() } + Compactor.SPARE_BYTES
         val refused = assertThrows(ChangeRefused::class.java) { pack(dir, null, File(tmp.root, "Loose.cbz"), free = { need - 1 }) }
-        assertEquals(ChangeRefused.Why.FULL, refused.why)
+        assertEquals(ChangeRefused.Why.DEVICE_FULL, refused.why)
         assertTrue(pack(dir, null, File(tmp.root, "Loose.cbz"), free = { need + 64 * 1024 }) is Compactor.Result.Rebuilt)
         // Made anew, pages take pieces beside the new file.
         assertThrows(ChangeRefused::class.java) { pack(dir, halve, File(tmp.root, "Again.cbz"), free = { need }) }

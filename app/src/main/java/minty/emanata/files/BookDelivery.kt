@@ -112,7 +112,7 @@ class BookDelivery(
     fun fetch(book: RemoteFile, dir: File, reuse: Boolean): Fetched {
         val stat = book.fresh() ?: throw FileProblem(FileProblem.Kind.GONE, book.name)
         dir.mkdirs()
-        if (!claim(dir, maxOf(stat.size, stat.about, 0) + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!claim(dir, maxOf(stat.size, stat.about, 0) + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         val copy = File(dir, "book." + Formats.ext(book.name))
         val kept = reuse && RemoteCache.withCopy(book, cacheDir) { it.copyTo(copy, overwrite = true) } != null
         var done = 0L
@@ -168,7 +168,7 @@ class BookDelivery(
     fun fetchAll(files: List<RemoteFile>, dir: File): List<Copy> {
         dir.mkdirs()
         val total = files.sumOf { it.length() }
-        if (!claim(dir, total + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!claim(dir, total + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         var done = 0L
         return files.mapIndexed { i, file ->
             val copy = File(dir, "$i." + Formats.ext(file.name))
@@ -284,7 +284,7 @@ class BookDelivery(
     private fun toDevice(made: File, over: Node?, placer: Placer, free: (taken: (String) -> Boolean) -> String): Placed {
         staged = null
         val near = OutputLocation.place(prefs).dir.let { if (it.isDirectory) it else it.parentFile ?: it }
-        if (!claim(near, made.length() + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
+        if (!claim(near, made.length() + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.DEVICE_FULL)
         val place = OutputLocation.make(prefs)
         val dir = place.dir
         Compactor.sweep(dir)

@@ -349,7 +349,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** The buttons the menu was built with ([onCreateOptionsMenu]). */
     private var menuButtons: List<ToolbarButton> = emptyList()
 
-    /** Where the open search began: its tab, and in Browse its folder (null: none listed yet). It closes anywhere else. */
+    /** Where the open search began: its tab, and in Browse its folder (null: none yet, the first opened is it). It closes anywhere else. */
     private var searchedAt: Pair<Int, String?>? = null
 
     /**
@@ -1396,11 +1396,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /**
      * Before showing tab [tab] (Browse at [dir]): covers still loading for another tab or
      * folder are dropped, so those of the view about to show come first, and the selection ends.
-     * A search open elsewhere closes; the tab or folder listed again keeps its own.
+     * A search open elsewhere closes; the tab or folder listed again keeps its own, and
+     * the first folder opened takes one begun before it.
      */
     private fun switchingTo(tab: Int, dir: File? = null) {
         searchedAt?.let { (searched, folder) ->
             if (searched != tab || (folder != null && folder != dir?.absolutePath)) closeSearch()
+            else searchedAt = searchPlace(tab, dir?.absolutePath)
         }
         if (mode != tab || (tab == TAB_BROWSE && currentDir?.absolutePath != dir?.absolutePath)) {
             adapter.cancelCovers()
@@ -3412,7 +3414,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         searchToReopen = null
         siteToReopen = null
         val item = menu.findItem(R.id.menu_search) ?: return
+        // Expanding takes the folder shown now, not yet the one searched before a recreate.
+        val place = searchedAt
         item.expandActionView()
+        if (place != null) searchedAt = place
         searchIn(site)
         searchView?.setQuery(text, false)
         if (!typingToReopen) searchView?.clearFocus()

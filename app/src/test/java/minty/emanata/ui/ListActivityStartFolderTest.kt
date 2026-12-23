@@ -16,6 +16,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
+import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.HistoryItem
@@ -198,6 +199,49 @@ class ListActivityStartFolderTest {
         location(activity, "Device").performClick()
         activity.awaitListed()
         assertEquals(listOf("Device", "Comics"), activity.crumbs())
+    }
+
+    @Test
+    fun aSearchOpenedBeforeTheFirstFolderStaysThereAndClosesInTheNext() {
+        prefs.lastPath = "/net/s1"
+        fake.slow = CountDownLatch(1)
+        val screen = startWaiting()
+        val attempt = screen.get().attempt()
+        fun search() = screen.get().findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_search)
+        search().expandActionView()
+        screen.get().searchView!!.setQuery("loose", false)
+        fake.slow!!.countDown()
+        answered(attempt)
+        screen.get().awaitListed()
+        idleUntil("the search's results") { screen.get().titles() == listOf("Loose.cbz") }
+        assertTrue(search().isActionViewExpanded)
+        location(screen.get(), "Device").performClick()
+        screen.get().awaitListed()
+        assertFalse(search().isActionViewExpanded)
+        assertEquals(listOf("attic", "Comics"), screen.get().titles())
+    }
+
+    @Test
+    fun aSearchWhoseFolderWentDuringARecreateClosesInTheStartupFolder() {
+        val screen = start()
+        screen.get().awaitListed()
+        fun search() = screen.get().findViewById<MaterialToolbar>(R.id.toolbar).menu.findItem(R.id.menu_search)
+        search().expandActionView()
+        screen.get().searchView!!.setQuery("nothing", false)
+        File(device, "attic").delete()
+        prefs.setStartupFolder("/net/s1")
+        fake.slow = CountDownLatch(1)
+        screen.recreate()
+        idleUntil("the startup share asked") { startup(screen.get()).attempt != null }
+        idle()
+        assertTrue("open again before any folder", search().isActionViewExpanded)
+        val attempt = screen.get().attempt()
+        fake.slow!!.countDown()
+        answered(attempt)
+        screen.get().awaitListed()
+        assertEquals(listOf("Share A"), screen.get().crumbs())
+        assertFalse(search().isActionViewExpanded)
+        assertEquals(listOf("Series", "Loose.cbz"), screen.get().titles())
     }
 
     @Test

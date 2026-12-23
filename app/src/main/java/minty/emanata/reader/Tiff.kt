@@ -16,8 +16,9 @@ import java.util.zip.InflaterInputStream
  * Deflate, and JPEG ("new-style", with shared tables). Pixels: bilevel and gray of
  * 1-16 bits, palette of 1-8 bits, RGB and CMYK of 8 or 16 bits, each with an optional
  * alpha channel; 16-bit samples are reduced to 8. Horizontal differencing is undone.
- * Not read: CCITT fax and old-style JPEG compression, floating-point samples,
- * uncompressed YCbCr, and the Orientation tag (sizes and pixels both ignore it).
+ * Not read: CCITT fax and old-style JPEG compression, floating-point samples
+ * and uncompressed YCbCr. Rows come as stored; the caller turns
+ * them as the Orientation tag says ([orientation]), which [size] counts in.
  */
 object Tiff {
 
@@ -118,17 +119,28 @@ object Tiff {
         fun row(x: Int, y: Int, samples: IntArray, count: Int)
     }
 
-    /** `[width, height]` of the page a decode shows, from the headers alone; null when not a readable TIFF. */
+    /** `[width, height]` of the page a decode shows, turned as its Orientation tag says, from the headers alone; null when not a readable TIFF. */
     fun size(input: Input): IntArray? = try {
         val ifd = pageIfd(input)
         val w = ifd.int(WIDTH)
         val h = ifd.int(HEIGHT)
-        if (w > 0 && h > 0) intArrayOf(w, h) else null
+        if (w <= 0 || h <= 0) null else if (turnOf(ifd) >= 5) intArrayOf(h, w) else intArrayOf(w, h)
     } catch (e: IOException) {
         null
     } catch (e: RuntimeException) {
         null
     }
+
+    /** How [input]'s page is turned or mirrored to be shown, 1 to 8 as EXIF numbers them; 1 (as stored) for none or when unreadable. */
+    fun orientation(input: Input): Int = try {
+        turnOf(pageIfd(input))
+    } catch (e: IOException) {
+        1
+    } catch (e: RuntimeException) {
+        1
+    }
+
+    private fun turnOf(ifd: Ifd): Int = ifd.int(ORIENTATION, 1).takeIf { it in 1..8 } ?: 1
 
     /** The page a decode shows; throws [DecodeException] when it is stored in a way not read here. */
     fun page(input: Input): Page {
@@ -588,7 +600,7 @@ object Tiff {
 
     /**
      * True when the page a decode shows is all [input] has to show: no other page (smaller
-     * versions and masks aside), and no Orientation tag that turns it, which a decode ignores.
+     * versions and masks aside), and no Orientation tag that turns it, which [decode] leaves to its caller.
      */
     fun alone(input: Input): Boolean = try {
         var (ifd, next) = firstIfd(input)

@@ -103,6 +103,10 @@ class SmbFs(private val share: Share) : RemoteFs {
     @Volatile
     private var overSmb2 = false
 
+    /** True once only encrypting let the app in ([open]): later connections encrypt from the start. */
+    @Volatile
+    private var encrypted = false
+
     override fun list(path: String): List<RemoteStat> = Timing.span("smb list") {
         call { d ->
             d.list(smbPath(path))
@@ -129,6 +133,10 @@ class SmbFs(private val share: Share) : RemoteFs {
     } catch (e: RemoteException) {
         if (e.reason != RemoteException.Reason.MISSING) throw e
         null
+    } catch (e: ChangeRefused) {
+        // Nothing can be there.
+        if (e.why != ChangeRefused.Why.BAD_NAME) throw e
+        null
     }
 
     override fun open(path: String): RemoteInput {
@@ -145,31 +153,74 @@ class SmbFs(private val share: Share) : RemoteFs {
         synchronized(lock) { failure = null }
     }
 
-    override fun mkdir(path: String) {
+    /**
+     * Refused beyond [SharePath.validName]: a dot or space at the end, which Windows drops and
+     * Samba lists under a made-up name.
+     */
+    override fun checkName(path: String) {
+        val name = path.substringAfterLast('/')
+        if (!SharePath.validName(name) || name.endsWith('.') || name.endsWith(' ')) throw badName(path)
+    }
+
+    private fun badName(path: String) = path.substringAfterLast('/').let { ChangeRefused(ChangeRefused.Why.BAD_NAME, "Not a name here: $it", it) }
+
+    /** Runs [block], which names a new item [path]; the server turning the name down says which. */
+    private inline fun <T> naming(path: String, block: () -> T): T = try {
+        block()
+    } catch (e: ChangeRefused) {
+        throw if (e.why == ChangeRefused.Why.BAD_NAME) badName(path) else e
+    }
+
+    override fun mkdir(path: String) = naming(path) {
+        checkName(path)
         val p = smbPath(path)
         change({ d -> d.folderExists(p) }) { d -> d.mkdir(p) }
     }
 
-    /** Written in [WRITE_BYTES] pieces, each marking the connection as used; never repeated, as [input] is consumed. */
+    /**
+     * Written in [WRITE_BYTES] pieces, each marking the connection as used; never repeated, as
+     * [input] is consumed. On the server's disk ([flush]) and closed before it counts as written: a
+     * server may tell only then what it could not store.
+     */
     override fun create(path: String, input: InputStream, length: Long) = busy {
-        val file = once { d ->
-            d.openFile(
-                smbPath(path), EnumSet.of(AccessMask.GENERIC_WRITE), EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_CREATE, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
-            )
+        checkName(path)
+        val file = naming(path) {
+            once { d ->
+                d.openFile(
+                    smbPath(path), EnumSet.of(AccessMask.GENERIC_WRITE), EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_CREATE, EnumSet.of(SMB2CreateOptions.FILE_NON_DIRECTORY_FILE)
+                )
+            }
         }
         try {
             val buffer = ByteArray(WRITE_BYTES)
             var at = 0L
+            var flushed = 0L
             while (true) {
                 val n = input.read(buffer)
                 if (n < 0) break
                 if (n == 0) continue
                 once { file.write(buffer, at, 0, n) }
                 at += n
+                if (at - flushed >= FLUSH_BYTES) {
+                    flush(file)
+                    flushed = at
+                }
             }
-        } finally {
+            flush(file)
+        } catch (e: Throwable) {
             runCatching { file.close() }
+            throw e
+        }
+        once { file.close() }
+    }
+
+    /** Has the server store what [file] was written on its disk, where it takes such a request. */
+    private fun flush(file: SmbFile) = once {
+        try {
+            file.flush()
+        } catch (e: SMBApiException) {
+            if (e.statusCode !in NO_FLUSH_STATUSES) throw e
         }
     }
 
@@ -183,7 +234,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
     }
 
-    override fun rename(from: String, to: String) {
+    /** Takes an end [checkName] refuses, as an item set aside may have had it; never `:`, which would make [from] a stream of another file. */
+    override fun rename(from: String, to: String) = naming(to) {
+        if (!SharePath.validName(to.substringAfterLast('/'))) throw badName(to)
         val source = smbPath(from)
         val target = smbPath(to)
         val landed = { d: DiskShare ->
@@ -198,7 +251,7 @@ class SmbFs(private val share: Share) : RemoteFs {
         change(landed) { d ->
             d.open(
                 source, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null,
-                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, null
+                SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
             ).use { it.rename(target, false) }
         }
     }
@@ -217,26 +270,48 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** What is at [p], a link as itself rather than what it points to. */
     private fun entryAt(p: String): Entry = call { d ->
         d.open(
-            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
         ).use { entryOf(p, it.getFileInformation(FileBasicInformation::class.java).fileAttributes) }
     }
 
-    /** The entries of folder [dir], by their paths inside the share. */
+    override fun isLink(path: String): Boolean = entryAt(smbPath(path)).isLink
+
+    /** The entries of folder [dir], by their paths inside the share; each folder asked itself whether it is a link, as Samba lists one as the folder it points to. */
     private fun entriesOf(dir: String): List<Entry> = call { d ->
         d.list(dir).filter { it.fileName != "." && it.fileName != ".." }.map { entryOf("$dir\\${it.fileName}", it.fileAttributes) }
+    }.map { if (it.isDirectory && !it.isLink) entryAt(it.path) else it }
+
+    /**
+     * Deletes one file, link or empty folder, opened as itself: a link never reaches what it
+     * points to. One marked read-only loses the mark first, as it could be renamed but not deleted.
+     */
+    private fun removeEntry(e: Entry) = change({ d -> !exists(d, e.path) }) { d ->
+        d.open(
+            e.path, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
+        ).use {
+            try {
+                it.deleteOnClose()
+            } catch (refused: SMBApiException) {
+                if (refused.status != NtStatus.STATUS_CANNOT_DELETE || !unmark(d, e.path)) throw refused
+                it.deleteOnClose()
+            }
+        }
     }
 
-    /** Deletes one file, link or empty folder: a link opened as itself, so it never reaches what it points to. */
-    private fun removeEntry(e: Entry) = change({ d -> !exists(d, e.path) }) { d ->
-        when {
-            e.isLink -> d.open(
-                e.path, EnumSet.of(AccessMask.DELETE, AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
-                SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
-            ).use { it.deleteOnClose() }
-            e.isDirectory -> d.rmdir(e.path, false)
-            else -> d.rm(e.path)
-        }
+    /** Takes the read-only mark off what is at [p]; false when it has none. */
+    private fun unmark(d: DiskShare, p: String): Boolean = d.open(
+        p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES, AccessMask.FILE_WRITE_ATTRIBUTES), null, SMB2ShareAccess.ALL,
+        SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
+    ).use {
+        val readOnly = FileAttributes.FILE_ATTRIBUTE_READONLY.value
+        val attributes = it.getFileInformation(FileBasicInformation::class.java).fileAttributes
+        if (attributes and readOnly == 0L) return false
+        val keep = FileBasicInformation.DONT_SET
+        // All bits off would leave them as they are.
+        val left = (attributes and readOnly.inv()).takeIf { a -> a != 0L } ?: FileAttributes.FILE_ATTRIBUTE_NORMAL.value
+        it.setFileInformation(FileBasicInformation(keep, keep, keep, keep, left))
+        true
     }
 
     /**
@@ -245,6 +320,7 @@ class SmbFs(private val share: Share) : RemoteFs {
      * server turns the first piece down, as one without copychunk or denying it does.
      */
     override fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean = busy {
+        checkName(to)
         val source = once { d ->
             d.openFile(
                 smbPath(from), EnumSet.of(AccessMask.GENERIC_READ), null, SMB2ShareAccess.ALL,
@@ -319,8 +395,7 @@ class SmbFs(private val share: Share) : RemoteFs {
     /** True when anything is at [p], a link counting as itself. */
     private fun exists(d: DiskShare, p: String): Boolean = try {
         d.open(
-            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN, EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+            p, EnumSet.of(AccessMask.FILE_READ_ATTRIBUTES), null, SMB2ShareAccess.ALL, SMB2CreateDisposition.FILE_OPEN, AS_ITSELF
         ).close()
         true
     } catch (e: SMBApiException) {
@@ -451,14 +526,23 @@ class SmbFs(private val share: Share) : RemoteFs {
      * grants an anonymous session SMBJ cannot use (Samba leaves such sessions unflagged, so
      * SMBJ derives SMB 3 keys from a session key there is none of), the share is reached
      * anonymously over SMB 2, which needs no keys. Only a refusal over SMB 2 sends the
-     * next connection back to SMB 3.
+     * next connection back to SMB 3. A user whose password was not what was turned down is
+     * tried once more encrypting everything, as a host or share requiring it answers the
+     * same way as one denying access; not offered at first, as reading is slower so.
      */
     private fun open(wait: Long, span: String): Parts {
         if (!overSmb2) {
             try {
-                return attempt(wait, span, smb2 = false)
+                return attempt(wait, span, smb2 = false, encrypt = encrypted)
             } catch (e: AnonymousOverSmb2) {
                 Timing.mark("smb anonymous over SMB 2")
+            } catch (e: MaybeEncrypted) {
+                try {
+                    return attempt(wait, span, smb2 = false, encrypt = true).also { encrypted = true }
+                } catch (again: MaybeEncrypted) {
+                    encrypted = false
+                    throw RemoteException(RemoteException.Reason.DENIED, e.message)
+                }
             }
         }
         try {
@@ -474,8 +558,8 @@ class SmbFs(private val share: Share) : RemoteFs {
      * Connects and signs in once ([open]): anonymously over SMB 2 alone when [smb2], a host
      * refusing SMB 2 then failing as one that lets no guest in, as SMB 3 let none in either.
      */
-    private fun attempt(wait: Long, span: String, smb2: Boolean): Parts {
-        val own = SMBClient(config(wait, smb2Only = smb2))
+    private fun attempt(wait: Long, span: String, smb2: Boolean, encrypt: Boolean = false): Parts {
+        val own = SMBClient(config(wait, smb2Only = smb2, encrypt = encrypt))
         var c: Connection? = null
         try {
             c = Timing.span(span) {
@@ -528,7 +612,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         runCatching { Log.i(TAG, summary) }
         throw when (afterRefusals(named, dialect?.isSmb3x == true, failures.map { it.first })) {
             Then.NO_SHARE -> RemoteException(RemoteException.Reason.NO_SHARE, summary)
-            Then.DENIED -> RemoteException(RemoteException.Reason.DENIED, summary)
+            Then.DENIED ->
+                if (dialect?.isSmb3x == true && failures.all { (it.second as? SMBApiException)?.status == NtStatus.STATUS_ACCESS_DENIED }) MaybeEncrypted(summary)
+                else RemoteException(RemoteException.Reason.DENIED, summary)
             Then.NO_GUEST -> RemoteException(RemoteException.Reason.NO_GUEST, summary)
             Then.ANONYMOUS_OVER_SMB2 -> AnonymousOverSmb2(summary)
             Then.LAST_FAILURE -> failures.last().second
@@ -537,6 +623,9 @@ class SmbFs(private val share: Share) : RemoteFs {
 
     /** Signing in without a user name failed only as SMBJ cannot use an anonymous SMB 3 session ([open]). */
     private class AnonymousOverSmb2(message: String) : Exception(message)
+
+    /** Access denied over SMB 3 to a user the host did not call unknown: it may take encrypted requests only ([open]). */
+    private class MaybeEncrypted(message: String) : Exception(message)
 
     /** The failure to repeat instead of connecting: a refusal until [retry], else one from the last [Remotes.QUIET_MS]. */
     private fun remembered(): RemoteException? = synchronized(lock) {
@@ -879,8 +968,12 @@ class SmbFs(private val share: Share) : RemoteFs {
                 NtStatus.STATUS_NETWORK_NAME_DELETED, NtStatus.STATUS_USER_SESSION_DELETED,
                 NtStatus.STATUS_NETWORK_SESSION_EXPIRED, NtStatus.STATUS_FILE_CLOSED -> Dropped(e)
                 NtStatus.STATUS_DISK_FULL -> Known(ChangeRefused(ChangeRefused.Why.FULL, e.message))
-                NtStatus.STATUS_SHARING_VIOLATION -> Known(ChangeRefused(ChangeRefused.Why.IN_USE, e.message))
-                NtStatus.STATUS_OBJECT_NAME_COLLISION -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
+                NtStatus.STATUS_CANNOT_DELETE -> Known(ChangeRefused(ChangeRefused.Why.NO_DELETE, e.message))
+                // Being deleted counts as in use: gone once whoever has it open lets go.
+                NtStatus.STATUS_SHARING_VIOLATION, NtStatus.STATUS_DELETE_PENDING -> Known(ChangeRefused(ChangeRefused.Why.IN_USE, e.message))
+                // A folder where a new file was to go counts as a taken name too.
+                NtStatus.STATUS_OBJECT_NAME_COLLISION, NtStatus.STATUS_FILE_IS_A_DIRECTORY -> Known(ChangeRefused(ChangeRefused.Why.TAKEN, e.message))
+                NtStatus.STATUS_OBJECT_NAME_INVALID, NtStatus.STATUS_NAME_TOO_LONG -> Known(ChangeRefused(ChangeRefused.Why.BAD_NAME, e.message))
                 else -> Known(IOException(e.message, e))
             }
         }
@@ -978,8 +1071,14 @@ class SmbFs(private val share: Share) : RemoteFs {
             return ((credits - SPARE_CREDITS) / charge).coerceAtLeast(0)
         }
 
+        /** Opens a link rather than what it points to: Samba renames and deletes that, unless asked so. */
+        private val AS_ITSELF = EnumSet.of(SMB2CreateOptions.FILE_OPEN_REPARSE_POINT)
+
         /** How much a write sends at a time. */
         private const val WRITE_BYTES = 1 shl 20
+
+        /** How much is written at most before it is flushed: little enough for a slow disk to store within the wait for an answer. */
+        private const val FLUSH_BYTES = 64L shl 20
 
         /** How much one server-side copy request copies, so progress shows and canceling is heard. */
         private const val COPY_BYTES = 16L shl 20
@@ -987,9 +1086,9 @@ class SmbFs(private val share: Share) : RemoteFs {
         /**
          * A connection's settings: its own client id, so the host never takes two connections
          * for one client; connecting and each request waited on for up to [answerMs]; SMB 2.1
-         * and 2.0.2 alone when [smb2Only].
+         * and 2.0.2 alone when [smb2Only]; everything encrypted when [encrypt], where the host can.
          */
-        internal fun config(answerMs: Long, smb2Only: Boolean = false): SmbConfig =
+        internal fun config(answerMs: Long, smb2Only: Boolean = false, encrypt: Boolean = false): SmbConfig =
             SmbConfig.builder()
                 .apply { if (smb2Only) withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2) }
                 .withClientGuid(UUID.randomUUID())
@@ -1004,7 +1103,7 @@ class SmbFs(private val share: Share) : RemoteFs {
                 // server ended closes itself.
                 .withSoTimeout(0, TimeUnit.SECONDS)
                 .withSigningRequired(false)
-                .withEncryptData(false)
+                .withEncryptData(encrypt)
                 .withMultiProtocolNegotiate(false)
                 .withDfsEnabled(false)
                 .build()
@@ -1129,6 +1228,9 @@ class SmbFs(private val share: Share) : RemoteFs {
                 throw failed(e).first
             }
         }
+
+        /** What servers answer that flush nothing on request: not supported, not implemented, no such request. */
+        private val NO_FLUSH_STATUSES = setOf(NtStatus.STATUS_NOT_SUPPORTED.value, NtStatus.STATUS_NOT_IMPLEMENTED.value, 0xC0000010L)
 
         /** What a server answers for a session or share it turns down. */
         private val DENIED_STATUSES = setOf(

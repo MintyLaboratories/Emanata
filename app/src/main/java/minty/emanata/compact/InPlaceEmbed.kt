@@ -86,6 +86,11 @@ class InPlaceEmbed(
         val newLength: Long get() = from + tail.size
     }
 
+    /** Throws [Refused] for a [book] whose archive cannot be written in place, told before a reader opens it, which may fail on such a one in its own way. Blocking. */
+    fun check(book: File) {
+        RandomAccessFile(book, "r").use { layout(it, book.name) }
+    }
+
     /**
      * Works out [book]'s rewrite, read through [reader] (its pages' names, sizes, CRCs and
      * headers): its root ComicInfo.xml (first in directory order; made when there is none)

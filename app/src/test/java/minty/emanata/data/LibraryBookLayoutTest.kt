@@ -45,4 +45,18 @@ class LibraryBookLayoutTest {
         library.setBookLayout(other, null)
         assertFalse(library.hasData(other.id))
     }
+
+    @Test
+    fun theLibraryFollowsBooksOwnDirectionsOnlyWithPerFolderLayout() {
+        library.setBookLayout(book, FolderLayout.Direction(ReaderLayout.DIR_RTL))
+        library.setBookLayout(other, FolderLayout.Frozen(ReaderLayout(), dirChosen = false))
+        assertEquals(mapOf(book.id to ReadingDirection.RTL, other.id to null), library.bookDirections())
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.perSeries = true
+        assertEquals(ReadingDirection.RTL, LibrarySnapshot.load(library, prefs).directionOf(book.path, isDir = false, book.id))
+        prefs.perSeries = false
+        val off = LibrarySnapshot.load(library, prefs)
+        assertEquals(ReadingDirection.LTR, off.directionOf(book.path, isDir = false, book.id))
+        assertFalse(off.isDirectionSet(book.path, isDir = false, book.id))
+    }
 }

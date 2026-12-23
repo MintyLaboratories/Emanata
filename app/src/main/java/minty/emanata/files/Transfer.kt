@@ -59,9 +59,11 @@ class Transfer(
         require(target != source) { "Onto itself: $source" }
         require(!isWithin(targetDir, source, ignoreCase = true)) { "Into itself: $source" }
         val node = from.stat(source) ?: throw FileNotFoundException(source)
-        if (node.isLink) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
+        if (from.isLink(source, node)) throw FileProblem(FileProblem.Kind.LINK, nameOf(source))
         val existing = to.stat(target)
         if (existing != null && !replace) throw FileWork.NameTaken(name)
+        // Side names may pass where the name itself does not: known before anything is made.
+        if (existing == null) to.checkName(target)
         // Replacing what holds the source would delete the source with it.
         if (existing != null && isWithin(source, target, ignoreCase = true)) throw FileProblem(FileProblem.Kind.HOLDS_SOURCE, name)
         if (move && from.sameAs(to)) {
@@ -70,7 +72,11 @@ class Transfer(
             stoppable(true)
         }
 
-        total = sizeOf(from, source, node) * if (move) 2 else 1
+        total = bytesOf(from, source, node) { path ->
+            checkAlive()
+            // Those inside a folder too: known before anything is copied.
+            if (path != source) to.checkName(child(target, nameOf(path)))
+        } * if (move) 2 else 1
         done = 0
         progress(0, total)
         val part = sideName(to, targetDir, name, PART)
@@ -103,6 +109,7 @@ class Transfer(
         val target = child(dir, name)
         val old = path.substring(dir.length + 1)
         if (space.stat(target) == null) {
+            space.checkName(target)
             if (!space.rename(path, target)) throw IOException("Could not rename $path")
             return target
         }
@@ -193,11 +200,9 @@ class Transfer(
         }
     }
 
-    private fun sizeOf(space: FileSpace, path: String, node: Node): Long = bytesOf(space, path, node, step = ::checkAlive)
-
     private fun copyTree(from: FileSpace, source: String, node: Node, to: FileSpace, target: String, verify: Boolean) {
         checkAlive()
-        if (node.isLink) return
+        if (from.isLink(source, node)) return
         if (!node.isDirectory) {
             copyFile(from, source, node, to, target, verify)
             copied += source
@@ -277,13 +282,13 @@ class Transfer(
 
         /**
          * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one
-         * whose size is not known as [unsized] tells of its path; [step] runs at each item.
+         * whose size is not known as [unsized] tells of its path; [each] hears the path of every item copied.
          */
-        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, step: () -> Unit = {}): Long {
-            step()
-            if (node.isLink) return 0
+        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, each: (String) -> Unit = {}): Long {
+            if (space.isLink(path, node)) return 0
+            each(path)
             if (!node.isDirectory) return if (node.size >= 0) node.size else unsized(path)
-            return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, unsized, step) }
+            return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, unsized, each) }
         }
 
         /** How old a side name is before [sweep] takes it for left behind: another device may be at work. */

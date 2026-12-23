@@ -372,6 +372,9 @@ object Remotes {
         return Timing.span("share stat") { call(path, eager) { fs -> asked { fs.stat(relOf(path)) } } }.also { remember(path, it) }
     }
 
+    /** True when the folder at [path] is a link ([RemoteFs.isLink]). */
+    fun isLink(path: String): Boolean = !isRoot(path) && call(path) { fs -> fs.isLink(relOf(path)) }
+
     /**
      * Opens the file at [path], when [eager] even while its share counts as unreachable; opened
      * for an [Asker] ([askingAs]), its reads are that asker's from any thread.
@@ -610,6 +613,11 @@ object Remotes {
         if (n == bytes.size) bytes else bytes.copyOf(n)
     }
 
+    /** Fails when the share of [path] cannot hold anything of its name ([RemoteFs.checkName]). Never asks the network. */
+    fun checkName(path: String) {
+        idOf(path)?.let { fsOf(it).checkName(relOf(path)) }
+    }
+
     /** Makes the folder [path]; fails when anything is there. */
     fun mkdir(path: String) {
         try {
@@ -695,9 +703,11 @@ object Remotes {
         }
     }
 
-    /** Forgets what was found at and below [path], and the kept listings of its folder and of itself. */
+    /** Forgets what was found and read at and below [path], and the kept listings of its folder and of itself. */
     private fun changedAt(path: String) {
         val base = path.trimEnd('/')
+        // A file put there may have the size and time of the one before.
+        FileEnds.forget(base)
         synchronized(this) {
             changes++
             stats.keys.removeAll { it == base || it.startsWith("$base/") }

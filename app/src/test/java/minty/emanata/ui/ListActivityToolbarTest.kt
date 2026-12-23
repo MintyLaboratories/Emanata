@@ -33,7 +33,7 @@ import java.io.File
 
 /** Sort, Filter, Favorite and Search sit on the library toolbar in the order the setting gives; Search without its button is the ⋮ menu's first item. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [29])
+@Config(sdk = [29], qualifiers = "w924dp-h1480dp")
 class ListActivityToolbarTest {
 
     private lateinit var context: Application

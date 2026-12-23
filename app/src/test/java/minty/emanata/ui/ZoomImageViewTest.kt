@@ -810,6 +810,25 @@ class ZoomImageViewTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aSeeThroughPageLiesOnItsBackingAlone() {
+        val behind = 0xFF00FF00.toInt()
+        val backing = 0xFF202830.toInt()
+        val ink = 0xFFCC2211.toInt()
+        // 300 x 400 in a view of 300 x 600: 100 px above and below. The left half is ink, the right see-through.
+        val v = view(300, 600, 300, 400, ZoomImageView.FitMode.SCREEN)
+        v.setImageBitmap(Bitmap.createBitmap(IntArray(300 * 400) { if (it % 300 < 150) ink else 0 }, 300, 400, Bitmap.Config.ARGB_8888))
+        v.setFitMode(ZoomImageView.FitMode.SCREEN)
+        fun drawn(): Bitmap = Bitmap.createBitmap(300, 600, Bitmap.Config.ARGB_8888).also { it.eraseColor(behind); v.draw(Canvas(it)) }
+        assertEquals("none by default", behind, drawn().getPixel(200, 300))
+        v.backing = backing
+        val out = drawn()
+        assertEquals(ink, out.getPixel(50, 300))
+        for (y in listOf(100, 300, 499)) assertEquals("at $y", backing, out.getPixel(200, y))
+        for (y in listOf(50, 99, 500, 550)) assertEquals("around the page, at $y", behind, out.getPixel(200, y))
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun aViewWithNoPageBitmapDrawsWhateverItHolds() {
         ZoomImageView.shaderDialect = PageShaderTest.HOST_DIALECT
         try {

@@ -1,6 +1,7 @@
 package minty.emanata.ui
 
 import android.content.Context
+import android.text.format.Formatter
 import android.view.View
 import android.widget.RadioGroup
 import android.widget.TextView
@@ -9,6 +10,13 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.materialswitch.MaterialSwitch
+import com.google.android.material.progressindicator.LinearProgressIndicator
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import minty.emanata.R
@@ -24,6 +32,8 @@ import minty.emanata.meta.BookMetadata
 import minty.emanata.meta.ComicBookInfo
 import minty.emanata.meta.EmbedAnswers
 import minty.emanata.meta.EmbedChoices
+import minty.emanata.net.NetPolicy
+import minty.emanata.net.RemoteCache
 import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.ArchiveKind
@@ -31,7 +41,9 @@ import minty.emanata.reader.ArchiveReader
 import minty.emanata.reader.DirectionDetection
 import minty.emanata.reader.NameCharset
 import minty.emanata.util.AppDispatchers
+import minty.emanata.util.FileUtils
 import java.io.File
+import java.util.concurrent.CancellationException
 
 /** What "Embed metadata" embeds for a book or folder of loose images, and where each value comes from. */
 internal class EmbedSources(context: Context, private val library: Library, private val prefs: Prefs) {
@@ -41,7 +53,7 @@ internal class EmbedSources(context: Context, private val library: Library, priv
      * What the Embed dialog offers for one book or folder: the [best] values, pages named by
      * entry name; [names], the book's pages in book order; [embedded] when its direction was
      * read in from the file; [detected], how detection found it; [fields] converted from
-     * ComicBookInfo in its comment; [folder] for a folder of loose images.
+     * ComicBookInfo in its comment; [folder] for a folder of loose images; [bytes], a book's size.
      */
     data class Proposal(
         val path: String,
@@ -50,7 +62,8 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val names: List<String> = emptyList(),
         val embedded: Boolean = false,
         val detected: DirectionDetection.Detected? = null,
-        val fields: List<Pair<String, String>> = emptyList()
+        val fields: List<Pair<String, String>> = emptyList(),
+        val bytes: Long = 0
     )
 
     /** What book [id] at [path], whose pages are [names], embeds unreviewed ([EmbedChoices.best]); [facts] are read now unless given. */
@@ -63,13 +76,19 @@ internal class EmbedSources(context: Context, private val library: Library, priv
     /** What the folder of loose images at [path] embeds as it is packed ([EmbedChoices.ofFolder]). */
     fun folder(path: String): BookMetadata = EmbedChoices.ofFolder(library, path, layoutFolder(path))
 
-    /** What the Embed dialog offers for the book, or with [folder] the folder of loose images, at [path]. Blocking. */
-    fun proposal(path: String, folder: Boolean): Proposal {
+    /**
+     * What the Embed dialog offers for the book, or with [folder] the folder of loose images, at
+     * [path]; [asked] once the user agreed to fetch it over a metered connection ([whole]),
+     * whose bytes done and total [progress] hears. Blocking; stops with [CancellationException] once no longer [alive].
+     */
+    fun proposal(path: String, folder: Boolean, asked: Boolean = false, alive: () -> Boolean = { true }, progress: (Long, Long) -> Unit = { _, _ -> }): Proposal {
         if (folder) return Proposal(path, folder(path), folder = true)
-        val file = Remotes.file(path)
-        val id = BookIds.find(file)
+        val book = Remotes.file(path)
+        val file = whole(book, asked, alive, progress) ?: book
+        if (!alive()) throw CancellationException("Canceled")
+        val id = BookIds.find(book)
         val names = runCatching {
-            ArchiveReader.open(file, NameCharset.forBook(file, prefs.charset))?.use { r ->
+            ArchiveReader.open(file, NameCharset.forBook(id, prefs.charset))?.use { r ->
                 val entries = r.entries
                 Compactor.pagesOf(entries.map { it.path to it.size }).map { entries[it].path }
             }
@@ -77,8 +96,31 @@ internal class EmbedSources(context: Context, private val library: Library, priv
         val detected = detected(id)
         val best = EmbedChoices.best(library, id, layoutFolder(path), names, detected)
         val embedded = id != null && best.direction?.from == BookMetadata.From.BOOK && library.embeddedDirection(id) == best.direction.dir
-        val fields = if (file !is RemoteFile && file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
-        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields)
+        val zip = file is RemoteFile || file.isFile && ArchiveKind.sniff(file) == ArchiveKind.ZIP
+        val fields = if (zip) ComicBookInfo.find(OutputMarks.commentOf(file))?.fields.orEmpty() else emptyList()
+        return Proposal(path, best, names = names, embedded = embedded, detected = detected, fields = fields, bytes = if (asked && book is RemoteFile) book.weight() else book.length())
+    }
+
+    /**
+     * The local copy of [book], fetched now, where its server sends files only whole; when that
+     * is to be asked first and was not ([unasked]), only one kept already. Null elsewhere, and when there is none.
+     */
+    private fun whole(book: File, asked: Boolean, alive: () -> Boolean, progress: (Long, Long) -> Unit): File? {
+        if (book !is RemoteFile) return null
+        return runCatching {
+            when {
+                Remotes.seekable(book.path) -> null
+                asked || unasked(book) -> RemoteCache.fetch(book, app.cacheDir, canceled = { !alive() }, progress)
+                else -> RemoteCache.cached(book, app.cacheDir)
+            }
+        }.getOrNull()
+    }
+
+    /** True when [book] may be fetched on this connection without a question; false for one whose size nothing tells where large ones are asked about. */
+    private fun unasked(book: RemoteFile): Boolean {
+        val rules = prefs.netRules
+        if (!Remotes.overNetwork(book.path) || NetPolicy.startNow(Long.MAX_VALUE, rules) == NetPolicy.Start.RUN) return true
+        return NetPolicy.startNow(book.weight().takeIf { it > 0 } ?: Long.MAX_VALUE, rules) == NetPolicy.Start.RUN
     }
 
     /** The folder whose layout the reader applies to what is at [path]: its folder with "Per-folder layout" on, else none. */
@@ -95,9 +137,11 @@ internal class EmbedSources(context: Context, private val library: Library, priv
  * The Embed dialog: for each book (or folder of loose images) in turn, the values "Embed
  * metadata" writes, pre-filled with the best ones, each saying where it comes from. The user
  * changes them or confirms as they are; confirmed values are vetted ([EmbedAnswers]). "Use
- * these answers for the rest" gives the books after it the same answers, unseen.
+ * these answers for the rest" gives the books after it the same answers, unseen. With
+ * [rewrites], for books written themselves, it says that one on a share travels here and back.
+ * Books that take a while to read show how far that is, with Cancel.
  */
-internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources) {
+internal class EmbedReview(private val activity: AppCompatActivity, private val sources: EmbedSources, private val rewrites: Boolean = false) {
     /**
      * Steps through [paths], those among [folders] being folders of loose images; [done] hears what was confirmed, by path,
      * when the last is answered or the dialog is canceled (those confirmed before it kept).
@@ -106,13 +150,11 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
         val confirmed = LinkedHashMap<String, BookMetadata>()
         fun step(i: Int) {
             if (i >= paths.size) return done(confirmed)
-            activity.lifecycleScope.launch {
-                val proposal = withContext(AppDispatchers.io) { sources.proposal(paths[i], paths[i] in folders) }
+            read(paths, i..i, folders, { done(confirmed) }) { (proposal) ->
                 ask(proposal, i, paths.size, { done(confirmed) }) { answer, rest ->
                     confirmed[proposal.path] = EmbedAnswers.confirmed(proposal.best, answer)
                     if (!rest || i + 1 >= paths.size) return@ask step(i + 1)
-                    activity.lifecycleScope.launch {
-                        val others = withContext(AppDispatchers.io) { paths.drop(i + 1).map { sources.proposal(it, it in folders) } }
+                    read(paths, i + 1 until paths.size, folders, { done(confirmed) }) { others ->
                         for (p in others) confirmed[p.path] = EmbedAnswers.confirmed(p.best, answer, seen = false)
                         done(confirmed)
                     }
@@ -122,10 +164,74 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
         step(0)
     }
 
+    /** Book [index] is being read, [done] of [total] bytes of it fetched (0 when it is read in place). */
+    private class Reading(val index: Int, val done: Long = 0, val total: Long = 0)
+
+    /** Reads those of [paths] at [which]; [then] hears what to offer for all of them, unless the user cancels: then [canceled] runs instead. */
+    private fun read(paths: List<String>, which: IntRange, folders: Set<String>, canceled: () -> Unit, then: (List<EmbedSources.Proposal>) -> Unit) {
+        val at = MutableStateFlow(Reading(which.first))
+        activity.lifecycleScope.launch {
+            val work = coroutineContext.job
+            // Most books take a moment; one its server sends only whole, long enough to say so.
+            val slow = launch {
+                delay(SLOW_MS)
+                tell(paths, at, work, canceled)
+            }
+            val found = which.map { i ->
+                at.value = Reading(i)
+                withContext(AppDispatchers.io) {
+                    sources.proposal(paths[i], paths[i] in folders, rewrites, { isActive }) { done, total -> at.value = Reading(i, done, total) }
+                }
+            }
+            slow.cancel()
+            then(found)
+        }
+    }
+
+    /** Shows how far reading [paths] is ([at]) until canceled itself; Cancel ends [work] and runs [canceled]. */
+    private suspend fun tell(paths: List<String>, at: StateFlow<Reading>, work: Job, canceled: () -> Unit) {
+        val view = activity.layoutInflater.inflate(R.layout.dialog_import_progress, null)
+        val text = view.findViewById<TextView>(R.id.import_progress_text)
+        val bar = view.findViewById<LinearProgressIndicator>(R.id.import_progress).apply { max = STEPS }
+        fun stop() {
+            // A tap may come through once all is read.
+            if (!work.isActive) return
+            work.cancel()
+            canceled()
+        }
+        val dialog = AlertDialog.Builder(activity)
+            .setTitle(title(at.value.index, paths.size))
+            .setView(view)
+            .setNegativeButton(R.string.cancel) { _, _ -> stop() }
+            .setOnCancelListener { stop() }
+            .create()
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.show()
+        try {
+            at.collect { now ->
+                dialog.setTitle(title(now.index, paths.size))
+                val name = activity.getString(R.string.embed_reading, File(paths[now.index]).name)
+                text.text = if (now.total <= 0) name
+                else name + "\n" + activity.getString(R.string.file_amount, FileUtils.formatSize(activity, now.done), FileUtils.formatSize(activity, now.total))
+                if (now.total > 0) bar.setProgressCompat((now.done * STEPS / now.total).toInt(), true)
+                else if (!bar.isIndeterminate) bar.setProgressCompat(0, false)
+            }
+        } finally {
+            dialog.dismiss()
+        }
+    }
+
+    /** The dialog's title for book [index] of [count]. */
+    private fun title(index: Int, count: Int): String =
+        if (count > 1) activity.getString(R.string.embed_title_of, index + 1, count) else activity.getString(R.string.embed_title)
+
     /** Asks about [proposal], book [index] of [count]; [answered] hears the answer and whether it goes for the rest. */
     private fun ask(proposal: EmbedSources.Proposal, index: Int, count: Int, canceled: () -> Unit, answered: (EmbedAnswers.Answer, Boolean) -> Unit) {
         val view = activity.layoutInflater.inflate(R.layout.dialog_embed, null)
         view.findViewById<TextView>(R.id.embed_book).text = File(proposal.path).name
+        val note = view.findViewById<TextView>(R.id.embed_share_note)
+        note.text = activity.getString(R.string.embed_share_note, Formatter.formatShortFileSize(activity, proposal.bytes))
+        show(rewrites && Remotes.isRemote(proposal.path), note)
         val best = proposal.best
         val offered = best.direction?.dir
         view.findViewById<TextView>(R.id.embed_direction_source).text = offered?.let {
@@ -153,7 +259,7 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
         show(index + 1 < count, rest)
         var answered = false
         AlertDialog.Builder(activity)
-            .setTitle(if (count > 1) activity.getString(R.string.embed_title_of, index + 1, count) else activity.getString(R.string.embed_title))
+            .setTitle(title(index, count))
             .setView(view)
             .setPositiveButton(R.string.embed_confirm) { _, _ ->
                 answered = true
@@ -195,6 +301,12 @@ internal class EmbedReview(private val activity: AppCompatActivity, private val 
     }
 
     private companion object {
+        /** How long reading a book may take unsaid. */
+        const val SLOW_MS = 1_500L
+
+        /** The progress bar's steps. */
+        const val STEPS = 1_000
+
         fun label(dir: ReadingDirection): Int = when (dir) {
             ReadingDirection.LTR -> R.string.reading_ltr
             ReadingDirection.RTL -> R.string.reading_rtl

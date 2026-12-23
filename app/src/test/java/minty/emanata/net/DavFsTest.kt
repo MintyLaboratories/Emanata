@@ -210,6 +210,27 @@ class DavFsTest {
         }
     }
 
+    /** As a book just uploaded is read back. */
+    @Test
+    fun aFileJustWrittenIsReadByRangesUnlessItChanges() {
+        val bytes = Random(3).nextBytes(1 shl 20)
+        val file = File(dir, "a.cbz").apply { writeBytes(bytes); setLastModified(1_700_000_000_000L) }
+        server.freshFiles = true
+        fs().open("a.cbz").use { input ->
+            val back = ByteArray(bytes.size)
+            assertEquals(bytes.size, input.readFully(0, back, 0, back.size))
+            assertArrayEquals(bytes, back)
+        }
+        for ((change, time) in listOf(bytes.size to 1_700_000_005_000L, bytes.size + 1 to 1_700_000_000_000L)) {
+            file.apply { writeBytes(bytes); setLastModified(1_700_000_000_000L) }
+            fs().open("a.cbz").use { input ->
+                file.apply { writeBytes(ByteArray(change)); setLastModified(time) }
+                val e = assertThrows(IOException::class.java) { input.read(500_000, ByteArray(1000), 0, 1000) }
+                assertTrue("$e", e.message!!.startsWith("Changed"))
+            }
+        }
+    }
+
     @Test
     fun withoutRangesAFileStreamsFromItsStartAndIsNotSeekable() {
         server.ranges = false

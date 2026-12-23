@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Embed dialog: the book, its reading direction with where it was found, its thumbnail and spread choices, and fields converted from ComicBookInfo. -->
+<!-- The Embed dialog: the book, for one on a share how it is written, its reading direction with where it was found, its thumbnail and spread choices, and fields converted from ComicBookInfo. -->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content">
@@ -17,6 +17,15 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="@dimen/space_2"
             android:textAppearance="?attr/textAppearanceBodyMedium" />
+
+        <TextView
+            android:id="@+id/embed_share_note"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="@dimen/space_2"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="?attr/colorOnSurfaceVariant"
+            android:visibility="gone" />
 
         <TextView
             android:layout_width="match_parent"

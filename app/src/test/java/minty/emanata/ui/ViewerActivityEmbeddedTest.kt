@@ -229,4 +229,21 @@ class ViewerActivityEmbeddedTest {
         assertEquals(FolderLayout.Direction("rtl"), library.bookLayout(id))
         assertEquals(2, library.coverPage(id))
     }
+
+    @Test
+    fun aChangeOfTheBooksOwnDirectionIsToldToTheLibrary() {
+        DirectionOffers.take()
+        val book = book("Series A 001.cbz", data(vettedRtl))
+        val viewer = open(book)
+        assertTrue("opening changes nothing", DirectionOffers.take().isEmpty())
+        ReaderSheet(viewer).tap(R.id.btn_dir_ltr).dialog.dismiss()
+        val changed = DirectionOffers.take().single()
+        assertEquals(BookRef(bookId(book), book.absolutePath), changed)
+        assertEquals(ReadingDirection.RTL, DirectionOffers.due(changed, library, prefs))
+        // A choice kept for the folder is not the book's.
+        val plain = open(book("Series A 002.cbz", null))
+        ReaderSheet(plain).tap(R.id.btn_dir_rtl).dialog.dismiss()
+        assertEquals(FolderLayout.Direction("rtl"), library.folderLayout(dir.absolutePath))
+        assertTrue(DirectionOffers.take().isEmpty())
+    }
 }

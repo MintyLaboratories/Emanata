@@ -2,6 +2,8 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.ai.AiPicks
 import minty.emanata.ai.AiStep
@@ -21,10 +23,13 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.Prefs
+import minty.emanata.data.ReadingDirection
 import minty.emanata.files.FileProblem
 import minty.emanata.files.FileWork
+import minty.emanata.meta.BookMetadata
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.Remotes
+import minty.emanata.reader.ComicInfo
 import minty.emanata.testing.FakeImages
 import minty.emanata.testing.FakeJxl
 import minty.emanata.testing.FakeUpscaler
@@ -38,6 +43,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -124,9 +130,9 @@ class FileJobsUpscaleTest {
         }
     }
 
-    private fun upscale(book: File, inPlace: Boolean = false, skipHidden: Boolean = false, p: Running = Running(), chain: UpscaleChain = UpscaleChain(listOf(two))): FileWork.Outcome {
+    private fun upscale(book: File, inPlace: Boolean = false, skipHidden: Boolean = false, p: Running = Running(), chain: UpscaleChain = UpscaleChain(listOf(two)), embed: FileJobs.Embed? = null): FileWork.Outcome {
         val paths = listOf(book.absolutePath)
-        return jobs.upscale(paths, FileJobs.Upscale(mapOf(book.absolutePath to chain)), inPlace, skipHidden, jobs.look(paths), p)
+        return jobs.upscale(paths, FileJobs.Upscale(mapOf(book.absolutePath to chain)), inPlace, skipHidden, jobs.look(paths), p, embed = embed)
     }
 
     private fun names(book: File) = ZipFile(book).use { z -> z.entries().toList().map { it.name } }
@@ -487,6 +493,58 @@ class FileJobsUpscaleTest {
         assertTrue(library.isFavorite(new))
         assertEquals(AiPicks.NONE, library.aiPicks(new))
     }
+
+    /** What "Embed metadata" puts into [book]: right to left, confirmed. */
+    private fun rtlFor(book: File) = FileJobs.Embed(mapOf(book.absolutePath to BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK))))
+
+    /** The direction in the file of [book], and the one noted as in it. */
+    private fun directions(book: File) = listOf(
+        ZipFile(book).use { z -> ComicInfo.parse(z.getInputStream(z.getEntry("ComicInfo.xml")).readBytes()).emanata?.direction?.dir },
+        library.embeddedDirection(bookId(book))
+    )
+
+    @Test
+    fun theDirectionEmbeddedIsNotedAsTheNewFilesOwn() {
+        val rtl = ReadingDirection.RTL
+        val book = zip("Book.cbz", 1)
+        library.setEmbedSeeded(ref(book), ReadingDirection.LTR)
+        assertTrue(upscale(book, embed = rtlFor(book)) is FileWork.Outcome.Done)
+        assertEquals(listOf(rtl, rtl), directions(File(tmp.root, "Book (upscaled).cbz")))
+        val replaced = zip("Replaced.cbz", 3)
+        library.setEmbedSeeded(ref(replaced), ReadingDirection.LTR)
+        assertTrue(upscale(replaced, inPlace = true, embed = rtlFor(replaced)) is FileWork.Outcome.Done)
+        assertEquals(listOf(rtl, rtl), directions(replaced))
+        // Without Embed metadata what is noted stays.
+        val plain = zip("Plain.cbz", 2)
+        library.setEmbedSeeded(ref(plain), ReadingDirection.LTR)
+        assertTrue(upscale(plain, inPlace = true) is FileWork.Outcome.Done)
+        assertEquals(ReadingDirection.LTR, library.embeddedDirection(bookId(plain)))
+    }
+
+    @Test
+    fun theDirectionEmbeddedIsNotedThoughTheAppStoppedOnceTheFileWasInPlace() {
+        val book = zip("Book.cbz", 1)
+        val out = File(tmp.root, "Book (upscaled).cbz")
+        library.setEmbedSeeded(ref(book), ReadingDirection.LTR)
+        library.setFavorite(ref(book), true)
+        val stopping = Library(object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = super.getSharedPreferences(name, mode).let { real ->
+                object : SharedPreferences by real {
+                    override fun edit(): SharedPreferences.Editor = if (out.exists()) throw StoppedHere() else real.edit()
+                }
+            }
+        })
+        val jxl = FakeJxl()
+        jobs = FileJobs(context, stopping, Prefs(context), { ai }, { jxl }, { FreeSpace(null) { free(it) } }) { PageWork(jxl, FakeImages()) }
+        assertThrows(StoppedHere::class.java) { upscale(book, embed = rtlFor(book)) }
+        assertNull(library.embeddedDirection(bookId(out)))
+        FileJobs(context, library, Prefs(context)).recover()
+        assertEquals(listOf(ReadingDirection.RTL, ReadingDirection.RTL), directions(out))
+        assertEquals(AiPicks.NONE, library.aiPicks(bookId(out)))
+    }
+
+    private class StoppedHere : Error("Stopped")
 
     @Test
     fun severalBooksGoOnPastOneThatFailsEachThroughItsOwnModels() {

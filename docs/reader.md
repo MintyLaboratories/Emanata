@@ -39,7 +39,7 @@ A book is read *Paged* or *Continuous*, in the direction *Left to right*, *Right
 
 - The choices are left-to-right, right-to-left and top-to-bottom.
 - In right-to-left, the left/right tap zones follow unless mirroring is turned off.
-- Choosing a direction keeps it for the book's folder, and only the direction. A book with a direction of its own (packed from a folder, or from Emanata data in it) keeps the choice for itself.
+- Choosing a direction keeps it for the book's folder, and only the direction. A book with a direction of its own (packed from a folder, or from Emanata data in it) keeps the choice for itself; back in the library, a note offers to [update its file](file-operations.md#embed-metadata-in-place) when that says another.
 - A folder's direction always wins over detection. A folder read top to bottom still shows slices in one column.
 - **Auto** hands the direction back to detection and the default.
 - "Apply to: This folder" keeps its layout as it is.
@@ -195,14 +195,14 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 |---|---|
 | **Black** (default) | Black |
 | **White** | White |
-| **Theme** | The theme's background color and [image](settings.md#theme-language-and-file-list) |
+| **Theme** | The theme's [background image](settings.md#theme-language-and-file-list), or its background color without one |
 | **Page colors** | A soft gradient between the colors of the page's own edges; it moves with the page. Black until the page is there, and in Continuous |
 
 - A change shows at once.
-- With fullscreen off, the system bars' strips are filled alike: Page colors go on into them, Theme's keep the plain color. Their icons are dark or white, whichever reads better on the strip; over a gradient from light to dark, on most of it.
-- Theme's image stays still as pages turn. Changed on the Theme screen, it shows when the book is opened again, as the theme's colors do.
-- The night filter dims it with the page. The page filter and the color adjustments change Page colors only.
+- With fullscreen off, the system bars' strips are filled alike: Page colors go on into them, and the theme's image into the navigation bar's. Their icons are dark or white, whichever reads better on the strip; over a gradient or an image, on most of it.
+- The night filter dims it with the page, the strips too. The page filter and the color adjustments change Page colors only.
 - Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
+- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. See-through parts of a page show the plain background color. The status bar keeps the plain background color. An image changed in Settings shows on return; another theme's when the book is opened again.
 - The crop screen stays black.
 
 ## Color

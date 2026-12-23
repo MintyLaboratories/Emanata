@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.PreferenceManager
@@ -129,6 +130,18 @@ class CatalogActivityTest {
     private fun started(): Intent? = shadowOf(screen).nextStartedActivity
 
     private fun items(count: Int) = (1..count).forEach { archive.listed("item-$it", "Item $it") }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp")
+    fun aLongTitleShowsWholeOnAPhone() {
+        val name = "Harbor Light Keepers 1-90"
+        archive.collection("shelf-a", name, items = 3)
+        launch()
+        tap(name)
+        val bar = screen.findViewById<ViewGroup>(R.id.catalog_toolbar)
+        val label = (0 until bar.childCount).map(bar::getChildAt).filterIsInstance<TextView>().first { it.text.toString() == name }
+        assertEquals("${label.paint.measureText(name)} in ${label.width} at ${label.textSize}", 0, label.layout.getEllipsisCount(label.lineCount - 1))
+    }
 
     @Test
     fun theTopListsCollectionsAndItemsWithTheirCovers() {

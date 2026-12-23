@@ -2,7 +2,9 @@ package minty.emanata.ui
 
 import android.app.Activity
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.view.updateLayoutParams
 import minty.emanata.R
 import minty.emanata.reader.CalibrationControl
 import minty.emanata.reader.CalibrationOffer
@@ -27,6 +29,7 @@ class CalibrationBanner(
     private val listener: () -> Unit = { activity.runOnUiThread { if (!activity.isFinishing && !activity.isDestroyed) update() } }
 
     init {
+        if (activity.resources.configuration.screenWidthDp < Compact.LIMIT_DP) stack()
         banner.findViewById<View>(R.id.calibration_banner_start).setOnClickListener {
             banner.visibility = View.GONE
             open()
@@ -38,6 +41,15 @@ class CalibrationBanner(
         banner.findViewById<View>(R.id.calibration_banner_skip).setOnClickListener {
             control.skip()
             update()
+        }
+    }
+
+    /** The text over the buttons: side by side they leave it a few letters a line. */
+    private fun stack() {
+        (banner as LinearLayout).orientation = LinearLayout.VERTICAL
+        text.updateLayoutParams<LinearLayout.LayoutParams> {
+            width = LinearLayout.LayoutParams.MATCH_PARENT
+            weight = 0f
         }
     }
 

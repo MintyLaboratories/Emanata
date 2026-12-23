@@ -10,18 +10,26 @@ import minty.emanata.net.ShareStore
 import minty.emanata.net.WriteBack
 
 /**
- * A Convert sheet's "Write back to share" row ([view] from `dialog_compact`) for the books among
- * [paths] on shares, one box for all their shares: checked when each was last confirmed so
+ * A Convert sheet's "Write back to share" row ([view] from `dialog_compact`) for the books, or
+ * folders to pack, among [paths] on shares, one box for all their shares: checked when each was last confirmed so
  * ([minty.emanata.net.Share.writeBack], off for a new one); turned off with the reason when none
  * can be written ([WriteBack.why]). Below it, that new files not written back go into [savedIn].
- * Gone without books on shares. [changed] hears the box change.
+ * Gone with nothing on shares. [changed] hears the box change.
  */
-class WriteBackRow(view: View, paths: List<String>, private val shares: ShareStore, savedIn: String = "", private val changed: () -> Unit = {}) {
+class WriteBackRow(
+    view: View,
+    paths: List<String>,
+    private val shares: ShareStore,
+    savedIn: String = "",
+    /** Says where new files go, in %1$s: of books, or of folders packed. */
+    savedText: Int = R.string.convert_saved_in,
+    private val changed: () -> Unit = {}
+) {
     private val box = view.findViewById<MaterialCheckBox>(R.id.convert_write_back)
     private val reason = view.findViewById<TextView>(R.id.convert_write_back_why)
     private val saved = view.findViewById<TextView>(R.id.convert_saved_in)
 
-    /** The shares the books are on, read once: each read opens every share's password. */
+    /** The shares they are on, read once: each read opens every share's password. */
     private val found = paths.mapNotNullTo(LinkedHashSet()) { Remotes.idOf(it) }.let { ids -> if (ids.isEmpty()) emptyList() else shares.all().filter { it.id in ids } }
 
     private val writable = found.filter { WriteBack.why(it) == null }
@@ -33,7 +41,7 @@ class WriteBackRow(view: View, paths: List<String>, private val shares: ShareSto
         val why = found.firstNotNullOfOrNull(WriteBack::why)
         reason.isVisible = why != null
         reason.text = why?.let { view.context.getString(textOf(it)) }
-        saved.text = view.context.getString(R.string.convert_saved_in, savedIn)
+        saved.text = view.context.getString(savedText, savedIn)
         show()
         box.setOnCheckedChangeListener { _, _ ->
             show()
@@ -55,9 +63,12 @@ class WriteBackRow(view: View, paths: List<String>, private val shares: ShareSto
         return writeBack()
     }
 
-    private fun textOf(why: WriteBack.Why): Int = when (why) {
-        WriteBack.Why.APP_FOLDER -> R.string.write_back_why_app_folder
-        WriteBack.Why.CATALOG -> R.string.write_back_why_catalog
-        WriteBack.Why.PASSWORD_LOST -> R.string.write_back_why_password
+    companion object {
+        /** Why a share cannot be written, as the user reads it. */
+        fun textOf(why: WriteBack.Why): Int = when (why) {
+            WriteBack.Why.APP_FOLDER -> R.string.write_back_why_app_folder
+            WriteBack.Why.CATALOG -> R.string.write_back_why_catalog
+            WriteBack.Why.PASSWORD_LOST -> R.string.write_back_why_password
+        }
     }
 }

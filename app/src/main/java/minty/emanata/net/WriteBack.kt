@@ -24,4 +24,7 @@ object WriteBack {
         share.passwordLost -> Why.PASSWORD_LOST
         else -> null
     }
+
+    /** Why the book at [path] cannot be replaced where it is, by its share; null when it can, and off shares. */
+    fun whyAt(path: String): Why? = Remotes.idOf(path)?.let(Remotes::share)?.let(::why)
 }

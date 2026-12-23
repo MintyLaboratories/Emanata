@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
@@ -167,6 +168,21 @@ class ThemeActivity : ThemedActivity() {
     /** The preset shown: the chosen one, or Infinity where presets are not supported. */
     private fun current(): ThemePreset = if (LiveTheme.supported) store.current() else store.find(ThemePresets.INFINITY)!!
 
+    /** In a window too narrow for two, the dark preview goes under the light one. */
+    private fun stackPreviews() {
+        if (resources.configuration.screenWidthDp >= Compact.LIMIT_DP) return
+        findViewById<LinearLayout>(R.id.theme_preview).orientation = LinearLayout.VERTICAL
+        for (id in listOf(R.id.theme_preview_light, R.id.theme_preview_dark)) {
+            findViewById<View>(id).updateLayoutParams<LinearLayout.LayoutParams> {
+                width = LinearLayout.LayoutParams.MATCH_PARENT
+                weight = 0f
+                marginStart = 0
+                marginEnd = 0
+                topMargin = if (id == R.id.theme_preview_dark) dp(8) else 0
+            }
+        }
+    }
+
     /** Fills the screen for the preset chosen now. */
     internal fun show() {
         val current = current()
@@ -180,6 +196,7 @@ class ThemeActivity : ThemedActivity() {
         findViewById<View>(R.id.theme_import).apply { isVisible = supported; setOnClickListener { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) } }
         val colors = ThemeDerivation.derive(current)
         background.clearPanes()
+        stackPreviews()
         preview(findViewById(R.id.theme_preview_light), colors, dark = false)
         preview(findViewById(R.id.theme_preview_dark), colors, dark = true)
         background.show()

@@ -203,7 +203,8 @@ class FileWorkService : Service() {
 
         /** Operations that take a while even for one item: Cancel shows for them alone too. */
         private val LONG_KINDS = setOf(
-            FileWork.Kind.COPY, FileWork.Kind.MOVE, FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.PACK, FileWork.Kind.REPACK, FileWork.Kind.UPSCALE
+            FileWork.Kind.COPY, FileWork.Kind.MOVE, FileWork.Kind.COMPACT, FileWork.Kind.COMPATIBLE, FileWork.Kind.PACK, FileWork.Kind.REPACK, FileWork.Kind.EMBED,
+            FileWork.Kind.UPSCALE
         )
 
         private const val CHANNEL = "file_work"

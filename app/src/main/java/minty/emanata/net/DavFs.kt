@@ -26,8 +26,8 @@ import java.util.concurrent.TimeUnit
  * ([DavUrl.isPrivate]); redirects are followed, never between the two nor to plain
  * HTTP elsewhere, and the sign-in never
  * goes to another host. Idle connections close after [IDLE_MS]. Closing the share or
- * a file cancels its requests, bodies still coming included, and never waits. Ranges
- * ask for the version first read (If-Range): a file changed meanwhile fails to read.
+ * a file cancels its requests, bodies still coming included, and never waits. Every
+ * range is checked to be of the version first read: a file changed meanwhile fails to read.
  */
 class DavFs(
     private val share: Share,
@@ -137,12 +137,22 @@ class DavFs(
         return if (total <= 0) null else e.quotaAvailable to total
     }
 
+    /** Refused is only what listings leave out ([Remotes.list]) or cannot carry: the item would never be seen again. */
+    override fun checkName(path: String) {
+        val name = path.substringAfterLast('/')
+        if (name.any { it == '\\' || it < ' ' }) throw ChangeRefused(ChangeRefused.Why.BAD_NAME, "Not a name here: $name", name)
+    }
+
     override fun mkdir(path: String) {
+        checkName(path)
+        checkFree(path)
         change(request(urlOf(path, folder = true)).method("MKCOL", null), path, 201)
     }
 
-    /** PUT, only where nothing is (If-None-Match); the body streams from [input], sent once. */
+    /** PUT, only where nothing is ([checkFree], and If-None-Match for the moment since); the body streams from [input], sent once. */
     override fun create(path: String, input: InputStream, length: Long) {
+        checkName(path)
+        checkFree(path)
         val body = object : RequestBody() {
             override fun contentType() = OCTETS
 
@@ -170,7 +180,15 @@ class DavFs(
         }
     }
 
+    /** Fails when anything is at [path]: some servers write over a file whatever If-None-Match says, or answer a folder there as made. */
+    private fun checkFree(path: String) {
+        if (stat(path) != null) throw taken(path)
+    }
+
+    private fun taken(path: String) = ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
+
     override fun rename(from: String, to: String) {
+        checkName(to)
         val folder = isFolder(from)
         change(
             request(urlOf(from, folder)).method("MOVE", null)
@@ -198,6 +216,7 @@ class DavFs(
      * server has no COPY or refuses it ([COPY_REFUSED]), to be copied through the device.
      */
     override fun copy(from: String, to: String, progress: (Long) -> Unit): Boolean {
+        checkName(to)
         val size = stat(from)?.size?.coerceAtLeast(0) ?: throw RemoteException(RemoteException.Reason.MISSING, from)
         val r = request(urlOf(from, folder = false)).method("COPY", null)
             .header("Destination", urlOf(to, folder = false).toString()).header("Overwrite", "F").header("Depth", "0")
@@ -225,8 +244,8 @@ class DavFs(
             val code = answer.response.code
             if (code in ok) return
             throw when {
-                // Something in the way: If-None-Match or Overwrite turned it down, or a folder is there.
-                code == 412 || code == 405 && built.method == "MKCOL" -> ChangeRefused(ChangeRefused.Why.TAKEN, "Already there: $path")
+                // Something in the way: If-None-Match or Overwrite turned it down.
+                code == 412 -> taken(path)
                 code == 405 || code == 501 -> ChangeRefused(ChangeRefused.Why.READ_ONLY, "HTTP $code")
                 code == 507 -> ChangeRefused(ChangeRefused.Why.FULL, "HTTP $code")
                 code == 423 -> ChangeRefused(ChangeRefused.Why.IN_USE, "HTTP $code")

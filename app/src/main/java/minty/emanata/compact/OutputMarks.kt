@@ -223,9 +223,9 @@ object OutputMarks {
      */
     class Tail(val comment: ByteArray, val directory: Long, val end: Long)
 
-    /** The comment of the ZIP [file], as stored; empty when it is no ZIP or cannot be read. Blocking. */
+    /** The comment of the ZIP [file], as stored; empty when it is no ZIP or cannot be read. On a share read as [verified] reads its mark. Blocking. */
     fun commentOf(file: File): ByteArray = try {
-        FileChannel.open(file.toPath(), StandardOpenOption.READ).use { tailBytes(it) }?.comment ?: ByteArray(0)
+        channelOf(file)?.use { tailBytes(it) }?.comment ?: ByteArray(0)
     } catch (e: IOException) {
         ByteArray(0)
     }

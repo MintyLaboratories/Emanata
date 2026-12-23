@@ -9,6 +9,7 @@ The location bar sits below the tabs and shows the current folder as tappable cr
 - Roots are named: `Device` (or the name you gave it), or the SD card's label.
 - The bar is at least 48 dp tall.
 - Back navigates up, never above a root.
+- On a phone, crumbs that do not fit are left out from the start behind a **…**; tap it to show and scroll the whole path.
 - Going up keeps the deeper folders as gray **forward crumbs**. Opening another folder drops them.
 
 ### Folders that no longer exist
@@ -87,7 +88,7 @@ A refused sign-in is never retried unasked.
 |---|---|---|
 | Path | `host/share/folder`; `\\host\share` and `smb://` work too | `https://host/folder`; `davs://` or a bare `host/folder` work too |
 | Sign-in | User `DOMAIN\user`, or blank for a guest (see below) | Basic over HTTPS |
-| Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server requires | HTTPS needs a certificate Android trusts, so self-signed ones fail |
+| Connection | Port 445, the dialect negotiated, never SMB1, signing and encryption as the server or share requires | HTTPS needs a certificate Android trusts, so self-signed ones fail |
 | Icon in the sheet | A server | A cloud |
 
 SMB with a blank user tries, in order: anonymous, then the user "Guest", then anonymous over SMB 2. The last covers Samba servers that refuse "Guest" (`map to guest = Never`, Samba's default) over SMB 3: Samba does not mark anonymous SMB 3 sessions as anonymous, and the SMB library cannot use them unmarked. It also covers servers that require signing (`server signing = mandatory`): an anonymous session has no key to sign with, so it is used unsigned, as Samba allows; the library refuses a guest session there. Once that works, the share's later connections go straight to SMB 2, until a refusal sends them back to SMB 3.

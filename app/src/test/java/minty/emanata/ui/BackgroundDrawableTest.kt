@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,7 @@ import minty.emanata.util.AppDispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,6 +94,30 @@ class BackgroundDrawableTest {
         drawable.background = red
         settle()
         assertEquals("red", shown())
+    }
+
+    @Test
+    fun colorsOfAnAreaAreThoseThatShowThere() {
+        val area = Rect(0, 25, 40, 30)
+        var told = 0
+        drawable.onShown = { told++ }
+        // Black but for its lower edge.
+        val b = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLACK) }
+        Canvas(b).apply { clipRect(area) }.drawColor(Color.BLUE)
+        val png = ByteArrayOutputStream().also { b.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val picture = ThemeBackground(BackgroundImage.File(images.keep(png)!!), 100)
+        drawable.background = picture
+        assertEquals("not there yet", listOf(Color.WHITE), drawable.colorsIn(area))
+        settle()
+        assertEquals(1, told)
+        assertTrue(drawable.colorsIn(Rect(0, 26, 40, 30)).all { Color.blue(it) > 200 && Color.red(it) < 60 })
+        assertTrue(drawable.colorsIn(Rect(0, 0, 5, 20)).all { Color.blue(it) < 60 })
+        // As strong as it is drawn.
+        drawable.background = picture.copy(opacity = 50)
+        val out = Bitmap.createBitmap(40, 30, Bitmap.Config.ARGB_8888).also { drawable.draw(Canvas(it)) }
+        assertEquals(Color.red(out.getPixel(2, 2)).toDouble(), Color.red(drawable.colorsIn(Rect(0, 0, 5, 5)).first()).toDouble(), 2.0)
+        drawable.setBounds(0, 0, 60, 30)
+        assertEquals("made for other bounds", listOf(Color.WHITE), drawable.colorsIn(area))
     }
 
     @Test

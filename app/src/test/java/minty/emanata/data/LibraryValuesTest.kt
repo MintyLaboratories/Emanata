@@ -190,4 +190,46 @@ class LibraryValuesTest {
         assertTrue(snap.isDirectionSet("/b/manga/1.cbz", isDir = false))
         assertFalse(snap.isDirectionSet("/b/other/1.cbz", isDir = false))
     }
+
+    @Test
+    fun aBooksOwnDirectionComesBeforeItsFoldersAndTheDetectedOne() {
+        val own = BookId(1)
+        val open = BookId(2)
+        val snap = LibrarySnapshot(
+            directions = mapOf(File("/b").absolutePath to ReadingDirection.RTL),
+            defaultDirection = ReadingDirection.LTR,
+            bookDirections = mapOf(own to ReadingDirection.TTB, open to null)
+        )
+        val book = entry("1.cbz")
+        val detected = BookFacts(10, 0, DirectionDetection.Detected(ReadingDirection.LTR, DirectionDetection.Source.PUBLISHER))
+        fun key(e: BookEntry) = EntryValues(detect = true) { detected }.of(e, SortKey.DIRECTION)
+        val listed = snap.withId(book, own)
+        assertEquals(ReadingDirection.TTB, listed.direction)
+        assertEquals(ReadingDirection.TTB.rank.toLong(), key(listed))
+        assertEquals(listed, listed.withDetectedDirection(detected, detect = true))
+        // Without one of its own, its folder's.
+        assertEquals(ReadingDirection.RTL.rank.toLong(), key(snap.withId(book, BookId(3))))
+        // A layout of its own that sets no direction leaves it to detection, as in the reader, not to the folder.
+        val free = snap.withId(book, open)
+        assertFalse(free.directionSet)
+        assertEquals(ReadingDirection.LTR.rank.toLong(), key(free))
+    }
+
+    @Test
+    fun frozenValuesStayWithARowMadeAnew() {
+        val book = entry("a.cbz").copy(accessed = 5, bookmarkPage = 1)
+        val other = book.copy(accessed = 9, bookmarkPage = 2)
+        val frozen = EntryValues().frozen(listOf(book, other), setOf(SortKey.ACCESSED))
+        assertEquals(5L, frozen.of(book.copy(id = BookId(1), accessed = 7), SortKey.ACCESSED))
+        assertEquals("another bookmark in the same book", 9L, frozen.of(other.copy(id = BookId(1)), SortKey.ACCESSED))
+    }
+
+    @Test
+    fun frozenValuesKeepVersionsAtOnePathApart() {
+        val new = entry("a.cbz").copy(id = BookId(2), accessed = 9)
+        val old = new.copy(id = BookId(1), accessed = 5)
+        val frozen = EntryValues().frozen(listOf(new, old), setOf(SortKey.ACCESSED))
+        assertEquals(9L, frozen.of(new.copy(presence = Presence.UNREACHABLE), SortKey.ACCESSED))
+        assertEquals(5L, frozen.of(old, SortKey.ACCESSED))
+    }
 }

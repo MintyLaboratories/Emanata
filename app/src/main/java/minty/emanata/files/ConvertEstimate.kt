@@ -10,6 +10,9 @@ data class ConvertOp(val key: String, val step: Step?) {
     companion object {
         val PACK = ConvertOp("pack", null)
         val PACK_COMPACTED = ConvertOp("pack-compacted", Step.COMPACT)
+
+        /** Embed metadata into a book on a share, written whole. */
+        val EMBED = ConvertOp("embed", null)
         val COMPACT = ConvertOp("compact", Step.COMPACT)
         val COMPATIBLE = ConvertOp("compatible", Step.COMPATIBLE)
         val REPACK = ConvertOp("repack", null)
@@ -100,7 +103,7 @@ class ConvertEstimate(private val rates: WorkRates) {
         if (book.location == WorkRates.DEVICE) return 0.0 to 0.0
         val bytes = book.bytes.coerceAtLeast(0).toDouble()
         val made = bytes * rates.outputShare(op.key)
-        return bytes / rates.fetchRate(book.location) to made / if (book.back) rates.uploadRate(book.location) else rates.writeRate(WorkRates.DEVICE, op.key)
+        return bytes / rates.fetchRate(book.location, folder = book.container == Container.FOLDER) to made / if (book.back) rates.uploadRate(book.location) else rates.writeRate(WorkRates.DEVICE, op.key)
     }
 
     private fun convertSeconds(step: Step, pages: List<PagePlan>): Double =

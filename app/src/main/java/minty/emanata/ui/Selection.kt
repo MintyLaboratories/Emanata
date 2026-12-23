@@ -95,11 +95,11 @@ object SelectionActions {
         /** True when the book's file names may be read in another charset. */
         val charsetApplies: (BookEntry) -> Boolean,
         val canPeek: (BookEntry) -> Boolean,
-        /** True when the item is a book Compact and Make compatible can rebuild: an archive that can be changed; or a folder. */
+        /** True when the item is a book Compact, Make compatible and Embed metadata can take: an archive that can be changed; or a folder. */
         val rebuildable: (BookEntry) -> Boolean = { false },
-        /** True when the item is a book Embed metadata can write in place and Upscale takes, or a folder: on the device. */
-        val embeddable: (BookEntry) -> Boolean = rebuildable,
-        /** True when the item is a folder Pack can take: on the device and changeable; what it holds is checked as the menu opens. */
+        /** True when the item is a book Upscale takes, or a folder: as [rebuildable], on the device only. */
+        val upscalable: (BookEntry) -> Boolean = rebuildable,
+        /** True when the item is a folder Pack can take: changeable; what it holds is checked as the menu opens. */
         val packable: (BookEntry) -> Boolean = { false },
         /** The items are listed in History. */
         val inHistory: Boolean = false,
@@ -155,8 +155,8 @@ object SelectionActions {
                 MoreAction.SEARCH -> one != null
                 MoreAction.NAME_CHARSET -> book != null && !facts.keepSimple && facts.charsetApplies(book)
                 MoreAction.PEEK -> one != null && facts.canPeek(one)
-                MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE -> entries.any(facts.rebuildable)
-                MoreAction.EMBED_METADATA, MoreAction.UPSCALE -> entries.any(facts.embeddable)
+                MoreAction.COMPACT, MoreAction.MAKE_COMPATIBLE, MoreAction.EMBED_METADATA -> entries.any(facts.rebuildable)
+                MoreAction.UPSCALE -> entries.any(facts.upscalable)
                 MoreAction.REPACK_CBZ -> entries.any { facts.rebuildable(it) && (it.isDir || repackable(it.name)) }
                 // With books selected too it shows, turned off with the reason.
                 MoreAction.PACK, MoreAction.PACK_COMPACTED -> folders.isNotEmpty() && folders.all { facts.packable(it) }

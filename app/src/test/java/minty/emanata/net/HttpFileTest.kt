@@ -71,6 +71,26 @@ class HttpFileTest {
         }
     }
 
+    /** Servers answer a date sent as If-Range, or a weak ETag, with the whole file. */
+    @Test
+    fun aFileKnownByItsDateOrAWeakTagIsReadInRangesAndFailsOnceChanged() {
+        for (header in listOf("Last-Modified", "ETag")) {
+            var value = if (header == "ETag") "W/\"v1\"" else "Fri, 02 Jan 2026 10:00:00 GMT"
+            web.file("books.example", "/b.cbz", bytes)
+            val whole = web.answerOf("books.example", "/b.cbz")
+            web.on("books.example", "/b.cbz") { request ->
+                assertEquals(null, request.getHeader("If-Range"))
+                whole(request).removeHeader("ETag").setHeader(header, value)
+            }
+            open().use { file ->
+                assertArrayEquals(bytes.copyOfRange(200_000, 201_000), file.at(200_000, 1000))
+                value = value.replace("v1", "v2").replace("10:00", "10:01")
+                val e = assertThrows(IOException::class.java) { file.at(300_000, 1000) }
+                assertTrue(e.message!!, e.message!!.startsWith("Changed on Books"))
+            }
+        }
+    }
+
     @Test
     fun aServerWithoutRangeStreamsAndHoldsNoTurn() {
         web.file("books.example", "/b.cbz", bytes, ranges = false)

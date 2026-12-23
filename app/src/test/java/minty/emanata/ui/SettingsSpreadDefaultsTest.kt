@@ -47,7 +47,7 @@ class SettingsSpreadDefaultsTest {
         val surround = fragment.findPreference<ListPreference>("pref_surround")!!
         assertEquals("Black", surround.summary.toString())
         surround.value = "theme"
-        assertEquals("Theme\nThe theme's background color and image", surround.summary.toString())
+        assertEquals("Theme\nThe theme's background image, or its color without one", surround.summary.toString())
         assertEquals("every choice has its values", surround.entries.size, surround.entryValues.size)
         assertEquals(surround.entries.size, context.resources.getStringArray(R.array.surround_descs).size)
     }

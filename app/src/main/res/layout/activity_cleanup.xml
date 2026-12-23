@@ -6,7 +6,7 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <com.google.android.material.appbar.MaterialToolbar
+    <minty.emanata.ui.FitToolbar
         android:id="@+id/cleanup_toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"

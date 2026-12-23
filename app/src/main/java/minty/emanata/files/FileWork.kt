@@ -56,8 +56,8 @@ object FileWork {
      * try may make; [already] of those unchanged had it done
      * before, as their mark says. For Pack, the new files [keptBoth]: named anew, as their
      * name was taken. [infoKept] names the new files whose ComicInfo.xml could not be read,
-     * copied as it was. [onDevice] tells of books on shares whose new files went to the device;
-     * [originalsKept] names those left beside their new file, which could not be deleted.
+     * copied as it was. [onDevice] tells of books, and folders packed, on shares whose new files went
+     * to the device; [originalsKept] names those left beside their new file, which could not be deleted.
      * [stopped] tells why each book the AI models or the encoder made no page of was given up.
      */
     data class Summary(

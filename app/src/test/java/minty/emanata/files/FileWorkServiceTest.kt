@@ -125,6 +125,24 @@ class FileWorkServiceTest {
     }
 
     @Test
+    fun oneItemAloneOffersCancelWhereItMayTakeLong() {
+        for ((kind, offered) in listOf(FileWork.Kind.EMBED to true, FileWork.Kind.RENAME to false)) {
+            FileWork.reset()
+            val go = Semaphore(0)
+            FileWork.start(kind, "big.cbz") {
+                go.acquire()
+                FileWork.Outcome.Done(null)
+            }
+            awaitUntil("it runs") { FileWork.operations.value.single().running }
+            val service = Robolectric.buildService(FileWorkService::class.java, Intent(context, FileWorkService::class.java)).create().startCommand(0, 1).get()
+            val actions = shadowOf(service).lastForegroundNotification.actions.orEmpty().map { it.title.toString() }
+            assertEquals("$kind", if (offered) listOf("Cancel") else emptyList<String>(), actions)
+            go.release()
+            idleUntil("the service to stop itself") { shadowOf(service).isStoppedBySelf }
+        }
+    }
+
+    @Test
     fun aPageThatTakesLongIsUpscaledWithTheDeviceAwake() {
         fun heldAfter(kind: FileWork.Kind, ms: Long): Boolean {
             FileWork.reset()

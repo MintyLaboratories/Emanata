@@ -113,8 +113,8 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
     @Synchronized
     fun writeRate(location: String, op: String): Double = 1 / blended(writeKey(location, op), PRIOR_BYTES, 1 / writeSeed(location))
 
-    /** Bytes a second of a book fetched whole from share [location]. */
-    fun fetchRate(location: String): Double = readRate(location, Container.OTHER)
+    /** Bytes a second of a book fetched whole from share [location], or with [folder] of a folder's many files. */
+    fun fetchRate(location: String, folder: Boolean = false): Double = readRate(location, fetchedAs(folder))
 
     /** Bytes a second uploaded to share [location] and read back. */
     fun uploadRate(location: String): Double = writeRate(location, UPLOAD)
@@ -144,8 +144,10 @@ class WorkRates(private val seeds: Seeds = Seeds()) {
     /** [bytes] written and read back by action [op] at [location] in [seconds]. */
     fun written(location: String, op: String, bytes: Long, seconds: Double) = add(writeKey(location, op), bytes.toDouble(), seconds, CAP_BYTES)
 
-    /** A book of [bytes] fetched whole from share [location] in [seconds]. */
-    fun fetched(location: String, bytes: Long, seconds: Double) = read(location, Container.OTHER, bytes, seconds)
+    /** A book of [bytes], or with [folder] a folder's files, fetched whole from share [location] in [seconds]. */
+    fun fetched(location: String, bytes: Long, seconds: Double, folder: Boolean = false) = read(location, fetchedAs(folder), bytes, seconds)
+
+    private fun fetchedAs(folder: Boolean) = if (folder) Container.FOLDER else Container.OTHER
 
     /** A book of [bytes] uploaded to share [location] and read back in [seconds]. */
     fun uploaded(location: String, bytes: Long, seconds: Double) = written(location, UPLOAD, bytes, seconds)

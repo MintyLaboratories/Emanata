@@ -88,6 +88,28 @@ class TitleViewTest {
         }
     }
 
+    /** The narrowest width at which [text] fits one line. */
+    private fun widthOf(text: String): Int = (1..2000).first { view(text, TitleDisplay.DOUBLE).heightAt(it) == line }
+
+    private fun lines(text: String, width: Int) = view(text, TitleDisplay.DOUBLE).apply { heightAt(width) }.shownLines.map { it.replace("\u200B", "").trimEnd() }
+
+    @Test
+    fun aPhoneBreaksALongNameWhereItReadsWell() {
+        val width = widthOf("Annual2013.cb")
+        assertEquals(listOf("Annual2013", ".cbz"), lines("Annual2013.cbz", width))
+        assertEquals("Annual2013.cbz", view("Annual2013.cbz", TitleDisplay.DOUBLE).contentDescription)
+        // A cut title hyphenates its first line, and ends in "…" alone.
+        val cut = lines("Extraordinary Transformations of the Lighthouse.cbz", widthOf("Extraordina"))
+        assertEquals("Extraordi-", cut[0])
+        assertTrue(cut[1], '-' !in cut[1])
+    }
+
+    @Test
+    @Config(qualifiers = "w924dp-h1480dp")
+    fun aTabletBreaksNamesAsBefore() {
+        assertEquals(listOf("Annual2013.cb", "z"), lines("Annual2013.cbz", widthOf("Annual2013.cb")))
+    }
+
     @Test
     fun aTitleFillingItsOnlyLinePutsTheDetailBelow() {
         // The narrowest width that fits the title on one line leaves no room beside it.

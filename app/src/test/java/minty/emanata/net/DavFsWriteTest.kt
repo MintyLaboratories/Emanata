@@ -56,6 +56,57 @@ class DavFsWriteTest {
     }
 
     @Test
+    fun aTakenNameIsRefusedWhereTheServerWouldWriteOverIt() {
+        server.overwrites = true
+        File(dir, "a.cbz").writeBytes(ByteArray(5))
+        File(dir, "Folder").mkdirs()
+        for (change in listOf<() -> Unit>(
+            { fs.create("a.cbz", ByteArrayInputStream(ByteArray(3)), 3) }, { fs.create("Folder", ByteArrayInputStream(ByteArray(3)), 3) },
+            { fs.mkdir("Folder") }, { fs.mkdir("a.cbz") }
+        )) {
+            try {
+                change()
+                fail("no failure")
+            } catch (e: ChangeRefused) {
+                assertEquals(ChangeRefused.Why.TAKEN, e.why)
+            }
+        }
+        assertEquals(5L, File(dir, "a.cbz").length())
+    }
+
+    /** Listings leave names with a backslash out: such a book would seem lost. */
+    @Test
+    fun namesListingsLeaveOutAreNeverSent() {
+        File(dir, "a.cbz").writeBytes(ByteArray(5))
+        for (change in listOf<() -> Unit>(
+            { fs.create("x\\y.cbz", ByteArrayInputStream(ByteArray(3)), 3) }, { fs.mkdir("x\\y.cbz") },
+            { fs.rename("a.cbz", "x\\y.cbz") }, { fs.copy("a.cbz", "x\\y.cbz") {} }
+        )) {
+            try {
+                change()
+                fail("no failure")
+            } catch (e: ChangeRefused) {
+                assertEquals(ChangeRefused.Why.BAD_NAME, e.why)
+                assertEquals("x\\y.cbz", e.name)
+            }
+        }
+        assertEquals(0, server.requests.size)
+        fs.checkName("What: is * this?.cbz")
+    }
+
+    /** 405 answers a folder made where one is, and any change a server does not take: only the first is a taken name. */
+    @Test
+    fun aServerWithoutFolderMakingIsReadOnly() {
+        server.changeAnswer = 405
+        try {
+            fs.mkdir("New")
+            fail("no failure")
+        } catch (e: ChangeRefused) {
+            assertEquals(ChangeRefused.Why.READ_ONLY, e.why)
+        }
+    }
+
+    @Test
     fun renamesWithoutOverwritingAndNeverFollowsRedirects() {
         File(dir, "old.cbz").writeBytes(ByteArray(10))
         File(dir, "taken.cbz").writeBytes(ByteArray(3))

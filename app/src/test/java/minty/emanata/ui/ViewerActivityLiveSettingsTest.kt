@@ -35,7 +35,7 @@ import minty.emanata.reader.ZipReader
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.muteSettingsFeed
 import minty.emanata.testing.ref
-import minty.emanata.theme.ThemePresets
+import minty.emanata.theme.ThemeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -131,6 +131,7 @@ class ViewerActivityLiveSettingsTest {
 
     @Test
     fun theSurroundChangesInPlace() {
+        ThemeStore(context).run { setBackground(currentId, null) }
         val c = launch()
         val viewer = c.get()
         val root = viewer.findViewById<View>(R.id.viewer_root)
@@ -138,7 +139,7 @@ class ViewerActivityLiveSettingsTest {
         val shown = viewer.pages()
         val spinner = progress.indeterminateTintList
         fun check(color: Int) {
-            assertEquals(color, (root.background as? ColorDrawable)?.color ?: (root.background as BackgroundDrawable).base)
+            assertEquals(color, (root.background as ColorDrawable).color)
             assertEquals("the system bars' strips", color, (viewer.window.decorView.background as ColorDrawable).color)
             val light = MaterialColors.isColorLight(color)
             val bars = WindowCompat.getInsetsController(viewer.window, viewer.window.decorView)
@@ -153,7 +154,6 @@ class ViewerActivityLiveSettingsTest {
         check(Color.WHITE)
         c.away { prefs.surround = Surround.THEME }
         check(MaterialColors.getColor(root, com.google.android.material.R.attr.colorSurface))
-        assertEquals("the theme's image", ThemePresets.background(ThemePresets.INFINITY)!!, (root.background as BackgroundDrawable).background)
         prefs.surround = Surround.BLACK
         idle()
         check(Color.BLACK)

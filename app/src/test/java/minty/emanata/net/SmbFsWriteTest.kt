@@ -74,6 +74,28 @@ class SmbFsWriteTest {
         assertEquals(3_000_000_000L / 4096 * 4096, fs.space()!!.first)
     }
 
+    /** A move deletes its source once the copy is written: the server has it on its disk by then. */
+    @Test
+    fun whatIsWrittenIsFlushedOnTheWayAndBeforeItIsClosed() {
+        create("a.cbz", ByteArray(130 shl 20))
+        val steps = server.events.filter { it.endsWith(" a.cbz") }
+        val written = steps.joinToString(" ") { it.substringBefore(' ') }.split("flush").map { part -> part.split(' ').count { it == "write" } }
+        assertEquals("$written", 4, written.size)
+        // Of 130 MB, 64, 64, the rest, then nothing.
+        assertEquals("$written", listOf(written[0], written[0], written[0] / 32, 0), written)
+        assertTrue("$written", written[0] >= 64)
+        assertEquals("close a.cbz", steps.last())
+    }
+
+    @Test
+    fun aServerThatFlushesNothingTakesFilesButOneThatFailsToDoesNot() {
+        files.refuse = { if (it == "flush a.cbz") FakeSmbFiles.NOT_SUPPORTED else null }
+        create("a.cbz", ByteArray(5))
+        assertEquals(5L, File(dir, "a.cbz").length())
+        files.refuse = { if (it == "flush b.cbz") FakeSmbFiles.DISK_FULL else null }
+        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { create("b.cbz", ByteArray(5)) }.why)
+    }
+
     @Test
     fun aFileTakesTheTimeItIsGiven() {
         create("a.cbz", ByteArray(3))
@@ -96,6 +118,87 @@ class SmbFsWriteTest {
     }
 
     @Test
+    fun aFileNeverTakesAFoldersPlace() {
+        fs.mkdir("Shelf")
+        assertEquals(ChangeRefused.Why.TAKEN, assertThrows(ChangeRefused::class.java) { create("Shelf", ByteArray(5)) }.why)
+        assertTrue(File(dir, "Shelf").isDirectory)
+    }
+
+    /** Samba lists a link to a folder as that folder: what it points to stays. */
+    @Test
+    fun deletingAFolderNeverReachesThroughALinkInIt() {
+        for (folder in listOf("Series", "Series/Inner", "Series/Link")) fs.mkdir(folder)
+        create("Series/Inner/a.cbz", ByteArray(3))
+        create("Series/Link/Elsewhere.cbz", ByteArray(4))
+        files.links += "Series/Link"
+        assertTrue(fs.isLink("Series/Link"))
+        assertFalse(fs.isLink("Series/Inner"))
+        assertFalse(fs.list("Series").any { it.isLink })
+        fs.delete("Series/Inner")
+        fs.delete("Series")
+        // The link went; the folder standing in for what it pointed to did not.
+        assertEquals(emptySet<String>(), files.links)
+        assertEquals(4L, File(dir, "Series/Link/Elsewhere.cbz").length())
+    }
+
+    @Test
+    fun aLinkIsRenamedAndDeletedAsItself() {
+        create("Link.cbz", ByteArray(4))
+        files.links += "Link.cbz"
+        fs.rename("Link.cbz", "Named.cbz")
+        assertEquals(setOf("Named.cbz"), files.links.toSet())
+        create("Named.cbz", ByteArray(5))
+        fs.remove("Named.cbz")
+        assertEquals(emptySet<String>(), files.links)
+        assertEquals(listOf("Link.cbz", "Named.cbz"), dir.list()!!.sorted())
+    }
+
+    @Test
+    fun aFileMarkedReadOnlyIsDeletedAllTheSame() {
+        for (name in listOf("a.cbz", "b.cbz")) create(name, ByteArray(4))
+        files.marked += listOf("a.cbz", "b.cbz")
+        fs.remove("a.cbz")
+        assertEquals(listOf("b.cbz"), dir.list()!!.toList())
+        // The mark is not taken off, or is not why.
+        files.refuse = { if (it.startsWith("mark")) FakeSmbFiles.CANNOT_DELETE else null }
+        assertEquals(ChangeRefused.Why.NO_DELETE, assertThrows(ChangeRefused::class.java) { fs.remove("b.cbz") }.why)
+        assertEquals(listOf("b.cbz"), dir.list()!!.toList())
+    }
+
+    /** On a server with streams, `a.cbz: 1` would be written into `a.cbz`, listed nowhere. */
+    @Test
+    fun namesTheShareCannotHoldAreNeverSent() {
+        create("a.cbz", ByteArray(3))
+        val asked = ArrayList<String>()
+        files.refuse = { asked += it; null }
+        for (name in listOf("a.cbz: 1", "a?", "a*", "a<b", "a>b", "a|b", "a\"b", "a\\b", "a\tb", "a.", "a ")) {
+            for (change in listOf<() -> Unit>({ create(name, ByteArray(5)) }, { fs.mkdir(name) }, { fs.copy("a.cbz", name) {} }, { fs.checkName("Shelf/$name") })) {
+                val e = assertThrows(name, ChangeRefused::class.java) { change() }
+                assertEquals(ChangeRefused.Why.BAD_NAME, e.why)
+                assertEquals(name, e.name)
+            }
+            // An item set aside goes back under any name it may have had.
+            if (name != "a." && name != "a ") assertEquals(ChangeRefused.Why.BAD_NAME, assertThrows(ChangeRefused::class.java) { fs.rename("a.cbz", name) }.why)
+        }
+        assertEquals(emptyList<String>(), asked)
+        for (name in listOf("a.b.cbz", ".a", " a", "Zażółć & 100% #1.cbz")) fs.checkName(name)
+    }
+
+    /** A name too long, say. */
+    @Test
+    fun aNameTheServerTurnsDownIsNamed() {
+        create("a.cbz", ByteArray(3))
+        files.refuse = { if ("long" in it || it.startsWith("rename")) FakeSmbFiles.NAME_INVALID else null }
+        for (change in listOf<() -> Unit>({ create("long.cbz", ByteArray(5)) }, { fs.mkdir("long.cbz") }, { fs.rename("a.cbz", "long.cbz") })) {
+            val e = assertThrows(ChangeRefused::class.java) { change() }
+            assertEquals(ChangeRefused.Why.BAD_NAME, e.why)
+            assertEquals("long.cbz", e.name)
+        }
+        // Nothing is there, nor can be.
+        assertNull(fs.stat("long.cbz"))
+    }
+
+    @Test
     fun refusedChangesSayWhyAndLeaveReadingAlone() {
         create("a.cbz", ByteArray(3))
         files.refuse = { if (it == "open b.cbz" || it.startsWith("rename")) FakeSmbFiles.ACCESS_DENIED else null }
@@ -107,6 +210,15 @@ class SmbFsWriteTest {
         files.refuse = { if (it.startsWith("write")) FakeSmbFiles.DISK_FULL else null }
         assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { create("d.cbz", ByteArray(5)) }.why)
         assertEquals(3L, fs.stat("a.cbz")!!.size)
+    }
+
+    @Test
+    fun aFileTheServerCannotStoreOnClosingFails() {
+        files.refuse = { if (it == "close a.cbz") FakeSmbFiles.DISK_FULL else null }
+        assertEquals(ChangeRefused.Why.FULL, assertThrows(ChangeRefused::class.java) { create("a.cbz", ByteArray(5)) }.why)
+        files.refuse = { null }
+        server.drop = { if (it == "close b.cbz") Drop.BEFORE else Drop.NONE }
+        assertEquals(RemoteException.Reason.UNREACHABLE, assertThrows(RemoteException::class.java) { create("b.cbz", ByteArray(5)) }.reason)
     }
 
     /** A write is never repeated: what it reads from is used up. */

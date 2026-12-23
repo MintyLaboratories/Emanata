@@ -3,8 +3,8 @@ package minty.emanata.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import minty.emanata.files.Transfer
 import minty.emanata.net.ChangeRefused
-import java.io.File
 
 /**
  * The books open in the reader, by path. Rebuilding one would leave the reader saving
@@ -17,7 +17,7 @@ object OpenBooks {
 
     /** A book, or with [folder] every book right in a folder, whose file is being replaced. */
     private class Claim(val path: String, val folder: Boolean) {
-        fun covers(book: String) = if (folder) File(book).parent == path else book == path
+        fun covers(book: String) = if (folder) Transfer.parentOf(book) == path else book == path
     }
 
     private val claims = MutableStateFlow<List<Claim>>(emptyList())
@@ -39,7 +39,7 @@ object OpenBooks {
 
     /** True while any book right in the folder at [dir] is open. */
     @Synchronized
-    fun isOpenIn(dir: String): Boolean = open.keys.any { File(it).parent == dir }
+    fun isOpenIn(dir: String): Boolean = open.keys.any { Transfer.parentOf(it) == dir }
 
     /** Returns once no file is taking the place of the book at [path] ([unlessOpen], [unlessOpenIn]). */
     suspend fun whenPlaced(path: String) {

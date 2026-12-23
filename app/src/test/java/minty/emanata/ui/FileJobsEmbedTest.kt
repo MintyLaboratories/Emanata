@@ -177,6 +177,20 @@ class FileJobsEmbedTest {
     }
 
     @Test
+    fun aBookWithEncryptedFilesIsNamedAsSuch() {
+        val book = zip("Book.cbz", pages)
+        val bytes = book.readBytes()
+        // Its first entry marked as encrypted, before its bytes and in the directory.
+        val at = bytes.indices.first { bytes[it] == 0x50.toByte() && bytes[it + 1] == 0x4B.toByte() && bytes[it + 2] == 1.toByte() && bytes[it + 3] == 2.toByte() }
+        bytes[6] = 1
+        bytes[at + 8] = 1
+        book.writeBytes(bytes)
+        val refused = (embed(book) as FileWork.Outcome.Failed).error as InPlaceEmbed.Refused
+        assertEquals(InPlaceEmbed.Why.ENCRYPTED to "Book.cbz", refused.why to refused.book)
+        assertArrayEquals(bytes, book.readBytes())
+    }
+
+    @Test
     fun aBookThatCannotBeWrittenIsRefusedUntouched() {
         val book = zip("Book.cbz", pages)
         val before = book.readBytes()
@@ -349,6 +363,55 @@ class FileJobsEmbedTest {
         storeSeams(book, listOf("01.png", "02.png"))
         embed(book) as FileWork.Outcome.Done
         assertTrue(ComicInfo.parse(comicInfo(book).toByteArray()).emanata!!.seams.isEmpty())
+    }
+
+    /** The direction noted as embedded in [file]. */
+    private fun noted(file: File) = library.embeddedDirection(bookId(file))
+
+    @Test
+    fun theDirectionWrittenIsNotedAsTheFilesOwn() {
+        val book = zip("Book.cbz", pages)
+        library.setEmbedSeeded(ref(book), ReadingDirection.LTR)
+        assertTrue(embed(book) is FileWork.Outcome.Done)
+        assertEquals(ReadingDirection.RTL, noted(book))
+        // One not confirmed is none the file vouches for.
+        assertTrue(embed(book) { BookMetadata(rtl.direction!!.copy(vetted = false)) } is FileWork.Outcome.Done)
+        assertNull(noted(book))
+        assertTrue(library.embedSeeded(bookId(book)))
+        // A book never opened has its data read in on the first open.
+        val unseen = zip("Unseen.cbz", listOf("01.png" to page(7)))
+        assertTrue(embed(unseen) is FileWork.Outcome.Done)
+        assertFalse(library.embedSeeded(bookId(unseen)))
+    }
+
+    @Test
+    fun theDirectionWrittenIsNotedThoughTheAppStoppedFirst() {
+        val book = zip("Book.cbz", pages)
+        library.setEmbedSeeded(ref(book), ReadingDirection.LTR)
+        library.setFavorite(ref(book), true)
+        jobs.embedSteps = { if (it == InPlaceEmbed.Step.DONE) throw StoppedHere() }
+        assertThrows(StoppedHere::class.java) { embed(book) }
+        assertNull(noted(book))
+        FileJobs(context, library, Prefs(context)).recover()
+        assertEquals(ReadingDirection.RTL, noted(book))
+    }
+
+    @Test
+    fun aRebuildNotesTheDirectionItEmbedded() {
+        fun repack(book: File, embed: FileJobs.Embed?): File {
+            library.setEmbedSeeded(ref(book), ReadingDirection.LTR)
+            val paths = listOf(book.absolutePath)
+            assertTrue(jobs.rebuild(paths, FileJobs.Rebuild.REPACK, false, false, jobs.look(paths), Going, embed = embed) is FileWork.Outcome.Done)
+            return File(tmp.root, "${book.nameWithoutExtension} (repacked).cbz")
+        }
+        fun rtlFor(book: File) = FileJobs.Embed(mapOf(book.absolutePath to rtl))
+        val a = zip("A.cbz", pages)
+        assertEquals(ReadingDirection.RTL, noted(repack(a, rtlFor(a))))
+        // Without Embed metadata the file says what it said.
+        assertEquals(ReadingDirection.LTR, noted(repack(zip("B.cbz", listOf("01.png" to page(8))), null)))
+        // A ComicInfo.xml that cannot be read is kept, and nothing embedded.
+        val c = zip("C.cbz", listOf("01.png" to page(9), "ComicInfo.xml" to "<ComicInfo><Title>".toByteArray()))
+        assertEquals(ReadingDirection.LTR, noted(repack(c, rtlFor(c))))
     }
 
     private class StoppedHere : Error("Stopped")

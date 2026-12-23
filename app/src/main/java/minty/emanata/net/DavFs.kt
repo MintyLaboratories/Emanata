@@ -187,7 +187,7 @@ class DavFs(
             when (answer.response.code) {
                 201, 204 -> return true
                 in COPY_REFUSED -> return false
-                else -> throw failure(answer.response)
+                else -> throw failure(answer.response, change = true)
             }
         }
     }
@@ -211,7 +211,8 @@ class DavFs(
                 code == 405 || code == 501 -> ChangeRefused(ChangeRefused.Why.READ_ONLY, "HTTP $code")
                 code == 507 -> ChangeRefused(ChangeRefused.Why.FULL, "HTTP $code")
                 code == 423 -> ChangeRefused(ChangeRefused.Why.IN_USE, "HTTP $code")
-                else -> failure(answer.response)
+                code == 413 -> ChangeRefused(ChangeRefused.Why.TOO_LARGE, "HTTP $code")
+                else -> failure(answer.response, change = true)
             }
         }
     }
@@ -288,12 +289,13 @@ class DavFs(
     /**
      * What an error [response] means. A missing [top] folder is a missing share; a
      * server error is the share's trouble from a gateway (502-504) or at [top], else
-     * the one file's, leaving the share reachable.
+     * the one file's, leaving the share reachable. A sign-in turned down holds only for
+     * what was asked when that was a [change]: the server may let anyone read.
      */
-    private fun failure(response: Response, top: Boolean = false): IOException {
+    private fun failure(response: Response, top: Boolean = false, change: Boolean = false): IOException {
         val message = "HTTP ${response.code}"
         return when (response.code) {
-            401 -> RemoteException(RemoteException.Reason.DENIED, message, lasting = true)
+            401 -> RemoteException(RemoteException.Reason.DENIED, message, lasting = !change)
             403 -> RemoteException(RemoteException.Reason.DENIED, message)
             404, 410 -> RemoteException(if (top) RemoteException.Reason.NO_SHARE else RemoteException.Reason.MISSING, message)
             // No WebDAV there.

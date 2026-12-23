@@ -711,6 +711,7 @@ internal class FileActions(
             when (error.why) {
                 ChangeRefused.Why.READ_ONLY -> R.string.file_read_only
                 ChangeRefused.Why.FULL -> R.string.file_full
+                ChangeRefused.Why.TOO_LARGE -> R.string.file_too_large
                 ChangeRefused.Why.IN_USE -> R.string.file_in_use
                 ChangeRefused.Why.IN_READER -> R.string.file_in_reader
                 ChangeRefused.Why.TAKEN -> R.string.file_exists

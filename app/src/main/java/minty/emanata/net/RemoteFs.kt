@@ -71,6 +71,9 @@ class ChangeRefused(val why: Why, message: String? = null) : IOException(message
         /** No room left. */
         FULL,
 
+        /** The server takes no file this large. */
+        TOO_LARGE,
+
         /** Another program has the item open, or locked it. */
         IN_USE,
 

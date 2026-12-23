@@ -597,6 +597,7 @@
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
     <string name="file_read_only">The share takes no changes</string>
     <string name="file_full">Not enough space there</string>
+    <string name="file_too_large">The share takes no files this large</string>
     <string name="file_in_use">In use; try again later</string>
     <string name="share_titles_copied">Titles copied; paste them into your message</string>
     <!-- The clipboard's label for the titles of books shared. -->

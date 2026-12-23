@@ -128,9 +128,39 @@ class DavFsWriteTest {
     }
 
     @Test
+    fun aChangeAskingForASignInLeavesReadingAlone() {
+        File(dir, "a.cbz").writeBytes(ByteArray(10))
+        server.changeAnswer = 401
+        for (change in listOf<() -> Unit>(
+            { fs.mkdir("x") }, { fs.create("b.cbz", ByteArrayInputStream(ByteArray(3)), 3) }, { fs.rename("a.cbz", "b.cbz") },
+            { fs.delete("a.cbz") }, { fs.remove("a.cbz") }, { fs.copy("a.cbz", "b.cbz") {} }
+        )) {
+            try {
+                change()
+                fail("no failure")
+            } catch (e: RemoteException) {
+                assertEquals(RemoteException.Reason.DENIED, e.reason)
+                assertFalse(e.lasting)
+            }
+        }
+    }
+
+    /** A sign-in turned down on a read still holds until the user retries: trying again could lock the account. */
+    @Test
+    fun aReadTurnedDownStaysTurnedDown() {
+        server.password = "other"
+        try {
+            fs.stat("a.cbz")
+            fail("no failure")
+        } catch (e: RemoteException) {
+            assertTrue(e.lasting)
+        }
+    }
+
+    @Test
     fun refusedChangesSayWhy() {
         File(dir, "a.cbz").writeBytes(ByteArray(10))
-        for ((code, why) in listOf(405 to ChangeRefused.Why.READ_ONLY, 507 to ChangeRefused.Why.FULL, 423 to ChangeRefused.Why.IN_USE)) {
+        for ((code, why) in listOf(405 to ChangeRefused.Why.READ_ONLY, 413 to ChangeRefused.Why.TOO_LARGE, 507 to ChangeRefused.Why.FULL, 423 to ChangeRefused.Why.IN_USE)) {
             server.changeAnswer = code
             try {
                 fs.delete("a.cbz")

@@ -364,6 +364,22 @@ class ListActivityFileOpsTest {
     }
 
     @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun aMoreMenuTallerThanTheRoomAboveTheButtonScrolls() {
+        val activity = launch()
+        activity.select(other.absolutePath)
+        activity.bar(R.id.selection_more).performClick()
+        idle()
+        activity.moreRow(MoreAction.EMBED_METADATA)
+        val sub = activity.moreMenu!!
+        val scroll = sub.parent.parent as View
+        val anchor = IntArray(2).also(activity.bar(R.id.selection_more)::getLocationInWindow)
+        idleUntil("the menu laid out") { shadowOf(Looper.getMainLooper()).idle(); sub.height > 0 && scroll.height < sub.height }
+        assertTrue("${scroll.height} above ${anchor[1]}", scroll.height <= anchor[1])
+        assertTrue(scroll.canScrollVertically(1))
+    }
+
+    @Test
     fun continueReadingOpensTheNextBookInOneSelectedFolder() {
         val inside = File(other, "inside.cbz").apply { writeBytes(ByteArray(40) { 3 }) }
         val activity = launch()

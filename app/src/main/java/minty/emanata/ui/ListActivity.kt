@@ -34,6 +34,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -2602,7 +2603,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      * place; a lone one shows as itself. Pack and Pack compacted stay off until every
      * folder selected is found to hold images only ([PackFolders]), else say why; the
      * rebuilds turn off, saying why, where no book can be written or each one's mark says
-     * it had that done already ([OutputMarks]).
+     * it had that done already ([OutputMarks]). A list taller than the room above the button scrolls.
      */
     private fun showMore() {
         hideMore()
@@ -2622,12 +2623,21 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             addView(main)
             addView(sub)
         }
+        val scroll = ScrollView(this).apply { addView(box) }
         val gap = resources.getDimensionPixelSize(R.dimen.space_2)
+        val at = IntArray(2).also(anchor::getLocationInWindow)
+        val top = ViewCompat.getRootWindowInsets(anchor)?.getInsets(WindowInsetsCompat.Type.systemBars())?.top ?: 0
+        val room = (at[1] - top - gap).coerceAtLeast(anchor.height)
         lateinit var popup: PopupWindow
+        fun fit() {
+            box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            popup.width = box.measuredWidth
+            popup.height = minOf(box.measuredHeight, room)
+        }
         // A list shown makes the menu another size: it still ends above the button.
         fun refit() {
-            box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-            if (popup.isShowing) popup.update(anchor, (anchor.width - box.measuredWidth) / 2, -(anchor.height + box.measuredHeight + gap), box.measuredWidth, box.measuredHeight)
+            fit()
+            if (popup.isShowing) popup.update(anchor, (anchor.width - popup.width) / 2, -(anchor.height + popup.height + gap), popup.width, popup.height)
         }
         fun row(into: ViewGroup, tag: Any, icon: Int, label: String, onTap: () -> Unit) {
             val item = layoutInflater.inflate(R.layout.item_more_action, into, false)
@@ -2643,6 +2653,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         fun swap(toSub: Boolean) {
             main.visibility = if (toSub) View.GONE else View.VISIBLE
             sub.visibility = if (toSub) View.VISIBLE else View.GONE
+            scroll.scrollTo(0, 0)
             refit()
         }
         val group = actions.filter { it in MoreAction.CONVERT_GROUP }.takeIf { it.size >= 2 }.orEmpty()
@@ -2668,8 +2679,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         moreSub = sub
         val packs = actions.filter { it == MoreAction.PACK || it == MoreAction.PACK_COMPACTED }
         for (action in packs) offMore(action, "")
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        popup = PopupWindow(box, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        popup = PopupWindow(scroll, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, true)
+        fit()
         val elevation = resources.displayMetrics.density * MORE_ELEVATION_DP
         popup.setBackgroundDrawable(
             MaterialShapeDrawable().apply {
@@ -2680,7 +2691,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         popup.elevation = elevation
         popup.isOutsideTouchable = true
         popup.setOnDismissListener { if (morePopup === popup) morePopup = null }
-        popup.showAsDropDown(anchor, (anchor.width - box.measuredWidth) / 2, -(anchor.height + box.measuredHeight + gap))
+        popup.showAsDropDown(anchor, (anchor.width - popup.width) / 2, -(anchor.height + popup.height + gap))
         morePopup = popup
         val rebuilds = actions.filter { it in MoreAction.REBUILDS }
         if (packs.isEmpty() && rebuilds.isEmpty()) return

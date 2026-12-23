@@ -2,23 +2,27 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.app.LocaleManager
+import android.content.res.Configuration
 import android.os.Looper
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import androidx.preference.ListPreference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.Locale
 
 /** The Language setting, and the choices whose names are numbers with units. */
 @RunWith(RobolectricTestRunner::class)
@@ -30,6 +34,9 @@ class SettingsLanguageTest {
     fun setUp() {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
     }
+
+    @After
+    fun tearDown() = AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
 
     private fun settings(): PreferenceFragmentCompat {
         val activity = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
@@ -70,12 +77,15 @@ class SettingsLanguageTest {
         assertEquals("2 pages", settings.list("pref_preload").summary.toString())
     }
 
+    /** The device stays in English: the system's label for the screen is too. */
     @Test
     @Config(sdk = [32])
     fun aScreensTitleIsInTheAppsLanguage() {
-        RuntimeEnvironment.setQualifiers("en-rXA")
+        val app = "en-XA"
+        assertEquals("Settings", context.getString(R.string.settings))
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(app))
         val title = Robolectric.buildActivity(SettingsActivity::class.java).setup().get().title.toString()
-        assertEquals(context.createConfigurationContext(android.content.res.Configuration().apply { setLocale(java.util.Locale.forLanguageTag("en-XA")) }).getString(R.string.settings), title)
-        assertNull(title.takeIf { it == "Settings" })
+        assertEquals(context.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(app)) }).getString(R.string.settings), title)
+        assertNotEquals("Settings", title)
     }
 }

@@ -31,7 +31,7 @@ interface ArchiveReader : Closeable {
     /** True for a solid archive (RAR, 7z), false for one known not to be; null where this reader cannot tell. */
     val solid: Boolean? get() = null
 
-    /** True when [entries] ends early: what is stored past a damaged header cannot be listed, so the archive may hold more. */
+    /** True when [entries] ends early: what is stored past a damaged header cannot be listed, so the archive may hold more; or it is one volume of a set (RAR). */
     val incomplete: Boolean get() = false
 
     /** The charset its file names were read in, where the format leaves that open (zip, tar). */

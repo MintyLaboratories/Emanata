@@ -36,6 +36,8 @@ internal class RefusedRar(message: String) : IOException(message)
  *   libarchive takes a RAR 5 header reaching past the file's end for the archive's end, so what
  *   follows the last entry it lists is walked by its headers too.
  *   An archive without any, or with an encrypted entry, does not open (IOException).
+ * - One volume of a set is [incomplete] too: the others hold the rest of the pages, one of them
+ *   possibly split between two volumes. libarchive passes over the end of one begun in the volume before.
  * - Reads are serialized, first come, first served: a libarchive handle is used by one thread
  *   at a time. Closing never waits: it closes the channel, so a read under way fails, and that
  *   read frees its handle when it ends.
@@ -146,7 +148,7 @@ class RarReader private constructor(
                 places += at
             }
             entries = files
-            incomplete = !whole
+            incomplete = !whole || main?.volume == true
             ordinals = places.toIntArray()
             stored = places.map { pathOf(headers[it].name) }
             starts = LongArray(headers.size + 1) { if (it < headers.size) headers[it].start else channel.size() }

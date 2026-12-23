@@ -219,6 +219,13 @@ class FileJobsRepackTest {
         assertLeftAlone(bytes)
     }
 
+    /** The last volume of a set, which begins with the rest of a page: that page would be lost. */
+    @Test
+    fun oneVolumeOfASplitRarIsLeftAlone() {
+        val pages = arrayOf(entry("01.jpg", jpeg(1)), entry("02.jpg", jpeg(2)), entry("03.jpg", jpeg(3)))
+        assertLeftAlone(Fixtures.rar5Bytes(*pages, volume = true, restOf = { if (it == 0) 40_000 else null }))
+    }
+
     /** [bytes], a book of which two entries are listed, is refused as damaged and stays. */
     private fun assertLeftAlone(bytes: ByteArray) {
         val book = File(tmp.root, "Book.cbr").apply { writeBytes(bytes) }

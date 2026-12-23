@@ -1,11 +1,11 @@
 package minty.emanata.reader
 
 /**
- * A RAR archive's format version, solid flag and where its main header ends ([end], bytes from
- * the start), from the signature and main header in its leading bytes; libarchive reports
- * neither the solid flag nor the main header's end.
+ * A RAR archive's format version, solid flag, where its main header ends ([end], bytes from
+ * the start) and whether it is one [volume] of a set, from the signature and main header in its
+ * leading bytes; libarchive reports none of the last three.
  */
-internal data class RarMain(val version: Int, val solid: Boolean, val end: Long) {
+internal data class RarMain(val version: Int, val solid: Boolean, val end: Long, val volume: Boolean = false) {
     companion object {
         /** Bytes enough for the signature and the main header's fields read here. */
         const val HEAD_BYTES = 64
@@ -26,8 +26,8 @@ internal data class RarMain(val version: Int, val solid: Boolean, val end: Long)
         private fun startsWith(head: ByteArray, sig: ByteArray) = head.size >= sig.size && sig.indices.all { head[it] == sig[it] }
 
         /**
-         * HEAD_CRC (2), HEAD_TYPE (1, 0x73 = main), HEAD_FLAGS (2, little-endian; 0x0008 = solid,
-         * 0x8000 = an ADD_SIZE (4) of data follows the header), HEAD_SIZE (2, the whole header).
+         * HEAD_CRC (2), HEAD_TYPE (1, 0x73 = main), HEAD_FLAGS (2, little-endian; 0x0001 = a volume,
+         * 0x0008 = solid, 0x8000 = an ADD_SIZE (4) of data follows the header), HEAD_SIZE (2, the whole header).
          */
         private fun rar4(head: ByteArray, at: Int): RarMain? {
             if (head.size < at + 7 || head[at + 2] != 0x73.toByte()) return null
@@ -39,7 +39,7 @@ internal data class RarMain(val version: Int, val solid: Boolean, val end: Long)
                 if (head.size < at + 11) return null
                 end += u16(head, at + 7).toLong() or (u16(head, at + 9).toLong() shl 16)
             }
-            return RarMain(4, flags and 0x0008 != 0, end)
+            return RarMain(4, flags and 0x0008 != 0, end, flags and 0x0001 != 0)
         }
 
         private fun u16(b: ByteArray, at: Int) = (b[at].toInt() and 0xFF) or ((b[at + 1].toInt() and 0xFF) shl 8)
@@ -47,7 +47,7 @@ internal data class RarMain(val version: Int, val solid: Boolean, val end: Long)
         /**
          * CRC32 (4), then variable-length integers: header size (of what follows it), type (1 =
          * main), header flags (0x0001: an extra area size follows, 0x0002: a data size follows, the
-         * data after the header), archive flags (0x0004 = solid).
+         * data after the header), archive flags (0x0001 = a volume, 0x0004 = solid).
          */
         private fun rar5(head: ByteArray, at: Int): RarMain? {
             val r = VintReader(head, at + 4)
@@ -60,7 +60,7 @@ internal data class RarMain(val version: Int, val solid: Boolean, val end: Long)
             val archive = r.next() ?: return null
             if (size !in 1..MAX_RAR5_HEADER_BYTES || data < 0) return null
             val end = runCatching { Math.addExact(body + size, data) }.getOrNull() ?: return null
-            return RarMain(5, archive and 0x0004L != 0L, end)
+            return RarMain(5, archive and 0x0004L != 0L, end, archive and 0x0001L != 0L)
         }
     }
 

@@ -394,6 +394,29 @@ class RarReaderTest {
     }
 
     @Test
+    fun aVolumeOfASetIsIncomplete() {
+        // Whole pages only, then the rest of a page begun in the volume before, which is not listed.
+        val whole = listOf(
+            Fixtures.rar4Bytes(*big, volume = true),
+            Fixtures.rar5Bytes(*big, volume = true),
+            Fixtures.rar5Bytes(*big, solid = true, volume = true)
+        )
+        for (bytes in whole) {
+            RarReader(file(bytes)).use { r ->
+                assertEquals(big.map { it.first }, r.entries.map { it.path })
+                assertTrue(r.incomplete)
+            }
+        }
+        for (solid in listOf(false, true)) {
+            RarReader(file(Fixtures.rar5Bytes(*big, solid = solid, volume = true, restOf = { if (it == 0) 40_000 else null }))).use { r ->
+                assertEquals(big.drop(1).map { it.first }, r.entries.map { it.path })
+                for (i in r.entries.indices) assertArrayEquals("solid $solid entry $i", big[i + 1].second, r.bytes(i))
+                assertTrue(r.incomplete)
+            }
+        }
+    }
+
+    @Test
     fun aTruncatedArchiveListsTheEntriesUpToTheCut() {
         val cut = rar4Block(big, 3) + 32 + big[3].first.length + 500
         RarReader(file(Fixtures.rar4Bytes(*big).copyOf(cut))).use { r ->

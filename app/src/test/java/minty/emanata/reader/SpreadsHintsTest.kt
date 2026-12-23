@@ -286,6 +286,21 @@ class SpreadsHintsTest {
     }
 
     @Test
+    fun aNormalInsertedPageAfterASpreadPairsToo() {
+        val normal = inserted(InsertedPages.NORMAL)
+        val named = book(*numbers(0..2), "003-004", "004b", *numbers(5..9))
+        assertEquals("[000][001|002][003-004][004b][005|006][007|008][009]", named.screens())
+        assertEquals("[000][001|002][003-004][004b|005][006|007][008|009]", named.screens(options = normal))
+        // Told by its size alone.
+        val wide = book(*numbers(0..3), "004b", *numbers(5..9))
+        val sizes = wide.sizes("003" to twoPages)
+        assertEquals("[000][001|002][003][004b|005][006|007][008|009]", wide.screens(sizes, options = normal))
+        // After the page before its number, it takes the number itself.
+        val gap = book(*numbers(0..3), "004b", *numbers(5..8))
+        assertEquals("[000][001|002][003|004b][005|006][007|008]", gap.screens(options = normal))
+    }
+
+    @Test
     fun aHiddenInsertedPageIsLeftOutAndItsNeighborsPair() {
         val hide = inserted(InsertedPages.HIDE)
         assertEquals("[000][001|002][003|004][005|006]", dry.screens(options = hide))

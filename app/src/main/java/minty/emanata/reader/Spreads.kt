@@ -529,8 +529,9 @@ object Spreads {
     }
 
     /**
-     * [analysis] with each inserted page a story page counted after the one before it: the pages
-     * after it in its group number one higher. The first page of a number none has plain keeps it.
+     * [analysis] with each inserted page a story page counted after the one before it, a spread
+     * by its last number: the pages after it in its group number one higher. The first page of a
+     * number none has plain keeps it.
      */
     private fun counted(analysis: Analysis): Analysis {
         if (analysis.pages.none { it.kind == Kind.INSERTED }) return analysis
@@ -541,7 +542,7 @@ object Spreads {
                 if (p.group < 0 || p.number < 0) return@map p
                 val inserted = p.kind == Kind.INSERTED
                 if (inserted && before[p.group] == p.number) ahead.merge(p.group, 1L, Long::plus)
-                before[p.group] = p.number
+                before[p.group] = p.last
                 val by = ahead[p.group] ?: 0L
                 p.copy(kind = if (inserted) Kind.STORY else p.kind, number = p.number + by, last = p.last + by)
             },

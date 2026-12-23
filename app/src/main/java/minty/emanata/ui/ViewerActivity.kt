@@ -608,7 +608,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * later, and page decodes. Tests wait for it so no late result lands mid-run.
      */
     internal fun openSettled(): Boolean =
-        listOf(openJob, listOnJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, suggestJob).none { it?.isActive == true } &&
+        listOf(openJob, listOnJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, markedJob, suggestJob).none { it?.isActive == true } &&
             adapter?.decoding != true
 
     /** True while the open book's scans (sizes, seams, slices) or a page decode run; for benchmarks. */

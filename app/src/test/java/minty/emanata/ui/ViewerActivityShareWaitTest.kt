@@ -356,6 +356,8 @@ class ViewerActivityShareWaitTest {
         val viewer = launch("/net/s1/Tale 003.cbz")
         idleUntil("the first page shown") { viewer.progress().visibility != View.VISIBLE && viewer.pageAdapter?.blankAt(0) == false }
         awaitHeld()
+        idleUntil("the pages decoded") { !viewer.busy }
+        assertFalse("its ComicInfo may lay it out again", viewer.openSettled())
         return held to viewer
     }
 

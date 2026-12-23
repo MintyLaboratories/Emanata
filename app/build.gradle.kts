@@ -2,13 +2,16 @@ import com.android.build.api.artifact.SingleArtifact
 import com.android.build.api.variant.ApplicationVariant
 import com.android.build.api.variant.BuiltArtifactsLoader
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.process.ExecOperations
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.ByteArrayOutputStream
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.time.Duration
 import java.util.Properties
 import java.util.zip.ZipFile
+import javax.inject.Inject
 
 plugins {
     id("com.android.application")
@@ -86,8 +89,8 @@ android {
     buildFeatures { buildConfig = true }
 
     // Libraries' texts in languages the app lacks stay out: a screen is never in two languages, and Android
-    // picks the first of the device's languages the app has. en-XA and ar-XB exist in debug builds only.
-    androidResources { localeFilters += listOf("en", "en-rXA", "ar-rXB") + languageFolders }
+    // picks the first of the device's languages the app has.
+    androidResources { localeFilters += listOf("en") + languageFolders }
 
     signingConfigs {
         if (releaseSigned) {
@@ -296,6 +299,51 @@ abstract class TraceSectionCheck : DefaultTask() {
     }
 }
 
+// Reads a release APK: the languages in it must be those shipped. assembleRelease runs it.
+abstract class ReleaseContentsCheck : DefaultTask() {
+    @get:InputFiles
+    abstract val apkDir: DirectoryProperty
+
+    @get:Internal
+    abstract val loader: Property<BuiltArtifactsLoader>
+
+    @get:Internal
+    abstract val aapt2: RegularFileProperty
+
+    @get:Input
+    abstract val languages: ListProperty<String>
+
+    @get:Inject
+    abstract val exec: ExecOperations
+
+    @TaskAction
+    fun verify() {
+        val apks = loader.get().load(apkDir.get())?.elements?.map { File(it.outputFile) }.orEmpty()
+        check(apks.isNotEmpty()) { "No APK in ${apkDir.get()}" }
+        val problems = apks.flatMap { apk -> languageProblems(apk).map { "${apk.name}: $it" } }
+        check(problems.isEmpty()) { problems.joinToString("\n") }
+    }
+
+    /** aapt2 lists the locales that have resources, "--_--" for those without one (the English). */
+    private fun languageProblems(apk: File): List<String> {
+        val out = ByteArrayOutputStream()
+        exec.exec {
+            commandLine(aapt2.get().asFile.path, "dump", "badging", apk.path)
+            standardOutput = out
+        }
+        val line = checkNotNull(out.toString(Charsets.UTF_8).lines().singleOrNull { it.startsWith("locales:") }) { "No locales listed for ${apk.name}" }
+        val found = Regex("'([^']*)'").findAll(line).map { it.groupValues[1] }.toSet() - "--_--"
+        val shipped = languages.get()
+        // A filter for zh-CN lets libraries' zh in too: the same language.
+        val extra = found.filter { tag -> shipped.none { it == tag || it.startsWith("$tag-") } }
+        val missing = shipped - "en-US" - found
+        return listOfNotNull(
+            extra.takeIf { it.isNotEmpty() }?.let { "languages not shipped: $it" },
+            missing.takeIf { it.isNotEmpty() }?.let { "languages missing: $it" }
+        )
+    }
+}
+
 // Fails a release build up front when signingProblem says so (release signing, top of this file).
 // Only tasks that package a release depend on it; unit tests, which compile the release code for
 // NoticesTest and checkReleaseMinified, do not. When both run, it runs before release compiling starts.
@@ -311,7 +359,18 @@ tasks.matching { it.name == "preReleaseBuild" }.configureEach { mustRunAfter(che
 val traceProbes = listOf("book open", "freeze copy", "open: book id", "Resize shown", "processed read")
 
 androidComponents {
-    onVariants(selector().withBuildType("release")) { variant -> traceCheck(variant, traced = false) }
+    // The pseudo-locales. Debug builds only: the filter for ar-XB lets libraries' Arabic in too.
+    onVariants(selector().withBuildType("debug")) { it.androidResources.localeFilters.addAll("en-rXA", "ar-rXB") }
+    onVariants(selector().withBuildType("release")) { variant ->
+        traceCheck(variant, traced = false)
+        val check = tasks.register<ReleaseContentsCheck>("checkReleaseContents") {
+            apkDir.set(variant.artifacts.get(SingleArtifact.APK))
+            loader.set(variant.artifacts.getBuiltArtifactsLoader())
+            aapt2.set(sdkComponents.aapt2.flatMap { it.executable })
+            languages.set(languageTags)
+        }
+        tasks.matching { it.name == "assembleRelease" }.configureEach { dependsOn(check) }
+    }
     onVariants(selector().withBuildType("bench")) { variant -> traceCheck(variant, traced = true) }
 }
 

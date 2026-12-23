@@ -56,11 +56,12 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     fun get(id: String): Share? = all().firstOrNull { it.id == id }
 
-    /** Adds [share], or replaces the one with its id in place. */
+    /** Adds [share], or replaces the one with its id in place. What is kept of a catalog's books goes when it moves to another host. */
     fun put(share: Share) {
         synchronized(LOCK) {
             val list = all().toMutableList()
             val at = list.indexOfFirst { it.id == share.id }
+            if (at >= 0 && list[at].path is OpdsAddress && list[at].path.host != share.path.host) dropBooks(share.id)
             if (at >= 0) list[at] = share else list.add(share)
             write(list)
         }
@@ -69,8 +70,12 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     fun remove(id: String) {
         synchronized(LOCK) { write(all().filterNot { it.id == id }) }
-        if (id.isNotEmpty() && id.all { it.isLetterOrDigit() }) CatalogStore.dirIn(files, id).deleteRecursively()
+        dropBooks(id)
         Remotes.changed(id)
+    }
+
+    private fun dropBooks(id: String) {
+        if (id.isNotEmpty() && id.all { it.isLetterOrDigit() }) CatalogStore.dirIn(files, id).deleteRecursively()
     }
 
     private fun write(list: List<Share>) {

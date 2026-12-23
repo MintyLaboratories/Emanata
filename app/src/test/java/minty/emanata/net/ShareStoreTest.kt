@@ -94,6 +94,22 @@ class ShareStoreTest {
     }
 
     @Test
+    fun aCatalogMovedToAnotherHostForgetsItsBooks() {
+        val store = ShareStore(context, box)
+        val opds = Share("f6", "Books", OpdsAddress(true, "b.example", 443, "/opds"), "", "")
+        store.put(opds)
+        val kept = File(CatalogStore.dirIn(context.filesDir, "f6"), "a.json").apply {
+            parentFile!!.mkdirs()
+            writeText("{}")
+        }
+        store.put(opds.copy(name = "Comics", path = OpdsAddress(false, "b.example", 8080, "/other")))
+        assertTrue("the same server, reached another way", kept.exists())
+        store.put(opds.copy(path = OpdsAddress(true, "c.example", 443, "/opds")))
+        assertFalse(kept.exists())
+        store.remove("f6")
+    }
+
+    @Test
     fun removingACatalogForgetsItsBooks() {
         val store = ShareStore(context, box)
         store.put(Share("f6", "Books", OpdsAddress(true, "b.example", 443, "/"), "", ""))

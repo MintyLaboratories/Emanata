@@ -573,6 +573,12 @@ internal class FileJobs(
         /** The files of the current book as its reader lists them, kept once the compactor opens it. */
         private var listed: List<ArchiveEntry> = emptyList()
 
+        /** What "Embed metadata" gave for the current book; null without it. */
+        private var metadata: BookMetadata? = null
+
+        /** What it put into the new file: nothing where a ComicInfo.xml that cannot be read was kept. */
+        private fun embedded(result: Compactor.Result.Rebuilt) = metadata?.takeUnless { result.infoKept }?.let { Handovers.Embedded(it) }
+
         /** How far the current book on a share is. */
         private var journey = Journey(p, 0, 0.0, 1.0, 0.0)
 
@@ -608,9 +614,9 @@ internal class FileJobs(
                     val same = sameAs(part, result, id, newId)
                     // Kept on the device until the data has followed, should the app stop in between.
                     val handover = id?.takeIf { it != newId }
-                        ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same)) }
+                        ?.let { handovers.add(Handovers.Entry(it, newId, path, target, removed, result.moves, result.pageCount, same, embedded = embedded(result))) }
                     swap()
-                    follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
+                    follow(path, id, newId, target, removed, result.moves, result.pageCount, same, embedded = embedded(result))
                     handover?.let(handovers::remove)
                 }
             }
@@ -679,7 +685,7 @@ internal class FileJobs(
             val same = sameAs(made, result, id, newId)
             return BookDelivery.Placer { target, removes, put ->
                 OpenBooks.unlessOpen(path) {
-                    val handover = if (id == newId) null else handovers.add(Handovers.Entry(id, newId, path, target, removes, result.moves, result.pageCount, same))
+                    val handover = if (id == newId) null else handovers.add(Handovers.Entry(id, newId, path, target, removes, result.moves, result.pageCount, same, embedded = embedded(result)))
                     val removed = try {
                         put()
                     } catch (e: Throwable) {
@@ -688,7 +694,7 @@ internal class FileJobs(
                         throw e
                     }
                     try {
-                        follow(path, id, newId, target, removed, result.moves, result.pageCount, same)
+                        follow(path, id, newId, target, removed, result.moves, result.pageCount, same, embedded = embedded(result))
                         handover?.let(handovers::remove)
                     } catch (e: Exception) {
                         // The new file is in place: its data follows at the next recovery.
@@ -720,6 +726,7 @@ internal class FileJobs(
             report: (Long, Long) -> Unit
         ): Compactor.Result {
             listed = emptyList()
+            metadata = null
             val meter = BookMeter(rates, how.op, WorkRates.DEVICE, Container.of(book.name, false))
             val bytes = book.length()
             val request = Compactor.Request(
@@ -728,7 +735,7 @@ internal class FileJobs(
                 always = how == Rebuild.REPACK, mustConvert = { how == Rebuild.COMPATIBLE && PageWork.needsCompatible(it) }, marks = listOf(how.mark),
                 meter = meter,
                 embed = embed?.let { e ->
-                    embedding(Remotes.file(path)) { names -> e.reviewed[path] ?: sources.book(path, id, names) }
+                    embedding(Remotes.file(path)) { names -> (e.reviewed[path] ?: sources.book(path, id, names)).also { metadata = it } }
                 },
                 carry = stamp()
             )
@@ -948,8 +955,9 @@ internal class FileJobs(
             }
             try {
                 val id = BookIds.find(book)
+                var embedded: Handovers.Embedded? = null
                 val plan = (ArchiveReader.open(book, NameCharset.forBook(book, prefs.charset)) ?: throw InPlaceEmbed.Refused(InPlaceEmbed.Why.NOT_ZIP, book.name)).use { reader ->
-                    embedder.plan(book, reader, embedding(book) { names -> reviewed[path] ?: sources.book(path, id, names) })
+                    embedder.plan(book, reader, embedding(book) { names -> (reviewed[path] ?: sources.book(path, id, names)).also { embedded = Handovers.Embedded(it) } })
                 }
                 // Every page stays byte for byte, under its name and in its place.
                 val count = plan.pages.size
@@ -958,9 +966,9 @@ internal class FileJobs(
                 OpenBooks.unlessOpen(path) {
                     val newId = embedder.newId(plan)
                     // Kept on the device until the data has followed, should the app stop in between.
-                    val handover = id?.takeIf { it != newId }?.let { handovers.add(Handovers.Entry(it, newId, path, path, false, moves, count, same, namesKept = true)) }
+                    val handover = id?.takeIf { it != newId }?.let { handovers.add(Handovers.Entry(it, newId, path, path, false, moves, count, same, namesKept = true, embedded = embedded)) }
                     embedder.write(plan)
-                    follow(path, id, newId, path, false, moves, count, same, namesKept = true)
+                    follow(path, id, newId, path, false, moves, count, same, namesKept = true, embedded = embedded)
                     handover?.let(handovers::remove)
                 }
                 done++
@@ -1098,7 +1106,7 @@ internal class FileJobs(
         if (placed) {
             // On a share the book goes last: the app may have stopped before it did.
             val removed = e.removed && !(Remotes.isRemote(e.book) && (isThere(e.book) ?: return))
-            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, merge = library.mayHaveData(e.new))
+            if (library.mayHaveData(e.old)) follow(e.book, e.old, e.new, e.target, removed, e.moves, e.pageCount, e.same, e.namesKept, merge = library.mayHaveData(e.new), embedded = e.embedded)
             else followCaches(e.book, e.old, e.new, e.target, removed, e.moves, e.same)
         }
         handovers.remove(e)
@@ -1131,9 +1139,10 @@ internal class FileJobs(
      * charset dropped (the new file names its pages in UTF-8) unless [namesKept] (written in
      * place, its names as they were), and what is cached for its pages [same] finds identical
      * ([followCaches]). It replaces what is kept for the new file, or with [merge] joins it
-     * ([Library.carryOver]). When the book's own file went ([removed]), picks waiting follow the new file.
+     * ([Library.carryOver]). What was [embedded] in the new file is noted. When the book's own file went
+     * ([removed]), picks waiting follow the new file.
      */
-    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, merge: Boolean = false) {
+    private fun follow(path: String, old: BookId?, new: BookId, target: String, removed: Boolean, moves: IntArray, pageCount: Int, same: BookCaches.SamePages?, namesKept: Boolean = false, merge: Boolean = false, embedded: Handovers.Embedded? = null) {
         val replaced = followCaches(path, old, new, target, removed, moves, same)
         if (replaced) BookIds.removed(path)
         val ref = BookRef(new, target)
@@ -1147,6 +1156,7 @@ internal class FileJobs(
         } else {
             library.seen(ref)
         }
+        embedded?.let { library.setEmbeddedDirection(new, it.direction) }
         if (removed) FileClipboard.edit { items -> items.map { if (it.path == path) it.copy(path = target) else it } }
     }
 

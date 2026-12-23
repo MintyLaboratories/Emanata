@@ -758,7 +758,7 @@ class Library(context: Context) {
     /** True once book [id]'s embedded Emanata data was read into the library ([setEmbedSeeded]): it is not read in again. */
     fun embedSeeded(id: BookId): Boolean = embeddedRow(id) != null
 
-    /** The direction book [id]'s embedded data gave it as its own when read in; null when it gave none. */
+    /** The confirmed direction in book [id]'s embedded data, as last read in or written; null when it has none. */
     fun embeddedDirection(id: BookId): ReadingDirection? = ReadingDirection.of(embeddedRow(id)?.optString(DIR))
 
     /** Book [id]'s row in [KEY_EMBEDDED]; the document, one row per book opened, is parsed only when it names [id]. */
@@ -768,11 +768,18 @@ class Library(context: Context) {
         return parse(raw).optJSONObject(id.hex)
     }
 
-    /** Marks [book]'s embedded data read in, with the [direction] it gave the book as its own, if any. */
-    fun setEmbedSeeded(book: BookRef, direction: ReadingDirection?) {
+    /** Notes [direction] as the confirmed one just written into book [id]'s file; nothing for a book whose data is still to be read in. */
+    fun setEmbeddedDirection(id: BookId, direction: ReadingDirection?) {
+        synchronized(LOCK) { if (embedSeeded(id)) putEmbedded(id, direction) }
+    }
+
+    /** Marks [book]'s embedded data read in, with the confirmed [direction] in it, if any. */
+    fun setEmbedSeeded(book: BookRef, direction: ReadingDirection?) = putEmbedded(book.id, direction)
+
+    private fun putEmbedded(id: BookId, direction: ReadingDirection?) {
         synchronized(LOCK) {
             val all = readObject(KEY_EMBEDDED)
-            all.put(book.id.hex, JSONObject().apply { if (direction != null) put(DIR, direction.key) })
+            all.put(id.hex, JSONObject().apply { if (direction != null) put(DIR, direction.key) })
             sp.edit().putString(KEY_EMBEDDED, all.toString()).apply()
         }
     }

@@ -3,6 +3,8 @@ package minty.emanata.compact
 import androidx.annotation.VisibleForTesting
 import minty.emanata.data.BookCaches
 import minty.emanata.data.BookId
+import minty.emanata.data.ReadingDirection
+import minty.emanata.meta.BookMetadata
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -19,7 +21,8 @@ class Handovers(private val dir: File) {
      * The data of book [old] at [book] to hand to [new], its rebuilt file at [target]; the
      * book's file [removed] or not; book page `i` is now page [moves]`[i]` of [pageCount];
      * the pages byte-identical in the new file, whose caches follow them ([same]), none when null;
-     * [namesKept] when the new file names its pages as the book did, its own charset kept.
+     * [namesKept] when the new file names its pages as the book did, its own charset kept;
+     * [embedded], what "Embed metadata" put into the new file, null when it was not asked for.
      */
     class Entry(
         val old: BookId,
@@ -31,8 +34,14 @@ class Handovers(private val dir: File) {
         val pageCount: Int,
         val same: BookCaches.SamePages? = null,
         val namesKept: Boolean = false,
+        val embedded: Embedded? = null,
         internal val file: File? = null
     )
+
+    /** What was embedded in a file: the confirmed [direction], null when it holds none. */
+    class Embedded(val direction: ReadingDirection?) {
+        constructor(metadata: BookMetadata) : this(metadata.direction?.takeIf { it.vetted }?.dir)
+    }
 
     /** Writes [entry] to the device before returning it, as kept, and [busy] until [remove]d or [release]d. */
     fun add(entry: Entry): Entry {
@@ -46,6 +55,7 @@ class Handovers(private val dir: File) {
             .put("moves", JSONArray(entry.moves.toList()))
             .put("pageCount", entry.pageCount)
             .put("namesKept", entry.namesKept)
+        entry.embedded?.let { json.put("embedded", it.direction?.key.orEmpty()) }
         entry.same?.let { same ->
             json.put(
                 "same",
@@ -70,7 +80,7 @@ class Handovers(private val dir: File) {
             synchronized(working) { working -= file.path }
             throw e
         }
-        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, file)
+        return Entry(entry.old, entry.new, entry.book, entry.target, entry.removed, entry.moves, entry.pageCount, entry.same, entry.namesKept, entry.embedded, file)
     }
 
     fun remove(entry: Entry) {
@@ -100,7 +110,8 @@ class Handovers(private val dir: File) {
                 Entry(
                     BookId.parse(o.getString("old"))!!, BookId.parse(o.getString("new"))!!, o.getString("book"), o.getString("target"),
                     o.getBoolean("removed"), IntArray(moves.length()) { moves.getInt(it) }, o.getInt("pageCount"),
-                    o.optJSONObject("same")?.let(::samePages), o.optBoolean("namesKept"), file
+                    o.optJSONObject("same")?.let(::samePages), o.optBoolean("namesKept"),
+                    if (o.has("embedded")) Embedded(ReadingDirection.of(o.getString("embedded"))) else null, file
                 )
             }.getOrNull()
             if (entry == null) file.delete()

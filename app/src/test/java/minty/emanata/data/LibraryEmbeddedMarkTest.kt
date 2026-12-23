@@ -87,4 +87,16 @@ class LibraryEmbeddedMarkTest {
         assertNull(library.embeddedDirection(c.id))
         assertEquals(setOf(a.id.hex, c.id.hex), library.exportAll().getJSONObject("embedded").keys().asSequence().toSet())
     }
+
+    @Test
+    fun aDirectionWrittenIsNotedOnlyOnceTheDataWasReadIn() {
+        library.setEmbeddedDirection(a.id, ReadingDirection.RTL)
+        assertFalse("still to be read in", library.embedSeeded(a.id))
+        library.setEmbedSeeded(a, ReadingDirection.LTR)
+        library.setEmbeddedDirection(a.id, ReadingDirection.RTL)
+        assertEquals(ReadingDirection.RTL, library.embeddedDirection(a.id))
+        library.setEmbeddedDirection(a.id, null)
+        assertNull(library.embeddedDirection(a.id))
+        assertTrue(library.embedSeeded(a.id))
+    }
 }

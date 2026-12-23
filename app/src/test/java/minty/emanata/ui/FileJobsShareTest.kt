@@ -17,6 +17,7 @@ import minty.emanata.data.Library
 import minty.emanata.data.OpenBooks
 import minty.emanata.data.OutputLocation
 import minty.emanata.data.Prefs
+import minty.emanata.data.ReadingDirection
 import minty.emanata.files.ConvertRates
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileProblem
@@ -24,6 +25,7 @@ import minty.emanata.files.FileWork
 import minty.emanata.files.ShareSpace
 import minty.emanata.files.ShareUpload
 import minty.emanata.files.WorkRates
+import minty.emanata.meta.BookMetadata
 import minty.emanata.net.ChangeRefused
 import minty.emanata.net.DavFs
 import minty.emanata.net.FakeDavServer
@@ -268,6 +270,20 @@ class FileJobsShareTest {
         assertKeptFor(now, path)
         assertFalse(library.hasData(old))
         assertTidy()
+    }
+
+    @Test
+    fun theDirectionEmbeddedIsNotedForTheNewFile() {
+        val path = book("Book.cbz")
+        library.setEmbedSeeded(refOf(path), ReadingDirection.LTR)
+        library.setFavorite(refOf(path), true)
+        val rtl = BookMetadata(BookMetadata.Direction(ReadingDirection.RTL, BookMetadata.From.BOOK))
+        val outcome = jobs.rebuild(
+            listOf(path), FileJobs.Rebuild.COMPACT, true, false, jobs.look(listOf(path)), Heard(), embed = FileJobs.Embed(mapOf(path to rtl)), writeBack = setOf(Remotes.idOf(path)!!)
+        )
+        assertTrue(outcome is FileWork.Outcome.Done)
+        assertTrue(library.isFavorite(idOf(path)))
+        assertEquals(ReadingDirection.RTL, library.embeddedDirection(idOf(path)))
     }
 
     @Test

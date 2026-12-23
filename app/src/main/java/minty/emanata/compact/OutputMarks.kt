@@ -91,7 +91,7 @@ object OutputMarks {
     private val BLOCK = Regex("\\[i:$SPACE($ENTRY_SHAPE(?:$SPACE,$SPACE$ENTRY_SHAPE)*)$SPACE\\|$SPACE([0-9A-Fa-f]{$HASH_DIGITS})$SPACE]")
 
     /** A block with the line break before it, dropped together. */
-    private val BLOCK_LINE = Regex("(?:\\r?\\n)?" + BLOCK.pattern)
+    private val BLOCK_LINE = Regex("(?:\\r?\\n)?${BLOCK.pattern}")
 
     private val LEADING_BREAK = Regex("^\\r?\\n")
 

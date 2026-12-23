@@ -26,6 +26,8 @@ import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import minty.emanata.net.AesGcmBox
 import minty.emanata.net.DavUrl
+import minty.emanata.files.ShareUpload
+import minty.emanata.files.UploadJournal
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.Metered
 import minty.emanata.net.Remotes
@@ -187,6 +189,23 @@ class ListActivitySharesTest {
         assertEquals(listOf("Loose.cbz", "Series"), rows(recycler).sorted())
         Prefs(context).showHidden = true
         assertEquals(listOf("Loose.cbz", "Series", "~Loose.cbz"), rows(launch().findViewById(R.id.recycler)).sorted())
+    }
+
+    /** The app stopped in the middle of an upload over a book: listing its folder puts the book back and deletes the upload. */
+    @Test
+    fun listingAFolderPutsRightWhatAnUploadLeft() {
+        val journal = ShareUpload.journalIn(context)
+        val content = UploadJournal.Content(4_000, ByteArray(1024) { 7 }, ByteArray(1024) { 7 })
+        fake.create("~Loose.cbz", ByteArray(2_000) { 7 }.inputStream(), 2_000)
+        fake.rename("Loose.cbz", ".Loose.cbz.1.emanata-kept")
+        journal.put(
+            UploadJournal.Entry("e", "/net/s1/~Loose.cbz", content, System.currentTimeMillis(), "/net/s1/Loose.cbz", "/net/s1/.Loose.cbz.1.emanata-kept")
+        )
+        Prefs(context).showHidden = true
+        Prefs(context).lastPath = "/net/s1"
+        assertEquals(listOf("Loose.cbz", "Series"), rows(launch().findViewById(R.id.recycler)).sorted())
+        assertEquals(listOf("Loose.cbz", "Series"), fake.list("").map { it.name }.sorted())
+        assertTrue(journal.entries().isEmpty())
     }
 
     @Test

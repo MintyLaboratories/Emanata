@@ -4,11 +4,9 @@ import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.CancellationException
-import java.util.zip.CRC32
 
 /**
  * Copies and moves files and folders, within a [FileSpace] or between two. Nothing
@@ -226,22 +224,16 @@ class Transfer(
                 return
             }
         }
-        val crc = CRC32()
-        val read = Checked(from.open(source), crc)
+        val read = checked(from.open(source))
         read.use { to.create(target, it, node.size, node.modified) }
         checkAlive()
         if (node.size >= 0 && read.count != node.size) throw FileProblem(FileProblem.Kind.CHANGED, nameOf(source))
         checkSize(to, target, read.count, source)
         if (verify) {
-            val back = CRC32()
-            Checked(to.open(target), back).use { drain(it) }
-            if (back.value != crc.value) throw FileProblem(FileProblem.Kind.DIFFERS, nameOf(source))
+            val back = checked(to.open(target))
+            back.use { it.drain() }
+            if (back.crc != read.crc) throw FileProblem(FileProblem.Kind.DIFFERS, nameOf(source))
         }
-    }
-
-    private fun drain(input: InputStream) {
-        val buffer = ByteArray(BUFFER)
-        while (input.read(buffer) >= 0) Unit
     }
 
     /** Fails unless the copy at [path] holds [size] bytes, as [source] does. */
@@ -256,50 +248,19 @@ class Transfer(
 
     private fun report(at: Long) = progress(at, total)
 
-    /** Reads through [crc], counting, reporting progress and stopping once canceled. */
-    private inner class Checked(input: InputStream, private val crc: CRC32) : FilterInputStream(input) {
-        var count = 0L
-            private set
-
-        override fun read(): Int {
-            val one = ByteArray(1)
-            return if (read(one, 0, 1) < 0) -1 else one[0].toInt() and 0xFF
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            checkAlive()
-            val n = super.read(b, off, len)
-            if (n > 0) {
-                crc.update(b, off, n)
-                count += n
-                done += n
-                report(done)
-            }
-            return n
-        }
-
-        /** Never skips: every byte is read, so it counts toward the check. */
-        override fun skip(n: Long): Long = 0
+    /** [input], its bytes counted as done, stopping once canceled. */
+    private fun checked(input: InputStream) = CheckedInput(input, ::checkAlive) { n ->
+        done += n
+        report(done)
     }
 
-    /** A name for [name]'s copy under way or its setting aside in [dir], hidden, and free in [space]. */
-    private fun sideName(space: FileSpace, dir: String, name: String, kind: String): String {
-        val stem = ".$name.${stamp()}"
-        var i = 0
-        while (true) {
-            val path = child(dir, if (i == 0) "$stem.$kind" else "$stem-$i.$kind")
-            if (space.stat(path) == null) {
-                synchronized(inUse) { inUse += path }
-                sides += path
-                return path
-            }
-            i++
-        }
-    }
+    /** A free side name for [name] in [dir], kept from [sweep] until [release]. */
+    private fun sideName(space: FileSpace, dir: String, name: String, kind: String): String =
+        claimSideName(space, dir, name, kind, stamp()).also { sides += it }
 
     /** Lets [sweep] see this transfer's side names again, once it ended. */
     private fun release() {
-        synchronized(inUse) { inUse -= sides.toSet() }
+        release(sides)
         sides.clear()
     }
 
@@ -307,7 +268,9 @@ class Transfer(
         /** Side name endings: neutral, as some servers take `.part` files for their own uploads under way. */
         private const val PART = "emanata-new"
         private const val OLD = "emanata-old"
-        private const val BUFFER = 1 shl 20
+
+        /** The ending of a book set aside by [ShareUpload]: only the device that set it aside deletes it. */
+        internal const val KEPT = "emanata-kept"
 
         /** Waits before each try to delete what a failure left. */
         private val DISCARD_WAITS_MS = longArrayOf(0, 1_000, 4_000)
@@ -320,37 +283,63 @@ class Transfer(
             return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, step) }
         }
 
-        /** How old a side name is before [sweep] takes it for left behind: another device may be copying. */
+        /** How old a side name is before [sweep] takes it for left behind: another device may be at work. */
         const val SWEEP_AGE_MS = 60_000L
+
+        /** The same for a copy under way on a share, which another device may write for hours. */
+        const val SHARE_COPY_AGE_MS = 24 * 3_600_000L
 
         /** Side names of transfers under way in this process. */
         private val inUse = HashSet<String>()
 
         /** A side name: what it stands for, when it was made (base 36 milliseconds), and its kind. */
-        private val SIDE = Regex("""\.(.+)\.([0-9a-z]{1,13})(?:-\d{1,6})?\.($PART|$OLD)""")
+        private val SIDE = Regex("""\.(.+)\.([0-9a-z]{1,13})(?:-\d{1,6})?\.($PART|$OLD|$KEPT)""")
 
         /** True when [name] may be a side name ([sweep]): cheap, for listings. */
-        fun isSideName(name: String): Boolean = name.startsWith('.') && (name.endsWith(".$PART") || name.endsWith(".$OLD"))
+        fun isSideName(name: String): Boolean = name.startsWith('.') && (name.endsWith(".$PART") || name.endsWith(".$OLD") || name.endsWith(".$KEPT"))
+
+        /** A name for [name]'s copy under way or its setting aside in [dir], hidden, free in [space], and kept from [sweep] until [release]. */
+        internal fun claimSideName(space: FileSpace, dir: String, name: String, kind: String, stamp: String): String {
+            val stem = ".$name.$stamp"
+            var i = 0
+            while (true) {
+                val path = child(dir, if (i == 0) "$stem.$kind" else "$stem-$i.$kind")
+                if (space.stat(path) == null) {
+                    synchronized(inUse) { inUse += path }
+                    return path
+                }
+                i++
+            }
+        }
+
+        /** Lets [sweep] see [paths], claimed by [claimSideName], again. */
+        internal fun release(paths: Collection<String>) {
+            synchronized(inUse) { inUse -= paths.toSet() }
+        }
 
         /**
          * Puts right what transfers that never finished (the app was stopped) left in folder
          * [dir], listed as [names]: a copy under way is deleted; an item set aside goes back
-         * under its name when nothing took it, else is deleted. Side names in use, or made in
-         * the last [SWEEP_AGE_MS], stay. True when anything changed. Blocking I/O.
+         * under its name when nothing took it, else is deleted, or, set aside by [ShareUpload],
+         * gets a free name once [SHARE_COPY_AGE_MS] old. Side names in use, or made in the last
+         * [SWEEP_AGE_MS] ([SHARE_COPY_AGE_MS] for a copy under way on a share), stay. True when
+         * anything changed. Blocking I/O.
          */
         fun sweep(space: FileSpace, dir: String, names: Collection<String>, now: Long = System.currentTimeMillis()): Boolean {
-            class Side(val path: String, val name: String, val made: Long, val old: Boolean)
+            class Side(val path: String, val name: String, val made: Long, val kind: String)
             val busy = synchronized(inUse) { inUse.toSet() }
             val left = names.mapNotNull { n ->
                 val m = SIDE.matchEntire(n) ?: return@mapNotNull null
                 val made = m.groupValues[2].toLongOrNull(36) ?: return@mapNotNull null
                 val path = child(dir, n)
-                if (now - made < SWEEP_AGE_MS || path in busy) return@mapNotNull null
-                Side(path, m.groupValues[1], made, m.groupValues[3] == OLD)
+                val kind = m.groupValues[3]
+                val age = if (kind == PART && Remotes.isRemote(dir)) SHARE_COPY_AGE_MS else SWEEP_AGE_MS
+                if (now - made < age || path in busy) return@mapNotNull null
+                Side(path, m.groupValues[1], made, kind)
             }
             var changed = false
-            for (side in left.filter { !it.old }) changed = attempt { space.delete(side.path) } || changed
-            for ((name, set) in left.filter { it.old }.groupBy { it.name }) {
+            for (side in left.filter { it.kind == PART }) changed = attempt { space.delete(side.path) } || changed
+            for ((name, set) in left.filter { it.kind != PART }.groupBy { it.name }) {
                 val target = child(dir, name)
                 // Unknown whether the name is free: all stay, for a later sweep.
                 val free = runCatching { space.stat(target) == null }.getOrNull() ?: continue
@@ -359,9 +348,22 @@ class Transfer(
                     if (!attempt { check(space.rename(newest.path, target)) }) continue
                     changed = true
                 }
-                for (side in set) if (!free || side !== newest) changed = attempt { space.delete(side.path) } || changed
+                for (side in set) {
+                    if (free && side === newest) continue
+                    changed = attempt {
+                        if (side.kind != KEPT) return@attempt space.delete(side.path)
+                        check(now - side.made >= SHARE_COPY_AGE_MS)
+                        setBeside(space, side.path, dir, name)
+                    } || changed
+                }
             }
             return changed
+        }
+
+        /** Gives [path], set aside in [dir], a free name beside [name] ([keepBothName]). */
+        internal fun setBeside(space: FileSpace, path: String, dir: String, name: String) {
+            val free = keepBothName(name, isDir = false) { space.stat(child(dir, it)) != null }
+            check(space.rename(path, child(dir, free)))
         }
 
         private fun attempt(block: () -> Unit): Boolean = runCatching(block).isSuccess

@@ -30,7 +30,8 @@ app/src/main/java/minty/emanata/
   data/                      Prefs, Library (history/bookmarks/favorites),
                              Thumbs, models
   files/                     FileSpace (device and shares), Transfer (copy/move
-                             with checks), FileWork, FileClipboard
+                             with checks), ShareUpload (books written to shares),
+                             FileWork, FileClipboard
   ai/                        AI page processing: LibNcnn (JNI), TilePlan,
                              ModelProbe, TileEngine, Sessions, AiPages; models:
                              ModelCatalog, ModelStore + ModelDownloader,

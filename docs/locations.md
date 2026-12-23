@@ -107,6 +107,12 @@ A folder browsed before shows at once as it was last listed:
 - The folder is listed again in the background, and changes in place only if something changed.
 - Item counts of its subfolders fill in after it shows. Only subfolders whose time changed are listed again.
 
+#### Files being uploaded
+
+- A book is uploaded to a share as `~` and its name, read back and compared, then renamed. A book it replaces is set aside until the new one is in place, and deleted last.
+- Books on shares whose names start with `~` are left out of lists, searches, counts and next chapters unless **Show hidden files** is on.
+- What an upload cut off part way left behind is put right when its folder is next listed: the upload is deleted, and a book set aside goes back under its name. Only files this device uploaded are deleted.
+
 ### Reading books from a share
 
 Books are read in place, with only the parts needed traveling.
@@ -139,6 +145,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - A share that cannot be reached says so ("Not reachable") with a Retry. This also shows over a folder shown as last listed.
 - A server that answers but refuses the sign-in says "Sign-in failed" ("… turned the user name or password down"). With a blank user it says "Guests not allowed" ("… lets no guests in: add a user name").
 - A refused sign-in is not tried again until you retry or edit the share, so a wrong password cannot lock the account.
+- A share that refuses a change (read-only, a sign-in needed to write, no space, a file too large) says why. Reading from it goes on.
 
 ### SMB connections
 

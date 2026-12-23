@@ -233,7 +233,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   3. It deletes what it copied from the source.
 - Links (junctions, symbolic links) are neither copied nor followed when deleting.
 - Copies are written under a hidden side name and renamed into place once complete, so a canceled or failed one never leaves a half-written file.
-- What a copy cut off part way (the app closed) left behind is put right when its folder is next listed.
+- What a copy cut off part way (the app closed) left behind is put right when its folder is next listed. On a share, another device may still be writing the copy, so it is deleted only once a day old.
 - Within one share the server copies itself (SMB server-side copy, WebDAV COPY) where it can.
 
 ### Cancel and background work

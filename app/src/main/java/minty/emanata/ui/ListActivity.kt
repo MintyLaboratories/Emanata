@@ -123,6 +123,7 @@ import minty.emanata.files.BookUris
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileSpaces
 import minty.emanata.files.FileWork
+import minty.emanata.files.ShareUpload
 import minty.emanata.files.Transfer
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
@@ -1413,9 +1414,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             dir is RemoteFile -> dir.entries().toTypedArray<File>()
             else -> dir.listFiles()
         } ?: return emptyList()
-        // What copies and moves stopped part way left here is put right, then listed again.
+        // What uploads, copies and moves stopped part way left here is put right, then listed again.
         val path = dir.absolutePath
-        if (!kept && files.any { Transfer.isSideName(it.name) } && Transfer.sweep(FileSpaces.of(path), path, files.map { it.name })) {
+        if (!kept && putRight(path, files.map { it.name })) {
             files = (if (dir is RemoteFile) dir.entries().toTypedArray<File>() else dir.listFiles()) ?: return emptyList()
         }
         val showHidden = prefs.showHidden
@@ -1430,6 +1431,13 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         // Books seen elsewhere before show where they are now in the library's lists.
         library.seenAll(snap.sightings())
         return out
+    }
+
+    /** Puts right what uploads, copies and moves stopped part way left in the folder at [path], listed as [names]; true when anything changed. */
+    private fun putRight(path: String, names: List<String>): Boolean {
+        val space = FileSpaces.of(path)
+        val uploads = Remotes.isRemote(path) && ShareUpload.recover(ShareUpload.journalIn(this), space, path, names)
+        return names.any(Transfer::isSideName) && Transfer.sweep(space, path, names) || uploads
     }
 
     /** The row of [file] on a share; a folder counted from its kept listing, never asking the network. */

@@ -69,6 +69,12 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
     @Volatile
     var changeAnswer: Int? = null
 
+    /** Drops the connection on the requests it says so for: before they are carried out, or after, the answer lost. */
+    @Volatile
+    var drop: (RecordedRequest) -> Drop = { Drop.NONE }
+
+    enum class Drop { NONE, BEFORE, AFTER }
+
     @Volatile
     var password = ""
 
@@ -103,7 +109,10 @@ class FakeDavServer(private val dir: File, private val prefix: String = "/dav") 
                         heldAtSpinUp.decrementAndGet()
                     }
                 }
-                return answer(request)
+                val lost = drop(request)
+                if (lost == Drop.BEFORE) return MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST)
+                val answer = answer(request)
+                return if (lost == Drop.AFTER) MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST) else answer
             }
         }
         server.start()

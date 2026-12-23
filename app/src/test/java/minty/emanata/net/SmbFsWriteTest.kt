@@ -75,6 +75,15 @@ class SmbFsWriteTest {
     }
 
     @Test
+    fun aFileTakesTheTimeItIsGiven() {
+        create("a.cbz", ByteArray(3))
+        fs.setModified("a.cbz", 1_600_000_000_000L)
+        assertEquals(1_600_000_000_000L, File(dir, "a.cbz").lastModified())
+        assertEquals(1_600_000_000_000L, fs.stat("a.cbz")!!.modified)
+        assertEquals(3L, File(dir, "a.cbz").length())
+    }
+
+    @Test
     fun aTakenNameIsNeverWrittenOver() {
         create("a.cbz", ByteArray(3))
         create("b.cbz", ByteArray(4))

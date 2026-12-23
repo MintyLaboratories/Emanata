@@ -40,6 +40,9 @@ interface RemoteFs : Closeable {
      */
     fun create(path: String, input: InputStream, length: Long): Unit = throw readOnly()
 
+    /** Sets when file [path] was modified, in milliseconds since the epoch; nothing where the share keeps its own times. */
+    fun setModified(path: String, time: Long) {}
+
     /** Renames or moves [from] to [to] on this share; fails when anything is at [to]. */
     fun rename(from: String, to: String): Unit = throw readOnly()
 

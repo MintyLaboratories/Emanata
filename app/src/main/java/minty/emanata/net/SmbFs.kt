@@ -174,6 +174,16 @@ class SmbFs(private val share: Share) : RemoteFs {
         }
     }
 
+    override fun setModified(path: String, time: Long) = change({ false }) { d ->
+        d.open(
+            smbPath(path), EnumSet.of(AccessMask.FILE_WRITE_ATTRIBUTES), null, SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN, null
+        ).use {
+            val keep = FileBasicInformation.DONT_SET
+            it.setFileInformation(FileBasicInformation(keep, keep, FileTime.ofEpochMillis(time), keep, 0))
+        }
+    }
+
     override fun rename(from: String, to: String) {
         val source = smbPath(from)
         val target = smbPath(to)

@@ -374,6 +374,36 @@ class TransferTest {
     }
 
     @Test
+    fun onAShareACopyUnderWayIsSweptOnlyAfterADayAndABookSetAsideGoesBackAtOnce() {
+        val now = 10_000_000_000L
+        val minute = (now - Transfer.SWEEP_AGE_MS).toString(36)
+        val day = (now - Transfer.SHARE_COPY_AGE_MS).toString(36)
+        write(File(shareDir, ".a.cbz.$minute.emanata-new"), 10)
+        write(File(shareDir, ".b.cbz.$day.emanata-new"), 10)
+        val set = write(File(shareDir, ".c.cbz.$minute.emanata-old"), 11)
+        val kept = write(File(shareDir, ".d.cbz.$minute.emanata-kept"), 12)
+        assertTrue(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now))
+        assertEquals(listOf(".a.cbz.$minute.emanata-new", "c.cbz", "d.cbz"), names(shareDir))
+        assertArrayEquals(set, File(shareDir, "c.cbz").readBytes())
+        assertArrayEquals(kept, File(shareDir, "d.cbz").readBytes())
+    }
+
+    @Test
+    fun aBookSetAsideByAnUploadIsNeverSweptAway() {
+        val now = 10_000_000_000L
+        val minute = (now - Transfer.SWEEP_AGE_MS).toString(36)
+        val book = write(File(shareDir, ".a.cbz.$minute.emanata-kept"), 10)
+        write(File(shareDir, "a.cbz"), 11)
+        // Its name taken: the device that set it aside deletes it.
+        assertFalse(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now))
+        assertEquals(listOf(".a.cbz.$minute.emanata-kept", "a.cbz"), names(shareDir))
+        // A day later that device is not coming back: shown beside the other.
+        assertTrue(Transfer.sweep(ShareSpace("s1"), "/net/s1", names(shareDir), now + Transfer.SHARE_COPY_AGE_MS))
+        assertEquals(listOf("a (2).cbz", "a.cbz"), names(shareDir))
+        assertArrayEquals(book, File(shareDir, "a (2).cbz").readBytes())
+    }
+
+    @Test
     fun sweepingLeavesTheSideNamesOfTransfersUnderWay() {
         write(File(device, "big.cbz"), 3_000_000)
         val dir = File(device, "B").apply { mkdirs() }
@@ -411,6 +441,8 @@ class TransferTest {
         override fun mkdir(path: String) = throw IOException("no folders")
 
         override fun open(path: String): InputStream = throw IOException("no reading")
+
+        override fun peek(path: String, position: Long, count: Int) = throw IOException("no reading")
 
         override fun create(path: String, input: InputStream, length: Long, modified: Long) = throw IOException("no writing")
 

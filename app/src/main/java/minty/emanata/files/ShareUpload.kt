@@ -1,0 +1,418 @@
+package minty.emanata.files
+
+import android.content.Context
+import androidx.annotation.VisibleForTesting
+import minty.emanata.net.ChangeRefused
+import minty.emanata.net.RemoteException
+import minty.emanata.util.HiddenNames
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.util.UUID
+import java.util.concurrent.CancellationException
+
+/**
+ * Writes finished books to shares. A book is uploaded under `~<its name>` ([stage]), read
+ * back and compared, then renamed into place ([Staged.commit]); what it replaces is set aside
+ * until then and deleted last, so the old book or the new one is whole on the share at every
+ * step. Each file made is in the [journal] first: what the app stopping, or the share going,
+ * leaves behind is put right when its folder is next listed or written to ([recover]). Only
+ * files the journal names and whose bytes match it are ever deleted. Blocking; [alive] going
+ * false cancels an upload, never a commit; [progress] hears bytes written and read back.
+ */
+class ShareUpload(
+    private val journal: UploadJournal,
+    private val spaceOf: (String) -> FileSpace = FileSpaces::of,
+    private val alive: () -> Boolean = { true },
+    private val progress: (done: Long, total: Long) -> Unit = { _, _ -> },
+    /** Waits between tries to put right what a failure left. */
+    private val pause: (Long) -> Unit = { Thread.sleep(it) },
+    private val now: () -> Long = System::currentTimeMillis
+) {
+    /** A book on a share as it was when it was read: the one a new file may replace. */
+    data class Original(val size: Long, val modified: Long)
+
+    /** The folders [check] tried, and whether they let files be deleted. */
+    private val deletes = HashMap<String, Boolean>()
+
+    /**
+     * Fails when folder [dir] would not take a book [name] of [bytes], before anything is read
+     * or converted for it: once per folder, an empty file is made there, renamed and deleted,
+     * and leftovers of earlier uploads are put right. True when files there can be deleted too,
+     * which replacing a book takes.
+     */
+    fun check(dir: String, name: String, bytes: Long): Boolean {
+        val space = spaceOf(dir)
+        val deletable = deletes.getOrPut(dir) {
+            recover(journal, space, dir, now = now())
+            probe(space, dir, name)
+        }
+        val free = try {
+            space.free(dir)
+        } catch (e: RemoteException) {
+            // A share may keep its free space to itself.
+            if (e.reason == RemoteException.Reason.UNREACHABLE || e.reason == RemoteException.Reason.METERED) throw e
+            null
+        } catch (e: IOException) {
+            null
+        }
+        if (free != null && free < bytes) throw ChangeRefused(ChangeRefused.Why.FULL)
+        return deletable
+    }
+
+    private fun probe(space: FileSpace, dir: String, name: String): Boolean {
+        val made = create(space, dir, name, UploadJournal.Content.EMPTY) { path -> space.create(path, ByteArray(0).inputStream(), 0, 0) }
+        var moved: UploadJournal.Entry? = null
+        try {
+            val second = claim(space, dir, name, UploadJournal.Content.EMPTY).also { moved = it }
+            if (!space.rename(made.part, second.part)) throw IOException("Could not rename ${made.part}")
+            drop(made)
+            return try {
+                space.remove(second.part)
+                drop(second)
+                true
+            } catch (e: IOException) {
+                val refused = e is ChangeRefused || e is RemoteException && e.reason == RemoteException.Reason.DENIED
+                if (!refused) throw e
+                // The empty file stays, hidden and in the journal: deleted if the share lets it later.
+                release(second)
+                false
+            }
+        } catch (e: Throwable) {
+            putRight(space, made)
+            moved?.let { putRight(space, it) }
+            throw e
+        }
+    }
+
+    /**
+     * Uploads [local] to folder [dir] of a share as `~`[name], hidden there, reads it back and
+     * compares it, and gives it [local]'s modification time where the share lets it; a failure
+     * deletes it again. End what it returns with [Staged.commit] or
+     * [Staged.discard].
+     */
+    fun stage(local: File, dir: String, name: String): Staged {
+        val space = spaceOf(dir)
+        val content = UploadJournal.Content.of(DeviceSpace, local.path)
+        val total = content.length * 2
+        var done = 0L
+        fun checked(input: InputStream) = CheckedInput(input, ::checkAlive) { n ->
+            done += n
+            progress(done, total)
+        }
+        var crc = 0L
+        val entry = create(space, dir, name, content) { path ->
+            done = 0
+            progress(0, total)
+            val read = checked(local.inputStream())
+            read.use { space.create(path, it, content.length, local.lastModified()) }
+            if (read.count != content.length) throw FileProblem(FileProblem.Kind.CHANGED, name)
+            crc = read.crc
+        }
+        try {
+            checkAlive()
+            checkSize(space, entry.part, content.length, name)
+            val back = checked(space.open(entry.part))
+            back.use { it.drain() }
+            if (back.count != content.length || back.crc != crc) throw FileProblem(FileProblem.Kind.DIFFERS, name)
+            try {
+                space.setModified(entry.part, local.lastModified())
+            } catch (e: IOException) {
+                // The share's own time stays.
+            }
+            checkAlive()
+        } catch (e: Throwable) {
+            putRight(space, entry)
+            throw e
+        }
+        return Staged(space, dir, name, entry)
+    }
+
+    /** A book complete on its share under a hidden name. */
+    inner class Staged internal constructor(private val space: FileSpace, private val dir: String, private val name: String, private var entry: UploadJournal.Entry) {
+        /** Where it is until it is in place. */
+        val path: String get() = entry.part
+
+        /**
+         * Gives the book its name, or [name]; where it ended up. Over the book there when
+         * [over] is given: only while that is still as [over] tells. Something else by that
+         * name fails it with [FileWork.NameTaken], the upload kept for another name; any other
+         * failure deletes the upload and leaves the book there as it was, or, with the share
+         * gone, does so once the share is back ([recover]).
+         */
+        fun commit(over: Original? = null, name: String = this.name): String {
+            val target = Transfer.child(dir, name)
+            if (over == null) {
+                try {
+                    if (space.stat(target) != null) throw FileWork.NameTaken(name)
+                    if (!space.rename(entry.part, target)) throw IOException("Could not rename ${entry.part}")
+                    checkSize(space, target, entry.content.length, name)
+                } catch (e: Throwable) {
+                    if (e is FileWork.NameTaken) throw e
+                    // The rename may have been made and only its answer lost.
+                    if (!placed(target)) {
+                        putRight(space, entry)
+                        throw e
+                    }
+                }
+                drop(entry)
+                return target
+            }
+            val aside = try {
+                if (deletes[dir] == false) throw ChangeRefused(ChangeRefused.Why.READ_ONLY)
+                checkOriginal(target, over, name)
+                checkSize(space, entry.part, entry.content.length, name)
+                Transfer.claimSideName(space, dir, name, Transfer.KEPT, now().toString(36))
+            } catch (e: Throwable) {
+                putRight(space, entry)
+                throw e
+            }
+            try {
+                replace(target, aside, over, name)
+            } finally {
+                Transfer.release(listOf(aside))
+            }
+            return target
+        }
+
+        private fun replace(target: String, aside: String, over: Original, name: String) {
+            try {
+                entry = entry.copy(target = target, aside = aside).also(journal::put)
+                if (!space.rename(target, aside)) throw IOException("Could not set $target aside")
+                val set = space.stat(aside)
+                // Another book took the place of the one checked, just before it was set aside.
+                if (set == null || set.size != over.size) throw FileProblem(FileProblem.Kind.ALTERED, name)
+                if (!space.rename(entry.part, target)) throw IOException("Could not rename ${entry.part}")
+                checkSize(space, target, entry.content.length, name)
+            } catch (e: Throwable) {
+                if (putRight(space, entry) != Outcome.NEW) throw e
+                return
+            }
+            // The new book is in place; the old one, last.
+            if (putRight(space, entry) == Outcome.OLD) throw FileProblem(FileProblem.Kind.ALTERED, name)
+        }
+
+        /** Deletes the upload. */
+        fun discard() {
+            putRight(space, entry)
+        }
+
+        private fun checkOriginal(target: String, over: Original, name: String) {
+            val there = space.stat(target) ?: throw FileProblem(FileProblem.Kind.GONE, name)
+            val known = over.size >= 0 || over.modified > 0
+            if (!known || there.isDirectory || there.isLink || there.size != over.size || there.modified != over.modified) {
+                throw FileProblem(FileProblem.Kind.ALTERED, name)
+            }
+        }
+
+        /** True when the upload is at [target], whole, and no more under its hidden name. */
+        private fun placed(target: String): Boolean = settled {
+            val s = space.insisting()
+            s.stat(entry.part) == null && isWhole(s, target, entry.content)
+        } == true
+    }
+
+    /** Runs [make] on a free `~`[name] in [dir], in the journal first, trying the next name when another device took it meanwhile. */
+    private fun create(space: FileSpace, dir: String, name: String, content: UploadJournal.Content, make: (String) -> Unit): UploadJournal.Entry {
+        var tries = 0
+        while (true) {
+            val entry = claim(space, dir, name, content)
+            try {
+                make(entry.part)
+                return entry
+            } catch (e: Throwable) {
+                val taken = e is ChangeRefused && e.why == ChangeRefused.Why.TAKEN
+                if (!taken) {
+                    putRight(space, entry)
+                    throw e
+                }
+                // Not made by this app: never touched.
+                drop(entry)
+                if (++tries >= NAME_TRIES) throw e
+            }
+        }
+    }
+
+    /** Journals a free name for [name]'s upload in [dir]: `~<name>`, else numbered. */
+    private fun claim(space: FileSpace, dir: String, name: String, content: UploadJournal.Content): UploadJournal.Entry {
+        val first = HiddenNames.UPLOAD + name
+        val taken = { n: String -> Transfer.child(dir, n).let { synchronized(busy) { it in busy } || space.stat(it) != null } }
+        val free = if (taken(first)) Transfer.keepBothName(first, isDir = false, taken) else first
+        val entry = UploadJournal.Entry(UUID.randomUUID().toString(), Transfer.child(dir, free), content, now())
+        synchronized(busy) { busy += entry.part }
+        try {
+            journal.put(entry)
+        } catch (e: Throwable) {
+            drop(entry)
+            throw e
+        }
+        return entry
+    }
+
+    /** Forgets [entry]: nothing of it is left on the share. */
+    private fun drop(entry: UploadJournal.Entry) {
+        journal.remove(entry)
+        release(entry)
+    }
+
+    /** Lets [recover] see [entry]. */
+    private fun release(entry: UploadJournal.Entry) {
+        synchronized(busy) { busy -= entry.part }
+    }
+
+    /** Puts right what [entry] left ([settle]), trying again after each of [WAITS_MS]; null when the share did not let it, leaving it to [recover]. */
+    private fun putRight(space: FileSpace, entry: UploadJournal.Entry): Outcome? {
+        val outcome = settled { settle(space.insisting(), entry) }
+        if (outcome == null) release(entry) else drop(entry)
+        return outcome
+    }
+
+    /** What [block] gives, tried again after each of [WAITS_MS]; null when it kept failing. */
+    private fun <T> settled(block: () -> T): T? {
+        for (wait in WAITS_MS) {
+            try {
+                if (wait > 0) pause(wait)
+                return block()
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return null
+            } catch (e: Exception) {
+                // Tried again.
+            }
+        }
+        return null
+    }
+
+    private fun checkAlive() {
+        if (!alive()) throw CancellationException("Canceled")
+    }
+
+    private fun checkSize(space: FileSpace, path: String, size: Long, name: String) {
+        val stored = space.stat(path)
+        if (stored == null || stored.size >= 0 && stored.size != size) throw FileProblem(FileProblem.Kind.INCOMPLETE, name)
+    }
+
+    /** Which book [settle] found or left in place. */
+    internal enum class Outcome { OLD, NEW }
+
+    companion object {
+        private const val DIR = "share-uploads"
+
+        /** Names tried for one upload while other devices take each just before it. */
+        private const val NAME_TRIES = 20
+
+        /** Waits before each try to put right what a failure left. */
+        private val WAITS_MS = longArrayOf(0, 1_000, 4_000)
+
+        /** How long an entry is kept while nothing of it is found: its share's disk may be away. */
+        const val FORGET_MS = 30L * 24 * 3_600_000
+
+        /** Paths of the uploads at work in this process. */
+        private val busy = HashSet<String>()
+
+        /** Forgets what is at work, as the app stopping does. */
+        @VisibleForTesting
+        internal fun stopped() = synchronized(busy) { busy.clear() }
+
+        fun journalIn(context: Context) = UploadJournal(File(context.applicationContext.noBackupFilesDir, DIR))
+
+        /**
+         * Puts right what uploads to folder [dir] that never finished left there, as the [journal]
+         * tells: an upload is deleted, and a book set aside goes back under its name unless the new
+         * one took it whole. With [names], the folder as just listed, entries of which nothing is
+         * there cost nothing. True when anything changed. Blocking; never fails: what cannot be
+         * put right now is left for later.
+         */
+        fun recover(journal: UploadJournal, space: FileSpace, dir: String, names: Collection<String>? = null, now: Long = System.currentTimeMillis()): Boolean {
+            val here = journal.entries().filter { Transfer.parentOf(it.part) == dir.trimEnd('/') }
+            if (here.isEmpty()) return false
+            val there = names?.toHashSet()
+            var changed = false
+            for (entry in here) {
+                if (!synchronized(busy) { busy.add(entry.part) }) continue
+                try {
+                    val left = listOfNotNull(entry.part, entry.aside).any { there == null || Transfer.nameOf(it) in there }
+                    if (left && isLeft(space, entry)) {
+                        settle(space, entry)
+                        journal.remove(entry)
+                        changed = true
+                    } else if (now - entry.made > FORGET_MS || entry.target != null && space.stat(entry.target) != null) {
+                        journal.remove(entry)
+                    }
+                } catch (e: Exception) {
+                    // Left for later.
+                } finally {
+                    synchronized(busy) { busy -= entry.part }
+                }
+            }
+            return changed
+        }
+
+        private fun isLeft(space: FileSpace, entry: UploadJournal.Entry): Boolean =
+            space.stat(entry.part) != null || entry.aside?.let { space.stat(it) } != null
+
+        /**
+         * Leaves one whole book where [entry] was at work, from any point it stopped at: the old
+         * one, unless the new one is in place already or the old one is gone. A book set aside
+         * whose name another file took gets a free name beside it. Fails when the share does.
+         */
+        private fun settle(space: FileSpace, entry: UploadJournal.Entry): Outcome {
+            val target = entry.target
+            val aside = entry.aside
+            if (target == null || aside == null) {
+                delete(space, entry)
+                return Outcome.OLD
+            }
+            val uploaded = space.stat(entry.part) != null
+            val inPlace = space.stat(target) != null
+            if (space.stat(aside) == null) {
+                if (inPlace) {
+                    val new = !uploaded && isWhole(space, target, entry.content)
+                    delete(space, entry)
+                    return if (new) Outcome.NEW else Outcome.OLD
+                }
+                // The old book is gone, not by this app: the new one was complete before it was touched.
+                if (uploaded && isWhole(space, entry.part, entry.content)) {
+                    check(space.rename(entry.part, target)) { "Could not rename ${entry.part}" }
+                    return Outcome.NEW
+                }
+                throw IOException("Neither book is there: $target")
+            }
+            if (!inPlace) {
+                check(space.rename(aside, target)) { "Could not put $target back" }
+            } else if (!uploaded && isWhole(space, target, entry.content)) {
+                space.discard(aside)
+                return Outcome.NEW
+            } else {
+                Transfer.setBeside(space, aside, Transfer.parentOf(target), Transfer.nameOf(target))
+            }
+            delete(space, entry)
+            return Outcome.OLD
+        }
+
+        /** Deletes [entry]'s upload, whole or cut off, unless another file has its name. */
+        private fun delete(space: FileSpace, entry: UploadJournal.Entry) {
+            val there = space.stat(entry.part) ?: return
+            if (there.isDirectory || there.isLink || there.size > entry.content.length) return
+            if (there.size != 0L) {
+                val head = entry.content.head
+                // One byte more than a short book has tells a longer file of unknown size.
+                val found = space.peek(entry.part, 0, head.size + if (entry.content.length == head.size.toLong()) 1 else 0)
+                if (found.size > head.size || !found.contentEquals(head.copyOf(found.size))) return
+            }
+            try {
+                space.discard(entry.part)
+            } catch (e: RemoteException) {
+                if (e.reason != RemoteException.Reason.MISSING) throw e
+            }
+        }
+
+        /** True when the file at [path] is [content]: by its length and both ends. */
+        private fun isWhole(space: FileSpace, path: String, content: UploadJournal.Content): Boolean {
+            val there = space.stat(path) ?: return false
+            if (there.isDirectory || there.isLink || there.size >= 0 && there.size != content.length) return false
+            return space.peek(path, 0, content.head.size).contentEquals(content.head) &&
+                space.peek(path, content.tailAt, content.tail.size + 1).contentEquals(content.tail)
+        }
+    }
+}

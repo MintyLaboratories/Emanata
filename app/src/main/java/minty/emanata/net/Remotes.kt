@@ -353,15 +353,18 @@ object Remotes {
     private fun isName(name: String): Boolean =
         name.isNotEmpty() && name != "." && name != ".." && name.none { it == '/' || it == '\\' || it == '\u0000' }
 
-    /** What is at [path] now; null when nothing is. Throws when the share fails. */
-    fun stat(path: String): RemoteStat? {
+    /** What is at [path] now; null when nothing is. Throws when the share fails. When [eager], asked even while it counts as unreachable. */
+    fun stat(path: String, eager: Boolean = false): RemoteStat? {
         if (isRoot(path)) return ROOT
-        return Timing.span("share stat") { call(path) { fs -> asked { fs.stat(relOf(path)) } } }.also { remember(path, it) }
+        return Timing.span("share stat") { call(path, eager) { fs -> asked { fs.stat(relOf(path)) } } }.also { remember(path, it) }
     }
 
-    /** Opens the file at [path]; opened for an [Asker] ([askingAs]), its reads are that asker's from any thread. */
-    fun open(path: String): RemoteInput = Timing.span("share open") {
-        call(path) { fs ->
+    /**
+     * Opens the file at [path], when [eager] even while its share counts as unreachable; opened
+     * for an [Asker] ([askingAs]), its reads are that asker's from any thread.
+     */
+    fun open(path: String, eager: Boolean = false): RemoteInput = Timing.span("share open") {
+        call(path, eager) { fs ->
             val by = asker.get()
             val id = idOf(path)!!
             val input = Measured(id, asked(by) { fs.open(relOf(path)) })
@@ -503,12 +506,24 @@ object Remotes {
         }
     }
 
-    /** Renames or moves [from] to [to] on the same share; fails when anything is at [to]. */
-    fun rename(from: String, to: String) {
+    /** Sets when the file at [path] was modified ([RemoteFs.setModified]). */
+    fun setModified(path: String, time: Long) {
+        try {
+            Timing.span("share time") { call(path) { it.setModified(relOf(path), time) } }
+        } finally {
+            changedAt(path)
+        }
+    }
+
+    /**
+     * Renames or moves [from] to [to] on the same share; fails when anything is at [to]. When
+     * [eager], tried even while the share counts as unreachable.
+     */
+    fun rename(from: String, to: String, eager: Boolean = false) {
         require(idOf(from) != null && idOf(from) == idOf(to)) { "Not on one share: $from, $to" }
         require(!isRoot(from) && !isRoot(to)) { "Not renaming a share" }
         try {
-            Timing.span("share rename") { call(from) { it.rename(relOf(from), relOf(to)) } }
+            Timing.span("share rename") { call(from, eager) { it.rename(relOf(from), relOf(to)) } }
         } finally {
             changedAt(from)
             changedAt(to)

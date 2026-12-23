@@ -140,13 +140,12 @@ object Spreads {
         }
 
         /**
-         * The covers wrapped around the book, front and back in one image: the wide pages of a
-         * cover block, or a wide first page the next number follows, that are as large as two
-         * pages ([Page.twoPages]). None in a [landscape] book.
+         * The covers wrapped around the book, front and back in one image: the pages of a cover
+         * block that are as large as two pages ([Page.twoPages]). None in a [landscape] book.
          */
         fun wraparounds(): Set<Int> = if (landscape) emptySet() else pages.indices.filterTo(HashSet()) { i ->
             val p = pages[i]
-            p.twoPages && (p.kind == Kind.FRONT_COVER || p.kind == Kind.VARIANT_COVER || i == 0 && p.kind == Kind.WIDE)
+            p.twoPages && (p.kind == Kind.FRONT_COVER || p.kind == Kind.VARIANT_COVER)
         }
     }
 

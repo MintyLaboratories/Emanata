@@ -367,8 +367,15 @@ class SpreadsHintsTest {
     @Test
     fun aCoverAsLargeAsTwoPagesIsAWraparound() {
         assertEquals(setOf("000"), book(*numbers(0..8)).wraparounds("000" to twoPages))
-        assertEquals(setOf("001"), book(*numbers(1..8)).wraparounds("001" to twoPages))
         assertEquals(setOf("000a", "000c"), block.wraparounds("000a" to twoPages, "000c" to twoPages))
+        // Called a cover, numbered or not.
+        for (paths in listOf(book(*numbers(1..8)), book("a", "b", "c", "d", "e"), listOf("A opening.jpg") + book(*numbers(1..8)))) {
+            val sizes = paths.map { portrait }.toMutableList<IntArray?>().also { it[0] = twoPages }
+            val marks = listOf(Mark(Cover.FRONT, spread = true))
+            assertEquals(setOf(0), Spreads.classify(paths, sizes, marks).wraparounds())
+            assertEquals("not called one", emptySet<Int>(), Spreads.classify(paths, sizes).wraparounds())
+            assertEquals("a double page of the story", emptySet<Int>(), Spreads.classify(paths, sizes, listOf(spread)).wraparounds())
+        }
     }
 
     @Test

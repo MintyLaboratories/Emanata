@@ -128,7 +128,7 @@ Three advanced settings (Settings → Reader), for paged reading:
 | --- | --- | --- |
 | **Inserted pages (like 156b)** | Show alone | *Pair like other pages* counts them, so the pages after them move on by one. *Hide* leaves out those whose number has a page of its own (`156` beside `156b`), unless the picture runs on into a neighbor. |
 | **Pair variant covers** | Off | Two-page reading shows variant covers two at a time. The first cover stays alone. |
-| **Wraparound covers: front only** | Off | A cover as large as two pages, front and back in one image, shows only its front: the right half, or the left one read right to left. Paging left or right only. |
+| **Wraparound covers: front only** | Off | A cover as large as two pages, front and back in one image, shows only its front: the right half, or the left one read right to left. Only pages numbered 0, named or marked as covers, or lettered like variants (`001a`). Paging left or right only. |
 
 - Hidden inserted pages still count in page numbers of two-page reading, and show in the page grid. Continuous reading shows them.
 

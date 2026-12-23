@@ -6,6 +6,9 @@ import android.graphics.Color
 import android.graphics.drawable.BitmapDrawable
 import android.widget.FrameLayout
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import minty.emanata.reader.Avif
 import minty.emanata.reader.AvifCodec
 import minty.emanata.reader.Decoders
@@ -25,6 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 /** A layered AVIF page's first layer standing in while the page decodes ([Decoders.standingIn]). */
 @RunWith(RobolectricTestRunner::class)
@@ -41,10 +45,16 @@ class PageAdapterStandInTest {
     /** A 1200 x 1800 layered file whose full image renders only after [release]. */
     private class StalledCodec(private val inner: AvifCodec) : AvifCodec by inner {
         val release = CountDownLatch(1)
+
+        /** Open once the full image is asked for: the first layer was handed over or dropped by then. */
+        val stalled = CountDownLatch(1)
         val renders = AtomicInteger()
 
         override fun render(handle: Long, bitmap: Bitmap, sample: Int, threads: Int) {
-            if (renders.incrementAndGet() == 2) release.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            if (renders.incrementAndGet() == 2) {
+                stalled.countDown()
+                release.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            }
             inner.render(handle, bitmap, sample, threads)
         }
     }
@@ -97,6 +107,28 @@ class PageAdapterStandInTest {
         idleUntil("the full page shown") { shown(holder) == full }
         assertEquals(full, shown(holder))
         assertTrue(holder.images[0].drawable is BitmapDrawable)
+        adapter.release()
+    }
+
+    /** The decode gets past its first layer before the bind that asked for it goes on. */
+    @Test
+    fun firstLayerShowsWhenTheDecodeOutrunsTheBind() {
+        val codec = stalled()
+        val adapter = adapter(AvifSource(1))
+        adapter.decodeQueue = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                Dispatchers.IO.dispatch(context, block)
+                assertTrue(codec.stalled.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS))
+            }
+        }
+        val holder = adapter.onCreateViewHolder(FrameLayout(context), 0)
+        adapter.onBindViewHolder(holder, 0)
+
+        idleUntil("the first layer shown") { shown(holder) != null }
+        assertEquals(layer, shown(holder))
+
+        codec.release.countDown()
+        idleUntil("the full page shown") { shown(holder) == full }
         adapter.release()
     }
 

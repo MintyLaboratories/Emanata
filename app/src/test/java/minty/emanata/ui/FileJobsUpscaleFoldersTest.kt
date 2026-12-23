@@ -282,6 +282,22 @@ class FileJobsUpscaleFoldersTest {
     }
 
     @Test
+    fun inPlaceAFolderWithAnImageThatFailsStaysBesideItsBook() {
+        val dir = folder("Short", 3)
+        val before = contents(dir)
+        val image = ref(File(dir, "1.png"))
+        library.setFavorite(image, true)
+        ai.becomes = { if (it.contentEquals(FakeUpscaler.png(2))) Upscaled.Failed(Fallback.FAILED) else null }
+        val outcome = upscale(folders = listOf(dir), inPlace = true) as FileWork.Outcome.Done
+        val out = File(tmp.root, "Short.cbz")
+        assertEquals(listOf("1.jxl", "2.png", "3.jxl"), names(out))
+        assertEquals(mapOf(out.name to listOf("2.png")), outcome.summary!!.broken)
+        assertEquals(before, contents(dir))
+        assertTrue(outcome.gone.isEmpty())
+        assertTrue("its images keep what they had", library.isFavorite(image.id) && library.isFavorite(bookId(out)))
+    }
+
+    @Test
     fun aFolderReadMeanwhileIsWaitedFor() {
         val dir = folder("Read", 2)
         val image = File(dir, "1.png").absolutePath

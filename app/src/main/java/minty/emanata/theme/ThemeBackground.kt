@@ -113,6 +113,9 @@ data class ThemeBackground(
     companion object {
         const val DEFAULT_OPACITY = 25
 
+        /** The opacity an image taking [background]'s place takes over; null where it would not show. */
+        fun shownOpacity(background: ThemeBackground?): Int? = background?.opacity?.takeIf { it > 0 }
+
         /** The background in [json], out-of-range values bounded and unknown ones defaulted; null without an image it knows. */
         fun of(json: JSONObject?): ThemeBackground? {
             val image = json?.optString("image")?.let(BackgroundImage::of) ?: return null

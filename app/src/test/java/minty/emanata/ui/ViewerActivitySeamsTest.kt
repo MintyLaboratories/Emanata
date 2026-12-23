@@ -78,7 +78,10 @@ class ViewerActivitySeamsTest {
      * a [solid] archive is read in order only, its page sizes learned as pages load. JPEG pages, or [png]
      * ones, whose sides are read only from the reader's decodes.
      */
-    private fun book(count: Int, first: Int, solid: Boolean = false, png: Boolean = solid): File {
+    private fun book(count: Int, first: Int, solid: Boolean = false, png: Boolean = solid): File =
+        File(dir, if (solid) "Tale 001.cbr" else "Tale 001.cbz").apply { writeBytes(books.getOrPut(listOf(count, first, solid, png)) { made(count, first, solid, png).readBytes() }) }
+
+    private fun made(count: Int, first: Int, solid: Boolean, png: Boolean): File {
         val art = SyntheticArt.art(width * 2, height, seed = 77)
         val pages = (0 until count).map { i ->
             when (i) {
@@ -91,6 +94,11 @@ class ViewerActivitySeamsTest {
         val entries = pages.mapIndexed { i, p -> Fixtures.entry("Tale 001-%03d.$ext".format(i), encoded(p, png)) }.toTypedArray()
         if (solid) return File(dir, "Tale 001.cbr").apply { writeBytes(Fixtures.rar5Bytes(*entries, solid = true)) }
         return Fixtures.zip(File(dir, "Tale 001.cbz"), *entries)
+    }
+
+    private companion object {
+        /** The books' bytes, each made once: drawing and encoding its pages takes longer than reading them. */
+        val books = HashMap<List<Any>, ByteArray>()
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()

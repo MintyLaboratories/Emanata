@@ -5,24 +5,41 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Looper
+import android.view.View
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import minty.emanata.R
+import minty.emanata.catalog.BookPages
 import minty.emanata.catalog.CatalogBook
+import minty.emanata.catalog.CatalogEntry
 import minty.emanata.catalog.CatalogFolder
 import minty.emanata.catalog.CatalogShare
 import minty.emanata.catalog.Closed
 import minty.emanata.catalog.FakeArchive
+import minty.emanata.catalog.FakeCatalog
+import minty.emanata.catalog.FakeOpds
+import minty.emanata.catalog.FeedPage
 import minty.emanata.catalog.Follows
+import minty.emanata.catalog.OpdsCatalog
 import minty.emanata.data.BookIds
+import minty.emanata.data.BookRef
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.ResumeMode
 import minty.emanata.net.FakeWeb
+import minty.emanata.net.RemoteFile
 import minty.emanata.net.Remotes
 import minty.emanata.reader.Fixtures
+import minty.emanata.testing.Waits
 import minty.emanata.testing.idleUntil
+import okhttp3.mockwebserver.MockResponse
+import okio.Buffer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -36,6 +53,8 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.random.Random
 
 /** Books of an online catalog in the reader: what opening one asks the server for, and what follows it. */
@@ -125,6 +144,79 @@ class ViewerActivityCatalogTest {
         }
         assertEquals(listOf("B.pdf", "A.pdf", "C.pdf"), chaptersOf(Follows.AS_LISTED))
         assertEquals(listOf("A.pdf"), chaptersOf(Follows.NOTHING))
+    }
+
+    /** Serves in place of the Archive a server whose list `f` holds `One.cbz`, read page by page, and goes on at `/opds/more`; the path of the book. */
+    private fun oneOfMany(server: FakeOpds): String {
+        share.close()
+        val catalog = server.catalog()
+        share = CatalogShare(catalog, tmp.newFolder())
+        Remotes.onMainThread = { Looper.getMainLooper().thread === Thread.currentThread() }
+        for (i in 0 until 6) web.on("books.example", "/p/$i") { MockResponse().setBody(Buffer().write(noise(i))) }
+        server.feed("", "Books", server.place("All", "/all"))
+        server.feed("/all", "All", server.place("Series", "/series"))
+        server.feed("/series", "Series", server.book("urn:1", "One", server.stream("/p/{pageNumber}", 6, "image/png")), links = """<link rel="next" type="application/atom+xml" href="/opds/more"/>""")
+        val folder = runBlocking(Dispatchers.IO) {
+            Remotes.catalog(CatalogShare.ID) { fs ->
+                fun inside(page: FeedPage) = fs.page((page.entries.single() as CatalogEntry.Place).ref)
+                inside(inside(fs.page(OpdsCatalog.FIRST)))
+            }
+        }.folder!!
+        return CatalogShare.path(folder.key, "One.cbz")
+    }
+
+    @Test
+    fun aListSlowToGoOnHoldsNothingUp() {
+        val server = FakeOpds(web)
+        val path = oneOfMany(server)
+        val answer = CountDownLatch(1)
+        web.on("books.example", "/opds/more") {
+            answer.await(Waits.LIVENESS_MS, TimeUnit.MILLISECONDS)
+            MockResponse().setBody(server.document("Series", server.book("urn:2", "Two", server.stream("/p/{pageNumber}", 6, "image/png"))))
+        }
+        val screen = launch(path)
+        idleUntil("the book open and its list asked for") { history() != null && web.asked.any { it.path == "/opds/more" } }
+        assertEquals(listOf("One.cbz"), screen.get().chapterNames())
+        val next = screen.get().findViewById<View>(R.id.btn_next_chapter)
+        assertFalse(next.isEnabled)
+        answer.countDown()
+        idleUntil("the next chapter known") { screen.get().chapterNames().size == 2 }
+        assertEquals(listOf("One.cbz", "Two.cbz"), screen.get().chapterNames())
+        assertTrue(next.isEnabled)
+        screen.pause().stop().destroy()
+    }
+
+    @Test
+    fun whatWasKeptWhileTheFileWasRefusedFollowsToItsOwnId() {
+        val pages = Array(3) { "p_%04d.png".format(it) to noise(it) }
+        for (i in 0 until 3) web.on("books.example", "/p/$i") { MockResponse().setBody(Buffer().write(noise(i))) }
+        web.status("books.example", "/a.cbz", 403)
+        fun url(path: String) = web.https("books.example", path).toString()
+        val path = CatalogShare.path("f", "a.cbz")
+        share.close()
+        share = CatalogShare(FakeCatalog(web), tmp.newFolder())
+        Remotes.onMainThread = { Looper.getMainLooper().thread === Thread.currentThread() }
+        share.store.put(CatalogFolder("f", "F", listOf(CatalogBook("a.cbz", "A", "a", url("/a.cbz"), pages = BookPages.Each(url("/p/") + "{pageNumber}", "png", 3))), Follows.NOTHING))
+        fun read(page: Int = -1, shown: () -> Boolean) {
+            val screen = launch(path, page)
+            idleUntil("the book open", done = shown)
+            screen.pause().stop().destroy()
+        }
+        read(page = 1) { history() != null }
+        val standIn = history()!!.id
+        assertEquals(BookIds.standIn(Remotes.file(path) as RemoteFile), standIn)
+        Library(context).setFavorite(BookRef(standIn, path), true)
+        val before = history()!!.time
+        // The right to download was given since.
+        web.file("books.example", "/a.cbz", Fixtures.zipBytes(*pages))
+        Remotes.retry(CatalogShare.ID)
+        read { history()?.let { it.id != standIn || it.time > before } == true }
+        val now = history()!!
+        assertNotEquals(standIn, now.id)
+        assertEquals("it opens where it was left", 1, now.page)
+        assertEquals(1, Library(context).history().size)
+        assertTrue(Library(context).isFavorite(now.id))
+        assertFalse(Library(context).hasData(standIn))
     }
 
     @Test

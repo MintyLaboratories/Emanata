@@ -99,6 +99,26 @@ class HexSwatchViewTest {
     }
 
     @Test
+    fun ofTwoSwatchesOfOneColorTheOneTappedIsMarked() {
+        val white = index(HexLayout.Kind.GRAY, 0)
+        assertEquals(view.layout.cells[centerIndex].color, view.layout.cells[white].color)
+        for (i in listOf(white, centerIndex, white)) {
+            tap(view.centerOf(i).first, view.centerOf(i).second)
+            assertEquals(i, view.selectedIndex)
+            assertTrue(view.accessibilityNodeProvider!!.createAccessibilityNodeInfo(i)!!.isSelected)
+        }
+        val state = SparseArray<Parcelable>()
+        view.saveHierarchyState(state)
+        val again = HexSwatchView(context).apply { id = view.id }
+        again.restoreHierarchyState(state)
+        assertEquals(white, again.selectedIndex)
+        // Set by other means, a color marks the first swatch of it.
+        view.color = PickerColors.pack(1, 2, 3)
+        view.color = PickerColors.pack(255, 255, 255)
+        assertEquals(centerIndex, view.selectedIndex)
+    }
+
+    @Test
     fun aTapInTheGapPicksTheNearerSwatchAndOutsidePicksNothing() {
         val (x, y) = view.centerOf(centerIndex)
         // Just left of the shared edge with the right neighbor, in the drawn gap.

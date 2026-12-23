@@ -2,6 +2,7 @@ package minty.emanata.ui.colorpicker
 
 import android.app.Dialog
 import android.content.DialogInterface
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -12,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
+import androidx.core.view.isVisible
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager
@@ -19,6 +21,7 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
+import minty.emanata.theme.Oklab
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -65,6 +68,7 @@ class ColorPickerDialog : DialogFragment() {
         hex = form.findViewById(R.id.color_picker_hex)
         contrastText = form.findViewById(R.id.color_picker_contrast)
         tone = form.findViewById(R.id.color_picker_tone)
+        form.findViewById<View>(R.id.color_picker_tone_keys).isVisible = resources.configuration.keyboard == Configuration.KEYBOARD_QWERTY
         hueStrip = form.findViewById(R.id.color_picker_hue)
         arrange(form)
 
@@ -222,10 +226,9 @@ class ColorPickerDialog : DialogFragment() {
         val low = ratio < PickerColors.AA_TEXT
         contrastText.text = getString(if (low) R.string.color_picker_contrast_low else R.string.color_picker_contrast, shown)
         contrastText.setTextColor(
-            MaterialColors.getColor(
-                contrastText,
-                if (low) R.attr.colorAiLoadModerate else com.google.android.material.R.attr.colorOnSurfaceVariant
-            )
+            // Amber as deep or pale as text needs to read on the dialog.
+            if (low) Oklab.apart(MaterialColors.getColor(contrastText, R.attr.colorAiLoadModerate), swatches.backdrop, PickerColors.AA_TEXT)
+            else MaterialColors.getColor(contrastText, com.google.android.material.R.attr.colorOnSurfaceVariant)
         )
         contrastText.visibility = View.VISIBLE
     }
@@ -270,8 +273,8 @@ class ColorPickerDialog : DialogFragment() {
          * [fragmentManager]'s listener for [requestKey]: read it with [picked]. [offered] are
          * recent and theme colors shown in a row of their own (none: no row); [contrastWith],
          * when given, is the color the picked one goes with, and a badge shows their contrast,
-         * amber and marked "low" below 4.5:1. An open picker is replaced. Nothing happens once
-         * [fragmentManager] has saved its state.
+         * amber and marked "low" below 4.5:1. An open picker is replaced, sending a cancel first.
+         * False, with nothing opened, once [fragmentManager] has saved its state.
          */
         @JvmStatic
         @JvmOverloads
@@ -282,9 +285,12 @@ class ColorPickerDialog : DialogFragment() {
             title: CharSequence,
             offered: IntArray = IntArray(0),
             contrastWith: Int? = null
-        ) {
-            if (fragmentManager.isStateSaved) return
-            (fragmentManager.findFragmentByTag(TAG) as? DialogFragment)?.dismiss()
+        ): Boolean {
+            if (fragmentManager.isStateSaved) return false
+            (fragmentManager.findFragmentByTag(TAG) as? ColorPickerDialog)?.run {
+                send(null)
+                dismiss()
+            }
             ColorPickerDialog().apply {
                 arguments = bundleOf(
                     ARG_KEY to requestKey,
@@ -293,6 +299,7 @@ class ColorPickerDialog : DialogFragment() {
                     ARG_OFFERED to offered
                 ).also { b -> contrastWith?.let { b.putInt(ARG_CONTRAST, PickerColors.opaque(it)) } }
             }.show(fragmentManager, TAG)
+            return true
         }
 
         /** The opaque color a picker's [result] carries, or null when it was canceled. */

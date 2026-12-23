@@ -71,6 +71,13 @@ object ModelMemory {
     fun weights(measured: Long, file: Long, gpu: Boolean): Long =
         measured.coerceIn(if (gpu) file / 2 else file, max(file, 1L) * MAX_WEIGHT_GROWTH)
 
+    /** The most [of] ever gives on this device, all its memory free. */
+    fun most(context: Context): Long {
+        val info = ActivityManager.MemoryInfo()
+        (context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+        return budget(info.totalMem, info.totalMem)
+    }
+
     /** The budget on this device now. */
     fun of(context: Context): Long {
         val info = ActivityManager.MemoryInfo()

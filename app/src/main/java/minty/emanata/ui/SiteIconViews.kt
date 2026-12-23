@@ -55,7 +55,8 @@ object SiteIconViews {
      * network rules allow, DuckDuckGo's service only when [ddg]; [arrived] runs on the main thread
      * after each icon that came, also one another caller was already loading, while [scope] is
      * active. A load runs in its first caller's scope and stops between requests once that scope is
-     * canceled; then it starts again in the scope of a caller still waiting, if any.
+     * canceled; then it starts again in the scope of a caller still waiting, if any. A kept icon
+     * shows at once; one due again ([SiteIcons.wanted]) is then fetched for the lists drawn later.
      */
     fun load(context: Context, scope: CoroutineScope, sites: List<SearchSite>, ddg: Boolean, arrived: () -> Unit) {
         val dir = dir(context)
@@ -76,22 +77,18 @@ object SiteIconViews {
     private fun start(dir: File, origin: String, by: Waiter) {
         loading.add(origin)
         by.scope.launch {
-            val bitmap = withContext(AppDispatchers.io) {
-                val kept = SiteIcons.kept(dir, origin)
-                kept?.let(::decode)
-                    ?: run {
-                        // A kept icon that no longer decodes is fetched again.
-                        if (kept != null) SiteIcons.drop(dir, origin)
-                        val may = { isActive && mayFetch() }
-                        var fetched: Bitmap? = null
-                        if (may() && SiteIcons.wanted(dir, origin, by.ddg)) SiteIcons.fetch(dir, origin, by.ddg, { bytes -> decode(bytes)?.also { fetched = it } != null }, may)
-                        fetched
-                    }
+            val kept = withContext(AppDispatchers.io) {
+                // A kept icon that no longer decodes is fetched again.
+                SiteIcons.kept(dir, origin)?.let { bytes -> decode(bytes) ?: null.also { SiteIcons.drop(dir, origin) } }
             }
-            if (bitmap != null) {
-                bitmaps[origin] = bitmap
-                synchronized(waiting) { waiting.remove(origin) }?.forEach { if (it.scope.isActive) it.arrived() }
+            if (kept != null) came(origin, kept)
+            val fetched = withContext(AppDispatchers.io) {
+                val may = { isActive && mayFetch() }
+                var found: Bitmap? = null
+                if (may() && SiteIcons.wanted(dir, origin, by.ddg)) SiteIcons.fetch(dir, origin, by.ddg, { bytes -> decode(bytes)?.also { found = it } != null }, may)
+                found
             }
+            if (fetched != null) came(origin, fetched)
         }.invokeOnCompletion { cause ->
             val next = synchronized(waiting) {
                 val active = waiting[origin]?.filter { it.scope.isActive }.takeIf { cause is CancellationException }
@@ -99,6 +96,12 @@ object SiteIconViews {
             }
             if (next != null) start(dir, origin, next) else loading.remove(origin)
         }
+    }
+
+    /** Shows [bitmap] as [origin]'s icon from now on, and tells who waits for it. */
+    private fun came(origin: String, bitmap: Bitmap) {
+        bitmaps[origin] = bitmap
+        synchronized(waiting) { waiting.remove(origin) }?.forEach { if (it.scope.isActive) it.arrived() }
     }
 
     /** True while a fetch nobody asked for may use the network. */

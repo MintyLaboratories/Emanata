@@ -57,12 +57,12 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
 
     fun get(id: String): Share? = all().firstOrNull { it.id == id }
 
-    /** Adds [share], or replaces the one with its id in place. What is kept of a catalog's books goes when it moves to another host. */
+    /** Adds [share], or replaces the one with its id in place. What is kept of a catalog's books goes when it becomes another one ([another]). */
     fun put(share: Share) {
         synchronized(LOCK) {
             val list = all().toMutableList()
             val at = list.indexOfFirst { it.id == share.id }
-            if (at >= 0 && list[at].path is OpdsAddress && list[at].path.host != share.path.host) {
+            if (at >= 0 && another(list[at].path, share.path)) {
                 dropBooks(share.id)
                 // Another server's books may have the same paths.
                 BookIds.removed(Remotes.rootOf(share.id))
@@ -71,6 +71,17 @@ class ShareStore(context: Context, private val box: SecretBox = defaultBox) {
             write(list)
         }
         Remotes.changed(share.id)
+    }
+
+    /**
+     * True when OPDS catalog [now] is not [was] at a new address: on another host, or by another scheme
+     * or port with another first feed, as of two servers on one host. A server that only moved to
+     * HTTPS or another port keeps its feed's path, and one giving a new key its scheme and port.
+     */
+    private fun another(was: ShareAddress, now: ShareAddress): Boolean {
+        if (was !is OpdsAddress) return false
+        if (now !is OpdsAddress || !was.host.equals(now.host, ignoreCase = true)) return true
+        return ShareForm.serverOf(was) != ShareForm.serverOf(now) && was.feed != null && now.feed != null && was.feed != now.feed
     }
 
     fun remove(id: String) {

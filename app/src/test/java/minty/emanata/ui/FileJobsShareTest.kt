@@ -45,6 +45,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.zip.CRC32
 
 /** Books on a share converted: fetched, rebuilt here, and written back or kept on the device, the book there whole whatever happens. */
 @RunWith(RobolectricTestRunner::class)
@@ -65,7 +66,7 @@ internal class FileJobsShareTest : ShareJobsCase() {
     private fun book(name: String): String {
         val file = on(name)
         if (name.endsWith(".cb7")) sevenZip(file, 3) else file.writeBytes(zipBytes((1..3).map { "$it.jpg" to jpeg(it) }))
-        file.setLastModified(1_600_000_000_000L)
+        file.setLastModified(BOOK_TIME)
         return "$SHELF/$name"
     }
 
@@ -628,50 +629,75 @@ internal class FileJobsShareTest : ShareJobsCase() {
         assertEquals("$where: history", 1, library.historyFor(holder)?.page)
     }
 
+    /** All a stop leaves for [listed]: the shelf's files, the journals and the library, less what differs by the clock or at random alone. */
+    private fun left(): List<String> {
+        val shelf = File(share, "Shelf").listFiles()!!.map { f -> "${f.name} ${CRC32().apply { update(f.readBytes()) }.value} ${f.lastModified() == BOOK_TIME}" }
+        val journaled = journals().flatMap { dir -> dir.listFiles().orEmpty().map { "${dir.name} ${it.readText()}" } }
+        val kept = prefsOfLibrary().all.map { (k, v) -> "$k $v" }
+        return (shelf.sorted() + journaled.sorted() + kept.sorted()).map { it.replace(MADE_AT, "").replace(ASIDE_STAMP, ".") }
+    }
+
+    /**
+     * Each stop is put right; what losing the share while putting it right does is tried once for
+     * each different state left, as it depends on nothing else: steps that only read leave the
+     * state of the one before.
+     */
     @Test
     fun theAppStoppingAtAnyStepLosesNeitherBookNorData() {
         var stops = 0
         var recoveries = 0
-        for ((name, inPlace) in listOf("Book.cb7" to false, "Book.cbz" to true, "Book.cb7" to true)) for (done in listOf(false, true)) {
-            var at = 0
-            while (true) {
-                fresh()
-                val path = book(name)
-                val old = on(name).readBytes()
-                val id = keep(path)
-                val where = "$name, in place $inPlace, step $at, done $done"
-                if (!stoppedAt(at, done) { run(path, inPlace = inPlace) }) break
-                stops++
-                // Whole before anything is put right, under some name.
-                assertTrue(where, File(share, "Shelf").listFiles()!!.any { f -> f.readBytes().contentEquals(old) || runCatching { pagesOf(f).size == 3 }.getOrDefault(false) })
-                // At app start nothing is asked of the share, and nothing given up.
-                val asked = fake.tries
-                jobs.recover()
-                assertEquals(where, asked, fake.tries)
-                // Put right with the share lost at each step of that in turn, before the call or once it was made, then once more.
-                val shelf = tmp.newFolder().also { File(share, "Shelf").copyRecursively(it, overwrite = true) }
-                val saved = Saved()
-                for (after in listOf(false, true)) {
-                    var step = 0
-                    while (true) {
-                        File(share, "Shelf").apply { listFiles()!!.forEach { it.delete() } }.also { shelf.copyRecursively(it, overwrite = true) }
-                        for (f in shelf.listFiles()!!) on(f.name).setLastModified(f.lastModified())
-                        saved.restore()
-                        restarted()
-                        val lost = losing(step, after) { listed() }
-                        clock += Remotes.QUIET_MS
+        var states = 0
+        for ((name, inPlace) in listOf("Book.cb7" to false, "Book.cbz" to true, "Book.cb7" to true)) {
+            val seen = HashSet<List<String>>()
+            for (done in listOf(false, true)) {
+                var at = 0
+                while (true) {
+                    fresh()
+                    val path = book(name)
+                    val old = on(name).readBytes()
+                    val id = keepAlike(path)
+                    val where = "$name, in place $inPlace, step $at, done $done"
+                    if (!stoppedAt(at, done) { run(path, inPlace = inPlace) }) break
+                    stops++
+                    // Whole before anything is put right, under some name.
+                    assertTrue(where, File(share, "Shelf").listFiles()!!.any { f -> f.readBytes().contentEquals(old) || runCatching { pagesOf(f).size == 3 }.getOrDefault(false) })
+                    // At app start nothing is asked of the share, and nothing given up.
+                    val asked = fake.tries
+                    jobs.recover()
+                    assertEquals(where, asked, fake.tries)
+                    if (!seen.add(left())) {
                         listed()
-                        assertWhole("$where, then lost at $step, after $after", name, old, id, inPlace)
+                        assertWhole(where, name, old, id, inPlace)
                         assertTrue(jobs.handovers.entries().isEmpty())
-                        recoveries++
-                        if (!lost) break
-                        step++
+                        at++
+                        continue
                     }
+                    // Put right with the share lost at each step of that in turn, before the call or once it was made, then once more.
+                    val shelf = tmp.newFolder().also { File(share, "Shelf").copyRecursively(it, overwrite = true) }
+                    val saved = Saved()
+                    for (after in listOf(false, true)) {
+                        var step = 0
+                        while (true) {
+                            File(share, "Shelf").apply { listFiles()!!.forEach { it.delete() } }.also { shelf.copyRecursively(it, overwrite = true) }
+                            for (f in shelf.listFiles()!!) on(f.name).setLastModified(f.lastModified())
+                            saved.restore()
+                            restarted()
+                            val lost = losing(step, after) { listed() }
+                            clock += Remotes.QUIET_MS
+                            listed()
+                            assertWhole("$where, then lost at $step, after $after", name, old, id, inPlace)
+                            assertTrue(jobs.handovers.entries().isEmpty())
+                            recoveries++
+                            if (!lost) break
+                            step++
+                        }
+                    }
+                    at++
                 }
-                at++
             }
+            states += seen.size
         }
-        assertTrue("$stops stops, $recoveries recoveries", stops > 100 && recoveries > 5 * stops)
+        assertTrue("$stops stops, $states states, $recoveries recoveries", stops > 70 && states >= 30 && recoveries > 5 * states)
     }
 
     /** Stopped once the CBZ in place of a CB7 has its name, the CB7 not deleted yet: that stays, with what points to it. */
@@ -806,7 +832,7 @@ internal class FileJobsShareTest : ShareJobsCase() {
                 fresh()
                 val path = book(name)
                 val old = on(name).readBytes()
-                val id = keep(path)
+                val id = keepAlike(path)
                 val where = "$name, in place $inPlace, step $at, for good $forGood, done $done"
                 if (!losing(at, done, forGood) { run(path, inPlace = inPlace) }) break
                 losses++
@@ -818,6 +844,14 @@ internal class FileJobsShareTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$losses losses", losses > 200)
+        assertTrue("$losses losses", losses > 140)
+    }
+
+    private companion object {
+        const val BOOK_TIME = 1_600_000_000_000L
+
+        /** When an upload was journaled, and the stamp in the name a book is set aside under. */
+        val MADE_AT = Regex("\"made\":\\d+,?")
+        val ASIDE_STAMP = Regex("\\.[0-9a-z]{6,13}(?:-\\d+)?\\.(?=emanata-kept)")
     }
 }

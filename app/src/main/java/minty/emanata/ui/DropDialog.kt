@@ -169,12 +169,12 @@ internal object DropDialog {
 
     /**
      * True for [path] when Drop may delete it, from the reader or the library: a book file on a
-     * share still added and below its top, or on the device under one of [roots], not a root
+     * share still added and below its top, not in an online catalog, or on the device under one of [roots], not a root
      * itself, and outside the app's own folders. Blocking.
      */
     fun mayDelete(context: Context, path: String, roots: List<StorageRoot>): Boolean {
         if (!Formats.isOpenable(File(path).name)) return false
-        if (Remotes.isRemote(path)) return Remotes.relOf(path).isNotEmpty() && !Remotes.isOrphan(path)
+        if (Remotes.isRemote(path)) return Remotes.relOf(path).isNotEmpty() && !Remotes.isOrphan(path) && !Remotes.isCatalog(path)
         val f = File(path)
         if (!f.isFile || roots.any { it.path == path } || StorageRoot.of(path, roots) == null) return false
         val real = runCatching { f.canonicalPath }.getOrNull() ?: return false

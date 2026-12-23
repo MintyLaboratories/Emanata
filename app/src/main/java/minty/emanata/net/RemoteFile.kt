@@ -54,7 +54,11 @@ class RemoteFile(
         return maxOf(stat.size, stat.about).takeIf { it >= 0 } ?: runCatching { Remotes.open(where).use { it.length } }.getOrDefault(0)
     }
 
-    /** The bytes the file takes to fetch as known now, if only as listed, else as asked for ([bytesToFetch]); 0 when nothing tells, and for a folder. Blocking. */
+    /**
+     * The bytes the file takes to fetch, for the question asked on a metered connection: its size
+     * as known now, if only as listed, else as asked for ([bytesToFetch]); 0 when nothing tells,
+     * and for a folder. Blocking.
+     */
     fun weight(): Long {
         val stat = stat()
         if (stat?.isDirectory == true) return 0

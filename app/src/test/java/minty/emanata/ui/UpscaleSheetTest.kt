@@ -326,7 +326,7 @@ class UpscaleSheetTest {
     }
 
     @Test
-    fun inPlaceIsSharedAndFoldersSayWhatBecomesOfThem() {
+    fun inPlaceIsOffEachTimeAndFoldersSayWhatBecomesOfThem() {
         install(two)
         val dir = File(tmp.root, "Loose").apply { mkdirs() }
         File(dir, "1.png").writeBytes(FakeUpscaler.png(1, 100, 150))
@@ -335,15 +335,20 @@ class UpscaleSheetTest {
         assertEquals("Loose", File(jobs.upscales.look(emptyList(), listOf(dir.absolutePath)).single().path).name)
         assertFalse("folders skip no hidden pages", dialog.shown(R.id.compact_skip_hidden))
         assertEquals(context.getString(R.string.upscale_in_place_folder_hint), dialog.text(R.id.compact_in_place_hint))
-        assertTrue(dialog.findViewById<MaterialSwitch>(R.id.compact_in_place)!!.isChecked)
-        dialog.findViewById<MaterialSwitch>(R.id.compact_in_place)!!.isChecked = false
+        assertFalse("as last left for Compact, whose pages can be got back", dialog.findViewById<MaterialSwitch>(R.id.compact_in_place)!!.isChecked)
         dialog.go.performClick()
         assertFalse(choice!!.inPlace)
-        assertFalse(prefs.compactInPlace)
+        assertTrue("Compact's own stays", prefs.compactInPlace)
         assertEquals("what it read goes with it", 1, choice!!.with.books.single().pages!!.size)
+        prefs.compactInPlace = false
         val both = sheet(listOf(zip("B.cbz", 100 to 150)), listOf(dir))
         assertTrue(both.shown(R.id.compact_skip_hidden))
         assertTrue(both.text(R.id.compact_in_place_hint)!!.startsWith(context.getString(R.string.compact_in_place_hint)))
+        both.findViewById<MaterialSwitch>(R.id.compact_in_place)!!.isChecked = true
+        idleUntil("the button") { both.go.isEnabled }
+        both.go.performClick()
+        assertTrue(choice!!.inPlace)
+        assertFalse(prefs.compactInPlace)
     }
 
     // ------------------------------------------------------------------ models not here

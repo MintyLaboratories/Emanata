@@ -147,6 +147,32 @@ class ReaderSurroundTest {
     }
 
     @Test
+    fun theNightFilterDimsTheImageInTheStripsAsAroundThePages() {
+        val viewer = launch()
+        viewer.image!!.drawn()
+        val root = viewer.root
+        val strip = 40
+        // Below a bar, as with fullscreen off.
+        fun window(): Bitmap {
+            idle()
+            root.layout(root.left, strip, root.right, strip + root.height)
+            return Bitmap.createBitmap(root.width, strip + root.height, Bitmap.Config.ARGB_8888).also { viewer.window.decorView.draw(Canvas(it)) }
+        }
+        val plain = window()
+        prefs.nightFilter = true
+        val night = window()
+        for ((where, y) in listOf("the strip" to strip / 2, "beside the page" to strip + root.height * 3 / 4)) {
+            // 40 % black, once.
+            val (was, now) = listOf(plain, night).map { Color.red(it.getPixel(3, y)) + Color.green(it.getPixel(3, y)) + Color.blue(it.getPixel(3, y)) }
+            assertTrue("$where shows something: $was", was > 30)
+            assertEquals(where, was * 0.6, now.toDouble(), 4.0)
+        }
+        assertTrue("the image stays", viewer.image != null)
+        prefs.nightFilter = false
+        assertEquals("undimmed again", plain.getPixel(3, strip / 2), window().getPixel(3, strip / 2))
+    }
+
+    @Test
     @Suppress("DEPRECATION")
     fun anotherChoiceLetsTheImageGo() {
         prefs.surround = Surround.BLACK

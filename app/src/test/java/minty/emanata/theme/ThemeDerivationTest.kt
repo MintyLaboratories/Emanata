@@ -115,12 +115,24 @@ class ThemeDerivationTest {
         // Light grays and tints, some at the lightness floor (L 0.80); dark ones, some at the ceiling (L 0.35).
         val light = listOf(0xC0C0C8, 0xD8D0C0, 0xBDBDBD, 0xC4BFB0, 0xFFFFFF, 0xF0E8FF)
         val dark = listOf(0x505060, 0x3A3A3A, 0x404850, 0x000000, 0x202830)
-        val found = light.flatMap { shortfalls("light #%06X".format(it), ThemeDerivation.derive(copy.with(dark = false, ThemeKey.NEUTRAL, it))) } +
-            dark.flatMap { shortfalls("dark #%06X".format(it), ThemeDerivation.derive(copy.with(dark = true, ThemeKey.NEUTRAL, it))) }
-        assertEquals(emptyList<String>(), found)
-        // Nothing of Infinity's is kept by hand then, in either mode.
-        val edited = copy.with(dark = false, ThemeKey.NEUTRAL, 0xC0C0C8)
-        assertTrue(edited.light!!.fixed.isEmpty() && edited.dark!!.fixed.isEmpty())
+        val both = light.flatMap { l -> dark.map { d -> copy.with(dark = false, ThemeKey.NEUTRAL, l).with(dark = true, ThemeKey.NEUTRAL, d) } }
+        assertEquals(emptyList<String>(), both.flatMap { shortfalls("light and dark", ThemeDerivation.derive(it)) })
+        // Nothing of Infinity's is kept by hand then.
+        assertTrue(both.all { it.light!!.fixed.isEmpty() && it.dark!!.fixed.isEmpty() })
+    }
+
+    @Test
+    fun aNeutralChangedInOneModeLeavesTheOtherAsItWas() {
+        val copy = ThemePresets.infinity(context).copy(id = "c", builtIn = false)
+        val shipped = ThemeResources.shipped(context)
+        val light = ThemeDerivation.derive(copy.with(dark = false, ThemeKey.NEUTRAL, 0xF0E8FF))
+        assertEquals(shipped.dark, light.dark)
+        assertNotEquals(shipped.light.getValue(ThemeRole.SURFACE), light.light.getValue(ThemeRole.SURFACE))
+        assertTrue(shortfalls("light", light).none { "light light" in it })
+        // The reader's accent alone is shared: dark mode's.
+        val dark = ThemeDerivation.derive(copy.with(dark = true, ThemeKey.NEUTRAL, 0x202830))
+        assertEquals(shipped.light - ThemeRole.READER_ACCENT, dark.light - ThemeRole.READER_ACCENT)
+        assertTrue(shortfalls("dark", dark).none { "dark dark" in it })
     }
 
     @Test

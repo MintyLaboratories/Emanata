@@ -930,14 +930,16 @@ class TileTuningTest {
 
     @Test
     fun eachCountedPageIsKeptAndAProcessDeathAtAnyStepGoesOnFromThere() {
+        // One session, what it has kept copied after each page: what a process ending there leaves.
+        val alive = tmp.newFolder()
+        val s = open(runtime(), tuning(alive))
         for (cut in 0..exploration.size) {
-            val dir = tmp.newFolder()
-            val s = open(runtime(), tuning(dir))
-            repeat(cut) { page(s, ::pageMs) }
+            if (cut > 0) page(s, ::pageMs)
             // Each counted page is kept as it is heard: two per size explored so far, none for the page after a switch.
             val counted = exploration.take(cut).withIndex().count { (i, size) -> i > 0 && exploration[i - 1] == size }
-            assertEquals("after $cut pages", counted, kept(dir).pages.values.sumOf { it.size })
+            assertEquals("after $cut pages", counted, kept(alive).pages.values.sumOf { it.size })
             // The app ends; the next open goes on: the page after it runs while the clock ramps, then pages count.
+            val dir = tmp.newFolder().also { alive.copyRecursively(it, overwrite = true) }
             val again = open(runtime(), tuning(dir))
             var n = 0
             while (kept(dir).size == 0 && n++ < 20) page(again, ::pageMs)
@@ -1440,13 +1442,16 @@ class TileTuningTest {
 
     // ------------------------------------------------------------------ pages run through the engine
 
+    /** A gray page small enough to run fast, of 9 tiles or more in sizes up to 256 px: past the [TileTiming.PACED_TILES] and the first a pace takes. */
+    private fun smallPage() = Bitmap.createBitmap(500, 700, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF808080.toInt()) }
+
     @Test
     fun pagesRunInTheSizeExploredAndACanceledOrHeldPageBehavesAsBefore() {
         val dir = tmp.newFolder()
         val runtime = runtime(gpuMs = { w -> pageMs(w) })
         val s = open(runtime, tuning(dir))
         val model = runtime.opened.last() as Clocked
-        val src = Bitmap.createBitmap(1000, 1500, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF808080.toInt()) }
+        val src = smallPage()
         fun run(canceled: () -> Boolean = { false }, hold: () -> Boolean = { false }): Int {
             val from = model.widths.size
             TileEngine.run(s, src, canceled = canceled, clock = { now[0] }, hold = hold).also { r ->
@@ -1474,10 +1479,10 @@ class TileTuningTest {
         val dir = tmp.newFolder()
         var slow = false
         val fresh = { runtime(gpuMs = { w -> if (slow) 200 else pageMs(w) }) }
-        val src = Bitmap.createBitmap(1000, 1500, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF808080.toInt()) }
+        val src = smallPage()
         // A page shrunk as it is made: tiles at wider margins, each tile's time with its resample.
         fun run(s: Session, shrunk: Boolean): RunStats =
-            TileEngine.run(s, src, clock = { now[0] }, shrinkTo = if (shrunk) intArrayOf(1000, 1500) else null).let { r -> r.bitmap?.recycle(); s.heard(r.stats); r.stats }
+            TileEngine.run(s, src, clock = { now[0] }, shrinkTo = if (shrunk) intArrayOf(src.width, src.height) else null).let { r -> r.bitmap?.recycle(); s.heard(r.stats); r.stats }
         val s = open(fresh(), tuning(dir))
         repeat(2) { run(s, false) }
         assertEquals(mapOf(192 to pp(60L)), kept(dir).pages)

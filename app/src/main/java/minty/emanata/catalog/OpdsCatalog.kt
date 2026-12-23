@@ -40,6 +40,10 @@ class OpdsCatalog(
 
     private val veil = Veil(secrets)
 
+    /** Where the first feed was found last, after redirects; null before it was read. */
+    @Volatile
+    private var foundAt: HttpUrl? = null
+
     /** Where to search, a template of an address or the address of a description giving one; null while no feed named it. */
     @Volatile
     private var searchAt: OpdsLink? = null
@@ -75,13 +79,18 @@ class OpdsCatalog(
     private fun read(address: HttpUrl): Pair<OpdsFeed, HttpUrl> {
         val (feed, at) = web.read(address, Opds.MAX_FEED_BYTES, ACCEPT) { body -> parse(body.input) to body.url }
         val base = feed.base?.let(at::resolve) ?: at
+        if (address == first) foundAt = at
         // Another server its links led to does not get to say where this catalog is searched.
-        if (web.isHome(web.atHome(at))) feed.links.firstOrNull { it.isRel("search") }?.let { link ->
+        if (isOwn(at)) feed.links.firstOrNull { it.isRel("search") }?.let { link ->
             // Kept as an address of its own: later feeds may be elsewhere.
             UriTemplate.resolve(base, link.href)?.let { if (searchAt?.href != it) { searchAt = link.copy(href = it); searchTemplate = null } }
         }
         return feed to base
     }
+
+    /** True for an address on the catalog's own server: the one entered, or the one that leads to for its first feed. */
+    private fun isOwn(at: HttpUrl): Boolean =
+        web.isHome(web.atHome(at)) || foundAt?.let { it.scheme == at.scheme && it.host == at.host && it.port == at.port } == true
 
     private fun parse(input: InputStream): OpdsFeed {
         val buffered = BufferedInputStream(input)

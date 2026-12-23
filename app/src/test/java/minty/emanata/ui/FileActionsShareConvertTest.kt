@@ -33,6 +33,7 @@ import minty.emanata.net.FakeWeb
 import minty.emanata.net.Metered
 import minty.emanata.net.MeteredStart
 import minty.emanata.net.RemoteCache
+import minty.emanata.net.RemoteFs
 import minty.emanata.net.Remotes
 import minty.emanata.net.ShareStore
 import minty.emanata.reader.ComicInfo
@@ -251,6 +252,26 @@ class FileActionsShareConvertTest {
         sheet("/net/s1/Book.cbr").go()
         settle()
         assertTrue(File(shared, "Book.cbz").isFile)
+    }
+
+    @Test
+    fun askWeighsABookListedWithoutASizeToo() {
+        metered(true)
+        prefs.meteredWarnMb = 1
+        java.io.RandomAccessFile(File(shared, "Told.cbr"), "rw").use { it.setLength(1_300_000) }
+        val fake = FakeRemoteFs(shared)
+        Remotes.serve({ store.all() }) {
+            object : RemoteFs by fake {
+                override fun stat(path: String) = fake.stat(path)?.copy(size = -1, about = if (path == "Book.cbr") 2_000_000 else -1)
+            }
+        }
+        for ((name, bytes) in listOf("Book.cbr" to 2_000_000L, "Told.cbr" to 1_300_000L)) {
+            sheet("/net/s1/$name").go()
+            idleUntil("asked about $name") { !actions.busy && shown() != null }
+            assertEquals(context.getString(R.string.convert_large_msg, Formatter.formatShortFileSize(context, bytes)), shown()!!.findViewById<TextView>(android.R.id.message)!!.text.toString())
+            shown()!!.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+            idle()
+        }
     }
 
     @Test

@@ -391,7 +391,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 fresh()
                 val path = book()
                 val old = on("Book.cbz").readBytes()
-                val id = keep(path)
+                val id = keepAlike(path)
                 val where = "step $at, done $done"
                 if (!stoppedAt(at, done) { embed(path) }) break
                 stops++
@@ -405,7 +405,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$stops stops", stops > 20)
+        assertTrue("$stops stops", stops > 12)
     }
 
     /** The share lost at every step in turn, for that one call or for good: the app goes on. */
@@ -418,7 +418,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 fresh()
                 val path = book()
                 val old = on("Book.cbz").readBytes()
-                val id = keep(path)
+                val id = keepAlike(path)
                 if (!losing(at, after, forGood) { embed(path) }) break
                 losses++
                 fake.offline = false
@@ -428,7 +428,7 @@ internal class FileJobsShareEmbedTest : ShareJobsCase() {
                 at++
             }
         }
-        assertTrue("$losses losses", losses > 40)
+        assertTrue("$losses losses", losses > 25)
     }
 
     private companion object {

@@ -109,21 +109,23 @@ object SelectionActions {
 
     /**
      * The bar for [entries]: Bookmarks list bookmarks, so they offer no Move, Copy or Rename,
-     * and Delete takes the bookmarks away; elsewhere items that can be [changeable] are moved,
-     * copied, deleted and renamed (one at a time), and those [shareable] shared.
+     * and Delete takes the bookmarks away; elsewhere [changeable] items are moved, deleted and
+     * renamed (one at a time), [copyable] ones copied, and those [shareable] shared.
      */
     fun bar(
         bookmarks: Boolean,
         entries: List<BookEntry>,
         changeable: (BookEntry) -> Boolean,
         shareable: (BookEntry) -> Boolean,
-        more: List<MoreAction>
+        more: List<MoreAction>,
+        copyable: (BookEntry) -> Boolean = changeable
     ): BarState {
         val shown = if (bookmarks) setOf(Bar.DELETE, Bar.SHARE, Bar.FAVORITE, Bar.MORE) else Bar.entries.toSet()
         val enabled = HashSet<Bar>()
         if (entries.isNotEmpty()) {
             val change = entries.all(changeable)
-            if (change && !bookmarks) enabled += setOf(Bar.MOVE, Bar.COPY, Bar.DELETE)
+            if (change && !bookmarks) enabled += setOf(Bar.MOVE, Bar.DELETE)
+            if (!bookmarks && entries.all(copyable)) enabled += Bar.COPY
             if (change && !bookmarks && entries.size == 1) enabled += Bar.RENAME
             if (bookmarks) enabled += Bar.DELETE
             if (entries.all(shareable)) enabled += Bar.SHARE

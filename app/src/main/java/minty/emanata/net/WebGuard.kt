@@ -10,8 +10,12 @@ import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
 import java.net.UnknownHostException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Where requests to servers nobody vouches for may go: search sites ([SiteIcons]) and online
@@ -28,12 +32,16 @@ object WebGuard {
      * a request whose connection got there anyway is not sent ([PublicRoute]). With [ownName] the
      * site's own name is exempt: the user entered it, and it may resolve into their network.
      * Through a system proxy neither check applies: the app connects to the proxy, which reaches the site.
+     * Any proxy picked, for a redirect's or a link's host too, may be in the user's network.
      */
     fun guarded(client: OkHttpClient, site: HttpUrl, ownName: Boolean = true): OkHttpClient =
         client.newBuilder().followRedirects(false).followSslRedirects(false).apply {
             if (!ownNetwork(site.host)) {
                 val own = setOfNotNull(site.host.takeIf { ownName })
-                dns(PublicOnly(client.dns, own + proxyHosts(client, site)))
+                val proxies = ProxyNames(client.proxySelector)
+                client.proxy?.let(proxies::add)
+                proxySelector(proxies)
+                dns(PublicOnly(client.dns, own, proxies))
                 addNetworkInterceptor(PublicRoute(own))
             }
         }.build()
@@ -122,15 +130,37 @@ object WebGuard {
         return InetAddress.getByAddress(bytes)
     }
 
-    /** True for an address in the user's own network: loopback, private, link-local, carrier-grade NAT, unique local. */
+    /**
+     * True for an address in the user's own network: loopback, private, link-local, carrier-grade
+     * NAT, unique local, the reserved 240/4 with broadcast, or an IPv6 one carrying such an IPv4
+     * address ([carried]). 198.18/15 is not: VPN apps give public names addresses there.
+     */
     private fun isOwnAddress(address: InetAddress): Boolean {
         if (address.isLoopbackAddress || address.isSiteLocalAddress || address.isLinkLocalAddress || address.isAnyLocalAddress || address.isMulticastAddress) return true
         val b = address.address
         return when (b.size) {
-            4 -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64
-            16 -> (b[0].toInt() and 0xfe) == 0xfc
+            4 -> (b[0].toInt() and 0xff) == 100 && (b[1].toInt() and 0xc0) == 64 || (b[0].toInt() and 0xf0) == 0xf0
+            16 -> (b[0].toInt() and 0xfe) == 0xfc || carried(b)?.let(::isOwnAddress) == true
             else -> false
         }
+    }
+
+    private val NAT64 = byteArrayOf(0, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 0, 0, 0, 0, 0, 0, 0)
+
+    /** The first bytes of the NAT64 prefixes a network picks for itself (64:ff9b:1::/48). */
+    private val LOCAL_NAT64 = byteArrayOf(0, 0x64, 0xff.toByte(), 0x9b.toByte(), 0, 1)
+
+    /**
+     * The IPv4 address the IPv6 address [b] leads to through a gateway: NAT64 (64:ff9b::/96, or a
+     * /96 in 64:ff9b:1::/48) or 6to4 (2002::/16); null for any other. A shorter local NAT64 prefix
+     * puts it elsewhere and ends in zeros: 0.0.0.0 then, as where it is cannot be told.
+     */
+    private fun carried(b: ByteArray): InetAddress? = when {
+        NAT64.indices.all { b[it] == NAT64[it] } -> InetAddress.getByAddress(b.copyOfRange(12, 16))
+        LOCAL_NAT64.indices.all { b[it] == LOCAL_NAT64[it] } ->
+            InetAddress.getByAddress(if ((13..15).all { b[it].toInt() == 0 }) ByteArray(4) else b.copyOfRange(12, 16))
+        b[0].toInt() == 0x20 && b[1].toInt() == 0x02 -> InetAddress.getByAddress(b.copyOfRange(2, 6))
+        else -> null
     }
 
     /** [isOwnAddress]; tests, whose every name reaches a local server, stand in their own. */
@@ -147,17 +177,17 @@ object WebGuard {
     private class OwnNetworkRoute(host: String) : IOException("$host connected into the user's own network"), IntoOwnNetwork
 
     /**
-     * Name lookups for a public site's fetch through [inner]: any host but [exempt] (the site's own
-     * name, which the user chose, and the proxies the app connects to) loses the addresses in the
+     * Name lookups for a public site's fetch through [inner]: any host but those in [own] (the site's
+     * name, which the user chose) and the [proxies] the app connects to loses the addresses in the
      * user's network ([ownAddress]), so a public name that resolves there (DNS rebinding) is never
      * asked. IP addresses are not looked up: [PublicRoute] checks them.
      */
-    private class PublicOnly(private val inner: Dns, exempt: Set<String>) : Dns {
-        private val exempt = exempt.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
+    private class PublicOnly(private val inner: Dns, own: Set<String>, private val proxies: ProxyNames) : Dns {
+        private val own = own.mapTo(HashSet()) { it.lowercase(Locale.ROOT) }
 
         override fun lookup(hostname: String): List<InetAddress> {
             val all = inner.lookup(hostname)
-            if (hostname.lowercase(Locale.ROOT) in exempt) return all
+            if (hostname.lowercase(Locale.ROOT) in own || hostname in proxies) return all
             return all.filterNot(ownAddress).ifEmpty { throw OwnNetworkName(hostname) }
         }
     }
@@ -181,8 +211,18 @@ object WebGuard {
         }
     }
 
-    /** The hosts of the proxies [client] uses for [url]. */
-    private fun proxyHosts(client: OkHttpClient, url: HttpUrl): List<String> =
-        (client.proxy?.let(::listOf) ?: runCatching { client.proxySelector.select(url.toUri()) }.getOrNull().orEmpty())
-            .mapNotNull { (it.address() as? InetSocketAddress)?.hostString }
+    /** Picks proxies as [inner] does, noting each one's host before the app looks it up. */
+    private class ProxyNames(private val inner: ProxySelector) : ProxySelector() {
+        private val hosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        fun add(proxy: Proxy) {
+            (proxy.address() as? InetSocketAddress)?.let { hosts += it.hostString.lowercase(Locale.ROOT) }
+        }
+
+        operator fun contains(host: String): Boolean = host.lowercase(Locale.ROOT) in hosts
+
+        override fun select(uri: URI?): List<Proxy>? = inner.select(uri)?.onEach(::add)
+
+        override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = inner.connectFailed(uri, address, error)
+    }
 }

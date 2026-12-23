@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import minty.emanata.R
+import minty.emanata.ai.ReaderAi
 import minty.emanata.ui.ListActivity
 import minty.emanata.ui.TimeText
 
@@ -30,7 +31,7 @@ import minty.emanata.ui.TimeText
  * with the app in the background or the screen off: a foreground service (data sync)
  * showing the progress of the one under way, its time left when known, and how many wait,
  * with Cancel while canceling can stop it, and a partial wake lock that lapses after
- * [WAKE_MS] without progress. An operation waiting by itself says why in place of its time
+ * [WAKE_MS] without progress, or [PAGE_WAKE_MS] while pages are upscaled. An operation waiting by itself says why in place of its time
  * left, and keeps the device awake or lets it sleep ([FileWork.Pause.awake]). Stops as the last one ends.
  */
 class FileWorkService : Service() {
@@ -84,9 +85,10 @@ class FileWorkService : Service() {
         getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(operations))
     }
 
-    /** Keeps the device awake for [WAKE_MS] more, or all through a pause that asks for it; lets it sleep in any other. */
+    /** Keeps the device awake for [WAKE_MS] more ([PAGE_WAKE_MS] for Upscale), or all through a pause that asks for it; lets it sleep in any other. */
     private fun hold(operations: List<FileWork.Status>) {
-        val pause = operations.firstOrNull { it.running }?.paused
+        val running = operations.firstOrNull { it.running }
+        val pause = running?.paused
         if (pause?.awake != true) {
             awake?.cancel()
             awake = null
@@ -98,15 +100,15 @@ class FileWorkService : Service() {
                 }
             }
         }
-        if (pause == null || pause.awake) hold() else wake?.takeIf { it.isHeld }?.release()
+        if (pause == null || pause.awake) hold(if (running?.kind == FileWork.Kind.UPSCALE) PAGE_WAKE_MS else WAKE_MS) else wake?.takeIf { it.isHeld }?.release()
     }
 
-    private fun hold() {
+    private fun hold(ms: Long = WAKE_MS) {
         val lock = wake ?: getSystemService(PowerManager::class.java)
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, WAKE_TAG)
             ?.apply { setReferenceCounted(false) }
             ?.also { wake = it }
-        lock?.acquire(WAKE_MS)
+        lock?.acquire(ms)
     }
 
     private fun finish() {
@@ -213,6 +215,9 @@ class FileWorkService : Service() {
         /** How long the device stays awake after the last progress: a stalled operation lets it sleep. */
         const val WAKE_MS = 10 * 60_000L
 
+        /** The same for Upscale, which tells of a page only once it is finished: the longest its models may take on one, and the encoder. */
+        const val PAGE_WAKE_MS = ReaderAi.WHOLE_PAGE_MS + WAKE_MS
+
         /** How often the notification shows progress. */
         private const val UPDATE_MS = 1_000L
         private const val PROGRESS_STEPS = 1000
@@ -240,6 +245,7 @@ class FileWorkService : Service() {
             FileWork.Pause.BOOK_OPEN -> R.string.op_paused_book
             FileWork.Pause.MODEL -> R.string.op_paused_model
             FileWork.Pause.MEMORY -> R.string.op_paused_memory
+            FileWork.Pause.CALIBRATION -> R.string.op_paused_calibration
         }
 
         /** Starts the service for the operation just queued; ignored where Android refuses it. */

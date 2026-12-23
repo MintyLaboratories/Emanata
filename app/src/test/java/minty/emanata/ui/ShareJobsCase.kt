@@ -94,7 +94,7 @@ internal abstract class ShareJobsCase {
         for (dir in journals()) dir.deleteRecursively()
         library = Library(context)
         prefs = Prefs(context)
-        prefs.outputLocation = output.path
+        if (prefs.outputLocation != output.path) prefs.outputLocation = output.path
         File(output, OutputLocation.FOLDER).deleteRecursively()
         share = tmp.newFolder()
         File(share, "Shelf").mkdirs()
@@ -152,6 +152,33 @@ internal abstract class ShareJobsCase {
         return ref.id
     }
 
+    /** What [keep] left in the library for each book, by its ID. */
+    private val alike = HashMap<BookId, Map<String, *>>()
+
+    /** As [keep] in a library just emptied, written at once for a book it was called with before. */
+    protected fun keepAlike(path: String): BookId {
+        val id = idOf(path)
+        val kept = alike[id] ?: return keep(path).also { alike[id] = HashMap(prefsOfLibrary().all) }
+        put(kept)
+        library = Library(context)
+        jobs = newJobs()
+        return id
+    }
+
+    /** Leaves the library holding [kept] alone. */
+    private fun put(kept: Map<String, *>) {
+        val edit = prefsOfLibrary().edit().clear()
+        for ((k, v) in kept) when (v) {
+            is String -> edit.putString(k, v)
+            is Int -> edit.putInt(k, v)
+            is Long -> edit.putLong(k, v)
+            is Boolean -> edit.putBoolean(k, v)
+            is Float -> edit.putFloat(k, v)
+            is Set<*> -> edit.putStringSet(k, v.filterIsInstance<String>().toSet())
+        }
+        edit.commit()
+    }
+
     protected fun assertKeptFor(id: BookId, path: String) {
         assertTrue(library.isFavorite(id))
         assertEquals(setOf(2), library.hiddenPages(id))
@@ -179,28 +206,19 @@ internal abstract class ShareJobsCase {
                 dir.deleteRecursively()
                 copy.copyRecursively(dir, overwrite = true)
             }
-            val edit = prefsOfLibrary().edit().clear()
-            for ((k, v) in kept) when (v) {
-                is String -> edit.putString(k, v)
-                is Int -> edit.putInt(k, v)
-                is Long -> edit.putLong(k, v)
-                is Boolean -> edit.putBoolean(k, v)
-                is Float -> edit.putFloat(k, v)
-                is Set<*> -> edit.putStringSet(k, v.filterIsInstance<String>().toSet())
-            }
-            edit.commit()
+            put(kept)
         }
     }
 
     protected fun prefsOfLibrary(): SharedPreferences = context.getSharedPreferences("library", Context.MODE_PRIVATE)
 
-    /** Runs [block], the app stopping at step [at] of the share, before it or once it was made ([done]); false when [block] ended first. */
+    /** Runs [block], the app stopping at step [at] of the share, before it or, for those that change it, once it was made ([done]); false when [block] ended first. */
     protected fun stoppedAt(at: Int, done: Boolean, block: () -> Unit): Boolean {
         var n = 0
         var saved: Saved? = null
-        fake.step = { _, after ->
+        fake.step = { what, after ->
             if (saved != null) throw Stopped()
-            if (after == done && n++ == at) {
+            if (after == done && (!done || FakeRemoteFs.changes(what)) && n++ == at) {
                 saved = Saved()
                 throw Stopped()
             }
@@ -229,12 +247,12 @@ internal abstract class ShareJobsCase {
         jobs.recoverOn("s1")
     }
 
-    /** Runs [block] with the share lost at its call [at], before it or once it was made ([after]), for that call or [forGood]; false when [block] made fewer. */
+    /** Runs [block] with the share lost at its call [at], before it or, for those that change it, once it was made ([after]), for that call or [forGood]; false when [block] made fewer. */
     protected fun losing(at: Int, after: Boolean, forGood: Boolean = false, block: () -> Unit): Boolean {
         var n = 0
         var lost = false
-        fake.step = { _, done ->
-            if (done == after && n++ == at) {
+        fake.step = { what, done ->
+            if (done == after && (!after || FakeRemoteFs.changes(what)) && n++ == at) {
                 lost = true
                 fake.offline = forGood
                 throw RemoteException(RemoteException.Reason.UNREACHABLE, "lost")

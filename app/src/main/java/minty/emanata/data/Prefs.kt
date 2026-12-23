@@ -789,6 +789,11 @@ class Prefs(context: Context) {
         get() = ShareChoice(ui.getBoolean("share_title", true), ui.getBoolean("share_cover", true), ui.getBoolean("share_file", false))
         set(v) = ui.edit().putBoolean("share_title", v.title).putBoolean("share_cover", v.cover).putBoolean("share_file", v.file).apply()
 
+    /** The colors picked last for themes, the newest first; the last [RECENT_COLORS] are kept. */
+    var recentColors: List<Int>
+        get() = ui.getString("recent_colors", null).orEmpty().split(',').mapNotNull { it.toIntOrNull() }
+        set(v) = ui.edit().putString("recent_colors", v.distinct().take(RECENT_COLORS).joinToString(",")).apply()
+
     /** True once the first file operation asked to show notifications (Android 13+). */
     var askedNotifications: Boolean
         get() = ui.getBoolean("asked_notifications", false)
@@ -860,6 +865,9 @@ class Prefs(context: Context) {
         const val TAB_HISTORY = "history"
         const val TAB_BOOKMARKS = "bookmarks"
         val TABS = listOf(TAB_BROWSE, TAB_FAVORITES, TAB_HISTORY, TAB_BOOKMARKS)
+
+        /** How many picked colors [recentColors] holds. */
+        const val RECENT_COLORS = 8
 
         /** The widest page gap, in dp. */
         const val PAGE_SPACING_MAX = 48

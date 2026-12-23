@@ -457,7 +457,7 @@ Pack and Pack compacted fetch a folder's files from its share, pack them on the 
 - How long it takes ([Time estimates](#time-estimates)), the new size, and how many pages won't be enlarged. The pages' headers are read for these while the sheet is open.
 - It can't be confirmed while a book has no model that enlarges, or when no page would be enlarged.
 - **Quality** (60 to 99, 90 at first) and **Effort** (3 to 9, 7 at first) of the JPEG XL pages: with Keep it simple off, or once they are not as at first. Remembered.
-- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets.
+- [In place](#in-place), Skip hidden pages and Embed metadata, as in the other Convert sheets. In place is off each time, whatever it was left at for the others: enlarged pages can't be turned back.
 - Models not downloaded, with the 2x or fallback model the pages need, are asked for as it is confirmed. The job is queued once each is here or downloading, and waits for them.
 
 ### Folders of images
@@ -489,7 +489,12 @@ The new pages show the same pictures as the old ones, only larger, so what the r
 These stay byte for byte, and are counted and listed at the end:
 
 - pages whose result would pass 32 megapixels, unless the same network's 2x fits or the fallback setting names another way ([Output over 32 MP](ai-engine.md#output-over-32-mp)). With no fallback, that is every page over about 8.4 megapixels.
-- animated pages, pages with transparency, and pages that don't decode.
+- animated pages, pages with transparency, and pages that don't decode;
+- pages the models or the encoder fail on twice, the models opened anew in between, after 15 s where memory ran out. They are listed apart.
+
+After such a failure a small plain page goes through the same models and encoder. Made, the page alone is at fault and the book goes on. Not made, nothing else would be either: the book gets no new file, so none comes out half enlarged.
+
+A book with failed pages is made beside the original, `Book (upscaled).cbz`, also with In place: the original (or the folder) stays for another try. Its finished pages are kept too, so with the same models only the failed ones are made again.
 
 A book none of whose pages is enlarged gets no new file, also with *Skip hidden pages*.
 
@@ -497,6 +502,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 
 - The original is only replaced, in place, once the new file is written whole and checked.
 - Finished pages are kept in the app's cache (`UpscaledPages`) until their book is in place. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
+- What ended a book's work is told in a dialog that stays, with the name of each book given up. The run may have taken hours.
 - When Android or a crash ends the app during a run, the run is back in the queue at the next opening, and goes on at its first unfinished page (`UpscaleRuns`).
   - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place.
   - A book or folder changed, moved or deleted since is left out, and said. So is one whose model was deleted.
@@ -506,7 +512,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 - They are found by the page's own bytes, the models' files and the settings. A changed page or model is made anew. A damaged file is never used.
 - A location that takes no new file is refused before any page is made.
 - Pages not taken up again for a week are deleted at the app's start. **Clear cache** deletes them too, except while a job runs.
-- A model that fails twice on one page ends the book's turn, so no book comes out half enlarged. So does a model that is not downloaded, and a finished page that can't be stored, as when the device is full.
+- Models or an encoder that no longer work ([Pages not enlarged](#pages-not-enlarged)) end the book's turn. So does a model that is not downloaded, and a finished page that can't be stored, as when the device is full.
 
 ### Pauses
 
@@ -514,12 +520,14 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 | --- | --- |
 | The device is hot | It has cooled: 15 s at least, doubling to 2 min while no page finishes in between |
 | Battery saver pauses AI | Battery saver is off |
-| The reader's AI works | It has needed no model for 15 s |
+| The reader's AI works | It has needed no model for 15 s, or longer where it keeps cutting pages short ([Whole books](ai-engine.md#whole-books)) |
+| This device is measured (calibration) | The measuring ends. The page under way is dropped, so it can |
 | The book is open in the reader | It is closed. Only the last step waits: the pages are made while it is read |
 | A model is downloading | It is here |
-| Too little memory is free | 15 s later, twice at most |
+| Too little memory is free | A model opens: tried after 15 s, doubling to 2 min. One that needs more than the device ever gives a model fails instead |
 
-- The device stays awake for heat, the reader's AI, a download and memory. It may sleep for battery saver and an open book.
+- The device stays awake for heat, the reader's AI, a calibration, a download and memory. It may sleep for battery saver and an open book.
+- A page tells nothing until it is finished, so the device stays awake for up to 70 min on one: the hour it may take, and 10 min as for other operations.
 - Other operations wait behind it meanwhile. Cancel works in every pause.
 - In place, a book that changed since its pages were read is left as it is. One moved or deleted meanwhile gets no new file.
 
@@ -534,7 +542,7 @@ Compact, Make compatible, Repack as CBZ and Upscale write their new file the sam
 
 ### In place
 
-**In place** is one switch shared by these actions, off by default and remembered.
+**In place** is one switch shared by these actions, off by default and remembered. [Upscale](#the-sheet) has its own, off each time.
 
 | In place | Where the new file goes |
 | --- | --- |

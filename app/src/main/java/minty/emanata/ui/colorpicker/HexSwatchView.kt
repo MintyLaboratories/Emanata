@@ -36,6 +36,7 @@ class HexSwatchView @JvmOverloads constructor(context: Context, attrs: Attribute
     var layout: HexLayout = HexLayout.COARSE
         set(v) {
             field = v
+            pickedIndex = -1
             requestLayout()
             invalidate()
             access.invalidateRoot()
@@ -47,6 +48,7 @@ class HexSwatchView @JvmOverloads constructor(context: Context, attrs: Attribute
             val c = PickerColors.opaque(v)
             if (field == c) return
             field = c
+            pickedIndex = -1
             invalidate()
             access.invalidateRoot()
         }
@@ -64,8 +66,11 @@ class HexSwatchView @JvmOverloads constructor(context: Context, attrs: Attribute
     var minPitchDp = MIN_PITCH_DP
     var maxPitchDp = MAX_PITCH_DP
 
-    /** Index of the cell marked as picked, or -1 when no swatch holds [color]. */
-    val selectedIndex: Int get() = layout.indexOf(color)
+    /** The cell [pick] took [color] from; -1 for a color set otherwise. */
+    private var pickedIndex = -1
+
+    /** Index of the cell marked as picked: the one picked, else the first that holds [color]; -1 when none does. */
+    val selectedIndex: Int get() = if (pickedIndex >= 0) pickedIndex else layout.indexOf(color)
 
     private val access = Access()
     private val density = resources.displayMetrics.density
@@ -201,6 +206,9 @@ class HexSwatchView @JvmOverloads constructor(context: Context, attrs: Attribute
         val c = layout.cells.getOrNull(i)?.takeIf { it.pickable } ?: return
         val before = selectedIndex
         color = c.color
+        // Two swatches may be of one color, as the honeycomb's white and the grays'.
+        pickedIndex = i
+        invalidate()
         if (before >= 0) access.invalidateVirtualView(before)
         access.invalidateVirtualView(i)
         access.sendEventForVirtualView(i, AccessibilityEvent.TYPE_VIEW_CLICKED)
@@ -220,25 +228,32 @@ class HexSwatchView @JvmOverloads constructor(context: Context, attrs: Attribute
         invalidate()
     }
 
-    override fun onSaveInstanceState(): Parcelable = SavedState(super.onSaveInstanceState()).also { it.color = color }
+    override fun onSaveInstanceState(): Parcelable = SavedState(super.onSaveInstanceState()).also {
+        it.color = color
+        it.picked = pickedIndex
+    }
 
     override fun onRestoreInstanceState(state: Parcelable?) {
         if (state !is SavedState) return super.onRestoreInstanceState(state)
         super.onRestoreInstanceState(state.superState)
         color = state.color
+        if (layout.cells.getOrNull(state.picked)?.color == color) pickedIndex = state.picked
     }
 
     internal class SavedState : BaseSavedState {
         var color = 0
+        var picked = -1
 
         constructor(superState: Parcelable?) : super(superState)
         private constructor(source: Parcel) : super(source) {
             color = source.readInt()
+            picked = source.readInt()
         }
 
         override fun writeToParcel(out: Parcel, flags: Int) {
             super.writeToParcel(out, flags)
             out.writeInt(color)
+            out.writeInt(picked)
         }
 
         companion object {

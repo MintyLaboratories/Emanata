@@ -1290,6 +1290,23 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun aPageProcessedBeforeItsImageGetsItsDecodeShowsProcessed() {
+        val source = Source(1, plain)
+        val held = CountDownLatch(1).also { source.held[0] = it }
+        try {
+            // The page is processed as its decode's end is handled, ahead of the image waiting for that decode.
+            val (adapter, rv) = reader(preload = 0, enhancer = Enhancer(processed, InlineOnce()), source = source)
+            adapter.reading(0)
+            held.countDown()
+            idleUntil("page 0 shown") { shownBitmap(rv, 0) != null }
+            assertEquals(processed, colorAt(rv, 0))
+            adapter.release()
+        } finally {
+            held.countDown()
+        }
+    }
+
+    @Test
     fun aContinuousColumnProcessesThePageReadThenTheNext() {
         val adapter = PageAdapter(
             source = Source(4, plain), mode = PageAdapter.Mode.CONTINUOUS, onTap = { _, _ -> }, doubleTapZoom = false,

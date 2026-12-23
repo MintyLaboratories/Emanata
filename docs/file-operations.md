@@ -437,7 +437,7 @@ Losslessly compact, Make compatible and Repack as CBZ fetch a book from its shar
 | On | Beside the book on the share, or with In place in its place, as on the device |
 
 - The checkbox is off, saying why, for folders from other apps and for a share whose password must be entered again.
-- Before a book is fetched, an empty file is made, renamed and deleted in its folder, once per folder. A share that takes no changes or has no room for the book says so then. One that lets files be added but not deleted takes new files; In place is refused.
+- Before a book is fetched, an empty file is made, renamed and deleted in its folder, once per folder. A share that takes no changes or has no room for the book says so then. One that lets files be added but not deleted takes new files; In place is refused; the empty file stays there, hidden, and is used again.
 - In place gives the empty file a name as long as the one the old book is set aside under, and tries again for each longer name. A name too long for the share is known before the fetch.
 - The network cache's copy of a book is used when there is one, but not for In place: what replaces a book is made from the book as it is now.
 - The new file is [uploaded](locations.md#files-being-uploaded) under a hidden name, read back and compared before it gets its name. Only then is the old book deleted, and only while its size and time are as they were when it was fetched. Where a server gives renamed files a new time, the book's bytes decide.

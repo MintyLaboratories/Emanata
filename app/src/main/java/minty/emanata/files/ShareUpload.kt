@@ -80,7 +80,8 @@ class ShareUpload(
     }
 
     private fun probe(space: FileSpace, dir: String, name: String, renamed: String): Boolean {
-        val made = create(space, dir, name, UploadJournal.Content.EMPTY) { path -> space.create(path, ByteArray(0).inputStream(), 0, 0) }
+        val made = leftover(space, dir)
+            ?: create(space, dir, name, UploadJournal.Content.EMPTY) { path -> space.create(path, ByteArray(0).inputStream(), 0, 0) }
         var moved: UploadJournal.Entry? = null
         try {
             val second = claim(space, dir, renamed, UploadJournal.Content.EMPTY).also { moved = it }
@@ -93,7 +94,7 @@ class ShareUpload(
             } catch (e: IOException) {
                 val refused = e is ChangeRefused || e is RemoteException && e.reason == RemoteException.Reason.DENIED
                 if (!refused) throw e
-                // The empty file stays, hidden and in the journal: deleted if the share lets it later.
+                // The empty file stays, hidden and in the journal: used again, and deleted if the share lets it later.
                 release(second)
                 false
             }
@@ -102,6 +103,19 @@ class ShareUpload(
             moved?.let { putRight(space, it) }
             throw e
         }
+    }
+
+    /** The empty file an earlier [check] could not delete from [dir], claimed to try the share with again; null when there is none. */
+    private fun leftover(space: FileSpace, dir: String): UploadJournal.Entry? = journal.entries().firstOrNull { entry ->
+        if (entry.content.length != 0L || Transfer.parentOf(entry.part) != dir.trimEnd('/')) return@firstOrNull false
+        if (!synchronized(busy) { busy.add(entry.part) }) return@firstOrNull false
+        val there = try {
+            space.stat(entry.part)
+        } catch (e: Throwable) {
+            release(entry)
+            throw e
+        }
+        (there != null && !there.isDirectory && !there.isLink && there.size == 0L).also { if (!it) release(entry) }
     }
 
     /**

@@ -358,6 +358,39 @@ class ShareUploadTest {
         assertTrue(journal.entries().isEmpty())
     }
 
+    /** Job after job, each trying the share anew: the one empty file is used again. */
+    @Test
+    fun aShareThatDeletesNothingKeepsOneEmptyFileOnly() {
+        fake.refuses[Change.DELETE] = ChangeRefused.Why.READ_ONLY
+        for (name in listOf("Book.cbz", "Book.cbz", "Other.cbz", "Book.cbz")) for (replaces in listOf(false, true)) {
+            assertFalse(upload().check(SHELF, name, 7_000, replaces))
+            assertEquals(1, journal.entries().size)
+            assertEquals(3, names().size)
+            assertTrue(Transfer.nameOf(journal.entries().single().part) in names())
+        }
+        assertArrayEquals(old, bytes("Book.cbz"))
+        assertArrayEquals(own, bytes("~Own.cbz"))
+        // Turned read-only since, it says so.
+        fake.refuses[Change.RENAME] = ChangeRefused.Why.READ_ONLY
+        assertThrows(ChangeRefused::class.java) { upload().check(SHELF, "Book.cbz", 7_000) }
+        assertEquals(3, names().size)
+        fake.refuses.clear()
+        assertTrue(upload().check(SHELF, "Book.cbz", 7_000))
+        assertEquals(listOf("Book.cbz", "~Own.cbz"), names())
+        assertTrue(journal.entries().isEmpty())
+    }
+
+    /** A user's file by the empty one's name is never renamed. */
+    @Test
+    fun aFileInTheEmptyOnesPlaceIsLeftAlone() {
+        fake.refuses[Change.DELETE] = ChangeRefused.Why.READ_ONLY
+        upload().check(SHELF, "Book.cbz", 7_000)
+        val left = Transfer.nameOf(journal.entries().single().part)
+        File(share, "Shelf/$left").writeBytes(own)
+        upload().check(SHELF, "Book.cbz", 7_000)
+        assertArrayEquals(own, bytes(left))
+    }
+
     /** What sets a book aside needs a longer name than the book has: tried first, for every longer book. */
     @Test
     fun aNameTooLongToSetTheBookAsideIsKnownBeforehand() {

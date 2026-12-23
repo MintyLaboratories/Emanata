@@ -83,8 +83,9 @@ interface PageEnhancer {
 
     /**
      * True while the last page put off ([AiOutcome.Later]) was put off for something other than its
-     * chain's speed: battery saver, a model not downloaded yet or short of memory; false once a
-     * page's models run, or a page is put off for heat. Cheap; any thread.
+     * chain's speed: battery saver, a model not downloaded yet or short of memory, or heat while a
+     * job on a whole book is under way, whose doing it may be; false once a page's models run, or a
+     * page is put off for heat with no such job. Cheap; any thread.
      */
     fun heldBack(): Boolean = false
 
@@ -372,6 +373,14 @@ class ReaderAi internal constructor(
 
     override fun heldBack(): Boolean = putOffAside
 
+    /** The page is put off for heat or battery saver ([gate]); for heat it goes before a job's when it is tried again ([AiTurns.putOff]). */
+    private fun stopped(): AiOutcome {
+        val saver = saving()
+        putOffAside = saver || turns.job
+        if (!saver) turns.putOff()
+        return AiOutcome.Later
+    }
+
     private val _started = MutableStateFlow<Set<String>>(emptySet())
 
     /**
@@ -589,10 +598,7 @@ class ReaderAi internal constructor(
             }
             kept?.release()
         }
-        if (gate() != null) {
-            putOffAside = saving()
-            return AiOutcome.Later
-        }
+        if (gate() != null) return stopped()
         // The file's header, read once before any decode where a model needs it: the JPEG filter runs on JPEG pages
         // decoded at full size only, and models in levels run the level the file's quality calls for.
         val header = lazy { tablesOf(source, index) }
@@ -655,10 +661,7 @@ class ReaderAi internal constructor(
                 onModels()
                 val run = runSteps(Ready(chain, chainModels, runs, runSessions, tables), steps, readable, shownPlan, target, canceled, held, decodeMs, detailBytes, ::limitsFor)
                 val out = run.bitmap ?: return when (run.fallback) {
-                    Fallback.PAUSED -> {
-                        putOffAside = saving()
-                        AiOutcome.Later
-                    }
+                    Fallback.PAUSED -> stopped()
                     else -> AiOutcome.Skipped(run.fallback ?: Fallback.FAILED)
                 }
                 val shown = immutable(out)

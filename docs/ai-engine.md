@@ -141,7 +141,7 @@ Each item read (a page or a spread) can be a sample (`AiSample`, `PageAdapter`) 
 - at least one of its pages needs a model run under the chain read now: not read back from the processed-page cache, and not skipped as needing no model at its size, too large, translucent or failed (a page that ran out of time does count);
 - it stayed up at least 1.5 s;
 - it came by a turn to the next item: not the first after opening the book, a jump or a turn back, and not a sample already since the book was laid out or its chain changed;
-- nothing else held AI back while it was up: battery saver, a model downloading or short of memory, the reader hidden, pages made again after a relayout or a chain change. Heat does not: it counts as slowness.
+- nothing else held AI back while it was up: battery saver, a model downloading or short of memory, the reader hidden, pages made again after a relayout or a chain change. Heat does not: it counts as slowness, unless a [whole book](#whole-books) is being upscaled, whose doing it may be.
 
 The item finished when the processed version of each page that needed a run showed for more than 3 s before the reader turned away. An item whose pages were all processed when it came up finished however briefly it stayed.
 
@@ -251,6 +251,8 @@ The reader goes first (`AiTurns`):
 
 - When a page read needs models, the job's page stops within a tile and its models close before the reader's open. The page is made from its start later.
 - The job goes on once the reader has needed no model for 15 s. A page begun between two of the reader's would only be thrown away.
+- Each page thrown away all the same doubles that wait, up to 2 min, until one is finished. So a reader turning steadily leaves the device idle, not busy for nothing.
+- A page read that heat put off goes first too: the job waits until it was tried again, 2 min and 5 s at most, and so leaves the reader the first cool moment.
 - While a reader is touched or scrolls, AI on or off, the job waits between tiles.
 - Its models also close at each pause for heat or battery saver, and when memory runs low.
 

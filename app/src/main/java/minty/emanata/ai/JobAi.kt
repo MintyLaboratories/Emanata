@@ -32,6 +32,12 @@ internal class JobAi(
     private val gate: () -> Fallback?,
     private val saving: () -> Boolean
 ) : PageUpscaler {
+    private var closed = false
+
+    init {
+        turns.jobBegan()
+    }
+
     override fun waitsFor(): FileWork.Pause? = when {
         gate() != null -> if (saving()) FileWork.Pause.SAVER else FileWork.Pause.HEAT
         turns.readerFirst -> FileWork.Pause.READER
@@ -43,8 +49,10 @@ internal class JobAi(
         if (!turns.take { thread.later { if (turns.readerFirst) close(false) } }) return@run Upscaled.Paused
         try {
             Calibrator.working { ai.upscale(file, chain, held = { turns.moving && !turns.readerFirst }, canceled = { canceled() || turns.readerFirst }) }
+                .also { if (it is Upscaled.Made) turns.finished() }
         } catch (e: CancellationException) {
             if (canceled()) throw e
+            if (turns.readerFirst) turns.thrownAway()
             Upscaled.Paused
         } finally {
             if (turns.readerFirst) close(false)
@@ -57,6 +65,10 @@ internal class JobAi(
 
     /** Closes the models, for good when [done]. On [thread]. */
     private fun close(done: Boolean) {
+        if (done && !closed) {
+            closed = true
+            turns.jobEnded()
+        }
         if (done) ai.close() else ai.closeModels()
         turns.gone()
         if (done) synchronized(Companion) { if (current === this) current = null }

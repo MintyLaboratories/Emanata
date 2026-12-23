@@ -60,7 +60,8 @@ class JobAiTest {
     private var memory = Long.MAX_VALUE
     private var most = Long.MAX_VALUE
 
-    /** Whether the job's model fails on pages of the book's size. */
+    /** The reader's own heat, and whether the job's model fails on pages of the book's size. */
+    private var readerStop: Fallback? = null
     private var fails = false
 
     /** The bytes a model's run holds per input pixel; 0: not counted. */
@@ -110,7 +111,7 @@ class JobAiTest {
             RandomAccessFile(File(models.dir(upscale), f.name), "rw").use { it.setLength(f.bytes) }
             File(models.dir(upscale), f.name + ModelStore.STAMP).writeText(f.sha256)
         }
-        reader = ReaderAi(prefs, { null }, models, store(), runtime("reader"), { null }, {}, threads = 2, turns = turns)
+        reader = ReaderAi(prefs, { null }, models, store(), runtime("reader"), { readerStop }, {}, threads = 2, turns = turns)
         val thread = OneThread("test-job")
         val ai = ReaderAi(prefs, { null }, models, store(), runtime("job"), { stop }, {}, threads = 2, thread = { thread.later(it) }, memory = { memory }, mostMemory = { most })
         job = JobAi(ai, thread, turns, { stop }, { saving })
@@ -171,6 +172,8 @@ class JobAiTest {
         assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
         assertEquals("reader runs", log.last())
         now.addAndGet(AiTurns.QUIET_MS)
+        assertEquals("longer, a page just thrown away", FileWork.Pause.READER, job.waitsFor())
+        now.addAndGet(AiTurns.QUIET_MS)
         assertNull(job.waitsFor())
         val made = job.upscale(file, chain) { false } as Upscaled.Made
         assertEquals(2 * PAGE_W, made.bitmap.width)
@@ -226,6 +229,64 @@ class JobAiTest {
         turns.unwatch(motion)
         touched.set(true)
         assertFalse("watched no more", turns.moving)
+    }
+
+    @Test
+    fun pagesThrownAwayForASteadyReaderMakeTheJobWaitLongerUntilOneIsFinished() {
+        fun quiet(): Long {
+            turns.began { false }
+            turns.ended()
+            val from = now.get()
+            while (turns.readerFirst) now.addAndGet(1_000)
+            return now.get() - from
+        }
+        val base = AiTurns.QUIET_MS
+        assertEquals(base, quiet())
+        val waits = List(5) {
+            // Thrown away by a page of the reader's, midway.
+            onTile = { who, tile -> if (who == "job" && tile == 1) thread { turns.began { true } }.join() }
+            assertTrue(job.upscale(file, chain) { false } is Upscaled.Paused)
+            turns.ended()
+            quiet()
+        }
+        assertEquals(listOf(2 * base, 4 * base, AiTurns.MAX_QUIET_MS, AiTurns.MAX_QUIET_MS, AiTurns.MAX_QUIET_MS), waits)
+        onTile = { _, _ -> }
+        assertTrue(job.upscale(file, chain) { false } is Upscaled.Made)
+        assertEquals("from the start again", base, quiet())
+    }
+
+    @Test
+    fun aReadersPageStoppedByHeatGoesFirstOnceItHasCooled() {
+        fun hot(what: String) {
+            assertTrue(what, read() is AiOutcome.Later)
+            assertTrue("its slowness may be the job's doing: $what", reader.heldBack())
+            readerStop = null
+            // Cool again, and the reader's queue not back yet from its longest back-off.
+            now.addAndGet(AiQueue.MAX_BACKOFF_MS)
+            assertEquals(what, FileWork.Pause.READER, job.waitsFor())
+            assertTrue(what, job.upscale(file, chain) { false } is Upscaled.Paused)
+        }
+        readerStop = Fallback.PAUSED
+        hot("before its models open")
+        onTile = { who, tile -> if (who == "reader" && tile == 1) readerStop = Fallback.PAUSED }
+        hot("midway")
+        onTile = { _, _ -> }
+        readerStop = Fallback.PAUSED
+        assertTrue(read() is AiOutcome.Later)
+        readerStop = null
+        assertTrue(read() is AiOutcome.Done)
+        assertFalse(reader.heldBack())
+        now.addAndGet(AiTurns.QUIET_MS)
+        assertNull("as after any page", job.waitsFor())
+        // Never tried again, its book closed: not waited for without end.
+        readerStop = Fallback.PAUSED
+        assertTrue(read() is AiOutcome.Later)
+        now.addAndGet(2 * AiQueue.MAX_BACKOFF_MS)
+        assertNull(job.waitsFor())
+        // With no job under way, heat is the chain's own.
+        job.close()
+        assertTrue(read() is AiOutcome.Later)
+        assertFalse(reader.heldBack())
     }
 
     @Test

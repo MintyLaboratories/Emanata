@@ -499,7 +499,7 @@ A book none of whose pages is enlarged gets no new file, also with *Skip hidden 
 | --- | --- |
 | The device is hot | It has cooled: 15 s at least, doubling to 2 min while no page finishes in between |
 | Battery saver pauses AI | Battery saver is off |
-| The reader's AI works | It has needed no model for 15 s |
+| The reader's AI works | It has needed no model for 15 s, or longer where it keeps cutting pages short ([Whole books](ai-engine.md#whole-books)) |
 | The book is open in the reader | It is closed. Only the last step waits: the pages are made while it is read |
 | A model is downloading | It is here |
 | Too little memory is free | A model opens: tried after 15 s, doubling to 2 min. One that needs more than the device ever gives a model fails instead |

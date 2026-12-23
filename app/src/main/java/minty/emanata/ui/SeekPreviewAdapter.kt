@@ -1,7 +1,6 @@
 package minty.emanata.ui
 
 import android.graphics.Bitmap
-import android.graphics.Typeface
 import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
@@ -30,6 +29,7 @@ import minty.emanata.reader.Half
 import minty.emanata.reader.PageSource
 import minty.emanata.reader.Scaling
 import minty.emanata.reader.Target
+import minty.emanata.theme.UiFont
 import minty.emanata.util.AppDispatchers
 
 /**
@@ -160,7 +160,7 @@ class SeekPreviewAdapter(
         val context = holder.root.context
         holder.frame.background = if (on) ContextCompat.getDrawable(context, R.drawable.bg_seek_current) else null
         holder.label.setTextColor(MaterialColors.getColor(holder.label, if (on) R.attr.colorReaderAccent else R.attr.colorOnReaderDim))
-        holder.label.setTypeface(null, if (on) Typeface.BOLD else Typeface.NORMAL)
+        holder.label.typeface = UiFont.typeface(context, bold = on)
     }
 
     /** Shows [key] in [slot]: its rendering when cached, else its preview, then the rendering. */

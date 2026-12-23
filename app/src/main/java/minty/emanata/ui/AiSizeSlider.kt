@@ -24,6 +24,7 @@ import androidx.customview.widget.ExploreByTouchHelper
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.ai.AiThresholds
+import minty.emanata.theme.UiFont
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -84,11 +85,13 @@ class AiSizeSlider @JvmOverloads constructor(context: Context, attrs: AttributeS
     private val bubbleText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TEXT_SP.sp()
         textAlign = Paint.Align.CENTER
+        typeface = UiFont.typeface(context)
         isFakeBoldText = true
     }
     private val labelText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = TEXT_SP.sp()
         textAlign = Paint.Align.CENTER
+        typeface = UiFont.typeface(context)
         color = labelColor
     }
     private val rect = RectF()

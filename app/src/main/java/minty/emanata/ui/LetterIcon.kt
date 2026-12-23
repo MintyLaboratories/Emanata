@@ -5,8 +5,8 @@ import android.graphics.Canvas
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import minty.emanata.theme.UiFont
 import java.util.Locale
 import kotlin.math.min
 
@@ -21,7 +21,7 @@ class LetterIcon(context: Context, name: String) : Drawable() {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
         textAlign = Paint.Align.CENTER
-        typeface = Typeface.DEFAULT_BOLD
+        typeface = UiFont.typeface(context, bold = true)
     }
 
     /** The circle's color. */

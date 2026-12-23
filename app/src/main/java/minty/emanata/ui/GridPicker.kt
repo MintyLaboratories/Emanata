@@ -11,6 +11,7 @@ import android.view.View
 import androidx.core.graphics.ColorUtils
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
+import minty.emanata.theme.UiFont
 import minty.emanata.data.TabView
 
 /** Grid picker geometry and wording, free of Android types. */
@@ -76,10 +77,12 @@ class GridPicker @JvmOverloads constructor(
     private val markPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 10 * resources.displayMetrics.scaledDensity
+        typeface = UiFont.typeface(context)
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 16 * resources.displayMetrics.scaledDensity
+        typeface = UiFont.typeface(context)
         color = onSurface
     }
     private val rect = RectF()

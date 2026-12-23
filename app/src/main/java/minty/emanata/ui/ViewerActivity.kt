@@ -165,6 +165,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.Collect
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Traces
@@ -1987,7 +1988,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val dir = f.parentFile ?: return listOf(f)
         val files = dir.listFiles() ?: return listOf(f)
         val openable = files
-            .filter { it.isFile && !it.name.startsWith(".") && Formats.isOpenable(it.name) }
+            .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             .sortedWith(compareBy(NaturalOrder) { it.name })
         return if (openable.any { it.absolutePath == f.absolutePath }) openable else openable + f
     }

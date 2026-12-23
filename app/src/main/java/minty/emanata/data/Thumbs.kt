@@ -22,6 +22,7 @@ import minty.emanata.reader.Wraparound
 import minty.emanata.net.RemoteFile
 import minty.emanata.util.Formats
 import minty.emanata.util.Hashes
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import java.io.File
 import java.util.Locale
@@ -662,7 +663,7 @@ object Thumbs {
     }
 
     private fun findCover(dir: File, depth: Int): File? {
-        val files = dir.listFiles()?.filterNot { it.name.startsWith(".") } ?: return null
+        val files = dir.listFiles()?.filterNot(HiddenNames::isHidden) ?: return null
         files.firstOrNull { it.isFile && Formats.typeOf(it.name) == EntryType.IMAGE }?.let { return it }
         files.filter { it.isFile && Formats.isOpenable(it.name) }
             .minWithOrNull(compareBy(NaturalOrder) { it.name })

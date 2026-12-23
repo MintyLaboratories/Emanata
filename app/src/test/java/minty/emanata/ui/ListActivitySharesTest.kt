@@ -180,6 +180,16 @@ class ListActivitySharesTest {
     }
 
     @Test
+    fun aBookBeingUploadedShowsOnlyWithHiddenFiles() {
+        for (path in listOf("~Loose.cbz", "Series/~001.cbz")) fake.create(path, ByteArray(10).inputStream(), 10)
+        Prefs(context).lastPath = "/net/s1"
+        val recycler = launch().findViewById<RecyclerView>(R.id.recycler)
+        assertEquals(listOf("Loose.cbz", "Series"), rows(recycler).sorted())
+        Prefs(context).showHidden = true
+        assertEquals(listOf("Loose.cbz", "Series", "~Loose.cbz"), rows(launch().findViewById(R.id.recycler)).sorted())
+    }
+
+    @Test
     fun aShareWithoutThumbnailsIsNotReadForBookIds() {
         ShareStore(context).put(FakeRemoteFs.share().copy(thumbnails = false))
         Remotes.init(context)

@@ -1,6 +1,7 @@
 package minty.emanata.compact
 
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import java.io.File
 import java.util.concurrent.CancellationException
@@ -23,7 +24,7 @@ object RebuildTargets {
         if (stopped()) throw CancellationException("Stopped")
         // A folder reached twice (through a link) is walked once.
         if (!seen.add(runCatching { dir.canonicalPath }.getOrDefault(dir.absolutePath))) return
-        val children = dir.listFiles()?.filter { !it.name.startsWith(".") }?.sortedWith(compareBy(NaturalOrder) { it.name }) ?: return
+        val children = dir.listFiles()?.filterNot(HiddenNames::isHidden)?.sortedWith(compareBy(NaturalOrder) { it.name }) ?: return
         for (f in children) {
             if (isLink(f)) continue
             if (f.isDirectory) walk(f, out, seen, stopped) else if (f.isFile && Formats.isArchiveName(f.name)) out += f.absolutePath

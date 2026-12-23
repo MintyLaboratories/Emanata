@@ -134,6 +134,7 @@ import minty.emanata.reader.BookFactsReader
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.Formats
+import minty.emanata.util.HiddenNames
 import minty.emanata.util.NaturalOrder
 import minty.emanata.util.Timing
 import kotlinx.coroutines.CompletableDeferred
@@ -1360,7 +1361,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun knownKindOf(dir: File, entries: List<BookEntry>): FavoriteKind? {
         val path = dir.absolutePath
         folderKinds.get(path)?.let { (time, kind) -> if (time == dir.lastModified()) return kind }
-        val visible = entries.filter { !it.name.startsWith(".") }
+        val visible = entries.filter { !HiddenNames.isHidden(it.file) }
         return FavoriteClassifier.quickKind(
             books = visible.count { it.type == EntryType.ARCHIVE || it.type == EntryType.PDF },
             images = visible.count { it.type == EntryType.IMAGE },
@@ -1421,7 +1422,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val snap = snapshot()
         val out = ArrayList<BookEntry>(files.size)
         for (f in files) {
-            if (!showHidden && f.name.startsWith(".")) continue
+            if (!showHidden && HiddenNames.isHidden(f)) continue
             val isDir = f.isDirectory
             if (!isDir && Formats.typeOf(f.name) == EntryType.OTHER) continue
             out.add(if (f is RemoteFile) shareEntry(f, isDir, snap) else entryFor(f, snap))
@@ -3208,7 +3209,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
      */
     private fun pickContinue(dir: File): Pair<File, Int>? {
         val books = dir.listFiles()
-            ?.filter { it.isFile && !it.name.startsWith(".") && Formats.isOpenable(it.name) }
+            ?.filter { it.isFile && !HiddenNames.isHidden(it) && Formats.isOpenable(it.name) }
             ?.sortedWith(compareBy(NaturalOrder) { it.name })
             ?: return null
         if (books.isEmpty()) return null
@@ -3567,9 +3568,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val match = NameMatch.Query(text)
         val ranked = root.walkTopDown()
             .maxDepth(DEEP_SEARCH_DEPTH)
-            .onEnter { showHidden || !it.name.startsWith(".") }
+            .onEnter { showHidden || !HiddenNames.isHidden(it) }
             .takeWhile { alive() }
-            .filter { it != root }
+            .filter { it != root && (showHidden || !HiddenNames.isHidden(it)) }
             .map { it to NameMatch.rank(match, it.name) }
             .filter { (f, rank) -> rank != NameMatch.NONE && (f.isDirectory || Formats.isOpenable(f.name)) }
         return NameMatch.best(ranked, DEEP_SEARCH_LIMIT)

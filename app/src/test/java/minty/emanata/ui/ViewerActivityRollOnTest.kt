@@ -170,6 +170,13 @@ class ViewerActivityRollOnTest {
         }
     }
 
+    /** A book being uploaded is no next chapter. */
+    @Test
+    fun aBookUploadedToAShareIsPassedOver() {
+        assertTrue(second.renameTo(File(second.parentFile, "~b.cbz")))
+        assertEquals(3, fromShare(ShareSpeed.FAST, "all the open started done") { openSettled() })
+    }
+
     @Test
     fun onAShareWhereReadAheadIsSkippedTheNextChapterOpensOnlyWhenReached() {
         // Read-ahead is decided as the open lays the book out: once all the open started is done, none comes.

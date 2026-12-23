@@ -15,12 +15,16 @@ import minty.emanata.R
 import minty.emanata.data.BookId
 import minty.emanata.data.BookRef
 import minty.emanata.data.Library
+import minty.emanata.net.FakeRemoteFs
+import minty.emanata.net.Remotes
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +37,9 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class MissingBooksActivityTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     private lateinit var context: Context
     private lateinit var library: Library
@@ -98,6 +105,23 @@ class MissingBooksActivityTest {
         confirm.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         idleUntil("the book forgotten") { !library.hasData(gone.id) }
         assertFalse(library.isDropped(gone.id))
+    }
+
+    @Test
+    fun aBookOfAShareThatHoldsNoneAnyMoreSaysWhyItIsUnticked() {
+        Remotes.serve(listOf(FakeRemoteFs.share())) { FakeRemoteFs(tmp.root) }
+        try {
+            library.setRead(BookRef(BookId(0x0c01), "/net/s1/Series/a.cbz"), true)
+            val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+            val list = activity.findViewById<RecyclerView>(R.id.cleanup_list)
+            idleUntil("the missing book's row") { list.childCount == 1 }
+            val row = list.getChildAt(0)
+            assertFalse(row.findViewById<CheckBox>(R.id.check).isChecked)
+            val said = row.findViewById<TextView>(R.id.subtitle).text.toString()
+            assertTrue(said, said.endsWith("\n" + context.getString(R.string.missing_bare)))
+        } finally {
+            Remotes.serve(emptyList()) { throw AssertionError("no shares") }
+        }
     }
 
     @Test

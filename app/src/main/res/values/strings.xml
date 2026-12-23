@@ -461,6 +461,8 @@
     <string name="missing_skipped">Not reached: %1$s. Books last seen there are kept.</string>
     <string name="missing_maybe_moved">Not ticked: it may have moved to a location not reached</string>
     <string name="missing_changed">Not ticked: another file is at this path now, maybe this book edited</string>
+    <!-- The location (a network share or memory card) could be listed, but holds no book at all; a server lists a drive it has not mounted as empty. -->
+    <string name="missing_bare">Not ticked: no books at its location now, maybe a drive is missing</string>
     <!-- %1$s: a code that tells the book apart. -->
     <string name="missing_unknown_title">Unknown book %1$s</string>
     <string name="missing_unknown_place">Not ticked: where it was isn\'t known</string>

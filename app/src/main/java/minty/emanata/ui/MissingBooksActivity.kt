@@ -27,8 +27,8 @@ import java.io.File
  * "Forget missing books" (Settings › Your data): scans every location for the books the
  * library keeps data for ([MissingBooks]), showing how far it got, with Cancel; then lists
  * those found nowhere for review. They are ticked only when every location was reached
- * ([MissingBooks.Result.ticked]); otherwise the locations not reached are named and each
- * book says it may have moved there. Forgetting asks first.
+ * ([MissingBooks.Result.ticked]); otherwise the locations not reached are named. Each book
+ * left unticked says why. Forgetting asks first.
  */
 class MissingBooksActivity : ThemedActivity() {
 
@@ -166,6 +166,7 @@ class MissingBooksActivity : ThemedActivity() {
             val note = when {
                 book.why == MissingBooks.Why.UNKNOWN -> R.string.missing_unknown_place
                 book.why == MissingBooks.Why.CHANGED -> R.string.missing_changed
+                found.inBare(book) -> R.string.missing_bare
                 !found.complete -> R.string.missing_maybe_moved
                 else -> null
             }

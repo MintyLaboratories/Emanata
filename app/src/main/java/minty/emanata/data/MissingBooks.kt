@@ -57,7 +57,10 @@ class MissingBooks(
     data class Result(val missing: List<Missing>, val skipped: List<String>, val found: Int, val bare: Set<String> = emptySet()) {
         val complete: Boolean get() = skipped.isEmpty()
 
-        fun ticked(book: Missing): Boolean = complete && book.why == Why.GONE && book.seen?.location !in bare
+        fun ticked(book: Missing): Boolean = complete && book.why == Why.GONE && !inBare(book)
+
+        /** Whether [book] was last seen in one of the [bare] locations. */
+        fun inBare(book: Missing): Boolean = book.seen?.location in bare
     }
 
     /** A file found by the walk. */

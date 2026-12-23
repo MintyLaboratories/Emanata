@@ -886,3 +886,4 @@ Books found nowhere are listed for review before anything is forgotten.
 - Books last seen in a location not reachable now (a share offline, storage not mounted, a listing that failed) are kept and the location named. The others are then listed unticked, as they may have moved there.
 - Also unticked: a book whose path holds another file now, and one whose place is not known.
 - Also unticked: books last seen on a share or card that now holds no book at all. A server lists a drive it has not mounted as empty.
+- Each unticked book says why.

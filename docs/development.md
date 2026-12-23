@@ -32,12 +32,14 @@ app/src/main/java/minty/emanata/
   compact/                   Compact, Make compatible, Repack, Pack and Upscale: Compactor
                              (flat CBZ), OutputMarks (comment marks), PageWork
                              (each page), UpscaleWork (each page through the AI
-                             models), UpscaledPages (finished ones), PackFolders,
+                             models), UpscaledPages (finished ones), NewPages (what
+                             is known of a new book's pages), PackFolders,
                              LibJxl (JNI)
   data/                      Prefs, Library (history/bookmarks/favorites),
                              Thumbs, models
   files/                     FileSpace (device and shares), Transfer (copy/move
                              with checks), ShareUpload (books written to shares),
+                             UpscaleJournal (Upscale runs to go on with),
                              FileWork, FileClipboard
   ai/                        AI page processing: LibNcnn (JNI), TilePlan,
                              ModelProbe, TileEngine, Sessions, AiPages; models:

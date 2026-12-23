@@ -245,6 +245,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Cancel shows while canceling can stop the step under way. It does not show during a rename or a WebDAV COPY, which the server makes in one request.
 - Several items also stop between two.
 - Operations go on when the device turns, and in the background. A notification shows the one under way and how many wait.
+- The queue ends with the app. Only [Upscale](#stopping-and-going-on) goes on when it opens again.
 - Android 13+ asks once to allow notifications, as the first operation starts.
 
 ### What follows an item
@@ -476,6 +477,12 @@ A book none of whose pages is enlarged gets no new file.
 
 - The original is only replaced, in place, once the new file is written whole and checked.
 - Finished pages are kept in the app's cache (`UpscaledPages`) until their book is in place. Upscaling the book again with the same models and quality goes on at the first unfinished page, whatever stopped it.
+- When Android or a crash ends the app during a run, the run is back in the queue at the next opening, and goes on at its first unfinished page (`UpscaleRuns`).
+  - What was asked for is kept in the app's storage until the run ends or is canceled (`UpscaleJournal`). Books done are not made again, also where the app stopped just as one was put in place.
+  - A book or folder changed, moved or deleted since is left out, and said. So is one whose model was deleted.
+  - Models still downloading then are downloaded on, but not on a metered connection where the app must not by itself.
+  - A run in which the app stopped three times in a row without finishing a page is only told of, so a page that crashes the app can't do so at every opening. Stops while it waits don't count. It can be started again by hand.
+  - A canceled or failed run does not come back.
 - They are found by the page's own bytes, the models' files and the settings. A changed page or model is made anew. A damaged file is never used.
 - A location that takes no new file is refused before any page is made.
 - Pages not taken up again for a week are deleted at the app's start. **Clear cache** deletes them too, except while a job runs.

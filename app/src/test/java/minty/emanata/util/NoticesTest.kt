@@ -192,8 +192,24 @@ class NoticesTest {
 
     private val notice by lazy { File("src/main/res/raw/license.txt").readText() }
 
-    private fun sha256(text: String): String =
-        MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+    private fun sha256(text: String): String = sha256(text.toByteArray())
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    @Test
+    fun theNarrowFontShipsUnchangedUnderItsLicense() {
+        // RobotoCondensed[wght].ttf of the project's 3.008 release (web/condensed).
+        val font = File("src/main/res/font/roboto_condensed.ttf").readBytes()
+        assertEquals("dace262afcee68a5276f200d8026c57221735c0118ab5fda8c2c0d3dc409a8d0", sha256(font))
+        val roboto = Notices.all.single { it.name == "Roboto Condensed" }
+        assertEquals(Notices.OFL, roboto.license)
+        assertTrue(roboto.note!!.contains("3.008, unchanged"))
+        val text = File(assetDir, "roboto-condensed.txt").readText()
+        assertTrue(text.startsWith("Copyright 2011 The Roboto Project Authors (${roboto.url})"))
+        assertTrue(text.contains("SIL OPEN FONT LICENSE Version 1.1") && text.contains("THE FONT SOFTWARE IS PROVIDED \"AS IS\""))
+        assertTrue(thirdParty.contains("| [Roboto Condensed](${roboto.url}) 3.008, the narrow font, unchanged | OFL-1.1 |"))
+    }
 
     /** [markdown] as plain text: hard line breaks and links dropped, whitespace runs as one space. */
     private fun flat(markdown: String): String =

@@ -370,9 +370,10 @@ class NameCharsetTest {
         }
         check(
             "windows-1252", "L\u2019école", "L\u2019Avenir", "L\u2019Été", "Aujourd\u2019hui", "Don\u2019t", "Sailors\u2019 Rest",
-            "Red \u2013 Blue", "Part 1\u20133", "Red \u2014 Blue", "Ça", "Ça va"
+            "Red \u2013 Blue", "Part 1\u20133", "Red \u2014 Blue", "Ça", "Ça va",
+            "Cap\u2019n", "Rock\u2019n\u2019Roll", "Li\u2019l", "Hawai\u2019i", "Fo\u2019c\u2019sle"
         )
         // The same bytes are letters here.
-        check("IBM437", "HÆVN", "KÆR", "Æble", "Août", "Où")
+        check("IBM437", "HÆVN", "KÆR", "TRÆET", "Æble", "Août", "Où", "Voilà", "Città", "Già", "Déjà", "2ème")
     }
 }

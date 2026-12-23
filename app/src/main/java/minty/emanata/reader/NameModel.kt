@@ -36,12 +36,14 @@ internal sealed class NameModel {
 
         private const val VOWELS = "aeiouyàáâãäåæèéêëìíîïòóôõöøœùúûüýÿ"
 
-        /** The words an apostrophe shortens before a vowel, and the endings one starts. */
+        /** The words an apostrophe shortens before a vowel, the endings one starts, the single letters one may join, and the words one begins. */
         private val ELIDED = setOf(
             "l", "d", "j", "n", "s", "c", "m", "t", "qu", "o", "un", "all", "dell", "nell", "sull", "dall",
             "sant", "aujourd", "jusqu", "lorsqu", "puisqu", "quelqu"
         )
         private val ENDINGS = setOf("s", "t", "re", "ll", "ve", "d", "m")
+        private const val LAST = "nlaeiou"
+        private val CUT = setOf("tis", "twas", "til", "em", "cause", "bout", "round")
 
         /** Words of two letters whose first is accented. */
         private val SHORT = setOf("ÇA", "Ça", "ça", "él", "és", "Às", "às", "år", "än", "är", "Öl", "Øl", "én")
@@ -68,6 +70,8 @@ internal sealed class NameModel {
             return p * when (lower[at]) {
                 'á' -> if (after in "aeio") 0.05 else if (before in "aeou") 0.3 else 1.0
                 'ß' -> if (before !in VOWELS) 0.001 else if (after in VOWELS || after == ' ') 1.0 else 0.2
+                'à' -> if (c.isUpperCase()) 1.0 else if (after.isLetter()) 0.2 else if (at == 0 || before in "tlrijspvç") 1.0 else 0.05
+                'è' -> if (c.isLowerCase() && at == 0 && after.isLetter() && after != 'r' && !s.getOrElse(first - 1) { ' ' }.isDigit()) 0.005 else 1.0
                 'ù' -> if (after == ' ') 2.0 else 0.05
                 'ï' -> if (before in VOWELS) 1.0 else 0.1
                 'œ' -> if (after == 'u' || after == 'i') 3.0 else 0.1
@@ -83,7 +87,7 @@ internal sealed class NameModel {
             val starts = !before.isLetterOrDigit() && after.isLetterOrDigit()
             val ends = !after.isLetterOrDigit() && !before.isWhitespace()
             return when (s[i]) {
-                '\u2019' -> if (apostrophe(s, i)) 1e-2 else if (ends && s.lastIndexOf('\u2018', i) >= 0) 0.1 else 2e-5
+                '\u2019' -> apostrophe(s, i) ?: if (ends && s.lastIndexOf('\u2018', i) >= 0) 0.1 else 2e-5
                 '\u2018' -> if (starts) opening(s, i, "\u2019") else 1e-6
                 '\u201E' -> if (starts) opening(s, i, "\u201C\u201D") else 1e-6
                 '\u201C' -> if (ends && s.lastIndexOf('\u201E', i) >= 0) 0.1 else if (starts) opening(s, i, "\u201D") else 1e-6
@@ -98,7 +102,7 @@ internal sealed class NameModel {
                     before.isLetter() && after.isLetter() -> 2e-4
                     else -> 1e-5
                 }
-                '\u2026' -> if (ends) 2e-4 else 1e-5
+                '\u2026' -> if (!ends) 1e-5 else if (before.isLetterOrDigit()) 8e-4 else 2e-4
                 '¡', '¿' -> if (starts) 1e-3 else 1e-6
                 '°', 'º', 'ª' -> if (before.isLetterOrDigit()) 5e-4 else 1e-5
                 '½', '²', '³', '·', '•', '©', '®', '™', '€', '£', '×', '\u00A0' -> 1e-5
@@ -109,16 +113,45 @@ internal sealed class NameModel {
         /** The probability of the opening quote at [i] of [s]: more when one of [closing] follows. */
         private fun opening(s: String, i: Int, closing: String): Double = if (s.indexOfAny(closing.toCharArray(), i) >= 0) 5e-4 else 1e-5
 
-        /** True when the apostrophe at [i] of [s] stands where one shortens a word or marks a genitive. */
-        private fun apostrophe(s: String, i: Int): Boolean {
-            val before = s.substring(wordStart(s, i), i).lowercase()
-            val after = s.substring(i + 1, wordEnd(s, i)).lowercase()
+        /** The probability of the apostrophe at [i] of [s] in, before or after a word; null where none belongs. */
+        private fun apostrophe(s: String, i: Int): Double? {
+            val first = wordStart(s, i)
+            val end = wordEnd(s, i)
+            val before = s.substring(first, i)
+            val after = s.substring(i + 1, end)
+            val capitals = before.none { it.isLowerCase() } && after.none { it.isLowerCase() }
+            val fits = if (before.isEmpty()) {
+                begins(s.getOrElse(i - 1) { ' ' }, after, s.getOrElse(end) { ' ' })
+            } else {
+                joins(before, after, capitals, s.getOrNull(first - 1) == '\u2019')
+            }
+            return if (!fits) null else if (capitals) 1e-2 else 2.5e-2
+        }
+
+        /** True when an apostrophe after [last], no letter, may begin the word or number [after], which [next] follows. */
+        private fun begins(last: Char, after: String, next: Char): Boolean = when {
+            last.isDigit() -> after == "s"
+            after.isEmpty() -> next.isDigit()
+            after.equals("n", ignoreCase = true) -> next == '\u2019'
+            else -> after.lowercase() in CUT
+        }
+
+        /**
+         * True when an apostrophe may stand between the letters [before] and [after] it: anywhere in a word, but where
+         * its byte and the next one are as likely a kanji (one letter after it) or an Æ of IBM437 (all [capitals]) only
+         * in common forms. [again]: another apostrophe stands ahead of [before].
+         */
+        private fun joins(before: String, after: String, capitals: Boolean, again: Boolean): Boolean {
+            val left = before.lowercase()
+            val right = after.lowercase()
             return when {
-                before.isEmpty() -> false
-                after.isEmpty() -> before.length > 2 && before.endsWith('s')
-                before in ELIDED && (after[0] in VOWELS || after[0] == 'h') && after.length > 1 -> true
-                after == "t" -> before.endsWith('n')
-                else -> after in ENDINGS && before.any { it in VOWELS }
+                right.isEmpty() -> (left.length > 2 && left.endsWith('s')) || (again && left == "n")
+                right.length > 1 && !capitals -> true
+                right.length > 1 && left in ELIDED && (right[0] in VOWELS || right[0] == 'h') -> true
+                right == "t" -> left.endsWith('n')
+                right in ENDINGS -> again || left.any { it in VOWELS }
+                capitals -> again || left.last() in VOWELS || right[0] in "aiou" || right == "n"
+                else -> right in LAST && before.last().isLowerCase() && after[0].isLowerCase() && (again || left.any { it in VOWELS })
             }
         }
     }

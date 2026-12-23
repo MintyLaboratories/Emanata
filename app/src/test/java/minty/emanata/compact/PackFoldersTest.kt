@@ -1,5 +1,7 @@
 package minty.emanata.compact
 
+import minty.emanata.net.RemoteFile
+import minty.emanata.net.RemoteStat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -103,6 +105,23 @@ class PackFoldersTest {
         assertEquals(listOf(".cache/a/x.bin", ".cover.jpg", "1.jpg", "2.jpg"), contents.packed(dir, unusualToo = true).map { PackFolders.pathIn(dir, it) })
         val reader = FolderReader(contents.packed(dir, unusualToo = true), dir)
         assertEquals(".cache/a/x.bin", reader.entries[0].path)
+    }
+
+    /** Some servers tell no sizes: an image there is not taken for an empty file. */
+    @Test
+    fun anImageOfUnknownSizeIsAnImage() {
+        fun file(name: String, size: Long) = RemoteFile("/net/s1/Loose/$name", RemoteStat(name, isDirectory = false, size = size, modified = 0, created = 0))
+        val contents = PackFolders.of(listOf(file("2.jpg", -1), file("1.jpg", 0)))
+        assertEquals(listOf("2.jpg"), contents.images.map { it.name })
+        assertEquals(listOf("1.jpg"), contents.unusual.map { it.name })
+        assertEquals("a/2.jpg", PackFolders.pathIn(File("/net/s1/Loose"), file("a/2.jpg", 1)))
+    }
+
+    @Test
+    fun aLinkedFolderIsInTheWayWhateverItsName() {
+        for (name in listOf(".thumbnails", "__MACOSX")) {
+            assertEquals(PackFolders.Why.SUBFOLDERS, PackFolders.why(files("01.jpg") + PackFolders.Child(name, dir = true, link = true)))
+        }
     }
 
     @Test

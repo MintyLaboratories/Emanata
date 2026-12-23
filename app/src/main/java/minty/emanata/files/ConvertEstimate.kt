@@ -100,7 +100,7 @@ class ConvertEstimate(private val rates: WorkRates) {
         if (book.location == WorkRates.DEVICE) return 0.0 to 0.0
         val bytes = book.bytes.coerceAtLeast(0).toDouble()
         val made = bytes * rates.outputShare(op.key)
-        return bytes / rates.fetchRate(book.location) to made / if (book.back) rates.uploadRate(book.location) else rates.writeRate(WorkRates.DEVICE, op.key)
+        return bytes / rates.fetchRate(book.location, folder = book.container == Container.FOLDER) to made / if (book.back) rates.uploadRate(book.location) else rates.writeRate(WorkRates.DEVICE, op.key)
     }
 
     private fun convertSeconds(step: Step, pages: List<PagePlan>): Double =

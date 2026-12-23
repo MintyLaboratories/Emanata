@@ -16,12 +16,14 @@ import minty.emanata.util.Formats
 import java.io.File
 import java.io.IOException
 import java.nio.channels.Channels
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import java.util.concurrent.CancellationException
 
 /**
- * Brings books on shares to the device to be made anew there ([fetch]), and puts the finished
- * files where they go: beside the book on its share or in its place ([toShare]), or in the
+ * Brings books ([fetch]) and folders' loose images ([fetchAll]) on shares to the device to be
+ * made anew there, and puts the finished files where they go: beside the book on its share or in its place ([toShare]), or in the
  * device's [OutputLocation] ([toDevice]). A book on a share is replaced or deleted only once
  * its new file was read back from the share and has its name there ([ShareUpload]). One for
  * each job. Blocking; stops with [CancellationException] once [hears] is no longer alive, but
@@ -81,16 +83,22 @@ class BookDelivery(
      * Fails when the folder of [book], of [bytes] on a share, would not take its new file, or
      * with [inPlace] lets no file be replaced: known before anything is fetched.
      */
-    fun check(book: String, bytes: Long, inPlace: Boolean) {
-        val dir = Transfer.parentOf(book)
+    fun check(book: String, bytes: Long, inPlace: Boolean) = check(book, bytes, replaces = inPlace && isOver(book), deletes = inPlace)
+
+    /**
+     * Fails when the folder of [target], a file of [bytes] to be made on a share, would not take
+     * it, over a file there when [replaces]; or, where the work then [deletes], lets no file go.
+     */
+    fun check(target: String, bytes: Long, replaces: Boolean, deletes: Boolean) {
+        val dir = Transfer.parentOf(target)
         refused[dir]?.let { throw it }
         val deletable = try {
-            upload.check(dir, Transfer.nameOf(book), bytes.coerceAtLeast(0), replaces = inPlace && isOver(book))
+            upload.check(dir, Transfer.nameOf(target), bytes.coerceAtLeast(0), replaces)
         } catch (e: IOException) {
             if (e is ChangeRefused && e.why == ChangeRefused.Why.READ_ONLY || e is RemoteException && e.reason == RemoteException.Reason.DENIED) refused[dir] = e
             throw e
         }
-        if (inPlace && !deletable) throw ChangeRefused(ChangeRefused.Why.NO_DELETE)
+        if (deletes && !deletable) throw ChangeRefused(ChangeRefused.Why.NO_DELETE)
     }
 
     /**
@@ -127,33 +135,76 @@ class BookDelivery(
     }
 
     /**
+     * The local copies of [files], a folder's as it was just listed, in folder [dir], which it
+     * makes: each with its file's time, and named by its place, as its own name may not fit the
+     * device's storage. Fails when one is not of the size listed.
+     */
+    fun fetchAll(files: List<RemoteFile>, dir: File): List<File> {
+        dir.mkdirs()
+        val total = files.sumOf { it.length() }
+        if (!claim(dir, total + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
+        var done = 0L
+        return files.mapIndexed { i, file ->
+            val copy = File(dir, "$i." + Formats.ext(file.name))
+            val input = CheckedInput(Remotes.wholeStream(file.path), ::checkAlive) { n ->
+                done += n
+                hears.report(false, done, total)
+            }
+            input.use { from -> copy.outputStream().use { from.copyTo(it, BUFFER) } }
+            val size = file.stat()?.size ?: -1
+            if (size >= 0 && input.count != size) throw FileProblem(FileProblem.Kind.CHANGED, file.name)
+            copy.setLastModified(file.lastModified())
+            copy
+        }.also { checkAlive() }
+    }
+
+    /**
      * Uploads [made], made from the book at [book] while that was [original], to the book's
      * folder: with [inPlace] over a ZIP book, or as a `.cbz` in place of another, else beside it,
      * [suffix] naming it when its name is taken ([FlatNames.output]). A failure leaves the book
      * as it was, and [made] too.
      */
     fun toShare(made: File, book: String, original: ShareUpload.Original, inPlace: Boolean, suffix: String, placer: Placer): Placed {
-        staged = null
-        val dir = Transfer.parentOf(book)
         val name = Transfer.nameOf(book)
         val over = inPlace && isOver(book)
+        val remove = if (inPlace && !over) ({ remove(book, original) }) else null
+        return toShare(made, Transfer.parentOf(book), name, original.takeIf { over }, remove, placer) { taken -> FlatNames.output(name, suffix, taken) }
+    }
+
+    /**
+     * Uploads [made] to folder [dir] of a share as [name]: over the file there when that is [over],
+     * else under the next free name when it is taken ([Transfer.keepBothName]). A failure leaves
+     * what is there as it was, and [made] too.
+     */
+    fun toShareAs(made: File, dir: String, name: String, over: ShareUpload.Original?, placer: Placer): Placed =
+        toShare(made, dir, name, over, null, placer) { taken -> if (taken(name)) Transfer.keepBothName(name, isDir = false, taken) else name }
+
+    /**
+     * Uploads [made] to folder [dir]: as [name] over the file there when that is [original], else
+     * under the name [free] gives, told which are taken; [remove] then deletes what it was made
+     * from, true when that went.
+     */
+    private fun toShare(
+        made: File, dir: String, name: String, original: ShareUpload.Original?, remove: (() -> Boolean)?, placer: Placer, free: (taken: (String) -> Boolean) -> String
+    ): Placed {
+        staged = null
+        val over = original != null
         val taken = if (over) HashSet() else FileSpaces.of(dir).list(dir).mapTo(HashSet()) { it.name.lowercase(Locale.ROOT) }
-        fun free() = FlatNames.output(name, suffix) { it.lowercase(Locale.ROOT) in taken }
+        fun free() = free { it.lowercase(Locale.ROOT) in taken }
         val staged = upload.stage(made, dir, if (over) name else free()).also { this.staged = it }
         // Told by commit from here on: it leaves the upload only for another name.
         var tried = false
         try {
             while (true) {
                 val called = if (over) name else free()
-                val removes = inPlace && !over
                 var removed = false
                 tried = false
                 try {
-                    placer.place(Transfer.child(dir, called), removes) {
+                    placer.place(Transfer.child(dir, called), remove != null) {
                         tried = true
                         hears.stoppable(false)
-                        staged.commit(original.takeIf { over }, called)
-                        removed = removes && remove(book, original)
+                        staged.commit(original, called)
+                        removed = remove?.invoke() == true
                         removed
                     }
                     return Placed(Transfer.child(dir, called), removed)
@@ -193,7 +244,18 @@ class BookDelivery(
      * Moves [made], made from the book at [book], into the [OutputLocation], its folder made
      * with the first; [suffix] names it when its name is taken. A failure leaves nothing there.
      */
-    fun toDevice(made: File, book: String, suffix: String, placer: Placer = Placer { _, _, put -> put() }): Placed {
+    fun toDevice(made: File, book: String, suffix: String, placer: Placer = Placer { _, _, put -> put() }): Placed =
+        toDevice(made, null, placer) { taken -> FlatNames.output(Transfer.nameOf(book), suffix, taken) }
+
+    /**
+     * Moves [made] into the [OutputLocation] as [name]: over the file there while that is still
+     * [over], else under the next free name when it is taken. A failure leaves what is there as it was.
+     */
+    fun toDeviceAs(made: File, name: String, over: Node? = null, placer: Placer = Placer { _, _, put -> put() }): Placed =
+        toDevice(made, over, placer) { taken -> if (taken(name)) Transfer.keepBothName(name, isDir = false, taken) else name }
+
+    /** Moves [made] into the [OutputLocation]: over the file there that is still [over], else under the name [free] gives, told which are taken. */
+    private fun toDevice(made: File, over: Node?, placer: Placer, free: (taken: (String) -> Boolean) -> String): Placed {
         staged = null
         val near = OutputLocation.place(prefs).dir.let { if (it.isDirectory) it else it.parentFile ?: it }
         if (!claim(near, made.length() + Compactor.SPARE_BYTES)) throw ChangeRefused(ChangeRefused.Why.FULL)
@@ -207,10 +269,12 @@ class BookDelivery(
                 .run(made.path, dir.path, part.name, move = true, replace = false)
             checkAlive()
             while (true) {
-                val target = File(dir, FlatNames.output(Transfer.nameOf(book), suffix) { File(dir, it).exists() })
+                val replaced = over?.let { File(dir, it.name) }?.takeIf { !over.isDirectory && DeviceSpace.stat(it.path) == over }
+                val target = replaced ?: File(dir, free { File(dir, it).exists() })
                 try {
                     placer.place(target.absolutePath, false) {
-                        if (!DeviceSpace.rename(part.path, target.path)) throw IOException("Could not rename ${part.name}")
+                        if (replaced != null) Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                        else if (!DeviceSpace.rename(part.path, target.path)) throw IOException("Could not rename ${part.name}")
                         false
                     }
                     this.place = place

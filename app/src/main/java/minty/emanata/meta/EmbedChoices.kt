@@ -5,6 +5,7 @@ import minty.emanata.data.FolderLayout
 import minty.emanata.data.Library
 import minty.emanata.data.ReadingDirection
 import minty.emanata.reader.DirectionDetection
+import minty.emanata.reader.HiddenPages
 
 /** The user's choices for a book that are embedded in it ([BookMetadata]), from the library. */
 object EmbedChoices {
@@ -12,9 +13,9 @@ object EmbedChoices {
      * Book [id]'s embedded choices: the direction the reader applies by the user's choice (the
      * book's own layout when it has one, else that of [folder], the folder whose layout the
      * reader applies; none when [folder] is null, as the reader then uses neither), its cover
-     * and its spread choices (its own "First page alone" too), each page named by [pageNames]
-     * (the book's page entry names in book order, hidden pages included). Choices on pages
-     * [pageNames] lacks drop.
+     * and its spread choices (its own "First page alone" too, with the first page not hidden,
+     * which it applies to), each page named by [pageNames] (the book's page entry names in book
+     * order, hidden pages included). Choices on pages [pageNames] lacks drop.
      */
     fun of(library: Library, id: BookId, folder: String?, pageNames: List<String>): BookMetadata {
         fun name(page: Int) = pageNames.getOrNull(page)
@@ -23,12 +24,14 @@ object EmbedChoices {
             if (own != null) own.direction(BookMetadata.From.BOOK) else library.folderLayout(f)?.direction(BookMetadata.From.FOLDER)
         }
         val spreads = library.spreadOverrides(id)
+        val firstAlone = library.firstPageAlone(id)
         return BookMetadata(
             direction = direction,
             cover = library.coverPage(id)?.let(::name),
             alone = spreads.alone.mapNotNullTo(HashSet(), ::name),
             pairedWithNext = spreads.paired.mapNotNullTo(HashSet(), ::name),
-            firstAlone = library.firstPageAlone(id)
+            firstAlone = firstAlone,
+            firstShown = if (firstAlone == null) null else HiddenPages.shown(pageNames.size, library.hiddenPages(id)).firstOrNull()?.let(::name)
         )
     }
 

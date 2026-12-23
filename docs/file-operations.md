@@ -486,7 +486,7 @@ The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`)
 ```
 
 - `dir`: `ltr`, `rtl` or `ttb`; `from`: `book`, `folder` or `detected`; a direction without `vetted="true"` is unconfirmed.
-- `first`: the book's own **First page alone (this book)**, `alone` or `paired`; absent when the book follows the setting. Kept only while the pages hash matches.
+- `first`: the book's own **First page alone (this book)**, `alone` or `paired`; absent when the book follows the setting, and when the file starts with a hidden page (the choice is for the first page shown). Kept only while the pages hash matches.
 - Pages are named by their entry names. `em:Img` gives the byte size of each page another record names; `em:Pair`'s `b` is the page after `a` when written. `em:Seam` holds a seam check's verdicts, reading left to right and right to left.
 - `pages`: XXH3-64 (seed 0), as 16 lowercase hex digits, of the book's pages in natural order of their paths, each written as its path in UTF-8, NUL, its uncompressed size in decimal, NUL, its CRC-32 in decimal, NUL. All of it comes from the archive's directory.
 - Which entries are pages is fixed per `v`: an image or archive extension, not empty, not hidden nor under a hidden or `__MACOSX` folder. `v="1"`: `jpg`, `jpeg`, `png`, `gif`, `bmp`, `webp`, `avif`, `heic`, `heif`, `jxl`, `tif`, `tiff`, `zip`, `cbz`, `rar`, `cbr`, `7z`, `cb7`, `tar`, `cbt`; `v="2"` adds `jp2`, `j2k`, `jpx`.

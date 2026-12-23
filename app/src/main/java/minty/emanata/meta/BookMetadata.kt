@@ -18,7 +18,12 @@ data class BookMetadata(
     /** Pages the user pairs with the next page shown ("Pair with next"). */
     val pairedWithNext: Set<String> = emptySet(),
     /** The book's own "First page alone (this book)": true alone, false paired; null when it follows the reader's setting. */
-    val firstAlone: Boolean? = null
+    val firstAlone: Boolean? = null,
+    /**
+     * The page [firstAlone] was set for: the first one not hidden. A new file starting with another
+     * page takes no [firstAlone]; null: not checked.
+     */
+    val firstShown: String? = null
 ) {
     /**
      * A reading direction and where it [from]; [vetted] when the user set or confirmed it.

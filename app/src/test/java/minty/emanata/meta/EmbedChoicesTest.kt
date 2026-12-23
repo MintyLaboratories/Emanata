@@ -53,12 +53,12 @@ class EmbedChoicesTest {
         library.setSpreadOverrides(book, SpreadOverrides(alone = setOf(0), paired = setOf(3)))
         library.setFirstPageAlone(book, false)
         assertEquals(
-            BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("001.jpg"), pairedWithNext = setOf("004.jpg"), firstAlone = false),
+            BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), cover = "003.jpg", alone = setOf("001.jpg"), pairedWithNext = setOf("004.jpg"), firstAlone = false, firstShown = "001.jpg"),
             choices()
         )
         assertEquals(true, choices().direction?.vetted)
         // Pages the list lacks drop.
-        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), alone = setOf("001.jpg"), firstAlone = false), choices(pageNames = names.take(2)))
+        assertEquals(BookMetadata(Direction(ReadingDirection.RTL, From.BOOK), alone = setOf("001.jpg"), firstAlone = false, firstShown = "001.jpg"), choices(pageNames = names.take(2)))
     }
 
     @Test
@@ -68,6 +68,17 @@ class EmbedChoicesTest {
         assertEquals(true, choices().firstAlone)
         library.setFirstPageAlone(book, null)
         assertNull(choices().firstAlone)
+    }
+
+    @Test
+    fun firstPageAloneNamesTheFirstPageNotHidden() {
+        library.setHiddenPages(book, setOf(0, 1, 3), names.size)
+        assertNull(choices().firstShown)
+        library.setFirstPageAlone(book, false)
+        assertEquals("003.jpg", choices().firstShown)
+        // With every page hidden the reader shows them all.
+        library.setHiddenPages(book, names.indices.toSet(), names.size)
+        assertEquals("001.jpg", choices().firstShown)
     }
 
     @Test

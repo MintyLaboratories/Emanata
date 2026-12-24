@@ -3930,6 +3930,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (!brightnessDirty) return
         brightnessDirty = false
         prefs.screenBrightness = brightness
+        // Not heard while stopped: a value put back meanwhile then still counts as a change.
+        applied = applied.copy(screenBrightness = brightness)
     }
 
     // ------------------------------------------------------------------ adjustments

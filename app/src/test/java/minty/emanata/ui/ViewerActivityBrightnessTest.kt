@@ -194,6 +194,11 @@ class ViewerActivityBrightnessTest {
         drag.move(-controller.get().screenHeight() / 10)
         controller.pause().stop()
         assertEquals(50, prefs.screenBrightness.percent)
+        // The earlier value, put back meanwhile, shows on return.
+        prefs.screenBrightness = ScreenBrightness(auto = false, percent = 40)
+        controller.start().resume()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(ScreenBrightness.levelOf(40), controller.get().asked(), 0f)
     }
 
     @Test

@@ -7,6 +7,7 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.PreferenceGroupAdapter
 import androidx.preference.PreferenceManager
 import androidx.preference.TwoStatePreference
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +18,7 @@ import minty.emanata.ai.ChainKind
 import minty.emanata.data.Prefs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -34,10 +36,20 @@ class SettingsSectionsTest {
 
     private lateinit var context: Context
 
+    /** Every advanced setting, in the order of its section. */
     private val advanced = listOf(
-        "pref_name_charset", "pref_scale_pages", "pref_scale_zoom", "pref_scale_thumbs", "pref_ring_up", "pref_ring_down", "pref_sharpen",
-        "pref_network_timeout", "pref_tall_threshold", "pref_ai_descreen", "pref_ai_manga_artifacts", "pref_ai_sizes", "pref_ai_dot",
-        "pref_inserted_pages", "pref_pair_variants", "pref_cover_fronts"
+        "pref_name_charset",
+        "pref_fab_tap", "view_ring", "toolbar_buttons", "more_actions", "page_actions", "pref_fab_one", "pref_fab_many",
+        "pref_prev_chapter_backs", "pref_detect_direction", "pref_filter", "pref_hide_scanner_tags", "pref_preload", "pref_linear_light",
+        "pref_scale_pages", "pref_scale_zoom", "pref_scale_thumbs", "pref_ring_up", "pref_ring_down", "pref_sharpen", "pref_tall_threshold",
+        "pref_join_spreads", "pref_inserted_pages", "pref_pair_variants", "pref_cover_fronts",
+        "pref_ai_manga_artifacts", "pref_ai_manga_upscale_fallback", "pref_ai_descreen", "pref_ai_upscale_fallback", "pref_ai_sizes", "pref_ai_dot",
+        "pref_double_tap_anywhere", "pref_fling",
+        "pref_output_location", "pref_show_hidden", "pref_suggest_repack", "pref_crop_anchor", "pref_site_icons_ddg",
+        "pref_network_timeout", "pref_similar_shares", "pref_metered_skip", "pref_metered_warn_mb", "pref_slow_skip",
+        "pref_saver_covers", "pref_saver_read_ahead", "pref_saver_scans",
+        "pref_recalibrate",
+        "pref_forget_missing", "pref_clear_library", "pref_clear_favorites", "pref_clear_history", "pref_clear_bookmarks", "pref_reset"
     )
 
     /** AI steps shown with Keep it simple on. */
@@ -97,7 +109,103 @@ class SettingsSectionsTest {
         for (key in advanced) assertFalse(key, fragment.pref(key).isVisible)
         for (key in simpleAi) assertTrue(key, fragment.pref(key).isVisible)
         assertTrue(fragment.pref("pref_theme").isVisible)
-        assertTrue(fragment.pref("pref_linear_light").isVisible)
+        assertEquals(advanced, all(fragment.preferenceScreen).filter(AdvancedSettings::isAdvanced).map { it.key })
+    }
+
+    @Test
+    fun aSectionOfAdvancedSettingsAloneShowsNoHeaderUnderKeepItSimple() {
+        val (_, fragment) = open()
+        val performance = fragment.pref("section_performance") as CollapsibleCategory
+        fun rows() = (fragment.listView.adapter as PreferenceGroupAdapter).let { a -> (0 until a.itemCount).map { a.getItem(it)!!.key } }
+        fun idle() = shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(performance.isVisible)
+        assertFalse("section_performance" in rows())
+        // Every header shown has settings under it.
+        val shown = SettingsFolds.sections(fragment.preferenceScreen).filter { it.isVisible }
+        assertEquals(SettingsFolds.sections(fragment.preferenceScreen).size - 1, shown.size)
+        for (s in shown) assertTrue(s.key, (0 until s.preferenceCount).any { s.getPreference(it).isVisible })
+        // Folded, a header stays; the hidden one doesn't count as left expanded.
+        for (s in shown) s.performClick()
+        idle()
+        assertTrue(shown.all { it.isVisible })
+        assertFalse(SettingsFolds.anyExpanded(fragment.preferenceScreen))
+        for (s in shown) s.performClick()
+
+        fragment.pref("pref_keep_simple").performClick()
+        idle()
+        assertTrue(performance.isVisible)
+        assertEquals("pref_recalibrate", rows()[rows().indexOf("section_performance") + 1])
+        // Folded, it stays too.
+        performance.performClick()
+        assertTrue(performance.isVisible)
+        assertFalse(fragment.pref("pref_recalibrate").isVisible)
+    }
+
+    @Test
+    fun screenFollowsReaderAndDataHoldsHarmlessActionsFirst() {
+        val (_, fragment) = open()
+        fun keys(section: String) = (fragment.pref(section) as CollapsibleCategory).let { s -> (0 until s.preferenceCount).map { s.getPreference(it).key } }
+        val sections = SettingsFolds.sections(fragment.preferenceScreen).map { it.key }
+        assertEquals(sections.indexOf("section_reader") + 1, sections.indexOf("section_screen"))
+        assertEquals(
+            listOf("pref_fullscreen", "pref_keep_screen_on", "pref_surround", "heading_adjustments", "pref_adjust_brightness", "pref_adjust_contrast", "pref_adjust_saturation"),
+            keys("section_screen")
+        )
+        assertEquals(
+            listOf(
+                "heading_page_grouping", "pref_spreads", "pref_two_page_mode", "pref_wide_pages", "pref_cover_alone",
+                "pref_join_spreads", "pref_inserted_pages", "pref_pair_variants", "pref_cover_fronts"
+            ),
+            keys("section_reader").dropWhile { it != "heading_page_grouping" }
+        )
+        assertEquals(
+            listOf(
+                "pref_stats", "pref_clear_cache", "pref_backup", "pref_restore", "pref_forget_missing",
+                "pref_clear_library", "pref_clear_favorites", "pref_clear_history", "pref_clear_bookmarks", "pref_reset"
+            ),
+            keys("section_data")
+        )
+    }
+
+    @Test
+    fun aHeadingShowsWhileAnySettingUnderItDoes() {
+        val (_, fragment) = open()
+        val heading = fragment.pref("heading_page_grouping")
+        assertTrue(heading.isVisible)
+        assertSame(heading, SettingsHeading.over(fragment.pref("pref_cover_fronts")))
+        assertEquals(null, SettingsHeading.over(fragment.pref("pref_fit")))
+        val reader = fragment.pref("section_reader")
+        reader.performClick()
+        assertFalse(heading.isVisible)
+        reader.performClick()
+        assertTrue(heading.isVisible)
+        // With advanced settings alone under it, it goes under Keep it simple, and comes back with the one a search opens.
+        for (key in listOf("pref_spreads", "pref_two_page_mode", "pref_wide_pages", "pref_cover_alone")) fragment.pref(key).extras.putBoolean(AdvancedSettings.EXTRA, true)
+        AdvancedSettings.apply(fragment.preferenceScreen, true)
+        assertFalse(heading.isVisible)
+        assertTrue(reader.isVisible)
+        AdvancedSettings.show(fragment.pref("pref_spreads"))
+        assertTrue(heading.isVisible)
+        assertFalse(fragment.pref("pref_two_page_mode").isVisible)
+        AdvancedSettings.apply(fragment.preferenceScreen, false)
+        assertTrue(heading.isVisible)
+    }
+
+    @Test
+    fun headingsAreHeadingsForAScreenReader() {
+        val (_, fragment) = open()
+        val list = fragment.listView
+        val adapter = list.adapter as PreferenceGroupAdapter
+        val headings = (0 until adapter.itemCount).filter { adapter.getItem(it) is SettingsHeading }
+        assertEquals(listOf("heading_page_grouping", "heading_adjustments", "ai_chain_manga", "ai_chain_other"), headings.map { adapter.getItem(it)!!.key })
+        for (i in headings) {
+            val holder = adapter.onCreateViewHolder(list, adapter.getItemViewType(i))
+            adapter.onBindViewHolder(holder, i)
+            val title = holder.itemView.findViewById<android.widget.TextView>(android.R.id.title)
+            assertEquals(adapter.getItem(i)!!.title.toString(), title.text.toString())
+            assertTrue(title.isAccessibilityHeading)
+            assertFalse("no button", holder.itemView.isClickable)
+        }
     }
 
     @Test
@@ -148,7 +256,7 @@ class SettingsSectionsTest {
         assertFalse(reader.collapsed)
         reader.performClick()
         assertTrue(reader.collapsed)
-        assertFalse(fragment.pref("pref_fullscreen").isVisible)
+        assertFalse(fragment.pref("pref_fit").isVisible)
         assertTrue(fragment.pref("pref_theme").isVisible)
         assertEquals(setOf("section_reader"), Prefs(context).collapsedSettings)
         controller.pause().stop().destroy()
@@ -156,10 +264,10 @@ class SettingsSectionsTest {
         val (_, again) = open()
         val folded = again.pref("section_reader") as CollapsibleCategory
         assertTrue(folded.collapsed)
-        assertFalse(again.pref("pref_fullscreen").isVisible)
+        assertFalse(again.pref("pref_fit").isVisible)
         // Unfolded, advanced settings stay hidden while Keep it simple is on.
         folded.performClick()
-        assertTrue(again.pref("pref_fullscreen").isVisible)
+        assertTrue(again.pref("pref_fit").isVisible)
         assertFalse(again.pref("pref_scale_pages").isVisible)
         assertEquals(emptySet<String>(), Prefs(context).collapsedSettings)
     }

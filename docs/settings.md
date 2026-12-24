@@ -12,7 +12,7 @@ The settings screen and what each section holds.
 
 ### Keep it simple
 
-**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, their titles show in the accent color.
+**Keep it simple** (General, under Language; on by default) hides advanced settings. When it is off, their titles show in the accent color. A section with advanced settings only, such as Performance, is hidden whole.
 
 ### Search
 
@@ -67,25 +67,25 @@ After a restore or Clear library data, a book open under Settings opens again at
 
 - **Titles:** [Title display and Shorten repeated prefixes](library.md#title-display).
 - **Show path bar**, **Show status bar in the library** and **Show the grid/list button** (all on).
-- **Buttons and menus:** [Toolbar buttons](library.md#toolbar-buttons), the [grid/list button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
+- **Buttons and menus** (advanced): [Toolbar buttons](library.md#toolbar-buttons), the [grid/list button's tap](file-operations.md#floating-button) and [view ring](file-operations.md#view-ring), [Selection menu (⋮)](file-operations.md#the--menu), [Page menu](reader.md#page-menu), and the [button with one or several items selected](file-operations.md#floating-button).
 - **Handedness** (right by default): the side the floating button and operation bubbles are on, and the way [Rotate image](reader.md#wide-pages-in-portrait) turns wide pages.
 
 ## Reader
 
 - **[Resume where I left off](reader.md#resume-where-i-left-off):** Ask (default), Yes or No.
 - **Auto next chapter** (on): the next chapter opens when one ends.
-- **Previous chapter on repeated back:** 2 (default) or 3 backs on a first page open the previous chapter, or none do.
+- **Previous chapter on repeated back** (advanced): 2 (default) or 3 backs on a first page open the previous chapter, or none do.
 - **Default reading direction** (left to right), **page flow** (paged), **fit** (fit screen) and **page filter** (none; advanced), and **Page gap** (0).
-- **Detect reading direction** (on): [how](reader.md#detect-reading-direction).
-- **Hide scanner tag pages** (off) at a book's end.
+- **Detect reading direction** (advanced, on): [how](reader.md#detect-reading-direction).
+- **Hide scanner tag pages** (advanced, off) at a book's end.
 - **Auto-crop margins** (off).
 - **Per-folder layout** (on): a folder keeps its own direction, or whole layout.
-- **Preload pages:** off, 1, 2 (default), 4 or 6 pages ahead.
+- **Preload pages** (advanced): off, 1, 2 (default), 4 or 6 pages ahead.
 - **[Auto-scroll](reader.md#auto-scroll) speed:** 3 screen heights per minute by default.
 
 ### Linear-light scaling
 
-**Linear-light scaling** (off by default) shrinks pages and covers in linear light, so halftones and screentones keep their brightness. Thin dark lines come out lighter. Enlarging stays in sRGB.
+**Linear-light scaling** (advanced, off by default) shrinks pages and thumbnails in linear light, so halftones and screentones keep their brightness. Thin dark lines come out lighter. Enlarging stays in sRGB.
 
 ### Scaling
 
@@ -101,7 +101,9 @@ All advanced:
 
 ### Page grouping
 
-**Brightness**, **Contrast** and **Saturation** (all 0) for every book.
+- **Spreads** (Merge), **Two-page spread** (off) and **Wide pages in portrait** (Rotate image): [Spreads](reader.md#spreads).
+- **First page alone** (on): two-page reading shows the first page on its own. A book's own **First page alone (this book)** in the reader sheet overrides it.
+- **Join spreads by their edges** (on), **Inserted pages (like 156b)** (show alone), **Pair variant covers** (off) and **Wraparound covers: front only** (off), all advanced: [Spreads](reader.md#spreads), [covers and inserted pages](reader.md#covers-and-inserted-pages).
 
 ## Screen
 
@@ -397,15 +399,15 @@ Good to know:
 - **Use volume keys to turn pages** (off).
 - **Swipe vertically to change brightness** (on).
 - **Double-tap to zoom** (on), and **Double-tap to zoom anywhere** (advanced, off): taps in the tap zones wait for a possible second tap, which zooms.
-- **Momentum scrolling** (on by default): zoomed pages keep gliding after a flick and stop at their edges.
+- **Momentum scrolling** (advanced, on by default): zoomed pages keep gliding after a flick and stop at their edges.
 
 ## Library
 
 - [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
-- **Show hidden files** (off).
+- **Show hidden files** (advanced, off).
 - **Show thumbnails** (on) in lists and grids. Off, icons show.
-- [Suggest repacking solid archives](file-operations.md#solid-archives).
+- [Suggest repacking solid archives](file-operations.md#solid-archives) (advanced, on).
 - [Thumbnail shape, Thumbnail fit, Crop anchor (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
 - [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
@@ -420,7 +422,7 @@ Good to know:
 - **Lists series only** (off for a site you add) is for a site with pages for series but none for single issues or volumes, where a number finds nothing or other titles: [Search…](file-operations.md#search) and [Drop…](library.md#drop) then leave a book's number out. What you type yourself is sent as typed.
 - The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.
 - **Open search results in:** an overlay over the app (Custom Tabs, default), or the browser app.
-- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
+- Sites show their icons where you pick one: the search field's list of where to search, and **Search…**. A site's icon is its own (its favicon, or an icon its home page names, which may be on another server the site uses), kept on the device. A site without one shows its first letter, or, with **Site icons from DuckDuckGo** on (advanced, off by default), DuckDuckGo's icon for it; that tells DuckDuckGo which sites you search (never a site on your own network or private: an address, a name without a dot, `.local`, `.lan`, `.home.arpa`, `.test`, `.onion`, Tailscale names…). Icons are fetched when one of those lists opens, and again once they are 90 days old, only where "Skip on metered connections" allows other background use: the site's home page and icon files, never a search or a book's name; at most 256 KB each; plain `http` only within your own network (a public `http://` site's icon is asked for over `https`); never from `https` to `http`, nor from a public site (a public name or address) into your own network, checked by name and by the address each request actually reaches (an address link or redirect before any connection); the site's own name is exempt, as it may lead into your network; never to an address no site serves (0.0.0.0, `::`, multicast); never from an `.onion` site. Through a system HTTP proxy the app connects to the proxy, so where a public site's requests lead is not checked. The app never asks Google's icon service.
 - Presets, removable like any site: League of Comic Geeks, ComicVine, Grand Comics Database, MangaUpdates, AniList and Goodreads (on), Internet Archive and DuckDuckGo (off). MangaUpdates and AniList are set to list series only.
 - Backups include the sites.
 
@@ -430,11 +432,11 @@ Good to know:
 
 ## Network
 
-[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Find duplicate files on network shares** (off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
+[Metered connections and slow shares](locations.md#metered-connections-and-slow-shares), the [Network cache](locations.md#reading-books-from-a-share) and the [Network timeout](locations.md#waiting-for-a-server). **Find duplicate files on network shares** (advanced, off) lets [Find duplicate files](library.md#duplicate-file-finder) work in folders on shares.
 
 ## Battery
 
-Each acts only while Android's battery saver is on. All are on by default.
+Each acts only while Android's battery saver is on. All are on by default, and all but Pause image processing are advanced.
 
 | Setting | While battery saver is on |
 |---|---|
@@ -476,7 +478,7 @@ The first calibration's screen also asks:
 ### Running it again
 
 - After a system update a banner in the library offers it again ("Optimize for this device (~N s)": Start, Later, Skip).
-- **Recalibrate** runs it any time.
+- **Recalibrate** (advanced) runs it any time.
 
 ### Heat and battery
 
@@ -487,11 +489,11 @@ The first calibration's screen also asks:
 
 - **Reading statistics:** [what they count](library.md#statistics). **Clear** there sets them back to zero; read marks stay.
 - **Export backup** and **Restore backup:** [what a backup holds](library.md#backup-and-restore), and [what is sealed in it](locations.md#passwords-and-backups).
-- **Forget missing books:** [finds books that are gone](file-operations.md#forget-missing-books) and forgets those you choose.
+- **Forget missing books** (advanced): [finds books that are gone](file-operations.md#forget-missing-books) and forgets those you choose.
 
 ### Clear and reset
 
-Every Clear or Reset asks first, Clear reading statistics included.
+Each asks first. All but Clear cache are advanced.
 
 | Action | What it clears | Notes |
 |---|---|---|

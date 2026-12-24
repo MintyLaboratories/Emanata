@@ -150,7 +150,7 @@ A book's picture in the library is its thumbnail, made from its cover unless you
 |---|---|
 | **Thumbnail shape** | 2:3 (standard; default), 5:7 (manga), 3:4 (digital), 1:1 (square) or Auto |
 | **Thumbnail fit** | Fill, Fit or Auto (default) |
-| **Crop anchor** | Top (default) or center |
+| **Crop anchor** (advanced) | Top (default) or center |
 | **Thumbnail spacing** | 0–32 dp, default 8 (Settings) |
 
 - Thumbnails sit in the largest box of the chosen shape that fits the cell, centered.

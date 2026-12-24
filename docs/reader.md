@@ -431,7 +431,7 @@ A hidden page is left out of reading, page counts, the seek strip, page grids an
 
 ### Hide scanner tag pages
 
-**Hide scanner tag pages** (Settings → Reader, off by default) leaves out the credit pages scanners add at the end of a book, in reading, page grids and peeks.
+**Hide scanner tag pages** (Settings → Reader, advanced, off by default) leaves out the credit pages scanners add at the end of a book, in reading, page grids and peeks.
 
 - A tag page is named `zz…` (any case) or `z` followed by a capital, digit, `_` or `-` (`zzzz`, `ZZZZZ`, `zWater`, `zTag-…`). `zombie…` is not one.
 - Only tag pages ending the whole book go, and only after numbered pages. A tag page ending a chapter folder inside the book still shows, alone.

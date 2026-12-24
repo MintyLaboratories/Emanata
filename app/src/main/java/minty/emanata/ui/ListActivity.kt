@@ -74,6 +74,7 @@ import minty.emanata.ai.CoverTextDetectors
 import minty.emanata.compact.OutputMarks
 import minty.emanata.compact.PackFolders
 import minty.emanata.compact.RebuildTargets
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookEntry
 import minty.emanata.data.BookFacts
 import minty.emanata.data.BookFactsCache
@@ -151,14 +152,12 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
@@ -463,6 +462,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** True when the favorites, history or bookmarks were written while out of sight (Settings, the reader): Favorites, History and Bookmarks list again on return. */
     private var listsChangedAway = false
+
+    /** Tells the writes asked for here ([AskedWrites]), which list again themselves, from those asked for elsewhere. */
+    private val asker = Any()
     private lateinit var kindCache: FavoriteKindCache
 
     /** Follows drives as they are plugged in and pulled out, while started. */
@@ -2580,30 +2582,42 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Adds [entries] (folders and books) to the favorites, or removes them, and says which, and how many of all when not each could be. */
     private fun setFavorites(entries: List<BookEntry>, add: Boolean) {
-        lifecycleScope.launch {
-            val folders = entries.filter { it.isDir }.map { it.path }
-            val books = refsOf(entries)
-            withContext(AppDispatchers.io) {
-                for (path in folders) if (library.isFavoriteFolder(path) != add) library.toggleFavoriteFolder(path)
+        val folders = entries.filter { it.isDir }.map { it.path }
+        markJob = lifecycleScope.launch {
+            val books = write(AskedWrites.Kind.FAVORITES, entries) { books ->
+                for (path in folders) setFavoriteFolder(path, add)
                 for (book in books) library.setFavorite(book, add)
             }
-            tellDone(if (add) R.string.favorite_added else R.string.favorite_removed, folders.size + books.size, entries.size)
+            tellDone(if (add) R.string.favorite_added else R.string.favorite_removed, folders.size + books, entries.size)
             refreshCurrent()
         }
     }
 
+    private fun setFavoriteFolder(path: String, favorite: Boolean) {
+        if (library.isFavoriteFolder(path) != favorite) library.toggleFavoriteFolder(path)
+    }
+
     /** Marks the books among [entries] read or unread. */
     private fun markBooks(entries: List<BookEntry>, read: Boolean) {
-        lifecycleScope.launch {
-            val books = refsOf(entries)
-            if (books.isNotEmpty()) withContext(AppDispatchers.io) {
+        markJob = lifecycleScope.launch {
+            val books = write(AskedWrites.Kind.READ, entries) { books ->
                 library.setReadMany(books, read)
                 FolderReads.updateFor(library, books)
             }
-            tellDone(if (read) R.string.marked_read else R.string.marked_unread, books.size, entries.count { !it.isDir })
+            tellDone(if (read) R.string.marked_read else R.string.marked_unread, books, entries.count { !it.isDir })
             refreshCurrent()
         }
     }
+
+    /**
+     * Makes [change] to the books among [entries] ([AskedWrites]) and gives how many they were:
+     * those whose ID could be read.
+     */
+    private suspend fun write(kind: AskedWrites.Kind, entries: List<BookEntry>, change: (List<BookRef>) -> Unit): Int =
+        AskedWrites.make(kind.at(entries.map { it.path }), asker, read = { refsOf(entries) }) { books ->
+            change(books)
+            books.size
+        }
 
     /** Says [what] was done to [done] of [count] items: plainly for all, with the count for some, that it failed for none. */
     private fun tellDone(what: Int, done: Int, count: Int) = when {
@@ -2895,17 +2909,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         }
     }
 
-    /**
-     * Marks [books] Dropped, or not, and gives how many could be: those whose ID could be read.
-     * Once started it is done even when the screen closes meanwhile; the caller then ends.
-     */
-    private suspend fun markDropped(books: List<BookEntry>, dropped: Boolean): Int {
-        val refs = withContext(NonCancellable) {
-            refsOf(books).also { withContext(AppDispatchers.io) { library.setDropped(it, dropped) } }
-        }
-        currentCoroutineContext().ensureActive()
-        return refs.size
-    }
+    /** Marks [books] Dropped, or not, and gives how many could be. */
+    private suspend fun markDropped(books: List<BookEntry>, dropped: Boolean): Int =
+        write(AskedWrites.Kind.DROPPED, books) { library.setDropped(it, dropped) }
 
     /** Selection ⋮ "Undrop": takes the Dropped mark off the books among [entries]; all else kept for them is as it was. */
     private fun undropBooks(entries: List<BookEntry>) {
@@ -2977,8 +2983,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Asks which charset the file names of book [entry] are read in; an advanced setting. */
     private fun pickCharset(entry: BookEntry) {
         NameCharsetDialog.builder(this, library, idOf(entry), prefs.charset) { picked ->
-            lifecycleScope.launch {
-                withContext(AppDispatchers.io) { NameCharsetDialog.switch(library, factsCache, entry.file, prefs.charset, picked, cacheDir) }
+            markJob = lifecycleScope.launch {
+                AskedWrites.make(AskedWrites.Kind.NAME_CHARSET.at(listOf(entry.path)), asker) {
+                    NameCharsetDialog.switch(library, factsCache, entry.file, prefs.charset, picked, cacheDir)
+                }
                 adapter.notifyDataSetChanged()
             }
         }.show()
@@ -3269,33 +3277,26 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** Adds folder [path] to the favorites, or removes it, and says which. */
     private fun toggleFavoriteFolder(path: String?) {
         if (path == null) return
-        val added = library.toggleFavoriteFolder(path)
-        toast(if (added) R.string.folder_favorite_added else R.string.folder_favorite_removed)
-        refreshCurrent()
+        val add = !library.isFavoriteFolder(path)
+        fun tell() {
+            toast(if (add) R.string.folder_favorite_added else R.string.folder_favorite_removed)
+            refreshCurrent()
+        }
+        val about = AskedWrites.Kind.FAVORITES.at(listOf(path))
+        if (AskedWrites.pending(about)) {
+            markJob = lifecycleScope.launch {
+                AskedWrites.make(about, asker) { setFavoriteFolder(path, add) }
+                tell()
+            }
+        } else {
+            setFavoriteFolder(path, add)
+            tell()
+        }
     }
 
     /** Adds [entry], a folder or book, to the favorites, or removes it, as its star showed, and says which. */
-    private fun toggleFavorite(entry: BookEntry) {
-        if (entry.isDir) return toggleFavoriteFolder(entry.path)
-        val add = !entry.favorite
-        withBook(entry) { book ->
-            library.setFavorite(book, add)
-            toast(if (add) R.string.favorite_added else R.string.favorite_removed)
-            refreshCurrent()
-        }
-    }
-
-    /**
-     * Runs [action] on book [entry] as the library keeps it: by its ID as listed or known,
-     * else found first off the main thread; says so when it cannot be read.
-     */
-    private fun withBook(entry: BookEntry, action: (BookRef) -> Unit) {
-        idOf(entry)?.let { return action(BookRef(it, entry.path)) }
-        lifecycleScope.launch {
-            val id = withContext(AppDispatchers.io) { BookIds.find(entry.file) }
-            if (id == null) toast(R.string.error_open) else action(BookRef(id, entry.path))
-        }
-    }
+    private fun toggleFavorite(entry: BookEntry) =
+        if (entry.isDir) toggleFavoriteFolder(entry.path) else setFavorites(listOf(entry), !entry.favorite)
 
     /** Browses the folder holding [file], highlighting it; [loadDirectory] climbs out of a folder that is gone. */
     private fun openLocation(file: File) {
@@ -3328,7 +3329,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
                 val path = dir.absolutePath
                 lifecycleScope.launch {
-                    val error = withContext(AppDispatchers.io) {
+                    val error = AskedWrites.make(by = asker) {
                         runCatching { FileSpaces.of(path).mkdir(Transfer.child(path, name)) }.exceptionOrNull()
                     }
                     toast(if (error == null) getString(R.string.folder_created) else FolderBrowser.newFolderFailure(this@ListActivity, error))
@@ -3525,16 +3526,17 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     private fun markFolderNow(dir: File, read: Boolean) = markFolderNow(listOf(dir), read)
 
-    /** The last marking of folders read or unread ([markFolderNow]) or of books Dropped or not; tests wait for it. */
+    /** The last write asked for here that is made once more is read ([AskedWrites]); tests wait for it. */
     internal var markJob: Job? = null
         private set
 
     private fun markFolderNow(dirs: List<File>, read: Boolean) {
         markJob = lifecycleScope.launch {
-            val files = withContext(AppDispatchers.io) { dirs.flatMap { dir -> dir.listFiles()?.filter { it.isFile && Formats.isOpenable(it.name) }.orEmpty() } }
-            // Books never seen are read for their IDs, several at once.
-            val books = idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
-            withContext(AppDispatchers.io) {
+            AskedWrites.make(AskedWrites.Kind.READ.at(dirs.map { it.absolutePath }), asker, read = {
+                val files = dirs.flatMap { dir -> dir.listFiles()?.filter { it.isFile && Formats.isOpenable(it.name) }.orEmpty() }
+                // Books never seen are read for their IDs, several at once.
+                idsOf(files).map { (f, id) -> BookRef(id, f.absolutePath) }
+            }) { books ->
                 library.setReadMany(books, read)
                 for (dir in dirs) FolderReads.update(library, dir)
             }

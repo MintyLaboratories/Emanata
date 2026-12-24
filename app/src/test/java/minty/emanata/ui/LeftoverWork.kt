@@ -10,14 +10,16 @@ import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
 import androidx.test.runner.lifecycle.Stage
 import kotlinx.coroutines.Job
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
 import minty.emanata.testing.idleUntil
 
 /**
- * Waits until no screen left from the test still works in the background. Such work runs
+ * Waits until no screen left from the test still works in the background, and every write
+ * asked for on one ([AskedWrites]) is made. Such work runs
  * on into the next test, where its stale context swaps the app's shared stores (Book IDs,
  * book facts) for this test's, closed by then.
  */
-internal fun awaitLeftoverWork() = idleUntil("the screens' leftover work") { leftoverScreens().none { it.working() } }
+internal fun awaitLeftoverWork() = idleUntil("the screens' leftover work") { !AskedWrites.busy && leftoverScreens().none { it.working() } }
 
 /**
  * The screens of this test, destroyed ones included while still reachable: canceling a

@@ -1,6 +1,13 @@
 package minty.emanata.testing
 
+import android.os.Looper
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import minty.emanata.data.AskedWrites
 import minty.emanata.util.AppDispatchers
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import java.util.concurrent.CountDownLatch
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -20,5 +27,28 @@ fun <T> withIoBusy(block: () -> T): T {
         return block()
     } finally {
         free.countDown()
+    }
+}
+
+/** Closes this screen, shown until now, for good. */
+fun ActivityController<*>.close() {
+    pause().stop().destroy()
+}
+
+/** Does [tap] with nothing yet able to start in the background, and closes this screen at once. */
+fun ActivityController<*>.closeRightAfter(tap: () -> Unit) = withIoBusy {
+    tap()
+    shadowOf(Looper.getMainLooper()).idle()
+    close()
+}
+
+/** Runs [block] with a write of [kind] about [path] waiting, and so those asked for after it, until [block] calls what it is given or ends. */
+fun withHeldWrite(kind: AskedWrites.Kind, path: String, block: (release: () -> Unit) -> Unit) {
+    val hold = CompletableDeferred<Unit>()
+    CoroutineScope(AppDispatchers.main).launch { AskedWrites.make(kind.at(listOf(path)), read = { hold.await() }) {} }
+    try {
+        block { hold.complete(Unit) }
+    } finally {
+        hold.complete(Unit)
     }
 }

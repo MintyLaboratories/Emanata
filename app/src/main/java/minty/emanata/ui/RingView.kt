@@ -76,6 +76,9 @@ internal class RingView(context: Context, private val shape: RingShape, private 
     }
     private val access = Access()
 
+    /** The id of the finger followed: the first put down, till it lifts. */
+    private var finger = MotionEvent.INVALID_POINTER_ID
+
     init {
         isFocusable = true
         isFocusableInTouchMode = false
@@ -178,9 +181,21 @@ internal class RingView(context: Context, private val shape: RingShape, private 
 
     // ------------------------------------------------------------------ fingers and keys
 
+    /** Reports the first finger alone; the others do nothing, also once it has lifted. */
     @SuppressLint("ClickableViewAccessibility") // Each section is a button of its own to services ([Access]).
-    override fun onTouchEvent(event: MotionEvent): Boolean =
-        isEnabled && listener.onFinger(event.actionMasked, event.x - half, event.y - half)
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (!isEnabled) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) finger = event.getPointerId(0)
+        val at = event.findPointerIndex(finger)
+        if (at < 0) return true
+        val action = when (event.actionMasked) {
+            MotionEvent.ACTION_POINTER_DOWN -> return true
+            MotionEvent.ACTION_POINTER_UP -> if (event.actionIndex == at) MotionEvent.ACTION_UP else return true
+            else -> event.actionMasked
+        }
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) finger = MotionEvent.INVALID_POINTER_ID
+        return listener.onFinger(action, event.getX(at) - half, event.getY(at) - half)
+    }
 
     /** Gives key focus to the first section, or the last, that is not at its end. */
     fun focus(last: Boolean = false) {

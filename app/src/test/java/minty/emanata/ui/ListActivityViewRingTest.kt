@@ -358,6 +358,62 @@ class ListActivityViewRingTest {
         assertTrue(list.viewRing.isOpen)
     }
 
+    /** Sends the window an event of several fingers, each an id and its place; [index] is the one it is about. */
+    private fun ListActivity.fingers(action: Int, index: Int, vararg at: Pair<Int, Pair<Float, Float>>) {
+        val t = SystemClock.uptimeMillis()
+        val ids = Array(at.size) { i -> MotionEvent.PointerProperties().apply { id = at[i].first } }
+        val places = Array(at.size) { i ->
+            MotionEvent.PointerCoords().apply {
+                x = at[i].second.first
+                y = at[i].second.second
+            }
+        }
+        val e = MotionEvent.obtain(t, t, action or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT), at.size, ids, places, 0, 0, 1f, 1f, 0, 0, 0, 0)
+        window.decorView.dispatchTouchEvent(e)
+        e.recycle()
+    }
+
+    @Test
+    fun ofTwoFingersTheFirstRunsItsSectionAndTheOtherNothing() {
+        prefs.setGridSize(Prefs.TAB_BROWSE, 5, 0)
+        val list = launch()
+        list.openRing()
+        val first = 0 to list.viewRing.centerOf(RingOption.DETAIL)
+        val second = 1 to list.viewRing.centerOf(RingOption.SMALLER)
+        list.fingers(MotionEvent.ACTION_DOWN, 0, first)
+        list.fingers(MotionEvent.ACTION_POINTER_DOWN, 1, first, second)
+        list.fingers(MotionEvent.ACTION_MOVE, 0, first, second)
+        assertTrue(list.lit(RingOption.DETAIL))
+        // The first lifts first.
+        list.fingers(MotionEvent.ACTION_POINTER_UP, 0, first, second)
+        assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+        list.fingers(MotionEvent.ACTION_MOVE, 0, second)
+        assertEquals("Details\nDense", list.viewRing.hint()!!.text)
+        list.fingers(MotionEvent.ACTION_UP, 0, second)
+        assertEquals(5, prefs.view(Prefs.TAB_BROWSE).columns)
+        assertEquals(DetailDisplay.DENSE, prefs.view(Prefs.TAB_BROWSE).detail)
+
+        // The other lifts first.
+        list.fingers(MotionEvent.ACTION_DOWN, 0, first)
+        list.fingers(MotionEvent.ACTION_POINTER_DOWN, 1, first, second)
+        list.fingers(MotionEvent.ACTION_POINTER_UP, 1, first, second)
+        assertTrue(list.lit(RingOption.DETAIL))
+        list.fingers(MotionEvent.ACTION_UP, 0, first)
+        assertEquals(DetailDisplay.HIDDEN, prefs.view(Prefs.TAB_BROWSE).detail)
+        assertEquals(5, prefs.view(Prefs.TAB_BROWSE).columns)
+
+        // The first off the ring as it lifts: nothing runs.
+        list.fingers(MotionEvent.ACTION_DOWN, 0, first)
+        list.fingers(MotionEvent.ACTION_POINTER_DOWN, 1, first, second)
+        val off = 0 to center(list.viewRing.hub()!!)
+        list.fingers(MotionEvent.ACTION_MOVE, 0, off, second)
+        list.fingers(MotionEvent.ACTION_POINTER_UP, 0, off, second)
+        list.fingers(MotionEvent.ACTION_UP, 0, second)
+        assertEquals(DetailDisplay.HIDDEN, prefs.view(Prefs.TAB_BROWSE).detail)
+        assertEquals(5, prefs.view(Prefs.TAB_BROWSE).columns)
+        assertTrue(list.viewRing.isOpen)
+    }
+
     @Test
     fun aTouchOnTheHintDoesNothing() {
         val list = launch()

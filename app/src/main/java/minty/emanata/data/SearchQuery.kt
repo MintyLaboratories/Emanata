@@ -18,13 +18,13 @@ object SearchQuery {
 
     /** What marks the number after it as an issue, chapter or volume: `#`, `v` or `c` right before it, or a word for one. */
     private val MARKER = Regex(
-        "(?:(?<![\\p{L}\\p{N}.])(?:[vc]\\.?|(?:vol|volume|ch|chap|chapter|ep|episode|issue|tome)\\.?\\s*#?\\s*)|#\\s*)$",
+        "(?:(?<![\\p{L}\\p{N}.])(?:[vc]\\.?|(?:vols?|volumes?|chs?|chaps?|chapters?|eps?|episodes?|issues?|tomes?|tomos?|band|bd)\\.?\\s*#?\\s*)|#\\s*)$",
         RegexOption.IGNORE_CASE
     )
 
     /** An ending whose number belongs to the title: "No. 6", "Part 2", "3 of 4", "Zorp & 7". */
     private val BINDS = Regex(
-        "(?:[+&=/×*№]|n[°º]|(?<![\\p{L}\\p{N}])(?:no|nr|num|number|part|pt|book|act|season|of|the|and|to|in|at|for|vs|plus|minus))\\.?\\s*$",
+        "(?:[+&=/×*№]|n[°º]|(?<![\\p{L}\\p{N}])(?:nos?|nr|num|numbers?|parts?|pts?|parte|partie|teil|books?|bks?|act|seasons?|of|the|and|to|in|at|for|vs|plus|minus))\\.?\\s*$",
         RegexOption.IGNORE_CASE
     )
 

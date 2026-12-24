@@ -76,6 +76,9 @@ class SearchQueryTest {
             "Zorp 3", "Zorp 003", "Zorp 1202", "Zorp #3", "Zorp # 3", "Zorp#3", "Zorp - 03", "Zorp-003",
             "Zorp v3", "Zorp V03", "Zorp v.3", "Zorp Vol. 3", "Zorp vol3", "Zorp, Volume 3", "Zorp Tome 3",
             "Zorp c12", "Zorp ch.12", "Zorp Ch 12", "Zorp Chapter 12", "Zorp Ep. 12", "Zorp Episode 12", "Zorp Issue #12",
+            "Zorp Tomo 3", "Zorp Band 3", "Zorp Bd. 3",
+            "Zorp Vols 1-6", "Zorp Vols. 1-6", "Zorp Volumes 1-3", "Zorp Volumes 2 & 3", "Zorp Chs. 1-10", "Zorp Chapters 1 - 10",
+            "Zorp Eps 1-2", "Zorp Episodes 1-2", "Zorp Issues 1-6", "Zorp Issues #1-6", "Zorp Tomes 1-2", "Zorp Tomos 1-2",
             // A year only when marked.
             "Zorp v2019", "Zorp #1999",
             // A letter after a clear number.
@@ -127,6 +130,7 @@ class SearchQueryTest {
             "Zorp 1999", "Zorp 2099", "Zorp 3000", "Zorp 20190102", "Zorp 1234567890123456789012", "Zorp 2019-2020", "Zorp 2019-03",
             // Words that lead up to a number.
             "Zorp No. 6", "Zorp No 6", "Zorp Nº 6", "Zorp № 6", "Zorp Number 9", "Zorp Part 2", "Zorp: Book 2", "Zorp Season 2",
+            "Zorp Bk 2", "Zorp Bk. 2", "Zorp Teil 2", "Zorp Parte 2", "Zorp Partie 2", "Zorp Nos. 1-6", "Zorp Parts 1-2", "Zorp Books 1-3", "Zorp Seasons 1-2",
             "Zorp 3 of 4", "Zorp & 7", "Zorp and 7", "Zorp the 7", "Zorp + 1",
             // Part of a word.
             "Zorp 20th", "Zorp 3D", "Zorp 2B", "Zorp 4x4", "Zorp9", "Zorp-9", "Zorp X5", "ZorpV2", "Zorp 100%", "Zorp 7!",

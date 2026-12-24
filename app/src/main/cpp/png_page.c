@@ -26,6 +26,8 @@ struct png_page {
     // It has a color key, its samples as stored.
     int keyed;
     uint16_t key[3];
+    // Below 8 bits, the pixel of each sample value.
+    uint8_t shades[16][4];
     // The zlib stream: the IDAT chunks' data in a row.
     uint8_t * packed;
     size_t packed_size;
@@ -157,9 +159,24 @@ static void put_palette(png_page * page, const uint8_t * colors, uint32_t count,
         const uint32_t from = i < count ? i : count - 1;
         trns[i] = alphas[from];
         for (int c = 0; c < 3; c++) plte[3 * i + c] = mul255(colors[3 * from + c], alphas[from]);
+        if (page->depth < 8) {
+            memcpy(page->shades[i], plte + 3 * i, 3);
+            page->shades[i][3] = trns[i];
+        }
     }
     put_chunk(page, CHUNK('P', 'L', 'T', 'E'), plte, 3 * entries);
     if (page->info.alpha) put_chunk(page, CHUNK('t', 'R', 'N', 'S'), trns, entries);
+}
+
+// The grays below 8 bits; the key color is transparent.
+static void put_grays(png_page * page)
+{
+    const uint32_t most = (1u << page->depth) - 1;
+    for (uint32_t i = 0; i <= most; i++) {
+        if (page->keyed && i == page->key[0]) continue;
+        memset(page->shades[i], (int)(i * 255 / most), 3);
+        page->shades[i][3] = 255;
+    }
 }
 
 // Chunks that leave the decoded pixels and their colors as they are.
@@ -329,6 +346,7 @@ static int read_chunks(png_page * page, const uint8_t * data, size_t length, uin
     page->head_size = 8;
     put_chunk(page, CHUNK('I', 'H', 'D', 'R'), ihdr, 13);
     if (page->color == PALETTE) put_palette(page, plte, colors, alphas);
+    else if (page->depth < 8) put_grays(page);
     static const uint8_t EMPTY[2] = { 0x78, 0x01 };
     put_chunk(page, CHUNK('I', 'D', 'A', 'T'), EMPTY, 2);
     put_chunk(page, CHUNK('I', 'E', 'N', 'D'), NULL, 0);
@@ -448,22 +466,49 @@ static void gray_alpha16_row(const uint16_t * restrict in, uint8_t * restrict ou
     }
 }
 
-// How libspng gives this page's rows: palettes as RGBA, gray below 8 bits as 8, others as stored, 16 bits in the CPU's byte order.
+// Below 8 bits: `table` gets, 32 bytes for each byte of a row, the 8, 4 or 2 pixels it holds.
+static void fill_bytes(const png_page * page, uint8_t * table)
+{
+    const uint32_t depth = page->depth, most = (1u << depth) - 1;
+    for (uint32_t byte = 0; byte < 256; byte++) {
+        for (uint32_t i = 0; i < 8 / depth; i++) memcpy(table + 32 * byte + 4 * i, page->shades[byte >> (8 - depth * (i + 1)) & most], 4);
+    }
+}
+
+static inline void put_bytes(const uint8_t * restrict table, const uint8_t * restrict in, uint8_t * restrict out, uint32_t bytes, size_t size)
+{
+    for (uint32_t i = 0; i < bytes; i++) memcpy(out + size * i, table + 32 * in[i], size);
+}
+
+static void packed_row(const uint8_t * restrict table, uint32_t depth, const uint8_t * restrict in, uint8_t * restrict out, uint32_t n)
+{
+    const uint32_t each = 8 / depth, bytes = n / each, rest = n % each;
+    // Copies of a size the compiler knows.
+    if (depth == 1) put_bytes(table, in, out, bytes, 32);
+    else if (depth == 2) put_bytes(table, in, out, bytes, 16);
+    else put_bytes(table, in, out, bytes, 8);
+    if (rest > 0) memcpy(out + 4 * (size_t)(n - rest), table + 32 * in[bytes], 4 * (size_t)rest);
+}
+
+// How libspng gives this page's rows: palettes of 8 bits as RGBA, others as stored, 16 bits in the CPU's byte order.
 static int row_format(const png_page * page)
 {
-    if (page->color == PALETTE) return SPNG_FMT_RGBA8;
-    return page->color == GRAY && page->depth <= 8 ? SPNG_FMT_G8 : SPNG_FMT_PNG;
+    return page->color == PALETTE && page->depth == 8 ? SPNG_FMT_RGBA8 : SPNG_FMT_PNG;
 }
 
 // True when libspng's row already is RGBA, so it needs no buffer of its own.
 static int direct(const png_page * page)
 {
-    return page->color == PALETTE || page->color == RGBA;
+    return row_format(page) == SPNG_FMT_RGBA8 || page->color == RGBA;
 }
 
 // A row of `n` pixels as libspng gave it, in `in` (`out` itself when direct), as the platform's pixels in `out`.
-static void to_pixels(const png_page * page, const void * in, uint8_t * out, uint32_t n)
+static void to_pixels(const png_page * page, const uint8_t * table, const void * in, uint8_t * out, uint32_t n)
 {
+    if (page->depth < 8) {
+        packed_row(table, page->depth, in, out, n);
+        return;
+    }
     const int deep = page->depth == 16;
     const uint16_t * key = page->key;
     switch (page->color) {
@@ -472,8 +517,7 @@ static void to_pixels(const png_page * page, const void * in, uint8_t * out, uin
                 gray16_row(in, out, n, page->keyed, key[0]);
             } else {
                 gray_row(in, out, n);
-                const uint16_t v = (uint16_t)(key[0] * 255u / ((1u << page->depth) - 1));
-                if (page->keyed) key_out(out, n, v, v, v);
+                if (page->keyed) key_out(out, n, key[0], key[0], key[0]);
             }
             break;
         case RGB:
@@ -496,12 +540,14 @@ static int make_rows(const png_page * page, const uint8_t * raw, uint8_t * pixel
 {
     const uint32_t w = page->info.width;
     const size_t line = (size_t)w * 4;
-    const size_t stored = direct(page) ? line : page->color == GRAY && page->depth < 8 ? w : row_bytes(page, w);
+    const size_t stored = direct(page) ? line : row_bytes(page, w);
     const size_t aligned = (stored + 15) & ~(size_t)15;
     // A row as libspng gives it, then a pass' row as pixels.
     uint8_t * buffer = malloc(aligned + line);
     if (buffer == NULL) return PNG_PAGE_NO_MEMORY;
     uint8_t * pass = buffer + aligned;
+    uint8_t table[256 * 32];
+    if (page->depth < 8) fill_bytes(page, table);
     png_rows rows = { page->head, page->head_size, raw, page->raw_size };
     spng_ctx * ctx = png_rows_begin(&rows, row_format(page));
     int result = ctx == NULL ? PNG_PAGE_DAMAGED : PNG_PAGE_OK;
@@ -526,11 +572,11 @@ static int make_rows(const png_page * page, const uint8_t * raw, uint8_t * pixel
         }
         ended = r == SPNG_EOI;
         if (!page->info.interlaced) {
-            to_pixels(page, in, out, w);
+            to_pixels(page, table, in, out, w);
             continue;
         }
         const uint32_t dx = PASS_DX[row.pass], count = pass_size(w, PASS_X[row.pass], PASS_DX[row.pass]);
-        to_pixels(page, in, out, count);
+        to_pixels(page, table, in, out, count);
         for (uint32_t x = 0; x < count; x++) memcpy(to + 4 * (PASS_X[row.pass] + (size_t)dx * x), out + 4 * (size_t)x, 4);
     }
     spng_ctx_free(ctx);

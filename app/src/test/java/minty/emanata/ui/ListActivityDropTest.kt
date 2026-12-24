@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
+import minty.emanata.data.AskedWrites
 import minty.emanata.data.BookEntry
 import minty.emanata.data.Bookmark
 import minty.emanata.data.DetailDisplay
@@ -37,6 +38,7 @@ import minty.emanata.reader.TestImages
 import minty.emanata.testing.bookId
 import minty.emanata.testing.idleUntil
 import minty.emanata.testing.ref
+import minty.emanata.testing.withHeldWrite
 import minty.emanata.testing.withIoBusy
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -413,6 +415,22 @@ class ListActivityDropTest {
         }
         awaitLeftoverWork()
         assertFalse(library.isDropped(bookId(one)))
+    }
+
+    @Test
+    fun aListShownAgainFollowsAMarkMadeOnceItShows() {
+        val dialog = launch().dropDialog(one.absolutePath)
+        withHeldWrite(AskedWrites.Kind.DROPPED, one.absolutePath) { release ->
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            // Turned before the mark is made.
+            launched.last().recreate()
+            idle()
+            val activity = launched.last().get()
+            assertFalse(activity.entry(one.absolutePath).dropped)
+            release()
+            activity.awaitDropped(one.absolutePath)
+        }
     }
 
     /** Opens the library at a share holding "far.cbz". */

@@ -465,6 +465,9 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
 
     /** Tells the writes asked for here ([AskedWrites]), which list again themselves, from those asked for elsewhere. */
     private val asker = Any()
+
+    /** The last of [AskedWrites.made] the list shown has, or is about to. */
+    private var madeListed = AskedWrites.made.value
     private lateinit var kindCache: FavoriteKindCache
 
     /** Follows drives as they are plugged in and pulled out, while started. */
@@ -618,6 +621,16 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 settings.list.collect { applySettings(settings.listNow()) }
             }
         }
+        // A mark asked for on a screen closed since may be made only once this list shows.
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                AskedWrites.made.collect {
+                    if (it === madeListed) return@collect
+                    listJob?.join()
+                    if (madeElsewhere() && started && (mode != TAB_BROWSE || currentDir != null)) refreshCurrent()
+                }
+            }
+        }
         // Covers on screen are made again when the cover text detector's model arrives.
         lifecycleScope.launch {
             val detectors = CoverTextDetectors.shared(this@ListActivity)
@@ -693,12 +706,21 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
             if (!started) startUp()
             return
         }
+        val madeElsewhere = madeElsewhere()
         // Refresh so files added/removed outside the app (or from the viewer)
         // appear immediately.
         if (mode == TAB_BROWSE) currentDir?.let { loadDirectory(it) }
-        else if (relistOnResume || listsChangedAway) refreshCurrent()
+        else if (relistOnResume || listsChangedAway || madeElsewhere) refreshCurrent()
         relistOnResume = false
         listsChangedAway = false
+    }
+
+    /** True when a write asked for elsewhere was made since this was last asked. */
+    private fun madeElsewhere(): Boolean {
+        val made = AskedWrites.made.value
+        if (made === madeListed) return false
+        madeListed = made
+        return made?.by !== asker
     }
 
     /** The first calibration's screen waits for the library to show, dialogs over it gone. */

@@ -90,6 +90,8 @@ The numbers that decide which engine, size or quality a page gets.
 | `ModelProbe.NOISE_MEAN`, `NOISE_MAX` | 1.5, 32 codes | Whether a GPU result counts as rounding noise or as wrong, which sends the model to smaller tiles, then fp32 | Average: models that pass differ by up to 1.41, those that fail in fp16 by 1.6-2.1. 32 codes: no recorded measurement |
 | `Sessions.FP16_SPEEDUP`, `MAX_WIDENINGS` | 2.0, 3 | How far fp16 margins may widen before fp32 is used | Measured on the reference tablet: fp16 tiles 1.95x as fast. 3: no recorded measurement |
 | `Sessions.BUFFER_SHARE` | 0.95 | Share of the largest GPU buffer an untiled page may fill | Measured: a 2.5 MP input needed slightly more per pixel than a 512 px tile. 5%: no recorded measurement |
+| `TileSizing.POOL_GROWTH` | 1.6 | Tiles share GPU buffers when 1.6 times what one uses would pass the memory budget | On a PC's GPU ncnn's pool held 1.4 times the shared layout for one model, 1.2 times or less for compact ones ([ai-engine.md](ai-engine.md#shared-tile-buffers)). 1.6: a guess with some room |
+| `Session.LARGE_PIXELS` | 32 MP | A page and its output of this many pixels together (128 MB) share GPU buffers whatever the budget | Decision |
 
 ## Shader chains
 

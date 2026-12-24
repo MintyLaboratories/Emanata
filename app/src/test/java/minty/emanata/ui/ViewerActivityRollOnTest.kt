@@ -23,7 +23,10 @@ import minty.emanata.data.FolderLayout
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.ReadingDirection
 import minty.emanata.data.ResumeMode
+import minty.emanata.meta.BookMetadata
+import minty.emanata.meta.EmanataData
 import minty.emanata.net.FakeRemoteFs
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
@@ -404,5 +407,108 @@ class ViewerActivityRollOnTest {
         assertEquals("ltr", library.bookLayout(bookId(second))?.dir)
         assertNull(library.folderLayout(second.parent!!))
         assertNull(library.bookLayout(bookId(first)))
+    }
+
+    /** The next chapter, made anew: pages of [heights], 100 px wide, and a ComicInfo.xml of [info] when given. */
+    private fun next(info: String? = null, heights: List<Int> = listOf(800, 800, 800)) = pagesOf(second, heights, info)
+
+    private fun pagesOf(file: File, heights: List<Int>, info: String? = null) {
+        val pages = heights.mapIndexed { i, h -> Fixtures.entry("p%02d.png".format(i), TestImages.png(100, h)) }
+        val comicInfo = info?.let { listOf(Fixtures.entry("ComicInfo.xml", "<ComicInfo>$it</ComicInfo>".toByteArray())) }.orEmpty()
+        Fixtures.zip(file, *(pages + comicInfo).toTypedArray())
+    }
+
+    /** ComicInfo's Emanata data naming [dir], confirmed. */
+    private fun confirmed(dir: ReadingDirection) = EmanataData(direction = BookMetadata.Direction(dir, BookMetadata.From.BOOK, vetted = true)).xml()
+
+    private fun ViewerActivity.continuous() = strip().visibility == View.VISIBLE
+
+    /** The first chapter opens as a strip that does not hold the second one's pages. */
+    private fun assertOpensByItself() {
+        val viewer = launch(first)
+        idleUntil("all the open started done") { viewer.openSettled() }
+        assertTrue(viewer.continuous())
+        assertEquals(3, viewer.strip().adapter?.itemCount)
+    }
+
+    @Test
+    fun aNextChapterWithAConfirmedDirectionInItsDataOpensByItself() {
+        next(confirmed(ReadingDirection.LTR))
+        assertOpensByItself()
+        // Read in only once it opens.
+        assertFalse(library.embedSeeded(bookId(second)))
+        assertFalse(launch(second).continuous())
+    }
+
+    @Test
+    fun aNextChapterDetectedRightToLeftOpensByItself() {
+        next("<Manga>YesAndRightToLeft</Manga>")
+        assertOpensByItself()
+        assertFalse(launch(second).continuous())
+    }
+
+    @Test
+    fun aDirectionDetectedForTheNextChapterCountsOnlyWhileDetectionIsOn() {
+        next("<Manga>YesAndRightToLeft</Manga>")
+        Prefs(context).detectDirection = false
+        rollOn()
+    }
+
+    /** Paged by default, the first chapter a strip by a Yes to the question about its tall pages. */
+    private fun firstReadsAsAStripForItsTallPages() {
+        Prefs(context).apply {
+            pageMode = "paged"
+            readingDir = "ltr"
+            detectDirection = false
+        }
+        library.setTallStrip(ref(first), true)
+    }
+
+    @Test
+    fun aNextChapterKeptFromReadingAsAStripOpensByItself() {
+        firstReadsAsAStripForItsTallPages()
+        library.setTallStrip(ref(second), false)
+        assertOpensByItself()
+        assertFalse(launch(second).continuous())
+    }
+
+    @Test
+    fun aNextChapterNotAskedAboutItsTallPagesReadsOnInTheStrip() {
+        firstReadsAsAStripForItsTallPages()
+        val viewer = rollOn()
+        idle()
+        assertTrue(viewer.continuous())
+        assertEquals(second.absolutePath, viewer.openPath())
+    }
+
+    @Test
+    fun slicesReadOnIntoSlicesWithADirectionOfTheirOwn() {
+        Prefs(context).apply {
+            pageMode = "paged"
+            readingDir = "ltr"
+        }
+        pagesOf(first, listOf(300, 380, 260, 450, 320))
+        next(heights = listOf(310, 390, 270, 460, 330))
+        library.setBookLayout(ref(second), FolderLayout.Direction("ttb"))
+        val viewer = launch(first)
+        assertTrue(viewer.continuous())
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 10 }
+        viewer.scrollUntil("the second book open") { viewer.openPath() == second.absolutePath }
+        assertTrue(viewer.continuous())
+        // Its slices are known to be its own: its direction handed back, they still read as one.
+        ReaderSheet(viewer).tap(R.id.btn_dir_auto)
+        idleUntil("its direction detected") { viewer.openSettled() }
+        assertTrue(viewer.continuous())
+    }
+
+    @Test
+    fun aChapterRolledIntoHasItsEmbeddedDataReadIn() {
+        next(confirmed(ReadingDirection.TTB))
+        val viewer = launch(first)
+        idleUntil("the second book laid in behind") { (viewer.strip().adapter?.itemCount ?: 0) >= 6 }
+        assertNull(library.bookLayout(bookId(second)))
+        viewer.scrollUntil("the second book open") { viewer.openPath() == second.absolutePath }
+        assertEquals(FolderLayout.Direction("ttb"), library.bookLayout(bookId(second)))
+        assertTrue(viewer.continuous())
     }
 }

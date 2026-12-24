@@ -581,6 +581,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** What the ComicInfo of the chapter laid in behind this one says of manga; null when unread or none. */
     private var stripAheadMarked: ComicInfo.Manga? = null
 
+    /** How the chapter laid in behind this one opens by itself; null while none is. */
+    private var stripAheadWay: OwnWay? = null
+
     /** Finishes the open book's direction detection after it shows ([detectAfterOpen]). */
     private var lateDetectionJob: Job? = null
 
@@ -627,7 +630,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * later, and page decodes. Tests wait for it so no late result lands mid-run.
      */
     internal fun openSettled(): Boolean =
-        listOf(openJob, listOnJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, markedJob, suggestJob).none { it?.isActive == true } &&
+        listOf(openJob, stripAheadJob, listOnJob, lateDetectionJob, likenessJob, tallJob, repackJob, slicesJob, sizesJob, seamsJob, learnJob, bookInfoJob, markedJob, suggestJob).none { it?.isActive == true } &&
             adapter?.decoding != true
 
     /** True while the open book's scans (sizes, seams, slices) or a page decode run; for benchmarks. */
@@ -1400,12 +1403,52 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         folderLayout = own ?: folder?.let { library.folderLayout(it) }
     }
 
-    /** True when book [id], beside the open one, is laid out as it is by what the two or their [folder] keep. */
-    private fun laidOutAlike(id: BookId?, folder: String?): Boolean {
-        val defaults = ReaderLayout.of(prefs)
-        val there = folder?.let { f -> id?.let { library.bookLayout(it) } ?: library.folderLayout(f) }
-        return (there?.over(defaults) ?: defaults) == (folderLayout?.over(defaults) ?: defaults)
+    /**
+     * What decides how a book opens by itself: the layout [own] it or its embedded data keeps, else its
+     * [folder]'s; what its contents tell ([detection], [slices]); and the answer kept for its [tall]
+     * pages. [seed] is its embedded data not read in yet, for its [pages] pages, hidden ones included.
+     */
+    private data class OwnWay(
+        val own: FolderLayout?,
+        val folder: FolderLayout?,
+        val detection: DirectionDetection.Detected?,
+        val slices: DirectionDetection.Detected?,
+        val tall: Boolean?,
+        val seed: EmbeddedSeed?,
+        val pages: Int
+    ) {
+        val kept: FolderLayout? get() = own ?: folder
+
+        /** True while nothing of the book's own says how it reads. */
+        val undecided: Boolean get() = own == null && detection == null && slices == null && tall == null
     }
+
+    /** How the strip on screen reads: its [layout], and the [slices] or [tall] pages that make it a strip. */
+    private class StripLook(val layout: ReaderLayout, val slices: DirectionDetection.Detected?, val tall: Boolean?)
+
+    private fun stripLook() =
+        StripLook(currentLayout().copy(autoCrop = cropOn()), if (sliced()) slices else null, if (tallStripOn()) true else null)
+
+    /** The layout a book of [way] shows in when opened by itself, as [resolveLayout] lays out the open one. */
+    private fun opensAs(way: OwnWay): ReaderLayout {
+        val defaults = ReaderLayout.of(prefs)
+        val kept = way.kept?.over(defaults) ?: defaults
+        val thawed = way.kept !is FolderLayout.Frozen
+        val chosen = way.kept?.dirChosen == true
+        val found = if (chosen || !prefs.detectDirection) null else way.slices ?: way.detection
+        val tall = way.tall == true && thawed && !chosen
+        val sliced = way.slices != null && prefs.detectDirection && thawed && way.tall == null
+        val dir = if (tall) DIR_TTB else found?.direction?.key ?: kept.dir
+        val mode = ReaderLayout.shownMode(kept.mode, dir, sliced || tall)
+        return kept.copy(mode = mode, dir = dir, autoCrop = kept.autoCrop && !(sliced && mode == MODE_CONTINUOUS))
+    }
+
+    /**
+     * True when a book of [way] reads on in the strip [now] on screen: it opens the same by itself, or
+     * nothing of its own says how it reads and it would, were its pages like those of the open book.
+     */
+    private fun readsOn(way: OwnWay, now: StripLook): Boolean =
+        opensAs(way) == now.layout || way.undecided && opensAs(way.copy(slices = now.slices, tall = now.tall)) == now.layout
 
     /** The layout the reader shows, its direction perhaps the detected one. */
     private fun currentLayout() = ReaderLayout(mode, readingDir, fit, twoPage, autoCrop, spacingDp, spreadDisplay)
@@ -1447,7 +1490,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * True when the open book's pages may be checked for slices: detection is on, and the
      * folder keeps neither a whole layout nor a direction other than top to bottom.
      */
-    private fun maySlice() = prefs.detectDirection && !folderScope() && (!folderDirection() || folderLayout?.dir == DIR_TTB)
+    private fun maySlice(kept: FolderLayout? = folderLayout) =
+        prefs.detectDirection && kept !is FolderLayout.Frozen && (kept?.dirChosen != true || kept.dir == DIR_TTB)
 
     /** True while pages read top to bottom, paged or continuous. */
     private fun topToBottom() = readingDir == DIR_TTB
@@ -1737,7 +1781,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             detection = contents?.detected
             slices = sliced
             slicesChecked = slice
-            keptTallStrip(target)?.let { strip ->
+            keptTallStrip(target, bookId)?.let { strip ->
                 // An answer kept counts as a layout picked for the book.
                 tallStrip = strip
                 tallJudged = true
@@ -2139,6 +2183,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         stripAheadFile = null
         stripAheadId = null
         stripAheadMarked = null
+        stripAheadWay = null
         stripBase = 0
         runCatching { source?.close() }
         source = null
@@ -2377,15 +2422,22 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * ComicInfo.xml stored after the pages of a solid archive is left for a later open. Blocking.
      */
     private fun seedEmbedded(book: File, id: BookId, raw: PageSource) {
-        if (library.embedSeeded(id)) return
-        val entries = runCatching { raw.archiveEntries() }.getOrNull() ?: return
-        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly(ownOnly = true)) return
-        val info = runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull() ?: return
-        val names = List(raw.pageCount) { runCatching { raw.pageName(it) }.getOrNull() }
-        val seed = EmbeddedSeed.of(info, names, entries, BookIds.xxh3) ?: EmbeddedSeed()
-        val store = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), raw)
-        seed.apply(library, BookRef(id, keptPath(id, book)), raw.pageCount, store)
+        unreadSeed(id, raw)?.apply(library, BookRef(id, keptPath(id, book)), raw.pageCount, storedPages(book, raw))
     }
+
+    /** The embedded data of book [id], opened as [raw], that [seedEmbedded] reads in; null once it did, or while it cannot. Blocking. */
+    private fun unreadSeed(id: BookId, raw: PageSource): EmbeddedSeed? {
+        if (library.embedSeeded(id)) return null
+        val entries = runCatching { raw.archiveEntries() }.getOrNull() ?: return null
+        if (entries.none { ComicInfo.isComicInfo(it.path) } || raw.comicInfoCostly(ownOnly = true)) return null
+        val info = runCatching { raw.comicInfo(cheapOnly = true) }.getOrNull() ?: return null
+        val names = List(raw.pageCount) { runCatching { raw.pageName(it) }.getOrNull() }
+        return EmbeddedSeed.of(info, names, entries, BookIds.xxh3) ?: EmbeddedSeed()
+    }
+
+    /** What is stored of the pages of [book], opened as [src]. */
+    private fun storedPages(book: File, src: PageSource) =
+        StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), src)
 
     /** [src], book [id] opened, without the pages hidden in it, nor its scanner tag pages while those are hidden. What is kept for it goes by [src]'s pages from now on. */
     private fun hiding(id: BookId?, src: PageSource): PageSource {
@@ -2401,7 +2453,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * every size known, does not wait for a ComicInfo that may take a request of its own. Blocking.
      */
     private suspend fun knownSizes(book: File, src: PageSource, opening: Int = -1, strip: Boolean = false): KnownPages {
-        val store = StoredPages(PageSizes(PageSizes.dirIn(cacheDir)), PageSeams(PageSeams.dirIn(cacheDir)), PreviewStore.bookId(book), src)
+        val store = storedPages(book, src)
         val sizes = store.readSizes()
         if (opening >= 0) Traces.section("open: sizes of the first pages") { sizeOpening(src, sizes, opening) }
         val later = opening >= 0 && book is RemoteFile && (strip || sizes.none { it == null }) && !src.comicInfoAtHand()
@@ -2582,9 +2634,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** True when [book] is a loose image, judged and answered for with the images of its folder. */
     private fun looseImage(book: File) = Formats.typeOf(book.name) == EntryType.IMAGE
 
-    /** Whether [book] reads as a strip, as answered before for it, or for its folder when it is a loose image; null when never asked. */
-    private fun keptTallStrip(book: File): Boolean? =
-        if (looseImage(book)) book.parent?.let { library.folderTallStrip(it) } else bookId?.let { library.tallStrip(it) }
+    /** Whether [book] of [id] reads as a strip, as answered before for it, or for its folder when it is a loose image; null when never asked. */
+    private fun keptTallStrip(book: File, id: BookId?): Boolean? =
+        if (looseImage(book)) book.parent?.let { library.folderTallStrip(it) } else id?.let { library.tallStrip(it) }
 
     /** Keeps [strip] as the answer for the open book, or for its folder when it is a loose image. */
     private fun keepTallStrip(strip: Boolean) {
@@ -3211,7 +3263,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * them, exactly like scrolling between two pages of one archive. Not on a share
      * where read-ahead is skipped now ([NetPolicy]), nor a book opening would ask about or
      * block on a metered connection ([LargeBookWarning]), nor one begun before ([resumes])
-     * or of another layout ([laidOutAlike]): those open when reached.
+     * or opening in another layout by itself ([readsOn]): those open when reached.
      */
     private fun prepareStripAhead() {
         if (mode == MODE_PAGED || !prefs.autoNext) {
@@ -3225,9 +3277,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val next = nextChapter() ?: return
         if (!NetPolicy.mayAt(NetWork.READ_AHEAD, next.path)) return
         val folder = layoutFolder()
+        val siblings = chapters
+        val strip = stripLook()
         stripAheadJob = lifecycleScope.launch {
             // The reader's own: once reached, its pages show from what this opens.
             var id: BookId? = null
+            var told: OwnWay? = null
             var marked: ComicInfo.Manga? = null
             val (src, ok) = withContext(AppDispatchers.io + Remotes.askingAs(asker)) {
                 if (LargeBookWarning.wouldHold(prefs, next)) return@withContext null to false
@@ -3237,13 +3292,22 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 (next as? RemoteFile)?.refresh()
                 val job = coroutineContext.job
                 id = BookIds.find(next)
-                if (resumes(id) || !laidOutAlike(id, folder)) return@withContext null to false
+                if (resumes(id)) return@withContext null to false
+                // Read left or right by a choice of its own, it pages: nothing to open it for.
+                if (folder != null && id?.let { library.bookLayout(it) }?.let { it.dirChosen && it.dir != DIR_TTB } == true) return@withContext null to false
+                var whole: PageSource? = null
                 val s = runCatching {
                     val raw = PageSources.open(next, prefs.charset, cacheDir, canceled = { !job.isActive }, copyNested = false)
+                    whole = raw
                     hiding((id ?: BookIds.known(next)).also { id = it }, raw)
                 }.getOrNull()
                 marked = s?.let { runCatching { it.comicInfo(cheapOnly = true) }.getOrNull()?.manga }
                 try {
+                    ensureActive()
+                    val raw = whole
+                    if (s != null && raw != null && s.pageCount > 0) {
+                        told = ownWay(next, id, s, raw, folder, siblings, strip) { !job.isActive }.also { it.seed?.fill(storedPages(next, raw)) }
+                    }
                     ensureActive()
                 } catch (e: CancellationException) {
                     // A newer open replaced this one: do not leak the file handle.
@@ -3252,8 +3316,10 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 }
                 s to (s != null && s.pageCount > 0)
             }
-            if (!ok || src == null) {
-                // Unreadable: the reader just falls back to stopping at the end.
+            val way = told
+            // The strip may read otherwise since, or page.
+            if (!ok || src == null || way == null || !readsOn(way, stripLook())) {
+                // Unreadable, or one to open by itself: the reader just falls back to stopping at the end.
                 runCatching { src?.close() }
                 return@launch
             }
@@ -3261,10 +3327,33 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             stripAheadFile = next
             stripAheadId = id
             stripAheadMarked = marked
+            stripAheadWay = way
             aiBooks()
             // The mode or the setting may have changed while the archive was opening.
             if (mode != MODE_PAGED && prefs.autoNext) adapter?.append(src)
         }
+    }
+
+    /**
+     * How [next] of [id], opened as [src] and as [raw] with no page hidden, opens by itself, from what its
+     * [folder] and it keep and what [open] would read of it, one of its [siblings]. Where that is not as
+     * [strip] reads, its pages are checked for slices too, if their sizes are cheap to read. Blocking.
+     */
+    private fun ownWay(
+        next: File, id: BookId?, src: PageSource, raw: PageSource, folder: String?, siblings: List<File>, strip: StripLook, canceled: () -> Boolean
+    ): OwnWay {
+        val seed = id?.let { unreadSeed(it, raw) }
+        val embedded = seed?.direction?.takeIf { it.vetted }?.let { FolderLayout.Direction(it.dir.key) }
+        val own = if (folder == null) null else id?.let { library.bookLayout(it) } ?: embedded
+        val around = folder?.let { library.folderLayout(it) }
+        val kept = own ?: around
+        val detection = if (!prefs.detectDirection || kept?.dirChosen == true) null else runCatching { detectBeforeOpen(next, src, siblings).detected }.getOrNull()
+        val way = OwnWay(own, around, detection, null, keptTallStrip(next, id), seed, raw.pageCount)
+        if (!maySlice(kept)) return way
+        val checked = keptSlices(next) ?: if (readsOn(way, strip) || !src.cheapSizes) null else runCatching {
+            BookDirection.slices(src, BookDirection.sliceSizes(src, null, read = true), canceled)
+        }.getOrNull()?.also { keepSlices(next, it) }
+        return way.copy(slices = checked?.found)
     }
 
     /**
@@ -3280,6 +3369,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val finished = source ?: return
         val next = stripAhead ?: return
         val nextFile = stripAheadFile ?: return
+        val way = stripAheadWay ?: return
+        val strip = stripLook()
         val boundary = stripBase + finished.pageCount
 
         // Its buttons act on the chapter just read.
@@ -3311,6 +3402,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         bookMarked = next to stripAheadMarked
         aiBooks()
         val fresh = bookId?.let { !library.mayHaveData(it) } == true
+        // Its embedded data is read in as on open; the sizes and seams in it were stored as it was laid in.
+        book()?.let { way.seed?.apply(library, it, way.pages, store = null) }
         noteLikeness(nextFile, next, bookId, fresh)
         book()?.let { library.seen(it) }
         refreshFavorites()
@@ -3330,6 +3423,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         stripAheadFile = null
         stripAheadId = null
         stripAheadMarked = null
+        stripAheadWay = null
         seenPages.clear()
         markedRead = false
         landedAtEnd = false
@@ -3342,10 +3436,25 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         seek.max = pageToItem((next.pageCount - 1).coerceAtLeast(0))
         seek.progress = pageToItem(currentIndex)
         onPageChanged()
+        takeWay(way, strip)
         prepareStripAhead()
         listOn(nextFile, next)
         suggestAi(nextFile, next)
         sayIncomplete(next)
+    }
+
+    /** Lays out the book rolled into by its own [way]; what made the [strip] one goes on where nothing of the book's own says how it reads. */
+    private fun takeWay(way: OwnWay, strip: StripLook) {
+        detection = way.detection
+        if (!way.undecided || strip.slices == null && strip.tall == null) {
+            slices = way.slices
+            slicesChecked = way.slices != null
+            tallStrip = way.tall == true
+            // An answer kept counts as a layout picked for the book.
+            tallJudged = way.tall != null
+            layoutPicked = way.tall != null
+        }
+        if (reloadLayout()) attach()
     }
 
     /** Trims the first [count] items, scrolled past, off the strip; the first one showing stays where it is. */
@@ -3372,6 +3481,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         stripAheadFile = null
         stripAheadId = null
         stripAheadMarked = null
+        stripAheadWay = null
         // The adapter owns its segments: trimming the chapter out of the strip
         // lets it close the source once nothing is decoding from it anymore.
         val a = adapter

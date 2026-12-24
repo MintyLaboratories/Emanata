@@ -71,7 +71,7 @@ data class EmbeddedSeed(
     }
 
     /** Puts the sizes and seams [store] does not know yet into it. */
-    private fun fill(store: StoredPages) {
+    fun fill(store: StoredPages) {
         if (sizes.isNotEmpty()) {
             val known = store.readSizes()
             var any = false

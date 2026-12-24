@@ -337,6 +337,26 @@ class FileActionsManyTest {
         assertEquals(context.getString(R.string.file_failed, context.getString(R.string.file_altered, "a.cbz")), ShadowToast.getTextOfLatestToast())
     }
 
+    private fun rename(file: File, name: String) {
+        FileActions::class.java.getDeclaredMethod("renameTo", String::class.java, String::class.java).apply { isAccessible = true }.invoke(actions, file.absolutePath, name)
+    }
+
+    @Test
+    fun aQueuedRenameOfAFolderHoldsWhateverTheQueueDidInItMeanwhile() = lookingUpAtOnce {
+        val go = holdQueue()
+        val series = tmp.newFolder("Series")
+        assertTrue(series.setLastModified(1_600_000_000_000L))
+        val book = File(tmp.root, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        actions.pickUp(listOf(item(book)), move = false)
+        actions.paste(series)
+        idleUntil("the paste queued") { FileWork.operations.value.size == 2 }
+        rename(series, "Series 1")
+        go.release()
+        settle()
+        assertTrue(File(tmp.root, "Series 1/x.cbz").exists())
+        assertFalse(series.exists())
+    }
+
     /** Deletes [file] behind the operation [queue] queues, which then ends as [end] has it. */
     private fun deleteBehind(file: File, queue: () -> Unit, end: (id: Long) -> Unit) = lookingUpAtOnce {
         finished.clear()

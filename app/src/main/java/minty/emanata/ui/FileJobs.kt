@@ -166,15 +166,18 @@ internal class FileJobs(
     }
 
     /**
-     * Why [path] is no longer what was [chosen] there: gone, or changed or replaced; null when it
-     * is, or when either lookup failed (the operation then fails or not on its own).
+     * Why [path] is no longer what was [chosen] there: gone, or changed or replaced, a folder's
+     * contents counting unless [itself] alone matters; null when it is, or when either lookup
+     * failed (the operation then fails or not on its own).
      */
-    private fun changed(path: String, chosen: Result<Node?>?): FileProblem? {
+    private fun changed(path: String, chosen: Result<Node?>?, itself: Boolean = false): FileProblem? {
         val now = runCatching { FileSpaces.of(path).stat(path) }.getOrElse { return null }
         val name = File(path).name
         if (now == null) return FileProblem(FileProblem.Kind.GONE, name)
         if (chosen == null || chosen.isFailure) return null
-        return if (same(chosen.getOrNull(), now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
+        val was = chosen.getOrNull()
+        if (itself && now.isDirectory && was?.isDirectory == true) return null
+        return if (same(was, now)) null else FileProblem(FileProblem.Kind.ALTERED, name)
     }
 
     /** True when [was] and [now] look like the same item, unchanged; a size not known then may be now. */
@@ -260,10 +263,10 @@ internal class FileJobs(
             left.any { (since, it) -> since < asked && (Transfer.isWithin(it, path) || Transfer.isWithin(path, it)) }
     }
 
-    /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]). */
+    /** Renames [path] to [name], unless it is no longer what was [chosen] ([look]), a folder whatever it holds by now. */
     fun rename(path: String, name: String, chosen: Future<List<Result<Node?>>>): FileWork.Outcome {
         val target = Transfer.child(Transfer.parentOf(path), name)
-        changed(path, settled(chosen)?.firstOrNull())?.let { throw it }
+        changed(path, settled(chosen)?.firstOrNull(), itself = true)?.let { throw it }
         Transfer().rename(path, name)
         followMove(path, target)
         return FileWork.Outcome.Done(target, gone = listOf(path))

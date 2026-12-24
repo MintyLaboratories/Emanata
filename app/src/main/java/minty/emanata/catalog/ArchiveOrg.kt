@@ -8,6 +8,7 @@ import minty.emanata.catalog.ArchiveItem.Companion.fields
 import minty.emanata.catalog.ArchiveItem.Companion.readable
 import minty.emanata.net.RemoteException
 import minty.emanata.net.WebClient
+import minty.emanata.util.Formats
 import minty.emanata.util.Sax
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -229,15 +230,16 @@ class ArchiveOrg(
 
     /**
      * Where page [page] of the Archive's web reader is in [book] of item [id], or in its file with
-     * [inFile]. A scan's file has the leaves the web reader shows, its page images have all: its scan data
-     * is asked for only to tell the two apart, or for a leaf by number.
+     * [inFile]. A scan's PDF has the leaves the web reader shows, its page images, which are its file
+     * where it has no PDF, have all: its scan data is asked for only to tell the two apart, or for a leaf by number.
      */
     private fun indexOf(page: ArchiveLink.Page, id: String, book: CatalogBook, inFile: Boolean): Int? {
         val stem = stemOf(book, id)
         val scan = isScan(fileOf(book, id))
+        val asShown = scan && (inFile || book.pages == null) && Formats.ext(book.name) == "pdf"
         val leaf = when (page) {
             is ArchiveLink.Page.Index -> {
-                if (inFile || !scan) return page.index
+                if (asShown || !scan) return page.index
                 return leaves(id, stem).withIndex().filter { it.value.second }.getOrNull(page.index)?.index
             }
             is ArchiveLink.Page.Leaf -> page.leaf
@@ -245,8 +247,8 @@ class ArchiveOrg(
         }
         val leaves = leaves(id, stem)
         val at = leaves.indexOfFirst { it.first == leaf }.takeIf { it >= 0 } ?: return null
-        // A leaf the file leaves out leads to the next one it has.
-        return if (inFile && scan) leaves.take(at).count { it.second } else at
+        // A leaf the PDF leaves out leads to the next one it has.
+        return if (asShown) leaves.take(at).count { it.second } else at
     }
 
     /** A scan's PDF has the leaves the web reader shows, as its scan data tells: taken only where that has a leaf for each page image, and the file as many pages as leaves shown. */

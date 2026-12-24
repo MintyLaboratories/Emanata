@@ -242,6 +242,17 @@ class ArchiveOrgTest {
         }
     }
 
+    @Test
+    fun aCopyOfAScanWithoutAPdfHasEveryLeaf() {
+        archive.metadata("item-z", JSONObject().put("mediatype", "texts").put("title", "Scan"), listOf(archive.file("scan_jp2.zip", "derivative", "Single Page Processed JP2 ZIP", "scan_orig_jp2.tar", count = 6)))
+        archive.scandata("item-z", "scan", listOf(1 to false, 2 to true, 3 to true, 4 to false, 5 to true, 6 to true))
+        for (copied in listOf(false, true)) {
+            fun page(of: String) = catalog.find(ArchiveLink.of("https://archive.org/details/item-z/scan/page/$of")!!, folder("item-z")) { copied }.page
+            assertEquals("copied: $copied", listOf(1, 2, 4), (0..2).map { page("n$it") })
+            assertEquals("copied: $copied", 4, page("leaf5"))
+        }
+    }
+
     private fun scanDataAsked() = web.paths("archive.org").count { it.endsWith("_scandata.xml") }
 
     @Test

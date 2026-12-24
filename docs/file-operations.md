@@ -142,7 +142,7 @@ Where growing does not clear them at a large font size, the ring falls back in s
 **Share** asks what to send. Each choice is a check box followed by what it sends:
 
 - the title,
-- the cover,
+- the cover: the page set as thumbnail, else the first not hidden,
 - the file, with its type icon, name and size.
 
 Title and cover are checked at first, then the last choice. A folder sends its title and cover.

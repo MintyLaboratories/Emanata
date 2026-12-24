@@ -3304,6 +3304,15 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         sheetDialog?.behavior?.peekHeight = sheetPeek()
     }
 
+    /** The bars, the end card, the spinner and the area around the pages follow the theme; the pages stay as they are. The preview strip closes and is made anew. */
+    override fun onThemeTaken() {
+        Recolor.by(this, findViewById(R.id.viewer_root), R.layout.activity_viewer)
+        spinnerTint = progress.indeterminateTintList
+        note.recolor()
+        dropSeekPreviews()
+        applySurround()
+    }
+
     override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
         super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
         windowChanged()

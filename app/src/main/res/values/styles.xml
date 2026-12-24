@@ -131,6 +131,13 @@
         <item name="colorPrimary">?attr/colorReaderPrimary</item>
     </style>
 
+    <!-- Empty. A screen taking new colors in place lays another set of them over its theme each time:
+         color lists are cached by the styles a theme was made of, which are otherwise the same as before. -->
+    <style name="ThemeOverlay.Emanata.Mark1" parent="" />
+    <style name="ThemeOverlay.Emanata.Mark2" parent="" />
+    <style name="ThemeOverlay.Emanata.Mark3" parent="" />
+    <style name="ThemeOverlay.Emanata.Mark4" parent="" />
+
     <!-- The reader overflow menu follows the app's day/night setting. -->
     <style name="ThemeOverlay.Emanata.Popup" parent="ThemeOverlay.Material3.Light" />
 

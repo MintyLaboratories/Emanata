@@ -2,28 +2,37 @@ package minty.emanata.ui
 
 import android.app.Activity
 import android.app.Application
+import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.util.TypedValue
+import android.view.View
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.PreferenceManager
 import androidx.preference.TwoStatePreference
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.reader.Fixtures
+import minty.emanata.reader.TestImages
+import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** Pure black in dark mode: black backgrounds, surfaces on distinct near-blacks; light mode unchanged. */
 @RunWith(RobolectricTestRunner::class)
@@ -31,6 +40,9 @@ import org.robolectric.annotation.Config
 class PureBlackTest {
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     @Before
     fun setUp() {
@@ -102,6 +114,24 @@ class PureBlackTest {
         assertTrue(Prefs(context).pureBlack)
         assertNotSame(before, controller.get())
         assertEquals(0xFF000000.toInt(), color(controller.get(), com.google.android.material.R.attr.colorSurface))
+    }
+
+    @Test
+    fun theReaderShownAgainAfterTheChangeTakesItInPlace() {
+        RuntimeEnvironment.setQualifiers("+night")
+        val book = Fixtures.zip(File(tmp.newFolder(), "Sample v01.cbz"), Fixtures.entry("p1.png", TestImages.png(40, 60)))
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)).setup()
+        val reader = controller.get()
+        idleUntil("the book open") { reader.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && reader.openSettled() }
+        val plain = color(reader, com.google.android.material.R.attr.colorSurface)
+        for (on in listOf(true, false)) {
+            controller.pause()
+            Prefs(context).pureBlack = on
+            controller.resume()
+            idle()
+            assertSame(reader, controller.get())
+            assertEquals(if (on) 0xFF000000.toInt() else plain, color(reader, com.google.android.material.R.attr.colorSurface))
+        }
     }
 
     @Test

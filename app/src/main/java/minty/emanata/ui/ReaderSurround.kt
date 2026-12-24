@@ -32,9 +32,6 @@ import minty.emanata.theme.ThemeStore
  */
 internal class ReaderSurround(private val activity: AppCompatActivity, private val root: View, private val pager: ViewPager2) {
     private val store = ThemeStore(activity)
-
-    /** The theme the reader was opened in: it keeps that one's colors, and so its image, until it is opened again. */
-    private val theme = store.currentId
     private val barColor = @Suppress("DEPRECATION") activity.window.statusBarColor
     private val barContrast = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && activity.window.isNavigationBarContrastEnforced
 
@@ -80,7 +77,7 @@ internal class ReaderSurround(private val activity: AppCompatActivity, private v
                 Surround.THEME -> com.google.android.material.R.attr.colorSurface
             }
         )
-        val background = if (surround == Surround.THEME) store.background(theme)?.takeIf { it.opacity > 0 } else null
+        val background = if (surround == Surround.THEME) store.background()?.takeIf { it.opacity > 0 } else null
         if (background == null) {
             image?.background = null
             image = null

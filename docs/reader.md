@@ -232,7 +232,7 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 - With fullscreen off, the system bars' strips are filled alike: Page colors go on into them, and the theme's image into the navigation bar's. Their icons are dark or white, whichever reads better on the strip; over a gradient or an image, on most of it.
 - The night filter dims it with the page, the strips too. The page filter and the color adjustments change Page colors only.
 - Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
-- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. See-through parts of a page show the plain background color. The status bar keeps the plain background color. An image changed in Settings shows on return; another theme's when the book is opened again.
+- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. See-through parts of a page show the plain background color. The status bar keeps the plain background color. An image or theme changed in Settings shows on return.
 - The crop screen stays black.
 
 ## Color

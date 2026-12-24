@@ -51,6 +51,8 @@ class CropActivity : ThemedActivity() {
         load()
     }
 
+    override fun onThemeTaken() = Recolor.by(this, findViewById(android.R.id.content), R.layout.activity_crop)
+
     private fun load() {
         val path = sourcePath ?: return
         progress.visibility = android.view.View.VISIBLE

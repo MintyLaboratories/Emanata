@@ -10,7 +10,9 @@ import androidx.appcompat.widget.SearchView
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.viewpager2.widget.ViewPager2
 import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
 import minty.emanata.R
 import minty.emanata.data.Prefs
 import minty.emanata.reader.Fixtures
@@ -181,7 +183,7 @@ class LiveThemeTest {
     }
 
     @Test
-    fun theReaderKeepsItsPageThroughAChangeAndHiddenScreensAreMadeAgain() {
+    fun theReaderTakesAChangeOnItsPageAndHiddenScreensAreMadeAgain() {
         val book = Fixtures.zip(File(tmp.newFolder(), "Sample v01.cbz"), *(0 until 4).map { Fixtures.entry("p%02d.png".format(it), TestImages.png(40, 60)) }.toTypedArray())
         val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)
         val reader = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().windowFocusChanged(true)
@@ -204,9 +206,66 @@ class LiveThemeTest {
         assertSame(shown, reader.get())
         assertEquals(page, reader.get().findViewById<TextView>(R.id.viewer_page_text).text.toString())
         assertTrue(!LiveTheme.stale(reader.get()))
+        val dressed = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.INK)!!)
+        assertEquals(dressed.light.getValue(ThemeRole.PRIMARY), color(shown, primary))
+        assertEquals(dressed.dark.getValue(ThemeRole.PRIMARY), color(shown, R.attr.colorReaderAccent))
         // Another screen behind was made again, with the new colors.
         assertTrue(oldAbout !== about.get())
         val ink = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.INK)!!)
         assertEquals(ink.light.getValue(ThemeRole.PRIMARY), color(about.get(), primary))
+    }
+
+    private fun reader(): ViewerActivity {
+        val book = Fixtures.zip(File(tmp.newFolder(), "Sample v01.cbz"), *(0 until 4).map { Fixtures.entry("p%02d.png".format(it), TestImages.png(40, 60)) }.toTypedArray())
+        val intent = Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath).putExtra(ViewerActivity.EXTRA_PAGE, 2)
+        val reader = Robolectric.buildActivity(ViewerActivity::class.java, intent).setup().get()
+        idleUntil("the book open") { reader.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && reader.openSettled() }
+        return reader
+    }
+
+    /** The end card's filled button and the colors the reader's theme gives it. */
+    private fun assertDressed(reader: ViewerActivity, colors: Map<ThemeRole, Int>) {
+        val next = reader.findViewById<MaterialButton>(R.id.end_next)
+        assertEquals(colors.getValue(ThemeRole.PRIMARY), color(reader, primary))
+        assertEquals(colors.getValue(ThemeRole.PRIMARY), next.backgroundTintList!!.getColorForState(intArrayOf(android.R.attr.state_enabled), 0))
+        assertEquals(colors.getValue(ThemeRole.ON_PRIMARY), next.textColors.getColorForState(intArrayOf(android.R.attr.state_enabled), 0))
+        // What the reader opens next, as its sheet, is made from its theme.
+        assertEquals(colors.getValue(ThemeRole.SURFACE_LOW), color(reader, com.google.android.material.R.attr.colorSurfaceContainerLow))
+    }
+
+    @Test
+    fun theReaderOnScreenChangesInPlaceFromOnePresetToAnotherAndBack() {
+        val shipped = ThemeResources.shipped(context)
+        val reader = reader()
+        val page = reader.findViewById<TextView>(R.id.viewer_page_text).text.toString()
+        val pages = reader.findViewById<ViewPager2>(R.id.viewer_pager).adapter
+        assertDressed(reader, shipped.light)
+        for (id in listOf(ThemePresets.PUMPKIN, ThemePresets.ANAGLYPH)) {
+            choose(id)
+            idle()
+            assertDressed(reader, ThemeDerivation.derive(ThemeStore(context).find(id)!!).light)
+        }
+        choose(ThemePresets.INFINITY)
+        idle()
+        assertDressed(reader, shipped.light)
+        assertFalse(reader.isDestroyed)
+        assertEquals(page, reader.findViewById<TextView>(R.id.viewer_page_text).text.toString())
+        assertSame("the pages stay", pages, reader.findViewById<ViewPager2>(R.id.viewer_pager).adapter)
+    }
+
+    @Test
+    fun theReaderOnScreenFollowsDarkMode() {
+        choose(ThemePresets.PUMPKIN)
+        val pumpkin = ThemeDerivation.derive(ThemeStore(context).find(ThemePresets.PUMPKIN)!!)
+        val book = Fixtures.zip(File(tmp.newFolder(), "Sample v01.cbz"), Fixtures.entry("p1.png", TestImages.png(40, 60)))
+        val controller = Robolectric.buildActivity(ViewerActivity::class.java, Intent(context, ViewerActivity::class.java).putExtra(ViewerActivity.EXTRA_PATH, book.absolutePath)).setup()
+        val reader = controller.get()
+        idleUntil("the book open") { reader.findViewById<View>(R.id.viewer_progress).visibility != View.VISIBLE && reader.openSettled() }
+        assertDressed(reader, pumpkin.light)
+        RuntimeEnvironment.setQualifiers("+night")
+        controller.configurationChange()
+        idle()
+        assertSame(reader, controller.get())
+        assertDressed(reader, pumpkin.dark)
     }
 }

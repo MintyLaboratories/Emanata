@@ -3,6 +3,8 @@ package minty.emanata.theme
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.res.Resources
 import android.content.res.loader.ResourcesLoader
 import android.content.res.loader.ResourcesProvider
 import android.os.Build
@@ -15,6 +17,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
 import androidx.annotation.VisibleForTesting
 import minty.emanata.ui.PureBlack
+import minty.emanata.ui.ThemedActivity
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Collections
@@ -25,9 +28,8 @@ import java.util.WeakHashMap
  * lays the preset's colors ([ColorTable]) over the app's color resources in each activity as it is made
  * ([attach]). A change makes a new loader and makes the live activities again: the one shown at once
  * behind a short fade ([ThemeFade]), those behind it before they show again. One that keeps through a
- * day/night change (the reader, crop) is not made again, keeping its page and zoom, and keeps the colors
- * it was made with, its sheets and dialogs too, until it is opened again. Infinity, the app's own colors,
- * needs no loader. The application's own resources keep the shipped colors ([ThemeResources.shipped]).
+ * day/night change (the reader, crop) is not made again, keeping its page and zoom: the colors are laid
+ * over it as it is ([lay], [ThemedActivity.takeTheme]). Infinity, the app's own colors, needs no loader. The application's own resources keep the shipped colors ([ThemeResources.shipped]).
  */
 object LiveTheme {
 
@@ -157,10 +159,22 @@ object LiveTheme {
     fun attach(base: Context): Context {
         if (!supported || !registered) return base
         refreshSystem(base)
-        val old = replaced.filter { it !== loader }.map { it as ResourcesLoader }
-        if (old.isNotEmpty()) base.resources.removeLoaders(*old.toTypedArray())
-        (loader as? ResourcesLoader)?.let { base.resources.addLoaders(it) }
+        lay(base.resources)
         return base
+    }
+
+    /** Lays the colors chosen now over live [activity]'s resources, in place of those it was made with; its theme is still to take them. */
+    fun lay(activity: Activity) {
+        if (!supported || !registered) return
+        // AppCompat may have put a context of its own over the one attached.
+        generateSequence<Context>(activity) { (it as? ContextWrapper)?.baseContext }.map { it.resources }.distinct().toList().forEach(::lay)
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private fun lay(resources: Resources) {
+        val old = replaced.filter { it !== loader }.map { it as ResourcesLoader }
+        if (old.isNotEmpty()) resources.removeLoaders(*old.toTypedArray())
+        (loader as? ResourcesLoader)?.let { resources.addLoaders(it) }
     }
 
     /** True when [activity] was made before the last change. */
@@ -173,16 +187,17 @@ object LiveTheme {
         main.postDelayed(flush, hiddenDelayMs)
     }
 
-    /** Makes again every activity made before the last change and not shown now. */
+    /** Makes again, or lays the colors over, every activity made before the last change and not shown now. */
     internal fun remakeHidden() {
         main.removeCallbacks(flush)
-        for (activity in made.keys.toList()) if (activity !== shown && stale(activity) && !keeps(activity)) remake(activity, fade = false)
+        for (activity in made.keys.toList()) if (activity !== shown && stale(activity)) remake(activity, fade = false)
     }
 
     private fun remake(activity: Activity, fade: Boolean) {
         if (activity.isFinishing || activity.isDestroyed) return
         if (keeps(activity)) {
             made[activity] = generation
+            (activity as? ThemedActivity)?.takeTheme()
             return
         }
         if (fade) ThemeFade.capture(activity)

@@ -52,9 +52,9 @@ After a restore or Clear library data, a book open under Settings opens again at
     - **Theme's own** brings a built-in's drawing and place back, as does Reset all settings.
     - Text keeps its contrast, whatever the picture: cards let it through only as far as their text still has 4.5:1 against any color, and text on no card (section headers, "Empty folder") gets a veil of the background color by the same rule. The status bar keeps the plain background color. The stronger the opacity, the more opaque both get.
     - Backups include the pictures, up to 16 MB of them.
-  - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
+  - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. An open book changes in place, keeping its page and zoom.
   - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance and the background image only.
-- **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
+- **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way; its sheets and dialogs follow at once.
 - **Font:** System, or Narrow (Roboto Condensed), which fits about an eighth more text on a line. Until you pick one, a phone (a screen under 600 dp at its smaller side) shows Narrow and a tablet System; split screen does not change that, folding a foldable may.
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
   - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.

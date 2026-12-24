@@ -176,7 +176,13 @@ object TileSizing {
         return widest.toLong() * side * side * elementBytes
     }
 
-    /** Times what a tile uses at once that ncnn's pool is taken to hold for it: 1.3 to 1.65 where measured, more for small tiles. */
+    /**
+     * Times what a tile uses at once that ncnn's pool is taken to hold for it. Measured on a
+     * PC's GPU: up to 1.4, for waifu2x vgg_7 in 384 px tiles and compact models in smaller ones.
+     * Computed for vgg_7: 1.3 (a 512 px tile, 397 MB) to 1.4 (256 px, 94 MB), and past this only
+     * for tiles of 51 MB or less, up to 4 times (the pool's blocks are 16 MB at least). Other
+     * models may differ.
+     */
     const val POOL_GROWTH = 1.6
 
     /** True when the pool's buffers for a tile that uses [peakBytes] at once may pass [budgetBytes], which the tile itself fits. */

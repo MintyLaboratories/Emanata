@@ -3868,8 +3868,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         /** Where the drag stands, in percent. */
         private var at = 0f
 
+        /** The system's brightness the drag started from, in percent; null when it started from the reader's own. */
+        private var system: Int? = null
+
         override fun start() {
-            val from = (if (brightness.auto) ReaderBrightness.ofSystem(this@ViewerActivity) else null) ?: brightness.percent
+            system = if (brightness.auto) ReaderBrightness.ofSystem(this@ViewerActivity) else null
+            val from = system ?: brightness.percent
             at = from.toFloat()
             showBrightness(from)
         }
@@ -3877,7 +3881,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         override fun move(dy: Float) {
             val range = ScreenBrightness.MAX - ScreenBrightness.MIN
             at = (at - dy * range / resources.displayMetrics.heightPixels).coerceIn(ScreenBrightness.MIN.toFloat(), ScreenBrightness.MAX.toFloat())
-            setBrightness(ScreenBrightness(auto = false, percent = at.roundToInt()), persist = false)
+            // Rounded down below the system's brightness, itself rounded: going darker never asks for more light.
+            val percent = if (at < (system ?: 0)) at.toInt() else at.roundToInt()
+            setBrightness(ScreenBrightness(auto = false, percent = percent), persist = false)
             showBrightness(brightness.percent)
         }
 

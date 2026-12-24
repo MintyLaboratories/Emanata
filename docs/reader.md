@@ -260,13 +260,13 @@ Brightness, contrast and saturation each run -100..+100.
 
 - **Auto** (on by default) keeps the system's brightness. The slider sets one of your own, 1 to 100% (50% until moved), and turns Auto off.
 - Both are in the reader sheet, above the adjustments, and in Settings → Screen. The setting is for every book.
-- The percentages follow the same curve as Android's brightness slider. 1% is dark but readable; the screen never turns off.
+- The percentages follow the same curve as Android's brightness slider. 1% is about as dark as that slider goes; the screen never turns off.
 - It holds in the reader, its dialogs and sheets, the Pages grid and the crop screen. Every other screen has the system's brightness, and the system's setting is never changed.
 - Battery saver leaves it as set, though the device may dim the screen by itself.
 
 **Swipe vertically to change brightness** (Settings → Screen, off by default) changes it while paging left or right: up is brighter, down is darker, a screen height is the whole range.
 
-- With Auto on, a swipe goes on from the system's brightness and turns Auto off. The **Auto** switch in the reader sheet brings it back.
+- With Auto on, a swipe goes on from the system's brightness (from the slider's percentage where the device doesn't tell it) and turns Auto off. The **Auto** switch in the reader sheet brings it back.
 - A drag locks to its first direction: vertical never turns the page, horizontal never changes brightness.
 - It starts only with the finger down on the page image itself, not its margins or letterbox.
 - It also starts only outside the system's gesture areas (the home strip at the bottom, the back edges at the sides), so system swipes never change brightness.

@@ -1,5 +1,6 @@
 package minty.emanata.data
 
+import android.os.Build
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.roundToInt
@@ -21,8 +22,15 @@ data class ScreenBrightness(val auto: Boolean = true, val percent: Int = DEFAULT
         const val MAX = 100
         const val DEFAULT = 50
 
-        /** The level at [MIN]: dark, yet readable, on any screen. */
-        const val DARKEST = 0.01f
+        /** About the level at [MIN], the lowest. */
+        val DARKEST = darkestOn(Build.VERSION.SDK_INT)
+
+        /**
+         * The least level to ask for on Android [sdk], never the 0 that may turn a screen off.
+         * From 12L on, the system takes any level and shows none below the screen's own minimum. Android 11
+         * drops one below that minimum, and 8 to 10 cut it to a whole step of 255.
+         */
+        internal fun darkestOn(sdk: Int): Float = if (sdk >= Build.VERSION_CODES.S_V2) 0.0005f else 0.004f
 
         /** The curve's constants (ITU-R BT.2100), for levels of 0 to [TOP]. */
         private const val KNEE = 0.5f

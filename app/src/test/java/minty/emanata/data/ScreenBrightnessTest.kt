@@ -17,12 +17,19 @@ class ScreenBrightnessTest {
     @Test
     fun theScaleRunsFromReadableToFull() {
         val levels = (ScreenBrightness.MIN..ScreenBrightness.MAX).map(ScreenBrightness::levelOf)
-        assertTrue("${levels.first()}", levels.first() >= ScreenBrightness.DARKEST && levels.first() < 0.011f)
+        assertTrue("${levels.first()}", levels.first() >= ScreenBrightness.DARKEST && levels.first() < ScreenBrightness.DARKEST + 0.0001f)
         assertEquals(1f, levels.last(), 0.0001f)
         assertTrue(levels.zipWithNext().all { (a, b) -> a < b })
         // Out of range, the nearest end: never the 0 that may turn a screen off.
         assertEquals(levels.first(), ScreenBrightness.levelOf(0), 0f)
         assertEquals(levels.last(), ScreenBrightness.levelOf(500), 0f)
+    }
+
+    @Test
+    fun theDarkestIsAWholeStepWhereAndroidCutsToSteps() {
+        // Android 8 to 10 keep the whole part of 255 times the level.
+        for (sdk in 26..31) assertEquals(1, (ScreenBrightness.darkestOn(sdk) * 255).toInt())
+        for (sdk in 32..36) assertTrue(ScreenBrightness.darkestOn(sdk) > 0 && ScreenBrightness.darkestOn(sdk) < 0.001f)
     }
 
     /** Values of Android's own curve (hybrid log-gamma): its slider's middle is a twelfth of the full level. */

@@ -21,6 +21,7 @@ import minty.emanata.reader.Adjustments
 import minty.emanata.reader.Fixtures
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -127,6 +128,41 @@ class ViewerActivityBrightnessTest {
         assertEquals(25 / 254f, viewer.asked(), 0.005f)
         drag.end()
         assertEquals(ScreenBrightness(auto = false, percent = now), prefs.screenBrightness)
+    }
+
+    @Test
+    fun aDragDownFromTheDarkEndOfTheSystemsScaleNeverAsksForMoreLight() {
+        val viewer = launch()
+        val drag = viewer.drag()
+        for (setting in 1..30) {
+            prefs.screenBrightness = ScreenBrightness()
+            idleUntil("Auto back on") { viewer.asked() == BRIGHTNESS_OVERRIDE_NONE }
+            system(setting)
+            val level = (setting - 1) / 254f
+            drag.start()
+            drag.move(1f)
+            val asked = viewer.asked()
+            assertTrue("$asked at $level", asked > 0 && asked <= maxOf(level, 0.001f))
+            assertTrue("$asked at $level", asked >= level * 0.75f)
+            drag.end()
+        }
+    }
+
+    @Test
+    fun aSettingPastTheKnownScaleIsNotTakenForFullBrightness() {
+        prefs.screenBrightness = ScreenBrightness(auto = true, percent = 40)
+        system(500)
+        val viewer = launch()
+        val drag = viewer.drag()
+        drag.start()
+        drag.move(-1f)
+        assertEquals("Screen brightness 40%", viewer.pillText())
+        assertEquals(ScreenBrightness.levelOf(40), viewer.asked(), 0f)
+        drag.end()
+        // On a longer scale the device tells, each value has its share of it.
+        assertEquals(ReaderBrightness.ofSetting(128, 255), ReaderBrightness.ofSetting(1024, 2047))
+        assertEquals(100, ReaderBrightness.ofSetting(2047, 2047))
+        assertNull(ReaderBrightness.ofSetting(2048, 2047))
     }
 
     @Test

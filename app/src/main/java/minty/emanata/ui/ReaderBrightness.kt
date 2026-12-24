@@ -1,6 +1,8 @@
 package minty.emanata.ui
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.content.res.Resources
 import android.provider.Settings
 import android.view.Window
 import android.view.WindowManager
@@ -16,7 +18,7 @@ import minty.emanata.data.ScreenBrightness
  * Dialogs and sheets ask for nothing, so the system keeps the brightness of the window behind them.
  */
 object ReaderBrightness {
-    /** The top of the system's brightness setting, which starts at 1. */
+    /** The top of Android's brightness setting, which starts at 1; some devices have a longer scale ([systemMax]). */
     private const val SYSTEM_MAX = 255
 
     /** Shows [window] at [brightness]. */
@@ -31,7 +33,20 @@ object ReaderBrightness {
     /** The system's brightness now, in percent; null when it doesn't say. Adaptive brightness keeps the setting up to date from Android 9 on. */
     fun ofSystem(context: Context): Int? =
         runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrNull()
-            ?.let { ScreenBrightness.percentOf((it - 1) / (SYSTEM_MAX - 1f)) }
+            ?.let { ofSetting(it, systemMax()) }
+
+    /** The system's [setting], of 1 to [max], in percent; null past [max], where its scale isn't known. */
+    internal fun ofSetting(setting: Int, max: Int): Int? =
+        if (setting > max) null else ScreenBrightness.percentOf((setting - 1) / (max - 1f))
+
+    /** The top of this device's brightness setting: [SYSTEM_MAX], or its own when larger. */
+    private fun systemMax(): Int {
+        val res = Resources.getSystem()
+        @SuppressLint("DiscouragedApi")
+        val id = res.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+        val own = if (id == 0) null else runCatching { res.getInteger(id) }.getOrNull()
+        return maxOf(SYSTEM_MAX, own ?: 0)
+    }
 }
 
 /**

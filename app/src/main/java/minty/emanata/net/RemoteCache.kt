@@ -89,14 +89,17 @@ object RemoteCache {
     /**
      * The local copy of [file], fetched first when there is none: written aside and
      * renamed when whole. [progress] hears bytes done and the total; fetching stops,
-     * throwing, once [canceled] turns true. Blocking.
+     * throwing, once [canceled] turns true. A file found to be of another size as it opens, as
+     * one replaced since its catalog listed it, is looked at anew, once. Blocking.
      */
     fun fetch(
         file: RemoteFile,
         cacheDir: File,
         canceled: () -> Boolean = { false },
         progress: (Long, Long) -> Unit = { _, _ -> }
-    ): File {
+    ): File = fetch(file, cacheDir, canceled, progress, again = true)
+
+    private fun fetch(file: RemoteFile, cacheDir: File, canceled: () -> Boolean, progress: (Long, Long) -> Unit, again: Boolean): File {
         val stat = file.fresh() ?: throw IOException("Not found: ${file.name}")
         val dir = dirIn(cacheDir)
         val target = copyOf(file, stat, dir, read = true)
@@ -113,6 +116,11 @@ object RemoteCache {
                 Remotes.open(file.path)
             } catch (e: LengthUnknown) {
                 null
+            }
+            if (opened != null && stat.size >= 0 && opened.length != stat.size) {
+                opened.close()
+                if (!again) throw IOException("Changed: ${file.name}")
+                return fetch(file, cacheDir, canceled, progress, again = false)
             }
             // Read front to back in growing runs, the next fetched while one is written.
             if (opened == null) streamInto(part, file, stat, canceled, progress) else RemoteChannel(opened, minBlock = CHUNK_BYTES, toEnd = true).use { input ->

@@ -566,4 +566,20 @@ class CatalogFsTest {
         assertThrows(IOException::class.java) { PageSources.openCover(remote("b.pdf"), "UTF-8", cacheDir) }
         assertEquals(before, asked("/a.pdf"))
     }
+
+    @Test
+    fun aFileReplacedSinceItWasListedIsFetchedWhole() {
+        val books = mapOf("longer.cbt" to 300_000, "shorter.cbt" to 100_000)
+        for ((name, size) in books) {
+            web.file("books.example", "/$name", Fixtures.tarBytes(entry("1.jpg", image(1))), ranges = false)
+            keep(CatalogBook(name, name, name, url("/$name")))
+            RemoteCache.fetch(remote(name), cacheDir)
+            RemoteCache.trim(RemoteCache.dirIn(cacheDir), maxBytes = 0)
+            // Its list, kept from then, still tells the size it had.
+            val now = Fixtures.tarBytes(entry("1.jpg", image(2, size)))
+            web.file("books.example", "/$name", now, ranges = false)
+            assertArrayEquals(name, now, RemoteCache.fetch(remote(name), cacheDir).readBytes())
+            assertArrayEquals(name, now, RemoteCache.cached(remote(name), cacheDir)!!.readBytes())
+        }
+    }
 }

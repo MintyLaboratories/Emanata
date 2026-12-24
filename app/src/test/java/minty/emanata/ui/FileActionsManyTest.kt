@@ -462,6 +462,42 @@ class FileActionsManyTest {
     }
 
     @Test
+    fun aDeleteBehindAnUpscaleOrPackThatMadeNothingLeavesTheOriginal() {
+        val (fake, dir) = share()
+        val book = File(tmp.root, "x.cbz").apply { writeBytes(ByteArray(10)) }
+        val loose = tmp.newFolder("Loose").also { File(it, "1.jpg").writeBytes(ByteArray(10)) }
+        val shared = File(dir, "Loose").apply { mkdirs() }.also { File(it, "1.jpg").writeBytes(ByteArray(10)) }
+        val sharedBook = File(dir, "s.cbr").apply { writeBytes(ByteArray(10)) }
+        val away = Remotes.file("/net/s1/Loose")
+        // Without an encoder.
+        val jobs = FileJobs(context, Library(context), Prefs(context), jxl = { null }) { null }
+        fun upscale(paths: List<String>, folders: List<FileJobs.PackPlan>) = FileActions.startUpscale(jobs, paths, FileJobs.Upscale(emptyMap()), inPlace = false, folders = folders)
+        fun pack(folder: String, compacted: Boolean) = FileActions.startPack(jobs, listOf(FileJobs.PackPlan(folder, "Loose.cbz")), compacted)
+        val cases = listOf(
+            Triple(book, book) { upscale(listOf(book.path), emptyList()) },
+            Triple(loose, loose) { upscale(emptyList(), listOf(FileJobs.PackPlan(loose.path, "Loose.cbz", keepFolder = true))) },
+            Triple(book, book) { FileActions.startRebuild(jobs, listOf(book.path), FileJobs.Rebuild.COMPACT, inPlace = false) },
+            Triple(loose, loose) { pack(loose.path, true) },
+            Triple(away, shared) { pack(away.path, false) },
+            // Its new file is to go to the device: in place says nothing of it.
+            Triple(Remotes.file("/net/s1/s.cbr"), sharedBook) { FileActions.startRebuild(jobs, listOf("/net/s1/s.cbr"), FileJobs.Rebuild.REPACK, inPlace = true) }
+        )
+        fake.step = { what, _ -> if (what.startsWith("open")) throw java.io.IOException("lost") }
+        for ((n, case) in cases.withIndex()) for (canceled in listOf(false, true)) {
+            val (file, original, queue) = case
+            deleteBehind(file, queue) { id -> if (canceled) FileWork.cancel(id) }
+            assertTrue("case $n, canceled $canceled", original.exists())
+            assertEquals("case $n, canceled $canceled", context.getString(R.string.file_altered, file.name), FileProblemText.of(context, (finished.last() as FileWork.Outcome.Failed).error))
+        }
+        // Once packed, it goes.
+        fake.step = { _, _ -> }
+        deleteBehind(away, { pack(away.path, false) }) {}
+        val packed = finished.filterIsInstance<FileWork.Outcome.Done>().firstNotNullOf { it.path }
+        assertTrue(File(packed).exists())
+        assertFalse(shared.exists())
+    }
+
+    @Test
     fun whatWentSinceItWasPickedUpIsSaidAsTheRestIsPasted() {
         val a = File(tmp.root, "a.cbz").apply { writeBytes(ByteArray(10)) }
         val b = File(tmp.root, "b.cbz").apply { writeBytes(ByteArray(10)) }

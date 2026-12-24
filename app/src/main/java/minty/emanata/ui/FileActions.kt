@@ -447,7 +447,12 @@ internal class FileActions(
                 val embedding = embed.confirmed()
                 weighed(paths, back, canceled = {}) { largeOk ->
                     onConfirmed()
-                    launchPlan { planPack(folders, back) { plans -> startPack(plans, compacted, embedding, back, largeOk) } }
+                    launchPlan {
+                        planPack(folders, back) { plans ->
+                            startPack(jobs, plans, compacted, embedding, back, largeOk)
+                            if (plans.isNotEmpty()) notificationAsk.once()
+                        }
+                    }
                 }
             }
             .setNegativeButton(R.string.cancel) { _, _ -> asked.set(false) }
@@ -526,14 +531,6 @@ internal class FileActions(
             }
             setNegativeButton(R.string.clash_skip) { _, _ -> pack(plans) }
         }.show()
-    }
-
-    /** Queues packing as [plans] say, in the order the folders were selected, those on the shares [back] names written back. */
-    private fun startPack(plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed?, back: Set<String>, largeOk: Boolean) {
-        val first = plans.firstOrNull() ?: return
-        val jobs = this.jobs
-        val chosen = jobs.look(plans.map { it.folder })
-        start(FileWork.Kind.PACK, File(first.folder).name, plans.map { it.folder }) { p -> jobs.pack(plans, compacted, chosen, p, embed, back, largeOk) }
     }
 
     /** The name of the `.cbz` folder [dir] is packed into. */
@@ -883,10 +880,25 @@ internal class FileActions(
             val chosen = jobs.look(paths)
             val asked = FileWork.nextOrder()
             val unrun = {
-                if (!inPlace) FileJobs.WaitingDeletes.left(paths, asked)
+                FileJobs.WaitingDeletes.left(jobs.staying(paths, inPlace, writeBack), asked)
                 0
             }
             FileWork.start(how.kind, File(first).name, paths.size, unrun = unrun, paths = paths) { p -> jobs.rebuild(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, largeOk) }
+        }
+
+        /** Queues packing as [plans] say through [jobs], in the order the folders were selected, those on the shares [writeBack] names written back; the rest as [startRebuild]. */
+        fun startPack(
+            jobs: FileJobs, plans: List<FileJobs.PackPlan>, compacted: Boolean, embed: FileJobs.Embed? = null, writeBack: Set<String> = emptySet(), largeOk: Boolean = false
+        ) {
+            val folders = plans.map { it.folder }
+            val first = folders.firstOrNull() ?: return
+            val chosen = jobs.look(folders)
+            val asked = FileWork.nextOrder()
+            val unrun = {
+                FileJobs.WaitingDeletes.left(folders, asked)
+                0
+            }
+            FileWork.start(FileWork.Kind.PACK, File(first).name, folders.size, unrun = unrun, paths = folders) { p -> jobs.pack(plans, compacted, chosen, p, embed, writeBack, largeOk) }
         }
 
         /** Queues upscaling the books at [paths] and the folders of loose images [folders] names through [jobs] as [upscale] says ([FileJobs.upscale]), to go on should the app stop ([UpscaleRuns]). */

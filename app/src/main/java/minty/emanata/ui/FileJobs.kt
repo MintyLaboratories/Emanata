@@ -266,6 +266,20 @@ internal class FileJobs(
         fun keeps(asked: Long, path: String): Boolean = waiting[asked].orEmpty().any { Transfer.isWithin(it, path) || Transfer.isWithin(path, it) }
     }
 
+    /** Runs [work], which takes those that got a new file out of [originals]; the deletes waiting then leave the rest alone ([WaitingDeletes]). */
+    private inline fun tellingLeft(originals: Collection<String>, work: (without: MutableSet<String>) -> FileWork.Outcome): FileWork.Outcome {
+        val without = originals.toHashSet()
+        try {
+            return work(without)
+        } finally {
+            WaitingDeletes.left(without)
+        }
+    }
+
+    /** Those of the books at [paths] that stay beside their new files: all, or [inPlace] those on shares not among [writeBack]. */
+    fun staying(paths: List<String>, inPlace: Boolean, writeBack: Set<String> = emptySet()): List<String> =
+        if (inPlace) paths.filter { path -> Remotes.idOf(path)?.let { it !in writeBack } == true } else paths
+
     /** The lookups of [chosen] once done, none when they failed. */
     private fun settled(chosen: Future<List<Result<Node?>>>): List<Result<Node?>>? = runCatching { chosen.get() }.getOrNull()
 
@@ -558,22 +572,24 @@ internal class FileJobs(
     fun upscale(
         paths: List<String>, upscale: Upscale, inPlace: Boolean, skipHidden: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null,
         folders: List<PackPlan> = emptyList(), chosenFolders: Future<List<Result<Node?>>> = look(folders.map { it.folder }), kept: UpscaleJournal.Job? = null
-    ): FileWork.Outcome = UpscaledPages.using {
-        val dirs = folders.map { it.folder }
-        val count = paths.size + dirs.size
-        val codec = jxl() ?: return@using FileWork.Outcome.Failed(NoJpegXl(), 0, count)
-        Upscaling(upscale, codec, inPlace, skipHidden, p, kept).use { upscaling ->
-            try {
-                upscaling.plan(paths, dirs)
-            } catch (e: CancellationException) {
-                return@using FileWork.Outcome.Canceled(0, count)
+    ): FileWork.Outcome = tellingLeft(staying(paths, inPlace) + folders.map { it.folder }) { without ->
+        UpscaledPages.using {
+            val dirs = folders.map { it.folder }
+            val count = paths.size + dirs.size
+            val codec = jxl() ?: return@using FileWork.Outcome.Failed(NoJpegXl(), 0, count)
+            Upscaling(upscale, codec, inPlace, skipHidden, p, kept).use { upscaling ->
+                try {
+                    upscaling.plan(paths, dirs)
+                } catch (e: CancellationException) {
+                    return@using FileWork.Outcome.Canceled(0, count)
+                }
+                fun books(p: FileWork.Progress) = rebuildAll(paths, Rebuild.UPSCALE, inPlace, skipHidden, chosen, p, without, embed = embed, upscaling = upscaling)
+                fun packs(p: FileWork.Progress) = packAll(folders, false, chosenFolders, p, without, embed, emptySet(), upscaling)
+                if (dirs.isEmpty()) return@using books(p)
+                if (paths.isEmpty()) return@using packs(p)
+                val first = books(Part(p, paths, 0, count))
+                if (first is FileWork.Outcome.Canceled) first.copy(count = count) else FileWork.Outcome.both(first, packs(Part(p, dirs, paths.size, count)), count)
             }
-            fun books(p: FileWork.Progress) = rebuildAll(paths, Rebuild.UPSCALE, inPlace, skipHidden, chosen, p, embed = embed, upscaling = upscaling)
-            fun packs(p: FileWork.Progress) = packAll(folders, false, chosenFolders, p, embed, emptySet(), upscaling)
-            if (dirs.isEmpty()) return@using books(p)
-            if (paths.isEmpty()) return@using packs(p)
-            val first = books(Part(p, paths, 0, count))
-            if (first is FileWork.Outcome.Canceled) first.copy(count = count) else FileWork.Outcome.both(first, packs(Part(p, dirs, paths.size, count)), count)
         }
     }
 
@@ -732,9 +748,11 @@ internal class FileJobs(
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
         largeOk: Boolean = false
-    ): FileWork.Outcome = rebuildAll(paths, how, inPlace, skipHidden, chosen, p, forecast, embed, writeBack, null, largeOk)
+    ): FileWork.Outcome = tellingLeft(staying(paths, inPlace, writeBack)) { without ->
+        rebuildAll(paths, how, inPlace, skipHidden, chosen, p, without, forecast, embed, writeBack, null, largeOk)
+    }
 
-    /** [rebuild]; Upscale runs with [upscaling], which told its plan. */
+    /** [rebuild], taking the books that got a new file out of [without]; Upscale runs with [upscaling], which told its plan. */
     private fun rebuildAll(
         paths: List<String>,
         how: Rebuild,
@@ -742,6 +760,7 @@ internal class FileJobs(
         skipHidden: Boolean,
         chosen: Future<List<Result<Node?>>>,
         p: FileWork.Progress,
+        without: MutableSet<String>,
         forecast: Future<List<Double>>? = null,
         embed: Embed? = null,
         writeBack: Set<String> = emptySet(),
@@ -777,8 +796,6 @@ internal class FileJobs(
         val broken = LinkedHashMap<String, List<String>>()
         val stopped = ArrayList<Exception>()
         var failure: Exception? = null
-        // Books without a new file beside them (yet).
-        val without = if (inPlace) HashSet() else paths.toHashSet()
         fun summary() = FileWork.Summary(
             saved, unchanged, reencoded, failedPages, nested, already = already, infoKept = infoKept,
             onDevice = rebuilder.place?.takeIf { onDevice.isNotEmpty() }?.let { FileWork.OnDevice(it.dir.absolutePath, onDevice, instead, it.fellBack) },
@@ -852,7 +869,6 @@ internal class FileJobs(
                 }
             }
         } finally {
-            WaitingDeletes.left(without)
             scratch.deleteRecursively()
             ConvertRates.save(app)
         }
@@ -1308,16 +1324,16 @@ internal class FileJobs(
     fun pack(
         plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed? = null, writeBack: Set<String> = emptySet(),
         largeOk: Boolean = false
-    ): FileWork.Outcome = packAll(plans, compacted, chosen, p, embed, writeBack, null, largeOk)
+    ): FileWork.Outcome = tellingLeft(plans.map { it.folder }) { without -> packAll(plans, compacted, chosen, p, without, embed, writeBack, null, largeOk) }
 
     /**
-     * [pack]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
+     * [pack], taking the folders that got a `.cbz` out of [without]; with [upscaling] the images are enlarged instead ([upscale]): the book of a folder
      * kept always says it is upscaled, a folder none of whose images is enlarged is left as it
      * is, and one open in the reader is waited for.
      */
     private fun packAll(
-        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, embed: Embed?, writeBack: Set<String>, upscaling: Upscaling?,
-        largeOk: Boolean = false
+        plans: List<PackPlan>, compacted: Boolean, chosen: Future<List<Result<Node?>>>, p: FileWork.Progress, without: MutableSet<String>, embed: Embed?, writeBack: Set<String>,
+        upscaling: Upscaling?, largeOk: Boolean = false
     ): FileWork.Outcome {
         val pages = if (compacted) pageWork() ?: return FileWork.Outcome.Failed(NoJpegXl(), 0, plans.size) else null
         val rates = ConvertRates.get(app)
@@ -1392,6 +1408,7 @@ internal class FileJobs(
                         val name = File(packed.path).name
                         if (name != plan.name) keptBoth += name
                         done++
+                        without -= plan.folder
                         saved += packed.result.before - packed.result.after
                         last = packed.path
                         if (packed.result.failed.isNotEmpty()) failedPages[name] = packed.result.failed
@@ -1487,6 +1504,7 @@ internal class FileJobs(
                     meter?.book(stats.sumOf { it.first }, (System.nanoTime() - began) / 1e9)
                     if (upscaling == null && result.file.name != plan.name) keptBoth += result.file.name
                     done++
+                    without -= plan.folder
                     saved += result.before - result.after
                     last = result.file.absolutePath
                     if (result.failed.isNotEmpty()) failedPages[result.file.name] = result.failed

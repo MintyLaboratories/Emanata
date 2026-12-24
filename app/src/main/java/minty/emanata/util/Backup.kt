@@ -82,7 +82,10 @@ object Backup {
         if (tooDeep(json)) return null
         val root = runCatching { JSONObject(json) }.getOrNull() ?: return null
         if (root.optString("app") !in APPS || root.optInt("version", 0) !in 1..VERSION) return null
-        return Content(root, root.optJSONObject("library") ?: return null)
+        val library = root.optJSONObject("library") ?: return null
+        // A number JSON does not have, as 1e999, is read as an infinite one, which could not be stored again.
+        if (runCatching { library.toString(0) }.isFailure) return null
+        return Content(root, library)
     }
 
     /** True when [json] nests past [MAX_DEPTH]. */

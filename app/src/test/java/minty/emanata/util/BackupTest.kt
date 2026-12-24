@@ -163,6 +163,18 @@ class BackupTest {
         assertTrue("brackets in a text", Backup.read(text) != null)
     }
 
+    /** Android reads such a number as an infinite one, and throws when it is written again. */
+    @Test
+    fun aBackupWithANumberNoJsonHasRestoresNothing() {
+        val odd = listOf("\"series\":{},\"odd\":[1e999]", "\"page_counts\":{\"${BookId(0x1a).hex}\":1e999}")
+        for (app in listOf("Emanata", "ComicReader")) for (row in odd) {
+            val json = "{\"app\":\"$app\",\"version\":1,\"library\":{\"favorites\":[\"/books/attic\"],$row},\"prefs\":{\"pref_volume_keys\":true}}"
+            assertFalse(Backup.import(context, json))
+            assertFalse("a setting of $app stored with $row", Prefs(context).volumeKeys)
+            assertTrue(Library(context).favorites().isEmpty())
+        }
+    }
+
     @Test
     fun rejectsOtherApps() {
         assertFalse(Backup.import(context, backup("SomethingElse")))

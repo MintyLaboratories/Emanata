@@ -74,6 +74,22 @@ class PageCountsTest {
     }
 
     @Test
+    fun theTwoVersionsStayKnownOnceTheLibraryIsCleared() {
+        read(5, 10)
+        library.setHiddenPages(book, setOf(0, 2), 10)
+        library.setPageCounts(book.id, counts)
+        library.countPages(book.id, 7)
+        library.clearLibraryData()
+        read(5, 10)
+        assertEquals("nothing hidden comes back", emptySet<Int>(), library.hiddenIn(book.id, online = true))
+        library.countPages(book.id, 7)
+        assertEquals(3 to 7, place())
+        library.countPages(book.id, 10)
+        assertEquals(5 to 10, place())
+        assertEquals(emptySet<Int>(), library.hiddenPages(book.id))
+    }
+
+    @Test
     fun pagesHiddenOnlineStayHiddenThere() {
         read(5, 10)
         library.setHiddenPages(book, setOf(0, 2), 10)

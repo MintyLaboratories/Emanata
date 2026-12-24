@@ -1496,13 +1496,17 @@ class Library(context: Context) {
     /**
      * Clears what cannot be made again: favorites, read and Dropped marks, history, bookmarks, hidden
      * pages, books' own settings, where books were seen, folder layouts and folders'
-     * tall-page answers. Reading statistics stay.
+     * tall-page answers. Reading statistics stay, as do the two [pageCounts] of books, found out only as one is downloaded.
      */
     fun clearLibraryData() {
         synchronized(LOCK) {
             val e = sp.edit()
             for (k in listOf(KEY_FAVORITES, KEY_HISTORY, KEY_BOOKMARKS) + ID_LIST_KEYS) e.putString(k, "[]")
-            for (k in BOOK_OBJECT_KEYS + FOLDER_KEYS) e.putString(k, "{}")
+            for (k in BOOK_OBJECT_KEYS + FOLDER_KEYS - KEY_PAGE_COUNTS) e.putString(k, "{}")
+            val counts = readObject(KEY_PAGE_COUNTS)
+            val bare = JSONObject()
+            counts.keys().forEach { k -> counts.optJSONObject(k)?.let(PageCounts::of)?.let { bare.put(k, it.writeTo(JSONObject())) } }
+            e.putString(KEY_PAGE_COUNTS, bare.toString())
             e.apply()
             publishNameCharsets()
             generation++

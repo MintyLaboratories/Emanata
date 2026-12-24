@@ -41,6 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowEnvironment
 import java.io.File
 import java.time.Duration
+import kotlin.math.roundToInt
 
 /**
  * The view ring's hint, set with real text: every option's longest value and what a tap makes
@@ -129,6 +130,8 @@ class ViewRingHintTest {
         for (l in layouts) for (line in 0 until l.lineCount) assertEquals("$what: \"${hint.text}\" whole", 0, l.getEllipsisCount(line))
         assertTrue("$what: \"${hint.text}\" on ${words.value.lineCount} lines", words.value.lineCount <= lines)
         val dp = list.resources.displayMetrics.density
+        // Set as wide as the hint has room for, to the pixel.
+        for (l in layouts) assertEquals("$what: \"${hint.text}\"", (plan.hint.box.width - (RingPlan.HINT_ICON_DP + RingPlan.HINT_END_DP) * dp).roundToInt(), l.width)
         assertTrue("$what: \"${hint.text}\" is ${words.width} wide of ${plan.hint.box.width}", words.width <= plan.hint.box.width - (RingPlan.HINT_ICON_DP + RingPlan.HINT_END_DP) * dp + 1)
         assertTrue("$what: \"${hint.text}\" is ${words.height} high of ${plan.hint.box.height}", words.height + RingPlan.HINT_PAD_DP * dp <= plan.hint.box.height + 1)
         val bars = bars(list)
@@ -187,6 +190,29 @@ class ViewRingHintTest {
         for (locale in listOf("en-rXA" to "", "ar-rXB" to "ldrtl-")) for (left in listOf(false, true)) for (scale in listOf(1.0f, 2.0f)) {
             check("${locale.first}-${locale.second}w360dp-h800dp-xxhdpi", scale, left, lines = 3)
             check("${locale.first}-${locale.second}w924dp-h1480dp-xhdpi", scale, left)
+        }
+    }
+
+    /** The system's display size setting makes densities whose dp are no whole pixels. */
+    @Test
+    fun hintsAreWholeAtFractionalDensities() {
+        for (dpi in listOf(288, 456, 476, 536, 576, 616)) for (scale in listOf(1.0f, 1.3f)) {
+            check("en-rXA-w360dp-h800dp-${dpi}dpi", scale, left = false, lines = 3)
+            check("en-rXA-w411dp-h800dp-${dpi}dpi", scale, left = true, lines = 3)
+        }
+    }
+
+    @Test
+    fun aFractionalDensityKeepsTheFullestFormThatFits() {
+        prefs.ringOptions = RingOptions.DEFAULT
+        prefs.setGrid(Prefs.TAB_BROWSE, true)
+        prefs.setSort(Prefs.TAB_BROWSE, prefs.sort(Prefs.TAB_BROWSE).copy(by = SortLevel(SortKey.YEAR)))
+        // The full words fit one line on the wider screen alone.
+        for ((width, value) in listOf(360 to "Year newest→oldest", 411 to "Year newest first→oldest first")) for (dpi in listOf(320, 288, 536, 576)) {
+            val list = open("w${width}dp-h800dp-${dpi}dpi", 1.3f)
+            list.finger(MotionEvent.ACTION_DOWN, RingOption.SORT)
+            assertEquals("$width dp at $dpi dpi", "Sort\n$value", list.viewRing.hint()!!.text)
+            list.viewRing.close(animate = false)
         }
     }
 

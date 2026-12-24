@@ -191,8 +191,8 @@ internal class RingHintPlace(val above: Boolean, val box: RingBox, private val r
 /** How a hint shows its words: whole on the usual lines, whole on more of them, or cut with "…"; its option's name on [title] lines at most, the value on [value]. */
 internal enum class RingWords(val title: Int, val value: Int) { WHOLE(1, 2), MORE_LINES(2, 3), CUT(1, 2) }
 
-/** Where everything goes once the ring opens: its [shape] and the [hint], whose value is [text] tall. */
-internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text: Float) {
+/** Where everything goes once the ring opens: its [shape] and the [hint], whose value is [text] tall and whose words are set [wide] pixels wide. */
+internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text: Float, val wide: Float) {
 
     companion object {
         /** The ring's radii, and how much farther the lit section reaches. */
@@ -241,19 +241,19 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
             count: Int, left: Boolean, room: RingBox, dp: Float, text: Float, least: Float,
             measure: (size: Float, max: Float, words: RingWords) -> Pair<Float, Float>?
         ): RingPlan {
+            val sides = (HINT_ICON_DP + HINT_END_DP) * dp
             val seen = HashMap<Triple<Float, Float, RingWords>, Pair<Float, Float>?>()
             val reach = if (left) -room.left else room.right
             val edge = minOf(EDGE_DP * dp, if (left) room.right else -room.left, room.bottom).coerceAtLeast(0f)
             fun shape(step: Int) = (1 - STEP * step).let { RingShape(count, left, INNER_DP * dp * it, OUTER_DP * dp * it, edge, LIT_DP * dp) }
             fun place(above: Boolean, box: RingBox) = RingHintPlace(above, box, room, CLEAR_DP * dp)
 
-            /** A hint's width and height with its words at [size], in [wide]; null where they do not fit. */
+            /** The words' width and the hint's height with them at [size], the hint no wider than [wide]; null where they do not fit. */
             fun hint(size: Float, wide: Float, words: RingWords): Pair<Float, Float>? {
-                val sides = (HINT_ICON_DP + HINT_END_DP) * dp
                 val max = min(HINT_MAX_DP * max(text / TEXT_DP, dp), wide) - sides
                 if (max <= 0f) return null
                 val (w, h) = seen.getOrPut(Triple(size, max, words)) { measure(size, max, words) } ?: return null
-                return w + sides to max(HINT_DP * dp, h + HINT_PAD_DP * dp)
+                return w to max(HINT_DP * dp, h + HINT_PAD_DP * dp)
             }
 
             fun plan(shape: RingShape, words: RingWords): RingPlan? {
@@ -261,14 +261,14 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
                 for (size in sizes(text, least)) {
                     if (out + HINT_DP * dp <= -room.top) hint(size, room.width, words)?.let { (w, h) ->
                         if (out + h <= -room.top) {
-                            val x = if (left) room.right - w else room.left
-                            return RingPlan(shape, place(true, RingBox(x, -out - h, x + w, -out)), size)
+                            val x = if (left) room.right - w - sides else room.left
+                            return RingPlan(shape, place(true, RingBox(x, -out - h, x + w + sides, -out)), size, w)
                         }
                     }
                     hint(size, reach - out, words)?.let { (w, h) ->
                         if (shape.outer <= -room.top && h - shape.outer <= min(edge, room.bottom)) {
-                            val x = if (left) -out - w else out
-                            return RingPlan(shape, place(false, RingBox(x, -shape.outer, x + w, h - shape.outer)), size)
+                            val x = if (left) -out - w - sides else out
+                            return RingPlan(shape, place(false, RingBox(x, -shape.outer, x + w + sides, h - shape.outer)), size, w)
                         }
                     }
                 }
@@ -280,10 +280,10 @@ internal class RingPlan(val shape: RingShape, val hint: RingHintPlace, val text:
             // Nowhere clear of the ring: as high as the window lets it.
             val shape = shape(steps.last())
             val size = min(text, least)
-            val (w, h) = hint(size, room.width, RingWords.CUT) ?: (room.width to HINT_DP * dp)
-            val x = if (left) room.right - w else room.left
+            val (w, h) = hint(size, room.width, RingWords.CUT) ?: (max(0f, room.width - sides) to HINT_DP * dp)
+            val x = if (left) room.right - w - sides else room.left
             val y = max(room.top, -shape.outer - GAP_DP * dp - h)
-            return RingPlan(shape, place(true, RingBox(x, y, x + w, y + h)), size)
+            return RingPlan(shape, place(true, RingBox(x, y, x + w + sides, y + h)), size, w)
         }
     }
 }

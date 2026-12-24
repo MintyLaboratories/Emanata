@@ -402,8 +402,7 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     /** The hint's words at the size and width it keeps. */
     private fun wordsOf(name: String, forms: List<RingValue>, bold: Boolean, look: RingColors.Hint): RingHintText.Words? {
         val plan = plan ?: return null
-        val wide = plan.hint.box.width - (RingPlan.HINT_ICON_DP + RingPlan.HINT_END_DP) * density
-        return RingWords.entries.firstNotNullOfOrNull { words.set(name, forms, plan.text, wide, it, bold, look) }
+        return RingWords.entries.firstNotNullOfOrNull { words.set(name, forms, plan.text, plan.wide, it, bold, look) }
     }
 
     /** Lays the ring of [items] out around the hub, and its hint, one width for every value taps can give any of them. */

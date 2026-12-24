@@ -2427,8 +2427,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     /**
-     * Gives the grid/list button the look of its tap action [tap] (Settings): the ring
-     * button's icon, grayed where the action is at its end (and TalkBack told so), and a name
+     * Gives the grid/list button the look of its tap action [tap] (Settings): its icon in the
+     * ring, grayed where the action is at its end (and TalkBack told so), and a name
      * saying what a tap does.
      */
     private fun paintTap(tap: RingOption) {
@@ -2449,7 +2449,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     private fun openViewRing(): Boolean {
         if (fabShows != SelectionActions.Fab.GRID_LIST || viewRing.isOpen) return false
         viewRing.open(fab, ringItems())
-        // A finger still down may drag to a button; the button itself lets go of it.
+        // A finger still down may drag to a section; the button itself lets go of it.
         fabFinger?.let { (x, y) ->
             ringFollows = true
             viewRing.follow(x, y)
@@ -2481,10 +2481,10 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         return true
     }
 
-    /** The ring's buttons for the current tab, as Settings choose them, each with what a tap does. */
+    /** The ring's options for the current tab, as Settings choose them, each with what a tap does. */
     private fun ringItems(): List<ViewRingOverlay.Item> = ringLabels.items(prefs, tabName(), view, columnCount())
 
-    /** Writes what ring button [option] changes, shows it at once, and the ring shows the new values. */
+    /** Writes what ring option [option] changes, shows it at once, and the ring shows the new values. */
     private fun onRingTap(option: RingOption) {
         runRing(option)
         viewRing.refresh(ringItems())

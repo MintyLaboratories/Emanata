@@ -12,46 +12,48 @@ import minty.emanata.data.TabView
 import minty.emanata.data.TitleDisplay
 
 /**
- * What the view ring's buttons show: each option's icon, name and "current→next" value
- * forms, fullest first ([ringForms]), e.g. Smaller "4 × 3→5 × 4", then "4×3→5×4".
+ * What the view ring's options show and say: each one's icon, name and value forms, now and
+ * after a tap, fullest first, e.g. Smaller "4 × 3" and "5 × 4", then "4×3" and "5×4".
  */
 internal class RingLabels(private val context: Context) {
 
     /** [tab]'s ring items, as the settings in [prefs] choose them, for [view] showing [columns] columns. */
     fun items(prefs: Prefs, tab: String, view: TabView, columns: Int): List<ViewRingOverlay.Item> =
-        ViewRing.options(tab, prefs.ringOptions).map { item(it, prefs, tab, view, columns) }
+        ViewRing.options(tab, prefs.ringOptions).let { options ->
+            options.map { item(it, prefs, tab, view, columns).copy(all = values(it, prefs, tab, view, columns, RingOption.LAYOUT in options)) }
+        }
 
     /** [option]'s ring item in [tab]. */
     fun item(option: RingOption, prefs: Prefs, tab: String, view: TabView, columns: Int): ViewRingOverlay.Item {
         val name = nameOf(option)
-        val icon = iconOf(option, view.grid)
+        val icon = iconOf(option, prefs, tab, view.grid)
         return when (option) {
             RingOption.LAYOUT -> toggle(option, icon, name, layout(view.grid), layout(!view.grid))
             RingOption.SMALLER -> step(option, icon, name, view, columns, ViewRing.smaller(view, columns))
             RingOption.LARGER -> step(option, icon, name, view, columns, ViewRing.larger(view, columns))
             RingOption.DETAIL -> {
                 val (now, next) = detail(view.detail) to detail(ViewRing.nextDetail(view.detail))
-                ViewRingOverlay.Item(option, icon, name, ringForms(now, next))
+                ViewRingOverlay.Item(option, icon, name, now, next)
             }
             RingOption.SORT -> {
                 val by = prefs.sort(tab).by
                 val next = by.flip()
                 ViewRingOverlay.Item(
-                    option, icon, name, ringForms(sort(by), sort(next)),
+                    option, icon, name, sort(by), sort(next),
                     longLabel = context.getString(R.string.view_ring_sort_more),
                     spoken = RingValue(SortDialog.levelText(context, by), SortDialog.levelText(context, next))
                 )
             }
             RingOption.TITLE_LINES -> {
                 val (now, next) = title(prefs.titleDisplay) to title(ViewRing.nextTitle(prefs.titleDisplay))
-                ViewRingOverlay.Item(option, icon, name, ringForms(now, next))
+                ViewRingOverlay.Item(option, icon, name, now, next)
             }
             RingOption.FOLDERS_FIRST -> toggle(option, icon, name, onOff(prefs.sort(tab).foldersFirst), onOff(!prefs.sort(tab).foldersFirst))
             RingOption.SECTIONS -> toggle(option, icon, name, onOff(prefs.groupFavorites), onOff(!prefs.groupFavorites))
         }
     }
 
-    /** The name a ring label shows for [option]. */
+    /** The name the hint shows for [option]. */
     fun nameOf(option: RingOption): String = context.getString(
         when (option) {
             RingOption.LAYOUT -> R.string.view_ring_layout
@@ -73,11 +75,41 @@ internal class RingLabels(private val context: Context) {
     }
 
     private fun toggle(option: RingOption, icon: Int, name: String, now: String, next: String) =
-        ViewRingOverlay.Item(option, icon, name, ringForms(listOf(now), listOf(next)))
+        ViewRingOverlay.Item(option, icon, name, listOf(now), listOf(next))
 
-    /** Smaller or Larger: [view]'s size now and [to]'s, or the size alone, grayed, at the end. */
+    /** Smaller or Larger: [view]'s size now and [to]'s, or the size alone at the end. */
     private fun step(option: RingOption, icon: Int, name: String, view: TabView, columns: Int, to: TabView?) =
-        ViewRingOverlay.Item(option, icon, name, ringForms(size(view, columns), to?.let { size(it, it.columns) }), enabled = to != null)
+        ViewRingOverlay.Item(option, icon, name, size(view, columns), to?.let { size(it, it.columns) })
+
+    /**
+     * The forms of every value taps can give [option] while the ring is open, from the one it
+     * has now ([view], showing [columns] columns), each with the next value and alone; [both]
+     * when they can switch between grid and list too.
+     */
+    private fun values(option: RingOption, prefs: Prefs, tab: String, view: TabView, columns: Int, both: Boolean): List<List<RingValue>> = when (option) {
+        RingOption.LAYOUT -> turns(listOf(true, false).map { listOf(layout(it)) })
+        RingOption.SMALLER, RingOption.LARGER -> {
+            val views = listOf(view to columns) + if (both) listOf(view.copy(grid = !view.grid) to if (view.columns > 0) view.columns else 1) else emptyList()
+            views.flatMap { (v, c) ->
+                val sizes = steps(v, c, ViewRing::larger).drop(1).reversed() + steps(v, c, ViewRing::smaller)
+                val forms = sizes.map { (at, n) -> size(at, n) }
+                val step = if (option == RingOption.SMALLER) 1 else -1
+                forms.flatMapIndexed { i, now -> listOf(ringForms(now, forms.getOrNull(i + step)), ringForms(now, null)) }
+            }
+        }
+        RingOption.DETAIL -> turns(DetailDisplay.entries.map(::detail))
+        RingOption.SORT -> prefs.sort(tab).by.let { turns(listOf(sort(it), sort(it.flip()))) }
+        RingOption.TITLE_LINES -> turns(TitleDisplay.entries.map(::title))
+        RingOption.FOLDERS_FIRST, RingOption.SECTIONS -> turns(listOf(true, false).map { listOf(onOff(it)) })
+    }
+
+    /** The forms of values that go round, each to the one after it, and alone. */
+    private fun turns(values: List<List<String>>): List<List<RingValue>> =
+        values.flatMapIndexed { i, now -> listOf(ringForms(now, values[(i + 1) % values.size]), ringForms(now, null)) }
+
+    /** [view] and its [columns], then what each further [step] makes them, to the end. */
+    private fun steps(view: TabView, columns: Int, step: (TabView, Int) -> TabView?): List<Pair<TabView, Int>> =
+        generateSequence(view to columns) { (v, c) -> step(v, c)?.let { it to it.columns } }.toList()
 
     /** A grid's [columns] (by rows, when set) or a list's density, fullest first. */
     private fun size(view: TabView, columns: Int): List<String> = when {
@@ -142,17 +174,15 @@ internal class RingLabels(private val context: Context) {
         return if (level.flipped) second else first
     }
 
-    companion object {
-        /** [option]'s icon; Layout's shows the layout now ([grid]). */
-        fun iconOf(option: RingOption, grid: Boolean): Int = when (option) {
-            RingOption.LAYOUT -> if (grid) R.drawable.ic_grid_view else R.drawable.ic_view_list
-            RingOption.SMALLER -> R.drawable.ic_zoom_out
-            RingOption.LARGER -> R.drawable.ic_zoom_in
-            RingOption.DETAIL -> R.drawable.ic_info
-            RingOption.SORT -> R.drawable.ic_sort
-            RingOption.TITLE_LINES -> R.drawable.ic_title
-            RingOption.FOLDERS_FIRST -> R.drawable.ic_folder
-            RingOption.SECTIONS -> R.drawable.ic_view_agenda
-        }
+    /** [option]'s icon, telling the value now where it can: the layout ([grid]), Sort's direction by an arrow, On and Off by a filled and an outlined one. */
+    private fun iconOf(option: RingOption, prefs: Prefs, tab: String, grid: Boolean): Int = when (option) {
+        RingOption.LAYOUT -> if (grid) R.drawable.ic_grid_view else R.drawable.ic_view_list
+        RingOption.SMALLER -> R.drawable.ic_zoom_out
+        RingOption.LARGER -> R.drawable.ic_zoom_in
+        RingOption.DETAIL -> R.drawable.ic_info
+        RingOption.SORT -> if (prefs.sort(tab).by.flipped) R.drawable.ic_sort_down else R.drawable.ic_sort_up
+        RingOption.TITLE_LINES -> R.drawable.ic_title
+        RingOption.FOLDERS_FIRST -> if (prefs.sort(tab).foldersFirst) R.drawable.ic_folder else R.drawable.ic_folder_open
+        RingOption.SECTIONS -> if (prefs.groupFavorites) R.drawable.ic_view_agenda else R.drawable.ic_view_agenda_outline
     }
 }

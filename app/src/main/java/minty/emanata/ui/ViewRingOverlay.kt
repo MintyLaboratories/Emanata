@@ -2,73 +2,69 @@ package minty.emanata.ui
 
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
-import android.content.res.ColorStateList
-import android.content.res.Configuration
-import android.graphics.Typeface
-import android.text.SpannableStringBuilder
-import android.text.Layout
-import android.text.Spanned
-import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
-import android.text.style.RelativeSizeSpan
-import android.text.style.StyleSpan
 import android.util.TypedValue
-import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SoundEffectConstants
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
-import com.google.android.material.R as M
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.shape.MaterialShapeDrawable
 import minty.emanata.R
 import minty.emanata.data.RingOption
 import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The view ring: over a scrim, round buttons fanned on a quarter arc from the floating
- * button toward the screen's inside ([RingGeometry]), each with its setting's name and
- * what a tap does, "current→next", beside it: the current part muted, the next in the label
- * color. Each label takes the fullest of its value's forms that fits on two lines, shorter
- * ones where labels would overlap ([RingGeometry.fit]), smaller text at large font scales
- * where even those overlap ([lay]); cut with "…" only when none fits. A
- * tap on a button or its label runs [onTap] (the caller writes the setting and calls
- * [refresh]); a long press runs [onLongTap] where an item has a [Item.longLabel]. The hub in
- * the button's place, a tap on the scrim, or Back ([close]) closes it.
+ * The view ring: over a scrim, a quarter ring of sections around the floating button, toward
+ * the screen's inside ([RingView]), icons only; and one hint above it ([RingHint]) for the
+ * section under the finger: its option's name and what letting go does, "now→next". A gray
+ * section, at its end, hints only its value and does nothing.
  *
- * The finger that opened it may also drag without lifting ([follow], [drag]): the button it
- * points at lights up, lifting there runs [onTap] and closes the ring, lifting on the hub
- * only closes it, and lingering on a button with a [Item.longLabel] runs [onLongTap].
+ * Pressing a section shows its hint, letting go runs [onTap] (the caller writes the setting
+ * and calls [refresh]) and hints the new value for a moment; sliding off cancels, sliding on
+ * to another section takes that one. Holding one with an [Item.longLabel] runs [onLongTap].
+ * The hub in the button's place, a tap on the scrim, or Back ([close]) closes the ring. Keys
+ * move along the sections, the focused one hinting as under a finger.
+ *
+ * The finger that opened it may also drag without lifting ([follow], [drag]): the section it
+ * points at lights up, lifting there runs [onTap] and closes the ring, lifting on the hub or
+ * a gray section only closes it.
  */
 internal class ViewRingOverlay(private val activity: AppCompatActivity) {
 
     /**
-     * One button: [name] and the first of its value's [forms] that fits show beside it; TalkBack
-     * hears [spoken], the value in full words. [enabled] false grays it out.
+     * One section: the hint shows [name] over the fullest form of its value that fits, from
+     * [current] to [next], each fullest first; null for an option at its end. Services hear
+     * [spoken], the value in full words. [all] holds the forms of every value taps can give it,
+     * with what a tap makes it and alone, which the hint has room for from the start.
      */
     data class Item(
         val option: RingOption,
         @DrawableRes val icon: Int,
         val name: String,
-        val forms: List<RingValue>,
-        val enabled: Boolean = true,
+        val current: List<String>,
+        val next: List<String>?,
         val longLabel: String? = null,
-        val spoken: RingValue = forms.first()
-    )
+        val spoken: RingValue = RingValue(current.first(), next?.first()),
+        val all: List<List<RingValue>> = emptyList()
+    ) {
+        val enabled: Boolean get() = next != null
+        val forms: List<RingValue> get() = ringForms(current, next)
+    }
 
     var onTap: (RingOption) -> Unit = {}
     var onLongTap: (RingOption) -> Unit = {}
@@ -77,17 +73,21 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     private var hub: FloatingActionButton? = null
     private var items: List<Item> = emptyList()
 
-    /** The hub's center in the overlay. */
+    /** The open ring's sections, hint and measures, made together by [lay]. */
+    private var ring: RingView? = null
+    private var hint: RingHint? = null
+    private var plan: RingPlan? = null
+    private val colors by lazy { RingColors { MaterialColors.getColor(activity, it, 0) } }
+    private val words by lazy { RingHintText(activity) }
+
+    /** The hub's center in the overlay, and its radius. */
     private var cx = 0f
     private var cy = 0f
+    private var hubRadius = 0f
 
-    /** The ring's radius, and where buttons and labels may go in the overlay. */
-    private var radius = 0f
-    private var bounds = RingGeometry.Box(0f, 0f, 0f, 0f)
-    private val buttons = LinkedHashMap<RingOption, Pair<FloatingActionButton, TextView>>()
-
-    /** The labels' text size before [shrunk] made it smaller. */
-    private var textBase = 0f
+    /** The host's place in the window. */
+    private var hostX = 0
+    private var hostY = 0
 
     /** The views hidden from accessibility while the ring shows, and how they were. */
     private val hidden = ArrayList<Pair<View, Int>>()
@@ -98,22 +98,26 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     /** The floating button the ring opened from; key focus returns to it. */
     private var anchor: View? = null
 
-    /** The host's place in the window, and the hub's radius. */
-    private var hostX = 0
-    private var hostY = 0
-    private var hubRadius = 0f
-
     /** The finger still down from the long press that opened the ring, if any. */
     private var gesture: RingGesture? = null
 
-    /** The button the dragging finger lights up. */
-    private var lit: RingOption? = null
-    private val linger = Runnable { onLinger() }
+    /** Whether a finger put down on the ring, or the confirm key, is still down. */
+    private var pressed = false
 
-    /** The followed finger's touch slop, and where it was, from the hub, when its linger on [lit] began to count. */
-    private var slop = 0f
+    /** The section under the finger, the one with key focus, and the one just tapped, whose new value shows; -1 for none. */
+    private var touched = -1
+    private var focused = -1
+    private var done = -1
+    private val doneOver = Runnable {
+        done = -1
+        show()
+    }
+
+    /** Runs once a section with a long press was held; and where the finger was, from the hub, when that began to count. */
+    private val held = Runnable { onHeld() }
     private var stillX = 0f
     private var stillY = 0f
+    private val slop by lazy { ViewConfiguration.get(activity).scaledTouchSlop.toFloat() }
 
     val isOpen: Boolean get() = root != null
 
@@ -127,14 +131,15 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         ViewCompat.getRootWindowInsets(v)?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()) ?: Insets.NONE
     }
 
-    /** Opens the ring around [fab] with [items], from the top of the arc inward. */
+    /** Opens the ring around [fab] with [items], from the top inward. */
     fun open(fab: View, items: List<Item>) {
         if (isOpen) return
         val host = activity.findViewById<ViewGroup>(android.R.id.content)
         val root = FrameLayout(activity).apply {
             setBackgroundColor(ColorUtils.setAlphaComponent(MaterialColors.getColor(this, R.attr.colorScrim), SCRIM_ALPHA))
-            isClickable = true
             setOnClickListener { close() }
+            // Keys close the ring with the hub.
+            isFocusable = false
             contentDescription = activity.getString(R.string.view_ring_close)
             ViewCompat.setAccessibilityPaneTitle(this, activity.getString(R.string.view_ring_open))
         }
@@ -151,7 +156,6 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         anchor = fab
         host.addView(root, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         this.root = root
-        this.items = items
 
         val at = IntArray(2).also { fab.getLocationInWindow(it) }
         val origin = IntArray(2).also { host.getLocationInWindow(it) }
@@ -160,53 +164,43 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         hostX = origin[0]
         hostY = origin[1]
         hubRadius = fab.width / 2f
-        bounds = bounds(host, origin)
-        hub = (fab as? FloatingActionButton).let { main ->
-            FloatingActionButton(activity).apply {
-                setImageResource(R.drawable.ic_close)
-                contentDescription = activity.getString(R.string.view_ring_close)
-                backgroundTintList = main?.backgroundTintList
-                imageTintList = main?.imageTintList
-                setOnClickListener { close() }
-            }
+        val main = fab as? FloatingActionButton
+        hub = FloatingActionButton(activity).apply {
+            setImageResource(R.drawable.ic_close)
+            contentDescription = activity.getString(R.string.view_ring_close)
+            backgroundTintList = main?.backgroundTintList
+            imageTintList = main?.imageTintList
+            setOnClickListener { close() }
+            setOnKeyListener { _, code, event -> event.action == KeyEvent.ACTION_DOWN && onHubKey(code, event) }
         }.also { place(it, cx - fab.width / 2f, cy - fab.height / 2f, fab.width, fab.height) }
 
         lay(items)
-        // Keys go to the ring's first button, never to the list beneath.
-        if (!root.isInTouchMode) buttons.values.firstOrNull()?.first?.requestFocus()
+        // Keys go to the ring's first section, never to the list beneath.
+        if (!root.isInTouchMode) ring?.focus()
         animateIn()
     }
 
-    /** Shows [items] anew after a tap: values and grayed buttons change in place; other options are laid out again. */
+    /** Shows [items] anew after a tap: icons, values and gray sections change in place; other options are laid out again. */
     fun refresh(items: List<Item>) {
-        val root = root ?: return
-        if (items.map { it.option } != this.items.map { it.option }) {
-            unfollow()
-            for ((button, label) in buttons.values) {
-                root.removeView(button)
-                root.removeView(label)
-            }
-            buttons.clear()
-            this.items = items
-            lay(items)
-            return
-        }
+        if (!isOpen) return
+        if (items.map { it.option } != this.items.map { it.option }) return lay(items)
         this.items = items
-        for (item in items) buttons[item.option]?.let { (button, label) -> bind(button, label, item) }
-        // The buttons stay; a label whose text grew may take another side or a shorter form, every label's sides searched together where need be,
-        // and where even that overlaps, all labels' text shrinks as in lay().
-        val angles = angles()
-        val place = { fitLabels(all = true) { RingGeometry.place(angles, cx, cy, bounds, buttonSize().toFloat(), radius, reach(), pad(), it, exhaustive = true) } }
-        val placed = place().let { now -> now.takeIf { it.overlap == 0f } ?: shrunk(textLeast(), place) ?: now }
-        for ((i, pair) in buttons.values.withIndex()) placeLabel(pair.second, placed.boxes[i])
+        ring?.bind(items)
+        show()
     }
 
     /** Closes the ring, at once or [animate]d back into the hub. */
     @SuppressLint("ClickableViewAccessibility")
     fun close(animate: Boolean = true) {
         val root = root ?: return
-        unfollow()
+        letGo()
+        endDone()
+        hint?.hide()
+        val ring = ring
         this.root = null
+        this.ring = null
+        hint = null
+        plan = null
         hub = null
         for ((v, was) in hidden) v.importantForAccessibility = was
         hidden.clear()
@@ -214,430 +208,277 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
         // While it fades, the scrim still takes every touch, so none reaches the list beneath.
         root.setOnTouchListener { _, _ -> true }
         root.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
-        root.isFocusable = false
         for ((v, was) in blocked) v.descendantFocusability = was
         blocked.clear()
         if (!root.isInTouchMode) anchor?.requestFocus()
         anchor = null
-        val parts = buttons.values.toList()
-        buttons.clear()
         if (!animate || !ValueAnimator.areAnimatorsEnabled()) {
             host?.removeView(root)
             return
         }
-        for (child in root.children()) child.isEnabled = false
-        for ((button, label) in parts) {
-            button.animate().translationX(-button.tag(TAG_DX)).translationY(-button.tag(TAG_DY))
-                .scaleX(SCALE_FROM).scaleY(SCALE_FROM).alpha(0f).setStartDelay(0).setDuration(CLOSE_MS).start()
-            label.animate().alpha(0f).setStartDelay(0).setDuration(CLOSE_MS / 2).start()
-        }
+        for (i in 0 until root.childCount) root.getChildAt(i).isEnabled = false
+        ring?.animate()?.scaleX(SCALE_FROM)?.scaleY(SCALE_FROM)?.alpha(0f)?.setDuration(CLOSE_MS)?.start()
         root.animate().alpha(0f).setDuration(CLOSE_MS).withEndAction { host?.removeView(root) }.start()
     }
 
+    // ------------------------------------------------------------------ the finger that opened the ring
+
     /** Follows the finger that opened the ring, still down at [x], [y] in the window; [drag] gets its moves. */
     fun follow(x: Float, y: Float) {
-        if (!isOpen) return
-        slop = ViewConfiguration.get(activity).scaledTouchSlop.toFloat()
-        gesture = RingGesture(angles(), hubRadius, slop, x - hostX - cx, y - hostY - cy)
+        val shape = plan?.shape ?: return
+        gesture = RingGesture(shape, hubRadius, slop, x - hostX - cx, y - hostY - cy)
     }
 
     /**
      * The followed finger's [action] (move, up or cancel) at [x], [y] in the window. Till it
      * drags, it is a tap and the ring stays open; once dragging, lifting runs [onTap] on the
-     * lit button and closes the ring, or only closes it when none is lit.
+     * lit section and closes the ring, or only closes it when none is lit.
      */
     fun drag(action: Int, x: Float, y: Float) {
         val g = gesture ?: return
         // A cancel's place is not the finger's: views pass it on unmoved into their own frame.
         if (action == MotionEvent.ACTION_CANCEL) {
-            unfollow()
+            letGo()
             if (g.dragging) close()
             return
         }
-        val enabled = { i: Int -> items.getOrNull(i)?.enabled == true }
         val dx = x - hostX - cx
         val dy = y - hostY - cy
-        val moved = g.move(dx, dy, enabled)
+        g.move(dx, dy)
         when (action) {
-            MotionEvent.ACTION_MOVE -> when {
-                moved -> light(items.getOrNull(g.picked)?.option, tick = true, dx, dy)
-                // As with a long press, a finger that moves past the slop has not lingered yet.
-                lingers() && hypot(dx - stillX, dy - stillY) > slop -> countLinger(dx, dy)
-            }
+            MotionEvent.ACTION_MOVE -> if (g.dragging) touch(g.picked, dx, dy, tick = true)
             MotionEvent.ACTION_UP -> {
-                unfollow()
+                letGo()
                 if (!g.dragging) return
-                items.getOrNull(g.picked)?.let { if (isOpen) onTap(it.option) }
+                items.getOrNull(g.picked)?.takeIf { it.enabled }?.let { onTap(it.option) }
                 close()
             }
         }
     }
 
-    /** Stops following the finger and lights nothing. */
-    private fun unfollow() {
-        gesture = null
-        light(null, tick = false)
-    }
+    // ------------------------------------------------------------------ fingers and keys on the ring
 
-    /**
-     * Lights [option]'s button up (pressed and grown), none when null, with the finger at [dx],
-     * [dy] from the hub; lingering on one with a long press counts as one.
-     */
-    private fun light(option: RingOption?, tick: Boolean, dx: Float = 0f, dy: Float = 0f) {
-        if (option == lit) return
-        root?.removeCallbacks(linger)
-        lit?.let { buttons[it]?.first }?.let { grow(it, false) }
-        lit = option
-        option?.let { buttons[it]?.first }?.let { grow(it, true) }
-        if (lingers()) countLinger(dx, dy)
-        // Without the flag that ignores it, the system's touch feedback setting applies.
-        if (tick) hub?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-    }
-
-    /** Whether the lit button has a long press. */
-    private fun lingers() = lit.let { o -> o != null && items.firstOrNull { it.option == o }?.longLabel != null }
-
-    /** Counts the linger on the lit button from now, with the finger at [dx], [dy] from the hub. */
-    private fun countLinger(dx: Float, dy: Float) {
-        stillX = dx
-        stillY = dy
-        root?.removeCallbacks(linger)
-        root?.postDelayed(linger, ViewConfiguration.getLongPressTimeout().toLong())
-    }
-
-    /** Grows [button] when lit, back when not; one still flying out of the hub lands on the way. */
-    private fun grow(button: View, on: Boolean) {
-        button.isPressed = on
-        val scale = if (on) LIT_SCALE else 1f
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            // Taking over the scale alone would leave the fly-out to move a grown button.
-            button.animate().translationX(0f).translationY(0f).scaleX(scale).scaleY(scale)
-                .setStartDelay(0).setDuration(LIT_MS).start()
-        } else {
-            button.scaleX = scale
-            button.scaleY = scale
-        }
-    }
-
-    /** The finger stayed on a lit button with a long press: that runs instead, and the finger is let go. */
-    private fun onLinger() {
-        val option = lit ?: return
-        if (gesture == null || !isOpen) return
-        unfollow()
-        hub?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        onLongTap(option)
-    }
-
-    private fun ViewGroup.children() = (0 until childCount).map { getChildAt(it) }
-
-    private fun View.tag(key: Int): Float = (getTag(key) as? Float) ?: 0f
-
-    /** The overlay's room for the ring: inside the system bars and display cutout, [MARGIN_DP] in; [origin] is [host]'s place in the window. */
-    private fun bounds(host: View, origin: IntArray): RingGeometry.Box {
-        val m = MARGIN_DP * density
-        val bars = barInsets(host)
-        val window = host.rootView
-        val left = maxOf(0, bars.left - origin[0])
-        val top = maxOf(0, bars.top - origin[1])
-        val right = minOf(host.width, window.width - bars.right - origin[0])
-        val bottom = minOf(host.height, window.height - bars.bottom - origin[1])
-        return RingGeometry.Box(left + m, top + m, right - m, bottom - m)
-    }
-
-    private fun buttonSize() = (BUTTON_DP * density).roundToInt()
-
-    /** From a button's center to its label's near side. */
-    private fun reach() = buttonSize() / 2f + LABEL_GAP_DP * density
-
-    private fun pad() = LABEL_PAD_DP * density
-
-    /** The buttons' angles, toward the overlay's inside from the hub. */
-    private fun angles() = RingGeometry.angles(buttons.size, left = cx > (bounds.left + bounds.right) / 2)
-
-    /** The widest a label grows before it wraps: [LABEL_MAX_DP], or less on a narrow screen. */
-    private fun labelMax() = minOf(LABEL_MAX_DP * density, bounds.width * LABEL_MAX_SHARE).roundToInt()
-
-    /** [label]'s measured width and height. */
-    private fun size(label: TextView): Pair<Float, Float> {
-        val spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-        label.measure(spec, spec)
-        return label.measuredWidth.toFloat() to label.measuredHeight.toFloat()
-    }
-
-    /** A label's look to try: value form [form] wrapped at [width], and the [size] it takes. */
-    private class Shape(val form: Int, val width: Int, val size: Pair<Float, Float>)
-
-    /**
-     * The shapes [label] may take for [item], most wanted first: each value form that fits
-     * ([fits]) at the widest, then wrapped onto two lines, narrower; for none, the shortest
-     * form cut with "…" on its last line.
-     */
-    private fun shapes(label: TextView, item: Item): List<Shape> {
-        val wide = labelMax()
-        label.maxLines = Int.MAX_VALUE
-        label.ellipsize = null
-        val out = ArrayList<Shape>()
-        for (k in item.forms.indices) {
-            label.text = text(label, item, k)
-            label.maxWidth = wide
-            val size = size(label)
-            if (!fits(label)) continue
-            out += Shape(k, wide, size)
-            val layout = label.layout ?: continue
-            if (layout.lineCount != 2) continue
-            // On one line: a narrower label with the value on two.
-            val sides = label.totalPaddingLeft + label.totalPaddingRight
-            for (share in NARROW_SHARES) {
-                val width = (maxOf(layout.getLineWidth(0), layout.getLineWidth(1) * share) + sides).toInt() + 1
-                if (width >= size.first) break
-                label.maxWidth = width
-                val narrow = size(label)
-                if (fits(label) && label.layout.lineCount == 1 + VALUE_LINES) {
-                    out += Shape(k, width, narrow)
-                    break
+    private val onRing = object : RingView.Listener {
+        override fun onFinger(action: Int, dx: Float, dy: Float): Boolean {
+            val shape = plan?.shape ?: return false
+            when (action) {
+                MotionEvent.ACTION_DOWN -> {
+                    val i = shape.at(dx, dy)
+                    if (i < 0) return false
+                    // A second finger, while the first still drags, does nothing.
+                    if (following) return true
+                    pressed = true
+                    touch(i, dx, dy, tick = false)
                 }
+                MotionEvent.ACTION_MOVE -> if (pressed) shape.at(dx, dy, touched).let { touch(it, dx, dy, tick = it >= 0) }
+                MotionEvent.ACTION_UP -> if (pressed) touched.let { i ->
+                    letGo()
+                    tap(i)
+                }
+                MotionEvent.ACTION_CANCEL -> if (pressed) letGo()
+            }
+            return true
+        }
+
+        override fun onFocus(i: Int) {
+            focused = i
+            if (i >= 0) endDone()
+            show()
+        }
+
+        override fun onConfirm(down: Boolean) {
+            if (down) {
+                pressed = true
+                touch(focused, 0f, 0f, tick = false)
+            } else if (pressed) {
+                letGo()
+                tap(focused)
             }
         }
-        if (out.isNotEmpty()) return out
-        label.maxLines = 1 + VALUE_LINES
-        label.ellipsize = TextUtils.TruncateAt.END
-        label.maxWidth = wide
-        label.text = text(label, item, item.forms.lastIndex)
-        return listOf(Shape(item.forms.lastIndex, wide, size(label)))
-    }
 
-    /**
-     * Gives each label the most wanted of its [shapes] (only its last, the shortest, when
-     * [shortest]) and keeps the labels laid out by [lay] clear of each other
-     * ([RingGeometry.fit], shortening [all] where need be). Returns the labels' placement.
-     */
-    private fun fitLabels(
-        all: Boolean = false, shortest: Boolean = false, lay: (List<Pair<Float, Float>>) -> RingGeometry.Placement
-    ): RingGeometry.Placement {
-        val pairs = buttons.values.toList()
-        val usable = pairs.mapIndexed { i, (_, label) -> shapes(label, items[i]).let { if (shortest) listOf(it.last()) else it } }
-        val (placed, pick) = RingGeometry.fit(usable.map { shapes -> shapes.map { it.size } }, all, lay)
-        for ((i, pair) in pairs.withIndex()) {
-            val shape = usable[i][pick[i]]
-            pair.second.maxWidth = shape.width
-            pair.second.text = text(pair.second, items[i], shape.form)
+        override fun onLeave() {
+            hub?.requestFocus()
         }
-        return placed
+
+        override fun onTapped(i: Int) = tap(i)
+
+        override fun onHeld(i: Int) {
+            items.getOrNull(i)?.let { onLongTap(it.option) }
+        }
     }
 
-    /** True when [label], just measured, shows its name on one line and its value on at most two, no word split. */
-    private fun fits(label: TextView): Boolean {
-        val layout: Layout = label.layout ?: return true
-        if (layout.lineCount > 1 + VALUE_LINES) return false
-        val text = label.text
-        for (line in 0 until layout.lineCount - 1) {
-            val last = text.getOrNull(layout.getLineEnd(line) - 1) ?: continue
-            // The name's line ends at the line break; the value's lines at a space, a hyphen or the arrow's break.
-            if (line == 0) {
-                if (last != '\n') return false
-            } else if (last != ' ' && last != BREAK && last != '-') {
-                return false
-            }
+    /** Keys on the hub: Tab, up and inward go to the ring; the other arrows stay. */
+    private fun onHubKey(code: Int, event: KeyEvent): Boolean {
+        val inward = if (plan?.shape?.left == true) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
+        when (code) {
+            KeyEvent.KEYCODE_TAB -> ring?.focus(last = event.isShiftPressed)
+            KeyEvent.KEYCODE_DPAD_UP -> ring?.focus()
+            inward -> ring?.focus(last = true)
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> Unit
+            else -> return false
         }
         return true
     }
 
-    /** Breaks this text into lines of balanced length. */
-    @SuppressLint("WrongConstant") // Layout's break strategies equal LineBreaker's (Android 10+) and exist from Android 6.
-    private fun TextView.balanceBreaks() {
-        breakStrategy = Layout.BREAK_STRATEGY_BALANCED
+    /** Runs section [i]'s option, unless it is at its end, and hints its new value for [DONE_MS]. */
+    private fun tap(i: Int) {
+        val option = items.getOrNull(i)?.takeIf { it.enabled }?.option ?: return
+        ring?.playSoundEffect(SoundEffectConstants.CLICK)
+        onTap(option)
+        if (!isOpen) return
+        ring?.clicked(i)
+        endDone()
+        done = items.indexOfFirst { it.option == option }
+        root?.postDelayed(doneOver, DONE_MS)
+        show()
+    }
+
+    /** No longer hints a new value. */
+    private fun endDone() {
+        root?.removeCallbacks(doneOver)
+        done = -1
     }
 
     /**
-     * Lays [items] out around the hub: as wide as the spacing asks, but small enough that the
-     * buttons and their labels stay within [bounds], labels clear of every button and of each
-     * other ([RingGeometry.arrange]), each the fullest form that lets them. Only where even
-     * the shortest forms overlap does the ring grow: to the smallest radius up to [GROW] times
-     * that clears those, where labels then take the fullest forms that still fit. Where none
-     * does, the ring stays no larger than asked and its label text shrinks just enough ([shrunk]),
-     * down to [textFloor]; where even that does not clear them, every label's sides are searched
-     * together (exhaustive [RingGeometry.place]); where that fails too, the text shrinks on, the
-     * same search at each size, down to [textLeast], where the labels then overlap least.
+     * The finger is on section [i], -1 for none, at [dx], [dy] from the hub: a new one lights
+     * up, or only hints when it is gray, with a [tick]; staying on one with a long press counts
+     * as holding it.
      */
+    private fun touch(i: Int, dx: Float, dy: Float, tick: Boolean) {
+        val moved = i != touched
+        if (moved) {
+            touched = i
+            if (i >= 0) endDone()
+            show()
+            // Without the flag that ignores it, the system's touch feedback setting applies.
+            if (tick) hub?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+        hint?.follow(dx, dy)
+        // As with a long press, a finger that moves past the slop has not held still yet.
+        if (moved || hypot(dx - stillX, dy - stillY) > slop) countHold(dx, dy)
+    }
+
+    /** Counts from now how long the finger holds the section it is on, if that has a long press. */
+    private fun countHold(dx: Float, dy: Float) {
+        stillX = dx
+        stillY = dy
+        root?.removeCallbacks(held)
+        if (items.getOrNull(touched)?.longLabel != null) root?.postDelayed(held, holdMs())
+    }
+
+    /** The section under the finger was held: its long press runs instead of its tap. */
+    private fun onHeld() {
+        val option = items.getOrNull(touched)?.option ?: return
+        letGo()
+        hub?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        onLongTap(option)
+    }
+
+    /** Lets go of every finger and key: none is followed, no section is touched. */
+    private fun letGo() {
+        gesture = null
+        pressed = false
+        touched = -1
+        root?.removeCallbacks(held)
+        hint?.settle()
+        show()
+    }
+
+    // ------------------------------------------------------------------ what shows
+
+    /** Lights the section touched or focused and shows its hint; for one just tapped, its new value alone. */
+    private fun show() {
+        val ring = ring ?: return
+        val hint = hint ?: return
+        val i = if (done >= 0) done else if (touched >= 0) touched else focused
+        val item = items.getOrNull(i)
+        ring.light(if (item?.enabled == true && done < 0) i else -1)
+        if (item == null) return hint.hide()
+        val look = if (done >= 0) colors.doneHint(ring.part(i)) else if (item.enabled) colors.litHint else colors.grayHint
+        val forms = if (done >= 0) ringForms(item.current, null) else item.forms
+        hint.show(item.icon, wordsOf(item.name, forms, bold = done >= 0, look) ?: return hint.hide(), look)
+    }
+
+    /** The hint's words at the size and width it keeps. */
+    private fun wordsOf(name: String, forms: List<RingValue>, bold: Boolean, look: RingColors.Hint): RingHintText.Words? {
+        val plan = plan ?: return null
+        return RingWords.entries.firstNotNullOfOrNull { words.set(name, forms, plan.text, plan.wide, it, bold, look) }
+    }
+
+    /** Lays the ring of [items] out around the hub, and its hint, one width for every value taps can give any of them. */
     private fun lay(items: List<Item>) {
         val root = root ?: return
-        val size = buttonSize()
-        for (item in items) {
-            val button = FloatingActionButton(activity).apply {
-                setOnClickListener { if (isOpen) onTap(item.option) }
-            }
-            val label = TextView(activity).apply {
-                // Its text changes between measures, which reads its layout params before it is placed.
-                layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                maxWidth = labelMax()
-                balanceBreaks()
-                hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-                val h = (12 * density).roundToInt()
-                val v = (6 * density).roundToInt()
-                setPadding(h, v, h, v)
-                background = MaterialShapeDrawable().apply {
-                    fillColor = ColorStateList.valueOf(MaterialColors.getColor(root, M.attr.colorSurfaceContainerHigh))
-                    setCornerSize(12 * density)
-                }
-                elevation = 3 * density
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                setOnClickListener { if (isOpen) button.performClick() }
-            }
-            buttons[item.option] = button to label
-            bind(button, label, item)
+        letGo()
+        endDone()
+        focused = -1
+        ring?.let(root::removeView)
+        hint?.let(root::removeView)
+        this.items = items
+        val room = room(root.parent as View)
+        val text = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, RingPlan.TEXT_DP, activity.resources.displayMetrics)
+        val plan = RingPlan.of(items.size, left = room.left + room.right < 0, room, density, text, min(text, RingPlan.TEXT_DP * density)) { size, max, lines -> measure(items, size, max, lines) }
+        this.plan = plan
+        ring = RingView(activity, plan.shape, colors, onRing).also {
+            it.bind(items)
+            place(it, cx - it.side / 2f, cy - it.side / 2f, it.side, it.side, at = 0)
         }
-        val angles = angles()
-        val want = RingGeometry.radius(items.size, SPACING_DP * density, MIN_RADIUS_DP * density)
-        val spacing = size + LABEL_GAP_DP * density
-        fun arrange(grow: Float, shortest: Boolean = false, exhaustive: Boolean = false) =
-            fitLabels(all = true, shortest) { RingGeometry.arrange(angles, cx, cy, bounds, size.toFloat(), want, spacing, reach(), pad(), it, grow, exhaustive) }
-        fun refit(radius: Float) = fitLabels(all = true) { RingGeometry.place(angles, cx, cy, bounds, size.toFloat(), radius, reach(), pad(), it) }
-        textBase = buttons.values.firstOrNull()?.second?.textSize ?: 0f
-        val placed = arrange(1f).takeIf { it.overlap == 0f }
-            ?: arrange(GROW, shortest = true).takeIf { it.overlap == 0f }?.let { refit(it.radius) }
-            ?: shrunk(textFloor()) { arrange(1f) }?.takeIf { it.overlap == 0f }
-            ?: arrange(1f, exhaustive = true).let { floor -> floor.takeIf { it.overlap == 0f } ?: shrunk(textLeast()) { arrange(1f, exhaustive = true) } ?: floor }
-        radius = placed.radius
-        for ((i, pair) in buttons.values.withIndex()) {
-            val (button, label) = pair
-            val (dx, dy) = RingGeometry.spot(angles[i], radius)
-            button.setTag(TAG_DX, dx)
-            button.setTag(TAG_DY, dy)
-            place(button, cx + dx - size / 2f, cy + dy - size / 2f, size, size)
-            placeLabel(label, placed.boxes[i])
+        hint = RingHint(activity, plan.hint).also {
+            val box = plan.hint.box
+            place(it, cx + box.left, cy + box.top, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
     }
 
-    /**
-     * The labels' text made smaller than it is, in [TEXT_STEP]s of [textBase], the last step
-     * exactly [least], until [arrange] lays them out clear: that placement, else the one with
-     * the text at [least]; null, the text unchanged, when it is already at or below [least].
-     */
-    private fun shrunk(least: Float, arrange: () -> RingGeometry.Placement): RingGeometry.Placement? {
-        val labels = buttons.values.map { it.second }
-        val now = labels.firstOrNull()?.textSize ?: return null
-        if (least >= now) return null
-        var step = 1
-        while (true) {
-            val text = maxOf(textBase * (1f - step * TEXT_STEP), least)
-            step++
-            // Sizes down to half a step under the current one add nothing.
-            if (text != least && text > now - textBase * TEXT_STEP / 2) continue
-            for (label in labels) label.setTextSize(TypedValue.COMPLEX_UNIT_PX, text)
-            val placed = arrange()
-            if (placed.overlap == 0f || text == least) return placed
+    /** The width and height the hints of [items], in every value, take with their value [size] tall; null where one does not fit. */
+    private fun measure(items: List<Item>, size: Float, max: Float, lines: RingWords): Pair<Float, Float>? {
+        var width = 0f
+        var height = 0f
+        for (item in items) for (forms in item.all.ifEmpty { listOf(item.forms, ringForms(item.current, null)) }) {
+            val set = words.set(item.name, forms, size, max, lines, bold = true) ?: return null
+            width = max(width, set.width)
+            height = max(height, set.height)
         }
+        return width to height
     }
 
-    /** A ring label's text size in pixels at font scale [TEXT_FLOOR_SCALE]: the least it shrinks to where that clears the labels. */
-    internal fun textFloor() = textAt(TEXT_FLOOR_SCALE)
-
-    /** A ring label's text size in pixels at font scale 1: the least it shrinks to where even [textFloor] cannot clear the labels. */
-    internal fun textLeast() = textAt(1f)
-
-    /**
-     * A ring label's text size in pixels at font [scale]: a plain text view under the
-     * activity's theme, measured with that font scale (nonlinear from Android 14).
-     */
-    private fun textAt(scale: Float): Float {
-        val config = Configuration(activity.resources.configuration).apply { fontScale = scale }
-        @Suppress("DEPRECATION") // Its flags-object replacement needs Android 13.
-        val theme = activity.packageManager.getActivityInfo(activity.componentName, 0).themeResource
-        return TextView(ContextThemeWrapper(activity.createConfigurationContext(config), theme)).textSize
+    /** The room around the hub's center: inside the system bars and display cutout, [MARGIN_DP] in. */
+    private fun room(host: View): RingBox {
+        val m = MARGIN_DP * density
+        val bars = barInsets(host)
+        val window = host.rootView
+        val left = maxOf(0, bars.left - hostX)
+        val top = maxOf(0, bars.top - hostY)
+        val right = minOf(host.width, window.width - bars.right - hostX)
+        val bottom = minOf(host.height, window.height - bars.bottom - hostY)
+        return RingBox(left + m - cx, top + m - cy, right - m - cx, bottom - m - cy)
     }
-
-    /** Gives [button] and [label] what [item] shows. */
-    private fun bind(button: FloatingActionButton, label: TextView, item: Item) {
-        button.setImageResource(item.icon)
-        button.backgroundTintList = ColorStateList.valueOf(MaterialColors.getColor(button, M.attr.colorSecondaryContainer))
-        button.imageTintList = ColorStateList.valueOf(MaterialColors.getColor(button, M.attr.colorOnSecondaryContainer))
-        button.isEnabled = item.enabled
-        label.isEnabled = item.enabled
-        // A fade still running from the opening would end at the old alpha.
-        label.animate().cancel()
-        button.alpha = if (item.enabled) 1f else DISABLED_ALPHA
-        label.alpha = button.alpha
-        val next = item.spoken.next
-        button.contentDescription = if (next == null) activity.getString(R.string.view_ring_item, item.name, item.spoken.current)
-        else activity.getString(R.string.view_ring_item_next, item.name, item.spoken.current, next)
-        if (item.longLabel != null) {
-            button.setOnLongClickListener {
-                if (isOpen) onLongTap(item.option)
-                true
-            }
-            label.setOnLongClickListener { button.performLongClick() }
-            ViewCompat.replaceAccessibilityAction(button, AccessibilityActionCompat.ACTION_LONG_CLICK, item.longLabel, null)
-        }
-        label.text = text(label, item, 0)
-    }
-
-    /**
-     * [item]'s label with value form [form]: the name small and muted, then on the next line
-     * "current→" in the outline color and the next value in the label color, a line may break after the
-     * arrow; only the current value for one with no next.
-     */
-    private fun text(label: TextView, item: Item, form: Int): CharSequence {
-        val variant = MaterialColors.getColor(label, M.attr.colorOnSurfaceVariant)
-        val muted = MaterialColors.getColor(label, M.attr.colorOutline)
-        val strong = MaterialColors.getColor(label, M.attr.colorOnSurface)
-        val value = item.forms[form]
-        return SpannableStringBuilder().apply {
-            append(item.name, ForegroundColorSpan(variant), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            setSpan(RelativeSizeSpan(0.85f), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            append('\n')
-            val start = length
-            val next = value.next
-            if (next == null) {
-                append(value.current, ForegroundColorSpan(strong), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            } else {
-                append(value.current + ARROW, ForegroundColorSpan(muted), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                append(BREAK)
-                append(next, ForegroundColorSpan(strong), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            setSpan(StyleSpan(Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-    }
-
-    /** Puts [label] at [box]'s left top. */
-    private fun placeLabel(label: TextView, box: RingGeometry.Box) =
-        place(label, box.left, box.top, ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 
     /** From the left in a right-to-left language too: the ring opens around a point. */
     @SuppressLint("RtlHardcoded")
-    private fun place(view: View, x: Float, y: Float, width: Int, height: Int) {
-        val lp = FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.LEFT).apply {
+    private fun place(view: View, x: Float, y: Float, width: Int, height: Int, at: Int = -1) {
+        root?.addView(view, at, FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.LEFT).apply {
             leftMargin = x.roundToInt()
             topMargin = y.roundToInt()
-        }
-        if (view.parent == null) root?.addView(view, lp) else view.layoutParams = lp
+        })
     }
 
-    /** The scrim fades in; the buttons fly out of the hub one after another, their labels after them. */
+    /** The scrim fades in while the ring grows out of the hub. */
     private fun animateIn() {
         val root = root ?: return
         if (!ValueAnimator.areAnimatorsEnabled()) return
         root.alpha = 0f
         root.animate().alpha(1f).setDuration(OPEN_MS).start()
-        val decelerate = DecelerateInterpolator()
-        for ((i, pair) in buttons.values.withIndex()) {
-            val (button, label) = pair
-            button.translationX = -button.tag(TAG_DX)
-            button.translationY = -button.tag(TAG_DY)
-            button.scaleX = SCALE_FROM
-            button.scaleY = SCALE_FROM
-            button.animate().translationX(0f).translationY(0f).scaleX(1f).scaleY(1f)
-                .setStartDelay(STAGGER_MS * i).setDuration(OPEN_MS).setInterpolator(decelerate).start()
-            val shown = label.alpha
-            label.alpha = 0f
-            label.animate().alpha(shown).setStartDelay(STAGGER_MS * i + OPEN_MS / 2).setDuration(OPEN_MS / 2).start()
+        ring?.run {
+            scaleX = SCALE_FROM
+            scaleY = SCALE_FROM
+            animate().scaleX(1f).scaleY(1f).setDuration(OPEN_MS).setInterpolator(DecelerateInterpolator()).start()
         }
     }
 
-    /** The open ring's button for [option]; for tests. */
-    internal fun button(option: RingOption): FloatingActionButton? = buttons[option]?.first
+    /** The open ring's sections; for tests. */
+    internal fun ring(): RingView? = ring
 
-    /** The open ring's label for [option]; for tests. */
-    internal fun label(option: RingOption): TextView? = buttons[option]?.second
+    /** The open ring's hint; for tests. */
+    internal fun hint(): RingHint? = hint
 
     /** The hub in the floating button's place; for tests. */
     internal fun hub(): FloatingActionButton? = hub
@@ -645,50 +486,30 @@ internal class ViewRingOverlay(private val activity: AppCompatActivity) {
     /** The scrim the ring shows on; for tests. */
     internal fun scrim(): View? = root
 
-    /** The open ring's radius; for tests. */
-    internal val ringRadius: Float get() = radius
+    /** The open ring's measures; for tests. */
+    internal fun plan(): RingPlan? = plan
 
-    private companion object {
+    /** The open ring's section for [option], -1 for none; for tests. */
+    internal fun section(option: RingOption): Int = if (isOpen) items.indexOfFirst { it.option == option } else -1
+
+    /** The middle of the open ring's section for [option] in the window; for tests. */
+    internal fun centerOf(option: RingOption): Pair<Float, Float> {
+        val (dx, dy) = plan!!.shape.center(section(option))
+        return (hostX + cx + dx) to (hostY + cy + dy)
+    }
+
+    internal companion object {
         /** Material's scrim: 32%. */
-        const val SCRIM_ALPHA = 82
-        const val BUTTON_DP = 56
-        /** Two thirds of the first ring's 112 and 136 dp. */
-        const val SPACING_DP = 75f
-        const val MIN_RADIUS_DP = 91f
+        private const val SCRIM_ALPHA = 82
+        private const val MARGIN_DP = 8f
+        private const val SCALE_FROM = 0.4f
+        private const val OPEN_MS = 200L
+        private const val CLOSE_MS = 150L
 
-        /** How much larger the ring grows first where even its shortest labels cannot clear each other. */
-        const val GROW = 1.5f
+        /** How long a tapped section's new value shows. */
+        const val DONE_MS = 1500L
 
-        /** How much smaller, as a share of its size, a label's text gets per step where even a grown ring's labels overlap. */
-        const val TEXT_STEP = 0.05f
-
-        /** The font scale below whose label size the text shrinks only where labels overlap even at that size. */
-        const val TEXT_FLOOR_SCALE = 1.3f
-        const val LABEL_GAP_DP = 8f
-        const val LABEL_MAX_DP = 320f
-
-        /** The share of the room's width a label may take. */
-        const val LABEL_MAX_SHARE = 0.75f
-
-        /** The lines a value may take. */
-        const val VALUE_LINES = 2
-
-        /** A one-line value's widths, as shares, tried when wrapping it onto two lines. */
-        val NARROW_SHARES = floatArrayOf(0.55f, 0.7f, 0.85f)
-        const val ARROW = "→"
-
-        /** Where a value may break: after its arrow. */
-        const val BREAK = '\u200B'
-        const val MARGIN_DP = 8f
-        const val LABEL_PAD_DP = 4f
-        const val DISABLED_ALPHA = 0.38f
-        const val SCALE_FROM = 0.4f
-        const val OPEN_MS = 200L
-        const val CLOSE_MS = 150L
-        const val STAGGER_MS = 20L
-        const val LIT_SCALE = 1.15f
-        const val LIT_MS = 100L
-        val TAG_DX = R.id.view_ring_dx
-        val TAG_DY = R.id.view_ring_dy
+        /** How long a section is held for its long press: long enough to read its hint first; longer where the system's own long press is. */
+        fun holdMs(): Long = max(1000L, ViewConfiguration.getLongPressTimeout() + 500L)
     }
 }

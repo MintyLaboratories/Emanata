@@ -51,7 +51,7 @@
     <string name="folder_favorite_removed">Папку прибрано з улюбленого</string>
     <string name="menu_set_startup">Зробити папкою запуску</string>
     <string name="menu_open_location">Показати в папці</string>
-    <string name="location_opened">Показано у своїй папці</string>
+    <string name="location_opened">Показано в папці</string>
     <string name="menu_rename">Перейменувати</string>
     <string name="menu_refresh">Оновити</string>
     <string name="menu_new_folder">Нова папка</string>
@@ -67,7 +67,7 @@
     <string name="share_name">Назва</string>
     <string name="share_name_hint">Показується як назва розташування</string>
     <string name="share_path">Шлях</string>
-    <string name="share_path_hint">хост/спільна/папка</string>
+    <string name="share_path_hint">хост/спільна-папка/папка</string>
     <string name="share_user">Користувач</string>
     <string name="share_user_hint">Порожньо — вхід як гість</string>
     <string name="share_password">Пароль</string>
@@ -96,7 +96,7 @@
     <string name="share_http_password_warning">Звичайний http: будь-хто в цій мережі може прочитати пароль</string>
     <string name="share_save_failed">Не вдалося безпечно зберегти пароль; спробуйте ще раз</string>
     <string name="share_problem_empty">Введіть шлях до мережевої папки, наприклад nas.local/share/folder</string>
-    <string name="share_problem_no_share">Додайте після хоста назву спільної папки: хост/папка</string>
+    <string name="share_problem_no_share">Додайте після хоста назву спільної папки: хост/спільна-папка</string>
     <string name="share_problem_host">Це не ім\'я й не адреса хоста</string>
     <string name="share_problem_port">Це не номер порту (1–65535)</string>
     <string name="share_problem_name">Назви не можуть містити \\ / : * ? \" &lt; &gt; |</string>
@@ -114,7 +114,7 @@
     <string name="location_start_folder">Початкова папка…</string>
     <string name="location_start_folder_set">Початкова папка: %1$s</string>
     <string name="location_rename">Перейменувати…</string>
-    <string name="location_start_set">Тепер тут спершу відкривається %1$s</string>
+    <string name="location_start_set">Тепер тут спершу відкривається «%1$s»</string>
     <string name="network_wait_gave_up">Немає відповіді від «%1$s», тому відкрито «%2$s»</string>
     <string name="network_wait">Чекати</string>
     <string name="network_open_device">Відкрити пристрій</string>
@@ -124,10 +124,10 @@
     <string name="share_open">Відкрити</string>
     <string name="share_remove_title">Прибрати мережеву папку?</string>
     <string name="share_remove_msg">«%1$s» зникне з розташувань; файли в ній залишаться</string>
-    <string name="share_remove_library">Також забути її улюблене, історію та закладки</string>
+    <string name="share_remove_library">Також забути пов\'язані з нею улюблене, історію та закладки</string>
     <string name="share_remove_in_use">Операція з файлами використовує «%1$s»: приберіть цю папку, коли операція завершиться</string>
     <string name="share_connecting">З\'єднання…</string>
-    <string name="share_unreachable">Недоступна</string>
+    <string name="share_unreachable">Зараз недоступно</string>
     <string name="share_denied">Не вдалося ввійти</string>
     <string name="share_missing">Папку не знайдено</string>
     <string name="share_no_guest">Гостям заборонено</string>
@@ -136,7 +136,7 @@
     <string name="share_denied_named">«%1$s» не приймає ім\'я користувача або пароль</string>
     <string name="share_no_guest_named">«%1$s» не дозволяє гостьового входу: додайте ім\'я користувача</string>
     <string name="share_missing_named">«%1$s» немає на сервері: перевірте шлях</string>
-    <string name="share_no_encryption_named">«%1$s» не може шифрувати з\'єднання: щоб користуватися нею попри це, вимкніть «Завжди шифрувати»</string>
+    <string name="share_no_encryption_named">«%1$s» не може шифрувати з\'єднання: щоб усе одно користуватися цією папкою, вимкніть «Завжди шифрувати»</string>
     <string name="opds_add">Каталог OPDS…</string>
     <string name="opds_add_title">Додати каталог OPDS</string>
     <string name="opds_edit_title">Змінити каталог OPDS</string>
@@ -224,12 +224,12 @@
     <string name="pref_network_cache">Мережевий кеш</string>
     <string name="pref_network_timeout">Час очікування мережі</string>
     <string name="pref_similar_shares">Шукати дублікати файлів у мережевих папках</string>
-    <string name="pref_similar_shares_desc">Книги звідти читаються по одній, якщо тільки це не пропускається в мережі з тарифікацією трафіку або для повільних мережевих папок. Видалити там нічого не можна.</string>
+    <string name="pref_similar_shares_desc">Книги звідти читаються по одній; у мережі з тарифікацією трафіку або для повільних мережевих папок це може пропускатися. Видалити там нічого не можна.</string>
     <string name="pref_network_cache_desc">Місце для PDF і зображень із мережевих папок та для сторінок, розпакованих із суцільних архівів звідти; спершу видаляється те, що читали найдавніше</string>
     <string name="share_fetching">Отримання з мережевої папки… %1$d%%</string>
     <string name="network_waiting">Очікування мережевого розташування…</string>
     <string name="network_waiting_named">Очікування відповіді: %1$s…</string>
-    <string name="error_open_too_large">Більше за мережевий кеш; збільште його: Налаштування › Мережа</string>
+    <string name="error_open_too_large">Файл не вміщується в мережевий кеш; збільште кеш: Налаштування › Мережа</string>
     <string name="book_storage_removed">Від\'єднано «%1$s», тому книгу закрито</string>
     <string name="folder_gone">Цієї папки більше немає</string>
     <string name="brightness_indicator">Яскравість екрана: %1$d%%</string>
@@ -328,7 +328,7 @@
     <string name="drop_search">Знайти книгу, щоб оцінити її</string>
     <string name="drop_site">Сайт для пошуку</string>
     <string name="drop_search_one">Лише для однієї книги за раз</string>
-    <string name="drop_mark">Позначити як закинуту</string>
+    <string name="drop_mark">Позначити як закинуте</string>
     <string name="drop_delete">Видалити файл</string>
     <string name="drop_delete_cannot">Тут не можна видалити</string>
     <string name="drop_delete_not_done">Книгу не видалено</string>
@@ -387,7 +387,7 @@
         <item quantity="other">%1$d книги ніде не знайдено</item>
     </plurals>
     <string name="missing_skipped">Не вдалося перевірити: %1$s. Книги, які востаннє були там, залишено.</string>
-    <string name="missing_maybe_moved">Не вибрано: могла переміститися туди, куди зараз немає доступу</string>
+    <string name="missing_maybe_moved">Не вибрано: можливо, її переміщено туди, куди зараз немає доступу</string>
     <string name="missing_changed">Не вибрано: за цим шляхом тепер інший файл, можливо, ця сама книга після змін</string>
     <string name="missing_bare">Не вибрано: у її розташуванні зараз немає жодної книги, можливо, не підключено диск</string>
     <string name="missing_unknown_title">Невідома книга %1$s</string>
@@ -457,18 +457,18 @@
         <item quantity="many">Пошук точних копій: %1$d / %2$d файлів</item>
         <item quantity="other">Пошук точних копій: %1$d / %2$d файлу</item>
     </plurals>
-    <string name="dupes_stopped">Точні копії: зупинено, перш ніж перевірено всі файли</string>
+    <string name="dupes_stopped">Точні копії: пошук зупинено, перевірено не всі файли</string>
     <plurals name="dupes_metered">
         <item quantity="one">Точні копії: %1$d файл у мережевих папках не перевірено. Пропущено в мережі з тарифікацією трафіку.</item>
-        <item quantity="few">Точні копії: %1$d файли у мережевих папках не перевірено. Пропущено в мережі з тарифікацією трафіку.</item>
+        <item quantity="few">Точні копії: %1$d файли в мережевих папках не перевірено. Пропущено в мережі з тарифікацією трафіку.</item>
         <item quantity="many">Точні копії: %1$d файлів у мережевих папках не перевірено. Пропущено в мережі з тарифікацією трафіку.</item>
-        <item quantity="other">Точні копії: %1$d файлу у мережевих папках не перевірено. Пропущено в мережі з тарифікацією трафіку.</item>
+        <item quantity="other">Точні копії: %1$d файлу в мережевих папках не перевірено. Пропущено в мережі з тарифікацією трафіку.</item>
     </plurals>
     <plurals name="dupes_slow">
         <item quantity="one">Точні копії: %1$d файл у мережевих папках не перевірено. Повільні мережеві папки пропускаються.</item>
-        <item quantity="few">Точні копії: %1$d файли у мережевих папках не перевірено. Повільні мережеві папки пропускаються.</item>
+        <item quantity="few">Точні копії: %1$d файли в мережевих папках не перевірено. Повільні мережеві папки пропускаються.</item>
         <item quantity="many">Точні копії: %1$d файлів у мережевих папках не перевірено. Повільні мережеві папки пропускаються.</item>
-        <item quantity="other">Точні копії: %1$d файлу у мережевих папках не перевірено. Повільні мережеві папки пропускаються.</item>
+        <item quantity="other">Точні копії: %1$d файлу в мережевих папках не перевірено. Повільні мережеві папки пропускаються.</item>
     </plurals>
     <string name="dupes_similar">Схожі книги (ймовірно)</string>
     <plurals name="dupes_similar_partial">
@@ -490,13 +490,13 @@
     <plurals name="similar_metered">
         <item quantity="one">Схожі книги: %1$d книгу в мережевих папках не порівняно. Пропущено в мережі з тарифікацією трафіку; «Порівняти» все одно прочитає ці файли.</item>
         <item quantity="few">Схожі книги: %1$d книги в мережевих папках не порівняно. Пропущено в мережі з тарифікацією трафіку; «Порівняти» все одно прочитає ці файли.</item>
-        <item quantity="many">Схожі книги: %1$d книг в мережевих папках не порівняно. Пропущено в мережі з тарифікацією трафіку; «Порівняти» все одно прочитає ці файли.</item>
+        <item quantity="many">Схожі книги: %1$d книг у мережевих папках не порівняно. Пропущено в мережі з тарифікацією трафіку; «Порівняти» все одно прочитає ці файли.</item>
         <item quantity="other">Схожі книги: %1$d книги в мережевих папках не порівняно. Пропущено в мережі з тарифікацією трафіку; «Порівняти» все одно прочитає ці файли.</item>
     </plurals>
     <plurals name="similar_slow">
         <item quantity="one">Схожі книги: %1$d книгу в мережевих папках не порівняно. Повільні мережеві папки пропускаються; «Порівняти» все одно прочитає ці файли.</item>
         <item quantity="few">Схожі книги: %1$d книги в мережевих папках не порівняно. Повільні мережеві папки пропускаються; «Порівняти» все одно прочитає ці файли.</item>
-        <item quantity="many">Схожі книги: %1$d книг в мережевих папках не порівняно. Повільні мережеві папки пропускаються; «Порівняти» все одно прочитає ці файли.</item>
+        <item quantity="many">Схожі книги: %1$d книг у мережевих папках не порівняно. Повільні мережеві папки пропускаються; «Порівняти» все одно прочитає ці файли.</item>
         <item quantity="other">Схожі книги: %1$d книги в мережевих папках не порівняно. Повільні мережеві папки пропускаються; «Порівняти» все одно прочитає ці файли.</item>
     </plurals>
     <plurals name="similar_pages">
@@ -568,7 +568,7 @@
     <plurals name="confirm_clear_missing_bookmarks_msg">
         <item quantity="one">Буде прибрано %1$d закладку в книгах, яких немає там, де вони були востаннє.</item>
         <item quantity="few">Буде прибрано %1$d закладки в книгах, яких немає там, де вони були востаннє.</item>
-        <item quantity="many">Буде прибрано %1$d закладок в книгах, яких немає там, де вони були востаннє.</item>
+        <item quantity="many">Буде прибрано %1$d закладок у книгах, яких немає там, де вони були востаннє.</item>
         <item quantity="other">Буде прибрано %1$d закладки в книгах, яких немає там, де вони були востаннє.</item>
     </plurals>
     <plurals name="confirm_clear_missing_favorites_msg">
@@ -646,7 +646,7 @@
     <string name="sort_rtl_short">справа</string>
     <string name="pref_fab_tap">Дотик до кнопки сітки/списку</string>
     <string name="pref_view_ring">Параметри в кільці вигляду</string>
-    <string name="view_ring_pick">Кожна вкладка показує від 3 до 6. «Спершу папки» є лише в огляді, «Групи» — лише в улюбленому.</string>
+    <string name="view_ring_pick">На кожній вкладці видно від 3 до 6 параметрів. «Спершу папки» є лише в огляді, «Групи» — лише в улюбленому.</string>
     <string name="view_ring_folders_first_tab">Спершу папки (Огляд)</string>
     <string name="view_ring_sections_tab">Групи (Улюблене)</string>
     <string name="select_all">Вибрати все</string>
@@ -775,7 +775,7 @@
     <string name="file_not_made">Не вдалося створити «%1$s»</string>
     <string name="file_not_renamed">Не вдалося перейменувати «%1$s»</string>
     <string name="file_not_deleted">Не вдалося видалити «%1$s»</string>
-    <string name="file_broken_any">Файл пошкоджено, або він неповний</string>
+    <string name="file_broken_any">Файл пошкоджений або неповний</string>
     <string name="file_too_large_device">Це сховище не приймає таких великих файлів</string>
     <string name="file_name_too_long">Ця назва задовга</string>
     <string name="file_no_memory">Замало пам\'яті</string>
@@ -926,15 +926,15 @@
         <item quantity="many">Підвищити роздільність %1$d книг?</item>
         <item quantity="other">Підвищити роздільність %1$d книги?</item>
     </plurals>
-    <string name="upscale_warning">Сторінки буде перемальовано; повернути їх, як було, неможливо</string>
-    <string name="upscale_warning_neural">Сторінки перемалює ШІ; повернути їх, як було, неможливо</string>
+    <string name="upscale_warning">Сторінки буде перемальовано; повернути початковий вигляд неможливо</string>
+    <string name="upscale_warning_neural">Сторінки перемалює ШІ; повернути початковий вигляд неможливо</string>
     <string name="upscale_checking">Перевірка розмірів сторінок…</string>
     <string name="upscale_size">Новий розмір — близько %1$s, зараз — %2$s</string>
     <plurals name="upscale_kept">
-        <item quantity="one">%1$d сторінка з %2$d не збільшиться й залишиться як є: завелика, анімована або нечитабельна</item>
-        <item quantity="few">%1$d сторінки з %2$d не збільшаться й залишаться як є: завеликі, анімовані або нечитабельні</item>
-        <item quantity="many">%1$d сторінок з %2$d не збільшаться й залишаться як є: завеликі, анімовані або нечитабельні</item>
-        <item quantity="other">%1$d сторінки з %2$d не збільшаться й залишаться як є: завеликі, анімовані або нечитабельні</item>
+        <item quantity="one">%1$d сторінку з %2$d не буде збільшено, вона залишиться як є: завелика, анімована, або її не вдалося прочитати</item>
+        <item quantity="few">%1$d сторінки з %2$d не буде збільшено, вони залишаться як є: завеликі, анімовані, або їх не вдалося прочитати</item>
+        <item quantity="many">%1$d сторінок з %2$d не буде збільшено, вони залишаться як є: завеликі, анімовані, або їх не вдалося прочитати</item>
+        <item quantity="other">%1$d сторінки з %2$d не буде збільшено, вони залишаться як є: завеликі, анімовані, або їх не вдалося прочитати</item>
     </plurals>
     <string name="upscale_kept_fallback">Щоб збільшувати великі сторінки, виберіть запасну модель для великих сторінок: Налаштування › Обробка зображень</string>
     <string name="upscale_each_own">У кожної книги своя</string>
@@ -977,12 +977,12 @@
         <item quantity="other">%1$d сторінки не можна збільшити; нічого не змінено</item>
     </plurals>
     <string name="unenlarged_title">Незбільшені сторінки</string>
-    <string name="unenlarged_message">Ці сторінки залишено як є, бо вони завеликі, анімовані, прозорі або нечитабельні:</string>
+    <string name="unenlarged_message">Ці сторінки залишено як є, бо вони завеликі, анімовані чи прозорі або їх не вдалося прочитати:</string>
     <string name="unenlarged_broken">Ці сторінки не вдалося обробити, тож їх залишено як є. Оригінал досі на місці: підвищте його роздільність ще раз або іншою моделлю, щоб повторити спробу з ними:</string>
     <string name="upscale_stopped_title">Підвищення роздільності не завершено</string>
     <string name="upscale_model_failed">Модель не впоралася з «%1$s», тому книга залишилася як є. Спробуйте ще раз або виберіть іншу модель.</string>
     <string name="upscale_model_missing">Модель не завантажено</string>
-    <string name="upscale_no_model">Не вибрано жодної моделі, що збільшує</string>
+    <string name="upscale_no_model">Не вибрано жодної моделі для збільшення</string>
     <string name="upscale_app_stopped">Застосунок тричі зупинявся на тій самій сторінці. Уже оброблені сторінки збережено для наступної спроби.</string>
     <string name="upscale_not_encoded">Оброблені сторінки «%1$s» не вдалося зберегти як JPEG XL, тому книга залишилася як є. Спробуйте пізніше.</string>
     <string name="compact_title_one">Ущільнити «%1$s»?</string>
@@ -1010,7 +1010,7 @@
     <plurals name="repack_title">
         <item quantity="one">Перепакувати %1$d книгу в CBZ?</item>
         <item quantity="few">Перепакувати %1$d книги в CBZ?</item>
-        <item quantity="many">Перепакувати %1$d книг в CBZ?</item>
+        <item quantity="many">Перепакувати %1$d книг у CBZ?</item>
         <item quantity="other">Перепакувати %1$d книги в CBZ?</item>
     </plurals>
     <string name="repack_note">Це суцільний архів: щоб розпакувати сторінку, доводиться розпаковувати всі попередні, тому переходи повільні. Перепакувати його в CBZ? Усі сторінки й файли буде скопійовано без змін.</string>
@@ -1061,7 +1061,7 @@
     <plurals name="embed_spreads_paired">
         <item quantity="one">%1$d сторінка в парі з наступною</item>
         <item quantity="few">%1$d сторінки в парі з наступною</item>
-        <item quantity="many">%1$d сторінок в парі з наступною</item>
+        <item quantity="many">%1$d сторінок у парі з наступною</item>
         <item quantity="other">%1$d сторінки в парі з наступною</item>
     </plurals>
     <string name="embed_fields">З ComicBookInfo в коментарі ZIP; кожна дія меню «Конвертувати» переносить це в ComicInfo.xml:\n%1$s</string>
@@ -1101,7 +1101,7 @@
     <plurals name="repacked_count">
         <item quantity="one">Перепаковано %1$d книгу в CBZ</item>
         <item quantity="few">Перепаковано %1$d книги в CBZ</item>
-        <item quantity="many">Перепаковано %1$d книг в CBZ</item>
+        <item quantity="many">Перепаковано %1$d книг у CBZ</item>
         <item quantity="other">Перепаковано %1$d книги в CBZ</item>
     </plurals>
     <plurals name="repacked_part">
@@ -1169,10 +1169,10 @@
         <item quantity="other">%1$s; %2$d файлу ComicInfo.xml не вдалося прочитати, тому залишено без змін: %3$s</item>
     </plurals>
     <plurals name="rebuild_originals_kept">
-        <item quantity="one">%1$s; %2$d книгу не вдалося видалити, тому стара й нова лежать поруч: %3$s</item>
-        <item quantity="few">%1$s; %2$d книги не вдалося видалити, тому стара й нова лежать поруч: %3$s</item>
-        <item quantity="many">%1$s; %2$d книг не вдалося видалити, тому стара й нова лежать поруч: %3$s</item>
-        <item quantity="other">%1$s; %2$d книги не вдалося видалити, тому стара й нова лежать поруч: %3$s</item>
+        <item quantity="one">%1$s; %2$d книгу не вдалося видалити, тому вона лишилася поруч із новим файлом: %3$s</item>
+        <item quantity="few">%1$s; %2$d книги не вдалося видалити, тому вони лишилися поруч із новими файлами: %3$s</item>
+        <item quantity="many">%1$s; %2$d книг не вдалося видалити, тому вони лишилися поруч із новими файлами: %3$s</item>
+        <item quantity="other">%1$s; %2$d книги не вдалося видалити, тому вони лишилися поруч із новими файлами: %3$s</item>
     </plurals>
     <plurals name="pack_folders_kept">
         <item quantity="one">%1$s; %2$d папку не вдалося видалити повністю, тому решта лежить поруч із новим файлом: %3$s</item>
@@ -1254,10 +1254,10 @@
     <string name="pack_unusual_empty">%1$s (порожній)</string>
     <string name="pack_unusual_folder">%1$s/ (прихована папка)</string>
     <plurals name="pack_kept_both">
-        <item quantity="one">%1$s; %2$d назва була зайнята, тому лишилися обидва файли, нові — як %3$s</item>
-        <item quantity="few">%1$s; %2$d назви були зайняті, тому лишилися обидва файли, нові — як %3$s</item>
-        <item quantity="many">%1$s; %2$d назв були зайняті, тому лишилися обидва файли, нові — як %3$s</item>
-        <item quantity="other">%1$s; %2$d назви були зайняті, тому лишилися обидва файли, нові — як %3$s</item>
+        <item quantity="one">%1$s; %2$d назва була зайнята, тому наявний файл лишився, а новий збережено як %3$s</item>
+        <item quantity="few">%1$s; %2$d назви були зайняті, тому наявні файли лишилися, а нові збережено як %3$s</item>
+        <item quantity="many">%1$s; %2$d назв було зайнято, тому наявні файли лишилися, а нові збережено як %3$s</item>
+        <item quantity="other">%1$s; %2$d назви було зайнято, тому наявні файли лишилися, а нові збережено як %3$s</item>
     </plurals>
     <string name="pack_why_named">%1$s: %2$s</string>
     <plurals name="packed_count">
@@ -1276,7 +1276,7 @@
     <string name="op_paused_heat">Призупинено, доки пристрій не охолоне</string>
     <string name="op_paused_saver">Призупинено на час енергозбереження</string>
     <string name="op_paused_reader">Призупинено, доки обробляються сторінки відкритої книги</string>
-    <string name="op_paused_calibration">Призупинено на час вимірювання пристрою</string>
+    <string name="op_paused_calibration">Призупинено на час калібрування пристрою</string>
     <string name="op_paused_book">Очікує, доки закриють книгу</string>
     <string name="op_paused_model">Очікує завантаження моделі</string>
     <string name="op_paused_memory">Призупинено, доки не звільниться пам\'ять</string>
@@ -1294,7 +1294,7 @@
     <string name="open_location_failed">Файлу там більше немає</string>
     <string name="recent">Недавні</string>
     <string name="menu_fit">Вписування</string>
-    <string name="menu_fit_screen">За екраном</string>
+    <string name="menu_fit_screen">За розміром екрана</string>
     <string name="menu_fit_width">За шириною</string>
     <string name="menu_fit_height">За висотою</string>
     <string name="menu_fit_stretch">Розтягнути</string>
@@ -1336,7 +1336,7 @@
     <string name="menu_next_chapter">Наступний розділ</string>
     <string name="menu_prev_chapter">Попередній розділ</string>
     <string name="menu_reader_settings">Налаштування читання</string>
-    <string name="sheet_apply_to">Застосувати до</string>
+    <string name="sheet_apply_to">Область дії</string>
     <string name="scope_folder">Ця папка</string>
     <string name="scope_all">Усі книги</string>
     <string name="scope_folder_hint">Зміни макета діють лише для цієї папки</string>
@@ -1418,7 +1418,7 @@
     <string name="page_share">Поділитися</string>
     <string name="page_save">Зберегти</string>
     <string name="page_crop">Обрізати</string>
-    <string name="page_bookmark">Закладка</string>
+    <string name="page_bookmark">До закладок</string>
     <string name="page_unbookmark">Прибрати закладку</string>
     <string name="page_set_thumbnail">Зробити мініатюрою</string>
     <string name="page_reset_thumbnail">Перша сторінка як мініатюра</string>
@@ -1426,8 +1426,8 @@
     <string name="page_thumbnail_reset">Мініатюру скинуто</string>
     <string name="page_info">Про сторінку</string>
     <string name="page_show_alone">Показати окремо</string>
-    <string name="page_pair_next">У парі з наступною</string>
-    <string name="page_spread_setting">Показати окремо / У парі з наступною</string>
+    <string name="page_pair_next">Показати з наступною</string>
+    <string name="page_spread_setting">Показати окремо / Показати з наступною</string>
     <string name="page_info_name">Назва</string>
     <string name="page_info_pixels">Розмір у пікселях</string>
     <string name="page_info_format">Формат</string>
@@ -1439,7 +1439,7 @@
     <string name="page_info_ai_printed_album">Показується в масштабі %1$d%%, якщо збільшити до розміру друкованого франко-бельгійського альбому</string>
     <string name="page_info_ai_printed_us">Показується в масштабі %1$d%%, якщо збільшити до розміру друкованого американського коміксу</string>
     <string name="page_info_ai_small">Не потрібно за такого розміру: %1$s</string>
-    <string name="page_info_ai_half">Оброблено з 2×, бо межа результату — %1$d Мп: %2$s</string>
+    <string name="page_info_ai_half">Збільшено вдвічі, бо межа результату — %1$d Мп: %2$s</string>
     <string name="page_info_ai_skipped">Роздільність не підвищено, бо межа результату — %1$d Мп, а запасної моделі немає: %2$s</string>
     <string name="page_info_ai_fallback">Натомість використано %1$s, бо межа результату — %2$d Мп: %3$s</string>
     <string name="page_info_ai_shrunk">Результат одразу зменшено до %1$d Мп: %2$s</string>
@@ -1538,8 +1538,8 @@
     <string name="page_not_read_format">Не вдалося прочитати це зображення %1$s</string>
     <string name="page_no_memory">Замало пам\'яті для цього зображення</string>
     <string name="page_no_memory_format">Замало пам\'яті для цього зображення %1$s</string>
-    <string name="page_not_valid">Це не дійсне зображення %1$s</string>
-    <string name="page_incomplete">Це неповне зображення %1$s</string>
+    <string name="page_not_valid">Некоректне зображення %1$s</string>
+    <string name="page_incomplete">Неповне зображення %1$s</string>
     <string name="page_unsupported">Такий різновид зображень %1$s не підтримується</string>
     <string name="page_compression">%1$s: стиснення %2$s не підтримується</string>
     <string name="page_too_large">Зображення %1$s завелике (%2$d × %3$d)</string>
@@ -1587,7 +1587,7 @@
     <string name="onboarding_location">Де ваші комікси?</string>
     <string name="onboarding_choose">Вибрати папку…</string>
     <string name="onboarding_location_hint">Бібліотека відкриватиметься тут. Щоб змінити це пізніше, натисніть і утримуйте «%1$s» у списку «Розташування».</string>
-    <string name="onboarding_metered_none">Немає: нічого, навіть того, що запускаєте ви</string>
+    <string name="onboarding_metered_none">Немає: мережа не використовується навіть для того, що запускаєте ви</string>
     <string name="onboarding_metered_limited">Обмежений: без мініатюр, попереднього завантаження й автоматичних завантажень</string>
     <string name="onboarding_metered_full">Повний: без обмежень</string>
     <string name="onboarding_metered_ask">Запитувати, перш ніж відкривати велику книгу або завантажувати велику модель</string>
@@ -1668,7 +1668,7 @@
     <string name="metered_use_custom">Власний: частина фонових завдань пропускається</string>
     <string name="pref_metered_start">Мої дії в мережі з тарифікацією трафіку</string>
     <string name="metered_start_block">Блокувати: не відкриваються книги з мережевих папок, не працюють завантаження, «Вставити», «Конвертувати» й «Порівняти»</string>
-    <string name="metered_start_ask">Запитувати: відкриття книг із мережевих папок, завантаження, «Вставити» й «Конвертувати» спершу питають, якщо обсяг більший за %1$s</string>
+    <string name="metered_start_ask">Запитувати: відкриття книг із мережевих папок, завантаження, «Вставити» й «Конвертувати» потребують підтвердження, якщо обсяг більший за %1$s</string>
     <string name="metered_start_allow">Дозволяти: книги з мережевих папок завжди відкриваються, а завантаження, «Вставити», «Конвертувати» й «Порівняти» завжди працюють</string>
     <string name="metered_start_none">Заблоковано: для фонового доступу до мережі вибрано «Немає»</string>
     <string name="pref_metered_warn_mb">Розмір великої книги</string>
@@ -1751,7 +1751,7 @@
     <string name="pref_ai_sizes">Не обробляти дрібні сторінки</string>
     <string name="pref_ai_sizes_desc" formatted="false">Сторінкам, які показуються значно меншими, ніж вони є, обробка дає мало. 100% — це один піксель екрана на піксель сторінки. Для сторінок, надто дрібних, щоб читати без збільшення, береться їхній друкований розмір.</string>
     <string name="pref_ai_dot">Індикатор обробки</string>
-    <string name="pref_ai_dot_desc">Маленька крапка в правому нижньому куті режиму читання, поки обробляються сторінки відкритої книги</string>
+    <string name="pref_ai_dot_desc">Маленька крапка в правому нижньому куті екрана читання, поки обробляються сторінки відкритої книги</string>
     <string name="pref_ai_pace_warn">Попереджати, коли обробка не встигає</string>
     <string name="pref_ai_pace_warn_desc">Повідомлення в режимі читання, якщо сторінки гортаються швидше, ніж обробляються; не частіше ніж раз на годину, якщо моделі не змінювалися</string>
     <plurals name="ai_pace_note">
@@ -1826,7 +1826,7 @@
     <string name="ai_step_upscale">Підвищення роздільності</string>
     <string name="ai_blurb_waifu2x">Точне, швидке й надійне покращення чіткості; мало допомагає розмитим малюнкам і зубчастим лініям</string>
     <string name="ai_blurb_waifu2x_denoise">Рівновага між точністю й покращенням, увиразнює деталі; може трохи розмивати текстури</string>
-    <string name="ai_blurb_opencomic_upscale">Різкіше; може прибрати шум, ореоли та подібні вади оригіналу; повільніше за waifu2x</string>
+    <string name="ai_blurb_opencomic_upscale">Різкіша; може прибрати шум, ореоли та подібні вади оригіналу; повільніша за waifu2x</string>
     <string name="ai_blurb_real_esrgan_anime">Найрізкіше відновлення для старих вебкоміксів і коміксів низької роздільності; неточне: домислює дрібні деталі, текстури й кольори</string>
     <string name="ai_blurb_descreen_v2">Для сканованого друку з видимим точковим растром; пом\'якшує чисті малюнки</string>
     <string name="ai_blurb_descreen_v3">Для сканованого друку з видимим точковим растром</string>
@@ -1836,7 +1836,7 @@
     <string name="ai_blurb_quick_descreen">Швидке класичне усунення растра для сканованого друку з видимим точковим растром; малюнок поза растром лишає як є</string>
     <string name="ai_blurb_pixel_art">Для піксельної графіки, також збільшеної блоками: плавні контури без розмиття; потребує сторінок без втрат, не для інших малюнків</string>
     <string name="ai_blurb_waifu2x_art_auto">Для сторінок JPEG: прибирає блоки й ореоли з тією силою, якої вимагає стиснення кожної сторінки; для інших сторінок — сила 1</string>
-    <string name="ai_blurb_waifu2x_art">Прибирає блоки й ореоли JPEG з однаковою силою, 0 — найслабша; точне</string>
+    <string name="ai_blurb_waifu2x_art">Точна; прибирає блоки й ореоли JPEG з однаковою силою, 0 — найслабша</string>
     <string name="ai_model_details_builtin">%1$d× · вбудовано</string>
     <string name="ai_model_info_builtin">%1$s\n\nВбудовано в застосунок; завантажувати нічого не треба. %2$s</string>
     <string name="ai_builtin_how_jpeg">Працює на CPU за кроками стиснення, записаними в кожному файлі JPEG, і лише для сторінок JPEG, прочитаних у повному розмірі.</string>
@@ -1849,13 +1849,13 @@
     <string name="ai_blurb_artifact_removal">Для сильно стиснених сторінок із помітними блоками; на чистих нічого помітно не змінює</string>
     <string name="ai_blurb_artifact_removal_v3">Для стиснених сторінок; зберігає деталі тла; обробляє сторінку за один раз, якщо вистачає пам\'яті</string>
     <string name="ai_blurb_lsdir">Найкраще відновлює розмиті малюнки й сильні артефакти; повільна, може домислювати деталі</string>
-    <string name="ai_blurb_cunny">Для м\'яких або трохи стиснених сторінок, чистіше за ArtCNN; менш точна за waifu2x</string>
-    <string name="ai_blurb_artcnn">Для м\'яких або трохи стиснених сторінок, різкіше за CuNNy; менш точна за waifu2x</string>
+    <string name="ai_blurb_cunny">Для м\'яких або трохи стиснених сторінок, чистіша за ArtCNN; менш точна за waifu2x</string>
+    <string name="ai_blurb_artcnn">Для м\'яких або трохи стиснених сторінок, різкіша за CuNNy; менш точна за waifu2x</string>
     <string name="ai_blurb_anime4k_a">Для чистих малюнків, яким бракує різкості ліній; робить різкішими й артефакти стиснення</string>
     <string name="ai_blurb_anime4k_b">Для трохи стиснених малюнків: чистить їх і увиразнює лінії; мало допомагає розмитим</string>
     <string name="ai_blurb_anime4k_c">Рівновага між деталями й чищенням для чистих або трохи стиснених малюнків; мало допомагає розмитим</string>
     <string name="ai_blurb_anime4k_upscale">Для чистих малюнків, зберігає найбільше деталей; робить різкішими й артефакти стиснення</string>
-    <string name="ai_blurb_anime4k_upscale_denoise">Для малюнків із легким шумом, як Anime4K C; трохи менш чітко й чисто</string>
+    <string name="ai_blurb_anime4k_upscale_denoise">Для малюнків із легким шумом, як Anime4K C; результат трохи менш чіткий і чистий</string>
     <string name="ai_blurb_anime4k_restore">Чистить і трохи потовщує лінії, лишаючи їх різкими; не для чищення JPEG</string>
     <string name="ai_blurb_anime4k_restore_soft">Чистить і трохи потовщує лінії, м\'якше за Restore; не для чищення JPEG</string>
     <string name="ai_model_default">%1$s (типово)</string>
@@ -1918,7 +1918,7 @@
     <string name="ai_import_checking">Перевірка %1$s… Модель працює на малих тестових зображеннях і тестовій сторінці; для важких моделей це триває до двох хвилин.</string>
     <string name="ai_import_title">Імпортувати модель</string>
     <string name="ai_import_name">Назва</string>
-    <string name="ai_import_found_enlarges">Збільшує в %1$d×; близько %2$d с на сторінку на цьому пристрої</string>
+    <string name="ai_import_found_enlarges">Збільшення %1$d×; близько %2$d с на сторінку на цьому пристрої</string>
     <string name="ai_import_found_keeps">Зберігає розмір; близько %1$d с на сторінку на цьому пристрої</string>
     <string name="ai_import_steps_keep">Моделі, які зберігають розмір, усувають артефакти або растр; роздільність підвищують лише ті, що збільшують</string>
     <string name="ai_import_heavy">Важкі моделі можуть бути надто повільними для роботи під час читання: сторінка, не готова вчасно, показується без обробки, а повільні моделі витрачають більше заряду й сильніше гріють пристрій</string>
@@ -1928,7 +1928,7 @@
     <string name="ai_import_anyway">Усе одно імпортувати</string>
     <string name="ai_import_discard">Відкинути</string>
     <string name="ai_import_preview_title">%1$s: до й після</string>
-    <string name="ai_import_preview_intro">Що модель робить із тестовими зображеннями, в однаковому розмірі: «До» збільшено у 2× або більше, «Після» ніколи не зменшується</string>
+    <string name="ai_import_preview_intro">Що модель робить із тестовими зображеннями, в однаковому розмірі: «До» збільшено вдвічі або більше, «Після» ніколи не зменшується</string>
     <string name="ai_import_preview_gradients">Чистий малюнок із градієнтами</string>
     <string name="ai_import_preview_jpeg">Малюнок, стиснений у JPEG</string>
     <string name="ai_import_preview_dots">Малюнок із точковим растром</string>
@@ -1948,7 +1948,7 @@
     <string name="ai_refused_reach">Її результат залежить від надто далеких частин зображення, тому вона не може працювати частинами без видимих швів</string>
     <string name="ai_refused_memory">Для роботи тут потрібно близько %1$s пам\'яті, а модель на цьому пристрої може зайняти щонайбільше %2$s</string>
     <string name="ai_refused_memory_unknown">Їй потрібно більше пам\'яті, ніж модель може зайняти на цьому пристрої</string>
-    <string name="ai_refused_too_slow">На цьому пристрої вона оброблятиме сторінку близько %1$d с, довше, ніж режим читання будь-коли чекає (%2$d с), тож жодна її сторінка не встигла б показатися</string>
+    <string name="ai_refused_too_slow">На цьому пристрої вона оброблятиме сторінку близько %1$d с, а режим читання чекає щонайбільше %2$d с, тож жодна оброблена сторінка не встигла б показатися</string>
     <string name="ai_refused_too_slow_check">Перевірка тривала понад %1$d с: тут модель працювала б надто повільно</string>
     <string name="ai_import_failed_pair">Виберіть один файл .param і один файл .bin</string>
     <string name="ai_import_failed_unreadable">Не вдається прочитати файли</string>
@@ -1991,7 +1991,7 @@
     <string name="spreads_merge">Об\'єднати</string>
     <string name="pref_spreads">Розвороти</string>
     <string name="pref_cover_alone">Перша сторінка окремо</string>
-    <string name="pref_cover_alone_desc">На розвороті з двох сторінок перша показується сама, якщо на панелі «Налаштування читання» для книги не задано інше</string>
+    <string name="pref_cover_alone_desc">У режимі розвороту на дві сторінки перша сторінка показується окремо, якщо на панелі «Налаштування читання» для книги не задано інше</string>
     <string name="pref_hide_scanner_tags">Приховувати сторінки сканувальників</string>
     <string name="pref_hide_scanner_tags_desc">Пропускає сторінки з підписом, які додають наприкінці книги ті, хто її сканував (zzzz, zWater)</string>
     <string name="pref_inserted_pages">Вставлені сторінки (як-от 156b)</string>
@@ -1999,7 +1999,7 @@
     <string name="inserted_pages_alone">Показувати окремо</string>
     <string name="inserted_pages_hide">Приховувати</string>
     <string name="pref_pair_variants">Варіантні обкладинки парами</string>
-    <string name="pref_pair_variants_desc">На розвороті з двох сторінок варіантні обкладинки показуються по дві</string>
+    <string name="pref_pair_variants_desc">У режимі розвороту на дві сторінки варіантні обкладинки показуються по дві</string>
     <string name="pref_cover_fronts">Розгорнуті обкладинки: лише лицьовий бік</string>
     <string name="pref_cover_fronts_desc">Показує лише лицьовий бік обкладинки, якщо на зображенні є і зворотний</string>
     <string name="pref_scale_pages">Масштабування: нерухомі сторінки</string>
@@ -2305,7 +2305,7 @@
     <string name="theme_keys">Ключові кольори</string>
     <string name="theme_keys_hint">Усі інші кольори створюються з цих і лишаються розбірливими</string>
     <string name="theme_read_only">Кольори вбудованих тем незмінні: «Зберегти як…» створює вашу копію, яку можна змінювати</string>
-    <string name="theme_unsupported">Для інших тем, крім теми «Безмежжя», потрібен Android 11 або новіший</string>
+    <string name="theme_unsupported">Для всіх тем, крім «Безмежжя», потрібен Android 11 або новіший</string>
     <string name="theme_save_as">Зберегти як…</string>
     <string name="theme_rename">Перейменувати…</string>
     <string name="theme_delete">Видалити</string>

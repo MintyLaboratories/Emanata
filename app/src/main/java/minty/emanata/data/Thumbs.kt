@@ -332,7 +332,7 @@ object Thumbs {
         val k = keys.of(byText)
         val disk = diskFile(context, k)
         if (!made.full) {
-            quicks.put(k, cover)
+            hold(quicks, entry, k, cover)
             return Cover(cover, full = false)
         }
         quicks.remove(keys.shaped)
@@ -392,7 +392,7 @@ object Thumbs {
         for (key in listOf(k, keys.plain)) {
             val disk = diskFile(context, key)
             // Stored at the box size: the decode is the file as it is.
-            if (disk.isFile) return runCatching { Decoders.decode(disk, Target(width, height, Fit.STRETCH)) }.getOrNull()?.also { memory.put(key, it) }
+            if (disk.isFile) return runCatching { Decoders.decode(disk, Target(width, height, Fit.STRETCH)) }.getOrNull()?.also { hold(memory, entry, key, it) }
         }
         // Only a cover the detector's text shaped waits for its model.
         val waiting = waitingFile(diskFile(context, k))
@@ -405,8 +405,14 @@ object Thumbs {
         }
         return runCatching { Decoders.decode(waiting, Target(width, height, Fit.STRETCH)) }.getOrNull()?.also {
             provisional[k] = arrived
-            memory.put(k, it)
+            hold(memory, entry, k, it)
         }
+    }
+
+    /** Puts the cover of [entry] into [cache] under [key], unless its share is gone by then: [forget] may have passed. */
+    private fun hold(cache: LruCache<String, Bitmap>, entry: BookEntry, key: String, cover: Bitmap) {
+        cache.put(key, cover)
+        if (Remotes.isOrphan(entry.path)) cache.remove(key)
     }
 
     /** The book index of [entry]'s bookmarked page, which counts pages as shown ([Library.hiddenPages]). */

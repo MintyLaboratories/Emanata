@@ -1,7 +1,15 @@
 package minty.emanata.ui
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.text.StaticLayout
+import android.text.TextPaint
+import android.text.TextUtils
+import android.view.LayoutInflater
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
 import androidx.appcompat.view.ContextThemeWrapper
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
@@ -127,5 +135,135 @@ class TitleViewTest {
         plain.heightAt(300)
         withDetail.heightAt(300)
         assertTrue(withDetail.travelMs > plain.travelMs)
+    }
+
+    // ------------------------------------------------------------------ left to right and right to left
+
+    /** Hebrew letters, short and long. */
+    private val hebrew = "\u05E9\u05DC\u05D5\u05DD 12.cbz"
+    private val longHebrew = List(14) { "\u05E9\u05DC\u05D5\u05DD" }.joinToString(" ") + " 12.cbz"
+
+    private val still = listOf(TitleDisplay.SINGLE, TitleDisplay.MIDDLE, TitleDisplay.DOUBLE)
+
+    private fun TitleView.towards(rtl: Boolean) = apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
+
+    private fun View.drawn(): Bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+
+    private fun TitleView.drawnAt(width: Int): Bitmap {
+        layout(0, 0, width, heightAt(width))
+        return drawn()
+    }
+
+    /** The columns of text line [row] with anything drawn. */
+    private fun Bitmap.ink(row: Int, high: Int = line): List<Int> =
+        (0 until width).filter { x -> (row * high until minOf(height, (row + 1) * high)).any { getPixel(x, it) ushr 24 > 40 } }
+
+    /** Fails unless the columns [ink] of [width] begin at the row's start. */
+    private fun assertAtStart(what: String, ink: List<Int>, width: Int, rtl: Boolean) {
+        assertTrue("$what: nothing drawn", ink.isNotEmpty())
+        val off = if (rtl) width - 1 - ink.last() else ink.first()
+        assertTrue("$what: $off px off the start, drawn at ${ink.first()}..${ink.last()} of $width", off <= EDGE)
+    }
+
+    @Test
+    fun aTitleStandsAtTheRowsStartInBothDirections() {
+        val clock = TitleClock(0.06f)
+        for (rtl in listOf(false, true)) for (name in listOf("Short", hebrew)) for (mode in TitleDisplay.entries - TitleDisplay.HIDDEN) {
+            val ink = view(name, mode).towards(rtl).apply { this.clock = clock }.drawnAt(300).ink(0)
+            assertAtStart("$name, $mode, rtl $rtl", ink, 300, rtl)
+            assertTrue("short of the row: $ink", ink.last() - ink.first() < 200)
+        }
+        for (rtl in listOf(false, true)) for (name in listOf(long, longHebrew)) for (mode in still) {
+            val drawn = view(name, mode).towards(rtl).drawnAt(300)
+            assertEquals(if (mode == TitleDisplay.DOUBLE) 2 * line else line, drawn.height)
+            for (row in 0 until drawn.height / line) assertAtStart("$name, $mode, line $row, rtl $rtl", drawn.ink(row), 300, rtl)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w924dp-h1480dp-mdpi")
+    fun onATabletTooWrappedLinesStandAtTheRowsStart() {
+        for (rtl in listOf(false, true)) for (name in listOf(long, longHebrew)) {
+            val drawn = view(name, TitleDisplay.DOUBLE).towards(rtl).drawnAt(300)
+            for (row in 0..1) assertAtStart("$name, line $row, rtl $rtl", drawn.ink(row), 300, rtl)
+        }
+    }
+
+    @Test
+    fun theDetailStaysClearOfTheTitleAtTheRowsEnd() {
+        val clock = TitleClock(0.06f)
+        val detail = "40/192"
+        for (rtl in listOf(false, true)) for (name in listOf("Short", hebrew, long, longHebrew)) for (mode in TitleDisplay.entries - TitleDisplay.HIDDEN) {
+            val what = "$name, $mode, rtl $rtl"
+            val v = view(name, mode).towards(rtl).apply { this.clock = clock; this.detail = detail }
+            val drawn = v.drawnAt(300)
+            val ink = drawn.ink(drawn.height / line - 1)
+            val wide = v.measureDetail(detail)
+            // Counted from the row's end: the detail, the gap, the title.
+            val fromEnd = if (rtl) ink else ink.map { 299 - it }.reversed()
+            assertTrue("$what: no detail at the end", fromEnd.first() <= EDGE)
+            assertTrue("$what: drawn between title and detail", fromEnd.none { it > wide + 1 && it < wide + 4 })
+            assertTrue("$what: no title", fromEnd.last() > wide + 6)
+        }
+        val hidden = view(long, TitleDisplay.HIDDEN).towards(true).apply { this.detail = detail }.drawnAt(300).ink(0)
+        assertTrue("alone at the end: $hidden", hidden.first() <= EDGE && hidden.last() < 100)
+    }
+
+    @Test
+    fun aMovingRightToLeftTitleBeginsWithItsFirstWords() {
+        val clock = TitleClock(0.06f)
+        val cut = view(longHebrew, TitleDisplay.SINGLE).towards(true).drawnAt(300)
+        for (mode in listOf(TitleDisplay.BOUNCE, TitleDisplay.MARQUEE)) {
+            val moving = view(longHebrew, mode).towards(true).apply { this.clock = clock }
+            val drawn = moving.drawnAt(300)
+            assertTrue(moving.travelMs > 0)
+            // Between the "…" of the one and the faded edge of the other.
+            for (x in 150 until 285) for (y in 0 until line) assertEquals("$mode at $x, $y", (cut.getPixel(x, y) ushr 24).toFloat(), (drawn.getPixel(x, y) ushr 24).toFloat(), 8f)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w924dp-h1480dp-mdpi")
+    fun leftToRightTitlesDrawAsAPlainTextLayoutDoes() {
+        // The theme's text appearance, as the view takes it when given none.
+        val themed = context.obtainStyledAttributes(null, intArrayOf(android.R.attr.textAppearance))
+        val appearance = themed.getResourceId(0, R.style.TextAppearance_Emanata_ItemTitle)
+        themed.recycle()
+        val probe = TextView(context).apply { setTextAppearance(appearance) }
+        val paint = TextPaint(probe.paint).apply { isAntiAlias = true; color = probe.currentTextColor }
+        fun plain(text: CharSequence, lines: Int): Bitmap {
+            val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 300).setIncludePad(false).setMaxLines(lines).setEllipsize(TextUtils.TruncateAt.END).build()
+            return Bitmap.createBitmap(300, layout.height, Bitmap.Config.ARGB_8888).also { layout.draw(Canvas(it)) }
+        }
+        for (name in listOf("Short", long)) {
+            assertTrue(name, plain(TextUtils.ellipsize(name, paint, 300f, TextUtils.TruncateAt.END), 1).sameAs(view(name, TitleDisplay.SINGLE).drawnAt(300)))
+            assertTrue(name, plain(TextUtils.ellipsize(name, paint, 300f, TextUtils.TruncateAt.MIDDLE), 1).sameAs(view(name, TitleDisplay.MIDDLE).drawnAt(300)))
+            assertTrue(name, plain(name, 2).sameAs(view(name, TitleDisplay.DOUBLE).drawnAt(300)))
+        }
+    }
+
+    @Test
+    fun aTitleFollowsItsRowTurnedRound() {
+        val v = view("Short", TitleDisplay.DOUBLE)
+        assertAtStart("before", v.drawnAt(300).ink(0), 300, rtl = false)
+        assertAtStart("turned", v.towards(true).drawnAt(300).ink(0), 300, rtl = true)
+        assertAtStart("back", v.towards(false).drawnAt(300).ink(0), 300, rtl = false)
+    }
+
+    @Test
+    fun listAndGridRowsHandTheirDirectionToTheTitle() {
+        for (row in listOf(R.layout.item_book_list, R.layout.item_book_grid)) for (rtl in listOf(false, true)) {
+            val parent = FrameLayout(context).apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }
+            LayoutInflater.from(context).inflate(row, parent, true)
+            val title = parent.findViewById<TitleView>(R.id.title).apply { text = "Ab" }
+            parent.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            parent.layout(0, 0, parent.measuredWidth, parent.measuredHeight)
+            assertAtStart("${context.resources.getResourceEntryName(row)}, rtl $rtl", title.drawn().ink(0, title.height), title.width, rtl)
+        }
+    }
+
+    private companion object {
+        /** How far (px) a letter's own margin may keep its ink from the edge. */
+        const val EDGE = 4
     }
 }

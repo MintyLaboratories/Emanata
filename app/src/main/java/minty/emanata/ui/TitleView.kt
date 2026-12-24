@@ -11,6 +11,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.text.Layout
 import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import android.util.AttributeSet
@@ -22,15 +23,16 @@ import minty.emanata.data.TitleDisplay
 import kotlin.math.ceil
 
 /**
- * An entry's title as [mode] says, with an optional [detail] right-aligned at the
- * end of the title's last line in small gray tabular digits:
+ * An entry's title as [mode] says, from the row's start whichever way its own letters run,
+ * with an optional [detail] at the row's end on the title's last line, in small gray tabular
+ * digits (start is the left, in a right-to-left layout the right):
  * - single-line modes cut the title before the detail;
  * - [TitleDisplay.DOUBLE] wraps its second line around the detail ("…" just before
  *   it when full), or puts the detail on a line of its own when the title fills its
  *   only line;
  * - moving titles scroll in their own area, faded at the cut edges, while the
  *   detail stays put; only titles that overflow move, all off one [clock];
- * - a hidden title leaves the detail alone, right-aligned.
+ * - a hidden title leaves the detail alone, at the row's end.
  * In a [Compact] window a word wider than the line breaks where it reads well ([NameBreaks]).
  * With [reserve] the view is always as tall as the mode's lines, so grid cells match;
  * an empty (not null) [detail] then holds a hidden title's line.
@@ -87,13 +89,17 @@ class TitleView @JvmOverloads constructor(
     private val fadePaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT) }
     private var leftFade: LinearGradient? = null
     private var rightFade: LinearGradient? = null
-    private var fadeFor = Float.NaN
+    private var fadeFrom = Float.NaN
+    private var fadeTo = Float.NaN
 
     /** The title as laid out for static modes, or one unbroken line for moving ones. */
     private var layout: Layout? = null
     private var laidWidth = -1
 
-    /** Where the title's area ends (the detail sits right of it) and whether the detail has its own line. */
+    /** Laid out for a right-to-left row: the title from the right, the detail at the left. */
+    private var mirrored = false
+
+    /** How wide the title's area is, from the row's start (the detail sits past it), and whether the detail has its own line. */
     private var areaWidth = 0f
     private var detailOwnLine = false
     private var detailWidth = 0f
@@ -159,6 +165,11 @@ class TitleView @JvmOverloads constructor(
         invalidate()
     }
 
+    override fun onRtlPropertiesChanged(layoutDirection: Int) {
+        super.onRtlPropertiesChanged(layoutDirection)
+        if (laidWidth >= 0 && mirrored != (layoutDirection == LAYOUT_DIRECTION_RTL)) relayout()
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         build(width - paddingLeft - paddingRight)
@@ -174,6 +185,7 @@ class TitleView @JvmOverloads constructor(
     private fun build(width: Int) {
         if (width == laidWidth) return
         laidWidth = width
+        mirrored = layoutDirection == LAYOUT_DIRECTION_RTL
         val detailText = detail?.takeIf { it.isNotEmpty() }
         detailWidth = detailText?.let { detailPaint.measureText(it, 0, it.length) } ?: 0f
         val beside = if (detailText != null) detailWidth + gap else 0f
@@ -191,17 +203,26 @@ class TitleView @JvmOverloads constructor(
                 fullWidth = Layout.getDesiredWidth(text, titlePaint)
                 overflow = (fullWidth - areaWidth).coerceAtLeast(0f)
                 clock?.let { travelMs = TitleMotion.travelMs(overflow, it.speed) }
-                line(text, ceil(fullWidth).toInt() + 1)
+                val whole = ceil(fullWidth).toInt() + 1
+                // One that fits stands as a still title does; one that moves is placed as drawn.
+                if (overflow > 0f) line(text, whole, atStart = false) else line(text, maxOf(w, whole))
             }
         }
         updateMotion()
     }
 
-    private fun line(text: CharSequence, width: Int): Layout =
-        StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, width.coerceAtLeast(1))
-            .setMaxLines(1)
+    /** Lays [text] out [width] px wide, its lines at the row's start, or without [atStart] where the text's own direction begins. */
+    private fun builder(text: CharSequence, width: Int, atStart: Boolean = true): StaticLayout.Builder {
+        // As a text view does: letters set a text's direction; one without any follows the row.
+        val direction = if (mirrored) TextDirectionHeuristics.FIRSTSTRONG_RTL else TextDirectionHeuristics.FIRSTSTRONG_LTR
+        val along = !atStart || direction.isRtl(text, 0, text.length) == mirrored
+        return StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, width.coerceAtLeast(1))
+            .setTextDirection(direction)
+            .setAlignment(if (along) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE)
             .setIncludePad(false)
-            .build()
+    }
+
+    private fun line(text: CharSequence, width: Int, atStart: Boolean = true): Layout = builder(text, width, atStart).setMaxLines(1).build()
 
     /** Two lines, the second shortened by [beside] for the detail; the detail gets a line of its own when needed. */
     private fun double(width: Int, beside: Float): Layout {
@@ -215,10 +236,13 @@ class TitleView @JvmOverloads constructor(
 
     /** [text] over two lines (over all it needs without [cut]), the second [beside] shorter; words hyphenated when [hyphens]. */
     private fun twoLines(text: CharSequence, width: Int, beside: Float, cut: Boolean, hyphens: Boolean = false): StaticLayout {
-        val builder = StaticLayout.Builder.obtain(text, 0, text.length, titlePaint, width.coerceAtLeast(1)).setIncludePad(false)
+        val builder = builder(text, width)
         if (cut) builder.setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END)
         if (hyphens) builder.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NORMAL)
-        if (beside > 0f) builder.setIndents(null, intArrayOf(0, ceil(beside).toInt()))
+        if (beside > 0f) {
+            val indents = intArrayOf(0, ceil(beside).toInt())
+            if (mirrored) builder.setIndents(indents, null) else builder.setIndents(null, indents)
+        }
         return builder.build()
     }
 
@@ -255,7 +279,7 @@ class TitleView @JvmOverloads constructor(
         val right = (width - paddingRight).toFloat()
         val l = layout
         if (l != null) {
-            if (moving) drawMoving(canvas, l, left, top) else drawStatic(canvas, l, left, top)
+            if (moving) drawMoving(canvas, l, if (mirrored) right - areaWidth else left, top) else drawStatic(canvas, l, left, top)
         }
         val d = detail?.takeIf { it.isNotEmpty() } ?: return
         val line = when {
@@ -265,7 +289,7 @@ class TitleView @JvmOverloads constructor(
             else -> 0
         }
         val baseline = top + baselineOf(l, line)
-        canvas.drawText(d, 0, d.length, right - detailWidth, baseline, detailPaint)
+        canvas.drawText(d, 0, d.length, if (mirrored) left else right - detailWidth, baseline, detailPaint)
     }
 
     /** Baseline of [line], counted from the top of the content. */
@@ -306,31 +330,35 @@ class TitleView @JvmOverloads constructor(
         }
     }
 
+    /** The title scrolled in its area from [left]: from where its text begins, a right-to-left one from its right end. */
     private fun drawMoving(canvas: Canvas, l: Layout, left: Float, top: Float) {
         val c = clock ?: return
         val marquee = mode == TitleDisplay.MARQUEE
         val loop = fullWidth + separatorWidth
         val offset = offsetAt(c)
         drawnOffset = offset
+        val fromRight = l.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT
         val right = left + areaWidth
         val bottom = top + lineHeight
         val save = canvas.saveLayer(left, top, right, bottom, null)
         canvas.clipRect(left, top, right, bottom)
         canvas.save()
-        canvas.translate(left - offset, top)
+        canvas.translate(if (fromRight) right - l.width + offset else left - offset, top)
         l.draw(canvas)
         if (marquee) {
-            canvas.drawText(TitleMotion.MARQUEE_SEPARATOR, fullWidth, l.getLineBaseline(0).toFloat(), titlePaint)
-            canvas.translate(loop, 0f)
+            canvas.drawText(TitleMotion.MARQUEE_SEPARATOR, if (fromRight) l.width - loop else fullWidth, l.getLineBaseline(0).toFloat(), titlePaint)
+            canvas.translate(if (fromRight) -loop else loop, 0f)
             l.draw(canvas)
         }
         canvas.restore()
         fades(left, right)
-        if (marquee || offset > 0f) {
+        val before = marquee || offset > 0f
+        val after = marquee || offset < overflow
+        if (if (fromRight) after else before) {
             fadePaint.shader = leftFade
             canvas.drawRect(left, top, left + fade, bottom, fadePaint)
         }
-        if (marquee || offset < overflow) {
+        if (if (fromRight) before else after) {
             fadePaint.shader = rightFade
             canvas.drawRect(right - fade, top, right, bottom, fadePaint)
         }
@@ -339,8 +367,9 @@ class TitleView @JvmOverloads constructor(
 
     /** Edge fades for an area from [left] to [right]: opaque at the edge, clear inside. */
     private fun fades(left: Float, right: Float) {
-        if (fadeFor == right - left && leftFade != null) return
-        fadeFor = right - left
+        if (fadeFrom == left && fadeTo == right) return
+        fadeFrom = left
+        fadeTo = right
         leftFade = LinearGradient(left, 0f, left + fade, 0f, Color.BLACK, Color.TRANSPARENT, Shader.TileMode.CLAMP)
         rightFade = LinearGradient(right - fade, 0f, right, 0f, Color.TRANSPARENT, Color.BLACK, Shader.TileMode.CLAMP)
     }

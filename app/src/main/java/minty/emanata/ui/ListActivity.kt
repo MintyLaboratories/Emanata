@@ -3322,7 +3322,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
                 }
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .showTyping(input)
     }
 
     private fun refreshCurrent() {

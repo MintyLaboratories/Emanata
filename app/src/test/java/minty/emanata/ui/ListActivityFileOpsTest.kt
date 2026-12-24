@@ -1,5 +1,6 @@
 package minty.emanata.ui
 
+import minty.emanata.testing.assertTyping
 import minty.emanata.testing.toggleFavorite
 import minty.emanata.testing.ref
 import minty.emanata.testing.bookId
@@ -1062,6 +1063,8 @@ class ListActivityFileOpsTest {
         activity.act(book.absolutePath, R.id.selection_rename)
         idle()
         val ask = latest()
+        // Its extension stays unless it is typed over too.
+        ask.assertTyping(ask.edit(), selected = "one")
         ask.edit().setText("two.cbz")
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         val renamed = File(shelf, "two.cbz")
@@ -1502,6 +1505,7 @@ class ListActivityFileOpsTest {
         onOptionsItemSelected(item)
         idle()
         val ask = latest()
+        ask.assertTyping(ask.edit(), selected = "")
         ask.edit().setText(name)
         ask.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
     }

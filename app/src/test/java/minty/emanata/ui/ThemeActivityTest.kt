@@ -26,6 +26,7 @@ import java.io.IOException
 import java.io.OutputStream
 import minty.emanata.R
 import minty.emanata.data.Prefs
+import minty.emanata.testing.assertTyping
 import minty.emanata.testing.idleUntil
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeDerivation
@@ -454,6 +455,7 @@ class ThemeActivityTest {
         val dialog = latestDialog()
         val input = dialog.findViewById<TextInputEditText>(R.id.theme_name_input)!!
         val layout = dialog.findViewById<TextInputLayout>(R.id.theme_name_layout)!!
+        dialog.assertTyping(input, selected = "Infinity copy")
         input.setText(" ")
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
         assertEquals(context.getString(R.string.theme_name_empty), layout.error)

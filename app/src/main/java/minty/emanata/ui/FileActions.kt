@@ -143,7 +143,7 @@ internal class FileActions(
                 renameTo(file.absolutePath, name)
             }
             .setNegativeButton(R.string.cancel, null)
-            .show()
+            .showTyping(input)
     }
 
     private fun renameTo(path: String, name: String) {

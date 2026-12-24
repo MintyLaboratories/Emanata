@@ -5,6 +5,8 @@ import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.Window
+import android.view.WindowManager
+import android.widget.EditText
 import androidx.appcompat.app.AlertDialog
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -46,6 +48,18 @@ object Immersive {
         is ContextWrapper -> baseContext.activity()
         else -> null
     }
+}
+
+/**
+ * [showKeepingFullscreen] for a dialog that asks for a name: [input], in its view, has the cursor and
+ * the keyboard is up, so typing replaces what is selected in it. In touch mode no field gets the focus by itself.
+ */
+fun AlertDialog.Builder.showTyping(input: EditText): AlertDialog = Immersive.follow(create()).also { dialog ->
+    dialog.window?.run {
+        setSoftInputMode(attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE.inv() or WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE)
+    }
+    dialog.show()
+    input.requestFocus()
 }
 
 /** [AlertDialog.Builder.show] that keeps a fullscreen activity's bars hidden ([Immersive.follow]). */

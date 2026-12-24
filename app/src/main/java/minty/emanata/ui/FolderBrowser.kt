@@ -350,14 +350,12 @@ class FolderBrowser(
             setPadding(pad, pad / 2, pad, 0)
             addView(input, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         }
-        val ask = AlertDialog.Builder(context)
+        newFolderDialog = AlertDialog.Builder(context)
             .setTitle(R.string.menu_new_folder)
             .setView(container)
             .setPositiveButton(android.R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
             .setNegativeButton(R.string.cancel, null)
-            .create()
-        newFolderDialog = ask
-        Immersive.follow(ask).show()
+            .showTyping(input)
     }
 
     /** The name dialog last opened by New. */

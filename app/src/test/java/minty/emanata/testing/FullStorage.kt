@@ -24,10 +24,12 @@ fun <T> whileNotStored(context: Context, name: String, block: () -> T): T {
     }
 }
 
-/** Has [table] of the app's database [name] refuse every row from now on, as with no space left. */
+/** Has [table] of the app's database [name] take no row and let none go from now on, as with no space left. */
 fun refuseRows(context: Context, name: String, table: String) {
     SQLiteDatabase.openDatabase(context.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
-        it.execSQL("CREATE TRIGGER no_room BEFORE INSERT ON $table BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END")
+        for (change in listOf("INSERT", "DELETE")) {
+            it.execSQL("CREATE TRIGGER no_room_$change BEFORE $change ON $table BEGIN SELECT RAISE(FAIL, 'database or disk is full'); END")
+        }
     }
 }
 

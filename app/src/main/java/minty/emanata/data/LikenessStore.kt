@@ -3,14 +3,17 @@ package minty.emanata.data
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 
 /**
  * Each opened book's [Likeness] by its [BookId], with the file name it was taken under
  * (a weak likeness depends on it) and when, so a re-encoded copy opened later can be
  * matched to the book whose data it may take over. Library data: it goes with the
  * book's data ([remove], [clear]), never with the cache. One row per book in a small
- * database; every instance shares one connection.
+ * database; every instance shares one connection. Where the database cannot be written or
+ * opened, as with no space left, nothing is stored or forgotten, and no book is found alike.
  */
 class LikenessStore(context: Context) {
     private val store = storeFor(context.applicationContext)
@@ -19,7 +22,7 @@ class LikenessStore(context: Context) {
     data class Row(val id: BookId, val likeness: Likeness, val fileName: String, val time: Long)
 
     /** What is stored for book [id]; null when nothing is. Blocking. */
-    fun get(id: BookId): Row? = query("$ID = ?", arrayOf(id.value.toString())).firstOrNull()
+    fun get(id: BookId): Row? = found("$ID = ?", arrayOf(id.value.toString())).firstOrNull()
 
     /** Stores [likeness] of book [id], taken from its file named [fileName] at [time]. Blocking. */
     fun put(id: BookId, likeness: Likeness, fileName: String, time: Long = System.currentTimeMillis()) {
@@ -31,32 +34,33 @@ class LikenessStore(context: Context) {
             put(NAME, fileName)
             put(TIME, time)
         }
-        store.helper.writableDatabase.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE)
+        store.helper.write { it.insertWithOnConflict(TABLE, null, row, SQLiteDatabase.CONFLICT_REPLACE) }
     }
 
     /** The books other than [except] stored with [likeness]'s print, latest first. Blocking. */
     fun alike(likeness: Likeness, except: BookId): List<Row> =
-        query("$PRINT = ? AND $ID != ?", arrayOf(likeness.print, except.value.toString()), "$TIME DESC")
+        found("$PRINT = ? AND $ID != ?", arrayOf(likeness.print, except.value.toString()), "$TIME DESC")
 
-    /** What is stored for each of books [ids]. Blocking. */
+    /** What is stored for each of books [ids]; throws when it cannot be read, so a backup never lacks it unsaid. Blocking. */
     fun rows(ids: Set<BookId>): List<Row> = query(null, null).filter { it.id in ids }
 
     /** Forgets the likeness of books [ids]. Blocking. */
     fun remove(ids: Collection<BookId>) {
         if (ids.isEmpty()) return
-        val db = store.helper.writableDatabase
-        db.beginTransaction()
-        try {
-            for (id in ids) db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString()))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
+        store.helper.write { db -> for (id in ids) db.delete(TABLE, "$ID = ?", arrayOf(id.value.toString())) }
     }
 
     /** Forgets every likeness. Blocking. */
     fun clear() {
-        store.helper.writableDatabase.delete(TABLE, null, null)
+        store.helper.write { it.delete(TABLE, null, null) }
+    }
+
+    /** [query], finding nothing when the database cannot be read. */
+    private fun found(where: String, args: Array<String>, order: String? = null): List<Row> = try {
+        query(where, args, order)
+    } catch (e: SQLiteException) {
+        Log.w(TAG, "Not read", e)
+        emptyList()
     }
 
     private fun query(where: String?, args: Array<String>?, order: String? = null): List<Row> {
@@ -91,6 +95,7 @@ class LikenessStore(context: Context) {
         /** Whether [stem] can be stored as a page stem: the separator never is part of one. */
         fun storable(stem: String): Boolean = SEP !in stem
 
+        private const val TAG = "LikenessStore"
         private const val FILE = "likeness.db"
         private const val TABLE = "likeness"
         private const val ID = "id"

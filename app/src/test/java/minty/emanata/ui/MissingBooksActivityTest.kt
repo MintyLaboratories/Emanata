@@ -22,6 +22,7 @@ import minty.emanata.net.Remotes
 import minty.emanata.testing.allFilesAccess
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.refuseDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -173,6 +174,21 @@ class MissingBooksActivityTest {
         idle()
         controller.closeRightAfter { (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         idleUntil("the book forgotten") { !library.hasData(gone.id) }
+    }
+
+    @Test
+    fun aBookIsForgottenAndItsRowGoesThoughTheLikenessesCannotBeOpened() {
+        refuseDatabase(context, "likeness.db")
+        val gone = BookRef(BookId(0x0b03), File(Environment.getExternalStorageDirectory(), "Comics/c.cbz").path)
+        library.setRead(gone, true)
+        val activity = Robolectric.buildActivity(MissingBooksActivity::class.java).setup().get()
+        val forget = activity.findViewById<MaterialButton>(R.id.cleanup_delete)
+        idleUntil("the missing book ticked") { forget.isEnabled }
+        forget.performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        idleUntil("its row gone") { activity.findViewById<RecyclerView>(R.id.cleanup_list).adapter!!.itemCount == 0 }
+        assertFalse(library.hasData(gone.id))
     }
 
     @Test

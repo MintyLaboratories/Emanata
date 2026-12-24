@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.reader.Adjustments
+import minty.emanata.testing.refuseRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -95,5 +96,22 @@ class CopyMatchTest {
         assertEquals(0, library.bookmarks().single().page)
         assertEquals(copy.path, library.pathOf(copy.id))
         assertNull(library.pathOf(old.id))
+    }
+
+    @Test
+    fun aMatchIsOfferedAndCarriedOverThoughNoLikenessCanBeStored() {
+        val like = Likeness.of(null, listOf("p01.jxl", "p02.jxl", "p03.jxl", "p04.jxl"), "Night Owls 003.cbz")
+        CopyMatch.note(store, library, old.id, oldLike, "Night Owls 003.cbr", fresh = false)
+        library.setRead(old, true)
+        refuseRows(context, "likeness.db", "likeness")
+        val match = CopyMatch.note(store, library, copy.id, like, "Night Owls 003.cbz", fresh = true)
+        assertEquals(old.id, match?.id)
+        assertNull("not stored", store.get(copy.id))
+        CopyMatch.carryOver(store, library, match!!, copy, like, 4)
+        assertTrue(library.isRead(copy.id))
+        assertFalse(library.hasData(old.id))
+        // Its likeness, still there, stands for no data.
+        assertEquals(old.id, store.get(old.id)?.id)
+        assertNull(CopyMatch.note(store, library, BookId(0x03), like, "Night Owls 003.cbz", fresh = true))
     }
 }

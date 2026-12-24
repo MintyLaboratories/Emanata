@@ -119,6 +119,7 @@ class ComicBookXmlTest {
     @Test
     fun oneThatCannotBeReadLeavesTheOther() {
         assertEquals("Sample Series", read("ComicBook.xml" to comicBook, "ComicInfo.xml" to "<ComicInfo>".toByteArray())!!.series)
+        assertEquals("Sample Series", read("ComicBook.xml" to comicBook, "ComicInfo.xml" to "<!DOCTYPE ComicInfo><ComicInfo><Series>Own</Series></ComicInfo>".toByteArray())!!.series)
         assertEquals("Own", read("ComicBook.xml" to "not xml".toByteArray(), "ComicInfo.xml" to "<ComicInfo><Series>Own</Series></ComicInfo>".toByteArray())!!.series)
     }
 

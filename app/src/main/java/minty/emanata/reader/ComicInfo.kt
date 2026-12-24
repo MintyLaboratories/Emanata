@@ -96,7 +96,7 @@ data class ComicInfo(
         /** True for a path whose file name is ComicBook.xml ([COMIC_BOOK_NAME]). */
         fun isComicBook(path: String): Boolean = path.substringAfterLast('/').substringAfterLast('\\').equals(COMIC_BOOK_NAME, ignoreCase = true)
 
-        /** [xml] read leniently: what parsed before an error is kept. */
+        /** [xml] read leniently: what parsed before an error is kept. One with a document type gives nothing. */
         fun parse(xml: String): ComicInfo {
             val handler = Handler()
             try {

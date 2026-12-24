@@ -61,7 +61,7 @@ object OpdsAtom {
             }
         }
         try {
-            Sax.parse(InputSource(heard), handler, namespaces = true, doctype = false)
+            Sax.parse(InputSource(heard), handler, namespaces = true)
         } catch (e: SAXException) {
             throw broken ?: (e.exception as? NotOpds) ?: Unreadable(e)
         } catch (e: IOException) {

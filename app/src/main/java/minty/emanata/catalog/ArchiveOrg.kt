@@ -172,7 +172,7 @@ class ArchiveOrg(
             }
         }
         try {
-            Sax.parse(InputSource(body.input), handler, namespaces = false, doctype = false)
+            Sax.parse(InputSource(body.input), handler, namespaces = false)
         } catch (e: SAXException) {
             throw IOException("Unreadable answer", e)
         }

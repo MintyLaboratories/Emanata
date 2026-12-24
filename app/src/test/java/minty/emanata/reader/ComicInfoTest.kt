@@ -120,12 +120,14 @@ class ComicInfoTest {
     }
 
     @Test
-    fun externalEntitiesAreNeverRead() {
-        val xml = """<?xml version="1.0"?><!DOCTYPE ComicInfo [<!ENTITY x SYSTEM "file:///etc/hostname">]>""" +
-            "<ComicInfo><Series>A&x;</Series><Year>2003</Year></ComicInfo>"
-        val info = ComicInfo.parse(xml)
-        assertEquals(2003, info.year)
-        assertFalse(info.series.orEmpty().length > 1)
+    fun oneWithADocumentTypeGivesNothing() {
+        val root = "<ComicInfo><Series>A</Series><Year>2003</Year></ComicInfo>"
+        assertEquals(2003, ComicInfo.parse(root).year)
+        for (type in listOf("<!DOCTYPE ComicInfo>", "<!DOCTYPE ComicInfo [<!ENTITY x SYSTEM \"file:///etc/hostname\">]>", "<!DOCTYPE ComicInfo SYSTEM \"https://books.example/c.dtd\">")) {
+            val info = ComicInfo.parse("""<?xml version="1.0"?>$type$root""")
+            assertEquals(type, emptyList<Pair<String, String>>(), info.fields)
+            assertEquals(type, 0, info.year)
+        }
     }
 
     @Test

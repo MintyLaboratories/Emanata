@@ -34,7 +34,7 @@ object ComicInfoSplice {
      * [ComicInfoWriter.pages], the source's page attributes carried) made right, [fields]
      * (converted from elsewhere) put in where the file has no value for them, and what
      * [embed] adds. Null when [xml] cannot be read as a ComicInfo document (not decodable,
-     * not well formed, or another root): it is then kept as it is.
+     * not well formed, with a document type, or another root): it is then kept as it is.
      */
     fun splice(xml: ByteArray, pages: List<OutputPage>, fields: List<Pair<String, String>> = emptyList(), embed: Embed? = null): ByteArray? {
         val charset = ComicInfo.charsetOf(xml)
@@ -69,7 +69,7 @@ object ComicInfoSplice {
         return if (bom && charset == Charsets.UTF_8) byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + body else body
     }
 
-    /** True when [text] is well-formed XML (names not checked against namespaces), read without fetching anything. */
+    /** True when [text] is well-formed XML without a document type (names not checked against namespaces). */
     private fun wellFormed(text: String): Boolean = try {
         Sax.parse(InputSource(StringReader(text)), DefaultHandler(), namespaces = false)
         true
@@ -115,7 +115,7 @@ object ComicInfoSplice {
 
     /**
      * Finds the root and its child elements in well-formed XML [s], skipping comments,
-     * CDATA, processing instructions and the document type; null when it does not hold together.
+     * CDATA and processing instructions; null when it does not hold together.
      */
     private class Scanner(private val s: String) {
         private var i = 0
@@ -130,7 +130,6 @@ object ComicInfoSplice {
                     s.startsWith("<!--", lt) -> after(s.indexOf("-->", lt + 4), 3)
                     s.startsWith("<![CDATA[", lt) -> after(s.indexOf("]]>", lt + 9), 3)
                     s.startsWith("<?", lt) -> after(s.indexOf("?>", lt + 2), 2)
-                    s.startsWith("<!", lt) -> doctypeEnd(lt)
                     s.startsWith("</", lt) -> {
                         val gt = s.indexOf('>', lt)
                         if (gt < 0) return null
@@ -158,22 +157,6 @@ object ComicInfoSplice {
         }
 
         private fun after(at: Int, length: Int) = if (at < 0) -1 else at + length
-
-        /** The end of a document type declaration at [lt], past its internal subset and quoted parts. */
-        private fun doctypeEnd(lt: Int): Int {
-            var depth = 0
-            var j = lt + 2
-            while (j < s.length) {
-                when (val c = s[j]) {
-                    '"', '\'' -> j = s.indexOf(c, j + 1).takeIf { it >= 0 } ?: return -1
-                    '[' -> depth++
-                    ']' -> depth--
-                    '>' -> if (depth <= 0) return j + 1
-                }
-                j++
-            }
-            return -1
-        }
 
         private fun startTag(lt: Int): Element? {
             var j = lt + 1

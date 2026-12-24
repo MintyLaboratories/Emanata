@@ -2138,7 +2138,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             getString(R.string.open_location_failed)
         } else {
             val name = StorageRoot.of(book.absolutePath, bookRoots)?.name.orEmpty()
-            getString(LocationSheet.failureTextNamed(error, LocationSheet.kindAt(book.absolutePath)), name)
+            getString(LocationSheet.failureTextNamed(error, LocationSheet.shareAt(book.absolutePath)), name)
         }
         else -> getString(R.string.error_open)
     }

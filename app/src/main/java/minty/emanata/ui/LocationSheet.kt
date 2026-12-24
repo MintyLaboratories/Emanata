@@ -39,6 +39,7 @@ import minty.emanata.net.ArchiveAddress
 import minty.emanata.net.DocTrees
 import minty.emanata.net.RemoteException
 import minty.emanata.net.Remotes
+import minty.emanata.net.Share
 import minty.emanata.net.ShareKind
 import minty.emanata.net.ShareStore
 import minty.emanata.util.AppDispatchers
@@ -192,7 +193,7 @@ class LocationSheet : BottomSheetDialogFragment() {
                         showSpace(details[i], free, total)
                     },
                     onFailure = {
-                        details[i].text = context.getString(failureText(it, kindAt(root.path)))
+                        details[i].text = context.getString(failureText(it, shareAt(root.path)))
                         details[i].visibility = View.VISIBLE
                     }
                 )
@@ -414,17 +415,20 @@ class LocationSheet : BottomSheetDialogFragment() {
             StorageRoot.Kind.CATALOG -> R.drawable.ic_public
         }
 
-        /** How the share holding [path] is reached; null off shares. */
-        fun kindAt(path: String): ShareKind? = Remotes.idOf(path)?.let { Remotes.share(it)?.kind }
+        /** The share holding [path]; null off shares. */
+        fun shareAt(path: String): Share? = Remotes.idOf(path)?.let(Remotes::share)
 
-        /** What a share's row says when asking it, reached as [kind], failed with [error]. */
-        fun failureText(error: Throwable, kind: ShareKind? = null): Int {
+        /** What [share]'s row says when asking it failed with [error]; without a user name, never that a sign-in was refused. */
+        fun failureText(error: Throwable, share: Share? = null): Int {
+            val kind = share?.kind
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
                     docs -> R.string.docs_denied
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed
+                    share?.addressLost == true -> R.string.catalog_address_lost
+                    share?.account?.isEmpty() == true -> R.string.share_no_guest
                     else -> R.string.share_denied
                 }
                 RemoteException.Reason.BUSY -> R.string.catalog_busy
@@ -435,14 +439,17 @@ class LocationSheet : BottomSheetDialogFragment() {
             }
         }
 
-        /** What stopped a share reached as [kind], by its name (one argument), when asking it failed with [error]. */
-        fun failureTextNamed(error: Throwable, kind: ShareKind? = null): Int {
+        /** What stopped [share], by its name (one argument), when asking it failed with [error]; as [failureText]. */
+        fun failureTextNamed(error: Throwable, share: Share? = null): Int {
+            val kind = share?.kind
             val docs = kind == ShareKind.DOCUMENTS
             return when ((error as? RemoteException)?.reason) {
                 RemoteException.Reason.DENIED -> when {
                     docs -> R.string.docs_denied_named
                     kind == ShareKind.ARCHIVE -> R.string.catalog_closed_named
                     kind == ShareKind.OPDS && !error.lasting -> R.string.catalog_not_allowed_named
+                    share?.addressLost == true -> R.string.catalog_address_lost_named
+                    share?.account?.isEmpty() == true -> R.string.share_no_guest_named
                     else -> R.string.share_denied_named
                 }
                 RemoteException.Reason.BUSY -> R.string.catalog_busy_named

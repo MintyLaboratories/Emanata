@@ -16,6 +16,7 @@ import minty.emanata.net.FakeSmbServer.Companion.SMB_2_1
 import minty.emanata.net.FakeSmbServer.Companion.SMB_3_0_2
 import minty.emanata.net.FakeSmbServer.Companion.SMB_3_1_1
 import minty.emanata.net.FakeSmbServer.Companion.STATUS_ACCESS_DENIED
+import minty.emanata.net.FakeSmbServer.Companion.STATUS_INSUFF_SERVER_RESOURCES
 import minty.emanata.net.FakeSmbServer.Companion.STATUS_LOGON_FAILURE
 import minty.emanata.net.SmbFs.Refusal
 import minty.emanata.net.SmbFs.Then
@@ -280,8 +281,8 @@ class SmbSignInTest {
     @Test
     fun eachFailedWayIsSortedByWhatItSaysOfTheHost() {
         fun api(status: NtStatus) = SMBApiException(status.value, SMB2MessageCommandCode.SMB2_SESSION_SETUP, null)
-        for (anonymous in listOf(false, true)) {
-            fun refusal(e: Exception) = SmbFs.refusalOf(e, anonymous)
+        for (keyless in listOf(false, true)) {
+            fun refusal(e: Exception) = SmbFs.refusalOf(e, keyless)
             assertEquals(Refusal.REFUSED, refusal(api(NtStatus.STATUS_LOGON_FAILURE)))
             assertEquals(Refusal.REFUSED, refusal(api(NtStatus.STATUS_ACCESS_DENIED)))
             assertEquals(Refusal.NO_SHARE, refusal(api(NtStatus.STATUS_BAD_NETWORK_NAME)))
@@ -297,9 +298,9 @@ class SmbSignInTest {
             assertNull(refusal(com.hierynomus.smbj.common.SMBRuntimeException(TimeoutException())))
             assertNull(refusal(IOException("closed")))
         }
-        // An unflagged anonymous SMB 3 session SMBJ cannot derive keys for; with a user, the same fault is no refusal.
-        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException(), anonymous = true))
-        assertEquals(Refusal.OTHER, SmbFs.refusalOf(NullPointerException(), anonymous = false))
+        // An unflagged anonymous SMB 3 session SMBJ cannot derive keys for; with a user, over SMB 2 or later on, the same fault is no refusal.
+        assertEquals(Refusal.UNUSABLE, SmbFs.refusalOf(NullPointerException(), keyless = true))
+        assertEquals(Refusal.OTHER, SmbFs.refusalOf(NullPointerException(), keyless = false))
         assertEquals("STATUS_LOGON_FAILURE", SmbFs.causeName(api(NtStatus.STATUS_LOGON_FAILURE)))
         assertEquals("NullPointerException", SmbFs.causeName(NullPointerException("host nas.example")))
     }
@@ -326,6 +327,8 @@ class SmbSignInTest {
         assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, unusable)))
         assertEquals(Then.NO_SHARE, SmbFs.afterRefusals(named = false, smb3 = true, listOf(unusable, missing)))
         assertEquals(Then.LAST_FAILURE, SmbFs.afterRefusals(named = false, smb3 = true, listOf(refused, other)))
+        for (smb3 in listOf(true, false)) assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = smb3, listOf(other, refused)))
+        assertEquals(Then.LAST_FAILURE, SmbFs.afterRefusals(named = false, smb3 = false, listOf(other)))
         // SMB 2's one anonymous way.
         assertEquals(Then.NO_GUEST, SmbFs.afterRefusals(named = false, smb3 = false, listOf(refused)))
         // With a user.

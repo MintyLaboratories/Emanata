@@ -2087,7 +2087,7 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     /** What stopped the share browsed from listing, by its name. */
     private fun unreachableText(error: RemoteException): String {
         val name = currentDir?.let { locationName(it.absolutePath) }.orEmpty()
-        return getString(LocationSheet.failureTextNamed(error, currentDir?.let { LocationSheet.kindAt(it.absolutePath) }), name)
+        return getString(LocationSheet.failureTextNamed(error, currentDir?.let { LocationSheet.shareAt(it.absolutePath) }), name)
     }
 
     /** Lists the share browsed again, asking the network at once. */

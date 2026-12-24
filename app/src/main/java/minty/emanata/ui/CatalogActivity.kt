@@ -344,7 +344,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
             share?.addressLost == true -> getString(R.string.catalog_address_lost_named, name)
             error !is RemoteException -> getString(R.string.catalog_unreadable, name)
             error.reason == RemoteException.Reason.MISSING -> getString(R.string.catalog_gone)
-            else -> getString(LocationSheet.failureTextNamed(error, share?.kind), name)
+            else -> getString(LocationSheet.failureTextNamed(error, share), name)
         }
     }
 

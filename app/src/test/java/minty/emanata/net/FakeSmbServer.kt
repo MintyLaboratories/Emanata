@@ -284,6 +284,7 @@ internal class FakeSmbServer(
 
         const val STATUS_ACCESS_DENIED = 0xC0000022L
         const val STATUS_LOGON_FAILURE = 0xC000006DL
+        const val STATUS_INSUFF_SERVER_RESOURCES = 0xC0000205L
         private const val STATUS_MORE_PROCESSING_REQUIRED = 0xC0000016L
         private const val STATUS_NOT_SUPPORTED = 0xC00000BBL
         private const val STATUS_BAD_NETWORK_NAME = 0xC00000CCL

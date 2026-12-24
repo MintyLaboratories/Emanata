@@ -19,6 +19,7 @@ import minty.emanata.compact.Handovers
 import minty.emanata.data.BookId
 import minty.emanata.data.BookIds
 import minty.emanata.data.BookRef
+import minty.emanata.data.FolderLayout
 import minty.emanata.data.HistoryItem
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
@@ -340,5 +341,36 @@ class ViewerActivityRollOnTest {
             assertTrue(lm.findViewByPosition(page)!!.height > strip.height)
             assertEquals(page, seek.progress)
         }
+    }
+
+    @Test
+    fun aNextChapterWithADirectionOfItsOwnIsNotLaidInAsAStrip() {
+        library.setBookLayout(ref(second), FolderLayout.Direction("ltr"))
+        val viewer = launch(first)
+        idleUntil("all the open started done") { viewer.openSettled() }
+        assertEquals(3, viewer.strip().adapter?.itemCount)
+        // Reached, it opens by itself, in its own direction.
+        repeat(3) {
+            viewer.findViewById<View>(R.id.btn_next_page).performClick()
+            idle()
+        }
+        assertEquals(second.absolutePath, shadowOf(viewer).nextStartedActivity.getStringExtra(ViewerActivity.EXTRA_PATH))
+    }
+
+    @Test
+    fun aNextChapterWithTheSameDirectionOfItsOwnIsLaidIn() {
+        library.setBookLayout(ref(first), FolderLayout.Direction("ttb"))
+        library.setBookLayout(ref(second), FolderLayout.Direction("ttb"))
+        rollOn()
+    }
+
+    @Test
+    fun aDirectionPickedInAChapterRolledIntoIsKeptForItWhereItHasItsOwn() {
+        library.setBookLayout(ref(second), FolderLayout.Direction("ttb"))
+        val viewer = rollOn()
+        ReaderSheet(viewer).tap(R.id.btn_dir_ltr)
+        assertEquals("ltr", library.bookLayout(bookId(second))?.dir)
+        assertNull(library.folderLayout(second.parent!!))
+        assertNull(library.bookLayout(bookId(first)))
     }
 }

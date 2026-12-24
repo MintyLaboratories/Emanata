@@ -1383,12 +1383,25 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     }
 
     private fun resolveLayout() {
-        val own = if (layoutFolder() != null) bookId?.let { library.bookLayout(it) } else null
-        layoutOwn = own != null
-        folderLayout = own ?: layoutFolder()?.let { library.folderLayout(it) }
+        takeKeptLayout()
         val defaults = ReaderLayout.of(prefs)
         showLayout(folderLayout?.over(defaults) ?: defaults)
         applyDetection()
+    }
+
+    /** Takes what the open book keeps of the layout, else its folder. */
+    private fun takeKeptLayout() {
+        val folder = layoutFolder()
+        val own = if (folder != null) bookId?.let { library.bookLayout(it) } else null
+        layoutOwn = own != null
+        folderLayout = own ?: folder?.let { library.folderLayout(it) }
+    }
+
+    /** True when book [id], beside the open one, is laid out as it is by what the two or their [folder] keep. */
+    private fun laidOutAlike(id: BookId?, folder: String?): Boolean {
+        val defaults = ReaderLayout.of(prefs)
+        val there = folder?.let { f -> id?.let { library.bookLayout(it) } ?: library.folderLayout(f) }
+        return (there?.over(defaults) ?: defaults) == (folderLayout?.over(defaults) ?: defaults)
     }
 
     /** The layout the reader shows, its direction perhaps the detected one. */
@@ -3184,8 +3197,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
      * they are laid in behind the current chapter's, and scrolling simply reaches
      * them, exactly like scrolling between two pages of one archive. Not on a share
      * where read-ahead is skipped now ([NetPolicy]), nor a book opening would ask about or
-     * block on a metered connection ([LargeBookWarning]), nor one begun before ([resumes]):
-     * those open when reached.
+     * block on a metered connection ([LargeBookWarning]), nor one begun before ([resumes])
+     * or of another layout ([laidOutAlike]): those open when reached.
      */
     private fun prepareStripAhead() {
         if (mode == MODE_PAGED || !prefs.autoNext) {
@@ -3198,6 +3211,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (stripAhead != null || stripAheadJob?.isActive == true) return
         val next = nextChapter() ?: return
         if (!NetPolicy.mayAt(NetWork.READ_AHEAD, next.path)) return
+        val folder = layoutFolder()
         stripAheadJob = lifecycleScope.launch {
             // The reader's own: once reached, its pages show from what this opens.
             var id: BookId? = null
@@ -3210,7 +3224,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 (next as? RemoteFile)?.refresh()
                 val job = coroutineContext.job
                 id = BookIds.find(next)
-                if (resumes(id)) return@withContext null to false
+                if (resumes(id) || !laidOutAlike(id, folder)) return@withContext null to false
                 val s = runCatching {
                     val raw = PageSources.open(next, prefs.charset, cacheDir, canceled = { !job.isActive }, copyNested = false)
                     hiding((id ?: BookIds.known(next)).also { id = it }, raw)
@@ -3273,6 +3287,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         persistAdjustments()
         file = nextFile
         bookId = stripAheadId
+        takeKeptLayout()
         // Its spreads are read on the next paged layout; its shape for AI waits for its own pages.
         sizesJob?.cancel()
         analysis = null

@@ -20,6 +20,7 @@ import android.widget.TextView
 import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.TitleDisplay
+import minty.emanata.util.listed
 import kotlin.math.ceil
 
 /**
@@ -46,8 +47,8 @@ class TitleView @JvmOverloads constructor(
         set(value) {
             if (field == value) return
             field = value
-            contentDescription = value
             relayout()
+            describe()
         }
 
     var mode = TitleDisplay.DOUBLE
@@ -62,6 +63,7 @@ class TitleView @JvmOverloads constructor(
             if (field?.toString() == value?.toString()) return
             field = value
             relayout()
+            describe()
         }
 
     /** Keep the height of the mode's full line count, whatever the title needs. */
@@ -158,6 +160,11 @@ class TitleView @JvmOverloads constructor(
     /** The title's lines as laid out, "…" where cut; for tests. */
     internal val shownLines: List<String>
         get() = layout?.let { l -> (0 until l.lineCount).map { l.text.substring(l.getLineStart(it), l.getLineEnd(it)) } }.orEmpty()
+
+    /** Says the title, then the detail, as drawn: both are out of screen readers' reach. */
+    private fun describe() {
+        contentDescription = listOfNotNull(text, detail).filter { it.isNotEmpty() }.listed(context)
+    }
 
     private fun relayout() {
         laidWidth = -1

@@ -38,6 +38,7 @@ import minty.emanata.util.FileUtils
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Timing
 import com.google.android.material.card.MaterialCardView
+import minty.emanata.util.listed
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.imageview.ShapeableImageView
 import kotlinx.coroutines.CoroutineScope
@@ -565,13 +566,15 @@ class BookAdapter(
     /**
      * A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its
      * type icon in that red; others as they are. The cover reads "Dropped" to screen readers in
-     * every detail mode.
+     * every detail mode, after the title where none shows.
      */
     private fun tintDropped(holder: BookHolder, item: BookEntry) {
         val context = holder.itemView.context
         val dropped = if (item.dropped) MaterialColors.getColor(holder.itemView, R.attr.colorDropped) else null
         holder.thumb.colorFilter = dropped?.let { PorterDuffColorFilter(ColorUtils.setAlphaComponent(it, DROPPED_ALPHA), PorterDuff.Mode.SRC_ATOP) }
-        holder.thumb.contentDescription = if (item.dropped) context.getString(R.string.dropped_note) else null
+        val unseen = holder.title.text.takeIf { holder.title.visibility == View.GONE }
+        val note = if (item.dropped) context.getString(R.string.dropped_note) else null
+        holder.thumb.contentDescription = listOfNotNull(unseen, note).listed(context).ifEmpty { null }
         holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(context, item))
     }
 

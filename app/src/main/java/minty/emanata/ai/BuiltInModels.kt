@@ -23,6 +23,8 @@ data class BuiltInModel internal constructor(
 
     override val bytes: Long get() = 0
 
+    override val neural: Boolean get() = false
+
     override val fingerprint: String get() = "builtin$version"
 }
 

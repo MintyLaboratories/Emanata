@@ -183,7 +183,7 @@ class UpscaleSheetTest {
         val dialog = sheet(listOf(book))
         assertEquals(missing(four), dialog.text(R.id.upscale_upscale))
         assertEquals(context.getString(R.string.upscale_models_hint_one), dialog.text(R.id.upscale_models_hint))
-        assertEquals(context.getString(R.string.upscale_warning), dialog.text(R.id.dialog_message))
+        assertEquals(context.getString(R.string.upscale_warning_neural), dialog.text(R.id.dialog_message))
     }
 
     @Test
@@ -209,8 +209,11 @@ class UpscaleSheetTest {
         val book = zip("Book.cbz", 100 to 150)
         val dialog = sheet(listOf(book))
         assertEquals(missing(two), dialog.text(R.id.upscale_upscale))
+        assertEquals("Pages are redrawn by AI; this can't be reversed", dialog.text(R.id.dialog_message))
         dialog.pick(R.id.upscale_upscale, "xBRZ 4×")
         assertEquals("xBRZ 4×", dialog.text(R.id.upscale_upscale))
+        // No network redraws them now.
+        assertEquals("Pages are redrawn; this can't be reversed", dialog.text(R.id.dialog_message))
         told(dialog)
         assertNull("every page enlarged", dialog.text(R.id.upscale_kept))
         dialog.go.performClick()

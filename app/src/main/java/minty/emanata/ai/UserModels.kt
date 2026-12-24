@@ -28,6 +28,9 @@ sealed interface AiModel {
     /** What identifies its files' content, part of the key of every page it made ([AiChain.signature]). */
     val fingerprint: String
 
+    /** True for a neural network, as every model is but the app's own filters. */
+    val neural: Boolean get() = true
+
     /** True when a page takes it [ModelCatalog.SIMPLE_HIDES_PAGE_MS] or longer: Keep it simple hides it. */
     val slow: Boolean get() = pageMs >= ModelCatalog.SIMPLE_HIDES_PAGE_MS
 

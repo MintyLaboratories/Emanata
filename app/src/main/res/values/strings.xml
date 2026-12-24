@@ -978,7 +978,9 @@
         <item quantity="one">Upscale %1$d book?</item>
         <item quantity="other">Upscale %1$d books?</item>
     </plurals>
-    <string name="upscale_warning">Pages are redrawn by AI; this can\'t be reversed</string>
+    <string name="upscale_warning">Pages are redrawn; this can\'t be reversed</string>
+    <!-- The same, where a model chosen is a neural network. -->
+    <string name="upscale_warning_neural">Pages are redrawn by AI; this can\'t be reversed</string>
     <string name="upscale_checking">Checking page sizes…</string>
     <!-- Sizes: of the new files, then of the books as they are. -->
     <string name="upscale_size">New size about %1$s, from %2$s</string>

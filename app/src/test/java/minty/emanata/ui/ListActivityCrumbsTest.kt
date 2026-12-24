@@ -312,6 +312,9 @@ class ListActivityCrumbsTest {
         val list = ShadowDialog.getLatestDialog().findViewById<LinearLayout>(R.id.locations_list)
         assertFalse(list.getChildAt(0).isActivated)
         assertTrue(list.getChildAt(1).isActivated)
+        // Said by screen readers.
+        assertFalse(list.getChildAt(0).isSelected)
+        assertTrue(list.getChildAt(1).isSelected)
     }
 
     @Test

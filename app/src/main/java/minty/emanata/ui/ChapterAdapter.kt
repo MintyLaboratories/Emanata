@@ -59,6 +59,7 @@ class ChapterAdapter(
                     res.getString(R.string.chapter_pages, chapter.first + 1, chapter.last + 1)
                 }
                 h.itemView.isActivated = row.current
+                h.itemView.isSelected = row.current
                 h.itemView.setOnClickListener { onChapter(chapter) }
             }
             is ChapterDrawer.Row.Sibling -> {
@@ -67,6 +68,7 @@ class ChapterAdapter(
                 h.pages.visibility = if (row.read) View.VISIBLE else View.GONE
                 h.pages.setText(R.string.chapter_read)
                 h.itemView.isActivated = row.current
+                h.itemView.isSelected = row.current
                 h.itemView.setOnClickListener { onFile(row.file) }
             }
         }

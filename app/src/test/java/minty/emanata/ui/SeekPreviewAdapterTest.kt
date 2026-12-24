@@ -134,4 +134,17 @@ class SeekPreviewAdapterTest {
         assertTrue(strip.image(0).drawable is ErrorPageDrawable)
         adapter.release()
     }
+
+    @Test
+    fun screenReadersHearWhichCellIsTheCurrentOne() {
+        val adapter = SeekPreviewAdapter(SolidSource(), thumbHeight = 90, linear = false, exact = false) {}
+        adapter.show(List(3) { cell(it) }, current = 0)
+        val strip = stripShowing(adapter)
+        val holder = strip.findViewHolderForAdapterPosition(0) as SeekPreviewAdapter.Holder
+        assertTrue(holder.root.isSelected)
+        adapter.highlight(1)
+        adapter.onBindViewHolder(holder, 0)
+        assertFalse(holder.root.isSelected)
+        adapter.release()
+    }
 }

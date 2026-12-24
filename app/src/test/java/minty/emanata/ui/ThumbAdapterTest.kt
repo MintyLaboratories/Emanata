@@ -16,6 +16,7 @@ import minty.emanata.reader.Target
 import minty.emanata.testing.Waits
 import minty.emanata.testing.idleUntil
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -205,5 +206,16 @@ class ThumbAdapterTest {
         assertTrue(image(0).drawable is BitmapDrawable)
         assertTrue(image(1).drawable is ErrorPageDrawable)
         adapter.release()
+    }
+
+    @Test
+    fun screenReadersHearWhichPageIsOpenAndWhichArePicked() {
+        val open = listShowing(ThumbAdapter(BrokenPageSource(), currentPage = 1) {})
+        assertFalse(holder(open, 0).root.isSelected)
+        assertTrue(holder(open, 1).root.isSelected)
+        val picked = listShowing(ThumbAdapter(BrokenPageSource(), currentPage = -1, marked = { it == 0 }) {})
+        assertTrue(holder(picked, 0).root.isSelected)
+        assertFalse(holder(picked, 1).root.isSelected)
+        for (list in listOf(open, picked)) (list.adapter as ThumbAdapter).release()
     }
 }

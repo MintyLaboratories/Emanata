@@ -2,6 +2,8 @@
     Every text of the app, in American English. docs/translating.md says how to translate them.
     A comment tells what the texts under it are for, what fills their placeholders, and how much room they have.
     In a plural, %1$d alone is the number of what the text names.
+    A name such as menu_peek in a comment is that text below: use its words.
+    What fills a placeholder keeps its form: where your language would inflect it, word the sentence so that it need not.
     These names stay as they are in every language: Emanata; Android, GitHub, Ko-fi, DuckDuckGo, Internet Archive, archive.org;
     ComicInfo, ComicInfo.xml, ComicBookInfo; ZIP, CBZ, CBR, CB7, CBT, RAR, 7z, PDF, EPUB; JPEG, JPEG XL, JPEG 2000, PNG, WebP, AVIF, TIFF;
     SMB, WebDAV, OPDS, http, https, host names and paths; SHA-256, RCAS, xBRZ, ncnn, GPU, CPU, RGB; Roboto Condensed; and the names of models and their makers.
@@ -124,13 +126,14 @@
     <string name="share_speed_slow">Slow</string>
     <!-- %1$s: a size, as "12 MB"; /s: a second. -->
     <string name="share_speed_rate">%1$s/s</string>
-    <!-- %1$d ms: milliseconds. Joined to share_speed_rate by list_separator: "12 MB/s, first byte in 40 ms". -->
+    <!-- How long the server takes to start sending. %1$d ms: milliseconds. Joined to share_speed_rate by list_separator: "12 MB/s, first byte in 40 ms". -->
     <string name="share_speed_first_byte">first byte in %1$d ms</string>
     <!-- %1$s: the speed and wait measured, as "12 MB/s, first byte in 40 ms". Fast describes the share. -->
     <string name="share_speed_measured_fast">Measured %1$s: fast</string>
     <string name="share_speed_measured_slow">Measured %1$s: slow</string>
     <!-- "It": the share. -->
     <string name="share_speed_unmeasured">Not measured yet: open a book from it to measure it</string>
+    <!-- Under the choice of Auto, Fast or Slow. On slow shares the app leaves out some work to save time; on those set to Fast it never does, even where they measure slow. -->
     <string name="share_speed_hint_auto">With Auto, a share is slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
     <string name="share_speed_hint_slow">Slow shares skip some background reading</string>
@@ -170,7 +173,7 @@
     <string name="location_start_set">Opens at %1$s</string>
     <!-- %1$s: the share asked; %2$s: the location shown in its place. -->
     <string name="network_wait_gave_up">%1$s didn\'t answer, so %2$s opened instead</string>
-    <!-- A button: go on waiting. -->
+    <!-- Two buttons: go on waiting for the share; show the device's own files instead. -->
     <string name="network_wait">Wait</string>
     <string name="network_open_device">Open device</string>
     <!-- %1$s: a share. -->
@@ -280,8 +283,10 @@
     <string name="download_large_go">Download anyway</string>
     <!-- %1$s: a book. -->
     <string name="download_twice">%1$s is being downloaded already</string>
+    <!-- Two actions. Share: send the link to another app. -->
     <string name="catalog_share_link">Share link</string>
     <string name="catalog_open_browser">Open in browser</string>
+    <!-- On a row: what the catalog refused is lent to members or private. Not about its price. -->
     <string name="catalog_closed">Not free to read here</string>
     <!-- %1$s: the catalog, as "Internet Archive". -->
     <string name="catalog_closed_named">%1$s doesn\'t let this book be read here: it\'s lent to members or private</string>
@@ -341,7 +346,7 @@
     <string name="detail_comfortable">Comfortable</string>
     <string name="detail_dense">Dense</string>
     <string name="list_density">List density</string>
-    <!-- How large the rows of a list are, smallest first. -->
+    <!-- How large the rows of a list are, smallest first. Compact: close together; not the action more_compact. -->
     <string name="density_tiny">Tiny</string>
     <string name="density_compact">Compact</string>
     <string name="density_normal">Normal</string>
@@ -472,6 +477,7 @@
     <string name="pref_drop">Drop</string>
     <!-- %1$s: a search site; %2$s: what Drop does then, as "Mark as Dropped". -->
     <string name="drop_summary_search">Search %1$s, then: %2$s</string>
+    <!-- dp: Android's unit for sizes on the screen. -->
     <string name="pref_thumb_spacing_desc">Space between thumbnails in the grid, in dp</string>
     <!-- The choices of Keep when cropping: the top or the center of a thumbnail. -->
     <string name="crop_anchor_top">Top</string>
@@ -730,6 +736,7 @@
     <!-- The view ring: actions in a ring that opens around the grid/list button when it is held. Title of what holding the button does. -->
     <string name="view_ring_open">View options</string>
     <string name="view_ring_close">Close view options</string>
+    <!-- A narrow label. Its value is Grid or List. -->
     <string name="view_ring_layout">Layout</string>
     <!-- The next smaller size of the grid or list. The ring's labels are narrow. -->
     <string name="view_ring_smaller">Smaller</string>
@@ -758,7 +765,9 @@
     <string name="density_extra_large_short">XL</string>
     <string name="detail_comfortable_short">Comfy</string>
     <string name="title_single_short">1 line</string>
+    <!-- title_middle, shortened. -->
     <string name="title_middle_short">Middle</string>
+    <!-- title_double, shortened. -->
     <string name="title_double_short">2 lines</string>
     <!-- Accessed, shortened. -->
     <string name="sort_accessed_short">Acc.</string>
@@ -859,6 +868,7 @@
     <string name="file_work_channel">File operations</string>
     <!-- A notification on a lock screen that hides private content: no names. Its title is "File operations". -->
     <string name="file_work_ended">An operation has ended</string>
+    <!-- Sending books to other apps: a notification channel, then the notification's title. -->
     <string name="sharing_channel">Sharing</string>
     <string name="sharing_title">Sharing…</string>
     <!-- A notification, while other apps may read shared files. -->
@@ -907,7 +917,7 @@
     <string name="file_exists">That name is already taken</string>
     <string name="file_denied">Not allowed there</string>
     <string name="file_missing">Not found</string>
-    <!-- Here and in the file errors below, %1$s: a file or folder. -->
+    <!-- What a copied or moved item would replace is that same item, or a folder around it. Here and in the file errors below, %1$s: a file or folder. -->
     <string name="file_holds_source">%1$s is the item itself, or holds it</string>
     <string name="file_link">%1$s is a link; links aren\'t copied</string>
     <string name="file_changed">%1$s changed while it was copied; the original was kept</string>
@@ -1076,7 +1086,7 @@
     <string name="upscale_checking">Checking page sizes…</string>
     <!-- %1$s: the size of the new files; %2$s: that of the books as they are. -->
     <string name="upscale_size">New size about %1$s, from %2$s</string>
-    <!-- %1$d: those pages; %2$d: all pages. -->
+    <!-- %1$d: those pages, which pick the form; %2$d: all pages. -->
     <plurals name="upscale_kept">
         <item quantity="one">%1$d of %2$d pages won\'t be enlarged and stays as it is: too large, animated or unreadable</item>
         <item quantity="other">%1$d of %2$d pages won\'t be enlarged and stay as they are: too large, animated or unreadable</item>
@@ -1159,16 +1169,18 @@
     <string name="repack_not_now">Not now</string>
     <!-- A button beside the two above: turns the question off for every book. -->
     <string name="repack_never">Never suggest again</string>
+    <!-- A message as the reader closes. "It": the repacking, whose progress shows in the library. -->
     <string name="repack_started">Repacking as CBZ; it shows in the library</string>
     <string name="repack_message">Copies every page and file as it is into a CBZ, which opens quickly at any page. Nothing is converted.</string>
     <!-- Reader app, in every text: another app that opens comics. "Reader" alone is Emanata's own reading screen. -->
     <string name="compact_warning">Pixel-perfect and reversible, but older reader apps may not open JPEG XL pages</string>
     <string name="compatible_message">Converts pages to older formats every reader app opens. Where that can\'t be lossless, quality stays very high. Books compacted by Emanata convert losslessly.</string>
-    <!-- A check box: the new file takes the old one's place. -->
+    <!-- A check box: the new file takes the old one's place. "Off" in its hint: while it isn't ticked. -->
     <string name="compact_in_place">In place</string>
     <string name="compact_in_place_hint">Replaces each book once its new file is written and checked; .cbr, .cb7 and .cbt books become .cbz. Off, the new file goes beside it.</string>
     <string name="compact_skip_hidden">Skip hidden pages</string>
     <string name="compact_skip_hidden_hint">Skipped pages are gone from the new file; this part can\'t be reversed</string>
+    <!-- A check box: new files go onto the share, not only onto the device. Then why it is off. -->
     <string name="write_back_to_share">Write back to share</string>
     <string name="write_back_why_app_folder">Folders from other apps are read-only here</string>
     <string name="write_back_why_catalog">Online catalogs are read-only</string>
@@ -1184,6 +1196,7 @@
     <string name="convert_large_go">Convert anyway</string>
     <!-- To embed: to write facts about a book into its own file. -->
     <string name="embed_metadata">Embed metadata</string>
+    <!-- A button: asks about each book before anything is written. -->
     <string name="embed_review">Review…</string>
     <string name="embed_metadata_hint">Writes the reading direction, thumbnail and spread choices into each new file\'s ComicInfo.xml. A detected direction you don\'t review is marked unconfirmed.</string>
     <string name="embed_title">Embed metadata</string>
@@ -1215,17 +1228,18 @@
         <item quantity="one">%1$d page paired with the next</item>
         <item quantity="other">%1$d pages paired with the next</item>
     </plurals>
-    <!-- %1$s: lines such as "Series: Name". ComicBookInfo, ComicInfo.xml and Convert are names. -->
+    <!-- %1$s: lines such as "Series: Name". ComicBookInfo and ComicInfo.xml are names; Convert is the menu more_convert_back. -->
     <string name="embed_fields">From ComicBookInfo in the ZIP comment, moved into ComicInfo.xml on every Convert:\n%1$s</string>
     <!-- A line of facts. %1$s: a field's name; %2$s: its value. -->
     <string name="embed_field">%1$s: %2$s</string>
+    <!-- A check box: the books that follow get the same answers, without being asked about. -->
     <string name="embed_rest">Use these answers for the rest</string>
     <string name="embed_confirm">Confirm</string>
     <string name="embed_repack_title">Repack as CBZ to embed</string>
-    <!-- %1$s: the books, one a line. -->
+    <!-- %1$s: the books, one a line. "Repack as CBZ" is the action more_repack. -->
     <string name="embed_repack_message">CBR, CB7 and CBT books can\'t take metadata as they are. Repack as CBZ embeds it in the new file.\n\n%1$s</string>
     <string name="embed_nothing">No metadata embedded</string>
-    <!-- Here and below, %1$s: a book. -->
+    <!-- Here and below, %1$s: a book. "Repack as CBZ" is the action more_repack. -->
     <string name="embed_refused_not_zip">%1$s isn\'t a ZIP inside; Repack as CBZ embeds metadata in it</string>
     <string name="embed_refused_encrypted">%1$s holds encrypted files</string>
     <string name="embed_refused_spanned">%1$s spans several files</string>
@@ -1326,7 +1340,7 @@
         <item quantity="one">%1$s; %2$d new file couldn\'t be written back and is in %3$s</item>
         <item quantity="other">%1$s; %2$d new files couldn\'t be written back and are in %3$s</item>
     </plurals>
-    <!-- %1$s: what was done and where new files are. -->
+    <!-- %1$s: what was done and where new files are, as "Compacted 2 books; 2 new files are in Device". Output location is a setting: pref_output_location. -->
     <string name="rebuild_fell_back">%1$s, as Output location can\'t be written to now</string>
     <!-- A button after the message above: opens the folder the new files are in. -->
     <string name="saved_show">Show</string>
@@ -1399,7 +1413,7 @@
     <string name="pack_why_books">Books are selected too; select folders only</string>
     <!-- Asked once for all folders being packed that hold dot-files, dot-folders or empty files. -->
     <string name="pack_unusual_title">Pack these unusual files too?</string>
-    <!-- %1$s: the unusual files, one folder per line. -->
+    <!-- %1$s: the unusual files, one folder per line. "Packed" and "Left out": what comes of them with the first button below, and with the second. -->
     <string name="pack_unusual_message">%1$s\n\nPacked, they\'re files, never pages. Left out, they\'re deleted with the folder.</string>
     <string name="pack_unusual_yes">Pack them</string>
     <string name="pack_unusual_no">Leave them out</string>
@@ -1511,6 +1525,7 @@
     <string name="scope_folder">This folder</string>
     <string name="scope_all">All books</string>
     <string name="scope_folder_hint">Layout changes stay with this folder</string>
+    <!-- For a book packed from a folder that had a layout of its own, which the book took over. -->
     <string name="scope_book_hint">Layout changes stay with this book, as they did with the folder packed into it</string>
     <string name="scope_all_hint">Layout changes apply to every book; a chosen direction stays with its folder</string>
     <!-- The parts of the Reader settings sheet. -->
@@ -1525,13 +1540,15 @@
     <string name="ai_scope_book_in_folder_hint">This book\'s own models; Default goes back to this folder\'s</string>
     <!-- %1$s: a list, as "Upscale: waifu2x, Descreen: None". Default is the button's name. -->
     <string name="ai_scope_folder_hint">This folder\'s own: %1$s. Default removes them for every book here.</string>
-    <!-- %1$s: Manga or Everything else, the names of the two default chains. -->
+    <!-- Steps: artifact removal, descreen and upscale. %1$s: Manga or Everything else, the names of the two default chains. -->
     <string name="ai_scope_folder_rest_hint">Other steps follow the “%1$s” default</string>
     <!-- %1$s: Manga or Everything else. -->
     <string name="ai_scope_folder_empty_hint">No models picked for this folder yet: its books follow the “%1$s” default</string>
     <!-- %1$s: Manga or Everything else. -->
     <string name="ai_scope_default_hint">The “%1$s” default from Settings; a change here changes it for every book that follows it</string>
+    <!-- A label before the buttons Manga and Everything else. -->
     <string name="ai_kind_label">Default chain</string>
+    <!-- A switch: the default chain chosen above goes for every book in the folder, not for this one alone. -->
     <string name="ai_kind_folder">Same for the whole folder</string>
     <string name="ai_kind_auto_hint">Picked by reading direction: books read right to left use Manga</string>
     <string name="ai_scope_default_off_hint">Image processing is off in Settings; picking a model here turns it on for both default chains, for every book without its own</string>
@@ -1605,6 +1622,7 @@
     <!-- %1$s: what failed, as "Couldn't save the page"; %2$s: why, as "Not enough free space". -->
     <string name="failed_because">%1$s: %2$s</string>
     <string name="no_free_space">Not enough free space</string>
+    <!-- Pictures/Emanata: a folder's path, which stays as it is. -->
     <string name="page_saved">Saved to Pictures/Emanata</string>
     <string name="picture_no_access">Not saved: Emanata has no access to files</string>
     <string name="menu_hide_page">Hide this page</string>
@@ -1689,7 +1707,9 @@
     <string name="unhide_all">Unhide all</string>
     <!-- Detection: finding the reading direction from the book. -->
     <string name="direction_kept_for_folder">Direction kept for this folder; detection is off here</string>
+    <!-- The same. Slices: the pieces a long strip was cut into, saved as pages. -->
     <string name="direction_kept_for_folder_ttb">Direction kept for this folder; slices still show in one column</string>
+    <!-- A chapter: a book beside this one in its folder, or a folder inside the book. -->
     <string name="chapters_title">Chapters</string>
     <string name="chapters_in_book">Chapters in this book</string>
     <string name="chapters_in_folder">In this folder</string>
@@ -1797,6 +1817,7 @@
     <string name="pref_recalibrate">Recalibrate</string>
     <!-- %1$d: seconds. -->
     <string name="pref_recalibrate_desc">Time how fast this device decodes and resizes pages again, and pick the fastest setup that spares the battery (about %1$d s)</string>
+    <!-- Said by accessibility services of a moving picture. Gutters: the gaps between the panels of a page. -->
     <string name="calibration_page">A comic page whose gutters shift one at a time</string>
     <string name="calibration_title">Optimizing for this device</string>
     <plurals name="calibration_text">
@@ -1824,23 +1845,25 @@
     <string name="calibration_kept_previous">The previous settings stay in use; you\'ll be asked again next time.</string>
     <string name="calibration_kept_defaults">Standard settings stay in use; you\'ll be asked again next time.</string>
     <string name="calibration_done_title">Optimized for this device</string>
+    <!-- Done: the button below it. -->
     <string name="calibration_done_text">Done opens the library</string>
     <string name="onboarding_location">Where are your comics?</string>
     <string name="onboarding_choose">Choose folder…</string>
     <!-- %1$s: the device's name, as "Device". -->
     <string name="onboarding_location_hint">The library opens here. To change it later, long-press %1$s in Locations.</string>
+    <!-- Three choices, each starting with its name as in the settings: metered_use_entry_none and the two after it. -->
     <string name="onboarding_metered_none">None: nothing, not even what you start</string>
     <string name="onboarding_metered_limited">Limited: no thumbnails, preloading or automatic downloads</string>
     <string name="onboarding_metered_full">Full: no limits</string>
     <string name="onboarding_metered_ask">Ask before opening a large book or downloading a large model</string>
     <string name="onboarding_settings">Downloads and metered connections are also in Settings</string>
-    <!-- %1$d: seconds. -->
+    <!-- An offer over the library, for the buttons below. ~: about; %1$d s: seconds. -->
     <string name="calibration_banner">Optimize for this device (~%1$d s)</string>
     <!-- Three buttons side by side. -->
     <string name="calibration_banner_start">Start</string>
     <string name="calibration_banner_later">Later</string>
     <string name="calibration_banner_skip">Skip</string>
-    <!-- What is being timed. Big cores: the processor's fast ones. -->
+    <!-- What is being timed. Big cores: the processor's fast ones. "Fed by": they hand the GPU its work. JPEG and JPEG XL: reading images of that format. -->
     <string name="setup_resize_gpu">Resizing on the GPU</string>
     <string name="setup_resize_gpu_big">Resizing on the GPU, fed by big cores</string>
     <string name="setup_resize_gpu_sharpen">Resizing and sharpening on the GPU</string>
@@ -1903,8 +1926,9 @@
     <string name="metered_use_full">Full: nothing is skipped</string>
     <string name="metered_use_custom">Custom: some background network use is skipped</string>
     <string name="pref_metered_start">Actions I start on metered connections</string>
+    <!-- Each starts with the name of the choice, a metered_start_entry_… text. Paste, Convert, Compare and Download, here and below, are actions: paste, more_convert_back, similar_compare, catalog_download. -->
     <string name="metered_start_block">Block: opening books on shares, downloads, Paste, Convert and Compare don\'t run</string>
-    <!-- %1$s: a size, as "100 MB". -->
+    <!-- The same. %1$s: a size, as "100 MB". -->
     <string name="metered_start_ask">Ask: opening books on shares, downloads, Paste and Convert ask first above %1$s</string>
     <string name="metered_start_allow">Allow: opening books on shares, downloads, Paste, Convert and Compare always run</string>
     <string name="metered_start_none">Blocked: background network use is None</string>
@@ -2093,6 +2117,7 @@
     <string name="ai_models_title">Models</string>
     <!-- The model that finds text on covers. -->
     <string name="cover_text_section">Cover text</string>
+    <!-- PP-OCRv5 is a name; mobile: made small enough for phones. -->
     <string name="cover_text_ppocr">PP-OCRv5 mobile text detector</string>
     <!-- A wraparound cover: front and back in one picture. -->
     <string name="cover_text_details_ppocr">Finds where text is on covers to tell a wraparound cover\'s front and reading direction · runs on this device</string>
@@ -2208,7 +2233,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_model_ask">Model downloads</string>
     <string name="model_ask_ask">Ask before each download of a model or the cover text detector</string>
     <string name="model_ask_never">Never ask: models download when chosen, the cover text detector when a cover needs it</string>
-    <!-- %1$s: details; %2$s: who made it; %3$s: its license; %4$s and %5$s: web addresses. -->
+    <!-- %1$s: details; %2$s: who made it; %3$s: its license, as "MIT License"; %4$s and %5$s: web addresses. -->
     <string name="ai_model_info">%1$s\n\nBy %2$s, under the %3$s.\nSource: %4$s\nDownloaded unchanged from: %5$s</string>
     <!-- Fills %2$s above and %1$s of about_models_note. %1$s: who made a model; %2$s: who converted it to ncnn, the format of its files. -->
     <string name="ai_author_converted">%1$s; ncnn conversion by %2$s</string>
@@ -2245,7 +2270,9 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_import_discard">Discard</string>
     <!-- %1$s: the model. -->
     <string name="ai_import_preview_title">%1$s: before and after</string>
+    <!-- "Before" and "after": the two pictures, labeled ai_import_preview_before and ai_import_preview_after. -->
     <string name="ai_import_preview_intro">What it makes of test pictures, both at the same size: before zoomed 2× or more, after never shrunk</string>
+    <!-- What the pictures are. -->
     <string name="ai_import_preview_gradients">Clean art with gradients</string>
     <string name="ai_import_preview_jpeg">JPEG-compressed art</string>
     <string name="ai_import_preview_dots">Art with dot patterns</string>
@@ -2413,7 +2440,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_shorten_prefixes_desc">Inside a set, leave out the series name all items share</string>
     <!-- A choice: no title. -->
     <string name="title_hidden">Hidden</string>
-    <!-- How a book's title shows under its thumbnail. -->
+    <!-- How a book's title shows under its thumbnail. Middle: a long title loses its middle, as "The long…of it", not its end. -->
     <string name="title_single">1 line</string>
     <string name="title_middle">1 line, middle</string>
     <string name="title_double">2 lines</string>
@@ -2446,6 +2473,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="output_location_summary">^1\nFor converted books that can\'t go beside their original</string>
     <!-- ^1: the folder chosen; ^2: the folder used instead. -->
     <string name="output_location_away">^1 can\'t be written to now, so ^2 is used</string>
+    <!-- A choice, worded as library_location for the device. -->
     <string name="output_location_default">Device\'s Location</string>
     <!-- How lists show the folder "!Converted", where converted books go; the folder keeps its name on storage. -->
     <string name="converted_folder">Converted</string>
@@ -2471,7 +2499,7 @@ Built into the app; nothing to download. %2$s</string>
 
     <string name="pref_cat_data">Data</string>
     <string name="pref_auto_crop_desc">Trim blank borders from pages</string>
-    <!-- A way of computing with light as it adds up, not as it is stored. -->
+    <!-- A way of computing with light as it adds up, not as it is stored. Halftones and screentones: dots that stand for gray, in print and in manga. -->
     <string name="pref_linear_light">Linear-light scaling</string>
     <string name="pref_linear_light_desc">Shrink pages and thumbnails in linear light: halftones and screentones keep their brightness, thin dark lines come out lighter</string>
     <string name="pref_per_series">Per-folder layout</string>
@@ -2555,7 +2583,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="confirm_reset_adjust_title">Reset adjustments?</string>
     <string name="confirm_reset_adjust_msg">Returns brightness, contrast and saturation for this book to the defaults set in Settings</string>
     <string name="confirm_mark_read_title">Mark all as read?</string>
-    <!-- ^1: the folder. -->
+    <!-- ^1: the folder. "Directly in": not in its subfolders. -->
     <string name="confirm_mark_read_msg">Marks every book directly in ^1 as read, replacing their current read marks. Reading progress is kept.</string>
     <string name="confirm_mark_unread_title">Mark all as unread?</string>
     <!-- ^1: the folder. -->

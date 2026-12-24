@@ -205,6 +205,11 @@ class SettingsRepository internal constructor(private val app: Context) {
     @Volatile
     private var saving = Thrift.saving(app)
 
+    private val _saver = MutableStateFlow(saving)
+
+    /** Whether battery saver is on, whatever the Battery settings let it hold back. */
+    val saver: StateFlow<Boolean> = _saver.asStateFlow()
+
     private val _list = MutableStateFlow(ListSettings.from(prefs, saving))
     val list: StateFlow<ListSettings> = _list.asStateFlow()
 
@@ -242,6 +247,7 @@ class SettingsRepository internal constructor(private val app: Context) {
             val now = Thrift.saving(app)
             if (now == saving) return
             saving = now
+            _saver.value = now
             publish()
         }
     }

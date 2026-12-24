@@ -114,6 +114,7 @@ class ThumbAdapter(
             holder.image.strokeWidth = 0f
         }
         holder.check.visibility = if (isMarked) View.VISIBLE else View.GONE
+        holder.root.isSelected = isMarked || position == currentPage
         holder.root.setOnClickListener { onPick(holder.bindingAdapterPosition) }
         holder.job?.cancel()
         holder.page = position

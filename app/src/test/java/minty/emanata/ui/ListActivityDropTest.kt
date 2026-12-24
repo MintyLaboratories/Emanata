@@ -27,6 +27,7 @@ import minty.emanata.data.PageCounts
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchSite
 import minty.emanata.data.SearchSites
+import minty.emanata.data.TitleDisplay
 import minty.emanata.files.FileClipboard
 import minty.emanata.files.FileWork
 import minty.emanata.net.AesGcmBox
@@ -680,5 +681,30 @@ class ListActivityDropTest {
         assertTrue(activity.entry(one.absolutePath).dropped)
         activity.select(one.absolutePath)
         assertEquals(listOf(MoreAction.MARK_READ, MoreAction.UNDROP), activity.moreItems().filterIsInstance<MoreAction>().take(2))
+    }
+
+    @Test
+    fun aBookWithoutItsTitleShownIsStillNamed() {
+        library.setDropped(listOf(ref(one)), true)
+        prefs.titleDisplay = TitleDisplay.HIDDEN
+        prefs.setDetail(Prefs.TAB_BROWSE, DetailDisplay.HIDDEN)
+        val activity = launch()
+        activity.awaitDropped(one.absolutePath)
+        assertEquals("two.cbz", activity.holder(two.absolutePath).thumb.contentDescription?.toString())
+        assertEquals("${one.name}, ${activity.getString(R.string.dropped_note)}", activity.holder(one.absolutePath).thumb.contentDescription?.toString())
+    }
+
+    @Test
+    fun aDroppedBookSaysSoOnceInEveryDetailMode() {
+        library.setDropped(listOf(ref(one)), true)
+        val note = context.getString(R.string.dropped_note)
+        for (detail in DetailDisplay.entries) {
+            prefs.setDetail(Prefs.TAB_BROWSE, detail)
+            val activity = launch()
+            activity.awaitDropped(one.absolutePath)
+            val holder = activity.holder(one.absolutePath)
+            val said = listOfNotNull(holder.thumb.contentDescription, holder.title.contentDescription, holder.subtitle.text.takeIf { holder.subtitle.visibility == View.VISIBLE }).joinToString("\n")
+            assertEquals("$detail: $said", 1, said.split(note).size - 1)
+        }
     }
 }

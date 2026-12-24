@@ -539,4 +539,73 @@ class SettingsBackupTest {
         idleUntil("the outcome told") { ShadowToast.getTextOfLatestToast() != null }
         assertEquals("Couldn't save the backup: Not enough free space", ShadowToast.getTextOfLatestToast())
     }
+
+    @Test
+    fun aBackupThatFailsOnceSettingsAreLeftIsStillTold() {
+        deviceId(null)
+        tapBackup().press(DialogInterface.BUTTON_POSITIVE)
+        val writing = CountDownLatch(1)
+        val left = CountDownLatch(1)
+        shadowOf(shown.contentResolver).registerOutputStream(uri, object : OutputStream() {
+            override fun write(b: Int) {
+                writing.countDown()
+                left.await()
+                throw IOException("write failed: ENOSPC (No space left on device)")
+            }
+        })
+        ShadowToast.reset()
+        pick()
+        idleUntil("the file written to") { writing.count == 0L }
+        close()
+        left.countDown()
+        idleUntil("the failure told") { ShadowToast.getTextOfLatestToast() != null }
+        assertEquals("Couldn't save the backup: Not enough free space", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test
+    fun aRestoreThatFailsOnceSettingsAreLeftOrTurnedIsStillTold() {
+        for ((how, leave) in mapOf<String, () -> Unit>("left" to ::close, "turned" to ::turn)) {
+            val file = HeldFile("no backup")
+            restore(file)
+            awaitUntil("the file read") { file.asked.count == 0L }
+            leave()
+            file.go.countDown()
+            idleUntil("the failure told, $how") { ShadowToast.getTextOfLatestToast() != null }
+            assertEquals(how, context.getString(R.string.restore_failed), ShadowToast.getTextOfLatestToast())
+        }
+    }
+
+    @Test
+    fun turningTheDeviceKeepsWhatIsTypedForABackup() {
+        deviceId(null)
+        val first = tapBackup()
+        first.field().setText("zebra")
+        turn()
+        assertFalse(first.isShowing)
+        val again = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(again !== first && again.isShowing)
+        assertEquals("zebra", again.field().text.toString())
+        assertNull("handed over", ViewModelProvider(fragment())[BackupPassword::class.java].take())
+        again.press(DialogInterface.BUTTON_POSITIVE)
+        assertNotNull(Backup.read(written())!!.unlock("zebra".toCharArray()))
+
+        tapBackup().without().isChecked = true
+        turn()
+        val without = ShadowDialog.getLatestDialog() as AlertDialog
+        assertTrue(without.without().isChecked)
+        assertFalse(without.field().isEnabled)
+        // One canceled is not asked again.
+        without.press(DialogInterface.BUTTON_NEGATIVE)
+        turn()
+        assertTrue(ShadowDialog.getLatestDialog() === without)
+
+        val locked = restoreLocked()
+        locked.field().setText("zebra")
+        turn()
+        val unlock = unlockAfter(locked)
+        assertEquals("zebra", unlock.field().text.toString())
+        unlock.press(DialogInterface.BUTTON_POSITIVE)
+        awaitRestored()
+        assertEquals("pw", ShareStore(context).all().single().password)
+    }
 }

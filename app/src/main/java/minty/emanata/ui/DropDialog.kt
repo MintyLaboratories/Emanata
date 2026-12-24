@@ -14,6 +14,7 @@ import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 import minty.emanata.data.DropChoice
 import minty.emanata.data.DropDoes
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchQuery
 import minty.emanata.data.SearchSite
@@ -165,6 +166,12 @@ internal object DropDialog {
         val does = context.getString(if (choice.does == DropDoes.DELETE) R.string.drop_delete else R.string.drop_mark)
         val site = choice.siteIn(prefs.searchSites) ?: return does
         return context.getString(R.string.drop_summary_search, site.name, does)
+    }
+
+    /** Keeps Drop, by default and in folders with a choice of their own, on the search site renamed from [old] to [new]. */
+    fun followSite(context: Context, prefs: Prefs, old: String, new: String) {
+        prefs.dropChoice.renamed(old, new)?.let { prefs.dropChoice = it }
+        Library(context).renameDropSite(old, new)
     }
 
     /**

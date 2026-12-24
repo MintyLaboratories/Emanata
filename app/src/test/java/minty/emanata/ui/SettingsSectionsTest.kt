@@ -2,7 +2,9 @@ package minty.emanata.ui
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.os.Looper
+import android.os.PowerManager
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import androidx.preference.Preference
@@ -315,5 +317,24 @@ class SettingsSectionsTest {
         // Unfolded, its advanced setting stays hidden while Keep it simple is on.
         assertFalse(again.pref("pref_name_charset").isVisible)
         assertEquals(emptySet<String>(), Prefs(context).collapsedSettings)
+    }
+
+    @Test
+    fun theBatterySaverRowFollowsItWithEveryChoiceOff() {
+        Prefs(context).apply {
+            saverCovers = false
+            saverReadAhead = false
+            saverScans = false
+            saverAi = false
+        }
+        val (_, fragment) = open()
+        fun saver(on: Boolean): String {
+            shadowOf(context.getSystemService(PowerManager::class.java)).setIsPowerSaveMode(on)
+            context.sendBroadcast(Intent(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
+            shadowOf(Looper.getMainLooper()).idle()
+            return fragment.pref("battery_saver_state").summary.toString()
+        }
+        assertEquals(context.getString(R.string.battery_saver_on), saver(true))
+        assertEquals(context.getString(R.string.battery_saver_off), saver(false))
     }
 }

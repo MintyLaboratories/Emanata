@@ -4,16 +4,20 @@ import android.app.Application
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.PreferenceManager
 import androidx.test.core.app.ApplicationProvider
+import androidx.test.platform.app.InstrumentationRegistry
 import minty.emanata.data.Prefs
 import minty.emanata.data.SortKey
 import minty.emanata.data.SortLevel
 import minty.emanata.data.TabSort
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,5 +90,30 @@ class SortDialogTest {
         root.row("Size").performClick()
         assertNotNull(root.findText("Then by: Name (auto)"))
         assertEquals(Prefs.TAB_BROWSE.let { prefs.sort(it).by }, SortLevel(SortKey.SIZE))
+    }
+
+    @Test
+    fun aPickKeepsTheKeyboardsAndTheScreenReadersPlace() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        shadowOf(activity.getSystemService(AccessibilityManager::class.java)).apply {
+            setEnabled(true)
+            setTouchExplorationEnabled(true)
+        }
+        val dialog = SortDialog.create(activity, prefs, Prefs.TAB_BROWSE).apply { show() }
+        fun idle() = shadowOf(Looper.getMainLooper()).idle()
+        idle()
+        val root = dialog.window!!.decorView
+        // Picked once, then flipped by the same key.
+        assertTrue(root.row("Year").requestFocus())
+        root.findFocus().performClick()
+        idle()
+        assertEquals(root.row("Year"), root.findFocus())
+        root.findFocus().performClick()
+        assertEquals(SortLevel(SortKey.YEAR, flipped = true), prefs.sort(Prefs.TAB_BROWSE).by)
+
+        assertTrue(root.row("Length", nth = 1).performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null))
+        root.row("Length", nth = 1).performClick()
+        idle()
+        assertTrue(root.row("Length", nth = 1).isAccessibilityFocused)
     }
 }

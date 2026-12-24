@@ -5,8 +5,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Matrix
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
@@ -297,5 +299,45 @@ class ViewerActivityAutoScrollTest {
     private fun metered(on: Boolean) {
         Metered.probe = { Metered.Link(connected = true, notMetered = !on, activeMetered = on, cellular = on) }
         Metered.forget()
+    }
+
+    /** The page image on screen. */
+    private fun shownImage(viewer: ViewerActivity): View {
+        val pager = viewer.findViewById<ViewPager2>(R.id.viewer_pager)
+        return ((pager.getChildAt(0) as RecyclerView).findViewHolderForAdapterPosition(pager.currentItem) as PageAdapter.PageHolder).images[0]
+    }
+
+    private fun barsShown(viewer: ViewerActivity) = listOf(R.id.viewer_toolbar, R.id.viewer_bottom).map { viewer.findViewById<View>(it).visibility == View.VISIBLE }
+
+    /** Starts auto-scroll, which hides the bars. */
+    private fun ViewerActivity.scrollWithoutBars() {
+        shadowOf(this).clickMenuItem(R.id.menu_auto_scroll)
+        idleUntil("the bars gone") { barsShown(this) == listOf(false, false) }
+    }
+
+    @Test
+    fun aKeyBringsTheBarsBackAndStopsIt() {
+        prefs.autoSpeed = 6f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        assertTrue(viewer.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_DOWN)))
+        assertEquals(listOf(true, true), barsShown(viewer))
+        val at = page(viewer)
+        pass(3 * AutoScroll.pageMs(6f))
+        assertEquals("still scrolling", at, page(viewer))
+    }
+
+    @Test
+    fun aScreenReaderFindsThePageAndItsClickBringsTheBarsBack() {
+        prefs.autoSpeed = 6f
+        val viewer = launch()
+        viewer.scrollWithoutBars()
+        val image = shownImage(viewer)
+        val node = image.createAccessibilityNodeInfo()
+        assertTrue(image.isImportantForAccessibility)
+        assertEquals("Page ${page(viewer) + 1}", node.contentDescription)
+        assertTrue(node.isClickable)
+        assertTrue(image.performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null))
+        assertEquals(listOf(true, true), barsShown(viewer))
     }
 }

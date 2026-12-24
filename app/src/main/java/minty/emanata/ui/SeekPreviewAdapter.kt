@@ -161,6 +161,7 @@ class SeekPreviewAdapter(
         holder.frame.background = if (on) ContextCompat.getDrawable(context, R.drawable.bg_seek_current) else null
         holder.label.setTextColor(MaterialColors.getColor(holder.label, if (on) R.attr.colorReaderAccent else R.attr.colorOnReaderDim))
         holder.label.typeface = UiFont.typeface(context, bold = on)
+        holder.root.isSelected = on
     }
 
     /** Shows [key] in [slot]: its rendering when cached, else its preview, then the rendering. */

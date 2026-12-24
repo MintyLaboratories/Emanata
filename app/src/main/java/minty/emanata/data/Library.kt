@@ -354,6 +354,17 @@ class Library(context: Context) {
         }
     }
 
+    /** Folders whose own Drop searches the site named [old] go on with it as [new] ([folderDrop]). */
+    fun renameDropSite(old: String, new: String) {
+        synchronized(LOCK) {
+            val all = readObject(KEY_DROP_FOLDERS)
+            val renamed = all.keys().asSequence().toList().mapNotNull { f -> all.optJSONObject(f)?.let(DropChoice::of)?.renamed(old, new)?.let { f to it } }
+            if (renamed.isEmpty()) return@synchronized
+            for ((folder, choice) in renamed) all.put(folder, choice.toJson())
+            sp.edit().putString(KEY_DROP_FOLDERS, all.toString()).apply()
+        }
+    }
+
     // ---------------- history ----------------
     /** The history, latest first, each book at the path it was last seen at. */
     fun history(): MutableList<HistoryItem> {

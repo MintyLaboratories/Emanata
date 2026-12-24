@@ -66,6 +66,10 @@ class ThemeActivity : ThemedActivity() {
     private data class Editing(val presetId: String, val key: ThemeKey, val dark: Boolean)
     private var editing: Editing? = null
 
+    /** The [dialog] open for a theme's name: a new one for the preset renamed, else one for a copy of it; opened again with what is typed when this screen is made again. */
+    private class Naming(val presetId: String, val rename: Boolean, val dialog: AlertDialog)
+    private var naming: Naming? = null
+
     /** Exports the chosen preset, as the Export button does: it is still the chosen one when the file comes back. */
     private val exportLauncher = registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -142,6 +146,11 @@ class ThemeActivity : ThemedActivity() {
         setUpMode()
         show()
         background.followAdding()
+        savedInstanceState?.getBundle(STATE_NAME)?.let { typed ->
+            val preset = store.find(savedInstanceState.getString(STATE_NAMED).orEmpty()) ?: return@let
+            if (savedInstanceState.getBoolean(STATE_RENAME)) rename(preset) else saveAs(preset)
+            naming?.dialog?.onRestoreInstanceState(typed)
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -150,6 +159,11 @@ class ThemeActivity : ThemedActivity() {
             outState.putString(STATE_PRESET, it.presetId)
             outState.putString(STATE_KEY, it.key.id)
             outState.putBoolean(STATE_DARK, it.dark)
+        }
+        naming?.takeIf { it.dialog.isShowing }?.let {
+            outState.putString(STATE_NAMED, it.presetId)
+            outState.putBoolean(STATE_RENAME, it.rename)
+            outState.putBundle(STATE_NAME, it.dialog.onSaveInstanceState())
         }
     }
 
@@ -366,18 +380,20 @@ class ThemeActivity : ThemedActivity() {
     }
 
     private fun saveAs(current: ThemePreset) {
-        askName(getString(R.string.theme_save_as), freeName(getString(R.string.theme_copy_name, ThemeText.name(this, current))), except = null) { name ->
+        val dialog = askName(getString(R.string.theme_save_as), freeName(getString(R.string.theme_copy_name, ThemeText.name(this, current))), except = null) { name ->
             // As stored now: the opacity slider changes it without filling the screen again.
             store.saveAs(store.find(current.id) ?: current, name)
             applyOrShow()
         }
+        naming = Naming(current.id, rename = false, dialog)
     }
 
     private fun rename(current: ThemePreset) {
-        askName(getString(R.string.theme_rename), current.name, except = current.id) { name ->
+        val dialog = askName(getString(R.string.theme_rename), current.name, except = current.id) { name ->
             store.rename(current.id, name)
             show()
         }
+        naming = Naming(current.id, rename = true, dialog)
     }
 
     private fun delete(current: ThemePreset) {
@@ -406,7 +422,7 @@ class ThemeActivity : ThemedActivity() {
     }
 
     /** Asks for a theme name, refusing an empty one and one a built-in or the user's other themes ([except] aside) have. */
-    private fun askName(title: String, initial: String, except: String?, onName: (String) -> Unit) {
+    private fun askName(title: String, initial: String, except: String?, onName: (String) -> Unit): AlertDialog {
         val view = LayoutInflater.from(this).inflate(R.layout.dialog_theme_name, null)
         val layout = view.findViewById<TextInputLayout>(R.id.theme_name_layout)
         val input = view.findViewById<TextInputEditText>(R.id.theme_name_input)
@@ -430,6 +446,7 @@ class ThemeActivity : ThemedActivity() {
             d.dismiss()
             onName(name)
         }
+        return d
     }
 
     private fun toast(text: Int) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
@@ -441,6 +458,9 @@ class ThemeActivity : ThemedActivity() {
         const val STATE_PRESET = "editing_preset"
         const val STATE_KEY = "editing_key"
         const val STATE_DARK = "editing_dark"
+        const val STATE_NAMED = "named_preset"
+        const val STATE_RENAME = "name_renames"
+        const val STATE_NAME = "name_typed"
         const val SWATCH_DP = 18
         /** A theme's colors, and its picture in Base64. */
         const val MAX_IMPORT_BYTES = 64 * 1024 + BackgroundImages.MAX_BYTES / 3 * 4

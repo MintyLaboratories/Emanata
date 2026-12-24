@@ -18,6 +18,9 @@ import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
 import minty.emanata.R
+import minty.emanata.data.DropChoice
+import minty.emanata.data.DropDoes
+import minty.emanata.data.Library
 import minty.emanata.data.Prefs
 import minty.emanata.data.SearchOpen
 import minty.emanata.data.SearchSite
@@ -275,5 +278,78 @@ class SettingsSearchSitesTest {
         assertEquals(listOf("B2"), prefs.searchSites.all.map { it.name })
         assertEquals(1, dialog.rows().sites().itemCount)
         assertNull(prefs.searchSites.enabled.firstOrNull())
+    }
+
+    @Test
+    fun dropGoesOnWithASiteRenamedAndSaysWhichItSearches() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}")))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "B")
+        val library = Library(context)
+        library.setFolderDrop("/shelf", DropChoice(DropDoes.DELETE, search = true, site = "b"))
+        library.setFolderDrop("/other", DropChoice(DropDoes.MARK, search = true, site = "A"))
+        val fragment = settings()
+        fun drops() = fragment.findPreference<Preference>("drop_default")!!.summary.toString()
+        assertTrue(drops(), drops().startsWith("Search B,"))
+        val dialog = open(fragment)
+        dialog.rows().site(1)!!.itemView.findViewById<View>(R.id.search_site_text).performClick()
+        idle()
+        (ShadowDialog.getLatestDialog() as AlertDialog).fill("Bee", "https://b.example/{q}")
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals("Bee", prefs.dropChoice.siteIn(prefs.searchSites)?.name)
+        assertEquals(DropChoice(DropDoes.DELETE, search = true, site = "Bee"), library.folderDrop("/shelf"))
+        assertEquals("A", library.folderDrop("/other")?.site)
+        assertTrue(drops(), drops().startsWith("Search Bee,"))
+    }
+
+    @Test
+    fun theDropRowFollowsASiteTurnedOff() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}")))
+        prefs.dropChoice = DropChoice(DropDoes.MARK, search = true, site = "B")
+        val fragment = settings()
+        val dialog = open(fragment)
+        dialog.rows().site(1)!!.itemView.findViewById<android.widget.CheckBox>(R.id.search_site_on).performClick()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        val row = fragment.findPreference<Preference>("drop_default")!!.summary.toString()
+        assertTrue(row, row.startsWith("Search A,"))
+    }
+
+    @Test
+    fun turningTheDeviceKeepsWhatIsTypedInASitesForm() {
+        prefs.searchSites = SearchSites(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("B", "https://b.example/{q}")))
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        fun fragment() = controller.get().supportFragmentManager.findFragmentById(R.id.settings_container) as PreferenceFragmentCompat
+        fun latest() = ShadowDialog.getLatestDialog() as AlertDialog
+        fun AlertDialog.input(id: Int) = findViewById<TextInputEditText>(id)!!
+        fun turn(): AlertDialog {
+            val before = latest()
+            controller.recreate()
+            idle()
+            assertFalse(before.isShowing)
+            return latest().also { assertTrue(it !== before && it.isShowing) }
+        }
+        idle()
+        open(fragment()).rows().site(1)!!.itemView.findViewById<View>(R.id.search_site_text).performClick()
+        idle()
+        latest().input(R.id.search_site_name_input).setText("Bee")
+        latest().seriesOnly().performClick()
+        val form = turn()
+        assertEquals("Bee", form.input(R.id.search_site_name_input).text.toString())
+        assertEquals("https://b.example/{q}", form.input(R.id.search_site_url_input).text.toString())
+        form.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        idle()
+        assertEquals(listOf(SearchSite("A", "https://a.example/{q}"), SearchSite("Bee", "https://b.example/{q}", seriesOnly = true)), prefs.searchSites.all)
+
+        // The list came back under the form; a new site's form comes back as one.
+        val list = ShadowDialog.getShownDialogs().last { it.isShowing } as AlertDialog
+        list.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
+        idle()
+        latest().input(R.id.search_site_name_input).setText("C")
+        turn().fill("C", "https://c.example/{q}")
+        assertEquals(listOf("A", "Bee", "C"), prefs.searchSites.all.map { it.name })
+        ShadowDialog.getShownDialogs().last { it.isShowing }.dismiss()
+        idle()
+        assertEquals("A, Bee, C", fragment().findPreference<Preference>("search_sites")!!.summary.toString())
     }
 }

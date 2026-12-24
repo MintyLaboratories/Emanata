@@ -17,6 +17,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.graphics.ColorUtils
+import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.RecyclerView
 import minty.emanata.R
 import minty.emanata.data.BookEntry
@@ -37,6 +38,7 @@ import minty.emanata.util.AppDispatchers
 import minty.emanata.util.FileUtils
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Timing
+import minty.emanata.util.listed
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.imageview.ShapeableImageView
@@ -479,7 +481,8 @@ class BookAdapter(
             holder.count.text = row.count.toString()
             holder.spinner.visibility = if (row.loading) View.VISIBLE else View.GONE
             holder.chevron.rotation = if (row.collapsed) 0f else 90f
-            holder.itemView.contentDescription = row.title
+            holder.itemView.contentDescription = listOf(row.title, holder.count.text).listed(holder.itemView.context)
+            ViewCompat.setStateDescription(holder.itemView, holder.itemView.context.getString(if (row.collapsed) R.string.section_collapsed else R.string.section_expanded))
             holder.itemView.setOnClickListener { onSectionClick?.invoke(row) }
             return
         }
@@ -564,14 +567,16 @@ class BookAdapter(
 
     /**
      * A Dropped book's cover, half covered by its dark red role ([R.attr.colorDropped]), and its
-     * type icon in that red; others as they are. The cover reads "Dropped" to screen readers in
-     * every detail mode.
+     * type icon in that red; others as they are. The cover reads the title to screen readers where
+     * none shows, and "Dropped" while the details, which say it too, are hidden.
      */
     private fun tintDropped(holder: BookHolder, item: BookEntry) {
         val context = holder.itemView.context
         val dropped = if (item.dropped) MaterialColors.getColor(holder.itemView, R.attr.colorDropped) else null
         holder.thumb.colorFilter = dropped?.let { PorterDuffColorFilter(ColorUtils.setAlphaComponent(it, DROPPED_ALPHA), PorterDuff.Mode.SRC_ATOP) }
-        holder.thumb.contentDescription = if (item.dropped) context.getString(R.string.dropped_note) else null
+        val unseen = holder.title.text.takeIf { holder.title.visibility == View.GONE }
+        val note = if (item.dropped && options.detail == DetailDisplay.HIDDEN) context.getString(R.string.dropped_note) else null
+        holder.thumb.contentDescription = listOfNotNull(unseen, note).listed(context).ifEmpty { null }
         holder.placeholder.imageTintList = ColorStateList.valueOf(dropped ?: EntryIcons.tintFor(context, item))
     }
 

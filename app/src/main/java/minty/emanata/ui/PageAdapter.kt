@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -17,6 +18,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.core.view.AccessibilityDelegateCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.CompletableDeferred
@@ -64,6 +69,7 @@ import minty.emanata.reader.Urgency
 import minty.emanata.util.AppDispatchers
 import minty.emanata.util.ReadProbes
 import minty.emanata.util.Traces
+import minty.emanata.util.listed
 import java.io.IOException
 import java.util.Collections
 import java.util.WeakHashMap
@@ -912,6 +918,8 @@ class PageAdapter(
         look = this@PageAdapter.look
         backing = this@PageAdapter.backing
         if (mode == Mode.CONTINUOUS) viewport = { out -> listArea(this, out) }
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        ViewCompat.setAccessibilityDelegate(this, PageAccess(this))
         images += this
     }
 
@@ -1039,9 +1047,45 @@ class PageAdapter(
      * -1 for a page of another chapter, or none.
      */
     private fun pressed(image: ZoomImageView) {
+        onLongPress?.invoke(pageRead(image))
+    }
+
+    /** The page [image] shows, counted in the chapter being read ([current]); -1 for a page of another chapter, or none. */
+    private fun pageRead(image: ZoomImageView): Int {
         val page = pageOf[image] ?: -1
         val read = strip.chapters.find { it.value.source === current }
-        onLongPress?.invoke(if (read != null && page in read.first until read.first + read.count) page - read.first else -1)
+        return if (read != null && page in read.first until read.first + read.count) page - read.first else -1
+    }
+
+    /** What accessibility services call the page [image] shows: its number, in a chapter beside the one being read after which that is; null for none. */
+    private fun pageName(image: ZoomImageView): String? {
+        val page = pageOf[image]?.takeIf { it >= 0 } ?: return null
+        val chapter = strip.chapters.lastOrNull { page >= it.first } ?: return null
+        val context = image.context
+        val number = context.getString(R.string.page_number, page - chapter.first + 1)
+        val read = strip.chapters.find { it.value.source === current }
+        if (read == null || read === chapter) return number
+        return listOf(context.getString(if (chapter.first > read.first) R.string.open_next_chapter else R.string.open_prev_chapter), number).listed(context)
+    }
+
+    /** Names a page's image ([pageName]) to accessibility services; their click is a tap in the middle, clear of the tap zones. */
+    private inner class PageAccess(private val image: ZoomImageView) : AccessibilityDelegateCompat() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfoCompat) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            pageName(image)?.let { info.contentDescription = it }
+            info.isClickable = true
+            info.addAction(AccessibilityActionCompat.ACTION_CLICK)
+            if (onLongPress != null) info.addAction(AccessibilityActionCompat.ACTION_LONG_CLICK)
+        }
+
+        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+            when (action) {
+                AccessibilityNodeInfoCompat.ACTION_CLICK -> onTap(0.5f, 0.5f)
+                AccessibilityNodeInfoCompat.ACTION_LONG_CLICK -> pressed(image)
+                else -> return super.performAccessibilityAction(host, action, args)
+            }
+            return true
+        }
     }
 
     private val tapAt = IntArray(2)

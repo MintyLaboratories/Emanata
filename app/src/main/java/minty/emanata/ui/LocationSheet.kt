@@ -167,6 +167,7 @@ class LocationSheet : BottomSheetDialogFragment() {
             }
             details += detail
             row.isActivated = root.path == current
+            row.isSelected = root.path == current
             row.setOnClickListener {
                 val picked = host
                 dismissAllowingStateLoss()

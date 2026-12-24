@@ -234,4 +234,10 @@ class ViewerActivityChaptersTest {
         follow(controller)
         assertEquals(0 to false, viewer.page() to library.isRead(bookId(second)))
     }
+
+    @Test
+    fun screenReadersHearWhichChapterIsOpen() {
+        val (_, list) = launch(book("parts.cbz", parts), 3).openDrawer()
+        assertEquals(listOf(false, true, false), (1..3).map { list.row(it).isSelected })
+    }
 }

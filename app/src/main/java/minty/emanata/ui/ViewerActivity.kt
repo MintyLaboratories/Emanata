@@ -42,6 +42,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.Toolbar
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.core.view.doOnLayout
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
@@ -3776,6 +3777,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         updateChapterText()
         updateChapterButtons()
         updateEndCard()
+        ViewCompat.setStateDescription(seek, pageText.text)
         if (currentIndex in 0 until count) {
             val item = shownItem()
             seenPages.set(layout.firstPage(item).coerceAtLeast(0), layout.lastPage(item, count) + 1)
@@ -4372,6 +4374,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 stopAutoScroll()
                 turn(if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1)
             }
+            return true
+        }
+        // Without touch, only a key brings the bars back.
+        if (!barsVisible && keyCode in NAVIGATION_KEYS) {
+            stopAutoScroll()
+            toggleBars()
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -6516,6 +6524,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         private const val EXPORT_H = 3200
         private const val MAX_SESSION_SECONDS = 4L * 3600
         private const val FRAME_MS = 16L
+
+        /** The keys that move among buttons, of a keyboard or a remote. */
+        private val NAVIGATION_KEYS = setOf(
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER, KeyEvent.KEYCODE_TAB
+        )
 
         /** How much later than posted an auto-scroll tick may count. */
         private const val MAX_LATE_MS = 100L

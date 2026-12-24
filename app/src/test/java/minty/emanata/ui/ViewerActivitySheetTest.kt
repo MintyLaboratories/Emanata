@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
 import android.widget.CompoundButton
 import android.widget.TextView
+import androidx.core.view.ViewCompat
 import androidx.core.view.descendants
 import androidx.core.widget.NestedScrollView
 import androidx.preference.PreferenceManager
@@ -425,5 +426,20 @@ class ViewerActivitySheetTest {
         val half = viewer.resources.displayMetrics.heightPixels / 2
         assertNotEquals(portrait, half)
         assertEquals(half, sheet.dialog.behavior.peekHeight)
+    }
+
+    @Test
+    fun everySliderSaysWhatItSets() {
+        val viewer = launch()
+        val seek = viewer.findViewById<View>(R.id.viewer_seek)
+        assertEquals("Pages", seek.contentDescription)
+        assertEquals("1 / 4", ViewCompat.getStateDescription(seek).toString())
+        viewer.findViewById<View>(R.id.btn_next_page).performClick()
+        assertEquals("2 / 4", ViewCompat.getStateDescription(seek).toString())
+
+        val sheet = ReaderSheet(viewer)
+        val names = listOf(R.id.sheet_spacing, R.id.sheet_auto_speed, R.id.screen_brightness, R.id.adjust_brightness, R.id.adjust_contrast, R.id.adjust_saturation)
+            .map { sheet.view<View>(it).contentDescription }
+        assertEquals(listOf("Page gap", "Auto-scroll speed", "Screen brightness", "Brightness", "Contrast", "Saturation"), names)
     }
 }

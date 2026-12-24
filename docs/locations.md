@@ -188,6 +188,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 - **Backup password (optional)** in the export locks them with a password you type:
     - They restore on any device, once you enter it. A wrong one is told, and restores nothing.
     - **Skip** restores the rest. Shares then ask for their password, and OPDS catalogs for their address, when opened.
+    - Turning the device keeps what you typed, in memory only.
     - Emanata does not keep it. If you forget it, the share passwords and catalog addresses in that file are lost.
 - Without a backup password, the key is derived from the device ID Android gives the app (`ANDROID_ID`):
     - A restore on the same device, even after a reinstall, keeps the passwords and addresses.

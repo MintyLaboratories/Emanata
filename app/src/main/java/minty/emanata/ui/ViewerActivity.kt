@@ -540,6 +540,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     private var sheetDialog: BottomSheetDialog? = null
     private var sheetBrightness: BrightnessControl? = null
 
+    /** Shows the open book's [adjustments] on the sheet. */
+    private var sheetAdjustments: (() -> Unit)? = null
+
     /** True while [syncSheet] sets the sheet's controls, so their listeners stay quiet. */
     private var syncingSheet = false
 
@@ -2235,6 +2238,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (requested == LAST_PAGE) adapter?.landTall(currentItem, atBottom = true)
         prepareStripAhead()
         judgeTall()
+        syncSheet()
 
         // Carrying an auto-scroll run into the next chapter must survive the reload.
         if (keepAutoScroll) {
@@ -2420,6 +2424,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         shownVisits = 0
         tallPages = findTallPages()
         syncAiSizes()
+        // Left open as auto-scroll went on into this book.
+        syncSheet()
     }
 
     /**
@@ -4075,6 +4081,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 reset()
             }
         }
+        sheetAdjustments = ::show
         show()
     }
 
@@ -4542,6 +4549,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
                 sheet = null
                 sheetDialog = null
                 sheetBrightness = null
+                sheetAdjustments = null
             }
             persistAdjustments()
             persistBrightness()
@@ -4721,6 +4729,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             view.findViewById<TextView>(R.id.sheet_spacing_value).text = spacingLabel()
             view.findViewById<Slider>(R.id.sheet_spacing).safeSet(spacingDp.toFloat())
             sheetBrightness?.show(brightness)
+            sheetAdjustments?.invoke()
             view.findViewById<MaterialSwitch>(R.id.sheet_night).isChecked = nightFilter
             view.findViewById<MaterialSwitch>(R.id.sheet_auto_next).isChecked = prefs.autoNext
             view.findViewById<TextView>(R.id.sheet_auto_speed_value).text = autoSpeedLabel()

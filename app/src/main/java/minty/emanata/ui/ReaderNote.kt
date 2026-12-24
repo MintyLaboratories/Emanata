@@ -10,6 +10,7 @@ import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.TextView
 import androidx.annotation.StringRes
+import com.google.android.material.color.MaterialColors
 import minty.emanata.R
 
 /**
@@ -68,6 +69,12 @@ internal class ReaderNote(private val view: View, private val onGone: () -> Unit
         if (!shown) return
         hide()
         onGone()
+    }
+
+    /** The buttons take the accent the reader's theme has now; their own themes were made from the one before. */
+    fun recolor() {
+        val accent = MaterialColors.getColor(view, R.attr.colorReaderAccent)
+        for (i in 0 until buttons.childCount) (buttons.getChildAt(i) as Button).setTextColor(accent)
     }
 
     /** Ends the bar with its reader. */

@@ -232,7 +232,7 @@ The **Page gap** slider sets a margin around each paged page, or the gap between
 - With fullscreen off, the system bars' strips are filled alike: Page colors go on into them, and the theme's image into the navigation bar's. Their icons are dark or white, whichever reads better on the strip; over a gradient or an image, on most of it.
 - The night filter dims it with the page, the strips too. The page filter and the color adjustments change Page colors only.
 - Page colors run across where the room is at the sides, else down. A pair takes its left color from the left page and its right one from the right.
-- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. See-through parts of a page show the plain background color. The status bar keeps the plain background color. An image changed in Settings shows on return; another theme's when the book is opened again.
+- The theme's image lies still behind the pages, placed and as strong as behind the library, so a small one in the middle may hide behind the page. See-through parts of a page show the plain background color. The status bar keeps the plain background color. An image or theme changed in Settings shows on return.
 - The crop screen stays black.
 
 ## Color
@@ -385,6 +385,7 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 **Page actions** (Page ▸ in the menu) share or save the page as an image, crop it, hide it, or rotate the screen.
 
 - Saved pages and crops are PNGs in `Pictures/Emanata`.
+- Without touch, each edge of the crop is a slider: a screen reader steps or sets it, and with a keyboard Tab picks an edge and the arrows move it (with Shift, ten times as far).
 - With two pages on screen, the menu's **Hide this page** asks which one.
 
 ### Page menu
@@ -488,7 +489,7 @@ The reader also has its own [screen brightness](#screen-brightness), orientation
 - size
 - pages, how many are hidden, and whether some may be missing
 - the filename charset of a ZIP or TAR
-- the reading direction, with where it comes from: the book, its embedded data, its folder, detection or the default; and the folder's direction when the book's own overrides it
+- the reading direction, with where it comes from: the book, its embedded data, its folder, detection or the default; and what a direction set for the book or its folder overrides: the strongest of the book's embedded data, its folder's direction and what detection reads from it (slices of one strip, ComicInfo, a cover looked at before, the publisher) that says otherwise
 - every ComicInfo field
 
 ### What is kept

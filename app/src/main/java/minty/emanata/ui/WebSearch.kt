@@ -1,11 +1,8 @@
 package minty.emanata.ui
 
-import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
-import android.net.Uri
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.KeyEvent
@@ -16,9 +13,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
-import androidx.browser.customtabs.CustomTabsIntent
 import androidx.core.content.ContextCompat
 import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -41,15 +36,7 @@ object WebSearch {
      * (stored sites are checked as they are read).
      */
     fun open(context: Context, site: SearchSite, query: String, how: SearchOpen) {
-        val uri = Uri.parse(site.url(query) ?: return)
-        try {
-            when (how) {
-                SearchOpen.OVERLAY -> CustomTabsIntent.Builder().setShowTitle(true).build().launchUrl(context, uri)
-                SearchOpen.BROWSER -> context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE))
-            }
-        } catch (e: ActivityNotFoundException) {
-            Toast.makeText(context, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
-        }
+        WebLinks.open(context, site.url(query) ?: return, over = how == SearchOpen.OVERLAY)
     }
 
     /** True when "Search…" may read the ComicInfo of the book at [path]: always on the device, on a share where the network rules allow other use. */

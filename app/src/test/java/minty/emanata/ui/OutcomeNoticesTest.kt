@@ -86,6 +86,11 @@ class OutcomeNoticesTest {
         assertEquals(context.getString(R.string.upscale_stopped_title), notice.extras.getString(Notification.EXTRA_TITLE))
         val whole = notice.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
         assertTrue(whole, "A.cbz" in whole && "B.cbz" in whole)
+        assertEquals(Notification.VISIBILITY_PRIVATE, notice.visibility)
+        val public = notice.publicVersion.extras
+        assertEquals("File operations", public.getString(Notification.EXTRA_TITLE))
+        assertEquals("An operation has ended", public.getString(Notification.EXTRA_TEXT))
+        assertTrue(public.keySet().none { ".cbz" in public.get(it).toString() })
         assertEquals("goes when tapped, stays until then", Notification.FLAG_AUTO_CANCEL, notice.flags and (Notification.FLAG_AUTO_CANCEL or Notification.FLAG_ONGOING_EVENT))
         assertEquals(ListActivity::class.java.name, shadowOf(notice.contentIntent).savedIntent.component!!.className)
 

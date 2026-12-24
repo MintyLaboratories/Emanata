@@ -412,6 +412,8 @@
     <string name="more_search">Search…</string>
     <string name="search_item_empty">Enter what to search for</string>
     <string name="search_no_browser">No app here opens web pages</string>
+    <!-- After tapping a link that doesn't lead to a web page. -->
+    <string name="link_not_web">Not a web link</string>
     <!-- A book marked Dropped (abandoned, won't read), as its row and Forget missing books say. -->
     <string name="dropped_note">Dropped</string>
     <string name="filter_dropped">Dropped</string>
@@ -807,6 +809,8 @@
     <string name="clash_folder">Replace deletes the folder here with everything in it; the two aren\'t merged</string>
     <!-- A notification channel, and the title of a dialog telling what several operations came to. -->
     <string name="file_work_channel">File operations</string>
+    <!-- A notification on a lock screen that hides private content: no names. Its title is "File operations". -->
+    <string name="file_work_ended">An operation has ended</string>
     <string name="sharing_channel">Sharing</string>
     <string name="sharing_title">Sharing…</string>
     <!-- A notification, while other apps may read shared files. -->
@@ -1406,6 +1410,8 @@
     <string name="direction_update">Update…</string>
     <!-- As direction_info; %3$s: the direction set for the folder. -->
     <string name="direction_info_over">%1$s (%2$s; the folder\'s is %3$s)</string>
+    <!-- As direction_info; %3$s: the reading direction it overrides; %4$s: where that one comes from, a direction_from_… text, as "the cover". -->
+    <string name="direction_info_overriding">%1$s (%2$s, overriding %3$s from %4$s)</string>
     <string name="menu_keep_on">Keep the screen lit</string>
     <!-- A warm tint over the pages. -->
     <string name="menu_night">Night filter</string>
@@ -1652,6 +1658,12 @@
     <string name="crop_title">Crop page</string>
     <string name="crop_save">Save</string>
     <string name="crop_rotate">Rotate</string>
+    <!-- Here and below, for screen readers: the part of the page to keep, and its edges. -->
+    <string name="crop_area">Part to keep</string>
+    <string name="crop_edge_left">Left edge</string>
+    <string name="crop_edge_top">Top edge</string>
+    <string name="crop_edge_right">Right edge</string>
+    <string name="crop_edge_bottom">Bottom edge</string>
     <string name="crop_failed">Couldn\'t save the crop</string>
     <string name="pages_title">Pages</string>
     <string name="error_load">Couldn\'t load the page</string>
@@ -2105,6 +2117,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_models_used">Models take %1$s</string>
     <string name="ai_import">Import a model…</string>
     <string name="ai_import_hint">Your own ncnn model: its .param and .bin files, converted on a computer (with pnnx, for example). Pick both at once, or one after the other.</string>
+    <!-- Below ai_import_hint: a warning. -->
+    <string name="ai_import_trust">Only import models you trust</string>
     <string name="ai_import_pick_param">Now pick its .param file</string>
     <string name="ai_import_pick_bin">Now pick its .bin file</string>
     <string name="ai_import_pick">Pick</string>

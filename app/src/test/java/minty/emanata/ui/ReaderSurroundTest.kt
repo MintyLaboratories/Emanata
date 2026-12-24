@@ -28,7 +28,9 @@ import minty.emanata.theme.BackgroundImage
 import minty.emanata.theme.BackgroundImages
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.ThemeBackground
+import minty.emanata.theme.ThemeDerivation
 import minty.emanata.theme.ThemePresets
+import minty.emanata.theme.ThemeRole
 import minty.emanata.theme.ThemeStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -250,16 +252,22 @@ class ReaderSurroundTest {
     }
 
     @Test
-    fun aChangeOfTheImageShowsOnReturnButNotAnotherThemes() {
+    fun aChangeOfTheImageOrOfTheThemeShowsOnReturn() {
         val viewer = launch()
         val image = viewer.image!!
         val strong = store.background()!!.copy(opacity = 80)
         away { store.setBackground(ThemePresets.INK, strong) }
         assertSame(image, viewer.image)
         assertEquals(strong, image.background)
-        away { store.select(ThemePresets.PUMPKIN) }
-        assertEquals("the reader keeps its theme's colors, and its image", strong, viewer.image!!.background)
-        away { store.setBackground(ThemePresets.INK, null) }
+        away {
+            store.select(ThemePresets.PUMPKIN)
+            LiveTheme.reload(context)
+        }
+        val pumpkin = ThemeDerivation.derive(store.find(ThemePresets.PUMPKIN)!!).light
+        assertEquals(ThemePresets.background(ThemePresets.PUMPKIN), viewer.image!!.background)
+        assertEquals(pumpkin.getValue(ThemeRole.SURFACE), viewer.image!!.base)
+        assertEquals("under see-through pages too", setOf(pumpkin.getValue(ThemeRole.SURFACE)), viewer.backings())
+        away { store.setBackground(ThemePresets.PUMPKIN, null) }
         assertNull(viewer.image)
     }
 

@@ -138,20 +138,20 @@ class FileWorkService : Service() {
         val status = operations.firstOrNull { it.running } ?: operations.firstOrNull { it.waiting }
         val more = operations.count { it.waiting && it.id != status?.id }
         val text = Locales.localized(this)
-        val builder = builder(this, text, status?.kind)
+        val now = FileWork.clock()
+        val fraction = status?.fraction
+        fun showing(line: String?) = builder(this, text, status?.kind)
             .setContentTitle(text.getString(titleOf(status?.kind)))
-            .setContentText(status?.let { textOf(text, it, FileWork.clock()) })
+            .setContentText(line)
             .setSubText(if (more > 0) text.resources.getQuantityString(R.plurals.file_more_waiting, more, more) else null)
+            .setProgress(if (fraction != null) PROGRESS_STEPS else 0, ((fraction ?: 0f) * PROGRESS_STEPS).toInt(), fraction == null)
+        val builder = showing(status?.let { textOf(text, it, now) })
+            // Without the item's name, for a lock screen that hides private content.
+            .setPublicVersion(showing(status?.let { leftOf(text, it, now) }).build())
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
-        val fraction = status?.fraction
-        if (fraction != null) {
-            builder.setProgress(PROGRESS_STEPS, (fraction * PROGRESS_STEPS).toInt(), false)
-        } else {
-            builder.setProgress(0, 0, true)
-        }
         val lasting = status?.kind in LONG_KINDS
         // Several items stop between two.
         if ((lasting || (status?.count ?: 1) > 1) && status?.stoppable == true && status.running) {
@@ -209,7 +209,7 @@ class FileWorkService : Service() {
             else -> R.drawable.ic_content_copy
         }
 
-        /** A silent notification about an operation of [kind], in the language of [text]; tapping it opens the library. */
+        /** A silent notification about an operation of [kind], in the language of [text]; tapping it opens the library. A lock screen that hides private content shows its public version. */
         private fun builder(context: Context, text: Context, kind: FileWork.Kind?): NotificationCompat.Builder {
             // Made again each time: only its name changes, to the app's language.
             context.getSystemService(NotificationManager::class.java)
@@ -219,9 +219,10 @@ class FileWorkService : Service() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
             )
             return NotificationCompat.Builder(context, CHANNEL).setSmallIcon(iconOf(kind)).setContentIntent(open).setSilent(true)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         }
 
-        /** Shows under [tag] what an operation of [kind] came to, until dismissed, tapped or let go ([hideEnded]): [title] and [line], and all of it, [whole], once opened up. */
+        /** Shows under [tag] what an operation of [kind] came to, until dismissed, tapped or let go ([hideEnded]): [title] and [line], and all of it, [whole], once opened up; where private content is hidden, only that one ended. */
         fun showEnded(context: Context, tag: String, kind: FileWork.Kind, title: String, line: String, whole: String) {
             val text = Locales.localized(context)
             val notification = builder(context, text, kind)
@@ -230,6 +231,9 @@ class FileWorkService : Service() {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(whole))
                 .setAutoCancel(true)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setPublicVersion(
+                    builder(context, text, kind).setContentTitle(text.getString(R.string.file_work_channel)).setContentText(text.getString(R.string.file_work_ended)).build()
+                )
                 .build()
             context.getSystemService(NotificationManager::class.java)?.notify(tag, ENDED_ID, notification)
         }

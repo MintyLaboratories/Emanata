@@ -52,9 +52,9 @@ After a restore or Clear library data, a book open under Settings opens again at
     - **Theme's own** brings a built-in's drawing and place back, as does Reset all settings.
     - Text keeps its contrast, whatever the picture: cards let it through only as far as their text still has 4.5:1 against any color, and text on no card (section headers, "Empty folder") gets a veil of the background color by the same rule. The status bar keeps the plain background color. The stronger the opacity, the more opaque both get.
     - Backups include the pictures, up to 16 MB of them.
-  - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. The reader keeps its page and zoom and its colors until the book is opened again.
+  - A change applies at once: the screen shown is made again behind a short fade, the screens behind it before they show again. An open book changes in place, keeping its page and zoom.
   - Themes other than Infinity need Android 11 or later (resource loaders); before that the screen offers Appearance and the background image only.
-- **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way.
+- **Pure black in dark mode** (off by default): with the dark theme, backgrounds turn black. Cards, sheets, dialogs and the library's top bar stay on slightly lighter near-blacks. The reader is black either way; its sheets and dialogs follow at once.
 - **Font:** System, or Narrow (Roboto Condensed), which fits about an eighth more text on a line. Until you pick one, a phone (a screen under 600 dp at its smaller side) shows Narrow and a tablet System; split screen does not change that, folding a foldable may.
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
   - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.
@@ -252,7 +252,7 @@ Metered connections still follow their own settings ([Locations](locations.md#me
 
 ### Importing your own model
 
-**Import a model…** in Models takes your own ncnn model: a `.param` and its `.bin`, converted on a computer, e.g. with pnnx. Nothing is converted on the device.
+**Import a model…** in Models takes your own ncnn model: a `.param` and its `.bin`, converted on a computer, e.g. with pnnx. Nothing is converted on the device. Only import models you trust: the app checks that one runs, not what its files are made to do.
 
 1. The pair is copied into the app, checked as catalog models are and timed on a test page.
 2. It shows what the model makes of three test pictures, before and after, judging nothing. Choose **Continue** or **Discard**.
@@ -418,7 +418,7 @@ Good to know:
 **Search sites** lists the websites you can search for a book. Each site has a name and a URL in which `{q}` stands for what you search for, for example `https://example.com/search?q={q}`.
 
 - The checkbox turns a site on or off. A site that is off stays listed but is not offered when searching.
-- Tap a site to edit or delete it; drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, as in every list with handles); **Add site** adds one at the end.
+- Tap a site to edit or delete it; drag its handle to reorder (a screen reader moves it with the handle's **Move up** and **Move down** actions, a keyboard with Alt or Ctrl and the up and down keys on the focused handle, as in every list with handles); **Add site** adds one at the end.
 - The URL must start with `http://` or `https://` and contain `{q}` after the site's address (in the path or query, so a search never changes the site asked), with no user name before an `@` (in `https://comics.example@other.example/`, the site asked is `other.example`). Names must differ. URLs are read as browsers read them: `[]`, `|`, `^`, braces and international domain names are accepted, except ones a browser would read as a different address (with `ß`, a final `ς`, invisible joiners, or letters newer than Unicode 3.2: type those in their `xn--` form). A stored URL that fails these rules shows in red and is not offered until fixed.
 - **Lists series only** (off for a site you add) is for a site with pages for series but none for single issues or volumes, where a number finds nothing or other titles: [Search…](file-operations.md#search) and [Drop…](library.md#drop) then leave a book's number out. What you type yourself is sent as typed.
 - The search is URL-encoded into `{q}`; spaces become `%20`. Other characters a web address cannot hold are encoded too, and an international domain name is sent in its ASCII form.

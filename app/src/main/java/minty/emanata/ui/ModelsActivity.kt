@@ -2,9 +2,7 @@ package minty.emanata.ui
 
 import android.content.ActivityNotFoundException
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
-import android.net.Uri
 import android.os.Bundle
 import android.text.format.Formatter
 import android.view.View
@@ -479,7 +477,7 @@ class ModelsActivity : ThemedActivity() {
     /** A card of rows per step: its catalog models, then the imported ones ([Models.forStep]). */
     private fun build() {
         val list = findViewById<LinearLayout>(R.id.models_list)
-        val header = list.indexOfChild(findViewById(R.id.models_import_hint)) + 1
+        val header = list.indexOfChild(findViewById(R.id.models_import_trust)) + 1
         while (list.childCount > header) list.removeViewAt(header)
         rows.clear()
         builtFor = UserModels.all
@@ -794,13 +792,7 @@ class ModelsActivity : ThemedActivity() {
         ViewCompat.replaceAccessibilityAction(row, AccessibilityNodeInfoCompat.AccessibilityActionCompat.ACTION_CLICK, label, null)
     }
 
-    private fun open(url: String) {
-        try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
-        }
-    }
+    private fun open(url: String) = WebLinks.open(this, url)
 
     private companion object {
         /** The saved state's ids of the rows showing what is known of their models. */

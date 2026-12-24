@@ -60,6 +60,15 @@
                 android:paddingHorizontal="16dp"
                 android:text="@string/ai_import_hint"
                 android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle" />
+
+            <TextView
+                android:id="@+id/models_import_trust"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:paddingHorizontal="16dp"
+                android:text="@string/ai_import_trust"
+                android:textAppearance="@style/TextAppearance.Emanata.ItemSubtitle" />
         </LinearLayout>
     </ScrollView>
 

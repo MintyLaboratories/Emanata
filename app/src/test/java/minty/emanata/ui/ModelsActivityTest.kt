@@ -77,6 +77,13 @@ class ModelsActivityTest {
         PageTimes.of(context).clear()
     }
 
+    @Test
+    fun theImportSaysToTrustItsModels() {
+        val text = open().findViewById<TextView>(R.id.models_import_trust)
+        assertTrue(text.isShown)
+        assertEquals("Only import models you trust", text.text.toString())
+    }
+
     /** An imported model named [name] at [step], taken in. */
     private fun imported(id: String, name: String, step: AiStep): UserModel {
         val files = store.userFiles(store.staging(id).apply { mkdirs() })

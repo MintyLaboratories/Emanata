@@ -32,6 +32,7 @@ class SharingServiceTest {
         val shown = service.lastForegroundNotification!!
         assertEquals(context.getString(R.string.sharing_title), shown.extras.getCharSequence("android.title").toString())
         assertEquals(context.getString(R.string.sharing_stop), shown.actions.single().title.toString())
+        assertEquals("it names no book", android.app.Notification.VISIBILITY_PUBLIC, shown.visibility)
 
         // Reads keep it going.
         repeat(4) {

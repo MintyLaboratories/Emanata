@@ -6,6 +6,8 @@ import android.os.Build
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
+import minty.emanata.R
+import minty.emanata.data.Prefs
 import minty.emanata.theme.LiveTheme
 import minty.emanata.theme.UiFont
 import java.util.Collections
@@ -17,6 +19,12 @@ abstract class ThemedActivity : AppCompatActivity() {
     var uiFont = UiFont.SYSTEM
         private set
 
+    /** Whether this screen last showed in dark mode. */
+    private var shownDark = false
+
+    /** How often [takeTheme] ran. */
+    private var taken = 0
+
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LiveTheme.attach(newBase))
     }
@@ -25,6 +33,7 @@ abstract class ThemedActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         uiFont = UiFont.of(this)
         uiFont.applyTo(theme)
+        shownDark = LibraryBackground.isDark(this)
         // Before Android 13 the system reads the manifest's label in the device's language, not the app's.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             packageManager.getActivityInfo(componentName, 0).labelRes.let { if (it != 0) setTitle(it) }
@@ -37,11 +46,36 @@ abstract class ThemedActivity : AppCompatActivity() {
         takeFont()
     }
 
-    /** A day/night change handled here lays the app's own theme over this one's again: the font goes back on top. */
+    /** A day/night change handled here lays the app's own theme over this one's again: the font goes back on top, and the views take the mode's colors. */
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         uiFont.applyTo(theme)
+        val dark = LibraryBackground.isDark(this)
+        if (dark != shownDark && PureBlack.keepsThroughModeChange(this)) takeTheme()
+        shownDark = dark
     }
+
+    /**
+     * Takes the colors chosen since this screen was made, and pure black, without making it again:
+     * its theme is built anew over them, and its views told ([onThemeTaken]).
+     */
+    fun takeTheme() {
+        LiveTheme.lay(this)
+        // As the system makes it for a new screen.
+        val fresh = resources.newTheme()
+        fresh.setTo(baseContext.theme)
+        fresh.applyStyle(packageManager.getActivityInfo(componentName, 0).themeResource, true)
+        uiFont.applyTo(fresh)
+        PureBlack.applyTo(fresh, this, Prefs(this))
+        // Color lists kept from before are looked up by the styles laid, the buttons' own over these included.
+        taken++
+        MARKS.forEachIndexed { bit, mark -> if (taken shr bit and 1 == 1) fresh.applyStyle(mark, true) }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) setTheme(fresh) else theme.setTo(fresh)
+        onThemeTaken()
+    }
+
+    /** This screen's theme has new colors; views already there show the old ones until told. */
+    protected open fun onThemeTaken() = Unit
 
     /** Makes this screen again in the font chosen since; one that keeps through a theme change (the reader, crop) takes it when opened next. */
     fun takeFont() {
@@ -69,5 +103,10 @@ abstract class ThemedActivity : AppCompatActivity() {
 
     private companion object {
         val live: MutableSet<ThemedActivity> = Collections.newSetFromMap(WeakHashMap())
+
+        /** Empty styles telling a theme from the last ones a screen had. */
+        val MARKS = listOf(
+            R.style.ThemeOverlay_Emanata_Mark1, R.style.ThemeOverlay_Emanata_Mark2, R.style.ThemeOverlay_Emanata_Mark3, R.style.ThemeOverlay_Emanata_Mark4
+        )
     }
 }

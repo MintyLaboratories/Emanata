@@ -54,7 +54,7 @@ import java.io.File
  * [listRoots]'s, listed again whenever a volume comes or goes ([volumesChanged]). Folders are read
  * in [scope] off the main thread; the dialog shows once the first folder is read,
  * and each later one replaces the list when it is read, a newer move winning over
- * an older one still reading. [forLocation] marks picking a library's location:
+ * an older one still reading. [forLocation] marks picking a root's Location:
  * New then takes a warning color at a volume's root.
  */
 class FolderBrowser(
@@ -277,7 +277,7 @@ class FolderBrowser(
         return root.kind != StorageRoot.Kind.SHARE && dir.absolutePath == root.path
     }
 
-    /** OK and New work on a folder only; New warns at a volume's root when picking a library's location. */
+    /** OK and New work on a folder only; New warns at a volume's root when picking a root's Location. */
     private fun updateButtons() {
         val d = dialog ?: return
         val dir = shown

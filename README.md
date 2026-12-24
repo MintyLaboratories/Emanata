@@ -59,7 +59,7 @@ Emanata is based on [ComicReader](https://github.com/infinity6901/ComicReader) b
 
 - Move, copy, rename, delete and share, on the device and on SMB and WebDAV shares.
 - Compact: make books smaller without changing a pixel.
-- Make compatible: convert pages to formats every reader opens. Some may lose a little quality.
+- Make compatible: convert pages to formats every reader app opens. Some may lose a little quality.
 - Repack CBR, CB7 and CBT as CBZ. Pack folders of images into CBZ.
 - Embed metadata: write direction, thumbnail and spread choices into a book's ComicInfo.xml.
 - Find duplicate and similar books.

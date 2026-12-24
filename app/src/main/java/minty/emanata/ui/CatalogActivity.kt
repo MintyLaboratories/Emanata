@@ -577,7 +577,7 @@ class CatalogActivity : ThemedActivity(), LargeBookWarning.Host, CatalogDialog.H
         fun open(context: Context, path: String, highlight: String? = null) = context.startActivity(intentOf(context, path, highlight))
 
         /**
-         * What follows [link] in the Internet Archive, added as a library. Each is unlike any other by its
+         * What follows [link] in the Internet Archive, added as a location. Each is unlike any other by its
          * data: Android only shows a task again when asked to start what the task began with.
          */
         fun intentOf(context: Context, link: ArchiveLink): Intent =

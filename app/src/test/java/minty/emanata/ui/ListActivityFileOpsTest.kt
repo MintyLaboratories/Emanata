@@ -1473,7 +1473,7 @@ class ListActivityFileOpsTest {
         idle()
         val card = activity.stack.cardView()!!
         assertEquals(
-            context.getString(R.string.op_into, context.resources.getQuantityString(R.plurals.op_copying, 1, 1), "Other"),
+            context.resources.getQuantityString(R.plurals.op_copying_into, 1, 1, "Other"),
             card.findViewById<android.widget.TextView>(R.id.op_title).text.toString()
         )
         val cancel = card.findViewById<View>(R.id.op_cancel)

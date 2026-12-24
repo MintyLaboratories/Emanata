@@ -465,7 +465,7 @@ internal class FileJobs(
         /** Pages made smaller losslessly. */
         COMPACT(FileWork.Kind.COMPACT, SUFFIX_COMPACTED, OutputMarks.Operation.COMPACT, ConvertOp.COMPACT),
 
-        /** Pages in formats few readers open made ones every reader opens. */
+        /** Pages in formats few reader apps open made ones every reader app opens. */
         COMPATIBLE(FileWork.Kind.COMPATIBLE, SUFFIX_COMPATIBLE, OutputMarks.Operation.COMPATIBLE, ConvertOp.COMPATIBLE),
 
         /** Every file copied as it is into a CBZ: a solid archive made quick to open at any page. */

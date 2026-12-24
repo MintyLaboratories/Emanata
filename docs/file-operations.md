@@ -272,7 +272,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### What follows an item
 
-- Favorite folders, folder layouts and libraries' Locations follow a folder moved or renamed.
+- Favorite folders, folder layouts and locations' Locations follow a folder moved or renamed.
 - Favorites, history and bookmarks follow a moved book to its copy, also when a new version of it was left at its source. Where a move could not delete some originals, those of the books it did delete follow.
 - A deleted item's favorites, history and bookmarks go with it, unless an identical copy the app knows of elsewhere keeps them. It knows the copies it made and those in folders it listed, but none on a share removed from the app.
 - So does what is cached for its books (facts, network copy, page sizes, seams, previews, nested archives), unless such a copy keeps them.
@@ -307,7 +307,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 - Names stay but for the extension.
 - When two match, or flat names would change the reading order, those in folders take the folder's name in front (`sub_001.jxl`).
 - Pages take their place in the order in front too, should that not keep the order.
-- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so readers still find it.
+- The ComicInfo.xml keeps its bare name (the one nearest the top when there are several), so reader apps still find it.
 
 ### Other files
 
@@ -322,13 +322,13 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
 
 ### The dialog
 
-- It asks first, warning: "Pixel-perfect and reversible, but older readers may not open JPEG XL pages".
+- It asks first, warning: "Pixel-perfect and reversible, but older reader apps may not open JPEG XL pages".
 - **Skip hidden pages** (off each time) leaves out the pages hidden with Hide this page. That part can't be reversed.
 - **Embed metadata** and **Review…**: see [Embed metadata](#embed-metadata).
 
 ## Make compatible
 
-**Make compatible** converts a comic into formats every reader opens, and reverses Compact losslessly.
+**Make compatible** converts a book's pages to formats every reader app opens, and reverses Compact losslessly.
 
 ### Lossless conversions
 
@@ -371,7 +371,7 @@ The wavelet named in the codestream's main header decides:
 
 ### Lossy conversions
 
-Other pages in formats few readers open become very-high-quality WebP:
+Other pages in formats few reader apps open become very-high-quality WebP:
 
 - lossy JPEG XL, which Compact never makes,
 - other AVIF, layered ones too, as their full image,
@@ -384,7 +384,7 @@ A page of any of these formats over 210 megapixels stays, and is counted and lis
 
 Lossy re-encoding is the one step that changes pixels. The dialog says so, and the message counts those pages:
 
-> Converts the comic into legacy formats every reader opens. This may be lossy if no better way is found, but aims for minimal visible loss. Comics compacted by Emanata convert losslessly.
+> Converts pages to older formats every reader app opens. Where that can't be lossless, quality stays very high. Books compacted by Emanata convert losslessly.
 
 ### Pages left alone
 
@@ -614,7 +614,7 @@ Every Convert dialog (Pack and Pack compacted too, and the reader's Repack offer
 
 Checked, the new file gets a ComicInfo.xml (made when there is none) with:
 - `Manga` for a confirmed reading direction: `YesAndRightToLeft` for right to left; `No` for left to right where it is missing or `Unknown`, `Yes` where it said right to left.
-- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks known between its pages, each page by its new name, bound to a hash of the pages. Those are the checks already made, and those Compact and Make compatible make themselves (below). Other readers ignore it.
+- Emanata's own element, last: the direction (where it came from, and whether it was confirmed), the chosen thumbnail, your spread choices (**First page alone (this book)** too) and the seam checks known between its pages, each page by its new name, bound to a hash of the pages. Those are the checks already made, and those Compact and Make compatible make themselves (below). Other apps ignore it.
 - The pages hash counts images (JPEG 2000 too) and inner archives by name, size and CRC-32. Data written before JPEG 2000 counted (`v="1"`) is still read with its own page set.
 
 Never embedded: bookmarks, history and read state, favorites, hidden pages, color adjustments, model picks and chains, and any other per-book setting. Hidden pages stay pages like the rest unless **Skip hidden pages** leaves them out.
@@ -653,7 +653,7 @@ A reading direction changed in the reader leaves the file as it was. Back in the
 
 How the book is written:
 - The pages are never touched. Only the end of the file is written anew: the ComicInfo.xml, the archive's directory and its comment.
-- An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so readers that read front to back find one ComicInfo.xml.
+- An old ComicInfo.xml at the end is written over. One earlier in the file stays where it is, renamed `ComicInfo.old`, so apps that read front to back find one ComicInfo.xml.
 - Before writing, the bytes about to change are saved in the app's storage. A write that fails puts the book back as it was; one cut off (the app stopped, the battery died) is put back the next time the app starts, or at a later start when the book can't be reached or written then (its card not inserted, say). Until then the book can't be embedded again and its data stays with it as it was.
 - The book keeps its date but for 2 seconds: its time moves on by that each time, so other devices and backups see it changed even at the same size.
 - Its comment's mark gains `Emanata:embed:v1`; a mark that was valid stays valid.
@@ -668,7 +668,7 @@ Everything kept for the book follows it, as for any book written in place below,
 
 ### Emanata's element
 
-The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`), never by its prefix or place. Other readers ignore it.
+The last child of the ComicInfo.xml, found by its namespace (`urn:emanata:meta`), never by its prefix or place. Other apps ignore it.
 
 ```xml
 <em:Emanata xmlns:em="urn:emanata:meta" v="2" pages="9f86d081884c7d65" tool="Emanata 1.0" written="2026-12-10">

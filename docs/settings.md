@@ -308,23 +308,23 @@ Processed pages are kept on disk with the models' full-size output for zooms.
 - The zoom outputs take at most half of it. They are written only for books you have zoomed in, and those nearest each book's bookmark are kept longest.
 - Clear cache clears it.
 
-### Models by reading size
+### Skip small pages
 
-**Models by reading size** (Settings → Image processing, advanced) skips models on pages read too small to gain from them. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left unprocessed.
+**Skip small pages** (Settings → Image processing, advanced) leaves models out on pages shown much smaller than they are, which gain little from them. It is one slider with two handles on a page's [reading size](#reading-size), given as a share of the page's pixel size (its side, of the part left after a crop): 100% is one screen pixel per page pixel. Models run on the page at full size, never reduced; pages over 32 MP are left unprocessed.
 
 | Handle | What it gates | Default | Range |
 |---|---|---|---|
-| Upscale | Upscaling models run on pages read above it | 100% | Never below 50%, where an upscale is always resampled away |
-| Cleanup | Artifact removal and descreen run above it | 50% | Down to Always |
+| Upscale | Upscaling models run above it | 100% | Never below 50%, where an upscale is always resampled away |
+| Clean up | Artifact removal and descreen run above it | 50% | Down to Always |
 
-- The handles may cross. A sentence under the slider says what they do.
-- Descreen follows the cleanup handle, like artifact removal.
+- The handles may cross. A line for each under the slider says what it does.
+- Descreen follows the Clean up handle, like artifact removal.
 - A 3x or 4x upscaler whose result would pass 32 MP runs as its 2x version when that fits, else as *Fallback upscaler for large pages* says (see [How image processing runs](ai-engine.md#output-over-32-mp)).
 - With Keep it simple on, sizes set away from the defaults show in the image processing switch's summary.
 
 #### Reading size
 
-The reading size is the size a page shows at as it fits, unless reaching its printed size takes more than a 1.15x zoom. Then it is that printed size, as a phone is zoomed and a large tablet rarely is.
+The reading size is the size a page shows at as it fits, unless reaching its printed size takes more than a 1.15x zoom. Then it is that printed size, as a phone is zoomed and a large tablet rarely is. The zoom in use does not count.
 
 #### Printed size
 
@@ -409,9 +409,9 @@ Good to know:
 - **Show hidden files** (advanced, off).
 - **Show thumbnails** (on) in lists and grids. Off, icons show.
 - [Suggest repacking solid archives](file-operations.md#solid-archives) (advanced, on).
-- [Thumbnail shape, Thumbnail fit, Crop anchor (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
+- [Thumbnail shape, Thumbnail fit, Keep when cropping (advanced) and Thumbnail spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
-- [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
+- [Sections in Favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 
 ### Search sites
 
@@ -460,7 +460,7 @@ The first calibration's screen also asks:
 
 | Question | Choices | Later |
 |---|---|---|
-| **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#libraries) | Long-press the device in the Locations sheet |
+| **Where are your comics?** | A folder on the device, or a new one: the device's [Location](locations.md#adding-and-naming) | Long-press the device in the Locations sheet |
 | **Model downloads** | Ask before each download (default) / Never ask | Settings → Image processing |
 | **Background network use on metered connections** | None / Limited (default) / Full, and whether to ask before large books and models (on by default; off allows them) | Settings → Network |
 

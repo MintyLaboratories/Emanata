@@ -573,12 +573,12 @@ class Prefs(context: Context) {
         set(v) = put(KEY_HANDED, if (v) HANDED_LEFT else HANDED_RIGHT)
 
     /**
-     * The Location of a library ([StorageRoot], by its [root] path), where it opens when picked:
+     * The Location of a [StorageRoot], by its [root] path, where it opens when picked:
      * one set below it ([setLocationStart]), else the root itself.
      */
     fun locationStart(root: String): String = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null))[root] ?: root
 
-    /** Makes [folder] the Location of the library at [root]; the root itself, null, or a folder elsewhere clears it. */
+    /** Makes [folder] the Location of [root]; the root itself, null, or a folder elsewhere clears it. */
     fun setLocationStart(root: String, folder: String?) {
         val starts = LocationStarts.decode(sp.getString(KEY_LOCATION_STARTS, null)).toMutableMap()
         if (LocationStarts.isBelow(folder, root)) starts[root] = folder!! else starts.remove(root)
@@ -594,7 +594,7 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_DEVICE_NAME, null)?.take(DEVICE_NAME_MAX)?.takeIf { it.isNotBlank() }
         set(v) = put(KEY_DEVICE_NAME, v?.trim()?.takeIf { it.isNotEmpty() })
 
-    /** Re-points the startup folder, the output location, the libraries' Locations and the last folder browsed after [old] moved to [new]. */
+    /** Re-points the startup folder, the output location, the roots' Locations and the last folder browsed after [old] moved to [new]. */
     fun followPath(old: String, new: String) {
         fun moved(p: String?) = p != null && (p == old || p.startsWith("$old/"))
         fun remap(p: String) = new + p.removePrefix(old)
@@ -787,13 +787,13 @@ class Prefs(context: Context) {
     /** The library, by its root path, whose Location is the custom startup location; null when that is a folder ([startupPath]). */
     val startupLibrary: String? get() = sp.getString(KEY_STARTUP_LIBRARY, null)
 
-    /** The folder of the custom startup location: the one picked, or the picked library's Location as it is now. */
+    /** The folder of the custom startup location: the one picked, or the picked root's Location as it is now. */
     val startupPath: String? get() = startupLibrary?.let { locationStart(it) } ?: sp.getString(KEY_STARTUP_PATH, null)
 
     /** Makes [path] the custom startup location. */
     fun setStartupFolder(path: String) = setStartupCustom(path, library = null)
 
-    /** Makes the Location of the library at [root] the custom startup location; it follows when that changes. */
+    /** Makes the Location of [root] the custom startup location; it follows when that changes. */
     fun setStartupLibrary(root: String) = setStartupCustom(path = null, root)
 
     private fun setStartupCustom(path: String?, library: String?) = sp.edit()

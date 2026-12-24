@@ -14,51 +14,51 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** The sentence under the AI size slider, for typical handle positions: reading sizes in percent. */
+/** The lines under the AI size slider, for typical handle positions. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class AiSizeTextTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    private fun sentence(up: Int, clean: Int) =
-        AiSizeText.sentence(context, AiThresholds(up, clean), Color.BLUE, Color.MAGENTA).toString()
+    private fun lines(up: Int, clean: Int) =
+        AiSizeText.lines(context, AiThresholds(up, clean), Color.BLUE, Color.MAGENTA).toString()
 
     @Test
     fun defaults() {
         assertEquals(
-            "Upscale pages with a reading size over 100%. Clean up pages with a reading size over 50%. Clean up covers artifact removal and descreen.",
-            sentence(100, 50)
+            "Upscale above 100%\nClean up above 50% (artifact removal and descreen)",
+            lines(100, 50)
         )
     }
 
     @Test
     fun upscaleAtTheFloorAndCleanupAlways() {
         assertEquals(
-            "Upscale pages with a reading size over 50%. Clean up pages at every size. Clean up covers artifact removal and descreen.",
-            sentence(50, AiThresholds.ALWAYS)
+            "Upscale above 50%\nClean up at every size (artifact removal and descreen)",
+            lines(50, AiThresholds.ALWAYS)
         )
     }
 
     @Test
     fun crossedHandles() {
         assertEquals(
-            "Upscale pages with a reading size over 60%. Clean up pages with a reading size over 150%. Clean up covers artifact removal and descreen.",
-            sentence(60, 150)
+            "Upscale above 60%\nClean up above 150% (artifact removal and descreen)",
+            lines(60, 150)
         )
     }
 
     @Test
     fun theEnds() {
         assertEquals(
-            "Upscale pages with a reading size over 200%. Clean up pages with a reading size over 25%. Clean up covers artifact removal and descreen.",
-            sentence(200, 25)
+            "Upscale above 200%\nClean up above 25% (artifact removal and descreen)",
+            lines(200, 25)
         )
     }
 
     @Test
-    fun eachHandlesClauseInItsColor() {
-        val text = AiSizeText.sentence(context, AiThresholds(), Color.BLUE, Color.MAGENTA) as Spanned
+    fun eachHandlesLineInItsColor() {
+        val text = AiSizeText.lines(context, AiThresholds(), Color.BLUE, Color.MAGENTA) as Spanned
         val spans = text.getSpans(0, text.length, ForegroundColorSpan::class.java).sortedBy { text.getSpanStart(it) }
         assertEquals(listOf(Color.BLUE, Color.MAGENTA), spans.map { it.foregroundColor })
         assertEquals(AiSizeText.upscale(context, AiThresholds()), text.subSequence(text.getSpanStart(spans[0]), text.getSpanEnd(spans[0])).toString())
@@ -74,10 +74,10 @@ class AiSizeTextTest {
     @Test
     fun changedNamesOnlyTheHandlesOffTheirDefaults() {
         assertNull(AiSizeText.changed(context, AiThresholds()))
-        assertEquals("Models by reading size: Upscale pages with a reading size over 60%.", AiSizeText.changed(context, AiThresholds(60, 50)))
-        assertEquals("Models by reading size: Clean up pages at every size.", AiSizeText.changed(context, AiThresholds(100, AiThresholds.ALWAYS)))
+        assertEquals("Skip small pages: Upscale above 60%", AiSizeText.changed(context, AiThresholds(60, 50)))
+        assertEquals("Skip small pages: Clean up at every size (artifact removal and descreen)", AiSizeText.changed(context, AiThresholds(100, AiThresholds.ALWAYS)))
         assertEquals(
-            "Models by reading size: Upscale pages with a reading size over 200%. Clean up pages with a reading size over 25%.",
+            "Skip small pages: Upscale above 200% · Clean up above 25% (artifact removal and descreen)",
             AiSizeText.changed(context, AiThresholds(200, 25))
         )
     }

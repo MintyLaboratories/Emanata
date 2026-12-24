@@ -6,7 +6,7 @@ import java.util.Locale
 
 /**
  * Emanata's own data about a book, embedded in its ComicInfo.xml as one namespaced element
- * ([xml]) that other readers ignore. Pages are named by entry name, never by index. [pages] binds
+ * ([xml]) that other apps ignore. Pages are named by entry name, never by index. [pages] binds
  * it to the book's pages ([PagesHash], version [version]); [sizes] gives the byte size of each
  * page it names, so what still holds can be told once the pages changed.
  */

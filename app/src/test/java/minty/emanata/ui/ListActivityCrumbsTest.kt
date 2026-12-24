@@ -261,7 +261,7 @@ class ListActivityCrumbsTest {
         val list = ShadowDialog.getLatestDialog().findViewById<LinearLayout>(R.id.locations_list)
         val scroll = list.parent as View
         idleUntil("the sheet laid out") { scroll.height > 0 }
-        // Each drive and "Add library…" at its full height, reached by scrolling.
+        // Each drive and "Add location…" at its full height, reached by scrolling.
         val rows = (0 until list.childCount).map { list.getChildAt(it) }
         assertEquals(7, rows.size)
         assertTrue(rows.map { it.height }.toString(), rows.all { it.height >= it.minimumHeight && it.height > 0 })

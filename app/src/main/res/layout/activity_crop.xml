@@ -9,8 +9,11 @@
         android:id="@+id/crop_toolbar"
         android:layout_width="match_parent"
         android:layout_height="?attr/actionBarSize"
+        android:theme="@style/ThemeOverlay.Emanata.Reader"
         app:navigationIcon="@drawable/ic_back"
-        app:title="@string/crop_title" />
+        app:navigationIconTint="?attr/colorOnReader"
+        app:title="@string/crop_title"
+        app:titleTextColor="?attr/colorOnReader" />
 
     <minty.emanata.ui.CropView
         android:id="@+id/crop_view"
@@ -31,7 +34,8 @@
             style="@style/Widget.Material3.Button.TextButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/crop_rotate" />
+            android:text="@string/crop_rotate"
+            android:textColor="?attr/colorReaderAccent" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/crop_save"

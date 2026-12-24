@@ -31,7 +31,7 @@
     <string name="menu_search">Search</string>
     <string name="menu_sort">Sort</string>
     <string name="menu_filter">Filter</string>
-    <string name="menu_sort_filter">Sort &amp; Filter</string>
+    <string name="menu_sort_filter">Sort &amp; filter</string>
     <!-- On a chip, while a filter hides part of the list. -->
     <string name="filtered">Filtered</string>
     <string name="filter_clear">Clear filter</string>
@@ -50,7 +50,7 @@
     <!-- Books not opened yet; then books begun, and books read to the end. -->
     <string name="filter_unread">Unread</string>
     <string name="filter_in_progress">In progress</string>
-    <string name="filter_finished">Finished</string>
+    <string name="filter_finished">Read</string>
     <string name="filter_length">Length (pages)</string>
     <!-- The least and the most pages of a book, as "From 10 To 50". Two fields side by side: short words. -->
     <string name="filter_from">From</string>
@@ -193,7 +193,7 @@
     <string name="catalog_not_allowed_named">%1$s doesn\'t allow this for your user</string>
     <string name="catalog_address_lost">Address to be entered again</string>
     <string name="catalog_address_lost_named">The address of %1$s has to be entered again</string>
-    <string name="catalog_facets">Sort and filter…</string>
+    <string name="catalog_facets">Sort &amp; filter…</string>
     <!-- One way to sort or filter a list. %1$s: what it is of, as "Genre"; %2$s: its name. -->
     <string name="catalog_facet">%1$s: %2$s</string>
     <!-- %1$s: the way to sort or filter; %2$s: how many items it leaves. -->
@@ -296,7 +296,7 @@
     <string name="grid_size_auto">Auto</string>
     <!-- Stands for Auto in the small cells of the grid size picker: one letter. -->
     <string name="grid_size_auto_mark">A</string>
-    <string name="detail_display">Detail display</string>
+    <string name="detail_display">Details</string>
     <string name="detail_hidden">Hidden</string>
     <!-- How much a list or cell tells of a book. Three buttons side by side: short words. -->
     <string name="detail_comfortable">Comfortable</string>
@@ -313,7 +313,7 @@
     <string name="cover_shape_book" translatable="false">2:3</string>
     <string name="cover_shape_wide" translatable="false">3:4</string>
     <string name="cover_shape_cell">Cell shape</string>
-    <string name="pref_thumb_fit">Thumbnail fit</string>
+    <string name="pref_thumb_fit">Cover fit</string>
     <string name="thumb_fit_fill">Fill</string>
     <string name="thumb_fit_fit">Fit</string>
     <string name="thumb_fit_auto">Auto</string>
@@ -518,10 +518,10 @@
     </plurals>
     <!-- %2$s: the size of one copy. -->
     <plurals name="dupe_group">
-        <item quantity="one">%1$d identical copy · %2$s</item>
-        <item quantity="other">%1$d identical copies · %2$s each</item>
+        <item quantity="one">%1$d exact copy · %2$s</item>
+        <item quantity="other">%1$d exact copies · %2$s each</item>
     </plurals>
-    <string name="dupes_identical">Bit-identical copies (SHA-256 verified)</string>
+    <string name="dupes_identical">Exact copies (SHA-256 verified)</string>
     <string name="dupes_checking">Checking for exact copies…</string>
     <!-- %1$d: files checked; %2$d: all of them, which picks the form. -->
     <plurals name="dupes_progress">
@@ -673,7 +673,7 @@
     <string name="view_ring_on">On</string>
     <string name="view_ring_off">Off</string>
     <string name="view_ring_sort_more">More sort options</string>
-    <!-- Said by accessibility services. %1$s: an action, as "Title lines"; %2$s: its value now. -->
+    <!-- Said by accessibility services. %1$s: an action, as "Title display"; %2$s: its value now. -->
     <string name="view_ring_item">%1$s: %2$s</string>
     <string name="view_ring_grid" translatable="false">%1$d × %2$d</string>
     <plurals name="view_ring_columns">
@@ -685,7 +685,7 @@
     <!-- TalkBack state of a ring action at its end, whose tap changes nothing. -->
     <string name="view_ring_at_end">At its end</string>
     <string name="view_ring_grid_short" translatable="false">%1$d×%2$d</string>
-    <string name="view_ring_title_lines">Title lines</string>
+    <string name="view_ring_title_lines">Title display</string>
     <!-- Short forms, used where a ring label's full value does not fit. -->
     <string name="density_extra_large_short">XL</string>
     <string name="detail_comfortable_short">Comfy</string>
@@ -2199,7 +2199,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="pref_fling_desc">Zoomed pages keep gliding after a flick</string>
 
     <string name="pref_show_hidden">Show hidden files</string>
-    <string name="pref_thumbs">Show page thumbnails</string>
+    <string name="pref_thumbs">Show covers</string>
     <string name="pref_suggest_repack">Suggest repacking solid archives</string>
     <string name="pref_suggest_repack_desc">Solid RAR and 7z archives are slow to jump around in. When one opens, offer to repack it as CBZ.</string>
     <string name="view_browse">Browse view</string>
@@ -2292,7 +2292,7 @@ Built into the app; nothing to download. %2$s</string>
     <string name="restore_done">Backup restored</string>
     <string name="restore_failed">That file isn\'t an Emanata backup</string>
     <string name="restore_confirm">Replace your favorites, history, bookmarks and settings with this backup? Its network shares are added.</string>
-    <string name="pref_clear_history">Clear reading history</string>
+    <string name="pref_clear_history">Clear all history</string>
     <string name="pref_clear_bookmarks">Clear all bookmarks</string>
     <string name="pref_clear_favorites">Clear all favorites</string>
     <string name="pref_clear_cache">Clear cache</string>
@@ -2311,7 +2311,7 @@ Built into the app; nothing to download. %2$s</string>
 
     <!-- Confirmations of Clear / Reset actions: what goes, and what stays. -->
     <string name="reset">Reset</string>
-    <string name="confirm_clear_history_title">Clear reading history?</string>
+    <string name="confirm_clear_history_title">Clear all history?</string>
     <string name="confirm_clear_history_msg">Removes every book from History, with the page it was left on. Favorites, bookmarks and read marks stay.</string>
     <string name="confirm_clear_bookmarks_title">Clear all bookmarks?</string>
     <string name="confirm_clear_bookmarks_msg">Removes every bookmark in every book</string>

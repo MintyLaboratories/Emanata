@@ -11,7 +11,7 @@ enum class RingOption(val key: String) {
     /** Fewer grid columns (and rows, when set), or a larger list density. */
     LARGER("larger"),
 
-    /** Detail display: Hidden, Comfortable, Dense in turn. */
+    /** Details: Hidden, Comfortable, Dense in turn. */
     DETAIL("detail"),
 
     /** The first sort level's direction. */
@@ -73,7 +73,7 @@ data class RingOptions(val order: List<RingOption>, val shown: Set<RingOption>) 
 
         /**
          * Smaller, Larger, Details, Sort, Folders first (Browse) and Sections (Favorites)
-         * shown; Layout, which the button itself toggles, and Title lines hidden.
+         * shown; Layout, which the button itself toggles, and Title display hidden.
          */
         val DEFAULT = RingOptions(
             listOf(

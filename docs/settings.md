@@ -399,9 +399,9 @@ Good to know:
 - [Startup tab, Startup location and Resume reading at startup](library.md#startup-and-resuming).
 - **Output location** (advanced): where converted books go that can't go beside their original ([details](locations.md#output-location)).
 - **Show hidden files** (off).
-- **Show page thumbnails** (on): covers in lists and grids. Off, icons show.
+- **Show covers** (on) in lists and grids. Off, icons show.
 - [Suggest repacking solid archives](file-operations.md#solid-archives).
-- [Cover shape, Thumbnail fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
+- [Cover shape, Cover fit, Crop anchor and Cover spacing](library.md#shape-fit-and-spacing).
 - **Browse**, **Favorites**, **History** and **Bookmarks view**: each tab's [view options](library.md#view-options).
 - [Group favorites](library.md#favorites) and [Pinch to peek](library.md#peek).
 
@@ -494,7 +494,7 @@ Every Clear or Reset asks first, Clear reading statistics included.
 | **Clear cache** | Covers, page previews, page sizes, seams and pages seen, book facts, the Book ID index, network copies, share listings, nested archives, the finished pages of an upscale that was stopped and work files of conversions the app was stopped in | Shows the space the cache takes. All are made again as needed. The Book ID index keeps where it found books the library keeps data for. |
 | **Clear library data** | Everything kept about your books and folders, and shared-book links, but not reading statistics | Offers Export first and clears only once "Delete them for good" is ticked. |
 | **Clear all favorites** | Favorites | |
-| **Clear reading history** | History, with the page each book was left on | |
+| **Clear all history** | History, with the page each book was left on | |
 | **Clear all bookmarks** | Every bookmark in every book | |
 | **Reset all settings** | Settings | Books' own adjustments, reading progress and your own themes stay. |
 

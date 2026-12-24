@@ -244,7 +244,7 @@ OPDS is the format many comic and book servers (Komga, Kavita, Ubooquity, Codex,
 Browsing goes by the catalog's own lists.
 
 - Search asks the catalog, where it has a search. A list of books that fits on one page is filtered by title instead.
-- **Sort and filter** in the toolbar shows a list's other orders and parts, where the catalog offers any.
+- **Sort & filter** in the toolbar shows a list's other orders and parts, where the catalog offers any.
 - Books only sold or lent, and books of kinds the app does not open (EPUB), are left out. Pages of a list with nothing else new are passed over, five at a time; then **Keep looking** goes on.
 
 | Book | How it is read |

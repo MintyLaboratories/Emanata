@@ -32,7 +32,7 @@ class ViewRingTest {
         val three = RingOptions.DEFAULT.moved(3, 0).with(RingOption.LARGER, false)
         assertEquals(listOf(RingOption.SORT, RingOption.SMALLER, RingOption.DETAIL), ViewRing.options(Prefs.TAB_HISTORY, three))
         assertEquals(listOf(RingOption.SORT, RingOption.SMALLER, RingOption.DETAIL, RingOption.FOLDERS_FIRST), ViewRing.options(Prefs.TAB_BROWSE, three))
-        // Six in Browse and in Favorites with Layout and Title lines: each tab's own counts there only.
+        // Six in Browse and in Favorites with Layout and Title display: each tab's own counts there only.
         val six = RingOptions.DEFAULT.with(RingOption.DETAIL, false).with(RingOption.LAYOUT, true).with(RingOption.TITLE_LINES, true)
         assertEquals(7, six.visible.size)
         for (tab in listOf(Prefs.TAB_BROWSE, Prefs.TAB_FAVORITES)) assertEquals(tab, 6, ViewRing.options(tab, six).size)

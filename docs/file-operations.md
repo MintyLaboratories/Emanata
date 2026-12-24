@@ -110,7 +110,7 @@ A long press on the grid/list button fans round buttons on a quarter arc, from t
 | Folders first | | By default, Browse only |
 | Sections | | By default, Favorites only |
 | Layout | Grid or list | On request |
-| Title lines | Each title display in turn | On request |
+| Title display | Each choice in turn | On request |
 
 Settings → **View ring options** picks them and their order, 3 to 6 in each tab. Folders first and Sections count only in their own tab.
 

@@ -121,7 +121,7 @@ class ListActivityNarrowTest {
         val menu = library(phones[0]).toolbar().menu
         assertFalse(menu.findItem(R.id.menu_sort).isVisible)
         assertFalse(menu.findItem(R.id.menu_filter).isVisible)
-        assertEquals("Sort & Filter", menu.findItem(R.id.menu_bar_sort_filter).title.toString())
+        assertEquals("Sort & filter", menu.findItem(R.id.menu_bar_sort_filter).title.toString())
     }
 
     @Test

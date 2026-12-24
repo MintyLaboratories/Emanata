@@ -16,7 +16,7 @@ Browse local storage by folder, in list and grid layouts. The theme's [backgroun
 
 - The buttons are Sort, Filter, Favorite (☆/★ for the folder browsed) and Search. The others step aside while searching.
 - Settings → **Toolbar buttons** shows, hides and reorders them (checkboxes and drag handles). A hidden one stays in the menu; a hidden Search is the menu's first item and opens the same search field.
-- Where the toolbar would leave a title under about 18 letters, as on a phone held upright, Sort and Filter share one **Sort & Filter** button. It opens both in one popup, a page each.
+- Where the toolbar would leave a title under about 18 letters, as on a phone held upright, Sort and Filter share one **Sort & filter** button. It opens both in one popup, a page each.
 
 ### Recent row
 
@@ -116,9 +116,9 @@ Values found in the background:
 - On a phone, a word too long for its line breaks after `_` or `-`, before a capital or number, or before the extension, else with a hyphen.
 - **Shorten repeated prefixes** (on by default) leaves out the series name all items of a Set share: `Lumen - 001.cbz` shows as `001.cbz`.
 
-### Detail display
+### Details
 
-**Detail display** is set per tab.
+**Details** are set per tab.
 
 | Option | Behavior |
 |---|---|
@@ -147,7 +147,7 @@ Where the size and the pages do not both fit a phone's grid cell, the pages shor
 | Setting | Options |
 |---|---|
 | **Cover shape** | 2:3 (default), 3:4 or the cell's own shape |
-| **Thumbnail fit** | Fill, Fit or Auto (default) |
+| **Cover fit** | Fill, Fit or Auto (default) |
 | **Crop anchor** | Top (default) or center |
 | **Cover spacing** | 0–32 dp, default 8 (Settings) |
 
@@ -272,7 +272,7 @@ The library's tools: the duplicate file finder, a **largest files** list, readin
 
 ### Duplicate file finder
 
-The **duplicate file finder** lists bit-identical copies, SHA-256 verified.
+The **duplicate file finder** lists exact copies, SHA-256 verified.
 
 - Each is shown as one cover with every place a copy is.
 - **Keep one of each** selects all copies but the first. It never selects images: folders of images that are chapters share blank and credits pages, and each needs its own.

@@ -1,5 +1,7 @@
 package minty.emanata.data
 
+import minty.emanata.net.RemoteFile
+import minty.emanata.net.RemoteStat
 import minty.emanata.net.Remotes
 import minty.emanata.util.Formats
 import minty.emanata.util.HiddenNames
@@ -23,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * files hashed): loose images, books in hidden folders or outside every location, and books
  * whose size is not known. A book found anywhere reachable notes where ([Library.seenAll]);
  * one last seen in a location that cannot be reached now (a share offline, storage not
- * mounted, a listing that failed, the device and its drives while the app may not see their
+ * mounted, a listing that failed, one that went away meanwhile, the device and its drives while the app may not see their
  * files, [seesFiles]) is left be, the location named in [Result.skipped].
  * Blocking; stops, returning null, once [alive] turns false.
  */
@@ -44,8 +46,8 @@ class MissingBooks(
      */
     data class Progress(val location: String, val folders: Int, val books: Int, val checked: Int = 0, val checking: Int = 0)
 
-    /** Why a book is listed: [GONE] from where it was last seen, a [CHANGED] file there now, or no place known ([UNKNOWN]). */
-    enum class Why { GONE, CHANGED, UNKNOWN }
+    /** Why a book is listed: [GONE] from where it was last seen, a [CHANGED] file there now, maybe one found elsewhere that could not be read ([UNREAD]), or no place known ([UNKNOWN]). */
+    enum class Why { GONE, CHANGED, UNREAD, UNKNOWN }
 
     /** A book kept for, found nowhere: its [id], where it was last [seen] (null when not known), what is [kept] for it, [why]. */
     data class Missing(val id: BookId, val seen: Library.Seen?, val kept: Library.Kept, val why: Why = Why.GONE)
@@ -126,6 +128,9 @@ class MissingBooks(
             progress(Progress("", folders, books, checked, checking))
         }
         val changed = HashSet<BookId>()
+        // The locations that went away since they were walked, and the sizes of files that could not be read.
+        val lost = HashSet<String>()
+        val unread = HashSet<Long>()
 
         if (checking > 0) {
             step(0)
@@ -135,8 +140,11 @@ class MissingBooks(
                 for ((i, f) in there.withIndex()) {
                     val at = await(f) ?: return null
                     val id = atSeen[i]
-                    if (at is AtPath && at.id == id) foundAt[id] = seen.getValue(id).path
-                    else if (at !is AtPath || at.present) changed += id
+                    when {
+                        at !is AtPath -> lost += seen.getValue(id).location
+                        at.id == id -> foundAt[id] = seen.getValue(id).path
+                        at.present -> changed += id
+                    }
                     step()
                 }
                 val left = sizesLeft()
@@ -146,7 +154,9 @@ class MissingBooks(
                 val ids = files.map { e -> pool.submit(Callable { if (all.get()) null else BookIds.find(Remotes.file(e.path)) }) }
                 for ((i, f) in ids.withIndex()) {
                     val id = await(f) ?: return null
-                    if (id is BookId && id in wanted && id !in foundAt) {
+                    if (id !is BookId) {
+                        unread += files[i].size
+                    } else if (id in wanted && id !in foundAt) {
                         foundAt[id] = files[i].path
                         if (foundAt.keys.containsAll(wanted)) all.set(true)
                     }
@@ -156,6 +166,8 @@ class MissingBooks(
                 pool.shutdownNow()
             }
         }
+        failed += locations.filter { it.key in lost }
+        failedKeys += lost
 
         library.seenAll(foundAt.filter { (id, path) -> seen[id]?.path != path }.map { (id, path) -> BookRef(id, path) })
 
@@ -172,7 +184,12 @@ class MissingBooks(
                 skippedNames += locations.firstOrNull { it.key == s.location }?.name ?: s.location.removePrefix(BookLocation.VOLUME_PREFIX)
                 continue
             }
-            missing += Missing(id, s, kept.getValue(id), if (id in changed) Why.CHANGED else Why.GONE)
+            val why = when {
+                id in changed -> Why.CHANGED
+                sizes[id]?.let { it in unread } == true -> Why.UNREAD
+                else -> Why.GONE
+            }
+            missing += Missing(id, s, kept.getValue(id), why)
         }
         missing.sortWith(compareBy({ it.seen == null }, { it.seen?.path?.lowercase() }))
         return Result(missing, skippedNames.toList(), foundAt.size, bare)
@@ -199,12 +216,18 @@ class MissingBooks(
     private fun isRemovedShare(key: String): Boolean =
         key.startsWith(BookLocation.SHARE_PREFIX) && Remotes.share(key.removePrefix(BookLocation.SHARE_PREFIX)) == null
 
-    /** What is at [path]: whether a file is, and its ID when it can be read. */
+    /** What is at [path]: whether a file is, and its ID when it can be read. Throws when its share does not tell, or its drive is away. */
     private fun atPath(path: String): AtPath {
         val file = Remotes.file(path)
-        if (!file.isFile) return AtPath(false, null)
-        return AtPath(true, BookIds.find(file))
+        val there = if (file is RemoteFile && !Remotes.isOrphan(path)) asked(file)?.isDirectory == false else file.isFile
+        if (there) return AtPath(true, BookIds.find(file))
+        BookLocation.volumeRoot(path)?.let { if (File(it).list() == null) throw IOException("Not mounted: $it") }
+        return AtPath(false, null)
     }
+
+    /** The stat of [file] as its folder was last listed with it, else asked for now; null when nothing is there. */
+    private fun asked(file: RemoteFile): RemoteStat? =
+        Remotes.cachedStat(file.path)?.takeIf { file.name in Remotes.cachedNames(file.path.substringBeforeLast('/')).orEmpty() } ?: file.fresh()
 
     /**
      * Every archive and PDF below [location]'s root, its folders listed [lanes] at a time, level

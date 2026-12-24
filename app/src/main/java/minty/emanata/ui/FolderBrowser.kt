@@ -351,7 +351,7 @@ class FolderBrowser(
         newFolderDialog = AlertDialog.Builder(context)
             .setTitle(R.string.menu_new_folder)
             .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
+            .setPositiveButton(R.string.ok) { _, _ -> makeFolder(dir, input.text.toString().trim()) }
             .setNegativeButton(R.string.cancel, null)
             .showTyping(input)
     }
@@ -399,7 +399,7 @@ class FolderBrowser(
     private fun create(): AlertDialog {
         val d = AlertDialog.Builder(context)
             .setView(view)
-            .setPositiveButton(android.R.string.ok) { _, _ -> shown?.let { onPick(it.absolutePath) } }
+            .setPositiveButton(R.string.ok) { _, _ -> shown?.let { onPick(it.absolutePath) } }
             .setNegativeButton(R.string.cancel, null)
             .setNeutralButton(R.string.picker_new, null)
             .create()

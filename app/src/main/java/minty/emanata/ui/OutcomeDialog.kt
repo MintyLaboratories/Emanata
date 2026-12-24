@@ -6,6 +6,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentActivity
+import minty.emanata.R
 
 /** Tells what a file operation came to until OK is tapped; kept across a rotation, as the outcome is told only once. */
 class OutcomeDialog : DialogFragment() {
@@ -15,7 +16,7 @@ class OutcomeDialog : DialogFragment() {
             AlertDialog.Builder(requireContext())
                 .setTitle(args.getString(ARG_TITLE))
                 .setMessage(args.getString(ARG_TEXT))
-                .setPositiveButton(android.R.string.ok, null)
+                .setPositiveButton(R.string.ok, null)
                 .create()
         )
     }

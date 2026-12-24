@@ -295,7 +295,7 @@ class LocationSheet : BottomSheetDialogFragment() {
         AlertDialog.Builder(context)
             .setTitle(R.string.menu_rename)
             .setView(container)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
+            .setPositiveButton(R.string.ok) { _, _ ->
                 prefs.deviceName = input.text.toString()
                 host?.onSharesChanged()
             }

@@ -989,6 +989,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         val path = file?.absolutePath ?: return
         val gone = StorageRoot.removed(path, bookRoots, now) ?: return
         if (isFinishing) return
+        flushStats()
         saveHistory()
         openJob?.cancel()
         closeSource()

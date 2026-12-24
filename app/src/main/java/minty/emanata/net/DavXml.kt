@@ -33,8 +33,8 @@ object DavXml {
         val quotaUsed: Long = -1
     )
 
-    /** The resources a multi-status document lists, leaving out ones answered with an error status, which [unread] hears. One with a document type fails. */
-    fun parse(input: InputStream, unread: (status: Int) -> Unit = {}): List<Entry> {
+    /** The resources a multi-status document lists, leaving out ones answered with an error status, whose href and status [unread] hears. One with a document type fails. */
+    fun parse(input: InputStream, unread: (href: String, status: Int) -> Unit = { _, _ -> }): List<Entry> {
         val handler = Handler(unread)
         Sax.parse(InputSource(input), handler, namespaces = true)
         return handler.entries
@@ -53,7 +53,7 @@ object DavXml {
     /** The code of an HTTP status line saying other than 2xx; null for one saying that, or none at all. */
     private fun error(status: String?): Int? = status?.trim()?.split(' ')?.getOrNull(1)?.toIntOrNull()?.takeIf { it !in 200..299 }
 
-    private class Handler(private val unread: (status: Int) -> Unit) : DefaultHandler() {
+    private class Handler(private val unread: (href: String, status: Int) -> Unit) : DefaultHandler() {
         val entries = ArrayList<Entry>()
 
         private val text = StringBuilder()
@@ -137,7 +137,7 @@ object DavXml {
                 "response" -> {
                     val h = href
                     val error = error(responseStatus)
-                    if (error != null) unread(error)
+                    if (error != null) unread(h.orEmpty(), error)
                     else if (h != null) entries += Entry(h, collection, size, modified, created, quotaAvailable, quotaUsed)
                 }
             }

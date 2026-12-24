@@ -13,6 +13,9 @@ interface RemoteFs : Closeable {
     /** The entries of folder [path], without `.` and `..`. */
     fun list(path: String): List<RemoteStat>
 
+    /** [list], where [unread] hears the name of each entry left out because the server lists it without telling what it is. */
+    fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> = list(path)
+
     /** What [path] is; null when nothing is there. */
     fun stat(path: String): RemoteStat?
 

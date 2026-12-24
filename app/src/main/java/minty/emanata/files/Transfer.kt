@@ -21,7 +21,8 @@ import java.util.concurrent.CancellationException
  * as what it would replace is set aside is that item, and both stay as they were; a folder
  * found to hold its own copy under way fails.
  * Links (symbolic links, junctions) are left out: what they point to may be anywhere,
- * even around the folder itself. [progress] hears bytes done of the total, reading back
+ * even around the folder itself. A folder holding anything its share lists without telling what it is
+ * fails before anything is made. [progress] hears bytes done of the total, reading back
  * included; [alive] going false cancels at the next piece.
  */
 class Transfer(
@@ -99,7 +100,7 @@ class Transfer(
             stoppable(true)
         }
 
-        total = bytesOf(from, source, node) { path ->
+        total = bytesOf(from, source, node, whole = true) { path ->
             checkAlive()
             // Those inside a folder too: known before anything is copied.
             if (path != source) to.checkName(child(target, nameOf(path)))
@@ -298,7 +299,7 @@ class Transfer(
         }
         to.mkdir(target)
         copied[source] = node
-        val inside = from.list(source)
+        val inside = from.listWhole(source)
         // It would be copied into itself without end.
         if (inside.any { it.name == copy }) throw FileProblem(FileProblem.Kind.INTO_ITSELF, nameOf(source))
         for (c in inside.sortedBy { it.name }) copyTree(from, child(source, c.name), c, to, child(target, c.name), verify)
@@ -414,12 +415,13 @@ class Transfer(
         /**
          * The bytes a transfer of [node] at [path] in [space] copies: its files', links left out, one
          * whose size is not known as [unsized] tells of its path; [each] hears the path of every item copied.
+         * With [whole], fails for a folder that cannot be copied whole ([FileSpace.listWhole]).
          */
-        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, each: (String) -> Unit = {}): Long {
+        fun bytesOf(space: FileSpace, path: String, node: Node, unsized: (String) -> Long = { 0 }, whole: Boolean = false, each: (String) -> Unit = {}): Long {
             if (space.isLink(path, node)) return 0
             each(path)
             if (!node.isDirectory) return if (node.size >= 0) node.size else unsized(path)
-            return space.list(path).sumOf { bytesOf(space, child(path, it.name), it, unsized, each) }
+            return (if (whole) space.listWhole(path) else space.list(path)).sumOf { bytesOf(space, child(path, it.name), it, unsized, whole, each) }
         }
 
         /** How old a side name is before [sweep] takes it for left behind: another device may be at work. */

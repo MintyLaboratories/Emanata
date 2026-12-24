@@ -77,10 +77,12 @@ class DavFs(
 
     override fun list(path: String): List<RemoteStat> = list(path) {}
 
-    /** The entries of folder [path], but for those the server tells nothing of: [unread] hears the status of each. */
-    private fun list(path: String, unread: (status: Int) -> Unit): List<RemoteStat> {
+    /** What the server says is gone ([GONE]) is not told of; a listing it cut short is, by the folder's own name. */
+    override fun list(path: String, unread: (name: String) -> Unit): List<RemoteStat> {
         val url = urlOf(path, folder = true)
-        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path, unread)
+        val entries = propfind(url, depth = 1, body = DavXml.PROPS, path = path) { href, status ->
+            if (status !in GONE) unread(hrefSegments(href).lastOrNull() ?: share.name)
+        }
         val base = segmentsOf(url)
         val self = entries.indexOfFirst { hrefSegments(it.href) == base }.takeIf { it >= 0 } ?: 0
         return entries.withIndex().mapNotNull { (i, e) ->
@@ -211,7 +213,7 @@ class DavFs(
         val folder = isFolder(path)
         if (folder) {
             var more = false
-            val listed = list(path) { status -> if (status !in GONE) more = true }
+            val listed = list(path) { more = true }
             if (more || listed.isNotEmpty()) throw IOException("Not empty: $path")
         }
         change(request(urlOf(path, folder)).delete(), path, 200, 204)
@@ -284,7 +286,7 @@ class DavFs(
     private fun statOf(name: String, e: DavXml.Entry) =
         RemoteStat(name, e.isCollection, if (e.isCollection) 0 else e.size, e.modified, e.created)
 
-    private fun propfind(url: HttpUrl, depth: Int, body: String, path: String, unread: (status: Int) -> Unit = {}): List<DavXml.Entry> {
+    private fun propfind(url: HttpUrl, depth: Int, body: String, path: String, unread: (href: String, status: Int) -> Unit = { _, _ -> }): List<DavXml.Entry> {
         val request = request(url)
             .method("PROPFIND", body.toRequestBody(XML))
             .header("Depth", depth.toString())

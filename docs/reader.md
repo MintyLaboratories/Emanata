@@ -377,6 +377,7 @@ One-page files (a loose image, or a one-page archive) read as pictures of their 
 **Page actions** (Page ▸ in the menu) share or save the page as an image, crop it, hide it, or rotate the screen.
 
 - Saved pages and crops are PNGs in `Pictures/Emanata`.
+- Without touch, each edge of the crop is a slider: a screen reader steps or sets it, and with a keyboard Tab picks an edge and the arrows move it (with Shift, ten times as far).
 - With two pages on screen, the menu's **Hide this page** asks which one.
 
 ### Page menu

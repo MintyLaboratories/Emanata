@@ -1620,6 +1620,12 @@
     <string name="crop_title">Crop page</string>
     <string name="crop_save">Save</string>
     <string name="crop_rotate">Rotate</string>
+    <!-- Here and below, for screen readers: the part of the page to keep, and its edges. -->
+    <string name="crop_area">Part to keep</string>
+    <string name="crop_edge_left">Left edge</string>
+    <string name="crop_edge_top">Top edge</string>
+    <string name="crop_edge_right">Right edge</string>
+    <string name="crop_edge_bottom">Bottom edge</string>
     <string name="crop_failed">Couldn\'t save the crop</string>
     <string name="pages_title">Pages</string>
     <string name="error_load">Couldn\'t load the page</string>

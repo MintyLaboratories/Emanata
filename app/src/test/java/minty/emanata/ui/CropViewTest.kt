@@ -3,16 +3,24 @@ package minty.emanata.ui
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.Bundle
 import android.os.Looper
 import android.view.ContextThemeWrapper
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.view.accessibility.AccessibilityNodeInfoCompat
 import androidx.test.core.app.ApplicationProvider
 import minty.emanata.R
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -43,6 +51,61 @@ class CropViewTest {
         assertEquals(320f, crop.top.toFloat(), 2f)
         assertEquals(2160f, crop.right.toFloat(), 2f)
         assertEquals(2880f, crop.bottom.toFloat(), 2f)
+    }
+
+    /** The nodes of [view]'s edges as a screen reader gets them. */
+    private fun edge(view: CropView, edge: CropView.Edge) = view.accessibilityNodeProvider.createAccessibilityNodeInfo(edge.ordinal)!!
+
+    @Test
+    fun aScreenReaderMovesEachEdge() {
+        val view = view(1000, 1500, 1000, 1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("Left edge", "Top edge", "Right edge", "Bottom edge"), CropView.Edge.entries.map { edge(view, it).contentDescription.toString() })
+        assertEquals(listOf(10f, 10f, 90f, 90f), CropView.Edge.entries.map { edge(view, it).rangeInfo.current })
+        fun act(edge: CropView.Edge, action: Int, value: Float? = null) = view.accessibilityNodeProvider.performAction(
+            edge.ordinal, action, value?.let { Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, it) } }
+        )
+        assertTrue(act(CropView.Edge.LEFT, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+        assertTrue(act(CropView.Edge.BOTTOM, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD))
+        val set = AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id
+        assertTrue(act(CropView.Edge.TOP, set, 40f))
+        assertEquals(Rect(110, 600, 900, 1335), view.bitmapCropRect())
+        // No further than the page, nor past the edge across.
+        assertTrue(act(CropView.Edge.RIGHT, set, 150f))
+        assertFalse(act(CropView.Edge.RIGHT, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+        assertTrue(act(CropView.Edge.LEFT, set, 100f))
+        assertEquals(Rect(952, 600, 1000, 1335), view.bitmapCropRect())
+        assertEquals("95%", AccessibilityNodeInfoCompat.wrap(edge(view, CropView.Edge.LEFT)).stateDescription.toString())
+    }
+
+    @Test
+    fun keysMoveTheFocusedEdgeAlongItsWayAndTabGoesToTheNext() {
+        val view = view(1000, 1500, 1000, 1500)
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        activity.setContentView(view, ViewGroup.LayoutParams(1000, 1500))
+        shadowOf(Looper.getMainLooper()).idle()
+        view.layout(0, 0, 1000, 1500)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(view.requestFocus())
+        fun press(code: Int, shift: Boolean = false) =
+            view.dispatchKeyEvent(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, if (shift) KeyEvent.META_SHIFT_ON else 0))
+        fun focused() = CropView.Edge.entries.single { edge(view, it).isFocused }
+        val order = ArrayList<CropView.Edge>()
+        repeat(4) {
+            if (it > 0 || CropView.Edge.entries.none { e -> edge(view, e).isFocused }) press(KeyEvent.KEYCODE_TAB)
+            order += focused()
+        }
+        assertEquals("each edge once", CropView.Edge.entries.toSet(), order.toSet())
+        while (focused() != CropView.Edge.RIGHT) press(KeyEvent.KEYCODE_TAB, shift = true)
+        val before = view.bitmapCropRect()
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_LEFT))
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_LEFT, shift = true))
+        assertEquals(Rect(before.left, before.top, before.right - 110, before.bottom), view.bitmapCropRect())
+        // Across its way the keys go to another edge.
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        assertEquals(CropView.Edge.BOTTOM, focused())
+        assertTrue(press(KeyEvent.KEYCODE_DPAD_UP))
+        assertEquals(before.bottom - 15, view.bitmapCropRect().bottom)
     }
 
     @Test

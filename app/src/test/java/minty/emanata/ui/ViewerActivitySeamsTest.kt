@@ -472,4 +472,16 @@ class ViewerActivitySeamsTest {
         await("the spread's halves joined") { viewer.items() == 11 }
         assertEquals("2 / 12", viewer.indicator())
     }
+
+    @Test
+    fun firstPageAloneTurnedOffInSettingsJoinsASpreadTheBookOpensOn() {
+        val viewer = launch(book(count = 5, first = 0))
+        viewer.settle(release = true)
+        // The first page stands alone, though the second one's picture runs on from it.
+        assertEquals(5, viewer.items())
+        prefs.coverAlone = false
+        await("the first two pages joined") { viewer.items() == 4 }
+        prefs.coverAlone = true
+        await("the first page alone again") { viewer.items() == 5 }
+    }
 }

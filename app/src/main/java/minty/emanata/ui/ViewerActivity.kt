@@ -1345,7 +1345,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             invalidateOptionsMenu()
             return
         }
-        if (s.coverAlone != old.coverAlone && ownFirstAlone == null && spread) rebuild = true
+        if (s.coverAlone != old.coverAlone && ownFirstAlone == null && spreadChoosable()) rebuild = true
         if (mode == MODE_PAGED && (s.insertedPages != old.insertedPages || s.pairVariants != old.pairVariants || s.coverFronts != old.coverFronts)) rebuild = true
         // Built into the seek strip's previews.
         if (s.thumbScaling != old.thumbScaling || s.linearLight != old.linearLight) dropSeekPreviews()

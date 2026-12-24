@@ -149,12 +149,19 @@ class Transfer(
      * end up under the new name, it gets its old one back.
      */
     private fun changeCase(space: FileSpace, path: String, dir: String, old: String, name: String) {
-        // On storage that tells case apart, another item.
-        if (space.list(dir).any { it.name != old && it.name.equals(name, ignoreCase = true) }) throw FileWork.NameTaken(name)
+        val target = child(dir, name)
+        val names = space.list(dir).map { it.name }
+        val alike = names.filter { it != old && it.equals(name, ignoreCase = true) }
+        if (name in alike) throw FileWork.NameTaken(name)
+        // Another beside it that differs in case only: this storage tells case apart, and the name is free.
+        if (alike.isNotEmpty() && old in names) {
+            if (!space.rename(path, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            return
+        }
         val side = sideName(space, dir, old, OLD)
         if (!space.rename(path, side)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         try {
-            if (!space.renameByListing(side, child(dir, name))) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
+            if (!space.renameByListing(side, target)) throw FileProblem(FileProblem.Kind.NOT_RENAMED, old)
         } catch (e: Throwable) {
             runCatching { space.renameByListing(side, path) }
             throw e

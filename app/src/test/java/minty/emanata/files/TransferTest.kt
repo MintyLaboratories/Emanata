@@ -743,6 +743,12 @@ class TransferTest {
         strict.files.remove("/net/s1/Shelf/sample.cbz")
         assertEquals("/net/s1/Shelf/SAMPLE.cbz", Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/Sample.cbz", "SAMPLE.cbz"))
         assertEquals(listOf("/net/s1/Shelf/SAMPLE.cbz"), strict.paths())
+        // A third case of the name is free beside another one, and still taken once there.
+        strict.add("/net/s1/Shelf/Sample.cbz")
+        assertEquals("/net/s1/Shelf/sample.cbz", Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/SAMPLE.cbz", "sample.cbz"))
+        assertEquals(listOf("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/sample.cbz"), strict.paths())
+        assertThrows(FileWork.NameTaken::class.java) { Transfer(spaceOf = { strict }).rename("/net/s1/Shelf/sample.cbz", "Sample.cbz") }
+        assertEquals(listOf("/net/s1/Shelf/Sample.cbz", "/net/s1/Shelf/sample.cbz"), strict.paths())
     }
 
     /**

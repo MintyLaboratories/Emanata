@@ -846,4 +846,23 @@ class ViewerActivitySpreadsTest {
         viewer.previous()
         assertEquals("10 / 11", viewer.indicator())
     }
+
+    @Test
+    fun comingBackToASolidBookShowsItsLastPagesSecondHalfOnceItsSizeIsKnown() {
+        prefs.spreads = SpreadDisplay.SPLIT
+        prefs.autoNext = false
+        prefs.suggestRepack = false
+        val pages = numbered(1, 6).map { Fixtures.entry("$it.png", if (it.endsWith("6")) wide else portrait) }
+        val book = File(dir, "Tale 001.cbr").apply { writeBytes(Fixtures.rar5Bytes(*pages.toTypedArray(), solid = true)) }
+        val viewer = openAt(book, Int.MAX_VALUE)
+        assertEquals("6 / 6", viewer.indicator())
+        idleUntil("the wide page learned", step = { idleFor(100) }) { viewer.items() == 7 }
+        assertEquals("7 / 7", viewer.indicator())
+        assertEquals(6, viewer.findViewById<ViewPager2>(R.id.viewer_pager).currentItem)
+        // Not read to the end by that alone.
+        assertEquals(View.GONE, viewer.findViewById<View>(R.id.viewer_end).visibility)
+        assertFalse(Library(context).isRead(bookId(book)))
+        viewer.previous()
+        assertEquals("6 / 7", viewer.indicator())
+    }
 }

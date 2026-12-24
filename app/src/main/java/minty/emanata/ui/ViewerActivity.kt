@@ -379,6 +379,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
     /** The page read as turning the screen paired it, while its pair shows; -1 for none ([onConfigurationChanged]). */
     private var pairedPage = -1
 
+    /** The page to show by its second half, now or once found to be split in two, until the reader leaves it; -1 for none. */
+    private var secondHalfOf = -1
+
     /** How items map to pages on screen ([buildLayout]). */
     private var layout = PageLayout(spread = false)
 
@@ -2298,11 +2301,12 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         currentIndex = start.page.coerceIn(0, src.pageCount - 1)
         // Come back to from the next chapter: the end card waits for a move past the end,
         // and the chapter counts as read only once its last page is reached again.
-        fun landAtEnd() {
+        if (requested == LAST_PAGE) {
             endDismissed = true
             landedAtEnd = true
         }
-        if (requested == LAST_PAGE) landAtEnd()
+        // A page split in halves ends on its second one.
+        secondHalfOf = if (requested == LAST_PAGE) currentIndex else -1
         pairedPage = -1
         bookChapters = chaptersOf(src)
         seenPages.clear()
@@ -2311,15 +2315,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         handler.postDelayed(releaseScans, SCAN_HOLD_MS)
         attach()
         // Come back to from the next chapter, a tall last page shows from its bottom, as one turned back to.
-        if (requested == LAST_PAGE) {
-            val last = layout.itemCount(src.pageCount) - 1
-            // A page split in halves ends on its second one.
-            if (mode == MODE_PAGED && currentItem < last) {
-                landAtEnd()
-                goToItem(last)
-            }
-            adapter?.landTall(currentItem, atBottom = true)
-        }
+        if (requested == LAST_PAGE) adapter?.landTall(currentItem, atBottom = true)
         prepareStripAhead()
         judgeTall()
         syncSheet()
@@ -3139,7 +3135,9 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         shownCrop = cropOn()
         layout = laid ?: buildLayout(staying = if (fresh) emptySet() else staying())
         // A page left out of the layout: the one shown in its place.
-        currentIndex = layout.shownPage(currentIndex)
+        val shownPage = layout.shownPage(currentIndex)
+        if (secondHalfOf == currentIndex) secondHalfOf = shownPage
+        currentIndex = shownPage
         val ahead = pagesAhead()
         shownAhead = ahead
         val a = PageAdapter(
@@ -3197,7 +3195,8 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
         if (!started) a.pauseAi()
         adapter = a
 
-        val item = part?.takeIf { it.page == currentIndex }?.let(layout::itemOf) ?: pageToItem(currentIndex)
+        val item = if (secondHalfOf == currentIndex) layout.lastItemOf(currentIndex)
+        else part?.takeIf { it.page == currentIndex }?.let(layout::itemOf) ?: pageToItem(currentIndex)
         currentItem = item
         // The roll-on chapter travels with the reader: adapters are rebuilt for
         // every layout change, so the already-opened source is laid in again.
@@ -3418,6 +3417,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
             scanSizes(nextFile, next)
         }
         currentIndex = (if (atEnd) next.pageCount - 1 else first - boundary).coerceAtLeast(0)
+        secondHalfOf = -1
         stripAhead = null
         stripAheadFile = null
         stripAheadId = null
@@ -3731,6 +3731,7 @@ class ViewerActivity : ThemedActivity(), Calibrator.Reading, LargeBookWarning.Ho
 
     private fun onPageChanged() {
         if (pairedPage >= 0 && pageToItem(pairedPage) != shownItem()) pairedPage = -1
+        if (secondHalfOf >= 0 && (secondHalfOf != currentIndex || layout.lastItemOf(currentIndex) != shownItem())) secondHalfOf = -1
         if (currentIndex != backPage) {
             repeatedBack.reset()
             hideHintNow()

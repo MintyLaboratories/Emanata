@@ -313,4 +313,13 @@ class PageLayoutTest {
         assertEquals("[0][1|2]*", items(ltr.showingFronts(setOf(0), 3), 3))
         assertTrue(ltr.showingFronts(emptySet(), 3) === ltr)
     }
+
+    @Test
+    fun aPagesLastItemIsItsSecondHalfs() {
+        val split = PageLayout.split(4, rtl = false) { it == 1 || it == 3 }
+        assertEquals(listOf(0, 2, 3, 5), (0 until 4).map(split::lastItemOf))
+        assertEquals(listOf(0, 1, 3, 4), (0 until 4).map { split.itemOf(it) })
+        assertEquals(3, single.lastItemOf(3))
+        assertEquals(1, PageLayout.of(listOf(intArrayOf(0), intArrayOf(1, 2), intArrayOf(3)), spread = true, rtl = false).lastItemOf(2))
+    }
 }

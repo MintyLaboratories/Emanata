@@ -1,14 +1,15 @@
 # Host unit tests of native logic that needs no Android: the JPEG XL parallel runner
 # (jxl_runner.c), the GPU resampler's chunk order (resample_chunks.c), RCAS's plain C
 # path (rcas.c) and libarchive's RAR readers, as the app builds them, on the CC0 RAR test files
-# (rar4_solid_test.c, rar5_solid_test.c); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
-# Linux (or WSL) with a C compiler and zlib:
+# (rar4_solid_test.c, rar5_solid_test.c); the plan of a model's shared GPU buffers (buffer_plan.h); and, where pkg-config finds libjxl 0.12, the lossy JPEG XL encoder (jxl_lossy.c).
+# Linux (or WSL) with a C and C++ compiler and zlib:
 #
 #     cmake -S app/src/test/cpp -B build/native-test && cmake --build build/native-test && ctest --test-dir build/native-test
 cmake_minimum_required(VERSION 3.22)
-project(native_tests C)
+project(native_tests C CXX)
 
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_CXX_STANDARD 17)
 if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()
@@ -53,6 +54,11 @@ add_executable(resample_chunks_test resample_chunks_test.c "${MAIN}/resample_chu
 target_include_directories(resample_chunks_test PRIVATE "${MAIN}")
 target_compile_options(resample_chunks_test PRIVATE -Wall -Wextra -Werror)
 add_test(NAME resample_chunks COMMAND resample_chunks_test)
+
+add_executable(buffer_plan_test buffer_plan_test.cpp)
+target_include_directories(buffer_plan_test PRIVATE "${MAIN}")
+target_compile_options(buffer_plan_test PRIVATE -Wall -Wextra -Werror)
+add_test(NAME buffer_plan COMMAND buffer_plan_test)
 
 add_executable(rcas_test rcas_test.c "${MAIN}/rcas.c")
 target_include_directories(rcas_test PRIVATE "${MAIN}")

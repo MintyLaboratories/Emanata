@@ -523,11 +523,11 @@
     <string name="menu_clear_all_history">Borrar todo el historial…</string>
     <string name="menu_clear_missing_history">Borrar desaparecidos del historial…</string>
     <string name="menu_clear_all_bookmarks">Borrar todos los marcadores…</string>
-    <string name="menu_clear_missing_bookmarks">Borrar marcadores desaparecidos…</string>
+    <string name="menu_clear_missing_bookmarks">Borrar marcadores de libros desaparecidos…</string>
     <string name="menu_clear_all_favorites">Borrar todos los favoritos…</string>
     <string name="menu_clear_missing_favorites">Borrar favoritos desaparecidos…</string>
     <string name="confirm_clear_missing_history_title">¿Borrar los desaparecidos del historial?</string>
-    <string name="confirm_clear_missing_bookmarks_title">¿Borrar los marcadores desaparecidos?</string>
+    <string name="confirm_clear_missing_bookmarks_title">¿Borrar los marcadores de libros desaparecidos?</string>
     <string name="confirm_clear_missing_favorites_title">¿Borrar los favoritos desaparecidos?</string>
     <plurals name="confirm_clear_missing_history_msg">
         <item quantity="one">Quita %1$d libro que no está donde se vio por última vez.</item>

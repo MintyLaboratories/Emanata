@@ -524,11 +524,11 @@
     <string name="menu_clear_all_history">Effacer tout l\'historique…</string>
     <string name="menu_clear_missing_history">Effacer les introuvables de l\'historique…</string>
     <string name="menu_clear_all_bookmarks">Effacer tous les signets…</string>
-    <string name="menu_clear_missing_bookmarks">Effacer les signets introuvables…</string>
+    <string name="menu_clear_missing_bookmarks">Effacer les signets des livres introuvables…</string>
     <string name="menu_clear_all_favorites">Effacer tous les favoris…</string>
     <string name="menu_clear_missing_favorites">Effacer les favoris introuvables…</string>
     <string name="confirm_clear_missing_history_title">Effacer les introuvables de l\'historique ?</string>
-    <string name="confirm_clear_missing_bookmarks_title">Effacer les signets introuvables ?</string>
+    <string name="confirm_clear_missing_bookmarks_title">Effacer les signets des livres introuvables ?</string>
     <string name="confirm_clear_missing_favorites_title">Effacer les favoris introuvables ?</string>
     <plurals name="confirm_clear_missing_history_msg">
         <item quantity="one">Retire %1$d livre qui n\'est plus là où il a été vu en dernier.</item>

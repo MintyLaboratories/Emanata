@@ -476,11 +476,11 @@
     <string name="menu_clear_all_history">清空历史记录…</string>
     <string name="menu_clear_missing_history">从历史记录中清除缺失项…</string>
     <string name="menu_clear_all_bookmarks">清空书签…</string>
-    <string name="menu_clear_missing_bookmarks">清除缺失的书签…</string>
+    <string name="menu_clear_missing_bookmarks">清除缺失书籍的书签…</string>
     <string name="menu_clear_all_favorites">清空收藏…</string>
     <string name="menu_clear_missing_favorites">清除缺失的收藏…</string>
     <string name="confirm_clear_missing_history_title">要从历史记录中清除缺失项吗？</string>
-    <string name="confirm_clear_missing_bookmarks_title">要清除缺失的书签吗？</string>
+    <string name="confirm_clear_missing_bookmarks_title">要清除缺失书籍的书签吗？</string>
     <string name="confirm_clear_missing_favorites_title">要清除缺失的收藏吗？</string>
     <plurals name="confirm_clear_missing_history_msg">
         <item quantity="other">将移除 %1$d 本已不在上次所在位置的书。</item>

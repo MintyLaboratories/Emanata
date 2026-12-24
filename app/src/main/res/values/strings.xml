@@ -685,7 +685,7 @@
     <string name="presence_missing">Missing</string>
     <!-- %1$s: the folder the item was last seen in. -->
     <string name="missing_item_where">Not found in %1$s</string>
-    <!-- Actions for a missing item, and in the menus of Favorites, History and Bookmarks. "Missing": the items marked Missing. -->
+    <!-- Actions for a missing item, and in the menus of Favorites, History and Bookmarks. "Missing": the items marked Missing; of bookmarks, those whose book is missing. -->
     <string name="missing_item_remove">Remove from this list</string>
     <string name="missing_item_forget">Forget missing books…</string>
     <string name="menu_clear_all_history">Clear all history…</string>

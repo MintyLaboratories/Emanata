@@ -216,6 +216,7 @@
     <string name="dont_ask_again">Don\'t ask again, ye scallywag</string>
     <string name="carry_over_title">A copy of a book ye read?</string>
     <string name="carry_over_msg">This book matches “%1$s” in %2$s. Carry its treasure (favorite), read and Marooned marks, ship\'s log (history), bookmarks, hidden pages and settings over to this one? The other book keeps none of them.</string>
+    <string name="carry_over_cannot_check">Emanata can\'t spy whether that book still be there; this one may be another book of the same name.</string>
     <string name="carry_over_no">Nay</string>
     <string name="page_save_failed">Blast, couldn\'t save the page</string>
     <string name="page_share_failed">Blast, couldn\'t share the page</string>

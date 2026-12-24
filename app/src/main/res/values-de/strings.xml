@@ -1187,6 +1187,7 @@
     <string name="carry_over_title">Kopie eines gelesenen Buchs?</string>
     <string name="carry_over_msg">Dieses Buch stimmt mit „%1$s“ in %2$s überein. Sollen Favorit, die Markierungen „Gelesen“ und „Aufgegeben“, Verlauf, Lesezeichen, ausgeblendete Seiten und Einstellungen auf dieses Buch übertragen werden? Das andere Buch behält nichts davon.</string>
     <string name="carry_over_still_there">Das andere Buch ist noch vorhanden, dieses könnte also ein anderes mit demselben Namen sein.</string>
+    <string name="carry_over_cannot_check">Emanata kann nicht prüfen, ob das andere Buch noch vorhanden ist; dieses könnte ein anderes mit demselben Namen sein.</string>
     <string name="carry_over">Übertragen</string>
     <string name="carry_over_no">Nein</string>
     <plurals name="auto_speed_screens">

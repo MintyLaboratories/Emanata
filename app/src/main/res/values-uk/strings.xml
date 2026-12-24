@@ -1387,6 +1387,7 @@
     <string name="carry_over_title">Копія книги, яку ви читали?</string>
     <string name="carry_over_msg">Ця книга збігається з «%1$s» у папці «%2$s». Перенести сюди з тієї книги позначки «Улюблене», «Прочитано» й «Закинуто», історію, закладки, приховані сторінки та налаштування? Там їх не залишиться.</string>
     <string name="carry_over_still_there">Та книга досі на місці, тож ця може бути іншою книгою з такою самою назвою.</string>
+    <string name="carry_over_cannot_check">Emanata не може перевірити, чи та книга досі на місці; ця може бути іншою книгою з такою самою назвою.</string>
     <string name="carry_over">Перенести</string>
     <string name="carry_over_no">Ні</string>
     <plurals name="auto_speed_screens">

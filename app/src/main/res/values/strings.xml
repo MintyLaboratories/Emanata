@@ -1610,6 +1610,8 @@
     <!-- %1$s: the other book's file; %2$s: the folder it is in. -->
     <string name="carry_over_msg">This book matches “%1$s” in %2$s. Carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over to this one? The other book keeps none of them.</string>
     <string name="carry_over_still_there">That book is still there, so this one may be another book of the same name.</string>
+    <!-- Beside carry_over_msg, instead of the text above: the app has no access to storage, or the card or drive that book was on isn't there. -->
+    <string name="carry_over_cannot_check">Emanata can\'t check whether that book is still there; this one may be another book of the same name.</string>
     <!-- A button: moves the data over to this book. -->
     <string name="carry_over">Carry over</string>
     <string name="carry_over_no">No</string>

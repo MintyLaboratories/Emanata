@@ -23,6 +23,7 @@ import minty.emanata.testing.allFilesAccess
 import minty.emanata.testing.bookId
 import minty.emanata.testing.closeRightAfter
 import minty.emanata.testing.idleUntil
+import minty.emanata.testing.mountCard
 import minty.emanata.testing.refuseRows
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -109,10 +110,10 @@ class ViewerActivityLikenessTest {
         assertFalse(kept(plain).likeness.strong)
     }
 
-    /** Opens a copy of a read book last seen at /books, gone since, and returns it with the question whether to carry over. */
-    private fun asked(): Pair<File, AlertDialog> {
+    /** Opens a copy of a read book last seen at [seen], and returns it with the question whether to carry over. */
+    private fun asked(seen: String = "/books/owls old.cbr"): Pair<File, AlertDialog> {
         val copy = cbz("owls.cbz", """{"appID": "Tagger/1.0", "ComicBookInfo/1.0": {"series": "Night Owls", "issue": "4"}}""")
-        val old = BookRef(BookId(0x51), "/books/owls old.cbr")
+        val old = BookRef(BookId(0x51), seen)
         Library(context).setRead(old, true)
         val info = ComicInfo.parse("<ComicInfo><Series>Night Owls</Series><Number>4</Number></ComicInfo>")
         LikenessStore(context).put(old.id, Likeness.of(info, listOf("a", "b", "c"), "owls old.cbr"), "owls old.cbr")
@@ -121,24 +122,42 @@ class ViewerActivityLikenessTest {
         return copy to ShadowDialog.getLatestDialog() as AlertDialog
     }
 
-    private fun AlertDialog.saysItIsStillThere() =
-        findViewById<TextView>(android.R.id.message)!!.text.endsWith(context.getString(R.string.carry_over_still_there))
+    /** What the question warns of, after what it always says. */
+    private fun AlertDialog.warning(): String = findViewById<TextView>(android.R.id.message)!!.text.toString().substringAfter("\n\n", "")
+
+    private fun warned(seen: String): String = asked(seen).second.run { warning().also { dismiss() } }
 
     @Test
     fun whatIsKeptIsCarriedOverThoughTheReaderClosesAtOnce() {
         val (copy, question) = asked()
-        assertFalse(question.saysItIsStillThere())
+        assertEquals("", question.warning())
         controllers.last().closeRightAfter { question.getButton(DialogInterface.BUTTON_POSITIVE).performClick() }
         awaitLeftoverWork()
         assertTrue(Library(context).isRead(bookId(copy)))
     }
 
     @Test
-    fun withoutAccessToStorageABookNotSeenCountsAsStillThere() {
+    fun withoutAccessToStorageItSaysTheOtherBookCannotBeCheckedFor() {
         allFilesAccess(context, given = false)
-        val (_, question) = asked()
-        assertTrue(question.saysItIsStillThere())
-        question.dismiss()
+        assertEquals("Emanata can't check whether that book is still there; this one may be another book of the same name.", warned("/books/owls old.cbr"))
+    }
+
+    @Test
+    fun aBookSeenWhereItWasIsSaidToBeStillThere() {
+        val other = File(tmp.root, "owls old.cbr").apply { writeBytes(ByteArray(10)) }
+        // Seen, whatever access there is.
+        allFilesAccess(context, given = false)
+        assertEquals("That book is still there, so this one may be another book of the same name.", warned(other.absolutePath))
+    }
+
+    @Test
+    fun aBookOnADriveNotThereCannotBeCheckedFor() =
+        assertEquals(context.getString(R.string.carry_over_cannot_check), warned("/storage/1234-ABCD/owls old.cbr"))
+
+    @Test
+    fun aBookGoneFromADriveThatIsThereIsNotWarnedOf() {
+        mountCard(context, "/storage/1234-ABCD")
+        assertEquals("", warned("/storage/1234-ABCD/owls old.cbr"))
     }
 
     /** The likeness kept for [book], once it is. */

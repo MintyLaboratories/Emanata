@@ -1286,6 +1286,7 @@
     <string name="carry_over_title">¿Es una copia de un libro que ya leíste?</string>
     <string name="carry_over_msg">Este libro coincide con «%1$s» en %2$s. ¿Pasar a este sus marcas de favorito, leído y abandonado, su historial, marcadores, páginas ocultas y ajustes? El otro libro se queda sin ellos.</string>
     <string name="carry_over_still_there">Ese libro sigue ahí, así que este puede ser otro con el mismo nombre.</string>
+    <string name="carry_over_cannot_check">Emanata no puede comprobar si ese libro sigue ahí; este puede ser otro con el mismo nombre.</string>
     <string name="carry_over">Pasar datos</string>
     <string name="carry_over_no">No</string>
     <plurals name="auto_speed_screens">

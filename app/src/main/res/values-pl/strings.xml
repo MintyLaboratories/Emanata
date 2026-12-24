@@ -1386,6 +1386,7 @@
     <string name="carry_over_title">Czy to kopia czytanego komiksu?</string>
     <string name="carry_over_msg">Ten komiks pasuje do „%1$s” z folderu %2$s. Przenieść do niego oznaczenia (ulubiony, przeczytany, porzucony), historię, zakładki, ukryte strony i ustawienia? Tamten komiks straci je wszystkie.</string>
     <string name="carry_over_still_there">Tamten komiks nadal istnieje, więc ten może być innym komiksem o tej samej nazwie.</string>
+    <string name="carry_over_cannot_check">Emanata nie może sprawdzić, czy tamten komiks nadal istnieje; ten może być innym komiksem o tej samej nazwie.</string>
     <string name="carry_over">Przenieś dane</string>
     <string name="carry_over_no">Nie</string>
     <plurals name="auto_speed_screens">

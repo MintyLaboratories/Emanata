@@ -1288,6 +1288,7 @@
     <string name="carry_over_title">Copie d\'un livre que vous avez lu ?</string>
     <string name="carry_over_msg">Ce livre correspond à « %1$s » dans %2$s. Transférer vers celui-ci son favori, ses marques de lecture et d\'abandon, son historique, ses signets, ses pages masquées et ses paramètres ? L\'autre livre n\'en gardera rien.</string>
     <string name="carry_over_still_there">L\'autre livre est toujours là ; celui-ci est donc peut-être un livre différent portant le même nom.</string>
+    <string name="carry_over_cannot_check">Emanata ne peut pas vérifier si l\'autre livre est toujours là ; celui-ci est peut-être un livre différent portant le même nom.</string>
     <string name="carry_over">Transférer</string>
     <string name="carry_over_no">Non</string>
     <plurals name="auto_speed_screens">

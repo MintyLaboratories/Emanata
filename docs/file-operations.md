@@ -903,7 +903,7 @@ Each book opened keeps a likeness:
 
 ComicBookInfo in a ZIP's comment counts as ComicInfo fields the book has no value for, so the copy it moved into still matches.
 
-- A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over.
+- A book opened for the first time that is like a book with data kept asks once, naming that book, whether to carry its favorite, read and Dropped marks, history, bookmarks, hidden pages and settings over. It warns that the two may only share their name when the other book is still there, or when that can't be checked: without access to storage, or with its card or drive not there. Shares aren't asked.
 - What is kept by page follows the page of the same name, else of the same place.
 - It is never automatic.
 - Backups carry the likeness of each book with data kept, so a copy still matches after a restore.

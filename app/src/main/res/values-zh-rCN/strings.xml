@@ -1087,6 +1087,7 @@
     <string name="carry_over_title">这是您读过的书的副本吗？</string>
     <string name="carry_over_msg">此书与“%2$s”中的“%1$s”相符。要将那本书的收藏、已读和弃读标记、历史记录、书签、隐藏的页面及设置转移到此书吗？转移后，那本书将不再保留这些数据。</string>
     <string name="carry_over_still_there">那本书仍在原处，因此此书可能是另一本同名的书。</string>
+    <string name="carry_over_cannot_check">Emanata 无法确认那本书是否仍在原处；此书可能是另一本同名的书。</string>
     <string name="carry_over">转移</string>
     <string name="carry_over_no">不转移</string>
     <plurals name="auto_speed_screens">

@@ -1086,6 +1086,7 @@
     <string name="carry_over_title">以前読んだ本のコピーですか？</string>
     <string name="carry_over_msg">この本は「%2$s」にある「%1$s」と一致します。お気に入り・既読・断念のマーク、履歴、しおり、非表示ページ、設定をこの本に引き継ぎますか？元の本にはどれも残りません。</string>
     <string name="carry_over_still_there">元の本もまだあるため、この本は同じ名前の別の本かもしれません。</string>
+    <string name="carry_over_cannot_check">元の本がまだあるかどうかをEmanataで確認できません。この本は同じ名前の別の本かもしれません。</string>
     <string name="carry_over">引き継ぐ</string>
     <string name="carry_over_no">いいえ</string>
     <plurals name="auto_speed_screens">

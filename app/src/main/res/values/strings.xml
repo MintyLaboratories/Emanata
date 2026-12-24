@@ -2077,6 +2077,8 @@ Built into the app; nothing to download. %2$s</string>
     <string name="ai_models_used">Models take %1$s</string>
     <string name="ai_import">Import a model…</string>
     <string name="ai_import_hint">Your own ncnn model: its .param and .bin files, converted on a computer (with pnnx, for example). Pick both at once, or one after the other.</string>
+    <!-- Below ai_import_hint: a warning. -->
+    <string name="ai_import_trust">Only import models you trust</string>
     <string name="ai_import_pick_param">Now pick its .param file</string>
     <string name="ai_import_pick_bin">Now pick its .bin file</string>
     <string name="ai_import_pick">Pick</string>

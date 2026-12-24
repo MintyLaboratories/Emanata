@@ -243,7 +243,7 @@ Metered connections still follow their own settings ([Locations](locations.md#me
 
 ### Importing your own model
 
-**Import a model…** in Models takes your own ncnn model: a `.param` and its `.bin`, converted on a computer, e.g. with pnnx. Nothing is converted on the device.
+**Import a model…** in Models takes your own ncnn model: a `.param` and its `.bin`, converted on a computer, e.g. with pnnx. Nothing is converted on the device. Only import models you trust: the app checks that one runs, not what its files are made to do.
 
 1. The pair is copied into the app, checked as catalog models are and timed on a test page.
 2. It shows what the model makes of three test pictures, before and after, judging nothing. Choose **Continue** or **Discard**.

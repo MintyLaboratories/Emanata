@@ -477,7 +477,7 @@ class ModelsActivity : ThemedActivity() {
     /** A card of rows per step: its catalog models, then the imported ones ([Models.forStep]). */
     private fun build() {
         val list = findViewById<LinearLayout>(R.id.models_list)
-        val header = list.indexOfChild(findViewById(R.id.models_import_hint)) + 1
+        val header = list.indexOfChild(findViewById(R.id.models_import_trust)) + 1
         while (list.childCount > header) list.removeViewAt(header)
         rows.clear()
         builtFor = UserModels.all

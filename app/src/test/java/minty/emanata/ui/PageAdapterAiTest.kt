@@ -561,6 +561,26 @@ class PageAdapterAiTest {
     }
 
     @Test
+    fun theNextPageCachedBeforeItsDecodeEndIsHandledIsProcessedOnce() {
+        // Each page is done at once, before anything queued on the main thread runs.
+        val e = Enhancer(processed, Dispatchers.Unconfined)
+        val (adapter, rv) = reader(enhancer = e)
+        idleUntil("page 0 shown plain") { colorAt(rv, 0) == plain }
+        settled(adapter)
+        adapter.reading(0)
+        assertEquals(listOf(0, 1), e.asked.toList())
+        // Page 2, read ahead, in the cache, the main thread not yet told.
+        rv.scrollToPosition(1)
+        rv.layOut(600, 900)
+        awaitUntil("page 2's decode to end") { adapter.running == 0 }
+        assertTrue("page 2's decode end not handled", adapter.decoding)
+        adapter.reading(1)
+        settled(adapter)
+        assertEquals(listOf(0, 1, 2), e.asked.toList())
+        adapter.release()
+    }
+
+    @Test
     fun debugBuildsLogWhyTheNextPageWaitsAndWhenItGoes() {
         val source = Source(4, plain)
         val held = CountDownLatch(1).also { source.held[2] = it }

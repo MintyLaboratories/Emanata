@@ -2272,11 +2272,12 @@ class PageAdapter(
     /**
      * The pages of [items], past the item read, to process: none with [wait] or while a page read
      * ahead of it decodes ([decodingAhead]), as decoding ahead goes before AI work ahead; the page
-     * under way goes on.
+     * under way goes on. None either while a decode of theirs has ended but is not handled yet, as
+     * in [aiRead]: handling it has the page processed again.
      */
     private fun aiAhead(e: PageEnhancer, items: IntRange, wait: Boolean = false): List<PageKey> {
         val keys = items.flatMap { aiCandidates(e, it).orEmpty() }
-        if (!wait && !decodingAhead(readingAt)) return keys
+        if (!wait && keys.none { it in pending } && !decodingAhead(readingAt)) return keys
         return listOfNotNull(ai?.current?.takeIf { it in keys })
     }
 

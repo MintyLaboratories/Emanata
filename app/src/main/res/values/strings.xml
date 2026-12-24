@@ -116,7 +116,7 @@
     <!-- %1$s: the speed and wait measured, as "12 MB/s, first byte in 40 ms". Fast describes the share. -->
     <string name="share_speed_measured_fast">Measured %1$s: fast</string>
     <string name="share_speed_measured_slow">Measured %1$s: slow</string>
-    <string name="share_speed_unmeasured">Not measured yet: reading books from it measures it</string>
+    <string name="share_speed_unmeasured">Not measured yet: open a book from it to measure it</string>
     <string name="share_speed_hint_auto">Auto counts a share slow below 2 MB/s or over 1 s to the first byte</string>
     <string name="share_speed_hint_fast">Fast shares skip nothing for speed, whatever they measure</string>
     <string name="share_speed_hint_slow">Slow shares skip what Settings › Network › Skip on slow shares lists</string>
@@ -154,8 +154,8 @@
     <!-- %1$s: a share. -->
     <string name="share_answering">%1$s is answering now</string>
     <!-- Sorting needed facts found only inside the books. -->
-    <string name="facts_metered">Share books not read for this sort: skipped on a metered connection</string>
-    <string name="facts_slow">Share books not read for this sort: skipped on a slow share</string>
+    <string name="facts_metered">The order may be incomplete: books on shares aren\'t read on a metered connection</string>
+    <string name="facts_slow">The order may be incomplete: books on slow shares aren\'t read for it</string>
     <string name="share_open">Open</string>
     <string name="share_remove_title">Remove network share?</string>
     <!-- %1$s: a share. -->
@@ -168,9 +168,9 @@
     <string name="share_no_guest">Guests not allowed</string>
     <!-- Here and in the four below, %1$s: a share. -->
     <string name="share_unreachable_named">%1$s isn\'t reachable</string>
-    <string name="share_denied_named">%1$s turned the user name or password down</string>
-    <string name="share_no_guest_named">%1$s lets no guests in: add a user name</string>
-    <string name="share_missing_named">%1$s isn\'t on its host</string>
+    <string name="share_denied_named">%1$s didn\'t accept the user name or password</string>
+    <string name="share_no_guest_named">%1$s doesn\'t allow guests: add a user name</string>
+    <string name="share_missing_named">%1$s wasn\'t found on its server: check its path</string>
     <!-- The site's own name. -->
     <string name="catalog_archive" translatable="false">Internet Archive</string>
     <!-- OPDS is the name of the format such catalogs are served in. -->
@@ -214,8 +214,8 @@
     </plurals>
     <string name="catalog_nothing">Nothing here can be read</string>
     <string name="catalog_gone">This item is no longer there</string>
-    <string name="catalog_unlisted">Open the catalog\'s list this book was in first</string>
-    <string name="catalog_unlisted_named">To read this book again, first open the list it was in, in %1$s</string>
+    <string name="catalog_unlisted">First open the catalog\'s list this book is in</string>
+    <string name="catalog_unlisted_named">To read this book again, first open the list it\'s in, in %1$s</string>
     <string name="catalog_unreadable">%1$s gave an answer that can\'t be read</string>
     <!-- %1$s: how many. -->
     <string name="catalog_cut">Only the first %1$s are listed: narrow the search</string>
@@ -283,7 +283,7 @@
     <string name="network_waiting">Waiting for network location…</string>
     <!-- %1$s: a share. -->
     <string name="network_waiting_named">Waiting for %1$s…</string>
-    <string name="error_open_too_large">Too large for the network cache; raise it in Settings</string>
+    <string name="error_open_too_large">Larger than the network cache; raise it in Settings › Network</string>
     <!-- %1$s: the card, drive or share the book was on. -->
     <string name="book_storage_removed">%1$s was removed, so the book was closed</string>
     <string name="folder_gone">That folder no longer exists</string>
@@ -833,13 +833,13 @@
     <string name="file_gone">%1$s is no longer there</string>
     <string name="file_altered">%1$s changed after it was chosen, so it was left alone</string>
     <!-- Metadata was being written into the book when the app stopped. %1$s: the book. -->
-    <string name="file_unrestored">%1$s still has to be put back as it was before an embed that stopped; try again later</string>
+    <string name="file_unrestored">%1$s hasn\'t been restored yet after embedding was cut short; try again later</string>
     <string name="file_damaged">%1$s is damaged and may hold more pages than can be found, so it was left alone</string>
     <!-- %1$s: the file or folder that could not be changed or made. -->
     <string name="file_in_read_only">%1$s is in a read-only location</string>
     <!-- After "Could not finish: ". %1$s: the file or folder an operation of many megabytes stopped before. -->
     <string name="file_large">Large transfer on a metered connection, stopped at %1$s; start it again to confirm</string>
-    <string name="file_read_only">The share takes no changes</string>
+    <string name="file_read_only">The share is read-only</string>
     <string name="file_no_delete">The share takes new files, but lets none be replaced or deleted</string>
     <!-- On a share; "Not enough free space" says it of the device's own storage. -->
     <string name="file_full">Not enough free space there</string>
@@ -1571,7 +1571,7 @@
     <string name="orientation_landscape">Landscape</string>
 
     <string name="bookmark_saved">Bookmark saved</string>
-    <string name="book_id_unknown">Not saved: this book couldn\'t be read to tell it apart</string>
+    <string name="book_id_unknown">Not saved: this book couldn\'t be identified</string>
     <string name="bookmark_removed">Bookmark removed</string>
     <string name="no_bookmarks_in_book">No bookmarks in this book</string>
     <!-- In an empty field. -->
@@ -1623,10 +1623,9 @@
     <!-- %2$d × %3$d: its width and height in pixels. -->
     <string name="page_too_large">%1$s image is too large (%2$d × %3$d)</string>
     <!-- The page's file in the book has too many bytes. -->
-    <string name="page_file_too_large">Image entry is too large</string>
-    <!-- Decoder: the part of the app or of Android that reads images of this format. -->
-    <string name="page_no_decoder">No %1$s decoder on this device</string>
-    <string name="page_android">Unsupported image format on this Android version</string>
+    <string name="page_file_too_large">This page\'s file is too large</string>
+    <string name="page_no_decoder">This device can\'t read %1$s images</string>
+    <string name="page_android">This Android version can\'t read this image format</string>
     <string name="menu_two_page">Two-page spread</string>
     <string name="menu_pages">Page thumbnails</string>
 

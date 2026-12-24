@@ -164,7 +164,7 @@ class CatalogOpdsScreenTest {
         }
         add()
         launch()
-        assertEquals("Books lets no guests in: add a user name", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
+        assertEquals("Books doesn't allow guests: add a user name", screen.findViewById<TextView>(R.id.catalog_empty_text).text)
         assertNotNull(form())
         form()!!.dismiss()
         shadowOf(Looper.getMainLooper()).idle()

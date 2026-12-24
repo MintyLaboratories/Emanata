@@ -746,7 +746,7 @@ class FolderPickerTest {
 
         fake.refuses[Change.MKDIR] = ChangeRefused.Why.READ_ONLY
         dialog.makeFolder(picker, "Other")
-        idleUntil("the read-only note") { ShadowToast.getTextOfLatestToast() == "The share takes no changes" }
+        idleUntil("the read-only note") { ShadowToast.getTextOfLatestToast() == "The share is read-only" }
     }
 
     @Test

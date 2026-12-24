@@ -161,7 +161,7 @@ A book or page that shows nothing for 2 seconds while the reader's own requests 
 ### Unreachable shares and refused sign-ins
 
 - A share that cannot be reached says so ("Not reachable") with a Retry. This also shows over a folder shown as last listed.
-- A server that answers but refuses the sign-in says "Sign-in failed" ("… turned the user name or password down"). With a blank user it says "Guests not allowed" ("… lets no guests in: add a user name").
+- A server that answers but refuses the sign-in says "Sign-in failed" ("… didn't accept the user name or password"). With a blank user it says "Guests not allowed" ("… doesn't allow guests: add a user name").
 - A refused sign-in is not tried again until you retry or edit the share, so a wrong password cannot lock the account.
 - A share that refuses a change (read-only, a sign-in needed to write, no space, a file too large) says why. Reading from it goes on.
 

@@ -42,6 +42,7 @@ import minty.emanata.data.Thrift
 import minty.emanata.data.Thumbs
 import minty.emanata.data.withDetectedDirection
 import minty.emanata.files.DeviceSpace
+import minty.emanata.files.FileProblem
 import minty.emanata.net.NetPolicy
 import minty.emanata.net.NetWork
 import minty.emanata.net.RemoteException
@@ -157,6 +158,9 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
     /** Why the search could not list all of its share; null while it could. */
     @Volatile
     private var unlisted: RemoteException? = null
+
+    /** When each file of the device was last modified as the search came by it, by path. */
+    private val modified = ConcurrentHashMap<String, Long>()
 
     /** Every file deleted here, so a search under way when they went lists none of them. */
     private val deleted = HashSet<String>()
@@ -340,6 +344,7 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             .onFail { f, _ -> if (f is RemoteFile) noteUnlisted(f) }
             .takeWhile { alive() }
             .filter { it.isFile && !HiddenNames.isHidden(it) && Formats.typeOf(it.name) != EntryType.OTHER && !isLink(it) }
+            .onEach { if (it !is RemoteFile) modified[it.absolutePath] = it.lastModified() }
 
     /** Notes why share folder [dir] could not be listed; one inside [root] that its share alone keeps closed, or that went since, is passed over. */
     private fun noteUnlisted(dir: RemoteFile) {
@@ -660,13 +665,25 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             .show()
     }
 
+    /**
+     * Deletes the files at [paths], but for one no longer as it was found
+     * and one that is all that is left of the copies, or books alike, it is listed with: the rest
+     * of those was to stay ([whyStays]).
+     */
     private fun deletePaths(paths: List<String>) {
+        val sizes = sizes()
+        val alike = HashMap<String, MutableList<List<String>>>()
+        for (row in rows) if (row is Row.Group || row is Row.Similar) sizesOf(row).keys.toList().let { all -> for (path in all) alike.getOrPut(path) { ArrayList() } += all }
+        val going = paths.toHashSet()
         lifecycleScope.launch {
             val app = applicationContext
             val failures = LinkedHashMap<String, Throwable>()
             // Confirmed: all go even when the screen closes meanwhile.
             val deleted = AskedWrites.make {
-                for (path in paths) runCatching { DeviceSpace.remove(path) }.onFailure { failures[path] = it }
+                for (path in paths) runCatching {
+                    whyStays(path, alike[path].orEmpty(), going, sizes)?.let { throw it }
+                    DeviceSpace.remove(path)
+                }.onFailure { failures[path] = it }
                 (paths - failures.keys).toSet().onEach { BookCaches.deleted(app, library, it) }
             }
             if (failures.isNotEmpty()) {
@@ -680,6 +697,22 @@ class CleanupActivity : ThemedActivity(), LargeBookWarning.Host {
             adapter.notifyDataSetChanged()
             updateDeleteButton()
         }
+    }
+
+    /**
+     * Why the file at [path] is not to be deleted: another file is there than the one found, or in one of
+     * the lists it is in ([alike]) none of the others that are not [going] too is there as found, of its
+     * size in [sizes]. Null when it may go. Blocking.
+     */
+    private fun whyStays(path: String, alike: List<List<String>>, going: Set<String>, sizes: Map<String, Long>): FileProblem? {
+        fun altered(file: File) = file.isFile && (file.length() != sizes[file.path] || file.lastModified() != modified[file.path])
+        if (altered(File(path))) return FileProblem(FileProblem.Kind.ALTERED, File(path).name)
+        for (list in alike) {
+            val staying = list.filter { it !in going }.map(::File)
+            val first = staying.firstOrNull() ?: continue
+            if (staying.none { it.isFile && !altered(it) }) return FileProblem(if (first.exists()) FileProblem.Kind.ALTERED else FileProblem.Kind.GONE, first.name)
+        }
+        return null
     }
 
     /**

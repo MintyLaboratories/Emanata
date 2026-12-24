@@ -3201,6 +3201,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
         val path = (outcome as? FileWork.Outcome.Done)?.path
         // Forward crumbs never lead into what is gone, even after a canceled or failed operation.
         outcome.gone.forEach { trail = MissingFolder.trailAfter(trail, it) }
+        val touched = outcome.gone + listOfNotNull(path)
+        folderSizes.keys.removeAll { folder -> touched.any { Transfer.isWithin(it, folder) || Transfer.isWithin(folder, it) } }
         followInResults(outcome)
         val dir = currentDir
         if (mode == TAB_BROWSE && dir != null) {
@@ -3676,6 +3678,8 @@ class ListActivity : ThemedActivity(), LocationSheet.Host, TabDialogFragment.Hos
     }
 
     private fun openCleanup(cleanupMode: String) {
+        // What it deletes changes them.
+        folderSizes.clear()
         val root = currentDir ?: Environment.getExternalStorageDirectory()
         startActivity(
             Intent(this, CleanupActivity::class.java)

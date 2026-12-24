@@ -36,6 +36,9 @@ import minty.emanata.data.HistoryItem
 import minty.emanata.data.MoreAction
 import minty.emanata.data.Library
 import minty.emanata.data.Prefs
+import minty.emanata.data.SortKey
+import minty.emanata.data.SortLevel
+import minty.emanata.data.TabSort
 import minty.emanata.data.ReadingDirection
 import minty.emanata.files.DeviceSpace
 import minty.emanata.files.FileClipboard
@@ -852,6 +855,25 @@ class ListActivityFileOpsTest {
         fab.performClick()
         idle()
         assertEquals(book.absolutePath, shadowOf(activity).nextStartedActivity.getStringExtra(ViewerActivity.EXTRA_PATH))
+    }
+
+    @Test
+    fun aFoldersTotalIsCountedAgainOnceItsBooksChanged() {
+        val inside = File(other, "big.cbz").apply { writeBytes(ByteArray(900) { 1 }) }
+        val second = File(shelf, "Second").apply { mkdirs() }
+        File(second, "small.cbz").writeBytes(ByteArray(100) { 2 })
+        Prefs(context).setSort(Prefs.TAB_BROWSE, TabSort(SortLevel(SortKey.SIZE)))
+        val activity = launch()
+        fun folders() = (activity.recycler().adapter as BookAdapter).entries().filter { it.isDir }.map { it.name }
+        assertEquals(listOf("Other", "Second"), folders())
+        activity.open(other)
+        activity.act(inside.absolutePath, R.id.selection_delete)
+        latest().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle { !inside.exists() }
+        @Suppress("DEPRECATION")
+        activity.onBackPressed()
+        idle()
+        assertEquals(listOf("Second", "Other"), folders())
     }
 
     @Test

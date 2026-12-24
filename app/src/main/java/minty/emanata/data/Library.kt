@@ -391,7 +391,6 @@ class Library(context: Context) {
             keep(BookRef(item.id, item.path))
             val list = ArrayList(history().filterNot { it.id == item.id })
             list.add(0, item)
-            while (list.size > MAX_HISTORY) list.removeAt(list.size - 1)
             writeHistory(list)
         }
     }
@@ -1795,7 +1794,6 @@ class Library(context: Context) {
         /** What a favorite book is stored as, before its ID's hex digits. */
         private const val BOOK_TOKEN = "id:"
 
-        const val MAX_HISTORY = 200
         private const val MAX_DAYS = 3650
         private val ARRAY_KEYS = listOf(KEY_FAVORITES, KEY_READ, KEY_HISTORY, KEY_BOOKMARKS, KEY_IGNORE_SEAMS, KEY_NO_REPACK)
         private val OBJECT_KEYS = listOf(

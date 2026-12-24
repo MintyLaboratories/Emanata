@@ -24,6 +24,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.nio.ByteBuffer
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -40,11 +41,17 @@ class Jp2ColorTest {
 
     @Before
     fun standIn() {
-        Jp2.openJpeg = { bytes, reduce, area ->
+        Jp2.openJpeg = { bytes, reduce, area, raw ->
             val header = Jp2.header(bytes)!!
             val a = area ?: intArrayOf(0, 0, header.width, header.height)
-            Bitmap.createBitmap(Jp2.reduced(a[2], reduce) - Jp2.reduced(a[0], reduce), Jp2.reduced(a[3], reduce) - Jp2.reduced(a[1], reduce), Bitmap.Config.ARGB_8888)
-                .apply { eraseColor(sample) }
+            val w = Jp2.reduced(a[2], reduce) - Jp2.reduced(a[0], reduce)
+            val h = Jp2.reduced(a[3], reduce) - Jp2.reduced(a[1], reduce)
+            Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+                // As the library: not premultiplied where asked, then its samples, the fourth as alpha.
+                isPremultiplied = !raw
+                setPixels(IntArray(w * h) { sample }, 0, w, 0, 0, w, h)
+                setHasAlpha(header.bits.size == 2 || header.bits.size >= 4)
+            }
         }
     }
 
@@ -104,6 +111,64 @@ class Jp2ColorTest {
             // Opaque rows alone: premultiplying rounds the others.
             if (from ushr 24 == 0xFF) assertNear(fromAdobe(from), to)
         }
+    }
+
+    @Test
+    fun cmykPagesAreShownInSrgbThroughTheirProfile() {
+        // Inks on white paper, by their lightness and tint; red as much as blue, as [compatiblePagesKeepTheirColorsThroughAndroidsCodecs] says.
+        val icc = IccProfiles.tables("CMYK", "Lab ", "A2B0" to IccProfiles.lut(4, wide = false) { p ->
+            doubleArrayOf((1 - 0.4 * p[0] - 0.1 * p[1]) * (1 - p[3]), 128 / 255.0 + 0.2 * p[1] * (1 - p[3]), 128 / 255.0)
+        })
+        val table = IccTable.of(icc)!!
+        val four = listOf(8, 8, 8, 8)
+        // No black at all, where alpha would be 0 and the other inks lost; half; all.
+        for (black in listOf(0, 128, 255)) {
+            sample = (black shl 24) or 0xC83C28
+            val expected = table.srgbOf(sample)
+            assertEquals(0xFF, expected ushr 24)
+            val bytes = page(icc, bits = four)
+            assertEquals("$black", expected, colorOf(Decoders.decode(bytes, Target.NATIVE)))
+            assertEquals("$black", expected, colorOf(Jp2.regions(bytes, 30, 20)!!.read(4, 4, 20, 16, 1)))
+            assertNear(expected, colorOf(Decoders.preview(page(icc, 2000, 3000, four))!!))
+            for (stored in listOf(true, false)) {
+                val pixels = AndroidImages.jp2Pixels(bytes, asStored = stored)!!.data
+                assertEquals("$black", expected, (pixels[3].toInt() shl 24) or (0..2).fold(0) { c, i -> (c shl 8) or (pixels[i].toInt() and 0xFF) })
+            }
+        }
+        // With three components the profile is of other samples, and with uneven or signed ones or a palette it is not applied.
+        assertNull(Jp2.header(page(icc))!!.table)
+        assertTrue(Jp2.header(page(icc))!!.colorsUnknown)
+        val stream = Jp2Streams.codestream(30, 20, four)
+        assertNotNull(Jp2.header(Jp2Streams.file(stream, icc))!!.table)
+        assertNull(Jp2.header(Jp2Streams.file(stream.copyOf().also { it[52] = 2 }, icc))!!.table)
+        assertNull(Jp2.header(Jp2Streams.file(stream.copyOf().also { it[42] = 0x87.toByte() }, icc))!!.table)
+        assertNull(Jp2.header(Jp2Streams.boxed(stream, listOf(Jp2Streams.colr(2, icc)), palette = true))!!.table)
+    }
+
+    @Test
+    fun labPagesAreShownInSrgbByProfileOrNumber() {
+        // L 78, a 0 and b 0 by the profile; by the standard's own ranges, b is 25.
+        sample = 0xFFC88080.toInt()
+        val straight = IccProfiles.lut(3, wide = true) { p -> DoubleArray(3) { p[it].toDouble() } }
+        val shown = colorOf(Decoders.decode(page(IccProfiles.tables("Lab ", "Lab ", "A2B0" to straight, kind = "abst")), Target.NATIVE))
+        assertEquals(1, setOf(shown shr 16 and 0xFF, shown shr 8 and 0xFF, shown and 0xFF).size)
+        // L of 78.4 is gray 194 in sRGB.
+        assertNear(0xFFC2C2C2.toInt(), shown, most = 1)
+        fun numbered(vararg more: Int) = Jp2Streams.boxed(
+            Jp2Streams.codestream(30, 20), listOf(Jp2Streams.colr(1, ByteBuffer.allocate(4 + 4 * more.size).putInt(14).apply { more.forEach { putInt(it) } }.array()))
+        )
+        val d50 = 0x00443530
+        val warm = colorOf(Decoders.decode(numbered(), Target.NATIVE))
+        assertTrue("yellowish: %08x".format(warm), (warm shr 16 and 0xFF) > (warm and 0xFF) + 30)
+        assertEquals(warm, colorOf(Decoders.decode(numbered(100, 0, 170, 128, 200, 96, d50), Target.NATIVE)))
+        assertNear(shown, colorOf(Decoders.decode(numbered(100, 0, 255, 128, 255, 128, d50), Target.NATIVE)))
+        // Against another white, or cut short: as stored, and known not to be right.
+        for (page in listOf(numbered(100, 0, 170, 128, 200, 96, 0x00443635), numbered(100, 0, 170))) {
+            assertTrue(Jp2.header(page)!!.colorsUnknown)
+            assertEquals(sample, colorOf(Decoders.decode(page, Target.NATIVE)))
+            assertThrows(PageWork.Unconverted::class.java) { PageWork(FakeJxl(), AndroidImages).compatible(page) }
+        }
+        assertFalse(Jp2.header(Jp2Streams.file(Jp2Streams.codestream(30, 20)))!!.colorsUnknown)
     }
 
     @Test

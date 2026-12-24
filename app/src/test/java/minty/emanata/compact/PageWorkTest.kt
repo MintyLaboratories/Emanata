@@ -301,6 +301,26 @@ class PageWorkTest {
     }
 
     @Test
+    fun cmykAndLabJpeg2000PagesBecomeSrgbAndCountAsReencoded() {
+        val lab = IccProfiles.tables("CMYK", "Lab ", "A2B0" to IccProfiles.lut(4, wide = false) { doubleArrayOf(1.0 - it[3], 0.5, 0.5) })
+        val four = listOf(8, 8, 8, 8)
+        fun colr(space: Int) = Jp2Streams.colr(1, byteArrayOf(0, 0, 0, space.toByte()))
+        for (reversible in listOf(true, false)) {
+            fun stream(bits: List<Int>) = Jp2Streams.codestream(30, 20, bits, reversible)
+            for (page in listOf(Jp2Streams.file(stream(four), lab), Jp2Streams.boxed(stream(listOf(8, 8, 8)), listOf(colr(14))), Jp2Streams.boxed(stream(four), listOf(colr(12))))) {
+                val made = work.compatible(page)!!
+                assertTrue(made.reencoded)
+                assertFalse(String(made.bytes, Charsets.ISO_8859_1).contains("ICCP"))
+                assertEquals(if (reversible) "VP8L" else "VP8 ", String(made.bytes, 12, 4))
+            }
+            // A fifth component, as transparency, is not decoded.
+            for (page in listOf(Jp2Streams.file(stream(four + 8), lab), Jp2Streams.boxed(stream(four + 8), listOf(colr(12))))) {
+                assertThrows(PageWork.Unconverted::class.java) { work.compatible(page) }
+            }
+        }
+    }
+
+    @Test
     fun aJpeg2000PageWhoseColorProfileCannotBeUsedStays() {
         for (reversible in listOf(true, false)) {
             val stream = Jp2Streams.codestream(30, 20, reversible = reversible)

@@ -314,7 +314,7 @@ A pick is pasted once: its Paste becomes the operation, the newest in the stack.
   - its `PageCount`,
   - its `<Pages>`: one `<Page>` per page, `Image` counting from 0, `Key` (the entry name), `ImageSize`, `ImageWidth`/`ImageHeight` where known and `DoublePage="true"` for a wide page. Other attributes (`Type`, `Bookmark` and the like) stay with their page, found by `Key`, else by place.
 - A ComicInfo.xml in another encoding is converted to UTF-8.
-- One that can't be read (not well-formed, or over 256 KB) is copied as it is, and the result says so.
+- One that can't be read (not well-formed, with a document type, or over 256 KB) is copied as it is, and the result says so.
 - ComicBookInfo (JSON some taggers keep in a ZIP's comment) moves into the ComicInfo.xml, made when there is none: it fills only fields the file has no value for, and leaves the comment. Other comment text stays.
 - OS litter (`__MACOSX/`, `._*`, `Thumbs.db`, `desktop.ini`, `.DS_Store`) and whatever is in a dot-folder are left out.
 
@@ -363,7 +363,8 @@ The wavelet named in the codestream's main header decides:
 - Irreversible 9/7 (any component): very-high-quality WebP, as other lossy pages below.
 - Samples over 8 bits are cut to 8 by the decoder, so such a page is counted as re-encoded.
 - A color profile stays with the pixels of a 5/3 page, embedded in the WebP unless it is sRGB's; with a gray one the page becomes PNG. A 9/7 page is converted to sRGB; where Android can't apply the profile, the page stays, and is counted and listed.
-- A page whose color profile can't be used (damaged, over 4 MB, or for other samples than the image's, such as CMYK) stays, and is counted and listed.
+- CMYK and Lab pages become sRGB, whatever their wavelet, and are counted as re-encoded.
+- A page whose color profile can't be used (damaged, over 4 MB, or for other samples than the image's) stays, and is counted and listed; so does a CMYK page with a fifth component, such as transparency, which the decoder leaves out.
 - A page that does not decode whole (no decoder on the device, under 8 bits per sample, too large for memory) stays, and is counted and listed.
 
 ### Lossy conversions

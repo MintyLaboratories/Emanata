@@ -59,7 +59,7 @@ After a restore or Clear library data, a book open under Settings opens again at
   - It shows in every screen, dialog and menu and in the reader's own text, never in the pages. License texts and color codes stay monospaced; toasts, tooltips and notifications, drawn by the system, keep its font.
   - Korean, Japanese, Chinese and other letters the narrow font lacks show in the system font; it has the Latin ones with their accents (pinyin and Vietnamese too), Cyrillic and Greek.
   - A change applies at once. A book already open takes it when opened again.
-- **Language:** the system's, or one of [those the app is translated into](translating.md): English (Simplified, en-US, or Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. An asterisk marks a machine translation; a line under the setting and its list says so. From Android 13 the system's settings offer the same choice, Pirate aside.
+- **Language:** the system's, or one of [those the app is translated into](translating.md): English (Simplified, en-US, or Pirate), Spanish, French, German, Polish, Ukrainian, Korean, Japanese and Simplified Chinese. All but the English ones are machine translations; an asterisk, explained under the setting and its list, marks them, Polish aside. From Android 13 the system's settings offer the same choice, Pirate aside.
 - **[Keep it simple](#keep-it-simple)** (on).
 - **Archive filename charset** (advanced): Auto (default), UTF-8, CP437, Windows-1252, Windows-1251, CP949, Shift_JIS, GBK or Big5. An open book stays on its page when the new names reorder its pages.
 
